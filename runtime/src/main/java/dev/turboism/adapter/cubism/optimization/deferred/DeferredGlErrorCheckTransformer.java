@@ -78,6 +78,7 @@ public final class DeferredGlErrorCheckTransformer implements ClassFileTransform
     public static boolean refreshEnabled() {
         final boolean enabled = computeEnabled();
         resolvedEnabled = enabled;
+        OptimizationProperties.updateDeferredGlErrorCheckEnabled(enabled);
         return enabled;
     }
 

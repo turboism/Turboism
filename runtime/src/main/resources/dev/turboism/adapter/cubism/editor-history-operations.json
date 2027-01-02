@@ -1660,6 +1660,9 @@
     "name": "MORPH_KEYFORM",
     "collapseTo": "UPDATE_BLEND_SHAPE_BINDING",
     "members": [ "UPDATE_BLEND_SHAPE_BINDING", "CREATE_DRAWABLE_MORPH_KEYFORM", "CREATE_WARP_MORPH_KEYFORM", "CREATE_WARP_OPACITY_MORPH_KEYFORM", "CREATE_ROTATION_MORPH_KEYFORM", "CREATE_ROTATION_OPACITY_MORPH_KEYFORM", "SET_DRAWABLE_MORPH_KEYFORM_POSITIONS", "SET_DRAWABLE_MORPH_KEYFORM_DRAW_ORDER" ]
+  }, {
+    "name": "PARAMETER_BINDING_POINT",
+    "members": [ "CREATE_PARAMETER_BINDING_POINT", "DELETE_PARAMETER_BINDING_POINT", "MOVE_PARAMETER_BINDING_POINT" ]
   } ],
   "combinationRules": [ {
     "kind": "FAMILY_WITH_OPERATION",
@@ -1671,6 +1674,36 @@
     "family": "PARAMETER_BOOKMARK",
     "operation": "UPDATE_ANIMATION_TRACK",
     "preserveFamilyMember": true
+  }, {
+    "kind": "FAMILY_WITH_OPERATION",
+    "family": "PARAMETER_BINDING_POINT",
+    "operation": "SET_PARAMETER_INTERPOLATION",
+    "preserveFamilyMember": true
+  }, {
+    "kind": "FAMILY_WITH_OPERATION",
+    "family": "PARAMETER_BINDING_POINT",
+    "operation": "UPDATE_BLEND_SHAPE_BINDING",
+    "preserveFamilyMember": true
+  }, {
+    "kind": "PAIR",
+    "first": "UPDATE_BLEND_SHAPE_BINDING",
+    "second": "SET_PARAMETER_INTERPOLATION",
+    "result": "UPDATE_BLEND_SHAPE_BINDING"
+  }, {
+    "kind": "PAIR",
+    "first": "REPLACE_WARP_DEFORMER_GRID",
+    "second": "SET_PARAMETER_INTERPOLATION",
+    "result": "REPLACE_WARP_DEFORMER_GRID"
+  }, {
+    "kind": "PAIR",
+    "first": "REPLACE_WARP_DEFORMER_GRID",
+    "second": "UPDATE_DEFORMER_PROPERTIES",
+    "result": "REPLACE_WARP_DEFORMER_GRID"
+  }, {
+    "kind": "PAIR",
+    "first": "UPDATE_DEFORMER_PROPERTIES",
+    "second": "SET_PARAMETER_INTERPOLATION",
+    "result": "UPDATE_DEFORMER_PROPERTIES"
   }, {
     "kind": "PAIR",
     "first": "SET_ROTATION_DEFORMER_BASE_ANGLE",

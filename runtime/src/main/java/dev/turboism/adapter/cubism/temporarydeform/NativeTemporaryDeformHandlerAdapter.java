@@ -113,10 +113,12 @@ final class NativeTemporaryDeformHandlerAdapter {
 
     private final List<Object> lineEntities = new ArrayList<>();
     private final List<Object> pointEntities = new ArrayList<>();
+    private final NativeTargetHostSupport.LineScratch lineScratch = new NativeTargetHostSupport.LineScratch();
 
     private TemporaryDeformSession session;
     private List<NativeTemporaryDeformTarget> allTargets = List.of();
     private List<NativeWarpDeformerTargetAdapter> warpTargets = List.of();
+    private TemporaryDeformFrameBatch frameBatch;
     private Object boundModelingView;
     private boolean disposed;
     private boolean dragActive;
@@ -196,8 +198,10 @@ final class NativeTemporaryDeformHandlerAdapter {
         }
         allTargets = List.of();
         warpTargets = List.of();
+        frameBatch = null;
         lineEntities.clear();
         pointEntities.clear();
+        lineScratch.clearAll();
         boundModelingView = null;
     }
 
@@ -308,6 +312,7 @@ final class NativeTemporaryDeformHandlerAdapter {
             }
             this.allTargets = List.copyOf(capturedAll);
             this.warpTargets = List.copyOf(capturedWarps);
+            this.frameBatch = TemporaryDeformFrameBatch.forTargets(bindings, this.allTargets);
             final TemporaryDeformContext sdkContext = new TemporaryDeformContext() {
                 @Override
                 public List<WarpDeformerTarget> selectedWarpDeformers() {
@@ -394,7 +399,7 @@ final class NativeTemporaryDeformHandlerAdapter {
                 target.snapshotStrokeBaseline();
             }
             dragActive = true;
-            session.onPointerPress(buildPointerEvent(posVec, actionContext));
+            runInFrameBatch(() -> session.onPointerPress(buildPointerEvent(posVec, actionContext)));
             notifyLiveUpdate(actionContext);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -410,7 +415,7 @@ final class NativeTemporaryDeformHandlerAdapter {
             for (final NativeTemporaryDeformTarget target : allTargets) {
                 target.setActionContext(actionContext);
             }
-            session.onPointerDrag(buildPointerEvent(posVec, actionContext));
+            runInFrameBatch(() -> session.onPointerDrag(buildPointerEvent(posVec, actionContext)));
             notifyLiveUpdate(actionContext);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -442,20 +447,21 @@ final class NativeTemporaryDeformHandlerAdapter {
         }
     }
 
+    private void runInFrameBatch(final TemporaryDeformFrameBatch.FrameAction action)
+            throws ReflectiveOperationException {
+        if (frameBatch != null) {
+            frameBatch.runBatched(allTargets, action);
+            return;
+        }
+        action.run();
+    }
+
     private Class<?> tryLoadHostClass(final String className) {
         return classes.optionalLoad(className, false).orElse(null);
     }
 
     private static String formatFailureSummary(final Throwable failure) {
-        final Throwable cause = failure.getCause();
-        if (cause == null || cause == failure) {
-            return failure.getClass().getSimpleName();
-        }
-        final String causeType = cause.getClass().getSimpleName();
-        final String causeMessage = cause.getMessage();
-        return failure.getClass().getSimpleName()
-                + " <- "
-                + (causeMessage != null && !causeMessage.isBlank() ? causeType + ": " + causeMessage : causeType);
+        return NativeTargetHostSupport.formatFailureSummary(failure);
     }
 
     private void renderScene(final float cameraScale, final boolean valid) {
@@ -771,19 +777,13 @@ final class NativeTemporaryDeformHandlerAdapter {
 
     private void uploadLineLayer(final Object entity, final TemporaryDeformRenderScene.LineLayer layer)
             throws ReflectiveOperationException {
-        final Class<?> vecClass = classes.load(GVECTOR2_CLASS);
-        final ArrayList<ArrayList<Object>> nativeLines =
-                new ArrayList<>(layer.polylines().size());
-        for (final List<Point2> polyline : layer.polylines()) {
-            final ArrayList<Object> nativeLine = new ArrayList<>(polyline.size());
-            for (final Point2 p : polyline) {
-                nativeLine.add(bindings.newVec2(vecClass, p.x(), p.y()));
-            }
-            nativeLines.add(nativeLine);
+        final ArrayList<ArrayList<Object>> nativeLines = lineScratch.populate(bindings, classes, layer.polylines());
+        try {
+            invokeSetupLineFromLines(
+                    entity, nativeLines, toNativeColor(layer.color()), layer.width(), resolveLineShader());
+        } finally {
+            lineScratch.releaseFrame();
         }
-        final Object color = toNativeColor(layer.color());
-        final Object shader = resolveLineShader();
-        invokeSetupLineFromLines(entity, nativeLines, color, layer.width(), shader);
     }
 
     private void clearLineEntity(final Object entity) throws ReflectiveOperationException {

@@ -400,6 +400,195 @@ class NativeTemporaryDeformMultiTargetTest {
         assertEquals(1, HostHandleBinder.findField(gridClass, "updateCalls").getInt(grid));
     }
 
+    @Test
+    void batchedDragCoalescesModelUpdatesAcrossMultipleIndependentTargets() throws Exception {
+        final CountingGVectorLoader loader = new CountingGVectorLoader();
+        final Class<?> refClass = loader.loadClass("fixture.StubArtMeshPointRef");
+        final MethodHandle refCtor = HostHandleBinder.constructor(refClass, float.class, float.class);
+
+        final FakeModel model = new FakeModel();
+        final HostClassCache classes = new HostClassCache(loader);
+        final TemporaryDeformHostBindings bindings = TemporaryDeformHostBindings.forLoader(loader);
+
+        final NativeArtMeshTargetAdapter mesh1 = new NativeArtMeshTargetAdapter(
+                new GenericArtMesh(
+                        new MinimalSource("ArtMesh_1"), List.of(HostHandleBinder.invokeFloat2(refCtor, 1.0F, 2.0F))),
+                model,
+                2,
+                loader,
+                classes,
+                bindings);
+        final NativeArtMeshTargetAdapter mesh2 = new NativeArtMeshTargetAdapter(
+                new GenericArtMesh(
+                        new MinimalSource("ArtMesh_2"), List.of(HostHandleBinder.invokeFloat2(refCtor, 5.0F, 6.0F))),
+                model,
+                2,
+                loader,
+                classes,
+                bindings);
+        final NativeRotationDeformerTargetAdapter rot = new NativeRotationDeformerTargetAdapter(
+                new FakeRotationDeformer(new FakeSource("Rot_1"), new FakeRotationForm(0.0F, 0.0F, 0.0F, 1.0F)),
+                model,
+                2,
+                loader,
+                classes,
+                bindings);
+
+        final List<NativeTemporaryDeformTarget> targets = List.of(mesh1, mesh2, rot);
+        for (final NativeTemporaryDeformTarget target : targets) {
+            target.snapshotStrokeBaseline();
+        }
+        final TemporaryDeformFrameBatch batch = TemporaryDeformFrameBatch.forTargets(bindings, targets);
+
+        batch.runBatched(targets, () -> {
+            mesh1.applyVertexDeltas(Map.of(0, new Point2(2.0F, 3.0F)));
+            mesh2.applyVertexDeltas(Map.of(0, new Point2(-1.0F, 4.0F)));
+            rot.applyTransformDelta(new Point2(10.0F, -5.0F), 15.0F, 1.25F);
+            assertEquals(0, model.updates.get(), "Independent targets must defer model.update() until batch end");
+        });
+
+        assertEquals(1, model.updates.get(), "Single drag frame across 3 independent targets must update model once");
+        assertEquals(List.of(new Point2(3.0F, 5.0F)), mesh1.vertices());
+        assertEquals(List.of(new Point2(4.0F, 10.0F)), mesh2.vertices());
+        assertEquals(new Point2(10.0F, -5.0F), rot.origin());
+
+        // Standalone write outside batch preserves immediate propagation semantics.
+        rot.applyTransformDelta(new Point2(1.0F, 1.0F), 0.0F, 1.0F);
+        assertEquals(2, model.updates.get());
+    }
+
+    @Test
+    void batchedDragFlushesBetweenParentAndChildDeformerLevels() throws Exception {
+        final CountingGVectorLoader loader = new CountingGVectorLoader();
+        final Class<?> refClass = loader.loadClass("fixture.StubArtMeshPointRef");
+        final MethodHandle refCtor = HostHandleBinder.constructor(refClass, float.class, float.class);
+
+        final FakeModel model = new FakeModel();
+        final HostClassCache classes = new HostClassCache(loader);
+        final TemporaryDeformHostBindings bindings = TemporaryDeformHostBindings.forLoader(loader);
+
+        final HierarchySource parentSource = new HierarchySource("Rot_Parent", List.of());
+        final HierarchySource childSource = new HierarchySource("ArtMesh_Child", List.of(parentSource));
+        final HierarchySource siblingSource = new HierarchySource("ArtMesh_Sibling", List.of(parentSource));
+
+        final NativeRotationDeformerTargetAdapter parent = new NativeRotationDeformerTargetAdapter(
+                new HierarchyRotationDeformer(parentSource, new FakeRotationForm(0.0F, 0.0F, 0.0F, 1.0F)),
+                model,
+                2,
+                loader,
+                classes,
+                bindings);
+        final NativeArtMeshTargetAdapter child = new NativeArtMeshTargetAdapter(
+                new HierarchyArtMesh(childSource, List.of(HostHandleBinder.invokeFloat2(refCtor, 1.0F, 1.0F))),
+                model,
+                2,
+                loader,
+                classes,
+                bindings);
+        final NativeArtMeshTargetAdapter sibling = new NativeArtMeshTargetAdapter(
+                new HierarchyArtMesh(siblingSource, List.of(HostHandleBinder.invokeFloat2(refCtor, 2.0F, 2.0F))),
+                model,
+                2,
+                loader,
+                classes,
+                bindings);
+
+        final List<NativeTemporaryDeformTarget> targets = List.of(parent, child, sibling);
+        for (final NativeTemporaryDeformTarget target : targets) {
+            target.snapshotStrokeBaseline();
+        }
+        final TemporaryDeformFrameBatch batch = TemporaryDeformFrameBatch.forTargets(bindings, targets);
+        final AtomicInteger updatesBeforeChildWrite = new AtomicInteger(-1);
+        final AtomicInteger updatesBeforeSiblingWrite = new AtomicInteger(-1);
+
+        batch.runBatched(targets, () -> {
+            parent.applyTransformDelta(new Point2(5.0F, 0.0F), 10.0F, 1.0F);
+            assertEquals(0, model.updates.get(), "Parent write defers flush until child level begins");
+            child.applyVertexDeltas(Map.of(0, new Point2(1.0F, 2.0F)));
+            updatesBeforeChildWrite.set(model.updates.get());
+            sibling.applyVertexDeltas(Map.of(0, new Point2(3.0F, 4.0F)));
+            updatesBeforeSiblingWrite.set(model.updates.get());
+        });
+
+        assertEquals(
+                1,
+                updatesBeforeChildWrite.get(),
+                "Child write must flush dirty parent deformer before writing child CPointRefEx");
+        assertEquals(
+                1,
+                updatesBeforeSiblingWrite.get(),
+                "Sibling under already-flushed parent must not trigger an extra intermediate flush");
+        assertEquals(2, model.updates.get(), "Two hierarchy levels must result in exactly 2 model updates");
+        assertEquals(List.of(new Point2(2.0F, 3.0F)), child.vertices());
+        assertEquals(List.of(new Point2(5.0F, 6.0F)), sibling.vertices());
+    }
+
+    @Test
+    void batchedDragExceptionFlushesDirtyModelAndDetachesBatchInFinally() throws Exception {
+        final FakeModel model = new FakeModel();
+        final TemporaryDeformHostBindings bindings =
+                TemporaryDeformHostBindings.forLoader(NativeTemporaryDeformMultiTargetTest.class.getClassLoader());
+        final NativeRotationDeformerTargetAdapter rot1 = new NativeRotationDeformerTargetAdapter(
+                new FakeRotationDeformer(new FakeSource("Rot_A"), new FakeRotationForm(0.0F, 0.0F, 0.0F, 1.0F)),
+                model,
+                2,
+                NativeTemporaryDeformMultiTargetTest.class.getClassLoader());
+        final NativeRotationDeformerTargetAdapter rot2 = new NativeRotationDeformerTargetAdapter(
+                new FakeRotationDeformer(new FakeSource("Rot_B"), new FakeRotationForm(0.0F, 0.0F, 0.0F, 1.0F)),
+                model,
+                2,
+                NativeTemporaryDeformMultiTargetTest.class.getClassLoader());
+
+        final List<NativeTemporaryDeformTarget> targets = List.of(rot1, rot2);
+        final TemporaryDeformFrameBatch batch = TemporaryDeformFrameBatch.forTargets(bindings, targets);
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> batch.runBatched(targets, () -> {
+                    rot1.applyTransformDelta(new Point2(3.0F, 4.0F), 0.0F, 1.0F);
+                    assertEquals(0, model.updates.get());
+                    throw new IllegalStateException("simulated mid-drag failure");
+                }));
+
+        assertEquals(1, model.updates.get(), "finally block must flush already-dirty model on exception");
+
+        // Subsequent standalone call must not remain stuck in batch mode.
+        rot2.applyTransformDelta(new Point2(1.0F, 2.0F), 0.0F, 1.0F);
+        assertEquals(2, model.updates.get());
+    }
+
+    @Test
+    void strokePointRefListIsCachedAcrossDragFramesAndClearedOnRelease() throws Exception {
+        final CountingGVectorLoader loader = new CountingGVectorLoader();
+        final Class<?> refClass = loader.loadClass("fixture.StubArtMeshPointRef");
+        final MethodHandle refCtor = HostHandleBinder.constructor(refClass, float.class, float.class);
+
+        final CountingPointRefArtMesh mesh = new CountingPointRefArtMesh(
+                new MinimalSource("ArtMesh_StrokeCache"),
+                List.of(
+                        HostHandleBinder.invokeFloat2(refCtor, 1.0F, 2.0F),
+                        HostHandleBinder.invokeFloat2(refCtor, 3.0F, 4.0F)));
+        final FakeModel model = new FakeModel();
+        final NativeArtMeshTargetAdapter adapter = new NativeArtMeshTargetAdapter(mesh, model, 2, loader);
+
+        adapter.snapshotStrokeBaseline();
+        assertEquals(1, mesh.getAllPointRefCalls.get(), "snapshotStrokeBaseline should resolve point refs once");
+
+        adapter.applyVertexDeltas(Map.of(0, new Point2(1.0F, 0.5F)));
+        adapter.applyVertexDeltas(Map.of(0, new Point2(2.0F, 1.0F), 1, new Point2(-1.0F, 2.0F)));
+        adapter.applyVertexDeltas(Map.of(1, new Point2(0.5F, -0.5F)));
+        assertEquals(
+                1,
+                mesh.getAllPointRefCalls.get(),
+                "Repeated drag frames during the same stroke must reuse cached CPointRefEx list");
+
+        adapter.clearStrokeBaseline();
+        adapter.applyVertexDeltas(Map.of(0, new Point2(1.0F, 1.0F)));
+        assertTrue(
+                mesh.getAllPointRefCalls.get() > 1,
+                "After clearStrokeBaseline, point ref cache must be cleared and re-resolved");
+    }
+
     public static final class FakeSource {
         private final String id;
         final AtomicInteger updatedFlags = new AtomicInteger();
@@ -665,6 +854,85 @@ class NativeTemporaryDeformMultiTargetTest {
         }
 
         public MinimalSource getSource() {
+            return source;
+        }
+
+        public List<Object> getAllPointRefEx() {
+            return refs;
+        }
+    }
+
+    public static final class CountingPointRefArtMesh {
+        private final MinimalSource source;
+        private final List<Object> refs;
+        final AtomicInteger getAllPointRefCalls = new AtomicInteger();
+
+        CountingPointRefArtMesh(final MinimalSource source, final List<Object> refs) {
+            this.source = source;
+            this.refs = refs;
+        }
+
+        public MinimalSource getSource() {
+            return source;
+        }
+
+        public List<Object> getAllPointRefEx() {
+            getAllPointRefCalls.incrementAndGet();
+            return refs;
+        }
+    }
+
+    public static final class HierarchySource {
+        private final String id;
+        private final List<Object> parentDeformers;
+        final AtomicInteger updatedFlags = new AtomicInteger();
+
+        HierarchySource(final String id, final List<Object> parentDeformers) {
+            this.id = id;
+            this.parentDeformers = parentDeformers;
+        }
+
+        public String getId() {
+            return id;
+        }
+
+        public Iterable<Object> getAllParentDeformers() {
+            return parentDeformers;
+        }
+
+        public void setUpdatedFlag() {
+            updatedFlags.incrementAndGet();
+        }
+    }
+
+    public static final class HierarchyRotationDeformer {
+        private final HierarchySource source;
+        private final FakeRotationForm form;
+
+        HierarchyRotationDeformer(final HierarchySource source, final FakeRotationForm form) {
+            this.source = source;
+            this.form = form;
+        }
+
+        public HierarchySource getSource() {
+            return source;
+        }
+
+        public FakeRotationForm getCurrentKeyform() {
+            return form;
+        }
+    }
+
+    public static final class HierarchyArtMesh {
+        private final HierarchySource source;
+        private final List<Object> refs;
+
+        HierarchyArtMesh(final HierarchySource source, final List<Object> refs) {
+            this.source = source;
+            this.refs = refs;
+        }
+
+        public HierarchySource getSource() {
             return source;
         }
 
