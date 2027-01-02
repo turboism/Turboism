@@ -57,7 +57,13 @@ final class SwingTemplateUndoDecoder {
         registrar.registerContextual(
                 EditorSwingHistorySliceLoader.TEMPLATE_TRANSFORM_EDIT_CLASS_ALIAS,
                 REQUIRED_ALIASES,
-                this::decodeMatched);
+                this::decodeMatched,
+                (resolver, edit, collector) -> {
+                    if (authorized(resolver, LIVE_TARGET_ALIASES)) {
+                        readField(resolver, EditorSwingHistorySliceLoader.TEMPLATE_TRANSFORM_EDIT_TARGET_ALIAS, edit)
+                                .ifPresent(collector::recordIdentity);
+                    }
+                });
     }
 
     Optional<HistoryEntryDetail> decode(final VerifiedMemberResolver resolver, final Object edit, final String label) {
