@@ -1243,7 +1243,7 @@ final class NativeMotionSyncBridgeTest {
                 new MotionSyncSettings.BakeOptions(true, false, 0.0f, 1.0f));
 
         assertEquals(2, written);
-        assertTrue(FakeMotionSyncHost.attrRemoveValueAutoCallCount.get() >= 11);
+        assertEquals(2, FakeMotionSyncHost.attrRemoveValueAutoCallCount.get());
         assertEquals(0.12, firstAttr.values.get(5), 1e-6);
         assertEquals(0.25, firstAttr.values.get(20), 1e-6);
         assertFalse(firstAttr.values.containsKey(25), "Stale in-range keyframe at 25 must be removed by fallback");
