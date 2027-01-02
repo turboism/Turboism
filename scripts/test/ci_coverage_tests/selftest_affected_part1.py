@@ -265,6 +265,8 @@ def self_test_affected_selector_part1():
         ":plugins:command-palette:test",
         ":plugins:deformer-batch-rename:javadoc",
         ":plugins:deformer-batch-rename:test",
+        ":plugins:frame-animation-import:javadoc",
+        ":plugins:frame-animation-import:test",
         ":plugins:mirror-relation:javadoc",
         ":plugins:mirror-relation:test",
         ":plugins:model-import-3d:javadoc",

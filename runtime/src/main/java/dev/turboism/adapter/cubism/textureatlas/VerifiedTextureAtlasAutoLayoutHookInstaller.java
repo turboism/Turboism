@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.textureatlas;
 
+import dev.turboism.adapter.bytecode.RuntimeTransformerLifecycle;
 import dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator;
 import dev.turboism.adapter.cubism.optimization.BatchRetransform;
 import dev.turboism.adapter.cubism.optimization.LoadedClassIndex;
@@ -394,13 +395,13 @@ public final class VerifiedTextureAtlasAutoLayoutHookInstaller implements AutoCl
         if (lifecycleVeto != null) {
             HostSlotRegistry.put(TextureAtlasAutoLayoutTransformer.LIFECYCLE_VETO_KEY, lifecycleVeto);
         }
-        instrumentation.addTransformer(transformer, true);
-        instrumentation.addTransformer(dialogTransformer, true);
+        RuntimeTransformerLifecycle.register(instrumentation, transformer, true);
+        RuntimeTransformerLifecycle.register(instrumentation, dialogTransformer, true);
         if (statisticsTransformer != null) {
-            instrumentation.addTransformer(statisticsTransformer, true);
+            RuntimeTransformerLifecycle.register(instrumentation, statisticsTransformer, true);
         }
         if (scaleLockTransformer != null) {
-            instrumentation.addTransformer(scaleLockTransformer, true);
+            RuntimeTransformerLifecycle.register(instrumentation, scaleLockTransformer, true);
         }
         final LoadedClassIndex loadedIndex = LoadedClassIndex.snapshot(instrumentation);
         final Class<?> scaleLockTarget;
