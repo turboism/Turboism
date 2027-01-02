@@ -1436,6 +1436,11 @@
       "alias": "cubism.editor-command.modeling.controllable.add-extension",
       "optional": true
     },
+    "modelingControllableCurrentKeyform": {
+      "kind": "method",
+      "alias": "cubism.editor-command.modeling.controllable.current-keyform",
+      "optional": true
+    },
     "modelingControllableGetExtensions": {
       "kind": "method",
       "alias": "cubism.editor-command.modeling.controllable.get-extensions",
@@ -1451,6 +1456,11 @@
       "alias": "cubism.editor-command.modeling.controllable.guid",
       "optional": true
     },
+    "modelingControllableHandlerCreateUndoGridEdit": {
+      "kind": "method",
+      "alias": "cubism.editor-command.modeling.controllable-handler.create-undo-grid-edit",
+      "optional": true
+    },
     "modelingControllableId": {
       "kind": "method",
       "alias": "cubism.editor-command.modeling.controllable.id",
@@ -1459,6 +1469,11 @@
     "modelingControllableIsVisible": {
       "kind": "method",
       "alias": "cubism.editor-command.modeling.controllable.is-visible",
+      "optional": true
+    },
+    "modelingControllableKeyform": {
+      "kind": "method",
+      "alias": "cubism.editor-command.modeling.controllable.keyform",
       "optional": true
     },
     "modelingControllableKeyformGrid": {
@@ -1606,9 +1621,19 @@
       "alias": "cubism.editor-command.modeling.keyform-grid-access-key.keys",
       "optional": true
     },
+    "modelingKeyformGridAddKey": {
+      "kind": "method",
+      "alias": "cubism.editor-command.modeling.keyform-grid.add-key",
+      "optional": true
+    },
     "modelingKeyformGridContainsParameter": {
       "kind": "method",
       "alias": "cubism.editor-command.modeling.keyform-grid.contains-parameter",
+      "optional": true
+    },
+    "modelingKeyformGridFindKeyform": {
+      "kind": "method",
+      "alias": "cubism.editor-command.modeling.keyform-grid.find-keyform",
       "optional": true
     },
     "modelingKeyformGridKeyformsOnGridDynM": {
@@ -1629,6 +1654,16 @@
     "modelingKeyformOnGridFormGuidDynM": {
       "kind": "method",
       "alias": "cubism.editor-command.modeling.keyform-on-grid.form-guid",
+      "optional": true
+    },
+    "modelingKeyformUtilsAddKey": {
+      "kind": "method",
+      "alias": "cubism.editor-command.modeling.keyform-utils.add-key",
+      "optional": true
+    },
+    "modelingKeyformUtilsInstanceStaticField": {
+      "kind": "staticField",
+      "alias": "cubism.editor-command.modeling.keyform-utils.instance",
       "optional": true
     },
     "modelingMeshGeneratorClass": {
@@ -1666,9 +1701,39 @@
       "alias": "cubism.editor-command.modeling.model.get-rotation-deformer",
       "optional": true
     },
+    "modelingModelHandlerAddParameter": {
+      "kind": "method",
+      "alias": "cubism.editor-command.modeling.model-handler.add-parameter",
+      "optional": true
+    },
+    "modelingModelParameterSet": {
+      "kind": "method",
+      "alias": "cubism.editor-command.modeling.model.parameter-set",
+      "optional": true
+    },
     "modelingModelSourceAllArtMeshes": {
       "kind": "method",
       "alias": "cubism.editor-command.modeling.model-source.all-art-meshes",
+      "optional": true
+    },
+    "modelingModelSourceHandler": {
+      "kind": "method",
+      "alias": "cubism.editor-command.modeling.model-source.handler",
+      "optional": true
+    },
+    "modelingModelSourceParameterSourceSet": {
+      "kind": "method",
+      "alias": "cubism.editor-command.modeling.model-source.parameter-source-set",
+      "optional": true
+    },
+    "modelingModelSourceRootParameterGroup": {
+      "kind": "method",
+      "alias": "cubism.editor-command.modeling.model-source.root-parameter-group",
+      "optional": true
+    },
+    "modelingModelSourceSetup": {
+      "kind": "method",
+      "alias": "cubism.editor-command.modeling.model-source.setup",
       "optional": true
     },
     "modelingModelSourceUpdateInstances": {
@@ -1676,19 +1741,14 @@
       "alias": "cubism.editor-command.modeling.model-source.update-instances",
       "optional": true
     },
-    "modelingParamUtilsAddForRotationDeformer": {
-      "kind": "method",
-      "alias": "cubism.editor-command.modeling.param-utils.add-for-rotation-deformer",
-      "optional": true
-    },
-    "modelingParamUtilsInstanceStaticField": {
-      "kind": "staticField",
-      "alias": "cubism.editor-command.modeling.param-utils.instance",
-      "optional": true
-    },
     "modelingParameterControllableSourceClass": {
       "kind": "class",
       "alias": "cubism.editor-command.modeling.parameter-controllable-source.class",
+      "optional": true
+    },
+    "modelingParameterGroupChildren": {
+      "kind": "method",
+      "alias": "cubism.editor-command.modeling.parameter-group.children",
       "optional": true
     },
     "modelingParameterGuid": {
@@ -1699,6 +1759,46 @@
     "modelingParameterIdDynM": {
       "kind": "method",
       "alias": "cubism.editor-command.modeling.parameter.id",
+      "optional": true
+    },
+    "modelingParameterSetDeepCopy": {
+      "kind": "method",
+      "alias": "cubism.editor-command.modeling.parameter-set.deep-copy",
+      "optional": true
+    },
+    "modelingParameterSetSetDefaultValues": {
+      "kind": "method",
+      "alias": "cubism.editor-command.modeling.parameter-set.set-default-values",
+      "optional": true
+    },
+    "modelingParameterSetSetValue": {
+      "kind": "method",
+      "alias": "cubism.editor-command.modeling.parameter-set.set-value",
+      "optional": true
+    },
+    "modelingParameterSourceSetGetById": {
+      "kind": "method",
+      "alias": "cubism.editor-command.modeling.parameter-source-set.get-by-id",
+      "optional": true
+    },
+    "modelingParameterSourceTypeNormalStaticField": {
+      "kind": "staticField",
+      "alias": "cubism.editor-command.modeling.parameter-source.type-normal",
+      "optional": true
+    },
+    "modelingRotationDeformerFormClass": {
+      "kind": "class",
+      "alias": "cubism.editor-command.modeling.rotation-deformer-form.class",
+      "optional": true
+    },
+    "modelingRotationDeformerFormGetAngle": {
+      "kind": "method",
+      "alias": "cubism.editor-command.modeling.rotation-deformer-form.get-angle",
+      "optional": true
+    },
+    "modelingRotationDeformerFormSetAngle": {
+      "kind": "method",
+      "alias": "cubism.editor-command.modeling.rotation-deformer-form.set-angle",
       "optional": true
     },
     "modelingRotationDeformerSourceClass": {
@@ -1801,9 +1901,24 @@
       "alias": "cubism.editor-command.grid.color-create",
       "optional": true
     },
+    "newModelingKeyformUtilsKeyParam": {
+      "kind": "constructor",
+      "alias": "cubism.editor-command.modeling.keyform-utils.key-param.ctor",
+      "optional": true
+    },
     "newModelingMeshGeneratorCtor": {
       "kind": "constructor",
       "alias": "cubism.editor-command.modeling.mesh-generator.ctor",
+      "optional": true
+    },
+    "newModelingParameterId": {
+      "kind": "constructor",
+      "alias": "cubism.editor-command.modeling.parameter-id.ctor",
+      "optional": true
+    },
+    "newModelingParameterSource": {
+      "kind": "constructor",
+      "alias": "cubism.editor-command.modeling.parameter-source.ctor",
       "optional": true
     },
     "paramCtrlDisplayAppSettingInstanceStaticField": {

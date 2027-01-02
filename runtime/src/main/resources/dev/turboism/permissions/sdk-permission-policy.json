@@ -1865,6 +1865,9 @@
       "eventType": "dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent$BeforeVeto",
       "permissions": [ "turboism.cubism.texture-atlas.intercept" ]
     }, {
+      "eventType": "dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.model-image.intercept" ]
+    }, {
       "eventType": "dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent$BeforeVeto",
       "permissions": [ "turboism.cubism.external-app-link.intercept" ]
     }, {
@@ -2219,6 +2222,9 @@
       "permissions": [ "turboism.cubism.model.observe" ]
     }, {
       "eventType": "dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent",
       "permissions": [ "turboism.cubism.model.observe" ]
     }, {
       "eventType": "dev.turboism.sdk.cubism.event.EditSessionLifecycleEvent",

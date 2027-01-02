@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.editor.texture.lifecycle.ModelImageLifecycleEvents;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.sdk.cubism.EditorLifecycleSnapshot;
@@ -34,6 +35,7 @@ import dev.turboism.sdk.cubism.id.RawImageId;
 import dev.turboism.sdk.cubism.model.ModelObjectKind;
 import dev.turboism.sdk.cubism.modeling.ArtMeshMirrorLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.DeformBrushLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingGuideLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotLifecycleEvent;
@@ -62,7 +64,7 @@ class HostSessionCoordinatorsLifecycleEventsTest {
             final HostSessionCoordinators coordinators =
                     new HostSessionCoordinators(null, () -> Locale.ROOT, ignored -> {});
             final List<PublisherProbe> probes = probesFor(coordinators);
-            assertEquals(23, probes.size(), "Expected all 23 lifecycle event publishers to be covered");
+            assertEquals(24, probes.size(), "Expected all 24 lifecycle event publishers to be covered");
 
             final RuntimeEventBroker brokerA = new RuntimeEventBroker(scheduler, 128, ignored -> {}, ignored -> {});
             final RuntimeEventBroker brokerB = new RuntimeEventBroker(scheduler, 128, ignored -> {}, ignored -> {});
@@ -200,6 +202,12 @@ class HostSessionCoordinatorsLifecycleEventsTest {
                     "PSD-replace lifecycle events already belong to another broker.",
                     coordinators.psdTextureReplaceLifecycleEvents()::attachEventBroker,
                     coordinators.psdTextureReplaceLifecycleEvents()::detachEventBroker);
+            assertRejectsSecondBrokerUntilDetached(
+                    brokerA,
+                    brokerB,
+                    "Model-image lifecycle events already belong to another broker.",
+                    coordinators.modelImageLifecycleEvents()::attachEventBroker,
+                    coordinators.modelImageLifecycleEvents()::detachEventBroker);
             assertRejectsSecondBrokerUntilDetached(
                     brokerA,
                     brokerB,
@@ -608,6 +616,36 @@ class HostSessionCoordinatorsLifecycleEventsTest {
                                         "tex.psd",
                                         true,
                                         "OK")),
+                new PublisherProbe(
+                        "modelImage",
+                        coordinators.modelImageLifecycleEvents()::attachEventBroker,
+                        ModelImageLifecycleEvent.BeforeVeto.class,
+                        ModelImageLifecycleEvent.Before.class,
+                        ModelImageLifecycleEvent.On.class,
+                        ModelImageLifecycleEvent.After.class,
+                        () -> coordinators
+                                .modelImageLifecycleEvents()
+                                .veto(ModelImageLifecycleEvents.Context.of(
+                                                ModelImageLifecycleEvent.Operation.ADD_MODEL_IMAGE_GROUP, "model-1")
+                                        .withGroupName("Head")),
+                        () -> coordinators
+                                .modelImageLifecycleEvents()
+                                .before(ModelImageLifecycleEvents.Context.of(
+                                                ModelImageLifecycleEvent.Operation.ADD_MODEL_IMAGE_GROUP, "model-1")
+                                        .withGroupName("Head")),
+                        () -> coordinators
+                                .modelImageLifecycleEvents()
+                                .on(ModelImageLifecycleEvents.Context.of(
+                                                ModelImageLifecycleEvent.Operation.ADD_MODEL_IMAGE_GROUP, "model-1")
+                                        .withGroupName("Head")),
+                        () -> coordinators
+                                .modelImageLifecycleEvents()
+                                .after(
+                                        ModelImageLifecycleEvents.Context.of(
+                                                        ModelImageLifecycleEvent.Operation.ADD_MODEL_IMAGE_GROUP,
+                                                        "model-1")
+                                                .withGroupName("Head"),
+                                        true)),
                 new PublisherProbe(
                         "animationResource",
                         coordinators.animationResourceLifecycleEvents()::attachEventBroker,

@@ -196,9 +196,6 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
                 "cubism.editor-command.modeling.extended-interp.type.ellipse";
         static final String MODELING_EXTENDED_INTERP_TYPE_SNS_CURVE =
                 "cubism.editor-command.modeling.extended-interp.type.sns-curve";
-        static final String MODELING_PARAM_UTILS_INSTANCE = "cubism.editor-command.modeling.param-utils.instance";
-        static final String MODELING_PARAM_UTILS_ADD_FOR_ROTATION_DEFORMER =
-                "cubism.editor-command.modeling.param-utils.add-for-rotation-deformer";
         static final String MODELING_PARAMETER_GUID = "cubism.editor-command.modeling.parameter.guid";
         static final String MODELING_PARAMETER_ID = "cubism.editor-command.modeling.parameter.id";
         static final String MODELING_MODEL_SOURCE_ALL_PARAMETERS =

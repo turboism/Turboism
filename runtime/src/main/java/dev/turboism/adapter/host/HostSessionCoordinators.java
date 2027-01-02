@@ -6,6 +6,7 @@ import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleE
 import dev.turboism.adapter.cubism.editor.physics.PhysicsSettingsLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.physics.simulator.PhysicsSimulatorLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents;
+import dev.turboism.adapter.cubism.editor.texture.lifecycle.ModelImageLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.timeline.AnimationParameterBookmarkLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.timeline.AnimationParameterGroupLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEvents;
@@ -162,6 +163,7 @@ final class HostSessionCoordinators {
             new ModelingTempSnapshotLifecycleEvents();
     private final PsdTextureReplaceLifecycleEvents psdTextureReplaceLifecycleEvents =
             new PsdTextureReplaceLifecycleEvents();
+    private final ModelImageLifecycleEvents modelImageLifecycleEvents = new ModelImageLifecycleEvents();
     private final AnimationResourceLifecycleEvents animationResourceLifecycleEvents =
             new AnimationResourceLifecycleEvents();
     private final AnimationTimelineLifecycleEvents animationTimelineLifecycleEvents =
@@ -205,6 +207,7 @@ final class HostSessionCoordinators {
             binding(
                     psdTextureReplaceLifecycleEvents::attachEventBroker,
                     psdTextureReplaceLifecycleEvents::detachEventBroker),
+            binding(modelImageLifecycleEvents::attachEventBroker, modelImageLifecycleEvents::detachEventBroker),
             binding(
                     animationResourceLifecycleEvents::attachEventBroker,
                     animationResourceLifecycleEvents::detachEventBroker),
@@ -453,6 +456,10 @@ final class HostSessionCoordinators {
 
     PsdTextureReplaceLifecycleEvents psdTextureReplaceLifecycleEvents() {
         return psdTextureReplaceLifecycleEvents;
+    }
+
+    ModelImageLifecycleEvents modelImageLifecycleEvents() {
+        return modelImageLifecycleEvents;
     }
 
     AnimationResourceLifecycleEvents animationResourceLifecycleEvents() {
@@ -863,17 +870,12 @@ final class HostSessionCoordinators {
         return outcome;
     }
 
-    /**
-     * Runtime-privileged texture-atlas layout service for the native-entry dispatcher.
-     * It shares this session's coordinator and native-invocation scope so dispatch takes
-     * exactly the plugin-facing snapshot/apply path (validation, handled flag, Undo),
-     * gated by a fixed runtime grant rather than any plugin's permissions.
-     */
+    /** Runtime-privileged atlas layout service for native-entry dispatch using a fixed runtime grant. */
     private dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasLayoutService runtimeTextureAtlasLayouts() {
         final List<dev.turboism.sdk.permission.PluginPermission> grants = List.of(
-                new RuntimeAtlasPermission(
+                runtimeAtlasPermission(
                         dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasLayoutService.READ_PERMISSION),
-                new RuntimeAtlasPermission(
+                runtimeAtlasPermission(
                         dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasLayoutService.WRITE_PERMISSION));
         return new dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasLayoutService(
                 textureAtlasLayouts,
@@ -882,17 +884,12 @@ final class HostSessionCoordinators {
                 textureAtlasNativeInvocations);
     }
 
-    private record RuntimeAtlasPermission(String id) implements dev.turboism.sdk.permission.PluginPermission {
-        @Override
-        public String scope() {
-            return RUNTIME_GRANT_SCOPE;
-        }
-
-        @Override
-        public String reason() {
-            return RUNTIME_GRANT_REASON;
-        }
+    private static dev.turboism.sdk.permission.PluginPermission runtimeAtlasPermission(final String id) {
+        return new RuntimeAtlasPermission(id, RUNTIME_GRANT_SCOPE, RUNTIME_GRANT_REASON);
     }
+
+    private record RuntimeAtlasPermission(String id, String scope, String reason)
+            implements dev.turboism.sdk.permission.PluginPermission {}
 
     private void closeEventBrokerBindings() {
         final List<Registration> toClose = new java.util.ArrayList<>();

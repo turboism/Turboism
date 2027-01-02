@@ -387,10 +387,8 @@
       "overrides": {
         "5.0.00..5.2.03": {
           "method": "stopCellEditing",
-          "descriptor": "()Z"
-        },
-        "5.3.00..5.3.05": {
-          "expectedShapeSha256": "2ea6bae1acb001e21ee7b7dc28697084507e0f83b36fbbd8593c5b15100ca65c"
+          "descriptor": "()Z",
+          "expectedShapeSha256": "37d9c3928ca11dde683b75e7c451d7e0e28e0ac39469cef2512547863d2d2013"
         }
       },
       "referencedFields": [ {
@@ -423,7 +421,7 @@
         "method": "<init>",
         "descriptor": "(Ljava/util/List;Lcom/live2d/ui/swingImpl/E;)V"
       } ],
-      "expectedShapeSha256": "37d9c3928ca11dde683b75e7c451d7e0e28e0ac39469cef2512547863d2d2013"
+      "expectedShapeSha256": "2ea6bae1acb001e21ee7b7dc28697084507e0f83b36fbbd8593c5b15100ca65c"
     },
     "tableParamDialogBatchCheck": {
       "owner": "com/live2d/cubism/view/palette/parameter/dialog/ak",
@@ -590,6 +588,202 @@
         "descriptor": "(Ljava/util/List;Lcom/live2d/ui/swingImpl/E;)V"
       } ],
       "expectedShapeSha256": "b37f9a091526ada5f959222d0db70e18092294e8b1ebfedd51bace44a8fdefad"
+    },
+    "movieTrackStartEditUndo": {
+      "owner": "jp/noids/movie/ui/track/edit/a/g",
+      "method": "undo",
+      "descriptor": "()V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      },
+      "referencedFields": [ {
+        "owner": "jp/noids/movie/ui/track/edit/a/g",
+        "name": "a",
+        "descriptor": "Ljp/noids/movie/track/IMvTrack;"
+      }, {
+        "owner": "jp/noids/movie/ui/track/edit/a/g",
+        "name": "b",
+        "descriptor": "I"
+      }, {
+        "owner": "jp/noids/movie/ui/track/edit/a/g",
+        "name": "c",
+        "descriptor": "I"
+      } ],
+      "referencedCallees": [ {
+        "owner": "jp/noids/movie/track/IMvTrack",
+        "method": "getStart",
+        "descriptor": "()I"
+      }, {
+        "owner": "jp/noids/movie/track/IMvTrack",
+        "method": "setStart",
+        "descriptor": "(I)V"
+      } ],
+      "expectedShapeSha256": "178889692c8fa74b7f44fa824a357b4a5d243fcea8ae57fc170fa01c1e73e370"
+    },
+    "movieTrackDurationEditUndo": {
+      "owner": "jp/noids/movie/ui/track/edit/a/a",
+      "method": "undo",
+      "descriptor": "()V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      },
+      "referencedFields": [ {
+        "owner": "jp/noids/movie/ui/track/edit/a/a",
+        "name": "a",
+        "descriptor": "Ljp/noids/movie/track/IMvTrack;"
+      }, {
+        "owner": "jp/noids/movie/ui/track/edit/a/a",
+        "name": "b",
+        "descriptor": "I"
+      }, {
+        "owner": "jp/noids/movie/ui/track/edit/a/a",
+        "name": "c",
+        "descriptor": "I"
+      } ],
+      "referencedCallees": [ {
+        "owner": "jp/noids/movie/track/IMvTrack",
+        "method": "getDuration",
+        "descriptor": "()I"
+      }, {
+        "owner": "jp/noids/movie/track/IMvTrack",
+        "method": "setDuration",
+        "descriptor": "(I)V"
+      } ],
+      "expectedShapeSha256": "09b127636a5fb336e64221075d01f423d53132db6a5437d80ca88ddb0a5e3ad5"
+    },
+    "movieTrackBoundsEditUndo": {
+      "owner": "jp/noids/movie/ui/track/edit/a/c",
+      "method": "undo",
+      "descriptor": "()V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      },
+      "referencedFields": [ {
+        "owner": "jp/noids/movie/ui/track/edit/a/c",
+        "name": "a",
+        "descriptor": "Ljp/noids/movie/track/IMvTrack;"
+      }, {
+        "owner": "jp/noids/movie/ui/track/edit/a/c",
+        "name": "b",
+        "descriptor": "I"
+      }, {
+        "owner": "jp/noids/movie/ui/track/edit/a/c",
+        "name": "c",
+        "descriptor": "I"
+      }, {
+        "owner": "jp/noids/movie/ui/track/edit/a/c",
+        "name": "d",
+        "descriptor": "I"
+      }, {
+        "owner": "jp/noids/movie/ui/track/edit/a/c",
+        "name": "e",
+        "descriptor": "I"
+      }, {
+        "owner": "jp/noids/movie/ui/track/edit/a/c",
+        "name": "f",
+        "descriptor": "I"
+      }, {
+        "owner": "jp/noids/movie/ui/track/edit/a/c",
+        "name": "g",
+        "descriptor": "I"
+      } ],
+      "referencedCallees": [ {
+        "owner": "jp/noids/movie/track/IMvTrack",
+        "method": "getStart",
+        "descriptor": "()I"
+      }, {
+        "owner": "jp/noids/movie/track/IMvTrack",
+        "method": "getDuration",
+        "descriptor": "()I"
+      }, {
+        "owner": "jp/noids/movie/track/IMvTrack",
+        "method": "getInternalOffset",
+        "descriptor": "()I"
+      }, {
+        "owner": "jp/noids/movie/track/IMvTrack",
+        "method": "setStart",
+        "descriptor": "(I)V"
+      }, {
+        "owner": "jp/noids/movie/track/IMvTrack",
+        "method": "setDuration",
+        "descriptor": "(I)V"
+      }, {
+        "owner": "jp/noids/movie/track/IMvTrack",
+        "method": "setInternalOffset",
+        "descriptor": "(I)V"
+      } ],
+      "expectedShapeSha256": "a891d2a1323f16d2aac1ac9e439a7f1e417dc7587e85afb47f46ece59f0717f2"
+    },
+    "movieEditorSceneBoundsEditUndo": {
+      "owner": "jp/noids/movie/ui/f/c/a",
+      "method": "undo",
+      "descriptor": "()V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      },
+      "referencedFields": [ {
+        "owner": "jp/noids/movie/ui/f/c/a",
+        "name": "a",
+        "descriptor": "Ljp/noids/movie/scene/MvScene;"
+      }, {
+        "owner": "jp/noids/movie/ui/f/c/a",
+        "name": "b",
+        "descriptor": "I"
+      }, {
+        "owner": "jp/noids/movie/ui/f/c/a",
+        "name": "c",
+        "descriptor": "I"
+      }, {
+        "owner": "jp/noids/movie/ui/f/c/a",
+        "name": "d",
+        "descriptor": "I"
+      }, {
+        "owner": "jp/noids/movie/ui/f/c/a",
+        "name": "e",
+        "descriptor": "I"
+      }, {
+        "owner": "jp/noids/movie/ui/f/c/a",
+        "name": "f",
+        "descriptor": "I"
+      }, {
+        "owner": "jp/noids/movie/ui/f/c/a",
+        "name": "g",
+        "descriptor": "I"
+      } ],
+      "referencedCallees": [ {
+        "owner": "jp/noids/movie/scene/MvScene",
+        "method": "getMovieInfo",
+        "descriptor": "()Ljp/noids/movie/core/MvMovieInfo;"
+      }, {
+        "owner": "jp/noids/movie/core/MvMovieInfo",
+        "method": "getDuration",
+        "descriptor": "()I"
+      }, {
+        "owner": "jp/noids/movie/core/MvMovieInfo",
+        "method": "getWorkspaceStart",
+        "descriptor": "()I"
+      }, {
+        "owner": "jp/noids/movie/core/MvMovieInfo",
+        "method": "getWorkspaceEnd",
+        "descriptor": "(Z)I"
+      }, {
+        "owner": "jp/noids/movie/core/MvMovieInfo",
+        "method": "setDuration",
+        "descriptor": "(I)V"
+      }, {
+        "owner": "jp/noids/movie/core/MvMovieInfo",
+        "method": "setWorkspaceStart",
+        "descriptor": "(I)V"
+      }, {
+        "owner": "jp/noids/movie/core/MvMovieInfo",
+        "method": "setWorkspaceEnd",
+        "descriptor": "(I)V"
+      } ],
+      "expectedShapeSha256": "cdabca158d161084c2f63f1f3a7a66c2405546bb6c393a1a052674f4ff3a1ad2"
     }
   },
   "metadata": {
