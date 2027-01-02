@@ -1,14 +1,11 @@
 package dev.turboism.adapter.cubism.bytecode.ui;
 
-import dev.turboism.adapter.bytecode.AdapterBytecode;
-import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry.Location;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.Objects;
-import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
@@ -99,104 +96,66 @@ public final class ObjectContextMenuAppendNativeMethodTransformer implements Cla
             final Class<?> classBeingRedefined,
             final ProtectionDomain protectionDomain,
             final byte[] classfileBuffer) {
-        if (!ownerInternalName.equals(className) || classfileBuffer == null) {
-            return null;
-        }
-        if (loader != expectedClassLoader) {
-            dev.turboism.runtime.log.RuntimeDiagnostics.warn(
-                    "context-menu",
-                    "Context-menu transform skipped for " + className + " under loader " + loader + " (expected "
-                            + expectedClassLoader + ")");
-            return null;
-        }
-        try {
-            return transformMatched(className, classfileBuffer);
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            // A throwing transformer must fail the weave, not the host class load.
-            dev.turboism.runtime.log.RuntimeDiagnostics.error(
-                    "context-menu",
-                    "Context-menu transform failed for " + className + " ("
-                            + failure.getClass().getName() + ": " + failure.getMessage() + ")",
-                    null);
-            return null;
-        }
+        return ObjectContextMenuTransformerSupport.transform(
+                ownerInternalName, expectedClassLoader, loader, className, classfileBuffer, this::transformMatched);
     }
 
     private byte[] transformMatched(final String className, final byte[] classfileBuffer) {
         final int[] appendPoints = {0};
-        final byte[] transformed = AdapterBytecode.rewriteClass(
+        final byte[] transformed = ObjectContextMenuTransformerSupport.rewriteInstanceMethod(
                 classfileBuffer,
                 expectedClassLoader,
-                writer -> new ClassVisitor(Opcodes.ASM9, writer) {
+                methodName,
+                descriptor,
+                (delegate, classVersion) -> new MethodVisitor(Opcodes.ASM9, delegate) {
                     @Override
-                    public MethodVisitor visitMethod(
-                            final int access,
+                    public void visitMethodInsn(
+                            final int opcode,
+                            final String owner,
                             final String name,
-                            final String methodDescriptor,
-                            final String signature,
-                            final String[] exceptions) {
-                        final MethodVisitor delegate =
-                                super.visitMethod(access, name, methodDescriptor, signature, exceptions);
-                        if ((access & Opcodes.ACC_STATIC) != 0
-                                && methodName.equals(name)
-                                && descriptor.equals(methodDescriptor)) {
-                            return delegate;
-                        }
-                        if (!methodName.equals(name) || !descriptor.equals(methodDescriptor)) {
-                            return delegate;
-                        }
-                        return new MethodVisitor(Opcodes.ASM9, delegate) {
-                            @Override
-                            public void visitMethodInsn(
-                                    final int opcode,
-                                    final String owner,
-                                    final String name,
-                                    final String invokedDescriptor,
-                                    final boolean isInterface) {
-                                if (opcode == Opcodes.INVOKEVIRTUAL
-                                        && appendOwnerInternalName.equals(owner)
-                                        && appendMethodName.equals(name)
-                                        && appendDescriptor.equals(invokedDescriptor)) {
-                                    appendPoints[0]++;
-                                    if (appendPoints[0] == injectionPoint) {
-                                        if (appendArgumentCount == 1) {
-                                            // Stack is menu, item. Duplicate menu below the argument.
-                                            super.visitInsn(Opcodes.DUP2);
-                                            super.visitInsn(Opcodes.POP);
-                                        } else {
-                                            // Stack is menu, item, constraints. Duplicate menu below both arguments.
-                                            super.visitInsn(Opcodes.DUP2_X1);
-                                            super.visitInsn(Opcodes.POP2);
-                                            super.visitInsn(Opcodes.DUP_X2);
-                                        }
-                                        super.visitLdcInsn(location.name());
-                                        emitSource();
-                                        super.visitMethodInsn(
-                                                Opcodes.INVOKESTATIC,
-                                                "dev/turboism/ui/context/NativeObjectContextMenuBridge",
-                                                "augment",
-                                                "(Ljava/lang/Object;Ljava/lang/String;Ljava/lang/Object;)Ljava/lang/Object;",
-                                                false);
-                                        super.visitInsn(Opcodes.POP);
-                                    }
+                            final String invokedDescriptor,
+                            final boolean isInterface) {
+                        if (opcode == Opcodes.INVOKEVIRTUAL
+                                && appendOwnerInternalName.equals(owner)
+                                && appendMethodName.equals(name)
+                                && appendDescriptor.equals(invokedDescriptor)) {
+                            appendPoints[0]++;
+                            if (appendPoints[0] == injectionPoint) {
+                                if (appendArgumentCount == 1) {
+                                    // Stack is menu, item. Duplicate menu below the argument.
+                                    super.visitInsn(Opcodes.DUP2);
+                                    super.visitInsn(Opcodes.POP);
+                                } else {
+                                    // Stack is menu, item, constraints. Duplicate menu below both arguments.
+                                    super.visitInsn(Opcodes.DUP2_X1);
+                                    super.visitInsn(Opcodes.POP2);
+                                    super.visitInsn(Opcodes.DUP_X2);
                                 }
-                                super.visitMethodInsn(opcode, owner, name, invokedDescriptor, isInterface);
+                                super.visitLdcInsn(location.name());
+                                emitSource();
+                                super.visitMethodInsn(
+                                        Opcodes.INVOKESTATIC,
+                                        "dev/turboism/ui/context/NativeObjectContextMenuBridge",
+                                        "augment",
+                                        "(Ljava/lang/Object;Ljava/lang/String;Ljava/lang/Object;)Ljava/lang/Object;",
+                                        false);
+                                super.visitInsn(Opcodes.POP);
                             }
+                        }
+                        super.visitMethodInsn(opcode, owner, name, invokedDescriptor, isInterface);
+                    }
 
-                            private void emitSource() {
-                                super.visitVarInsn(Opcodes.ALOAD, sourceLocals[0]);
-                                for (int index = 1; index < sourceLocals.length; index++) {
-                                    super.visitVarInsn(Opcodes.ALOAD, sourceLocals[index]);
-                                    super.visitMethodInsn(
-                                            Opcodes.INVOKESTATIC,
-                                            "dev/turboism/ui/context/NativeObjectContextMenuBridge",
-                                            "mergeSources",
-                                            "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
-                                            false);
-                                }
-                            }
-                        };
+                    private void emitSource() {
+                        super.visitVarInsn(Opcodes.ALOAD, sourceLocals[0]);
+                        for (int index = 1; index < sourceLocals.length; index++) {
+                            super.visitVarInsn(Opcodes.ALOAD, sourceLocals[index]);
+                            super.visitMethodInsn(
+                                    Opcodes.INVOKESTATIC,
+                                    "dev/turboism/ui/context/NativeObjectContextMenuBridge",
+                                    "mergeSources",
+                                    "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
+                                    false);
+                        }
                     }
                 },
                 () -> appendPoints[0] == expectedAppendPoints);
