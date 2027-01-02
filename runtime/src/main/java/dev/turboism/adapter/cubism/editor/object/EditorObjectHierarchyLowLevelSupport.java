@@ -340,8 +340,7 @@ abstract class EditorObjectHierarchyLowLevelSupport {
                 "art-mesh",
                 "cubism.editor-model.model-source.all-art-meshes",
                 "Create ArtMesh " + objectName,
-                "ART_MESH",
-                "artMesh");
+                "ART_MESH");
     }
 
     void writeCreatedSourceThroughCoordinator(
@@ -359,8 +358,7 @@ abstract class EditorObjectHierarchyLowLevelSupport {
             final String contributionIdentitySegment,
             final String registeredAlias,
             final String historyLabel,
-            final String targetKind,
-            final String changeField) {
+            final String targetKind) {
         writeCreatedSourceThroughCoordinator(
                 null,
                 modelSource,
@@ -378,8 +376,7 @@ abstract class EditorObjectHierarchyLowLevelSupport {
                 contributionIdentitySegment,
                 registeredAlias,
                 historyLabel,
-                targetKind,
-                changeField);
+                targetKind);
     }
 
     void writeCreatedSourceThroughCoordinator(
@@ -399,8 +396,7 @@ abstract class EditorObjectHierarchyLowLevelSupport {
             final String contributionIdentitySegment,
             final String registeredAlias,
             final String historyLabel,
-            final String targetKind,
-            final String changeField) {
+            final String targetKind) {
         final boolean nativePartAttachment = EditorReviewedGeneration.admits(resolver)
                 && (CREATE_PART_ACTION.equals(action)
                         || CREATE_ART_MESH_ACTION.equals(action)
@@ -505,7 +501,7 @@ abstract class EditorObjectHierarchyLowLevelSupport {
                                 List.of(new HistoryChange(
                                         HistoryChange.Operation.ADD,
                                         Optional.of(0),
-                                        Optional.of(changeField),
+                                        Optional.empty(),
                                         Optional.empty(),
                                         Optional.of(objectId),
                                         new HistoryEditContext(
@@ -542,7 +538,7 @@ abstract class EditorObjectHierarchyLowLevelSupport {
             changes.add(new HistoryChange(
                     HistoryChange.Operation.ADD,
                     Optional.of(index),
-                    Optional.of(family.equals("Part") ? "part" : "artMesh"),
+                    Optional.empty(),
                     Optional.empty(),
                     Optional.of(created.get(index).id()),
                     new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of())));
