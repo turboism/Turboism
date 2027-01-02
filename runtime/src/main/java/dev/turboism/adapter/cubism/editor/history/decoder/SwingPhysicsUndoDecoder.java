@@ -19,6 +19,7 @@ import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
 import dev.turboism.sdk.cubism.history.HistoryVocabulary;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -36,6 +37,19 @@ final class SwingPhysicsUndoDecoder {
             EditorSwingHistorySliceLoader.PHYSICS_SETTING_EDIT_BEFORE_ALIAS,
             EditorSwingHistorySliceLoader.PHYSICS_SETTING_EDIT_AFTER_ALIAS,
             EditorSwingHistorySliceLoader.PHYSICS_SETTING_NAME_ALIAS);
+
+    private static final Set<String> SETTING_DETAIL_ALIASES = Set.of(
+            EditorSwingHistorySliceLoader.PHYSICS_SETTING_ENABLE_ALIAS,
+            EditorSwingHistorySliceLoader.PHYSICS_SETTING_INPUTS_ALIAS,
+            EditorSwingHistorySliceLoader.PHYSICS_SETTING_OUTPUTS_ALIAS,
+            EditorSwingHistorySliceLoader.PHYSICS_SETTING_VERTICES_ALIAS,
+            EditorSwingHistorySliceLoader.PHYSICS_SETTING_TOTAL_ANGLE_ALIAS,
+            EditorSwingHistorySliceLoader.PHYSICS_SETTING_NORMALIZED_POSITION_MIN_ALIAS,
+            EditorSwingHistorySliceLoader.PHYSICS_SETTING_NORMALIZED_POSITION_DEFAULT_ALIAS,
+            EditorSwingHistorySliceLoader.PHYSICS_SETTING_NORMALIZED_POSITION_MAX_ALIAS,
+            EditorSwingHistorySliceLoader.PHYSICS_SETTING_NORMALIZED_ANGLE_MIN_ALIAS,
+            EditorSwingHistorySliceLoader.PHYSICS_SETTING_NORMALIZED_ANGLE_DEFAULT_ALIAS,
+            EditorSwingHistorySliceLoader.PHYSICS_SETTING_NORMALIZED_ANGLE_MAX_ALIAS);
 
     private static final Set<String> PRESET_ALIASES = Set.of(
             EditorSwingHistorySliceLoader.PHYSICS_PRESET_EDIT_CLASS_ALIAS,
@@ -57,7 +71,18 @@ final class SwingPhysicsUndoDecoder {
     }
 
     static Set<String> declaredProperties() {
-        return Set.of("physicsSettings", "physicsPreset", "physicsSettingsSet");
+        return Set.of(
+                "name",
+                "physicsSettings",
+                "physicsEnabled",
+                "physicsInputs",
+                "physicsOutputs",
+                "physicsVertices",
+                "physicsTotalAngle",
+                "physicsPositionNormalization",
+                "physicsAngleNormalization",
+                "physicsPreset",
+                "physicsSettingsSet");
     }
 
     static Set<String> declaredDiagnosticCodes() {
@@ -144,17 +169,73 @@ final class SwingPhysicsUndoDecoder {
         final HistoryTarget target =
                 new HistoryTarget("PHYSICS_SETTINGS", Optional.empty(), afterName.or(() -> beforeName));
 
-        if (beforeName.isPresent() && afterName.isPresent()) {
-            final HistoryChange change =
-                    HistoryChange.set(0, "physicsSettings", beforeName.orElseThrow(), afterName.orElseThrow());
-            return Tier2Decode.of(new HistoryEntryDetail(
-                    summary(label),
-                    HistoryAction.DetailLevel.FULL,
-                    HistoryOrigin.hostUnattributed(),
-                    List.of(target),
-                    List.of(change),
-                    Optional.empty(),
-                    Optional.empty()));
+        if (beforeObj.isPresent() && afterObj.isPresent()) {
+            final Object before = beforeObj.orElseThrow();
+            final Object after = afterObj.orElseThrow();
+            final List<HistoryChange> changes = new ArrayList<>();
+            if (beforeName.isPresent() && afterName.isPresent() && !beforeName.equals(afterName)) {
+                changes.add(HistoryChange.set(0, "name", beforeName.orElseThrow(), afterName.orElseThrow()));
+            }
+            if (authorized(resolver, SETTING_DETAIL_ALIASES)) {
+                addBooleanDiff(
+                        resolver,
+                        EditorSwingHistorySliceLoader.PHYSICS_SETTING_ENABLE_ALIAS,
+                        "physicsEnabled",
+                        before,
+                        after,
+                        changes);
+                addCollectionSizeDiff(
+                        resolver,
+                        EditorSwingHistorySliceLoader.PHYSICS_SETTING_INPUTS_ALIAS,
+                        "physicsInputs",
+                        before,
+                        after,
+                        changes);
+                addCollectionSizeDiff(
+                        resolver,
+                        EditorSwingHistorySliceLoader.PHYSICS_SETTING_OUTPUTS_ALIAS,
+                        "physicsOutputs",
+                        before,
+                        after,
+                        changes);
+                addCollectionSizeDiff(
+                        resolver,
+                        EditorSwingHistorySliceLoader.PHYSICS_SETTING_VERTICES_ALIAS,
+                        "physicsVertices",
+                        before,
+                        after,
+                        changes);
+                addFloatDiff(
+                        resolver,
+                        EditorSwingHistorySliceLoader.PHYSICS_SETTING_TOTAL_ANGLE_ALIAS,
+                        "physicsTotalAngle",
+                        before,
+                        after,
+                        changes);
+                addNormalizationRangeDiff(
+                        resolver,
+                        EditorSwingHistorySliceLoader.PHYSICS_SETTING_NORMALIZED_POSITION_MIN_ALIAS,
+                        EditorSwingHistorySliceLoader.PHYSICS_SETTING_NORMALIZED_POSITION_DEFAULT_ALIAS,
+                        EditorSwingHistorySliceLoader.PHYSICS_SETTING_NORMALIZED_POSITION_MAX_ALIAS,
+                        "physicsPositionNormalization",
+                        before,
+                        after,
+                        changes);
+                addNormalizationRangeDiff(
+                        resolver,
+                        EditorSwingHistorySliceLoader.PHYSICS_SETTING_NORMALIZED_ANGLE_MIN_ALIAS,
+                        EditorSwingHistorySliceLoader.PHYSICS_SETTING_NORMALIZED_ANGLE_DEFAULT_ALIAS,
+                        EditorSwingHistorySliceLoader.PHYSICS_SETTING_NORMALIZED_ANGLE_MAX_ALIAS,
+                        "physicsAngleNormalization",
+                        before,
+                        after,
+                        changes);
+            }
+            if (!changes.isEmpty()) {
+                return Tier2Decode.of(SwingUndoDecoderSupport.fullDetail(label, target, List.copyOf(changes)));
+            }
+            return Tier2Decode.of(SwingUndoDecoderSupport.partialDetail(
+                    label, target, "physicsSettings", "history.swing.physics.settings-partial"));
         }
         final HistoryChange partialChange = new HistoryChange(
                 HistoryChange.Operation.SET,
@@ -172,7 +253,7 @@ final class SwingPhysicsUndoDecoder {
                         List.of(partialChange),
                         Optional.empty(),
                         Optional.of("history.swing.physics.settings-partial")),
-                afterName.isEmpty());
+                afterObj.isEmpty());
     }
 
     private Tier2Decode decodePresetEdit(
@@ -279,6 +360,119 @@ final class SwingPhysicsUndoDecoder {
         return settingObj
                 .flatMap(s -> invoke(resolver, EditorSwingHistorySliceLoader.PHYSICS_SETTING_NAME_ALIAS, s))
                 .flatMap(v -> optionalText(v, MAX_VALUE_LENGTH));
+    }
+
+    private static void addBooleanDiff(
+            final VerifiedMemberResolver resolver,
+            final String alias,
+            final String property,
+            final Object before,
+            final Object after,
+            final List<HistoryChange> changes) {
+        final Optional<Boolean> beforeVal = readBoolean(resolver, alias, before);
+        final Optional<Boolean> afterVal = readBoolean(resolver, alias, after);
+        if (beforeVal.isPresent() && afterVal.isPresent() && !beforeVal.equals(afterVal)) {
+            changes.add(HistoryChange.set(
+                    0,
+                    property,
+                    HistoryVocabulary.encodeBoolean(beforeVal.orElseThrow()),
+                    HistoryVocabulary.encodeBoolean(afterVal.orElseThrow())));
+        }
+    }
+
+    private static void addCollectionSizeDiff(
+            final VerifiedMemberResolver resolver,
+            final String alias,
+            final String property,
+            final Object before,
+            final Object after,
+            final List<HistoryChange> changes) {
+        final Optional<Integer> beforeSize = readCollectionSize(resolver, alias, before);
+        final Optional<Integer> afterSize = readCollectionSize(resolver, alias, after);
+        if (beforeSize.isPresent() && afterSize.isPresent() && !beforeSize.equals(afterSize)) {
+            changes.add(HistoryChange.set(
+                    0,
+                    property,
+                    HistoryVocabulary.encodeValueToken("ITEM_COUNT", Integer.toString(beforeSize.orElseThrow())),
+                    HistoryVocabulary.encodeValueToken("ITEM_COUNT", Integer.toString(afterSize.orElseThrow()))));
+        }
+    }
+
+    private static void addFloatDiff(
+            final VerifiedMemberResolver resolver,
+            final String alias,
+            final String property,
+            final Object before,
+            final Object after,
+            final List<HistoryChange> changes) {
+        final Optional<String> beforeVal = readNormalizedFloat(resolver, alias, before);
+        final Optional<String> afterVal = readNormalizedFloat(resolver, alias, after);
+        if (beforeVal.isPresent() && afterVal.isPresent() && !beforeVal.equals(afterVal)) {
+            changes.add(HistoryChange.set(0, property, beforeVal.orElseThrow(), afterVal.orElseThrow()));
+        }
+    }
+
+    private static void addNormalizationRangeDiff(
+            final VerifiedMemberResolver resolver,
+            final String minAlias,
+            final String defaultAlias,
+            final String maxAlias,
+            final String property,
+            final Object before,
+            final Object after,
+            final List<HistoryChange> changes) {
+        final Optional<String> beforeRange = readNormalizationRange(resolver, minAlias, defaultAlias, maxAlias, before);
+        final Optional<String> afterRange = readNormalizationRange(resolver, minAlias, defaultAlias, maxAlias, after);
+        if (beforeRange.isPresent() && afterRange.isPresent() && !beforeRange.equals(afterRange)) {
+            changes.add(HistoryChange.set(0, property, beforeRange.orElseThrow(), afterRange.orElseThrow()));
+        }
+    }
+
+    private static Optional<Boolean> readBoolean(
+            final VerifiedMemberResolver resolver, final String alias, final Object settingObj) {
+        return invoke(resolver, alias, settingObj)
+                .filter(Boolean.class::isInstance)
+                .map(Boolean.class::cast);
+    }
+
+    private static Optional<Integer> readCollectionSize(
+            final VerifiedMemberResolver resolver, final String alias, final Object settingObj) {
+        return invoke(resolver, alias, settingObj)
+                .filter(Collection.class::isInstance)
+                .map(value -> ((Collection<?>) value).size());
+    }
+
+    private static Optional<String> readNormalizedFloat(
+            final VerifiedMemberResolver resolver, final String alias, final Object settingObj) {
+        return invoke(resolver, alias, settingObj)
+                .filter(Number.class::isInstance)
+                .map(Number.class::cast)
+                .flatMap(SwingPhysicsUndoDecoder::formatFiniteFloat);
+    }
+
+    private static Optional<String> formatFiniteFloat(final Number value) {
+        final float raw = value.floatValue();
+        if (!Float.isFinite(raw)) {
+            return Optional.empty();
+        }
+        final float normalized = raw == 0.0f ? 0.0f : raw;
+        return Optional.of(SwingUndoDecoderSupport.formatNumber(normalized));
+    }
+
+    private static Optional<String> readNormalizationRange(
+            final VerifiedMemberResolver resolver,
+            final String minAlias,
+            final String defaultAlias,
+            final String maxAlias,
+            final Object settingObj) {
+        final Optional<String> min = readNormalizedFloat(resolver, minAlias, settingObj);
+        final Optional<String> def = readNormalizedFloat(resolver, defaultAlias, settingObj);
+        final Optional<String> max = readNormalizedFloat(resolver, maxAlias, settingObj);
+        if (min.isEmpty() || def.isEmpty() || max.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(HistoryVocabulary.encodeValueToken(
+                "PHYSICS_NORMALIZATION_RANGE", min.orElseThrow(), def.orElseThrow(), max.orElseThrow()));
     }
 
     private static Optional<String> presetSummary(

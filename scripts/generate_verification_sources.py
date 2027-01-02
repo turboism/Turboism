@@ -50,6 +50,7 @@ from turboism_dev import class_pins
 from turboism_dev.alias_vocabulary import VocabularyError
 from turboism_dev.alias_vocabulary import constants as vocabulary_constants
 from turboism_dev.alias_vocabulary import declaration as vocabulary_declaration
+from turboism_dev.family_records import resolve_family_packs, resolve_family_records
 from turboism_dev.json_io import read_json
 from turboism_dev.manifest_renderer import (
     SLICE_CATALOG_RELPATH,
@@ -210,8 +211,11 @@ def load_families(root: Path) -> list[dict]:
         for key in ("family", "files"):
             if key not in family:
                 raise GenerationError(f"{path.name}: missing key {key!r}")
-        family.setdefault("records", [])
-        family.setdefault("packs", [])
+        try:
+            family["records"] = resolve_family_records(family, root=root)
+            family["packs"] = resolve_family_packs(family, root=root)
+        except (OSError, ValueError) as exc:
+            raise GenerationError(f"{path.name}: invalid record/pack specification: {exc}") from exc
         family.setdefault("extraLiterals", [])
         family.setdefault("coverageSources", [])
         family.setdefault("coverageSourceGlobs", [])
@@ -309,6 +313,7 @@ def family_universe(family: dict, records: dict, packs: dict) -> set[str]:
     universe: set[str] = set()
     for name in family["records"]:
         record = records[name]
+        universe.add(name)
         universe |= record["aliases"]
         universe |= record["capabilityIds"]
         for field in SCALAR_FIELDS:

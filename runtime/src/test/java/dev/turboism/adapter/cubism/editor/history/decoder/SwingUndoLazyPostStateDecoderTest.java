@@ -560,9 +560,17 @@ final class SwingUndoLazyPostStateDecoderTest {
         setField(layerStateEdit, layerStateBeforeSel.memberName(), beforeLayerRef);
 
         final String expectedBeforeSummary = HistoryVocabulary.encodeValueToken(
-                "LAYER_REF_SUMMARY", "0.5", "true", "false", "[1.0,0.0,0.0;0.0,1.0,0.0]");
+                "LAYER_REF_SUMMARY",
+                "0.5",
+                HistoryVocabulary.encodeBoolean(true),
+                HistoryVocabulary.encodeBoolean(false),
+                "[1.0,0.0,0.0;0.0,1.0,0.0]");
         final String expectedAfterSummary = HistoryVocabulary.encodeValueToken(
-                "LAYER_REF_SUMMARY", "0.8", "false", "true", "[1.0,0.0,12.0;0.0,1.0,24.0]");
+                "LAYER_REF_SUMMARY",
+                "0.8",
+                HistoryVocabulary.encodeBoolean(false),
+                HistoryVocabulary.encodeBoolean(true),
+                "[1.0,0.0,12.0;0.0,1.0,24.0]");
 
         final SwingUndoDecoderRegistry.SwingDecodeResult layerTip =
                 registry.decode(resolver, layerStateEdit, SwingUndoDecodeContext.ADD_EDIT_TIP);
@@ -636,7 +644,11 @@ final class SwingUndoLazyPostStateDecoderTest {
         setField(partialLayerRef, layerRefTransformSel.memberName() + "_val", null);
         assertEquals(
                 Optional.of(HistoryVocabulary.encodeValueToken(
-                        "LAYER_REF_SUMMARY", "1.0", "true", "true", HistoryVocabulary.encodeValueToken("UNKNOWN"))),
+                        "LAYER_REF_SUMMARY",
+                        "1.0",
+                        HistoryVocabulary.encodeBoolean(true),
+                        HistoryVocabulary.encodeBoolean(true),
+                        HistoryVocabulary.encodeValueToken("UNKNOWN"))),
                 SwingUndoDecoderSupport.formatValue(resolver, partialLayerRef));
 
         // 2c) SwingUiCoreUndoDecoder: jp/noids/ui/l/e marks lazyPostStatePending=true for both pre-undo and post-undo

@@ -8,6 +8,7 @@ import dev.turboism.sdk.cubism.history.HistoryEditContext;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.awt.Color;
 import java.util.List;
 import java.util.Locale;
@@ -348,7 +349,8 @@ final class PropertyUndoDecoder implements NativeHistoryDecoder {
                 final String text = ModelTargetProjection.semanticString(value);
                 yield text.isEmpty() ? Optional.empty() : Optional.of(text);
             }
-            case BOOLEAN -> value instanceof Boolean flag ? Optional.of(Boolean.toString(flag)) : Optional.empty();
+            case BOOLEAN ->
+                value instanceof Boolean flag ? Optional.of(HistoryVocabulary.encodeBoolean(flag)) : Optional.empty();
             case INTEGER ->
                 value instanceof Byte || value instanceof Short || value instanceof Integer || value instanceof Long
                         ? Optional.of(Long.toString(((Number) value).longValue()))

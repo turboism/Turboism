@@ -42,6 +42,25 @@ public final class BatchRetransform {
         Instrumentation instrumentation();
 
         /**
+         * Reports whether read-only target preparation can safely run on a worker thread before
+         * serial bridge publication and transformer registration.
+         *
+         * @return {@code true} when {@link #prepareReadOnly()} is safe to run concurrently
+         */
+        default boolean supportsParallelPrepare() {
+            return false;
+        }
+
+        /**
+         * Performs read-only target preparation without publishing bridges or registering
+         * transformers. Implementations returning {@code true} from
+         * {@link #supportsParallelPrepare()} must make this method safe for concurrent execution.
+         *
+         * @throws Exception when read-only target preparation fails
+         */
+        default void prepareReadOnly() throws Exception {}
+
+        /**
          * Publishes bridges, registers transformers, and collects target classes without
          * retransforming yet.
          *

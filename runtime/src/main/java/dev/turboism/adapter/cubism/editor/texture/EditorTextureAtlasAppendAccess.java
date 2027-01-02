@@ -1,8 +1,6 @@
 package dev.turboism.adapter.cubism.editor.texture;
 
 import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.dimension;
-import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.findModelImage;
-import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.findModelImageGuid;
 import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.guidValue;
 import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.list;
 import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.registerAppliedUndo;
@@ -32,7 +30,9 @@ import java.awt.geom.AffineTransform;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -68,7 +68,7 @@ final class EditorTextureAtlasAppendAccess {
     private static final String REINIT_INPUT = "cubism.texture-atlas.texture-manager.reinit-input";
 
     private static final String TEXTURE_ATLASES = "cubism.editor-model.texture-manager.texture-atlases";
-    private static final String ALL_ART_MESHES = "cubism.editor-model.model-source.all-art-meshes";
+    private static final String ALL_MODEL_IMAGES = "cubism.editor-model.texture-manager.all-model-images";
 
     static final Set<String> APPEND_ATLAS_REQUIRED_ALIASES = Set.of(
             ATLAS_CREATE,
@@ -87,9 +87,31 @@ final class EditorTextureAtlasAppendAccess {
             CHANGE_INPUT_TO_ATLAS,
             REINIT_INPUT);
 
-    @FunctionalInterface
     interface ArtMeshInputObserver {
-        Optional<ArtMeshTextureInput> observe(String identity, Object source, Object model, ArtMeshId target);
+        Map<ArtMeshId, Optional<ArtMeshTextureInput>> observeAll(String identity, Object source, Object model);
+
+        Map<ArtMeshId, Optional<ArtMeshTextureInput>> observeExisting(
+                String identity, Object source, Object model, Collection<ArtMeshId> targets);
+
+        static ArtMeshInputObserver from(final EditorTextureRegistrationBindingAccess access) {
+            Objects.requireNonNull(access, "access");
+            return new ArtMeshInputObserver() {
+                @Override
+                public Map<ArtMeshId, Optional<ArtMeshTextureInput>> observeAll(
+                        final String identity, final Object source, final Object model) {
+                    return access.observeAllTextureInputsOnEdt(identity, source, model);
+                }
+
+                @Override
+                public Map<ArtMeshId, Optional<ArtMeshTextureInput>> observeExisting(
+                        final String identity,
+                        final Object source,
+                        final Object model,
+                        final Collection<ArtMeshId> targets) {
+                    return access.observeExistingTextureInputsOnEdt(identity, source, model, targets);
+                }
+            };
+        }
     }
 
     private final VerifiedMemberResolver resolver;
@@ -219,6 +241,7 @@ final class EditorTextureAtlasAppendAccess {
 
         final Map<ModelImageId, Object> modelImages = new LinkedHashMap<>();
         final Map<ModelImageId, Object> modelImageGuids = new LinkedHashMap<>();
+        Map<String, ModelImageWithGuid> allModelImagesById = null;
         for (final ModelImagePlacement placement : plan.placements()) {
             final ModelImageId id = placement.modelImageId();
             if (existingPlacedImageGuids.contains(id.value())) {
@@ -226,8 +249,15 @@ final class EditorTextureAtlasAppendAccess {
                         "ModelImage is already placed on an existing atlas page: " + id.value());
             }
             if (!modelImages.containsKey(id)) {
-                final Object modelImage = findModelImage(callSites, source, id);
-                final Object guid = findModelImageGuid(callSites, source, id);
+                if (allModelImagesById == null) {
+                    allModelImagesById = indexModelImages(manager);
+                }
+                final ModelImageWithGuid resolved = allModelImagesById.get(id.value());
+                if (resolved == null) {
+                    throw new NoSuchElementException("Cubism model image is absent: " + id.value());
+                }
+                final Object modelImage = resolved.modelImage();
+                final Object guid = resolved.guid();
                 final int imgW =
                         dimension(callSites, modelImage, "cubism.editor-model.model-image.width", "model image");
                 final int imgH =
@@ -249,20 +279,9 @@ final class EditorTextureAtlasAppendAccess {
 
         return dev.turboism.core.event.DeferredSemanticLifecycleScope.enterIfPresent(
                 () -> {
-                    // Capture before-state of all art mesh texture inputs to verify applied and restored bindings
-                    final Map<ArtMeshId, Optional<ArtMeshTextureInput>> beforeMeshInputs = new LinkedHashMap<>();
-                    for (final Object meshSource : list(callSites, ALL_ART_MESHES, source, "art mesh")) {
-                        if (callSites.artMeshSourceClass().isInstance(meshSource)) {
-                            final Object idObj =
-                                    callSites.parameterControllableSourceId().invoke(meshSource);
-                            final Object text = callSites.idValue().invoke(idObj);
-                            if (text instanceof String meshId && !meshId.isBlank()) {
-                                final ArtMeshId targetId = new ArtMeshId(meshId);
-                                beforeMeshInputs.put(
-                                        targetId, inputObserver.observe(identity, source, model, targetId));
-                            }
-                        }
-                    }
+                    // Capture before-state of all art mesh texture inputs in a single pass
+                    final Map<ArtMeshId, Optional<ArtMeshTextureInput>> beforeMeshInputs =
+                            inputObserver.observeAll(identity, source, model);
 
                     final List<Object> newAtlases = new ArrayList<>(oldPageCount + plan.pageCount());
                     newAtlases.addAll(oldAtlases);
@@ -456,18 +475,8 @@ final class EditorTextureAtlasAppendAccess {
 
         final int finalTargetIndex = targetIndex;
         dev.turboism.core.event.DeferredSemanticLifecycleScope.enterConfirmedIfPresent(() -> {
-            final Map<ArtMeshId, Optional<ArtMeshTextureInput>> beforeMeshInputs = new LinkedHashMap<>();
-            for (final Object meshSource : list(callSites, ALL_ART_MESHES, source, "art mesh")) {
-                if (callSites.artMeshSourceClass().isInstance(meshSource)) {
-                    final Object idObj =
-                            callSites.parameterControllableSourceId().invoke(meshSource);
-                    final Object text = callSites.idValue().invoke(idObj);
-                    if (text instanceof String meshId && !meshId.isBlank()) {
-                        final ArtMeshId targetId = new ArtMeshId(meshId);
-                        beforeMeshInputs.put(targetId, inputObserver.observe(identity, source, model, targetId));
-                    }
-                }
-            }
+            final Map<ArtMeshId, Optional<ArtMeshTextureInput>> beforeMeshInputs =
+                    inputObserver.observeAll(identity, source, model);
 
             final Object resizedAtlas =
                     callSites.newTextureAtlasCreate().construct(source, oldName, widthPixels, heightPixels);
@@ -544,6 +553,22 @@ final class EditorTextureAtlasAppendAccess {
     }
 
     private record CopiedEntry(Object imageGuid, AffineTransform transform) {}
+
+    private record ModelImageWithGuid(Object modelImage, Object guid) {}
+
+    private Map<String, ModelImageWithGuid> indexModelImages(final Object manager) {
+        final List<?> rawImages = list(callSites, ALL_MODEL_IMAGES, manager, "model image");
+        final Map<String, ModelImageWithGuid> indexed = new HashMap<>(Math.max(16, rawImages.size() * 2));
+        for (final Object image : rawImages) {
+            if (!callSites.modelImageClass().isInstance(image)) {
+                throw new IllegalStateException("Editor model image collection contains an invalid value.");
+            }
+            final Object guid = callSites.modelImageGuid().invoke(image);
+            final String guidStr = guidValue(callSites, guid, "model image");
+            indexed.putIfAbsent(guidStr, new ModelImageWithGuid(image, guid));
+        }
+        return indexed;
+    }
 
     private AffineTransform safeEntryTransform(final Object entry) {
         try {
@@ -701,15 +726,15 @@ final class EditorTextureAtlasAppendAccess {
                 if (!oldGuids.get(i).equals(guidValue(callSites, guid, "texture atlas"))) return false;
             }
         }
+        final Map<ArtMeshId, Optional<ArtMeshTextureInput>> currentMeshInputs =
+                inputObserver.observeExisting(identity, source, model, beforeMeshInputs.keySet());
         for (final Map.Entry<ArtMeshId, Optional<ArtMeshTextureInput>> entry : beforeMeshInputs.entrySet()) {
             final ArtMeshId meshId = entry.getKey();
             final Optional<ArtMeshTextureInput> before = entry.getValue();
-            final Optional<ArtMeshTextureInput> now;
-            try {
-                now = inputObserver.observe(identity, source, model, meshId);
-            } catch (NoSuchElementException deleted) {
+            if (!currentMeshInputs.containsKey(meshId)) {
                 return false;
             }
+            final Optional<ArtMeshTextureInput> now = currentMeshInputs.get(meshId);
             if (!sameSemanticInput(before, now)) {
                 return false;
             }
@@ -785,15 +810,15 @@ final class EditorTextureAtlasAppendAccess {
         for (final ModelImagePlacement p : placements) {
             expectedAtlasByImage.put(p.modelImageId(), createdPageIds.get(p.pageIndex()));
         }
+        final Map<ArtMeshId, Optional<ArtMeshTextureInput>> currentMeshInputs =
+                inputObserver.observeExisting(identity, source, model, beforeMeshInputs.keySet());
         for (final Map.Entry<ArtMeshId, Optional<ArtMeshTextureInput>> entry : beforeMeshInputs.entrySet()) {
             final ArtMeshId meshId = entry.getKey();
             final Optional<ArtMeshTextureInput> before = entry.getValue();
-            final Optional<ArtMeshTextureInput> now;
-            try {
-                now = inputObserver.observe(identity, source, model, meshId);
-            } catch (NoSuchElementException deleted) {
+            if (!currentMeshInputs.containsKey(meshId)) {
                 return false;
             }
+            final Optional<ArtMeshTextureInput> now = currentMeshInputs.get(meshId);
             if (before.isPresent() && before.get().kind() == ArtMeshTextureInput.Kind.MODEL_IMAGE) {
                 final ModelImageId imgId = before.get().modelImageId().orElse(null);
                 if (imgId != null && expectedAtlasByImage.containsKey(imgId)) {
@@ -831,16 +856,16 @@ final class EditorTextureAtlasAppendAccess {
             final Object guid = callSites.textureAtlasGuid_method().invoke(current.get(i));
             if (!oldGuids.get(i).equals(guidValue(callSites, guid, "texture atlas"))) return false;
         }
+        final Map<ArtMeshId, Optional<ArtMeshTextureInput>> restoredMeshInputs =
+                inputObserver.observeExisting(identity, source, model, beforeMeshInputs.keySet());
         for (final Map.Entry<ArtMeshId, Optional<ArtMeshTextureInput>> entry : beforeMeshInputs.entrySet()) {
             final ArtMeshId meshId = entry.getKey();
             final Optional<ArtMeshTextureInput> expected = entry.getValue();
-            final Optional<ArtMeshTextureInput> now;
-            try {
-                now = inputObserver.observe(identity, source, model, meshId);
-            } catch (NoSuchElementException deleted) {
+            if (!restoredMeshInputs.containsKey(meshId)) {
                 // Mesh was deleted during root transaction rollback; this is expected and valid
                 continue;
             }
+            final Optional<ArtMeshTextureInput> now = restoredMeshInputs.get(meshId);
             if (!sameSemanticInput(expected, now)) {
                 return false;
             }

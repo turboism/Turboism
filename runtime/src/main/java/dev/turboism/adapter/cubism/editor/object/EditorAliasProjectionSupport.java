@@ -214,34 +214,41 @@ abstract class EditorAliasProjectionSupport {
         @Override
         public void setId(final AliasId newId) {
             final AliasId checked = Objects.requireNonNull(newId, "id");
-            EditorHostThread.dispatch("Cubism Alias ID write", () -> {
-                requireWriteAuthorized();
-                final AliasBinding cur = current();
-                if (cur.id().equals(checked)) {
-                    return null;
-                }
-                if (bindings(source, model).stream().anyMatch(b -> b.id().equals(checked))) {
-                    throw new IllegalArgumentException("Alias ID is already present: " + checked.value());
-                }
-                final String prevIdText = cur.id().value();
-                writeAlias(
-                        source,
-                        cur,
-                        "Turboism: Set Alias ID",
-                        () -> {
-                            final Object hostId = handles().newAliasIdCreate().construct(checked.value());
-                            handles().aliasSourceSetId().invoke(cur.source(), hostId);
-                            verifyModel(source);
-                        },
-                        () -> current().id().equals(checked),
-                        () -> {
-                            final Object hostId = handles().newAliasIdCreate().construct(prevIdText);
-                            handles().aliasSourceSetId().invoke(cur.source(), hostId);
-                            verifyModel(source);
-                        },
-                        () -> current().id().value().equals(prevIdText));
-                return null;
-            });
+            EditorModelObjectLifecycleSupport.runSetId(
+                    modelObjectLifecycleEvents,
+                    ModelObjectKind.ALIAS,
+                    new ModelObjectReference(ModelObjectKind.ALIAS, id.value()),
+                    checked.value(),
+                    () -> EditorHostThread.dispatch("Cubism Alias ID write", () -> {
+                        requireWriteAuthorized();
+                        final AliasBinding cur = current();
+                        if (cur.id().equals(checked)) {
+                            return null;
+                        }
+                        if (bindings(source, model).stream().anyMatch(b -> b.id().equals(checked))) {
+                            throw new IllegalArgumentException("Alias ID is already present: " + checked.value());
+                        }
+                        final String prevIdText = cur.id().value();
+                        writeAlias(
+                                source,
+                                cur,
+                                "Turboism: Set Alias ID",
+                                () -> {
+                                    final Object hostId =
+                                            handles().newAliasIdCreate().construct(checked.value());
+                                    handles().aliasSourceSetId().invoke(cur.source(), hostId);
+                                    verifyModel(source);
+                                },
+                                () -> current().id().equals(checked),
+                                () -> {
+                                    final Object hostId =
+                                            handles().newAliasIdCreate().construct(prevIdText);
+                                    handles().aliasSourceSetId().invoke(cur.source(), hostId);
+                                    verifyModel(source);
+                                },
+                                () -> current().id().value().equals(prevIdText));
+                        return null;
+                    }));
         }
 
         @Override

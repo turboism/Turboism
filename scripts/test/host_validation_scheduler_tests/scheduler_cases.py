@@ -690,3 +690,10 @@ class HostValidationSchedulerTest(unittest.TestCase):
                     ["recover", "--inspect", "job", "--reason", "reviewed"],
                 ):
                     self.assertEqual(2, scheduler.main(arguments))
+
+    def test_repo_root_missing_markers_raises_value_error(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            orphan = Path(directory) / "host_validation.py"
+            orphan.write_text("# orphan\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "no Turboism repository root"):
+                scheduler._repo_root(orphan)

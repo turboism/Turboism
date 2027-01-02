@@ -23,6 +23,7 @@ from reviewed_releases.common import (
 )
 from reviewed_releases.r2_monotonicity import r2_range_versions
 from turboism_dev import class_pins
+from turboism_dev.family_records import resolve_family_records
 from turboism_dev.java_source import strip_java_comments as strip_comments
 from turboism_dev.json_io import read_json
 
@@ -88,8 +89,11 @@ def r1_compatibility_catalog(root: Path) -> set[str]:
         document = json.loads(read_source(root, r1_COMPATIBILITY_CATALOG))
     except json.JSONDecodeError as exc:
         raise r1_CompletenessError(f"{r1_COMPATIBILITY_CATALOG}: invalid JSON: {exc}") from exc
-    records = document.get("records")
-    if not isinstance(records, list) or not records:
+    try:
+        records = resolve_family_records(document, root=root)
+    except (OSError, ValueError) as exc:
+        raise r1_CompletenessError(f"{r1_COMPATIBILITY_CATALOG}: {exc}") from exc
+    if not records:
         raise r1_CompletenessError(f"{r1_COMPATIBILITY_CATALOG}: records list not found")
     versions = set()
     for entry in records:
@@ -254,7 +258,7 @@ def r1_family_range_coverage(root: Path) -> list[str]:
         family = read_json(path)
         covered = {
             records[name]["cubismVersion"]
-            for name in family.get("records", [])
+            for name in resolve_family_records(family, root=root)
             if name in records and records[name].get("status") == "VERIFIED_STATIC"
         }
         sources = [

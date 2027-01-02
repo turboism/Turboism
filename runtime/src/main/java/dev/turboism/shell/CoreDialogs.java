@@ -9,15 +9,22 @@ import java.awt.Component;
 import java.awt.Frame;
 import java.awt.Rectangle;
 import java.awt.Window;
+import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
 import java.io.IOException;
 import java.nio.file.Path;
+import javax.swing.AbstractAction;
+import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JOptionPane;
+import javax.swing.KeyStroke;
 import javax.swing.WindowConstants;
 
 /** Shared window construction and message behavior for Turboism core UI. */
 final class CoreDialogs {
+    static final String ESCAPE_CANCEL_ACTION_KEY = "turboism.core.dialog.escape-cancel";
+
     private CoreDialogs() {}
 
     static JDialog create(final String title, final int width, final int height) {
@@ -28,6 +35,51 @@ final class CoreDialogs {
         final Rectangle initial = TurboismWindowBounds.center(width, height, usableBounds(hostOwner));
         dialog.setBounds(initial);
         return dialog;
+    }
+
+    /**
+     * Creates a standard modal sub-dialog with {@link WindowConstants#DISPOSE_ON_CLOSE} and an
+     * Escape key binding that disposes the dialog.
+     */
+    static JDialog createModal(final Window owner, final String title) {
+        return createModal(owner, title, null);
+    }
+
+    /**
+     * Creates a standard modal sub-dialog with {@link WindowConstants#DISPOSE_ON_CLOSE} and an
+     * Escape key binding that runs {@code onCancel} (or disposes the dialog when {@code null}).
+     */
+    static JDialog createModal(final Window owner, final String title, final Runnable onCancel) {
+        final JDialog dialog = TurboismWindowFactory.dialog(owner, title, true);
+        if (dialog == null) {
+            return null;
+        }
+        dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+        installEscapeCancel(dialog, onCancel != null ? onCancel : dialog::dispose);
+        return dialog;
+    }
+
+    /**
+     * Binds {@link KeyEvent#VK_ESCAPE} on {@code dialog}'s root pane ({@link
+     * JComponent#WHEN_IN_FOCUSED_WINDOW}) to invoke {@code onCancel} (or {@link JDialog#dispose()}
+     * when {@code onCancel} is {@code null}).
+     */
+    static void installEscapeCancel(final JDialog dialog, final Runnable onCancel) {
+        if (dialog == null || dialog.getRootPane() == null) {
+            return;
+        }
+        final Runnable cancelAction = onCancel != null ? onCancel : dialog::dispose;
+        dialog.getRootPane()
+                .getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
+                .put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), ESCAPE_CANCEL_ACTION_KEY);
+        dialog.getRootPane().getActionMap().put(ESCAPE_CANCEL_ACTION_KEY, new AbstractAction() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public void actionPerformed(final ActionEvent event) {
+                cancelAction.run();
+            }
+        });
     }
 
     /** Creates an independent top-level frame that never stays forced above the Cubism main window. */

@@ -245,7 +245,7 @@ public final class EditorTextureAccess implements AutoCloseable {
                 resolver,
                 modelGuard,
                 authoringWriter,
-                this.registrationBindingAccess::observeTextureInput,
+                EditorTextureAtlasAppendAccess.ArtMeshInputObserver.from(this.registrationBindingAccess),
                 this.callSites);
         this.libraryAccess = new EditorTextureLibraryAccess(resolver, modelGuard, authoringWriter, this.callSites);
         this.modeAndRestoreAccess =
@@ -508,6 +508,12 @@ public final class EditorTextureAccess implements AutoCloseable {
         @Override
         public Optional<ArtMeshTextureInput> textureInput(final ArtMeshId target) {
             return registrationBindingAccess.textureInput(identity, source, model, target);
+        }
+
+        @Override
+        public Map<ArtMeshId, Optional<ArtMeshTextureInput>> textureInputs(
+                final java.util.Collection<ArtMeshId> targets) {
+            return registrationBindingAccess.textureInputs(identity, source, model, targets);
         }
 
         @Override

@@ -82,6 +82,10 @@ abstract class EditorObjectReadAccessSupport {
     Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding;
     volatile ModelObjectLifecycleEvents modelObjectLifecycleEvents = new ModelObjectLifecycleEvents();
     volatile MeshEditLifecycleEvents meshEditLifecycleEvents = new MeshEditLifecycleEvents();
+    volatile dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents
+            parameterStructureLifecycleEvents =
+                    new dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents();
+    volatile Supplier<dev.turboism.core.event.RuntimeEventBroker> eventBrokerSupplier = () -> null;
 
     abstract class ObjectView {
         final String identity;
@@ -287,13 +291,46 @@ abstract class EditorObjectReadAccessSupport {
         @Override
         public void setId(final String id) {
             final ObjectRef value = current();
-            writes.setId(modelSource, value.source(), id);
+            EditorModelObjectLifecycleSupport.runSetId(
+                    modelObjectLifecycleEvents,
+                    ModelObjectKind.ART_MESH,
+                    new ModelObjectReference(ModelObjectKind.ART_MESH, value.id()),
+                    id,
+                    () -> writes.setId(modelSource, value.source(), id));
         }
 
         @Override
         public void setTargetDeformer(final Optional<DeformerId> targetDeformer) {
+            final Optional<DeformerId> checked = Objects.requireNonNull(targetDeformer, "targetDeformer");
             final ObjectRef value = current();
-            writes.setTargetDeformer(identity, modelSource, model, value, targetDeformer);
+            final Optional<ModelObjectReference> parentRef =
+                    resolveTargetDeformerRef(identity, modelSource, model, checked);
+            EditorModelObjectLifecycleSupport.runReparent(
+                    modelObjectLifecycleEvents,
+                    ModelObjectKind.ART_MESH,
+                    new ModelObjectReference(ModelObjectKind.ART_MESH, value.id()),
+                    parentRef,
+                    () -> writes.setTargetDeformer(identity, modelSource, model, value, checked));
+        }
+
+        private Optional<ModelObjectReference> resolveTargetDeformerRef(
+                final String currentIdentity,
+                final Object currentModelSource,
+                final Object currentModel,
+                final Optional<DeformerId> targetDeformer) {
+            if (targetDeformer.isEmpty()) {
+                return Optional.empty();
+            }
+            final DeformerId targetId = targetDeformer.get();
+            final Object source = resolver.hasAlias("cubism.editor-model.model-source.all-deformers")
+                    ? core.deformerSourceById(currentIdentity, currentModelSource, currentModel, targetId)
+                    : null;
+            final ModelObjectKind parentKind = source != null
+                            && objectCallSites.hasWarpSourceClass()
+                            && !objectCallSites.warpSourceClass().isInstance(source)
+                    ? ModelObjectKind.ROTATION_DEFORMER
+                    : ModelObjectKind.WARP_DEFORMER;
+            return Optional.of(new ModelObjectReference(parentKind, targetId.value()));
         }
 
         @Override

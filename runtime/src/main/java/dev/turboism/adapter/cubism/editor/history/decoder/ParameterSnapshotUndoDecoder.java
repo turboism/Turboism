@@ -7,6 +7,7 @@ import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -381,7 +382,8 @@ final class ParameterSnapshotUndoDecoder {
         if (changes.size() >= NativeHistoryDecodeContext.MAX_NODES) {
             return "history.detail.node-or-depth-limit";
         }
-        changes.add(HistoryDecoderRuntime.setChange(property, Boolean.toString(left), Boolean.toString(right)));
+        changes.add(HistoryDecoderRuntime.setChange(
+                property, HistoryVocabulary.encodeBoolean(left), HistoryVocabulary.encodeBoolean(right)));
         return "";
     }
 

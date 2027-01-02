@@ -32,6 +32,11 @@ public final class DocumentArchiveHookContributor implements HookContributor {
     }
 
     @Override
+    public boolean hasPrecaptureTargets() {
+        return false;
+    }
+
+    @Override
     public String policyId() {
         return HOOK_ID;
     }

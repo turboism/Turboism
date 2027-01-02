@@ -673,6 +673,8 @@ final class EditorTextureRegistrationFixture implements EditorAuthoringTransacti
         final MeshSource meshSource = new MeshSource(this, "mesh");
         final MeshSource meshSource2 = new MeshSource(this, "mesh2");
         final List<MeshSource> extraMeshes = new ArrayList<>();
+        final List<Object> invalidMeshElements = new ArrayList<>();
+        int allArtMeshesReads;
         boolean instancesUpdated;
 
         public TextureManager textureManager() {
@@ -687,10 +689,13 @@ final class EditorTextureRegistrationFixture implements EditorAuthoringTransacti
          * fixture-fidelity gap that let the r1 production bug pass offline
          * while failing on host (job 3a64f0f9).
          */
+        @SuppressWarnings({"unchecked", "rawtypes"})
         public List<MeshSource> meshes() {
             edt();
-            final List<MeshSource> all = new ArrayList<>(List.of(meshSource, meshSource2));
+            allArtMeshesReads++;
+            final List all = new ArrayList(List.of(meshSource, meshSource2));
             all.addAll(extraMeshes);
+            all.addAll(invalidMeshElements);
             return all;
         }
 
@@ -843,7 +848,11 @@ final class EditorTextureRegistrationFixture implements EditorAuthoringTransacti
         final List<Wrapper> rawImages = new ArrayList<>();
         final List<ImageGroup> modelImageGroups = new ArrayList<>();
         final List<Atlas> textureAtlases = new ArrayList<>();
+        final List<Object> invalidModelImages = new ArrayList<>();
+        final List<Object> invalidTextureAtlases = new ArrayList<>();
         final Object handler = new Object();
+        int allModelImagesReads;
+        int textureAtlasesReads;
 
         public List<Wrapper> rawImages() {
             edt();
@@ -855,9 +864,16 @@ final class EditorTextureRegistrationFixture implements EditorAuthoringTransacti
             return modelImageGroups;
         }
 
+        @SuppressWarnings({"unchecked", "rawtypes"})
         public List<Atlas> textureAtlases() {
             edt();
-            return textureAtlases;
+            textureAtlasesReads++;
+            if (invalidTextureAtlases.isEmpty()) {
+                return textureAtlases;
+            }
+            final List all = new ArrayList(textureAtlases);
+            all.addAll(invalidTextureAtlases);
+            return all;
         }
 
         public Object handler() {
@@ -865,10 +881,13 @@ final class EditorTextureRegistrationFixture implements EditorAuthoringTransacti
             return handler;
         }
 
+        @SuppressWarnings({"unchecked", "rawtypes"})
         public List<ModelImage> allModelImages() {
             edt();
-            final List<ModelImage> all = new ArrayList<>();
+            allModelImagesReads++;
+            final List all = new ArrayList();
             for (final ImageGroup group : modelImageGroups) all.addAll(group.images);
+            all.addAll(invalidModelImages);
             return all;
         }
     }
