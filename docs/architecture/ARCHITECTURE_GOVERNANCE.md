@@ -250,14 +250,25 @@ Main is enforced by the repository ruleset `protect-main` (id 26441981,
 
 ### Merge queue, eviction handling, and global ratchet coordination
 
-The repository maintains 7 global architecture ratchet baselines
+The repository maintains 10 global architecture ratchet baselines
 (`gradle/boundaries/ratchets.json`,
 `tooling/ast-grep/handwritten-callsites-ratchet.json`,
 `tooling/ast-grep/runtime-string-alias-dispatch-ratchet.json`,
 `runtime/src/test/resources/dev/turboism/mapping/verification/host-handle-binder-ratchet.json`,
 `runtime/src/test/resources/dev/turboism/mapping/verification/imperative-reflection-ratchet.json`,
-`scripts/boundaries/script-ratchets.json`, and
-`scripts/test/python-typecheck-ratchet-allowlist.json`). Without a merge queue,
+`runtime/src/test/resources/dev/turboism/mapping/verification/field-reflection-ratchet.json`,
+`runtime/src/test/resources/dev/turboism/mapping/verification/dynamic-proxy-ratchet.json`,
+`scripts/boundaries/script-ratchets.json`,
+`scripts/test/python-typecheck-ratchet-allowlist.json`, and
+`scripts/test/python-test-typecheck-ratchet-allowlist.json`). Within
+`gradle/boundaries/ratchets.json`, the `permissionConvergence` section (evaluated
+by `PermissionConvergenceRatchetEvaluator`) additionally caps legacy
+`PermissionChecked*.java` decorators and explicit domain branches so permission
+checks converge on the declarative policy contract. Alongside the four bytecode
+reflection ratchets under `runtime/src/test/resources/dev/turboism/mapping/verification/`,
+the zero-exemption ASM9 gate `HostHandlesDeclarativeGateTest` enforces declarative
+host handle binding and forbids direct reflective invocation or accessibility
+bypasses across `:runtime` and `:bootstrap`. Without a merge queue,
 concurrent PRs validated against a stale `main` SHA could merge out of order
 and violate a newly tightened ratchet on `main` (for example, on 2026-12-29 a
 stale-base merge broke `:checkArchitectureRules` on `main` and blocked 5

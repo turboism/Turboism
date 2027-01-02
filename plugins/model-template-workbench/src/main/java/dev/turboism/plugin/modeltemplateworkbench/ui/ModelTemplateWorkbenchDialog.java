@@ -3,6 +3,7 @@ package dev.turboism.plugin.modeltemplateworkbench.ui;
 import dev.turboism.plugin.modeltemplateworkbench.domain.ArtMeshMappingState;
 import dev.turboism.plugin.modeltemplateworkbench.domain.MergeOptionsConfig;
 import dev.turboism.plugin.modeltemplateworkbench.domain.TemplateWorkbenchErrorFormatter;
+import dev.turboism.plugin.modeltemplateworkbench.ui.TemplateFormDialogs.StaleApplyDecision;
 import dev.turboism.plugin.modeltemplateworkbench.ui.TemplateFormDialogs.TemplateMetadataInput;
 import dev.turboism.plugin.swingutils.SwingDialogShortcuts;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
@@ -89,6 +90,8 @@ public final class ModelTemplateWorkbenchDialog {
     private final JLabel resultStatusLabel = new JLabel();
 
     private boolean legacyFallbackActive;
+    private Supplier<StaleApplyDecision> staleApplyPrompt;
+    private BooleanSupplier discardManualEditsPrompt;
 
     private ModelTemplateWorkbenchDialog(
             final JDialog dialog,
@@ -129,6 +132,9 @@ public final class ModelTemplateWorkbenchDialog {
 
         this.applyButton = new JButton(text.apply("apply.button.apply"));
         this.applyButton.addActionListener(e -> triggerApply());
+
+        this.staleApplyPrompt = () -> TemplateFormDialogs.confirmStaleApply(dialog, text);
+        this.discardManualEditsPrompt = () -> TemplateFormDialogs.confirmDiscardManualEdits(dialog, text);
 
         dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         dialog.addWindowListener(new WindowAdapter() {
@@ -325,7 +331,12 @@ public final class ModelTemplateWorkbenchDialog {
             updateDeleteButtonState(current.orElse(null));
             if (current.isPresent()) {
                 if (Objects.equals(previousId, current.get().id())) {
-                    refreshPreviewFor(current.get());
+                    mappingPreviewPanel.commitActiveEdit();
+                    if (mappingPreviewPanel.hasUnappliedManualEdits()) {
+                        markPreviewStale();
+                    } else {
+                        refreshPreviewFor(current.get());
+                    }
                 }
             } else {
                 mappingPreviewPanel.clearPreview(text.apply("mapping.placeholder.emptyCatalog"));
@@ -471,13 +482,29 @@ public final class ModelTemplateWorkbenchDialog {
     /**
      * Applies the currently previewed template using the edited ArtMesh mappings and merge options.
      *
+     * <p>Commits any active inline table edit before building the request and guards against
+     * silently applying a stale preview snapshot.
+     *
      * @return optional apply result when execution succeeded
      */
     public Optional<ApplyResult> triggerApply() {
+        mappingPreviewPanel.commitActiveEdit();
         final Optional<ArtMeshMappingState> stateOpt = mappingPreviewPanel.mappingState();
         if (stateOpt.isEmpty()) {
             setResultStatus(text.apply("error.noPreviewToApply"), true);
             return Optional.empty();
+        }
+        if (mappingPreviewPanel.isStale()) {
+            final StaleApplyDecision decision = staleApplyPrompt.get();
+            if (decision == StaleApplyDecision.REPREVIEW) {
+                refreshSelectedPreviewUnconfirmed();
+                setResultStatus(text.apply("status.previewRefreshed"), false);
+                return Optional.empty();
+            }
+            if (decision != StaleApplyDecision.APPLY_ANYWAY) {
+                setResultStatus(text.apply("status.applyCanceledStale"), true);
+                return Optional.empty();
+            }
         }
         final MergeOptionsConfig mergeConfig = mergeStrategyPanel.currentConfig();
         final ApplyRequest request = stateOpt.get()
@@ -487,6 +514,7 @@ public final class ModelTemplateWorkbenchDialog {
                         mergeConfig.toMergeOptions());
         try {
             final ApplyResult result = templateServiceResolver.get().apply(request);
+            mappingPreviewPanel.markManualEditsApplied();
             final String summary = MessageFormat.format(
                     text.apply("apply.result.summary"),
                     result.appliedMappings().size(),
@@ -627,6 +655,21 @@ public final class ModelTemplateWorkbenchDialog {
     }
 
     private void onTemplateSelected(final TemplateEntry entry) {
+        mappingPreviewPanel.commitActiveEdit();
+        final String previewedTemplateId = mappingPreviewPanel
+                .mappingState()
+                .map(state -> state.preview().templateId())
+                .orElse(null);
+        final String nextId = entry == null ? null : entry.id();
+        if (previewedTemplateId != null
+                && !Objects.equals(previewedTemplateId, nextId)
+                && mappingPreviewPanel.hasUnappliedManualEdits()
+                && catalogPanel.containsVisibleTemplate(previewedTemplateId)) {
+            if (!discardManualEditsPrompt.getAsBoolean()) {
+                catalogPanel.restoreSelectionSilently(previewedTemplateId);
+                return;
+            }
+        }
         updateDeleteButtonState(entry);
         if (entry == null) {
             mappingPreviewPanel.clearPreview(text.apply("mapping.placeholder.selectTemplate"));
@@ -637,7 +680,27 @@ public final class ModelTemplateWorkbenchDialog {
     }
 
     private void refreshSelectedPreview() {
+        mappingPreviewPanel.commitActiveEdit();
+        if (mappingPreviewPanel.hasUnappliedManualEdits() && !discardManualEditsPrompt.getAsBoolean()) {
+            return;
+        }
+        refreshSelectedPreviewUnconfirmed();
+    }
+
+    private void refreshSelectedPreviewUnconfirmed() {
         catalogPanel.selectedTemplate().ifPresent(this::refreshPreviewFor);
+    }
+
+    void setStaleApplyPromptForTest(final Supplier<StaleApplyDecision> prompt) {
+        this.staleApplyPrompt = Objects.requireNonNull(prompt, "prompt");
+    }
+
+    void setDiscardManualEditsPromptForTest(final BooleanSupplier prompt) {
+        this.discardManualEditsPrompt = Objects.requireNonNull(prompt, "prompt");
+    }
+
+    void triggerManualRefreshPreviewForTest() {
+        refreshSelectedPreview();
     }
 
     private void refreshPreviewFor(final TemplateEntry entry) {

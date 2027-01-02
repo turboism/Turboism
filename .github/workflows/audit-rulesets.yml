@@ -41,6 +41,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Validate declarative main ruleset config offline
@@ -48,6 +49,15 @@ jobs:
 
       - name: Run ruleset sync and audit unit tests
         run: python3 scripts/test/test_sync_downstream_rulesets.py
+
+      - name: Write admin sync reminder when main-ruleset.json changes
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -n "$PR_BASE_SHA" ] && git diff --name-only "$PR_BASE_SHA"...HEAD -- tooling/rulesets/main-ruleset.json | grep -q .; then
+            python3 scripts/sync_downstream_rulesets.py --main --print-remediation-summary --github-step-summary
+          fi
 
       - name: Audit live protect-main ruleset (read-only)
         if: >-
@@ -58,4 +68,4 @@ jobs:
            github.event_name == 'push')
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 scripts/sync_downstream_rulesets.py --main --mode audit
+        run: python3 scripts/sync_downstream_rulesets.py --main --mode audit --github-step-summary

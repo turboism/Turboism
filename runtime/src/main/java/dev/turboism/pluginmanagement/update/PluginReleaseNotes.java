@@ -1,16 +1,24 @@
-package dev.turboism.pluginmanagement;
+package dev.turboism.pluginmanagement.update;
 
 import dev.turboism.core.version.PluginVersion;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** Extracts versioned changes from the localized README at a catalog release's pinned source. */
-final class PluginReleaseNotes {
+public final class PluginReleaseNotes {
     private static final Pattern VERSION = Pattern.compile("^###\\s+\\[?v?(\\d+\\.\\d+\\.\\d+)(?:]|\\s|$).*$");
 
     private PluginReleaseNotes() {}
 
-    static String extract(final String readme, final PluginVersion installed, final PluginVersion target) {
+    /**
+     * Extracts Markdown release notes for versions strictly after {@code installed} and up to {@code target}.
+     *
+     * @param readme raw README Markdown text
+     * @param installed currently installed plugin version
+     * @param target target release version
+     * @return extracted Markdown release notes, or an empty string if no matching headings exist
+     */
+    public static String extract(final String readme, final PluginVersion installed, final PluginVersion target) {
         final StringBuilder result = new StringBuilder();
         boolean include = false;
         boolean fenced = false;

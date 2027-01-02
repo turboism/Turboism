@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.59
+version: 0.68.60
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.59` |
+| Version | `0.68.60` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 248 tools · 27 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
@@ -301,10 +301,10 @@ Supported options include `--instance <id|pid>`, `--project <name|id|path>`, `--
 | `turboism.motion_sync.apply` | Replaces MotionSync settings or runs non-dialog WAV MotionSync baking from an authorized audio grant. |
 | `turboism.rotate_3d.read` | Reads native Apply 3D Rotation Expression (`CRotate3DExtension`) bindings across Cubism 5.1.00–5.3.05 with a fresh CAS state token. |
 | `turboism.rotate_3d.apply` | Applies or removes 3D Rotation bindings on deformers, ArtMeshes, or ArtPaths with `expectedState` CAS validation and standalone native Undo (`5.1.00–5.3.05`). |
-| `turboism.parameter_controller.read` | Reads Cubism 5.2.00–5.3.05 Animation Parameter Controllers on the active model track and optionally exports `.paramctrl3.json`. |
-| `turboism.parameter_controller.apply` | Creates, updates, removes, or imports `.paramctrl3.json` Parameter Controllers with `expectedState` CAS validation and standalone native Undo (`5.2.00–5.3.05`). |
-| `turboism.auto_face.status` | Checks local Auto Facial Motion ONNX model readiness without network downloads across Cubism 5.0.00–5.3.05 and returns a fresh CAS state token. |
-| `turboism.auto_face.apply` | Generates facial deformers or XY/4-corner facial motion keyforms headlessly inside standalone native Undo after verifying local ONNX models (`5.0.00–5.3.05`). |
+| `turboism.parameter_controller.read` | Reads Cubism 5.2.00–5.3.05 Animation Parameter Controllers on the active model track, optionally exports `.paramctrl3.json`, and queries non-destructive `PreviewSceneCache` status via `previewCacheFrame` or `previewCacheRange`. |
+| `turboism.parameter_controller.apply` | Creates, updates, removes, or imports `.paramctrl3.json` Parameter Controllers, runs permanent headless `bake` (with optional `headControllerGuids` filtering; `preview_bake` is a deprecated compatibility alias for permanent bake), or manages non-destructive `PreviewSceneCache` (`refresh_preview_cache`, `clear_preview_cache`) with `expectedState` CAS validation and standalone native Undo (`5.2.00–5.3.05`). |
+| `turboism.auto_face.status` | Checks local Auto Facial Motion ONNX model readiness without network downloads across Cubism 5.0.00–5.3.05 and returns 7-region motion slider state (`motionSliders`) plus a fresh CAS state token. |
+| `turboism.auto_face.apply` | Generates facial deformers (with optional per-part mesh `divisionOverrides`), generates XY/4-corner facial motion keyforms, or adjusts 7-region motion sliders (`adjust_motion_sliders`) headlessly inside standalone native Undo after verifying local ONNX models (`5.0.00–5.3.05`). |
 | `turboism.export.animation.plan` | Plans bounded `.motion3.json` and `.userdata3.json` exports with full `RuntimeAnimationExporter` parity across Cubism 5.0.00–5.3.05. |
 | `turboism.export.animation.execute` | Executes a planned animation export to an authorized WRITE grant. |
 | `turboism.export.animation.result` | Reads retained animation export outcomes and artifact hashes without host reads. |
@@ -723,6 +723,10 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 | Resource returns permission denied | Check the plugin descriptor grant and the specific runtime permission named above. |
 
 ## Changelog
+
+### 0.68.60
+
+- Update the bundled plugin development guide, MCP help catalog, and SDK coverage ledger for the `ImportLifecycleEvent` family and its observe/intercept permissions (`92` canonical `PermissionIds`).
 
 ### 0.68.59
 
