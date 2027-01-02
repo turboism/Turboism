@@ -69,7 +69,22 @@ class StartupSubtitleFontTest {
                 latinOnly, MIXED_QUOTE, family -> fonts.getOrDefault(family, latinOnly), List::of);
 
         assertTrue(resolved.isAttributed());
+        assertFalse(resolved.hasMissingGlyphs());
         assertEveryCodePointDisplayable(resolved, MIXED_QUOTE);
+    }
+
+    @Test
+    void resolveWithoutSystemScanFlagsMissingGlyphsWhenCuratedFamiliesMiss() {
+        final Font latinOnly = scriptFont(Font.DIALOG, cp -> cp < 128);
+        final StartupSubtitleFont.ResolvedText missing =
+                StartupSubtitleFont.resolveWithoutSystemScan(latinOnly, KOREAN_QUOTE, family -> latinOnly);
+        assertTrue(missing.hasMissingGlyphs(), "uncovered script must flag missing glyphs for off-EDT fallback");
+
+        final Font malgunGothic = scriptFont("Malgun Gothic", cp -> cp < 128 || isHangul(cp));
+        final StartupSubtitleFont.ResolvedText covered = StartupSubtitleFont.resolveWithoutSystemScan(
+                latinOnly, KOREAN_QUOTE, family -> "Malgun Gothic".equals(family) ? malgunGothic : latinOnly);
+        assertFalse(covered.hasMissingGlyphs(), "curated hit must not flag missing glyphs");
+        assertEquals(malgunGothic, covered.singleFont());
     }
 
     @Test

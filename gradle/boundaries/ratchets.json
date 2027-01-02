@@ -492,7 +492,7 @@
     "label": "Plugin high-density package",
     "directory": "plugins/model-import-3d/src/main/java/dev/turboism/plugin/modelimport3d/planner",
     "scope": "directOnly",
-    "maxFiles": 32,
+    "maxFiles": 28,
     "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   }, {
     "id": "pluginHighDensityTurboMeshDomainRegions",
@@ -658,7 +658,7 @@
         "cubism/editor/bridge/NativeParameterControllerBridge.java": 1043,
         "cubism/editor/deformer/NativeDeformPathBridge.java": 1570,
         "cubism/editor/deformer/NativeSkinningBridge.java": 1151,
-        "cubism/editor/history/EditorHistorySnapshotProvider.java": 1461,
+        "cubism/editor/history/EditorHistorySnapshotProvider.java": 1459,
         "cubism/editor/history/NativeEditIngressSession.java": 1028,
         "cubism/editor/history/decoder/BasicDataUndoDecoder.java": 1401,
         "cubism/editor/history/decoder/ListUndoDecoder.java": 1499,
@@ -836,7 +836,7 @@
     "script": { },
     "shell": {
       "legacyFileLimits": {
-        "FrameworkUpdatesWindow.java": 1454,
+        "FrameworkUpdatesWindow.java": 1403,
         "KeybindingsWindow.java": 1419,
         "PluginManagementWindows.java": 1146,
         "PluginMarketWindow.java": 1177,
