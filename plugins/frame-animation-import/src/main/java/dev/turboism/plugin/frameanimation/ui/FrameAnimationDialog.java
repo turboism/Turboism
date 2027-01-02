@@ -823,7 +823,7 @@ public final class FrameAnimationDialog extends JDialog {
             final SpriteSheetConfig cfg = new SpriteSheetConfig(rows, cols, fc, colMajor);
 
             final BufferedImage sheet = currentSpriteSheet;
-            prepare(cfg.frameCount(), (cancelled, count) -> SpriteSheetSlicer.slice(sheet, cfg, cancelled, count));
+            prepare(cfg.frameCount(), (cancelled, count) -> SpriteSheetSlicer.prepare(sheet, cfg, cancelled, count));
         } else {
             // Image Sequence Mode
             final List<File> files = imageListPanel.getFiles();
