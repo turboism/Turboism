@@ -190,7 +190,7 @@ def _audit_release_host_table_verification_calls(lines: list[str], display_path:
 
 SETUP_GRADLE_ACTION = "gradle/actions/setup-gradle"
 SETUP_GRADLE_CACHE_WRITER_ALLOWLIST: frozenset[tuple[str, str]] = frozenset(
-    {("ci.yml", "dev-check")}
+    {("ci.yml", "dev-check-runtime-integration")}
 )
 JOBS_KEY_RE = re.compile(r"^jobs\s*:\s*(?:#.*)?$")
 JOB_ID_RE = re.compile(r"^(\s*)([A-Za-z0-9_-]+)\s*:\s*(?:#.*)?$")
