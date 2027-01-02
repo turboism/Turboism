@@ -365,10 +365,10 @@ class VerifiedRecentPreviewPopupHostOperationsTest {
             });
             dev.turboism.test.ui.SwingSync.awaitWindowActivated(frame, dev.turboism.test.ui.SwingSync.DEFAULT_TIMEOUT);
             dev.turboism.test.ui.SwingSync.awaitShowing(fileMenu, dev.turboism.test.ui.SwingSync.DEFAULT_TIMEOUT);
-            SwingUtilities.invokeAndWait(() -> {
-                fileMenu.setPopupMenuVisible(true);
-                recentMenu.setPopupMenuVisible(true);
-            });
+            SwingUtilities.invokeAndWait(
+                    () -> MenuSelectionManager.defaultManager().setSelectedPath(new MenuElement[] {
+                        bar, fileMenu, fileMenu.getPopupMenu(), recentMenu, recentMenu.getPopupMenu()
+                    }));
             dev.turboism.test.ui.SwingSync.awaitShowing(item, dev.turboism.test.ui.SwingSync.DEFAULT_TIMEOUT);
             SwingUtilities.invokeAndWait(() -> {
                 assertTrue(item.isShowing(), "recent menu item must be showing before dispatching hover event");
@@ -384,6 +384,7 @@ class VerifiedRecentPreviewPopupHostOperationsTest {
                             false));
                 }
             });
+            SwingUtilities.invokeAndWait(() -> {});
             assertTrue(rendered.get(), "the renderer must be consulted for the hovered item");
             assertNotNull(popup.activePopupForTest(), "a popup must be showing after hover");
 
@@ -401,6 +402,7 @@ class VerifiedRecentPreviewPopupHostOperationsTest {
         } finally {
             registration.close();
             SwingUtilities.invokeAndWait(() -> {
+                MenuSelectionManager.defaultManager().clearSelectedPath();
                 recentMenu.getPopupMenu().setVisible(false);
                 fileMenu.setPopupMenuVisible(false);
                 frame.dispose();
