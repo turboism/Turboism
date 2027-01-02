@@ -65,7 +65,11 @@ public final class SwingUndoWriteFootprintScanner {
          * @param children ordered child edits
          */
         record Children(List<?> children) implements NodeStep {
-            /** Validates that {@code children} is non-null. */
+            /**
+             * Validates that {@code children} is non-null.
+             *
+             * @param children ordered child edits
+             */
             public Children {
                 children = Objects.requireNonNull(children, "children");
             }
@@ -114,7 +118,12 @@ public final class SwingUndoWriteFootprintScanner {
      *     must be withheld when {@code withholdAll} is {@code false}
      */
     public record ScanResult(boolean withholdAll, Set<Object> withheldEdits) {
-        /** Validates that {@code withheldEdits} is non-null. */
+        /**
+         * Validates that {@code withheldEdits} is non-null.
+         *
+         * @param withholdAll whether every live read in the group must be withheld
+         * @param withheldEdits identity-backed set of leaf edits whose live reads must be withheld
+         */
         public ScanResult {
             withheldEdits = Objects.requireNonNull(withheldEdits, "withheldEdits");
         }
