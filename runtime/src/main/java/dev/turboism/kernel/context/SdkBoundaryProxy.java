@@ -3,7 +3,9 @@ package dev.turboism.kernel.context;
 import dev.turboism.compatibility.policy.CubismEditorAvailabilityPolicy;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
+import dev.turboism.kernel.context.capability.BoundaryServiceGateway;
 import dev.turboism.permissions.BoundaryNarrowingPolicy;
+import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.permissions.SdkBoundaryNarrowable;
 import dev.turboism.permissions.SdkBoundaryProxyHandle;
 import dev.turboism.permissions.ServiceGate;
@@ -11,6 +13,7 @@ import dev.turboism.permissions.ServiceGateInstaller;
 import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.event.EventBus;
+import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginService;
 import dev.turboism.sdk.plugin.PluginServiceDirectory;
@@ -56,7 +59,7 @@ import java.util.function.Function;
  *       policies instead of nesting proxies.</li>
  * </ul>
  */
-public final class SdkBoundaryProxy {
+public final class SdkBoundaryProxy implements BoundaryServiceGateway {
 
     private static final int DRAIN_MASK = 0x3F;
     private static final ThreadLocal<LookupProbe> LOOKUP_PROBE = ThreadLocal.withInitial(LookupProbe::new);
@@ -142,8 +145,20 @@ public final class SdkBoundaryProxy {
      * @param sdkInterface the declared SDK interface class
      * @return the wrapped handle or original value
      */
+    @Override
     public <T> T wrap(final T value, final Class<T> sdkInterface) {
         return sdkInterface.cast(wrapInterface(value, sdkInterface));
+    }
+
+    @Override
+    public void registerServiceGate(
+            final Class<?> api,
+            final PermissionChecker checker,
+            final DisposableScope scope,
+            final java.util.function.BooleanSupplier scopeActive,
+            final java.util.List<ServiceGate> rows,
+            final boolean enforceAvailability) {
+        policy.registerServiceGate(api, checker, scope, scopeActive, rows, enforceAvailability);
     }
 
     /**

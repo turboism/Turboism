@@ -378,9 +378,9 @@ class KernelPluginLifecycleIsolationIntegrationTest {
     }
 
     private static int retainedCount(final LocalPluginRuntime runtime) throws Exception {
-        final java.lang.reflect.Field field = LocalPluginRuntime.class.getDeclaredField("retention");
+        final java.lang.reflect.Field field = LocalPluginRuntime.class.getDeclaredField("resources");
         field.setAccessible(true);
-        return ((RetainedPluginGenerations) field.get(runtime)).retainedCount();
+        return ((KernelPluginRuntimeResources) field.get(runtime)).retention().retainedCount();
     }
 
     private static void clearMarkers() {

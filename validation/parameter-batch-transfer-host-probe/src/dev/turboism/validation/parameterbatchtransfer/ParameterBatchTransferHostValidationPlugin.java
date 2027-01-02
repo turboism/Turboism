@@ -79,7 +79,8 @@ public final class ParameterBatchTransferHostValidationPlugin implements Turbois
             "dev.turboism.adapter.cubism.editor.EditorObjectReadAccess$EditorDrawable";
     private static final String AVAILABILITY_HANDLER_CLASS =
             "dev.turboism.kernel.context.CubismEditorApiAvailabilityInterceptor$Handler";
-    private static final String GENERATION_GUARD_HANDLER_CLASS = "dev.turboism.kernel.PluginGenerationGuard$Handler";
+    private static final String GENERATION_GUARD_HANDLER_CLASS =
+            "dev.turboism.kernel.lifecycle.PluginGenerationGuard$Handler";
     private static final int MAX_DRAWABLE_UNWRAP_DEPTH = 5;
     private static final String RAW_ART_MESH_SOURCE = "com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshSource";
     private static final String RAW_ART_MESH_FORM = "com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshForm";
