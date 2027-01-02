@@ -1,10 +1,10 @@
 package dev.turboism.plugin.acp.session;
 
+import dev.turboism.core.io.AtomicFiles;
 import dev.turboism.plugin.acp.protocol.NativeAgentTransport;
 import dev.turboism.plugin.acp.support.AcpDigests;
 import dev.turboism.plugin.acp.support.AcpSessionSummary;
 import dev.turboism.plugin.acp.support.AgentLaunchSpec;
-import dev.turboism.plugin.ioutils.PluginAtomicFiles;
 import dev.turboism.sdk.json.Json;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -115,7 +115,7 @@ final class LocalSessionIndex {
                     entry.updatedAt(),
                     "pinned",
                     entry.pinned()));
-        PluginAtomicFiles.writeString(
-                file, Json.stringify(Map.of("version", 1L, "sessions", entries)), PluginAtomicFiles.Durability.NONE);
+        AtomicFiles.writeString(
+                file, Json.stringify(Map.of("version", 1L, "sessions", entries)), AtomicFiles.Durability.NONE);
     }
 }

@@ -1,6 +1,10 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform;
 
 import dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator;
+import dev.turboism.adapter.cubism.optimization.warpdeform.hostops.EditSubtreeCompiledAccessors;
+import dev.turboism.adapter.cubism.optimization.warpdeform.hostops.EditSubtreeHandles;
+import dev.turboism.adapter.cubism.optimization.warpdeform.support.WarpDeformBridgePreference;
+import dev.turboism.adapter.cubism.optimization.warpdeform.support.WarpDeformSlotPublication;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.cubism.ProjectContentSnapshot;
 import dev.turboism.sdk.cubism.ProjectFileOperationResult;
@@ -157,7 +161,7 @@ public final class WarpDeformEditBridge implements AutoCloseable {
             final BooleanSupplier glueEpochGatingReady)
             throws ReflectiveOperationException {
         Objects.requireNonNull(loader, "loader");
-        final EditSubtreeHandles sharedHandles = EditSubtreeHandles.resolve(loader);
+        final EditSubtreeHandles sharedHandles = EditSubtreeCompiledAccessors.resolveHandles(loader);
         final EditSubtreeBridge subtree = EditSubtreeBridge.create(
                 loader, sharedHandles, topologyEpochGatingReady, deformerEpochGatingReady, glueEpochGatingReady);
         try {

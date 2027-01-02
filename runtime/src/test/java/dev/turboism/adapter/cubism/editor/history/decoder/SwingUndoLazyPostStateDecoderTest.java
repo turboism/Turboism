@@ -606,6 +606,133 @@ final class SwingUndoLazyPostStateDecoderTest {
         assertEquals(HistoryAction.DetailLevel.PARTIAL, cellOob.detail().detailLevel());
         assertTrue(cellOob.lazyPostStatePending());
 
+        // Clear to null at ADD_EDIT_TIP -> FULL with @hv:UNSET
+        final String unsetToken = HistoryVocabulary.encodeValueToken("UNSET");
+        setField(cellEdit, cellRowSel.memberName(), 0);
+        setField(cellEdit, cellBeforeSel.memberName(), "beforeVal");
+        setField(cellEdit, cellAfterSel.memberName(), null);
+        table.setModel(new DefaultTableModel(new Object[][] {{null}}, new Object[] {"Col0"}));
+        final SwingUndoDecoderRegistry.SwingDecodeResult clearNullTip =
+                registry.decode(resolver, cellEdit, SwingUndoDecodeContext.ADD_EDIT_TIP);
+        assertEquals(HistoryAction.DetailLevel.FULL, clearNullTip.detail().detailLevel());
+        assertFalse(clearNullTip.lazyPostStatePending());
+        assertEquals(
+                Optional.of("beforeVal"), clearNullTip.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of(unsetToken), clearNullTip.detail().changes().get(0).after());
+
+        // Clear to empty/blank string at ADD_EDIT_TIP -> FULL with @hv:UNSET
+        table.setModel(new DefaultTableModel(new Object[][] {{""}}, new Object[] {"Col0"}));
+        final SwingUndoDecoderRegistry.SwingDecodeResult clearEmptyTip =
+                registry.decode(resolver, cellEdit, SwingUndoDecodeContext.ADD_EDIT_TIP);
+        assertEquals(HistoryAction.DetailLevel.FULL, clearEmptyTip.detail().detailLevel());
+        assertFalse(clearEmptyTip.lazyPostStatePending());
+        assertEquals(
+                Optional.of("beforeVal"),
+                clearEmptyTip.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of(unsetToken), clearEmptyTip.detail().changes().get(0).after());
+
+        table.setModel(new DefaultTableModel(new Object[][] {{"   "}}, new Object[] {"Col0"}));
+        final SwingUndoDecoderRegistry.SwingDecodeResult clearBlankTip =
+                registry.decode(resolver, cellEdit, SwingUndoDecodeContext.ADD_EDIT_TIP);
+        assertEquals(HistoryAction.DetailLevel.FULL, clearBlankTip.detail().detailLevel());
+        assertFalse(clearBlankTip.lazyPostStatePending());
+        assertEquals(
+                Optional.of(unsetToken), clearBlankTip.detail().changes().get(0).after());
+
+        // Initial fill from blank text or null at ADD_EDIT_TIP -> FULL with before=@hv:UNSET
+        setField(cellEdit, cellBeforeSel.memberName(), "");
+        table.setModel(new DefaultTableModel(new Object[][] {{"filledVal"}}, new Object[] {"Col0"}));
+        final SwingUndoDecoderRegistry.SwingDecodeResult fillFromEmptyTip =
+                registry.decode(resolver, cellEdit, SwingUndoDecodeContext.ADD_EDIT_TIP);
+        assertEquals(HistoryAction.DetailLevel.FULL, fillFromEmptyTip.detail().detailLevel());
+        assertFalse(fillFromEmptyTip.lazyPostStatePending());
+        assertEquals(
+                Optional.of(unsetToken),
+                fillFromEmptyTip.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of("filledVal"),
+                fillFromEmptyTip.detail().changes().get(0).after());
+
+        setField(cellEdit, cellBeforeSel.memberName(), null);
+        final SwingUndoDecoderRegistry.SwingDecodeResult fillFromNullTip =
+                registry.decode(resolver, cellEdit, SwingUndoDecodeContext.ADD_EDIT_TIP);
+        assertEquals(HistoryAction.DetailLevel.FULL, fillFromNullTip.detail().detailLevel());
+        assertFalse(fillFromNullTip.lazyPostStatePending());
+        assertEquals(
+                Optional.of(unsetToken),
+                fillFromNullTip.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of("filledVal"),
+                fillFromNullTip.detail().changes().get(0).after());
+
+        // Unformattable unknown host object in live cell fails closed to PARTIAL with lazyPostStatePending=false
+        setField(cellEdit, cellBeforeSel.memberName(), "beforeVal");
+        table.setModel(new DefaultTableModel(new Object[][] {{new Object()}}, new Object[] {"Col0"}));
+        final SwingUndoDecoderRegistry.SwingDecodeResult unformattableTip =
+                registry.decode(resolver, cellEdit, SwingUndoDecodeContext.ADD_EDIT_TIP);
+        assertEquals(
+                HistoryAction.DetailLevel.PARTIAL, unformattableTip.detail().detailLevel());
+        assertFalse(unformattableTip.lazyPostStatePending());
+        assertEquals(
+                Optional.of("history.swing.swing-ui.cell-partial"),
+                unformattableTip.detail().degradationCode());
+        assertEquals(
+                Optional.empty(), unformattableTip.detail().changes().get(0).after());
+
+        // After undo() (canRedo() == true) with null after -> FULL with after=@hv:UNSET in SNAPSHOT_PROJECTION
+        final Object undoneClearEdit = cellEditClass.getDeclaredConstructor().newInstance();
+        setField(undoneClearEdit, cellRowSel.memberName(), 0);
+        setField(undoneClearEdit, cellColSel.memberName(), 0);
+        setField(undoneClearEdit, cellBeforeSel.memberName(), "beforeVal");
+        setField(undoneClearEdit, cellAfterSel.memberName(), null);
+        ((UndoableEdit) undoneClearEdit).undo();
+        final SwingUndoDecoderRegistry.SwingDecodeResult postUndoNullAfter =
+                registry.decode(resolver, undoneClearEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.FULL, postUndoNullAfter.detail().detailLevel());
+        assertFalse(postUndoNullAfter.lazyPostStatePending());
+        assertEquals(
+                Optional.of("beforeVal"),
+                postUndoNullAfter.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of(unsetToken),
+                postUndoNullAfter.detail().changes().get(0).after());
+
+        // After redo() (canUndo() == true, canRedo() == false) with null before and non-null after -> FULL
+        final Object redoneFillEdit = cellEditClass.getDeclaredConstructor().newInstance();
+        setField(redoneFillEdit, cellRowSel.memberName(), 0);
+        setField(redoneFillEdit, cellColSel.memberName(), 0);
+        setField(redoneFillEdit, cellBeforeSel.memberName(), null);
+        setField(redoneFillEdit, cellAfterSel.memberName(), "filledVal");
+        ((UndoableEdit) redoneFillEdit).undo();
+        ((UndoableEdit) redoneFillEdit).redo();
+        final SwingUndoDecoderRegistry.SwingDecodeResult postRedoNullBefore =
+                registry.decode(resolver, redoneFillEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.FULL, postRedoNullBefore.detail().detailLevel());
+        assertFalse(postRedoNullBefore.lazyPostStatePending());
+        assertEquals(
+                Optional.of(unsetToken),
+                postRedoNullBefore.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of("filledVal"),
+                postRedoNullBefore.detail().changes().get(0).after());
+
+        // After die() (!canUndo() && !canRedo()) with null fields -> PARTIAL with lazyPostStatePending=false
+        final Object deadCellEdit = cellEditClass.getDeclaredConstructor().newInstance();
+        setField(deadCellEdit, cellRowSel.memberName(), 0);
+        setField(deadCellEdit, cellColSel.memberName(), 0);
+        setField(deadCellEdit, cellBeforeSel.memberName(), null);
+        setField(deadCellEdit, cellAfterSel.memberName(), null);
+        ((UndoableEdit) deadCellEdit).die();
+        final SwingUndoDecoderRegistry.SwingDecodeResult deadCellResult =
+                registry.decode(resolver, deadCellEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, deadCellResult.detail().detailLevel());
+        assertFalse(deadCellResult.lazyPostStatePending());
+        assertEquals(
+                Optional.of("history.swing.swing-ui.cell-partial"),
+                deadCellResult.detail().degradationCode());
+
         // 2) SwingDesignLayerUndoDecoder: jp/noids/design/layer/b/w calls getLayerRef() with non-CharSequence LayerRef
         final StaticSelector layerStateClassSel = resolver.verifiedSelector(
                 "cubism.editor-swing-history.domain.design-layer.jp-noids-design-layer-b-w.class");

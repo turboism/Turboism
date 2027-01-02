@@ -25,7 +25,7 @@ import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
-/** Permanent bake and non-destructive {@code PreviewSceneCache} operations for {@link ParameterControllerReadSupport}. */
+/** Permanent bake and non-destructive {@code PreviewSceneCache} operations for {@link NativeParameterControllerBridge}. */
 final class ParameterControllerBakeAndCacheOps {
 
     /** Maximum frames refreshed per EDT batch when invoked from a background thread. */
@@ -34,10 +34,10 @@ final class ParameterControllerBakeAndCacheOps {
     /** Soft per-batch EDT execution time budget when invoked from a background thread (always advances >= 1 frame). */
     static final long PREVIEW_CACHE_BATCH_TIME_BUDGET_NANOS = TimeUnit.MILLISECONDS.toNanos(50L);
 
-    private final ParameterControllerReadSupport support;
+    private final ParameterControllerHostSupport support;
 
-    ParameterControllerBakeAndCacheOps(final ParameterControllerReadSupport support) {
-        this.support = support;
+    ParameterControllerBakeAndCacheOps(final ParameterControllerHostSupport support) {
+        this.support = Objects.requireNonNull(support, "support");
     }
 
     ParameterControllers.PreviewBakeResult readBake(

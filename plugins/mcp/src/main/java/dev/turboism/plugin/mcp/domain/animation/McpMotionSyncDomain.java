@@ -9,7 +9,7 @@ import static dev.turboism.plugin.mcp.support.McpExpectedState.parseOptionalBind
 import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 import static dev.turboism.plugin.mcp.support.McpWriteResults.envelope;
 
-import dev.turboism.plugin.ioutils.PluginAtomicFiles;
+import dev.turboism.core.io.AtomicFiles;
 import dev.turboism.plugin.mcp.domain.common.McpFileGrantDomain;
 import dev.turboism.plugin.mcp.domain.common.McpStoredAuthoringDomain;
 import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
@@ -489,7 +489,7 @@ public final class McpMotionSyncDomain {
             final BakeInputs inputs = parseBakeInputs(args);
             final byte[] wavBytes = readAuthorizedBytes(inputs.audioGrantId(), "wav", MAX_AUDIO_BYTES);
             try {
-                return PluginAtomicFiles.withTempFile("turboism-motionsync-", ".wav", wavBytes, stagedAudio -> {
+                return AtomicFiles.withTempFile("turboism-motionsync-", ".wav", wavBytes, stagedAudio -> {
                     final BakeSnapshot snapshot = execution.ui(() -> {
                         final McpStoredAuthoringDomain.Context active = contextSupplier.get();
                         if (!matchesOptionalBindingWave1State(expectedState, active.binding())) {
@@ -558,7 +558,7 @@ public final class McpMotionSyncDomain {
         final byte[] wavBytes = readAuthorizedBytes(inputs.audioGrantId(), "wav", MAX_AUDIO_BYTES);
 
         try {
-            return PluginAtomicFiles.withTempFile("turboism-motionsync-", ".wav", wavBytes, tempAudio -> {
+            return AtomicFiles.withTempFile("turboism-motionsync-", ".wav", wavBytes, tempAudio -> {
                 final MotionSyncSettings.BakeRequest request = new MotionSyncSettings.BakeRequest(
                         inputs.settingId(),
                         tempAudio,
@@ -760,7 +760,7 @@ public final class McpMotionSyncDomain {
             final Map<String, Object> expectedState = parseOptionalBindingWave1State(args.get("expectedState"));
             final byte[] jsonBytes = readIoImportBytes(args);
             try {
-                return PluginAtomicFiles.withTempFile(
+                return AtomicFiles.withTempFile(
                         "turboism-motionsync-import-", ".motionsync3.json", jsonBytes, stagedJson -> {
                             final IoImportSnapshot snapshot = execution.ui(() -> {
                                 final McpStoredAuthoringDomain.Context active = contextSupplier.get();
@@ -872,12 +872,11 @@ public final class McpMotionSyncDomain {
                     final String audioGrantId = requiredText(args, "audioGrantId");
                     final byte[] wavBytes = readAuthorizedBytes(audioGrantId, "wav", MAX_AUDIO_BYTES);
                     try {
-                        yield PluginAtomicFiles.withTempFile(
-                                "turboism-ow-motionsync-", ".wav", wavBytes, stagedAudio -> {
-                                    final MotionSyncService.OwAudioPreviewState updated =
-                                            execution.ui(() -> service.loadOwAudio(stagedAudio));
-                                    return envelope(projectOwState(operation, "LIVE_PREVIEW_SESSION", updated));
-                                });
+                        yield AtomicFiles.withTempFile("turboism-ow-motionsync-", ".wav", wavBytes, stagedAudio -> {
+                            final MotionSyncService.OwAudioPreviewState updated =
+                                    execution.ui(() -> service.loadOwAudio(stagedAudio));
+                            return envelope(projectOwState(operation, "LIVE_PREVIEW_SESSION", updated));
+                        });
                     } catch (IOException io) {
                         throw new IllegalStateException(
                                 "Failed to stage authorized WAV audio for OWViewer preview", io);
