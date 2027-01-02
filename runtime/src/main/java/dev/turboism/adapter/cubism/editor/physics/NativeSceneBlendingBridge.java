@@ -722,7 +722,8 @@ public final class NativeSceneBlendingBridge {
         return null;
     }
 
-    private static Object sceneBlendingPanel(final NativePhysicsWindowController.ViewerWindow window) {
+    /** Resolves the live scene-blending panel of an open simulator window, or {@code null}. */
+    static Object sceneBlendingPanel(final NativePhysicsWindowController.ViewerWindow window) {
         if (window == null || window.viewer() == null) {
             return null;
         }

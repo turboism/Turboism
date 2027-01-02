@@ -121,7 +121,14 @@ final class McpPhysicsSimulatorSchemas {
                         entry(ARG_SELECTED_GROUP_ID, text(McpPhysicsDomain.MAX_ID_LENGTH)),
                         entry(ARG_CALCULATION_FPS, integer(McpPhysicsDomain.MIN_FPS, McpPhysicsDomain.MAX_FPS)),
                         entry(ARG_PREVIEW_MODE, enumSchema(PREVIEW_MODES)),
-                        entry(ARG_PLAYBACK_ACTION, enumSchema(PLAYBACK_ACTIONS)),
+                        entry(
+                                ARG_PLAYBACK_ACTION,
+                                enumSchema(
+                                        "Transport action. Only none is supported: no mapped Cubism "
+                                                + "5.0.00-5.3.05 host exposes a transport entry, so play, stop, "
+                                                + "toggle_play, and next fail with ERR_UNSUPPORTED_ACTION before "
+                                                + "any window mutation.",
+                                        PLAYBACK_ACTIONS)),
                         entry(ARG_LOOP_ENABLED, booleanSchema()),
                         entry(ARG_SHUFFLE_ENABLED, booleanSchema()),
                         entry(ARG_FADE_TYPE, enumSchema(FADE_TYPES)),

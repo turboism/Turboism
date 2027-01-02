@@ -46,6 +46,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import javax.swing.JDialog;
@@ -571,8 +572,10 @@ final class NativePhysicsWindowController {
                     applyTabSelection(window, request);
                     applyGroupSelection(context, request.selectedGroupId());
                     applyPreviewMode(window, request.previewMode());
-                    applyPlayback(window, request);
-                    applyFadeAndPlaylistSelection(window, request);
+                    applySelectionThenTransport(
+                            request.playbackAction(),
+                            () -> applyFadeAndPlaylistSelection(window, request),
+                            () -> refreshPlaylistPanel(window));
                     applyEditingActions(context, window, request);
                     invoke(context.source(), UPDATE_MODEL_INSTANCES);
                     return snapshot(window);
@@ -711,26 +714,62 @@ final class NativePhysicsWindowController {
         NativePhysicsSimulatorBridge.setField(window.viewer(), VIEWER_PREVIEW_MODE_FIELD, Integer.valueOf(index));
     }
 
-    private static void applyPlayback(
-            final ViewerWindow window, final PhysicsSimulatorService.WindowControlRequest request) {
-        if (request.playbackAction() == PhysicsSimulatorService.PlaybackAction.NONE) {
-            return;
-        }
-        final Object motionManager = invoke(window.viewer(), VIEWER_MOTION_MANAGER_GETTER);
-        final Object shuffle = invoke(motionManager, MOTION_MANAGER_SHUFFLE_GETTER);
-        switch (request.playbackAction()) {
-            case PLAY, NEXT -> invoke(shuffle, SHUFFLE_STATE_WRITE, Boolean.TRUE);
-            case STOP -> invoke(shuffle, SHUFFLE_STATE_WRITE, Boolean.FALSE);
-            case TOGGLE_PLAY ->
-                invoke(
-                        shuffle,
-                        SHUFFLE_STATE_WRITE,
-                        Boolean.valueOf(!readBoolean(invoke(shuffle, SHUFFLE_STATE_READ), false)));
-            default -> {}
+    /**
+     * Applies the requested window mutations: the playlist/scene-group selection first, then its
+     * panel refresh, then the transport action, so a start or advance acts on the newly selected
+     * entry instead of the previous one.
+     *
+     * <p>The transport request is validated before any mutation runs, so an action this host cannot
+     * perform fails without leaving a selection, fade, interval, or panel refresh behind.</p>
+     *
+     * @param action requested transport action
+     * @param selection applies fade, interval, and playlist/scene-group selection; returns whether a
+     *     playlist or scene group was selected
+     * @param refresh republishes the selection to the live playlist panel
+     * @throws UnsupportedOperationException when a transport action is requested and the running host
+     *     exposes no mapped transport entry
+     */
+    static void applySelectionThenTransport(
+            final PhysicsSimulatorService.PlaybackAction action,
+            final BooleanSupplier selection,
+            final Runnable refresh) {
+        requireSupportedTransport(action);
+        if (selection.getAsBoolean()) {
+            refresh.run();
         }
     }
 
-    private static void applyFadeAndPlaylistSelection(
+    /**
+     * Rejects transport actions that no reviewed host can serve, before any window mutation.
+     *
+     * <p>The reviewed host table maps no playback transport entry for any Cubism 5.0.00-5.3.05
+     * release, and the motion manager's shuffle flag is a random-playback preference rather than a
+     * transport. Writing that flag for a transport request never started or stopped playback and
+     * silently overwrote the user's preference, so transport requests now fail here instead. Wiring
+     * a real transport means adding a verified entry to the reviewed host table and applying it at
+     * the end of {@link #applySelectionThenTransport}.</p>
+     *
+     * @param action requested transport action
+     * @throws UnsupportedOperationException when a transport action is requested
+     */
+    static void requireSupportedTransport(final PhysicsSimulatorService.PlaybackAction action) {
+        if (action == null || action == PhysicsSimulatorService.PlaybackAction.NONE) {
+            return;
+        }
+        throw new UnsupportedOperationException(ERR_UNSUPPORTED_ACTION);
+    }
+
+    /**
+     * Republishes playlist and scene-group state to the live scene-blending panel so the panel
+     * selection follows a selection written through the model.
+     *
+     * @param window live simulator window
+     */
+    private static void refreshPlaylistPanel(final ViewerWindow window) {
+        NativeSceneBlendingBridge.refreshSceneBlendingPanel(NativeSceneBlendingBridge.sceneBlendingPanel(window));
+    }
+
+    private static boolean applyFadeAndPlaylistSelection(
             final ViewerWindow window, final PhysicsSimulatorService.WindowControlRequest request) {
         if (request.fadeType() != null) {
             invoke(
@@ -748,13 +787,17 @@ final class NativePhysicsWindowController {
                     invoke(window.viewer(), VIEWER_INTERVAL_GETTER),
                     request.intervalMs().intValue());
         }
+        boolean selectionChanged = false;
         if (request.selectedPlaylistId() != null
                 && !request.selectedPlaylistId().isBlank()) {
             NativeSceneBlendingBridge.selectPlaylist(window, request.selectedPlaylistId());
+            selectionChanged = true;
         }
         if (request.selectedSceneItem() != null && !request.selectedSceneItem().isBlank()) {
             NativeSceneBlendingBridge.selectSceneGroup(window, request.selectedSceneItem());
+            selectionChanged = true;
         }
+        return selectionChanged;
     }
 
     private static int fadeIndexOf(final PhysicsSimulatorService.FadeType fadeType) {

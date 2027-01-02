@@ -435,9 +435,12 @@ public final class McpPhysicsSimulatorTools {
                                 WINDOW,
                                 "Control the Physics Simulator window",
                                 "Reads, opens, closes, and configures the live Cubism Physics Simulator window "
-                                        + "including toolbar flags, tab, calculation FPS, preview mode, playback "
-                                        + "transport, menu actions, cursor-tracking bindings, playlists, scene "
-                                        + "groups, and random pose presets.",
+                                        + "including toolbar flags, tab, calculation FPS, preview mode, menu "
+                                        + "actions, cursor-tracking bindings, playlists, scene groups, and random "
+                                        + "pose presets. Playback transport values are rejected: no mapped "
+                                        + "Cubism 5.0.00-5.3.05 host exposes a transport entry, so play, stop, "
+                                        + "toggle_play, and next fail with ERR_UNSUPPORTED_ACTION before any "
+                                        + "window mutation and leave the shuffle preference untouched.",
                                 windowInputSchema(),
                                 false),
                         McpOperationEffect.EXTERNAL_SIDE_EFFECT,
