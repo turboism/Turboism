@@ -132,6 +132,7 @@ from code_quality.javadoc import (  # noqa: F401
 )
 from code_quality.kdoc import check_kdoc  # noqa: F401
 from code_quality.ratchet import main  # noqa: F401
+from code_quality.script_path_rules import check_script_path_depth  # noqa: F401
 from code_quality.source_rules import (  # noqa: F401
     _PYTHON_SHARED_JSON_NAMES,
     _PYTHON_SHARED_SHA256_NAMES,
@@ -240,6 +241,7 @@ CHECKS = {
     "validation-catalog": check_validation_catalog,
     "edt-affinity-guard": check_edt_affinity_guard,
     "swing-ui-test-guard": check_swing_ui_test_guard,
+    "script-path-depth": check_script_path_depth,
 }
 
 

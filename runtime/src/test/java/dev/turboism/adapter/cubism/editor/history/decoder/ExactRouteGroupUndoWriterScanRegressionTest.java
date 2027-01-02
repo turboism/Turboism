@@ -271,6 +271,133 @@ class ExactRouteGroupUndoWriterScanRegressionTest {
     }
 
     @Test
+    void morphTargetAddWithholdsContainerWritersFailsClosedOnMissingContainerAliasOrNullAndIsolatesObjects() {
+        final VerifiedMemberResolver fullResolver = resolver(allSelectors());
+        final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();
+
+        final ArtMeshDouble meshA = new ArtMeshDouble("MeshA", "AfterA");
+        final ArtMeshDouble meshB = new ArtMeshDouble("MeshB", "AfterB");
+        final MorphTargetDouble morphA = new MorphTargetDouble(meshA, "MorphA");
+        final MorphTargetDouble morphB = new MorphTargetDouble(meshB, "MorphB");
+
+        // Populate live container states on meshA so non-conflicting reads decode FULL.
+        meshA.getKeyformMorphTargetSet().getMorphTargets().add(morphA);
+        final MorphTargetSetDouble undoMorphSetA = new MorphTargetSetDouble(meshA, List.of());
+
+        final TextureAtlasDouble beforeKeyformA = new TextureAtlasDouble("kf-a", "BeforeKF", 0.0f);
+        final TextureAtlasDouble afterKeyformA = new TextureAtlasDouble("kf-a", "AfterKF", 1.0f);
+        meshA.getKeyforms().add(afterKeyformA);
+
+        // 1. Preceding SimpleUndo(keyFormMorphTargetSet) + AddMorphTargetUndoRedo on same meshA -> withheld.
+        assertWithheld(decodeChildren(
+                        registry,
+                        fullResolver,
+                        new GroupEntry(
+                                "SimpleUndo(morphTargetSet) + MorphAdd same meshA",
+                                List.of(
+                                        new SimpleEntry(
+                                                "Update morphTargetSet",
+                                                meshA.getKeyformMorphTargetSet(),
+                                                undoMorphSetA,
+                                                null),
+                                        new MorphTargetAddEntry(meshA, morphA, true))))
+                .get(0));
+
+        // 2. Preceding ListUndo(obj.getKeyforms()) + AddMorphTargetUndoRedo on same meshA -> withheld.
+        assertWithheld(decodeChildren(
+                        registry,
+                        fullResolver,
+                        new GroupEntry(
+                                "ListUndo(keyforms) + MorphAdd same meshA",
+                                List.of(
+                                        new ListEntry(
+                                                "Update keyforms", meshA.getKeyforms(), List.of(beforeKeyformA), null),
+                                        new MorphTargetAddEntry(meshA, morphA, true))))
+                .get(0));
+
+        // 3. Fail-closed when either container alias is missing or either container getter returns null.
+        final VerifiedMemberResolver withoutKeyformsAlias = resolver(allSelectors().stream()
+                .filter(s -> !s.alias().equals("cubism.editor-model.parameter-controllable.keyforms"))
+                .toList());
+        assertWithheld(decodeChildren(
+                        registry,
+                        withoutKeyformsAlias,
+                        new GroupEntry(
+                                "MorphAdd missing keyforms alias",
+                                List.of(
+                                        propertyUndo("Rename meshA", meshA, "BeforeA"),
+                                        new MorphTargetAddEntry(meshB, morphB, true))))
+                .get(0));
+
+        final VerifiedMemberResolver withoutMorphTargetSetAlias = resolver(allSelectors().stream()
+                .filter(s -> !s.alias().equals("cubism.editor-model.parameter-controllable.morph-target-set"))
+                .toList());
+        assertWithheld(decodeChildren(
+                        registry,
+                        withoutMorphTargetSetAlias,
+                        new GroupEntry(
+                                "MorphAdd missing morph-target-set alias",
+                                List.of(
+                                        propertyUndo("Rename meshA", meshA, "BeforeA"),
+                                        new MorphTargetAddEntry(meshB, morphB, true))))
+                .get(0));
+
+        final ArtMeshDouble nullKeyformsMesh = new ArtMeshDouble("MeshNullKF", "MeshNullKF");
+        nullKeyformsMesh.setKeyforms(null);
+        assertWithheld(decodeChildren(
+                        registry,
+                        fullResolver,
+                        new GroupEntry(
+                                "MorphAdd null keyforms container",
+                                List.of(
+                                        propertyUndo("Rename meshA", meshA, "BeforeA"),
+                                        new MorphTargetAddEntry(nullKeyformsMesh, morphB, true))))
+                .get(0));
+
+        final ArtMeshDouble nullMorphSetMesh = new ArtMeshDouble("MeshNullMS", "MeshNullMS");
+        nullMorphSetMesh.setKeyformMorphTargetSet(null);
+        assertWithheld(decodeChildren(
+                        registry,
+                        fullResolver,
+                        new GroupEntry(
+                                "MorphAdd null morphTargetSet container",
+                                List.of(
+                                        propertyUndo("Rename meshA", meshA, "BeforeA"),
+                                        new MorphTargetAddEntry(nullMorphSetMesh, morphB, true))))
+                .get(0));
+
+        // 4. Cross-object isolation: earlier SimpleUndo/ListUndo on meshA stays FULL before MorphAdd on meshB.
+        final HistoryEntryDetail distinctSimple = decodeChildren(
+                        registry,
+                        fullResolver,
+                        new GroupEntry(
+                                "SimpleUndo(meshA.morphTargetSet) + MorphAdd(meshB)",
+                                List.of(
+                                        new SimpleEntry(
+                                                "Update morphTargetSet",
+                                                meshA.getKeyformMorphTargetSet(),
+                                                undoMorphSetA,
+                                                null),
+                                        new MorphTargetAddEntry(meshB, morphB, true))))
+                .get(0);
+        assertEquals(HistoryAction.DetailLevel.FULL, distinctSimple.detailLevel());
+        assertTrue(distinctSimple.degradationCode().isEmpty());
+
+        final HistoryEntryDetail distinctList = decodeChildren(
+                        registry,
+                        fullResolver,
+                        new GroupEntry(
+                                "ListUndo(meshA.keyforms) + MorphAdd(meshB)",
+                                List.of(
+                                        new ListEntry(
+                                                "Update keyforms", meshA.getKeyforms(), List.of(beforeKeyformA), null),
+                                        new MorphTargetAddEntry(meshB, morphB, true))))
+                .get(0);
+        assertEquals(HistoryAction.DetailLevel.FULL, distinctList.detailLevel());
+        assertTrue(distinctList.degradationCode().isEmpty());
+    }
+
+    @Test
     void paramCtrlElementRoutesPreserveUnrelatedWithholdSameTargetAndFailClosedOnMissingAliasOrNull() {
         final VerifiedMemberResolver fullResolver = resolver(allSelectors());
         final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();
@@ -856,7 +983,31 @@ class ExactRouteGroupUndoWriterScanRegressionTest {
                 "isAdd",
                 "()Z"));
 
-        // MorphTarget (all 3 routes)
+        // MorphTarget (all 3 routes) + container getters
+        s.add(method(
+                "cubism.editor-model.parameter-controllable.keyforms",
+                ControllableDouble.class,
+                "getKeyforms",
+                "()Ljava/util/List;"));
+        s.add(method(
+                "cubism.editor-model.parameter-controllable.morph-target-set",
+                ControllableDouble.class,
+                "getKeyformMorphTargetSet",
+                desc(MorphTargetSetDouble.class)));
+        s.add(StaticSelector.classSelector(
+                "cubism.editor-model.morph-target-set.class", internal(MorphTargetSetDouble.class)));
+        s.add(method(
+                "cubism.editor-model.morph-target-set.owner",
+                MorphTargetSetDouble.class,
+                "getOwner",
+                "()Ljava/lang/Object;"));
+        s.add(method(
+                "cubism.editor-model.morph-target-set.morph-targets",
+                MorphTargetSetDouble.class,
+                "getMorphTargets",
+                "()Ljava/util/List;"));
+        s.add(StaticSelector.classSelector(
+                "cubism.editor-model.morph-target.class", internal(MorphTargetDouble.class)));
         s.add(StaticSelector.classSelector(
                 "cubism.editor-history.semantic.morph-target-add.class", internal(MorphTargetAddEntry.class)));
         s.add(method(
@@ -1168,10 +1319,14 @@ class ExactRouteGroupUndoWriterScanRegressionTest {
     public abstract static class ControllableDouble implements NamedHost {
         private final IdDouble id;
         private final String localName;
+        private List<Object> keyforms;
+        private MorphTargetSetDouble keyformMorphTargetSet;
 
         ControllableDouble(final String id, final String localName) {
             this.id = new IdDouble(id);
             this.localName = localName;
+            this.keyforms = new ArrayList<>();
+            this.keyformMorphTargetSet = new MorphTargetSetDouble(this, new ArrayList<>());
         }
 
         public IdDouble getId() {
@@ -1180,6 +1335,22 @@ class ExactRouteGroupUndoWriterScanRegressionTest {
 
         public String getLocalName() {
             return localName;
+        }
+
+        public List<Object> getKeyforms() {
+            return keyforms;
+        }
+
+        public MorphTargetSetDouble getKeyformMorphTargetSet() {
+            return keyformMorphTargetSet;
+        }
+
+        void setKeyforms(final List<Object> keyforms) {
+            this.keyforms = keyforms;
+        }
+
+        void setKeyformMorphTargetSet(final MorphTargetSetDouble keyformMorphTargetSet) {
+            this.keyformMorphTargetSet = keyformMorphTargetSet;
         }
 
         @Override
@@ -1286,6 +1457,24 @@ class ExactRouteGroupUndoWriterScanRegressionTest {
 
         public Object getOwner() {
             return owner;
+        }
+    }
+
+    public static final class MorphTargetSetDouble {
+        private final Object owner;
+        private final List<Object> morphTargets;
+
+        MorphTargetSetDouble(final Object owner, final List<Object> morphTargets) {
+            this.owner = owner;
+            this.morphTargets = morphTargets;
+        }
+
+        public Object getOwner() {
+            return owner;
+        }
+
+        public List<Object> getMorphTargets() {
+            return morphTargets;
         }
     }
 

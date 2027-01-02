@@ -571,6 +571,41 @@
       "alias": "cubism.editor-command.file.animation.file",
       "optional": true
     },
+    "fileAnimationFileResolverCompanionStaticField": {
+      "kind": "staticField",
+      "alias": "cubism.editor-command.file.animation.file-resolver.companion",
+      "optional": true
+    },
+    "fileAnimationFileResolverCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-command.file.animation.file-resolver.create",
+      "optional": true
+    },
+    "fileAnimationFileResolverKey": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.animation.file-resolver.key",
+      "optional": true
+    },
+    "fileAnimationFileResolverSetCurrentFile": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.animation.file-resolver.set-current-file",
+      "optional": true
+    },
+    "fileAnimationFileResolverSetInteractive": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.animation.file-resolver.set-interactive",
+      "optional": true
+    },
+    "fileAnimationFileResolverSetSavedFile": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.animation.file-resolver.set-saved-file",
+      "optional": true
+    },
+    "fileAnimationFileResolverSetSkipAll": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.animation.file-resolver.set-skip-all",
+      "optional": true
+    },
     "fileAnimationName": {
       "kind": "method",
       "alias": "cubism.editor-command.file.animation.name",
@@ -584,6 +619,11 @@
     "fileAnimationSaveAnimation": {
       "kind": "method",
       "alias": "cubism.editor-command.file.animation.save-animation",
+      "optional": true
+    },
+    "fileAnimationSetup": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.animation.setup",
       "optional": true
     },
     "fileAppControllerInstanceStatic": {
@@ -671,9 +711,14 @@
       "alias": "cubism.editor-command.file.media.sound-track",
       "optional": true
     },
-    "fileMediaSoundTrackDefaultVolume": {
+    "fileMediaSoundTrackEntryClippedEndFrame": {
       "kind": "method",
-      "alias": "cubism.editor-command.file.media.sound-track.default-volume",
+      "alias": "cubism.editor-command.file.media.sound-track-entry.clipped-end-frame",
+      "optional": true
+    },
+    "fileMediaSoundTrackEntryClippedStartFrame": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.media.sound-track-entry.clipped-start-frame",
       "optional": true
     },
     "fileMediaSoundTrackEntryEffectiveStartFrame": {

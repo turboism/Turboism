@@ -12,6 +12,7 @@ import dev.turboism.sdk.cubism.history.HistoryGroup;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryRelationChange;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -1286,6 +1287,25 @@ class NativeHistoryOperationsTest {
     void parameterCombinedTransitionsAndExtendedParameterPropertiesResolveExpectedOperations() {
         assertCombined("ParamAngleX", Optional.of("false"), Optional.of("true"), CubismOperation.COMBINE_PARAMETER);
         assertCombined("ParamAngleX", Optional.of("true"), Optional.of("false"), CubismOperation.UNCOMBINE_PARAMETER);
+        final String boolTrue = HistoryVocabulary.encodeBoolean(true);
+        final String boolFalse = HistoryVocabulary.encodeBoolean(false);
+        assertCombined("ParamAngleX", Optional.of(boolFalse), Optional.of(boolTrue), CubismOperation.COMBINE_PARAMETER);
+        assertCombined(
+                "ParamAngleX", Optional.of(boolTrue), Optional.of(boolFalse), CubismOperation.UNCOMBINE_PARAMETER);
+        assertCombined(
+                "ParamAngleX",
+                Optional.of(boolFalse),
+                Optional.of(boolFalse),
+                CubismOperation.UPDATE_PARAMETER_DEFINITION);
+        assertCombined(
+                "ParamAngleX",
+                Optional.of(boolTrue),
+                Optional.of(boolTrue),
+                CubismOperation.UPDATE_PARAMETER_DEFINITION);
+        assertCombined(
+                "ParamAngleX", Optional.empty(), Optional.of(boolTrue), CubismOperation.UPDATE_PARAMETER_DEFINITION);
+        assertCombined(
+                "ParamAngleX", Optional.of(boolFalse), Optional.empty(), CubismOperation.UPDATE_PARAMETER_DEFINITION);
 
         // Missing, malformed, or unchanged snapshots fall back to UPDATE_PARAMETER_DEFINITION
         assertCombined(
@@ -1329,6 +1349,18 @@ class NativeHistoryOperationsTest {
         assertEquals(
                 CubismOperation.UPDATE_PARAMETER_DEFINITION,
                 NativeHistoryOperations.resolve(mixedCombineAndUncombine).operation());
+
+        final HistoryEntryDetail tokenCombineMultiTarget = group(
+                combinedLeaf("ParamAngleX", boolFalse, boolTrue), combinedLeaf("ParamAngleY", boolFalse, boolTrue));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.COMBINE_PARAMETER, Optional.empty()),
+                NativeHistoryOperations.resolve(tokenCombineMultiTarget));
+
+        final HistoryEntryDetail tokenUncombineMultiTarget = group(
+                combinedLeaf("ParamAngleX", boolTrue, boolFalse), combinedLeaf("ParamAngleY", boolTrue, boolFalse));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.UNCOMBINE_PARAMETER, Optional.empty()),
+                NativeHistoryOperations.resolve(tokenUncombineMultiTarget));
 
         // Extended PARAMETER and PARAMETER_GROUP properties
         assertTyped("PARAMETER", "ParamAngleX", "id", CubismOperation.UPDATE_PARAMETER_DEFINITION);

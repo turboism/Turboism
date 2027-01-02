@@ -15,7 +15,12 @@ public final class FloatingFrameDisposeHookContributor implements HookContributo
 
     @Override
     public Phase phase() {
-        return Phase.RUNTIME_STARTED;
+        return Phase.HOST_RESOLVED;
+    }
+
+    @Override
+    public boolean hasPrecaptureTargets() {
+        return false;
     }
 
     @Override
@@ -51,9 +56,13 @@ public final class FloatingFrameDisposeHookContributor implements HookContributo
                 host.classLoader(),
                 environment.loadedClasses());
         installer.install();
+        return installer;
+    }
+
+    @Override
+    public void bind(final HookEnvironment environment) {
         environment
                 .runtime()
                 .ifPresent(runtime -> runtime.info("bootstrap", "Turboism floating-frame dispose hook installed"));
-        return installer;
     }
 }
