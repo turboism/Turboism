@@ -118602,6 +118602,21 @@
                 "return_annotation": "None"
               }
             ],
+            "subscribe_fallback_gestures": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Callable[[WarpAltMirrorParticipation.FallbackGestureEvent], None]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "listener"
+                  }
+                ],
+                "return_annotation": "_sdk_plugin.Registration"
+              }
+            ],
             "unavailable": [
               {
                 "is_async": false,
@@ -118635,6 +118650,62 @@
               }
             ]
           }
+        },
+        "WarpAltMirrorParticipation.FallbackGestureEvent": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "axis": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "phase": {
+              "annotation": "WarpAltMirrorParticipation.FallbackGesturePhase",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "WarpAltMirrorParticipation.FallbackGesturePhase": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "PRESSED": {
+              "annotation": "WarpAltMirrorParticipation.FallbackGesturePhase",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.warp.WarpAltMirrorParticipation$FallbackGesturePhase",
+                "PRESSED"
+              ]
+            },
+            "RELEASED": {
+              "annotation": "WarpAltMirrorParticipation.FallbackGesturePhase",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.warp.WarpAltMirrorParticipation$FallbackGesturePhase",
+                "RELEASED"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
         },
         "WarpAltMirrorParticipation.Unavailable": {
           "bases": [
@@ -118692,13 +118763,37 @@
                 ],
                 "return_annotation": "None"
               }
+            ],
+            "subscribe_fallback_gestures": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Callable[[WarpAltMirrorParticipation.FallbackGestureEvent], None]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "listener"
+                  }
+                ],
+                "return_annotation": "_sdk_plugin.Registration"
+              }
             ]
           }
         }
       },
-      "constants": {},
+      "constants": {
+        "FallbackGestureEvent": {
+          "annotation": null
+        },
+        "FallbackGesturePhase": {
+          "annotation": null
+        }
+      },
       "exports": [
         "ClosableSdkObject",
+        "FallbackGestureEvent",
+        "FallbackGesturePhase",
         "SdkEnum",
         "SdkException",
         "SdkObject",
@@ -144273,6 +144368,30 @@
     },
     "turboism.ui.surface": {
       "classes": {
+        "HostInputActivityEvent": {
+          "bases": [
+            "SdkRecord",
+            "TurboismEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "active": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
         "HostPanelItem": {
           "bases": [
             "SdkObject"
@@ -145010,6 +145129,7 @@
       },
       "exports": [
         "ClosableSdkObject",
+        "HostInputActivityEvent",
         "HostPanelItem",
         "HostPanelSection",
         "HostPanelSurface",

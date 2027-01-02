@@ -106,6 +106,7 @@ class SdkEventStratificationContractTest {
             "dev.turboism.sdk.cubism.backup.BackupCompletedEvent",
             "dev.turboism.sdk.cubism.event.CubismActivityChangedEvent",
             "dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent",
+            "dev.turboism.sdk.ui.surface.HostInputActivityEvent",
             "dev.turboism.sdk.cubism.event.SelectionChangedEvent",
             "dev.turboism.sdk.cubism.mirror.MirrorConflictEvent",
             "dev.turboism.sdk.cubism.mirror.MirrorParametersAutoMappedEvent",

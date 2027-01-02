@@ -3,7 +3,7 @@ package dev.turboism.bootstrap;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-import dev.turboism.bootstrap.installer.VerifiedReinitPairElisionInstaller;
+import dev.turboism.bootstrap.installer.modelupdate.VerifiedReinitPairElisionInstaller;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import java.nio.file.Files;

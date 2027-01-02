@@ -3,6 +3,7 @@ package dev.turboism.bootstrap.contributor;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.bootstrap.contributor.atlas.AtlasTileBboxHookContributor;
 import dev.turboism.config.RuntimeStartupConfig;
 import java.nio.file.Files;
 import java.nio.file.Path;

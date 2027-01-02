@@ -106,9 +106,16 @@ final class AsmVisitorContractCoverageTest {
             Map.entry("optimization/renderpass/RenderPassTraversalBridge.java", Set.of("render-pass-traversal")),
             Map.entry("optimization/scenehandler/SceneHandlerCacheBridge.java", Set.of("scene-handler-cache")),
             Map.entry(
-                    "optimization/warpdeform/EditSubtreeHostOpsEmitter.java", Set.of("warp-deform-edit-acceleration")),
+                    "optimization/warpdeform/hostops/EditSubtreeHostOpsEmitter.java",
+                    Set.of("warp-deform-edit-acceleration")),
             Map.entry(
-                    "optimization/warpdeform/EditSubtreeOverlayAndKeyformEmitter.java",
+                    "optimization/warpdeform/hostops/EditSubtreeOverlayAndKeyformEmitter.java",
+                    Set.of("warp-deform-edit-acceleration")),
+            Map.entry(
+                    "optimization/warpdeform/weave/EditSubtreeEpochAndKeyformWeavers.java",
+                    Set.of("warp-deform-edit-acceleration")),
+            Map.entry(
+                    "optimization/warpdeform/weave/EditSubtreeSelectionWeavers.java",
                     Set.of("warp-deform-edit-acceleration")));
 
     @TempDir

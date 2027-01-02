@@ -148,8 +148,7 @@ final class HostSessionCoordinators {
             new dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformCoordinator();
     private final EditSessionLifecycleEvents editSessionLifecycleEvents = new EditSessionLifecycleEvents();
     private final ModelObjectLifecycleEvents modelObjectLifecycleEvents = new ModelObjectLifecycleEvents();
-    private final AuthoringTransactionLifecycleEvents authoringTransactionLifecycleEvents =
-            new AuthoringTransactionLifecycleEvents();
+    private final AuthoringTransactionLifecycleEvents authoringTxEvents = new AuthoringTransactionLifecycleEvents();
     private final PhysicsSettingsLifecycleEvents physicsSettingsLifecycleEvents = new PhysicsSettingsLifecycleEvents();
     private final PhysicsSimulatorLifecycleEvents physicsSimulatorLifecycleEvents =
             new PhysicsSimulatorLifecycleEvents();
@@ -162,10 +161,8 @@ final class HostSessionCoordinators {
     private final ArtMeshMirrorLifecycleEvents artMeshMirrorLifecycleEvents = new ArtMeshMirrorLifecycleEvents();
     private final ModelingTempSnapshotLifecycleEvents modelingTempSnapshotLifecycleEvents =
             new ModelingTempSnapshotLifecycleEvents();
-    private final PsdTextureReplaceLifecycleEvents psdTextureReplaceLifecycleEvents =
-            new PsdTextureReplaceLifecycleEvents();
-    private final AnimationResourceLifecycleEvents animationResourceLifecycleEvents =
-            new AnimationResourceLifecycleEvents();
+    private final PsdTextureReplaceLifecycleEvents psdTextureReplaceEvents = new PsdTextureReplaceLifecycleEvents();
+    private final AnimationResourceLifecycleEvents animResourceEvents = new AnimationResourceLifecycleEvents();
     private final AnimationParameterBookmarkLifecycleEvents animBookmarkEvents =
             new AnimationParameterBookmarkLifecycleEvents();
     private final AnimationParameterGroupLifecycleEvents animParamGroupEvents =
@@ -179,9 +176,7 @@ final class HostSessionCoordinators {
     private final List<LifecyclePublisherBinding> lifecycleEventPublishers = List.of(
             pub(editSessionLifecycleEvents::attachEventBroker, editSessionLifecycleEvents::detachEventBroker),
             pub(modelObjectLifecycleEvents::attachEventBroker, modelObjectLifecycleEvents::detachEventBroker),
-            pub(
-                    authoringTransactionLifecycleEvents::attachEventBroker,
-                    authoringTransactionLifecycleEvents::detachEventBroker),
+            pub(authoringTxEvents::attachEventBroker, authoringTxEvents::detachEventBroker),
             pub(physicsSettingsLifecycleEvents::attachEventBroker, physicsSettingsLifecycleEvents::detachEventBroker),
             pub(physicsSimulatorLifecycleEvents::attachEventBroker, physicsSimulatorLifecycleEvents::detachEventBroker),
             pub(physicsBakeLifecycleEvents::attachEventBroker, physicsBakeLifecycleEvents::detachEventBroker),
@@ -196,12 +191,8 @@ final class HostSessionCoordinators {
                     modelingTempSnapshotLifecycleEvents::detachEventBroker),
             pub(modelingSoloLifecycleEvents::attachEventBroker, modelingSoloLifecycleEvents::detachEventBroker),
             pub(modelingCommandLifecycleEvents::attachEventBroker, modelingCommandLifecycleEvents::detachEventBroker),
-            pub(
-                    psdTextureReplaceLifecycleEvents::attachEventBroker,
-                    psdTextureReplaceLifecycleEvents::detachEventBroker),
-            pub(
-                    animationResourceLifecycleEvents::attachEventBroker,
-                    animationResourceLifecycleEvents::detachEventBroker),
+            pub(psdTextureReplaceEvents::attachEventBroker, psdTextureReplaceEvents::detachEventBroker),
+            pub(animResourceEvents::attachEventBroker, animResourceEvents::detachEventBroker),
             pub(animBookmarkEvents::attachEventBroker, animBookmarkEvents::detachEventBroker),
             pub(animParamGroupEvents::attachEventBroker, animParamGroupEvents::detachEventBroker),
             pub(shapeCopyPasteLifecycleEvents::attachEventBroker, shapeCopyPasteLifecycleEvents::detachEventBroker),
@@ -210,6 +201,8 @@ final class HostSessionCoordinators {
             pub(deformPathLifecycleEvents::attachEventBroker, deformPathLifecycleEvents::detachEventBroker),
             pub(modelExtensionLifecycleEvents::attachEventBroker, modelExtensionLifecycleEvents::detachEventBroker),
             pub(blendShapeLifecycleEvents::attachEventBroker, blendShapeLifecycleEvents::detachEventBroker));
+    private final dev.turboism.ui.host.RuntimeHostInputActivityPublisher hostInputActivityPublisher =
+            new dev.turboism.ui.host.RuntimeHostInputActivityPublisher();
     private final RuntimeEditorUiHostLifecycle editorUiLifecycle = new RuntimeEditorUiHostLifecycle();
     private final EditorUiContributionAuthority editorUiContributions =
             new EditorUiContributionAuthority(editorUiLifecycle);
@@ -292,6 +285,7 @@ final class HostSessionCoordinators {
             textureAtlasLayouts.attachEventBroker(target);
             editorLifecycleEvents.attachEventBroker(target);
             editorUiLifecycle.attachEventBroker(target);
+            hostInputActivityPublisher.attachEventBroker(target);
             editorUiActionRouter.attachEventBroker(target);
             hostViewPanels.attachEventBroker(target);
             textureAtlasEditorUi.attachEventBroker(target);
@@ -395,7 +389,7 @@ final class HostSessionCoordinators {
     }
 
     AuthoringTransactionLifecycleEvents authoringTransactionLifecycleEvents() {
-        return authoringTransactionLifecycleEvents;
+        return authoringTxEvents;
     }
 
     PhysicsSettingsLifecycleEvents physicsSettingsLifecycleEvents() {
@@ -447,11 +441,11 @@ final class HostSessionCoordinators {
     }
 
     PsdTextureReplaceLifecycleEvents psdTextureReplaceLifecycleEvents() {
-        return psdTextureReplaceLifecycleEvents;
+        return psdTextureReplaceEvents;
     }
 
     AnimationResourceLifecycleEvents animationResourceLifecycleEvents() {
-        return animationResourceLifecycleEvents;
+        return animResourceEvents;
     }
 
     AnimationParameterBookmarkLifecycleEvents animationParameterBookmarkLifecycleEvents() {
@@ -917,6 +911,7 @@ final class HostSessionCoordinators {
                 parameterRowSelectionBrokerBinding = null;
             }
             attachedEventBroker = null;
+            hostInputActivityPublisher.detachEventBroker();
             for (LifecyclePublisherBinding binding : lifecycleEventPublishers) {
                 binding.detach().run();
             }
