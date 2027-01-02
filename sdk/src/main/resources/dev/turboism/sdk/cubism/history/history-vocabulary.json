@@ -1228,6 +1228,56 @@
     "operations": [ "SET" ],
     "i18nKey": "history.property.physics-settings-set"
   }, {
+    "name": "sceneBlendingItemBlendType",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.scene-blending-item-blend-type"
+  }, {
+    "name": "sceneBlendingItemWeight",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.scene-blending-item-weight"
+  }, {
+    "name": "sceneBlendingPlaylistItems",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.scene-blending-playlist-items"
+  }, {
+    "name": "sceneBlendingPlaylistName",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.scene-blending-playlist-name"
+  }, {
+    "name": "sceneBlendingPlaylists",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.scene-blending-playlists"
+  }, {
+    "name": "sceneBlendingSceneGroupItems",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.scene-blending-scene-group-items"
+  }, {
+    "name": "sceneBlendingSceneGroupName",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.scene-blending-scene-group-name"
+  }, {
+    "name": "sceneBlendingSceneGroups",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.scene-blending-scene-groups"
+  }, {
+    "name": "sceneBlendingSelectedPlaylist",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.scene-blending-selected-playlist"
+  }, {
+    "name": "sceneBlendingSelectedSceneGroup",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.scene-blending-selected-scene-group"
+  }, {
     "name": "sceneBlendingSettings",
     "category": "SWING_TIER2",
     "operations": [ "SET" ],
@@ -1337,6 +1387,16 @@
     "category": "SWING_TIER2",
     "operations": [ "SET" ],
     "i18nKey": "history.property.attr-value"
+  }, {
+    "name": "attrFadeInMsec",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.attr-fade-in-msec"
+  }, {
+    "name": "attrFadeOutMsec",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.attr-fade-out-msec"
   }, {
     "name": "frameRange",
     "category": "SWING_TIER2",
@@ -2782,6 +2842,34 @@
     "name": "SCENE_BLENDING_SETTINGS_SUMMARY",
     "arity": 2,
     "i18nKey": "history.value.scene-blending.settings-summary"
+  }, {
+    "name": "SCENE_BLENDING_PLAYLIST_SUMMARY",
+    "arity": 2,
+    "i18nKey": "history.value.scene-blending.playlist-summary"
+  }, {
+    "name": "SCENE_BLENDING_SCENE_GROUP_SUMMARY",
+    "arity": 2,
+    "i18nKey": "history.value.scene-blending.scene-group-summary"
+  }, {
+    "name": "SCENE_BLENDING_ITEM_LIST",
+    "arity": 2,
+    "i18nKey": "history.value.scene-blending.item-list"
+  }, {
+    "name": "SCENE_BLENDING_ORDER_POSITION",
+    "arity": 2,
+    "i18nKey": "history.value.scene-blending.order-position"
+  }, {
+    "name": "SCENE_BLENDING_BLEND_TYPE_OVERWRITE",
+    "arity": 0,
+    "i18nKey": "history.value.scene-blending.blend-type.overwrite"
+  }, {
+    "name": "SCENE_BLENDING_BLEND_TYPE_ADDITIVE",
+    "arity": 0,
+    "i18nKey": "history.value.scene-blending.blend-type.additive"
+  }, {
+    "name": "SCENE_BLENDING_CHANGES_TRUNCATED",
+    "arity": 1,
+    "i18nKey": "history.value.scene-blending.changes-truncated"
   }, {
     "name": "PARAM_COUNT",
     "arity": 1,

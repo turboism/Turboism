@@ -49,6 +49,7 @@ import dev.turboism.sdk.ui.UserFileHandle;
 import dev.turboism.sdk.ui.UserFileHandleState;
 import dev.turboism.sdk.ui.UserFileLifetime;
 import dev.turboism.sdk.ui.UserFileMode;
+import dev.turboism.ui.host.EdtDispatch;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -584,6 +585,140 @@ class VerifiedEditorFileCommandOperationsTest {
         assertEquals(1, host.sceneDoc.content.addedScenes.size());
         assertEquals("   ", host.sceneDoc.content.addedScenes.get(0).getTag());
         assertEquals(false, host.sceneDoc.content.addedOpenFlags.get(host.sceneDoc.content.addedOpenFlags.size() - 1));
+    }
+
+    @Test
+    void importSceneFromAnimationParsesAndFiltersOffEdtAndCommitsOnEdtThroughAdapter() throws Exception {
+        FakeHost host = new FakeHost();
+        host.app.viewContext = host.sceneView;
+        VerifiedEditorCommandAdapter adapter =
+                new VerifiedEditorCommandAdapter(null, null, host.fileResolver("5.3.05"));
+
+        Path threeScenes = tempDir.resolve("off-edt-scenes.can3");
+        Files.writeString(threeScenes, "THREE_NAMED_SCENES");
+
+        var edtResponsiveDuringParse = new java.util.concurrent.atomic.AtomicBoolean(false);
+        FakeHost.FakeSerializer.INSTANCE.lastGetXmlOnEdt = null;
+        FakeHost.FakeSerializer.INSTANCE.lastReadXmlOnEdt = null;
+        FakeHost.FakeTimelineHelper.INSTANCE.lastRebindOnEdt = null;
+        FakeHost.FakeSerializer.INSTANCE.onGetXmlFromFile = () -> {
+            var probe = new java.util.concurrent.CountDownLatch(1);
+            javax.swing.SwingUtilities.invokeLater(probe::countDown);
+            try {
+                edtResponsiveDuringParse.set(probe.await(2, java.util.concurrent.TimeUnit.SECONDS));
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        };
+
+        try {
+            Map<String, long[]> baseline = EdtDispatch.labelSnapshot();
+            var options = new EditorSceneImportOptions(List.of("Intro"), List.of("guid-idle"), Optional.of("v2"), true);
+            EditorCommandResult result = adapter.execute(new ResolvedEditorFileCommand(
+                    EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION,
+                    threeScenes,
+                    EditorOverwritePolicy.REJECT_EXISTING,
+                    false,
+                    Optional.of(options)));
+
+            assertEquals(EditorCommandResult.Status.EXECUTED, result.status());
+            assertEquals(
+                    Boolean.FALSE,
+                    FakeHost.FakeSerializer.INSTANCE.lastGetXmlOnEdt,
+                    "getXmlFromSerializedFile must run off the Swing EDT");
+            assertEquals(
+                    Boolean.FALSE,
+                    FakeHost.FakeSerializer.INSTANCE.lastReadXmlOnEdt,
+                    "readXml must run off the Swing EDT");
+            assertTrue(edtResponsiveDuringParse.get(), "Swing EDT must remain responsive during off-EDT .can3 parse");
+            assertEquals(
+                    Boolean.TRUE,
+                    FakeHost.FakeTimelineHelper.INSTANCE.lastRebindOnEdt,
+                    "rebindResources must run on the Swing EDT");
+            assertEquals(Boolean.TRUE, host.sceneDoc.content.lastAddSceneOnEdt, "addScene must run on the Swing EDT");
+            assertEquals(
+                    Boolean.TRUE,
+                    host.sceneDoc.content.lastRefreshOnEdt,
+                    "updateLastModifiedTimeOfAllDocs must run on the Swing EDT");
+
+            long[] precheckBefore = baseline.get(VerifiedSnapshotCommandExecutor.SCENE_IMPORT_PRECHECK_LABEL);
+            long[] precheckAfter =
+                    EdtDispatch.labelSnapshot().get(VerifiedSnapshotCommandExecutor.SCENE_IMPORT_PRECHECK_LABEL);
+            assertEquals(
+                    1L,
+                    (precheckAfter == null ? 0L : precheckAfter[0]) - (precheckBefore == null ? 0L : precheckBefore[0]),
+                    "Phase 1 pre-check must be dispatched once from the calling thread");
+
+            long[] commitBefore = baseline.get(VerifiedSnapshotCommandExecutor.SCENE_IMPORT_COMMIT_LABEL);
+            long[] commitAfter =
+                    EdtDispatch.labelSnapshot().get(VerifiedSnapshotCommandExecutor.SCENE_IMPORT_COMMIT_LABEL);
+            assertEquals(
+                    1L,
+                    (commitAfter == null ? 0L : commitAfter[0]) - (commitBefore == null ? 0L : commitBefore[0]),
+                    "Phase 3 host commit must be dispatched once from the calling thread");
+
+            assertEquals(2, host.sceneDoc.content.addedScenes.size());
+            assertEquals("Intro", host.sceneDoc.content.addedScenes.get(0).getSceneName());
+            assertEquals("Idle", host.sceneDoc.content.addedScenes.get(1).getSceneName());
+            assertEquals(1, host.sceneDoc.editMode.committedGroups.size());
+        } finally {
+            FakeHost.FakeSerializer.INSTANCE.onGetXmlFromFile = null;
+        }
+    }
+
+    @Test
+    void importSceneFromAnimationAbortsWithInvalidStateWhenDocumentSwitchesClosesOrEditsDuringOffEdtParse()
+            throws Exception {
+        FakeHost host = new FakeHost();
+        host.app.viewContext = host.sceneView;
+        VerifiedEditorCommandAdapter adapter =
+                new VerifiedEditorCommandAdapter(null, null, host.fileResolver("5.3.05"));
+
+        Path threeScenes = tempDir.resolve("stale-doc.can3");
+        Files.writeString(threeScenes, "THREE_NAMED_SCENES");
+
+        try {
+            // Case 1: active document switches while off-EDT parse is running
+            FakeHost.FakeSceneDoc replacementDoc = new FakeHost.FakeSceneDoc(List.of());
+            int rebindsBeforeSwitch = FakeHost.FakeTimelineHelper.INSTANCE.rebindCount;
+            FakeHost.FakeSerializer.INSTANCE.onGetXmlFromFile =
+                    () -> host.app.viewContext = new FakeHost.FakeSceneViewContext(replacementDoc);
+            EditorCommandResult switched =
+                    adapter.execute(resolved(EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION, threeScenes));
+            assertEquals(EditorCommandResult.Status.INVALID_STATE, switched.status());
+            assertEquals(rebindsBeforeSwitch, FakeHost.FakeTimelineHelper.INSTANCE.rebindCount);
+            assertTrue(host.sceneDoc.content.addedScenes.isEmpty());
+            assertTrue(replacementDoc.content.addedScenes.isEmpty());
+            assertTrue(host.sceneDoc.editMode.committedGroups.isEmpty());
+            assertEquals(0, host.sceneDoc.content.lastModifiedUpdates);
+
+            // Case 2: active document closes while off-EDT parse is running
+            host.app.viewContext = host.sceneView;
+            int rebindsBeforeClose = FakeHost.FakeTimelineHelper.INSTANCE.rebindCount;
+            FakeHost.FakeSerializer.INSTANCE.onGetXmlFromFile = () -> host.app.viewContext = null;
+            EditorCommandResult closed =
+                    adapter.execute(resolved(EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION, threeScenes));
+            assertEquals(EditorCommandResult.Status.INVALID_STATE, closed.status());
+            assertEquals(rebindsBeforeClose, FakeHost.FakeTimelineHelper.INSTANCE.rebindCount);
+            assertTrue(host.sceneDoc.content.addedScenes.isEmpty());
+            assertTrue(host.sceneDoc.editMode.committedGroups.isEmpty());
+            assertEquals(0, host.sceneDoc.content.lastModifiedUpdates);
+
+            // Case 3: active document enters edit mode while off-EDT parse is running
+            host.app.viewContext = host.sceneView;
+            int rebindsBeforeEdit = FakeHost.FakeTimelineHelper.INSTANCE.rebindCount;
+            FakeHost.FakeSerializer.INSTANCE.onGetXmlFromFile = () -> host.sceneDoc.editMode.editing = true;
+            EditorCommandResult editing =
+                    adapter.execute(resolved(EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION, threeScenes));
+            assertEquals(EditorCommandResult.Status.INVALID_STATE, editing.status());
+            assertEquals(rebindsBeforeEdit, FakeHost.FakeTimelineHelper.INSTANCE.rebindCount);
+            assertTrue(host.sceneDoc.content.addedScenes.isEmpty());
+            assertTrue(host.sceneDoc.editMode.committedGroups.isEmpty());
+            assertEquals(0, host.sceneDoc.content.lastModifiedUpdates);
+        } finally {
+            FakeHost.FakeSerializer.INSTANCE.onGetXmlFromFile = null;
+            host.sceneDoc.editMode.editing = false;
+        }
     }
 
     @Test
@@ -7278,9 +7413,12 @@ class VerifiedEditorFileCommandOperationsTest {
             int lastModifiedUpdates;
             int addSceneCalls;
             int failOnAddSceneCall;
+            volatile Boolean lastAddSceneOnEdt;
+            volatile Boolean lastRefreshOnEdt;
 
             public void addScene(FakeSceneSource scene, boolean select) {
                 Objects.requireNonNull(scene, "scene");
+                lastAddSceneOnEdt = javax.swing.SwingUtilities.isEventDispatchThread();
                 addSceneCalls++;
                 if (failOnAddSceneCall > 0 && addSceneCalls == failOnAddSceneCall) {
                     throw new IllegalStateException("simulated mid-loop addScene failure");
@@ -7310,6 +7448,7 @@ class VerifiedEditorFileCommandOperationsTest {
             }
 
             public void updateLastModifiedTimeOfAllDocs() {
+                lastRefreshOnEdt = javax.swing.SwingUtilities.isEventDispatchThread();
                 lastModifiedUpdates++;
             }
         }
@@ -7365,10 +7504,18 @@ class VerifiedEditorFileCommandOperationsTest {
         public static final class FakeSerializer {
             public static final FakeSerializer INSTANCE = new FakeSerializer();
             File lastFile;
+            volatile Runnable onGetXmlFromFile;
+            volatile Boolean lastGetXmlOnEdt;
+            volatile Boolean lastReadXmlOnEdt;
 
             public FakeXmlDoc getXmlFromSerializedFile(File file) {
                 Objects.requireNonNull(file, "file");
                 lastFile = file;
+                lastGetXmlOnEdt = javax.swing.SwingUtilities.isEventDispatchThread();
+                Runnable hook = onGetXmlFromFile;
+                if (hook != null) {
+                    hook.run();
+                }
                 try {
                     String content = Files.readString(file.toPath());
                     if ("CORRUPT".equals(content)) {
@@ -7383,6 +7530,7 @@ class VerifiedEditorFileCommandOperationsTest {
             public Object readXml(FakeXmlDoc doc, java.util.HashMap<?, ?> options) {
                 Objects.requireNonNull(doc, "doc");
                 Objects.requireNonNull(options, "options");
+                lastReadXmlOnEdt = javax.swing.SwingUtilities.isEventDispatchThread();
                 Object resolver = options.get(FakeFileResolver.COMPANION.key());
                 if (!(resolver instanceof FakeFileResolver)) {
                     throw new RuntimeException("Illegal state :_");
@@ -8443,17 +8591,20 @@ class VerifiedEditorFileCommandOperationsTest {
         public static final class FakeTimelineHelper {
             public static final FakeTimelineHelper INSTANCE = new FakeTimelineHelper();
             int rebindCount;
+            volatile Boolean lastRebindOnEdt;
             boolean reboundInsideEditMode;
             FakeSceneDoc activeSceneDoc;
 
             void reset() {
                 rebindCount = 0;
+                lastRebindOnEdt = null;
                 reboundInsideEditMode = false;
             }
 
             private void rebindResources(FakeSceneSource scene, FakeAnimationContent content) {
                 Objects.requireNonNull(scene, "scene");
                 Objects.requireNonNull(content, "content");
+                lastRebindOnEdt = javax.swing.SwingUtilities.isEventDispatchThread();
                 if (activeSceneDoc != null && activeSceneDoc.editMode.isEditing()) {
                     reboundInsideEditMode = true;
                 }

@@ -17,8 +17,8 @@ final class NativeHookHandles {
                     .equals(field(entry.getClass(), "id").get(entry))) continue;
             Object handle = field(entry.getClass(), "handle").get(entry);
             // Both TurboismAgent and the native contributor wrap the installation.
-            Object candidate =
-                    unwrap(handle, "dev.turboism.bootstrap.installer.VerifiedTextureUploadPreparationInstaller", 4);
+            Object candidate = unwrap(
+                    handle, "dev.turboism.bootstrap.installer.render.VerifiedTextureUploadPreparationInstaller", 4);
             if (candidate != null) {
                 if (found != null) throw new IllegalStateException("multiple texture installations");
                 found = candidate;

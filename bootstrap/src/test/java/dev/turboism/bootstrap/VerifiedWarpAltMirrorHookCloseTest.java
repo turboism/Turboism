@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.turboism.adapter.cubism.warpalt.WarpAltMirrorHostProfile;
-import dev.turboism.bootstrap.installer.VerifiedWarpAltMirrorHookInstaller;
+import dev.turboism.bootstrap.installer.warp.VerifiedWarpAltMirrorHookInstaller;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.lang.reflect.Proxy;

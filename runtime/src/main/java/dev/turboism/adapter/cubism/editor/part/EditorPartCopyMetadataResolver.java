@@ -23,15 +23,15 @@ final class EditorPartCopyMetadataResolver {
     static CopySourceMetadata resolve(
             final VerifiedMemberResolver resolver,
             final PartId id,
-            final Supplier<List<EditorPartOpacityKeyframeSync.PartBinding>> bindingsSupplier,
+            final Supplier<List<EditorPartOpacityAccess.PartBinding>> bindingsSupplier,
             final boolean nameAuthorized,
-            final Function<EditorPartOpacityKeyframeSync.PartBinding, String> nameReader,
+            final Function<EditorPartOpacityAccess.PartBinding, String> nameReader,
             final boolean treeAuthorized) {
         try {
             return EditorHostThread.dispatch("Cubism Parts", () -> {
-                final List<EditorPartOpacityKeyframeSync.PartBinding> parts = bindingsSupplier.get();
-                EditorPartOpacityKeyframeSync.PartBinding target = null;
-                for (final EditorPartOpacityKeyframeSync.PartBinding candidate : parts) {
+                final List<EditorPartOpacityAccess.PartBinding> parts = bindingsSupplier.get();
+                EditorPartOpacityAccess.PartBinding target = null;
+                for (final EditorPartOpacityAccess.PartBinding candidate : parts) {
                     if (candidate.id().equals(id)) {
                         target = candidate;
                         break;
@@ -52,10 +52,10 @@ final class EditorPartCopyMetadataResolver {
                 if (treeAuthorized) {
                     try {
                         final Object targetSource = target.source();
-                        final Object parentObj = EditorPartOpacityKeyframeSync.withPartCallSites(
+                        final Object parentObj = EditorPartOpacityContext.withPartCallSites(
                                 resolver, sites -> sites.partSourceParent().invoke(targetSource));
                         if (parentObj != null) {
-                            for (final EditorPartOpacityKeyframeSync.PartBinding candidate : parts) {
+                            for (final EditorPartOpacityAccess.PartBinding candidate : parts) {
                                 if (candidate.source() == parentObj) {
                                     resolvedParent = Optional.of(new ModelObjectReference(
                                             ModelObjectKind.PART, candidate.id().value()));

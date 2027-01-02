@@ -6,7 +6,7 @@ import dev.turboism.adapter.cubism.lifecycle.EditorLifecycleCoordinator;
 import dev.turboism.adapter.cubism.lifecycle.NativeProjectLifecycleBridge;
 import dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator;
 import dev.turboism.adapter.cubism.lifecycle.ProjectLifecycleHostProfile;
-import dev.turboism.bootstrap.installer.VerifiedProjectLifecycleHookInstaller;
+import dev.turboism.bootstrap.installer.lifecycle.VerifiedProjectLifecycleHookInstaller;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import dev.turboism.test.Stubs;
 import java.lang.instrument.Instrumentation;

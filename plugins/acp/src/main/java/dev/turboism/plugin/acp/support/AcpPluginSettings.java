@@ -1,7 +1,7 @@
 package dev.turboism.plugin.acp.support;
 
-import dev.turboism.plugin.digest.PluginSha256;
-import dev.turboism.plugin.ioutils.PluginAtomicFiles;
+import dev.turboism.core.io.AtomicFiles;
+import dev.turboism.core.io.Sha256;
 import dev.turboism.plugin.settingsbinding.ScopedPropertiesBridge;
 import dev.turboism.sdk.config.PluginConfigException;
 import dev.turboism.sdk.config.PluginConfigRegistry;
@@ -643,7 +643,7 @@ public final class AcpPluginSettings implements AutoCloseable {
         }
         final String payload = hash + "\n";
         try {
-            PluginAtomicFiles.writeString(approvalHashFile, payload);
+            AtomicFiles.writeString(approvalHashFile, payload);
         } catch (IOException atomicFailure) {
             try {
                 final Path parent =
@@ -670,7 +670,7 @@ public final class AcpPluginSettings implements AutoCloseable {
     }
 
     private static String sha256Hex(final String value) {
-        return PluginSha256.hex(value);
+        return Sha256.hex(value);
     }
 
     private static String normalizeStored(final String value) {

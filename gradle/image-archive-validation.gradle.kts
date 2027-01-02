@@ -71,7 +71,7 @@ tasks.register("checkImageArchiveValidationBundle") {
             )
             check(
                 jar.getJarEntry(
-                    "dev/turboism/bootstrap/installer/VerifiedImageArchiveReuseInstaller.class"
+                    "dev/turboism/bootstrap/installer/archive/VerifiedImageArchiveReuseInstaller.class"
                 ) != null
             )
             check(
@@ -115,7 +115,7 @@ tasks.register("checkFloatArrayValidationBundle") {
             )
             check(
                 jar.getJarEntry(
-                    "dev/turboism/bootstrap/installer/VerifiedFloatArrayParseCacheInstaller.class"
+                    "dev/turboism/bootstrap/installer/archive/VerifiedFloatArrayParseCacheInstaller.class"
                 ) != null
             )
             check(
@@ -219,7 +219,7 @@ tasks.register("checkTextureUploadValidationBundle") {
             )
             check(
                 jar.getJarEntry(
-                    "dev/turboism/bootstrap/installer/VerifiedTextureUploadPreparationInstaller.class"
+                    "dev/turboism/bootstrap/installer/render/VerifiedTextureUploadPreparationInstaller.class"
                 ) != null
             )
             check(
@@ -278,7 +278,7 @@ tasks.register("checkWarpPositionValidationBundle") {
             )
             check(
                 jar.getJarEntry(
-                    "dev/turboism/bootstrap/installer/VerifiedWarpPositionProjectionInstaller.class"
+                    "dev/turboism/bootstrap/installer/warp/VerifiedWarpPositionProjectionInstaller.class"
                 ) != null
             )
             check(

@@ -14,6 +14,7 @@ import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.plugin.mcp.support.McpVersionMatrix;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
+import dev.turboism.plugin.mcp.support.McpWriteAdmission;
 import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
@@ -275,12 +276,14 @@ public final class McpOwModelSettingsTools {
                                 session, grantId, UserFileMode.READ, TEXTURE_EXTENSIONS)) {
                             final TextureSettingsUpdateRequest request =
                                     new TextureSettingsUpdateRequest(mipmap, textureIndex, lease.handle());
-                            updated = execution.ui(() -> service().updateTextureSettings(request));
+                            updated = execution.direct(
+                                    McpWriteAdmission.capture(() -> service().updateTextureSettings(request)));
                         }
                     } else {
                         final TextureSettingsUpdateRequest request =
                                 new TextureSettingsUpdateRequest(mipmap, textureIndex, null);
-                        updated = execution.ui(() -> service().updateTextureSettings(request));
+                        updated = execution.direct(
+                                McpWriteAdmission.capture(() -> service().updateTextureSettings(request)));
                     }
                     yield envelope(texturePayload(action, updated));
                 }
@@ -295,8 +298,8 @@ public final class McpOwModelSettingsTools {
                     }
                     final TextureEdgeColorExtendRequest request =
                             new TextureEdgeColorExtendRequest(textureIndex, extendPixels);
-                    final TextureEdgeColorExtendResult result =
-                            execution.ui(() -> service().extendTextureEdgeColor(request));
+                    final TextureEdgeColorExtendResult result = execution.direct(
+                            McpWriteAdmission.capture(() -> service().extendTextureEdgeColor(request)));
                     final Map<String, Object> out = new LinkedHashMap<>();
                     out.put("ok", true);
                     out.put("action", action);

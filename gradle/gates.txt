@@ -96,11 +96,13 @@ member devCheck :runtime:admissionPreflightTest
 member devCheck :runtime:admissionUnitTests
 member devCheck :runtime:swingUiTest
 member devCheck :runtime:updateUiRegressionTest
+member devCheck :core-io:test
 member devCheck :persistence-core:test
 member devCheck :compatibility-policy:test
 member devCheck :sdk:test
 member devCheck :sdk:javadoc
 member devCheck :core-contract:javadoc
+member devCheck :core-io:javadoc
 member devCheck :persistence-core:javadoc
 member devCheck :compatibility-policy:javadoc
 member devCheck :event-processor:javadoc
@@ -145,6 +147,7 @@ member checkCompletedCommit checkIntegration
 member checkCompletedCommit @all-module-tests
 member checkCompletedCommit :sdk:javadoc
 member checkCompletedCommit :core-contract:javadoc
+member checkCompletedCommit :core-io:javadoc
 member checkCompletedCommit :persistence-core:javadoc
 member checkCompletedCommit :compatibility-policy:javadoc
 member checkCompletedCommit :event-processor:javadoc
@@ -197,6 +200,7 @@ member devCheckRuntimeIntegration :runtime:corePublicApiProviderTest
 member devCheckRuntimeIntegration :bootstrap:test
 member devCheckRuntimeIntegration :bootstrap:checkBootstrapJarDependencyIsolation
 member devCheckRuntimeIntegration :bootstrap:checkBootstrapLaunchLeasePremain
+member devCheckRuntimeIntegration :core-io:test
 member devCheckRuntimeIntegration :persistence-core:test
 member devCheckRuntimeIntegration :compatibility-policy:test
 member devCheckRuntimeIntegration :sdk:test
@@ -228,6 +232,7 @@ member devCheckPluginsGates @shared-plugin-javadoc
 member devCheckPluginsGates @matching:checkGeneratedSubscriberCatalogs
 member devCheckPluginsGates :sdk:javadoc
 member devCheckPluginsGates :core-contract:javadoc
+member devCheckPluginsGates :core-io:javadoc
 member devCheckPluginsGates :persistence-core:javadoc
 member devCheckPluginsGates :compatibility-policy:javadoc
 member devCheckPluginsGates :event-processor:javadoc

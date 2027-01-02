@@ -385,7 +385,7 @@ public final class ParameterControllerLifecycleDispatch {
             final Object modelSource,
             final Object model,
             final ParameterControllers.ControllerSpec spec) {
-        support.crudAndOrderOps().validateUpsertControllerArgs(support.resolver, authoringRuntime, spec);
+        support.authoringOps().validateUpsertControllerArgs(support.resolver(), authoringRuntime, spec);
         upsertController(
                 support.lifecycleEvents(),
                 identity,
@@ -399,8 +399,9 @@ public final class ParameterControllerLifecycleDispatch {
                         identity,
                         modelSource,
                         model,
-                        st -> support.upsertControllerOnEdt(
-                                modelGuard, authoringRuntime, identity, st.scene(), st.track(), model, spec)));
+                        st -> support.writeExecutor()
+                                .upsertControllerOnEdt(
+                                        modelGuard, authoringRuntime, identity, st.scene(), st.track(), model, spec)));
     }
 
     static void dispatchUpsertControllerForTrack(
@@ -415,7 +416,7 @@ public final class ParameterControllerLifecycleDispatch {
             final ParameterControllers.ControllerSpec spec) {
         Objects.requireNonNull(scene, "scene");
         Objects.requireNonNull(track, "track");
-        support.crudAndOrderOps().validateUpsertControllerArgs(support.resolver, authoringRuntime, spec);
+        support.authoringOps().validateUpsertControllerArgs(support.resolver(), authoringRuntime, spec);
         upsertController(
                 support.lifecycleEvents(),
                 identity,
@@ -428,8 +429,9 @@ public final class ParameterControllerLifecycleDispatch {
                         modelGuard,
                         identity,
                         model,
-                        () -> support.upsertControllerOnEdt(
-                                modelGuard, authoringRuntime, identity, scene, track, model, spec)));
+                        () -> support.writeExecutor()
+                                .upsertControllerOnEdt(
+                                        modelGuard, authoringRuntime, identity, scene, track, model, spec)));
     }
 
     static void dispatchRemoveController(
@@ -440,7 +442,7 @@ public final class ParameterControllerLifecycleDispatch {
             final Object modelSource,
             final Object model,
             final String markerId) {
-        support.crudAndOrderOps().validateRemoveControllerArgs(markerId, authoringRuntime);
+        support.authoringOps().validateRemoveControllerArgs(markerId, authoringRuntime);
         removeController(
                 support.lifecycleEvents(),
                 identity,
@@ -454,8 +456,15 @@ public final class ParameterControllerLifecycleDispatch {
                         identity,
                         modelSource,
                         model,
-                        st -> support.removeControllerOnEdt(
-                                modelGuard, authoringRuntime, identity, st.scene(), st.track(), model, markerId)));
+                        st -> support.writeExecutor()
+                                .removeControllerOnEdt(
+                                        modelGuard,
+                                        authoringRuntime,
+                                        identity,
+                                        st.scene(),
+                                        st.track(),
+                                        model,
+                                        markerId)));
     }
 
     static void dispatchRemoveControllerForTrack(
@@ -470,7 +479,7 @@ public final class ParameterControllerLifecycleDispatch {
             final String markerId) {
         Objects.requireNonNull(scene, "scene");
         Objects.requireNonNull(track, "track");
-        support.crudAndOrderOps().validateRemoveControllerArgs(markerId, authoringRuntime);
+        support.authoringOps().validateRemoveControllerArgs(markerId, authoringRuntime);
         removeController(
                 support.lifecycleEvents(),
                 identity,
@@ -483,8 +492,9 @@ public final class ParameterControllerLifecycleDispatch {
                         modelGuard,
                         identity,
                         model,
-                        () -> support.removeControllerOnEdt(
-                                modelGuard, authoringRuntime, identity, scene, track, model, markerId)));
+                        () -> support.writeExecutor()
+                                .removeControllerOnEdt(
+                                        modelGuard, authoringRuntime, identity, scene, track, model, markerId)));
     }
 
     static String dispatchConvertToLineController(
@@ -496,7 +506,7 @@ public final class ParameterControllerLifecycleDispatch {
             final Object model,
             final String startControllerGuid,
             final String endControllerGuid) {
-        support.lineOps().validateConvertToLineArgs(startControllerGuid, endControllerGuid, authoringRuntime);
+        support.authoringOps().validateConvertToLineArgs(startControllerGuid, endControllerGuid, authoringRuntime);
         return convertToLineController(
                 support.lifecycleEvents(),
                 identity,
@@ -511,15 +521,16 @@ public final class ParameterControllerLifecycleDispatch {
                         identity,
                         modelSource,
                         model,
-                        st -> support.convertToLineControllerOnEdt(
-                                modelGuard,
-                                authoringRuntime,
-                                identity,
-                                st.scene(),
-                                st.track(),
-                                model,
-                                startControllerGuid,
-                                endControllerGuid)));
+                        st -> support.writeExecutor()
+                                .convertToLineControllerOnEdt(
+                                        modelGuard,
+                                        authoringRuntime,
+                                        identity,
+                                        st.scene(),
+                                        st.track(),
+                                        model,
+                                        startControllerGuid,
+                                        endControllerGuid)));
     }
 
     static String dispatchConvertToLineControllerForTrack(
@@ -535,7 +546,7 @@ public final class ParameterControllerLifecycleDispatch {
             final String endControllerGuid) {
         Objects.requireNonNull(scene, "scene");
         Objects.requireNonNull(track, "track");
-        support.lineOps().validateConvertToLineArgs(startControllerGuid, endControllerGuid, authoringRuntime);
+        support.authoringOps().validateConvertToLineArgs(startControllerGuid, endControllerGuid, authoringRuntime);
         return convertToLineController(
                 support.lifecycleEvents(),
                 identity,
@@ -549,15 +560,16 @@ public final class ParameterControllerLifecycleDispatch {
                         modelGuard,
                         identity,
                         model,
-                        () -> support.convertToLineControllerOnEdt(
-                                modelGuard,
-                                authoringRuntime,
-                                identity,
-                                scene,
-                                track,
-                                model,
-                                startControllerGuid,
-                                endControllerGuid)));
+                        () -> support.writeExecutor()
+                                .convertToLineControllerOnEdt(
+                                        modelGuard,
+                                        authoringRuntime,
+                                        identity,
+                                        scene,
+                                        track,
+                                        model,
+                                        startControllerGuid,
+                                        endControllerGuid)));
     }
 
     static List<String> dispatchSplitLineController(
@@ -568,7 +580,7 @@ public final class ParameterControllerLifecycleDispatch {
             final Object modelSource,
             final Object model,
             final String lineControllerGuid) {
-        support.lineOps().validateLineControllerGuidArgs(lineControllerGuid, authoringRuntime);
+        support.authoringOps().validateLineControllerGuidArgs(lineControllerGuid, authoringRuntime);
         return splitLineController(
                 support.lifecycleEvents(),
                 identity,
@@ -582,14 +594,15 @@ public final class ParameterControllerLifecycleDispatch {
                         identity,
                         modelSource,
                         model,
-                        st -> support.splitLineControllerOnEdt(
-                                modelGuard,
-                                authoringRuntime,
-                                identity,
-                                st.scene(),
-                                st.track(),
-                                model,
-                                lineControllerGuid)));
+                        st -> support.writeExecutor()
+                                .splitLineControllerOnEdt(
+                                        modelGuard,
+                                        authoringRuntime,
+                                        identity,
+                                        st.scene(),
+                                        st.track(),
+                                        model,
+                                        lineControllerGuid)));
     }
 
     static List<String> dispatchSplitLineControllerForTrack(
@@ -604,7 +617,7 @@ public final class ParameterControllerLifecycleDispatch {
             final String lineControllerGuid) {
         Objects.requireNonNull(scene, "scene");
         Objects.requireNonNull(track, "track");
-        support.lineOps().validateLineControllerGuidArgs(lineControllerGuid, authoringRuntime);
+        support.authoringOps().validateLineControllerGuidArgs(lineControllerGuid, authoringRuntime);
         return splitLineController(
                 support.lifecycleEvents(),
                 identity,
@@ -617,8 +630,15 @@ public final class ParameterControllerLifecycleDispatch {
                         modelGuard,
                         identity,
                         model,
-                        () -> support.splitLineControllerOnEdt(
-                                modelGuard, authoringRuntime, identity, scene, track, model, lineControllerGuid)));
+                        () -> support.writeExecutor()
+                                .splitLineControllerOnEdt(
+                                        modelGuard,
+                                        authoringRuntime,
+                                        identity,
+                                        scene,
+                                        track,
+                                        model,
+                                        lineControllerGuid)));
     }
 
     static String dispatchReverseLineControllerDirection(
@@ -629,7 +649,7 @@ public final class ParameterControllerLifecycleDispatch {
             final Object modelSource,
             final Object model,
             final String lineControllerGuid) {
-        support.lineOps().validateLineControllerGuidArgs(lineControllerGuid, authoringRuntime);
+        support.authoringOps().validateLineControllerGuidArgs(lineControllerGuid, authoringRuntime);
         return reverseLineControllerDirection(
                 support.lifecycleEvents(),
                 identity,
@@ -643,14 +663,15 @@ public final class ParameterControllerLifecycleDispatch {
                         identity,
                         modelSource,
                         model,
-                        st -> support.reverseLineControllerDirectionOnEdt(
-                                modelGuard,
-                                authoringRuntime,
-                                identity,
-                                st.scene(),
-                                st.track(),
-                                model,
-                                lineControllerGuid)));
+                        st -> support.writeExecutor()
+                                .reverseLineControllerDirectionOnEdt(
+                                        modelGuard,
+                                        authoringRuntime,
+                                        identity,
+                                        st.scene(),
+                                        st.track(),
+                                        model,
+                                        lineControllerGuid)));
     }
 
     static String dispatchReverseLineControllerDirectionForTrack(
@@ -665,7 +686,7 @@ public final class ParameterControllerLifecycleDispatch {
             final String lineControllerGuid) {
         Objects.requireNonNull(scene, "scene");
         Objects.requireNonNull(track, "track");
-        support.lineOps().validateLineControllerGuidArgs(lineControllerGuid, authoringRuntime);
+        support.authoringOps().validateLineControllerGuidArgs(lineControllerGuid, authoringRuntime);
         return reverseLineControllerDirection(
                 support.lifecycleEvents(),
                 identity,
@@ -678,8 +699,15 @@ public final class ParameterControllerLifecycleDispatch {
                         modelGuard,
                         identity,
                         model,
-                        () -> support.reverseLineControllerDirectionOnEdt(
-                                modelGuard, authoringRuntime, identity, scene, track, model, lineControllerGuid)));
+                        () -> support.writeExecutor()
+                                .reverseLineControllerDirectionOnEdt(
+                                        modelGuard,
+                                        authoringRuntime,
+                                        identity,
+                                        scene,
+                                        track,
+                                        model,
+                                        lineControllerGuid)));
     }
 
     static void dispatchSetCalculationOrder(
@@ -690,7 +718,7 @@ public final class ParameterControllerLifecycleDispatch {
             final Object modelSource,
             final Object model,
             final List<ParameterControllers.CalculationOrderUpdate> order) {
-        support.crudAndOrderOps().validateSetCalculationOrderArgs(order, authoringRuntime);
+        support.authoringOps().validateSetCalculationOrderArgs(order, authoringRuntime);
         setCalculationOrder(
                 support.lifecycleEvents(),
                 identity,
@@ -704,8 +732,9 @@ public final class ParameterControllerLifecycleDispatch {
                         identity,
                         modelSource,
                         model,
-                        st -> support.setCalculationOrderOnEdt(
-                                modelGuard, authoringRuntime, identity, st.scene(), model, order)));
+                        st -> support.writeExecutor()
+                                .setCalculationOrderOnEdt(
+                                        modelGuard, authoringRuntime, identity, st.scene(), model, order)));
     }
 
     static void dispatchSetCalculationOrderForScene(
@@ -720,7 +749,7 @@ public final class ParameterControllerLifecycleDispatch {
             final List<ParameterControllers.CalculationOrderUpdate> order) {
         Objects.requireNonNull(scopeKind, "scopeKind");
         Objects.requireNonNull(scene, "scene");
-        support.crudAndOrderOps().validateSetCalculationOrderArgs(order, authoringRuntime);
+        support.authoringOps().validateSetCalculationOrderArgs(order, authoringRuntime);
         setCalculationOrder(
                 support.lifecycleEvents(),
                 identity,
@@ -733,7 +762,8 @@ public final class ParameterControllerLifecycleDispatch {
                         modelGuard,
                         identity,
                         model,
-                        () -> support.setCalculationOrderOnEdt(
-                                modelGuard, authoringRuntime, identity, scene, model, order)));
+                        () -> support.writeExecutor()
+                                .setCalculationOrderOnEdt(
+                                        modelGuard, authoringRuntime, identity, scene, model, order)));
     }
 }

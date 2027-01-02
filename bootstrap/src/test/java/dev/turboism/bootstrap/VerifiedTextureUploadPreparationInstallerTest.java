@@ -3,9 +3,10 @@ package dev.turboism.bootstrap;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-import dev.turboism.bootstrap.installer.VerifiedFloatArrayParseCacheInstaller;
-import dev.turboism.bootstrap.installer.VerifiedImageArchiveReuseInstaller;
-import dev.turboism.bootstrap.installer.VerifiedTextureUploadPreparationInstaller;
+import dev.turboism.bootstrap.installer.archive.VerifiedFloatArrayParseCacheInstaller;
+import dev.turboism.bootstrap.installer.archive.VerifiedImageArchiveReuseInstaller;
+import dev.turboism.bootstrap.installer.render.VerifiedTextureUploadPreparationInstaller;
+import dev.turboism.bootstrap.policy.NativeOptimizationPolicy;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import java.nio.file.Files;
