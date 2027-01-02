@@ -1,7 +1,10 @@
 {
   "format": "turboism.verification-source-family/v1",
   "family": "deform-brush",
-  "records": [ "cubism-5.0.00-deform-brush.json", "cubism-5.0.01-deform-brush.json", "cubism-5.0.02-deform-brush.json", "cubism-5.0.03-deform-brush.json", "cubism-5.0.04-deform-brush.json", "cubism-5.0.05-deform-brush.json", "cubism-5.0.06-deform-brush.json", "cubism-5.1.00-deform-brush.json", "cubism-5.1.01-deform-brush.json", "cubism-5.1.02-deform-brush.json", "cubism-5.1.03-deform-brush.json", "cubism-5.2.00-deform-brush.json", "cubism-5.2.01-deform-brush.json", "cubism-5.2.02-deform-brush.json", "cubism-5.2.03-deform-brush.json", "cubism-5.3.00-deform-brush.json", "cubism-5.3.01-deform-brush.json", "cubism-5.3.02-deform-brush.json", "cubism-5.3.03-deform-brush.json", "cubism-5.3.04-deform-brush.json", "cubism-5.3.05-deform-brush.json" ],
+  "recordSpecs": [ {
+    "slug": "deform-brush",
+    "versions": "5.0.00-"
+  } ],
   "files": [ "dev/turboism/mapping/verification/DeformBrushVerificationManifest.java" ],
   "coverage": true,
   "packs": [ ],

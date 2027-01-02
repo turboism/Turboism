@@ -15,6 +15,7 @@ import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -214,8 +215,8 @@ class DirectControllableSourceUndoDecoderTest {
         assertEquals(1, detail.changes().size());
         final HistoryChange change = detail.changes().get(0);
         assertEquals(Optional.of("locked"), change.property());
-        assertEquals(Optional.of("false"), change.before());
-        assertEquals(Optional.of("true"), change.after());
+        assertEquals(Optional.of(HistoryVocabulary.encodeBoolean(false)), change.before());
+        assertEquals(Optional.of(HistoryVocabulary.encodeBoolean(true)), change.after());
         assertEquals(
                 CubismOperation.SET_DRAWABLE_LOCKED,
                 NativeHistoryOperations.resolve(detail).operation());
@@ -276,16 +277,24 @@ class DirectControllableSourceUndoDecoderTest {
                 decodeOk(registry, resolver, new SimpleEntry("Lock", afterLocked, before, afterLocked), "Lock");
         assertEquals(expectedType, lockDetail.targets().get(0).type());
         assertEquals(Optional.of("locked"), lockDetail.changes().get(0).property());
-        assertEquals(Optional.of("false"), lockDetail.changes().get(0).before());
-        assertEquals(Optional.of("true"), lockDetail.changes().get(0).after());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeBoolean(false)),
+                lockDetail.changes().get(0).before());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeBoolean(true)),
+                lockDetail.changes().get(0).after());
         assertEquals(lockedOp, NativeHistoryOperations.resolve(lockDetail).operation());
 
         final HistoryEntryDetail visDetail =
                 decodeOk(registry, resolver, new SimpleEntry("Visible", afterVisible, before, afterVisible), "Visible");
         assertEquals(expectedType, visDetail.targets().get(0).type());
         assertEquals(Optional.of("visible"), visDetail.changes().get(0).property());
-        assertEquals(Optional.of("true"), visDetail.changes().get(0).before());
-        assertEquals(Optional.of("false"), visDetail.changes().get(0).after());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeBoolean(true)),
+                visDetail.changes().get(0).before());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeBoolean(false)),
+                visDetail.changes().get(0).after());
         assertEquals(visibleOp, NativeHistoryOperations.resolve(visDetail).operation());
 
         final HistoryEntryDetail nameDetail =

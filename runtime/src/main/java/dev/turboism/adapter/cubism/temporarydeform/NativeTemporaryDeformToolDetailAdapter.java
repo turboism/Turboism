@@ -4,7 +4,6 @@ import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol
 
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
@@ -17,7 +16,6 @@ import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.lang.invoke.MethodHandle;
 import java.lang.ref.WeakReference;
-import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.Comparator;
@@ -141,7 +139,7 @@ final class NativeTemporaryDeformToolDetailAdapter {
             }
             final Class<?> fn1Class = classes.load(FUNCTION1_CLASS);
             final Object unitInstance = readStaticField(KOTLIN_UNIT_CLASS, KOTLIN_UNIT_INSTANCE, classes);
-            final Method invokeMethod = HostHandleBinder.publicMethod(fn1Class, "invoke", Object.class);
+            final Method invokeMethod = TemporaryDeformHostBindings.publicMethod(fn1Class, "invoke", Object.class);
 
             final Object effectiveOriginal = currentFunc != null && currentFunc != state.wrapperProxy
                     ? currentFunc
@@ -363,25 +361,21 @@ final class NativeTemporaryDeformToolDetailAdapter {
         final TemporaryDeformHostBindings bindings = state.bindings;
         final boolean prevReconciling = state.reconciling;
         state.reconciling = true;
-        HostHandles.HostField boundSuppress = null;
-        Field fallbackSuppress = null;
+        HostHandles.HostField suppressField = null;
         boolean prevSuppress = false;
         boolean suppressApplied = false;
         try {
-            boundSuppress = bindings != null
+            suppressField = bindings != null
                     ? bindings.resolveFieldFor(comboBox, "comboBox", "comboBoxSuppressEventField")
                     : null;
-            fallbackSuppress = boundSuppress == null
-                    ? HostHandleBinder.findField(comboBox.getClass(), SUPPRESS_SELECTION_FIELD)
-                    : null;
+            if (suppressField == null) {
+                suppressField =
+                        TemporaryDeformHostBindings.optionalHostField(comboBox.getClass(), SUPPRESS_SELECTION_FIELD);
+            }
             // Mute CComboBox2 action firing while model elements are updated or removed.
-            if (boundSuppress != null) {
-                prevSuppress = Boolean.TRUE.equals(boundSuppress.get(comboBox));
-                boundSuppress.set(comboBox, true);
-                suppressApplied = true;
-            } else if (fallbackSuppress != null) {
-                prevSuppress = Boolean.TRUE.equals(fallbackSuppress.get(comboBox));
-                fallbackSuppress.set(comboBox, true);
+            if (suppressField != null) {
+                prevSuppress = Boolean.TRUE.equals(suppressField.get(comboBox));
+                suppressField.set(comboBox, true);
                 suppressApplied = true;
             }
             final Object rawModel = bindings != null
@@ -427,13 +421,9 @@ final class NativeTemporaryDeformToolDetailAdapter {
                     "Dropdown reconciliation failed safely: "
                             + failure.getClass().getSimpleName());
         } finally {
-            if (suppressApplied) {
+            if (suppressApplied && suppressField != null) {
                 try {
-                    if (boundSuppress != null) {
-                        boundSuppress.set(comboBox, prevSuppress);
-                    } else if (fallbackSuppress != null) {
-                        fallbackSuppress.set(comboBox, prevSuppress);
-                    }
+                    suppressField.set(comboBox, prevSuppress);
                 } catch (Throwable ignored) {
                     FatalErrors.rethrowIfFatal(ignored);
                 }
@@ -711,12 +701,14 @@ final class NativeTemporaryDeformToolDetailAdapter {
             return null;
         }
         for (final Object pair : iterable) {
-            for (final Field field : HostHandleBinder.declaredFieldsUp(pair.getClass())) {
-                if (field.getDeclaringClass() != pair.getClass()) {
-                    continue;
+            for (final HostHandles.HostField field : HostHandles.declaredInstanceFields(pair.getClass())) {
+                final Object candidate;
+                try {
+                    candidate = field.get(pair);
+                } catch (Throwable failure) {
+                    FatalErrors.rethrowIfFatal(failure);
+                    throw TemporaryDeformHostBindings.wrapThrowable(failure);
                 }
-                HostHandleBinder.open(field);
-                final Object candidate = field.get(pair);
                 if (candidate == null) {
                     continue;
                 }
@@ -746,8 +738,17 @@ final class NativeTemporaryDeformToolDetailAdapter {
                 }
             }
         }
-        final Field enumCombo = HostHandleBinder.findField(candidate.getClass(), ENUM_COMBO_FIELD);
-        return enumCombo != null ? enumCombo.get(candidate) : null;
+        final HostHandles.HostField enumCombo =
+                TemporaryDeformHostBindings.optionalHostField(candidate.getClass(), ENUM_COMBO_FIELD);
+        if (enumCombo == null) {
+            return null;
+        }
+        try {
+            return enumCombo.get(candidate);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            throw TemporaryDeformHostBindings.wrapThrowable(failure);
+        }
     }
 
     private static Object readPanelField(

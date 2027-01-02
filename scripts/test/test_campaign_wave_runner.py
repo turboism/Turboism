@@ -41,6 +41,7 @@ PR883_SMOKE_TASKS = frozenset(
         "project-work-time",
         "recent-project-board",
         "rotation-chain-ik-fk",
+        "shape-paste-workbench",
         "skinning-weight-tools",
         "texture-atlas-stats",
         "viewport-solo-bar",
@@ -142,7 +143,7 @@ class CampaignWaveRunnerTest(unittest.TestCase):
         planned_5305 = {item["task"] for item in plan["items"]}
         skipped_static_5305 = {entry["task"] for entry in plan["skippedStatic"]}
         self.assertEqual(runnable_5305, planned_5305 | skipped_static_5305)
-        self.assertEqual(22, plan["probeKindCounts"]["lifecycle-smoke"])
+        self.assertEqual(23, plan["probeKindCounts"]["lifecycle-smoke"])
 
         # Non-runnable tasks are never submitted.
         non_runnable = {name for name, task in self.manifest.tasks.items() if not task.runnable}
@@ -308,6 +309,13 @@ class CampaignWaveRunnerTest(unittest.TestCase):
         for line in cap_rows:
             last_cell = line.split("|")[-2].strip()
             self.assertEqual("✓", last_cell, line)
+
+    def test_repo_root_missing_markers_raises_value_error(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            orphan = Path(directory) / "campaign_wave_runner.py"
+            orphan.write_text("# orphan\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "no Turboism repository root"):
+                wave._repo_root(orphan)
 
 
 if __name__ == "__main__":
