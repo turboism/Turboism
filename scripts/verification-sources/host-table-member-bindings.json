@@ -14349,6 +14349,11 @@
         "memberKind": "method",
         "descriptor": "()Ljavax/swing/JComponent;"
       },
+      "cWritableImage.getJImage": {
+        "owner": "com/live2d/graphics/CWritableImage",
+        "memberKind": "method",
+        "descriptor": "()Ljava/awt/Image;"
+      },
       "cWritableImage.writeImageAsPng": {
         "owner": "com/live2d/graphics/CWritableImage",
         "memberKind": "method",

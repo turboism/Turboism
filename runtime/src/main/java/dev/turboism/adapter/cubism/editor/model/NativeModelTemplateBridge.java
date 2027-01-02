@@ -5,11 +5,9 @@ import static dev.turboism.adapter.cubism.editor.model.ModelTemplateFileSupport.
 import static dev.turboism.adapter.cubism.editor.model.ModelTemplateFileSupport.JSON_SUFFIX;
 import static dev.turboism.adapter.cubism.editor.model.ModelTemplateFileSupport.LOCAL_PREFIX;
 import static dev.turboism.adapter.cubism.editor.model.ModelTemplateFileSupport.OFFICIAL_PREFIX;
-import static dev.turboism.adapter.cubism.editor.model.ModelTemplateFileSupport.PNG_SUFFIX;
 import static dev.turboism.adapter.cubism.editor.model.ModelTemplateFileSupport.TEMPLATE_NOT_FOUND;
 import static dev.turboism.adapter.cubism.editor.model.ModelTemplateFileSupport.TEMP_EXPORT_PREFIX;
 import static dev.turboism.adapter.cubism.editor.model.ModelTemplateFileSupport.THUMBNAIL_FILE;
-import static dev.turboism.adapter.cubism.editor.model.ModelTemplateFileSupport.createStagedSiblingFile;
 import static dev.turboism.adapter.cubism.editor.model.ModelTemplateFileSupport.deleteDirectoryRecursively;
 import static dev.turboism.adapter.cubism.editor.model.ModelTemplateFileSupport.deleteQuietly;
 import static dev.turboism.adapter.cubism.editor.model.ModelTemplateFileSupport.ensureDirectory;
@@ -32,11 +30,9 @@ import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent;
 import dev.turboism.sdk.cubism.template.ModelTemplateService;
 import dev.turboism.ui.host.EdtDispatch;
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
-import java.io.UncheckedIOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -89,6 +85,7 @@ public final class NativeModelTemplateBridge implements ModelTemplateService, Au
     private static final String CHANGE_TO_MODEL_IMAGE =
             hostSymbol("textureManager.changeModelTextureInputToModelImage");
     private static final String RENDERED_IMAGE_DEFAULT = "getRenderedImage$default";
+    private static final String GET_J_IMAGE = hostSymbol("cWritableImage.getJImage");
     private static final String WRITE_PNG = hostSymbol("cWritableImage.writeImageAsPng");
     static final String IS_EDITING = "isEditing";
 
@@ -96,11 +93,11 @@ public final class NativeModelTemplateBridge implements ModelTemplateService, Au
     static final String OPERATION_ID = "cubism.template.apply";
     static final String REFUSAL_LABEL = "ModelTemplate.apply";
     private static final String CREATE_REFUSAL_LABEL = "ModelTemplate.create";
-    private static final String EXPORT_REFUSAL_LABEL = "ModelTemplate.export";
+    static final String EXPORT_REFUSAL_LABEL = "ModelTemplate.export";
     static final String UNDO_LABEL = "Turboism Apply Template";
     private static final String TEMP_IMPORT_PREFIX = "turboism-template-import-";
     private static final int MAX_IMPORT_BYTES = 128 * 1024 * 1024;
-    private static final int RENDER_DEFAULT_MASK = 31;
+    static final int RENDER_DEFAULT_MASK = 31;
 
     static final Set<EditorRefreshRequirement> TEMPLATE_APPLY_REFRESH = Set.of(
             EditorRefreshRequirement.MODEL_SETUP_AND_VERIFY,
@@ -113,7 +110,6 @@ public final class NativeModelTemplateBridge implements ModelTemplateService, Au
             EditorRefreshRequirement.MARK_DIRTY);
 
     static final String UNAVAILABLE = "Native Model Template service is unavailable";
-    private static final String WRONG_THREAD = "Model Template operations require the Editor UI thread";
     private static final String NO_ACTIVE_MODEL = "No active modeling document is available";
     static final String BUSY = "An Editor edit already owns the Undo group";
     private static final String TEMPLATE_EXISTS = "A local template with this name already exists";
@@ -286,9 +282,9 @@ public final class NativeModelTemplateBridge implements ModelTemplateService, Au
             Files.createDirectories(templateDir);
             final Path modelFile = templateDir.resolve(safeName + CMO3_SUFFIX);
             final Method saveModel = ctx.handles().saveModelMethod(ctx.source().getClass());
-            saveModelFile(saveModel, ctx.source(), modelFile);
-            final boolean hasThumbnail =
-                    writeRenderedThumbnail(ctx.handles(), ctx.source(), templateDir.resolve(THUMBNAIL_FILE));
+            NativeModelTemplateExporter.saveModelFile(saveModel, ctx.source(), modelFile);
+            final boolean hasThumbnail = NativeModelTemplateExporter.writeRenderedThumbnail(
+                    ctx.handles(), ctx.source(), templateDir.resolve(THUMBNAIL_FILE));
             writeMetadataJson(
                     templateDir.resolve(safeName + JSON_SUFFIX),
                     safeName,
@@ -347,8 +343,9 @@ public final class NativeModelTemplateBridge implements ModelTemplateService, Au
                 }
                 final Method saveModel =
                         ctx.handles().saveModelMethod(ctx.source().getClass());
-                saveModelFile(saveModel, ctx.source(), stagedModelPath);
-                final byte[] thumbnailBytes = renderThumbnailPngBytes(ctx.handles(), ctx.source());
+                NativeModelTemplateExporter.saveModelFile(saveModel, ctx.source(), stagedModelPath);
+                final byte[] thumbnailBytes =
+                        NativeModelTemplateExporter.renderThumbnailPngBytes(ctx.handles(), ctx.source());
                 return new CapturedCreatePayload(thumbnailBytes);
             });
 
@@ -458,105 +455,20 @@ public final class NativeModelTemplateBridge implements ModelTemplateService, Au
     }
 
     /**
-     * Synchronously exports the active modeling document to an externally authorized {@code .cmo3}
-     * file (single-file mode) or template bundle directory (bundle mode) without opening modal
-     * dialogs, creating unauthorized parent directories, or spawning polling threads.
+     * Exports the active modeling document to an externally authorized {@code .cmo3} file
+     * (single-file mode) or template bundle directory (bundle mode) without opening modal dialogs,
+     * creating unauthorized parent directories, or spawning polling threads. Off-EDT callers run
+     * staging, PNG encoding, metadata writing, and atomic replacement off the Swing EDT.
      *
      * @param target authorized export destination
      * @throws UnsupportedOperationException when the native template export service is unavailable
-     * @throws IllegalStateException when off-EDT, no modeling document is active, or an Undo edit is active
-     * @throws UncheckedIOException when {@code CModelSource.saveModel} returns {@code false},
+     * @throws IllegalStateException when no modeling document is active or an Undo edit is active
+     * @throws java.io.UncheckedIOException when {@code CModelSource.saveModel} returns {@code false},
      *     throws, or fails to produce non-empty output artifacts
      */
     public void exportTemplate(final ExportTarget target) {
-        requireUi();
         Objects.requireNonNull(target, "target");
-        authoringCoordinator.requireNoAmbientTransaction(EXPORT_REFUSAL_LABEL);
-        final ExportHostContext ctx;
-        try {
-            ctx = exportHostContext();
-        } catch (ReflectiveOperationException | LinkageError failure) {
-            throw new UnsupportedOperationException(UNAVAILABLE, failure);
-        }
-        final boolean editing;
-        try {
-            editing = Boolean.TRUE.equals(call(ctx.mode(), IS_EDITING));
-        } catch (ReflectiveOperationException | LinkageError failure) {
-            throw new UnsupportedOperationException(UNAVAILABLE, failure);
-        }
-        if (editing) {
-            throw new IllegalStateException(BUSY);
-        }
-        Path stagedModel = null;
-        Path stagedThumbnail = null;
-        Path stagedMetadata = null;
-        try {
-            stagedModel = createStagedSiblingFile(target.modelFile(), CMO3_SUFFIX);
-            saveModelFile(ctx.saveModelMethod(), ctx.source(), stagedModel);
-            if (target.bundleScoped()) {
-                stagedThumbnail = createStagedSiblingFile(target.thumbnailFile(), PNG_SUFFIX);
-                final boolean hasThumbnail = writeRenderedThumbnail(ctx.handles(), ctx.source(), stagedThumbnail);
-                final Path fileName = target.modelFile().getFileName();
-                final String baseModelFileName =
-                        fileName == null ? target.templateName() + CMO3_SUFFIX : fileName.toString();
-                stagedMetadata = createStagedSiblingFile(target.metadataFile(), JSON_SUFFIX);
-                writeMetadataJson(
-                        stagedMetadata,
-                        target.templateName(),
-                        baseModelFileName,
-                        hasThumbnail ? THUMBNAIL_FILE : "",
-                        "",
-                        "");
-                if (!Files.isRegularFile(stagedMetadata) || Files.size(stagedMetadata) <= 0L) {
-                    throw new IOException("Model template metadata JSON was not written");
-                }
-                moveAtomicallyWithFallback(stagedModel, target.modelFile());
-                stagedModel = null;
-                if (hasThumbnail) {
-                    moveAtomicallyWithFallback(stagedThumbnail, target.thumbnailFile());
-                    stagedThumbnail = null;
-                } else {
-                    Files.deleteIfExists(target.thumbnailFile());
-                }
-                moveAtomicallyWithFallback(stagedMetadata, target.metadataFile());
-                stagedMetadata = null;
-            } else {
-                moveAtomicallyWithFallback(stagedModel, target.modelFile());
-                stagedModel = null;
-            }
-        } catch (IOException failure) {
-            throw new UncheckedIOException(HOST_FAILURE, failure);
-        } finally {
-            deleteQuietly(stagedModel);
-            deleteQuietly(stagedThumbnail);
-            deleteQuietly(stagedMetadata);
-        }
-    }
-
-    private static void saveModelFile(final Method saveModel, final Object source, final Path modelFile)
-            throws IOException {
-        final Object saved;
-        try {
-            saved = invoke(saveModel, source, modelFile.toFile(), false);
-        } catch (InvocationTargetException failure) {
-            final Throwable cause = failure.getCause();
-            if (cause instanceof IOException io) {
-                throw io;
-            }
-            throw new IOException(HOST_FAILURE, cause != null ? cause : failure);
-        } catch (ReflectiveOperationException | RuntimeException failure) {
-            throw new IOException(HOST_FAILURE, failure);
-        }
-        if (Boolean.FALSE.equals(saved)) {
-            throw new IOException("CModelSource.saveModel returned false");
-        }
-        if ((saveModel.getReturnType() == boolean.class || saveModel.getReturnType() == Boolean.class)
-                && !Boolean.TRUE.equals(saved)) {
-            throw new IOException("CModelSource.saveModel did not return true");
-        }
-        if (!Files.isRegularFile(modelFile) || Files.size(modelFile) <= 0L) {
-            throw new IOException("Model template save did not produce a non-empty .cmo3 file");
-        }
+        NativeModelTemplateExporter.exportTemplate(this, target);
     }
 
     /** Validates and imports a {@code .cmo3} payload into Cubism's local template library. */
@@ -607,8 +519,9 @@ public final class NativeModelTemplateBridge implements ModelTemplateService, Au
                 hasThumbnail = true;
             } else {
                 final byte[] renderedThumb = SwingUtilities.isEventDispatchThread()
-                        ? renderThumbnailPngBytes(handles(), loadedSource)
-                        : invokeOnEdt(() -> renderThumbnailPngBytes(handles(), loadedSource));
+                        ? NativeModelTemplateExporter.renderThumbnailPngBytes(handles(), loadedSource)
+                        : invokeOnEdt(
+                                () -> NativeModelTemplateExporter.renderThumbnailPngBytes(handles(), loadedSource));
                 if (renderedThumb != null && renderedThumb.length > 0) {
                     Files.write(templateDir.resolve(THUMBNAIL_FILE), renderedThumb);
                     hasThumbnail = true;
@@ -760,11 +673,45 @@ public final class NativeModelTemplateBridge implements ModelTemplateService, Au
     /** Applies a model template to the active modeling document through the session authoring writer. */
     @Override
     public ModelTemplateService.ApplyResult apply(final ModelTemplateService.ApplyRequest request) {
-        requireUi();
         Objects.requireNonNull(request, "request");
         final ModelTemplateFileSupport.ParsedTemplateId parsedId =
                 ModelTemplateFileSupport.parseTemplateId(request.templateId());
         final String canonicalId = parsedId.canonicalId();
+        if (SwingUtilities.isEventDispatchThread()) {
+            return applyOnEdt(request, parsedId, canonicalId, null, null);
+        }
+        return applyOffEdt(request, parsedId, canonicalId);
+    }
+
+    private ModelTemplateService.ApplyResult applyOffEdt(
+            final ModelTemplateService.ApplyRequest request,
+            final ModelTemplateFileSupport.ParsedTemplateId parsedId,
+            final String canonicalId) {
+        try {
+            final NativeModelTemplateResolver.ResolvedTemplateApi api =
+                    NativeModelTemplateResolver.resolve(this.hostLoader, this.cubismVersion);
+            final ModelTemplateFileSupport.ResolvedTemplateFile templateFile =
+                    ModelTemplateFileSupport.resolveTemplateFile(api.directories(), parsedId);
+            final ModelTemplatePreviewSessionCache.FileStamp fileStamp =
+                    ModelTemplatePreviewSessionCache.FileStamp.of(templateFile.modelFile());
+            final boolean hasCandidateCacheEntry =
+                    previewCache.hasCandidate(canonicalId, fileStamp, request.targetArtMeshIds());
+            final Object preloadedTemplateModel =
+                    hasCandidateCacheEntry ? null : tryPreloadTemplateModelOffEdt(api, templateFile.modelFile());
+            return invokeOnEdt(() -> applyOnEdt(request, parsedId, canonicalId, templateFile, preloadedTemplateModel));
+        } catch (ReflectiveOperationException | LinkageError failure) {
+            throw new UnsupportedOperationException(UNAVAILABLE, failure);
+        } catch (IOException failure) {
+            throw new IllegalStateException(HOST_FAILURE, failure);
+        }
+    }
+
+    private ModelTemplateService.ApplyResult applyOnEdt(
+            final ModelTemplateService.ApplyRequest request,
+            final ModelTemplateFileSupport.ParsedTemplateId parsedId,
+            final String canonicalId,
+            final ModelTemplateFileSupport.ResolvedTemplateFile resolvedFile,
+            final Object preloadedTemplateModel) {
         final var op = ModelTemplateLifecycleEvent.Operation.APPLY;
         lifecycleEvents.veto(op, canonicalId).ifPresent(reason -> {
             throw new IllegalStateException("Model template apply was vetoed: " + reason);
@@ -773,8 +720,9 @@ public final class NativeModelTemplateBridge implements ModelTemplateService, Au
         boolean succeeded = false;
         try {
             final HostContext ctx = hostContext();
-            final ModelTemplateFileSupport.ResolvedTemplateFile templateFile =
-                    ModelTemplateFileSupport.resolveTemplateFile(ctx.api().directories(), parsedId);
+            final ModelTemplateFileSupport.ResolvedTemplateFile templateFile = resolvedFile != null
+                    ? resolvedFile
+                    : ModelTemplateFileSupport.resolveTemplateFile(ctx.api().directories(), parsedId);
             final ModelTemplateService.ApplyResult result = applyResolvedFile(
                     ctx,
                     canonicalId,
@@ -783,14 +731,15 @@ public final class NativeModelTemplateBridge implements ModelTemplateService, Au
                     request.artMeshMappings(),
                     request.replaceAutoMappings(),
                     request.idMergeMode(),
-                    request.mergeOptions());
+                    request.mergeOptions(),
+                    preloadedTemplateModel);
             succeeded = true;
-            lifecycleEvents.on(ModelTemplateLifecycleEvent.Operation.APPLY, canonicalId);
+            lifecycleEvents.on(op, canonicalId);
             return result;
         } catch (ReflectiveOperationException | LinkageError failure) {
             throw new UnsupportedOperationException(UNAVAILABLE, failure);
         } finally {
-            lifecycleEvents.after(ModelTemplateLifecycleEvent.Operation.APPLY, canonicalId, succeeded);
+            lifecycleEvents.after(op, canonicalId, succeeded);
         }
     }
 
@@ -801,10 +750,38 @@ public final class NativeModelTemplateBridge implements ModelTemplateService, Au
      * @return the template application result summarizing merged items and mapping counts
      */
     public ModelTemplateService.ApplyResult applyFile(final File templateModelFile) {
-        requireUi();
         Objects.requireNonNull(templateModelFile, "templateModelFile");
         if (!templateModelFile.isFile()) throw new IllegalArgumentException(TEMPLATE_NOT_FOUND);
         final String fileName = templateModelFile.getName();
+        if (SwingUtilities.isEventDispatchThread()) {
+            return applyFileOnEdt(fileName, templateModelFile, null);
+        }
+        return applyFileOffEdt(fileName, templateModelFile);
+    }
+
+    private ModelTemplateService.ApplyResult applyFileOffEdt(final String fileName, final File templateModelFile) {
+        Object preloadedTemplateModel = null;
+        if (!NativeLegacyModelTemplateResolver.usesLegacyEngine(this.cubismVersion)) {
+            try {
+                final NativeModelTemplateResolver.ResolvedTemplateApi api =
+                        NativeModelTemplateResolver.resolve(this.hostLoader, this.cubismVersion);
+                preloadedTemplateModel = tryPreloadTemplateModelOffEdt(api, templateModelFile);
+            } catch (ReflectiveOperationException | LinkageError ignored) {
+                // Fall back to EDT resolution or Cubism 5.0.x legacy applier when version is unspecified.
+            }
+        }
+        final Object preloaded = preloadedTemplateModel;
+        try {
+            return invokeOnEdt(() -> applyFileOnEdt(fileName, templateModelFile, preloaded));
+        } catch (ReflectiveOperationException | LinkageError failure) {
+            throw new UnsupportedOperationException(UNAVAILABLE, failure);
+        } catch (IOException failure) {
+            throw new IllegalStateException(HOST_FAILURE, failure);
+        }
+    }
+
+    private ModelTemplateService.ApplyResult applyFileOnEdt(
+            final String fileName, final File templateModelFile, final Object preloadedTemplateModel) {
         final var op = ModelTemplateLifecycleEvent.Operation.APPLY_FILE;
         lifecycleEvents.veto(op, fileName).ifPresent(reason -> {
             throw new LifecycleOperationVetoedException("Model template file apply", reason);
@@ -814,8 +791,8 @@ public final class NativeModelTemplateBridge implements ModelTemplateService, Au
                     lifecycleEvents.before(op, fileName);
                     boolean succeeded = false;
                     try {
-                        final ModelTemplateService.ApplyResult result =
-                                NativeLegacyModelTemplateApplier.applyFile(this, fileName, templateModelFile);
+                        final ModelTemplateService.ApplyResult result = NativeLegacyModelTemplateApplier.applyFile(
+                                this, fileName, templateModelFile, preloadedTemplateModel);
                         invalidatePreviewCache();
                         succeeded = true;
                         lifecycleEvents.on(op, fileName);
@@ -841,7 +818,8 @@ public final class NativeModelTemplateBridge implements ModelTemplateService, Au
         return this.authoringCoordinator.ambientScopeActive();
     }
 
-    ModelTemplateService.ApplyResult applyModernFile(final String fileName, final File templateModelFile)
+    ModelTemplateService.ApplyResult applyModernFile(
+            final String fileName, final File templateModelFile, final Object preloadedTemplateModel)
             throws ReflectiveOperationException {
         return applyResolvedFile(
                 hostContext(),
@@ -851,7 +829,8 @@ public final class NativeModelTemplateBridge implements ModelTemplateService, Au
                 List.of(),
                 false,
                 ModelTemplateService.IdMergeMode.OVERWRITE,
-                ModelTemplateService.MergeOptions.defaults());
+                ModelTemplateService.MergeOptions.defaults(),
+                preloadedTemplateModel);
     }
 
     private ModelTemplateService.ApplyResult applyResolvedFile(
@@ -862,7 +841,8 @@ public final class NativeModelTemplateBridge implements ModelTemplateService, Au
             final List<ModelTemplateService.ArtMeshMapping> artMeshMappings,
             final boolean replaceAutoMappings,
             final ModelTemplateService.IdMergeMode idMergeMode,
-            final ModelTemplateService.MergeOptions mergeOptions)
+            final ModelTemplateService.MergeOptions mergeOptions,
+            final Object preloadedTemplateModel)
             throws ReflectiveOperationException {
         if (!authoringCoordinator.ambientScopeActive() && Boolean.TRUE.equals(call(ctx.mode(), IS_EDITING))) {
             throw new IllegalStateException(BUSY);
@@ -873,8 +853,9 @@ public final class NativeModelTemplateBridge implements ModelTemplateService, Au
                 previewCache.buildKey(canonicalId, modelFile, ctx.document(), ctx.source(), targetArtMeshIds);
         final ModelTemplatePreviewSessionCache.CachedPreviewSession cached =
                 previewCache.lookup(cacheKey, ctx.document(), ctx.source(), currentAllTargetMeshIds, true);
-        final TemplateSessionHandle session =
-                cached != null ? cached.session() : openSession(ctx, modelFile, targetArtMeshIds);
+        final TemplateSessionHandle session = cached != null
+                ? cached.session()
+                : openSessionWithOptionalPreloadedTemplate(ctx, modelFile, targetArtMeshIds, preloadedTemplateModel);
         applyExplicitMappings(session, artMeshMappings, replaceAutoMappings);
         final List<ModelTemplateService.ArtMeshMapping> appliedMappings = readMappings(session);
 
@@ -990,12 +971,6 @@ public final class NativeModelTemplateBridge implements ModelTemplateService, Au
                 target, name, baseModelFileName, thumbnailFileName, description, author);
     }
 
-    private static TemplateSessionHandle openSession(
-            final HostContext ctx, final File templateCmo3File, final List<String> requestedTargetArtMeshIds)
-            throws ReflectiveOperationException {
-        return openSessionWithOptionalPreloadedTemplate(ctx, templateCmo3File, requestedTargetArtMeshIds, null);
-    }
-
     private static TemplateSessionHandle openSessionWithOptionalPreloadedTemplate(
             final HostContext ctx,
             final File templateCmo3File,
@@ -1056,11 +1031,11 @@ public final class NativeModelTemplateBridge implements ModelTemplateService, Au
     }
 
     @FunctionalInterface
-    private interface EdtCallable<T> {
+    interface EdtCallable<T> {
         T call() throws ReflectiveOperationException, IOException;
     }
 
-    private static <T> T invokeOnEdt(final EdtCallable<T> action) throws ReflectiveOperationException, IOException {
+    static <T> T invokeOnEdt(final EdtCallable<T> action) throws ReflectiveOperationException, IOException {
         try {
             return EdtDispatch.callExact(
                     "model template EDT operation", EdtDispatch.DEFAULT_ACCEPT_TIMEOUT, action::call);
@@ -1136,32 +1111,6 @@ public final class NativeModelTemplateBridge implements ModelTemplateService, Au
         }
     }
 
-    private static boolean writeRenderedThumbnail(
-            final LoaderHandles handles, final Object modelSource, final Path targetPng) {
-        return ModelTemplateFileSupport.writeThumbnailBytes(targetPng, renderThumbnailPngBytes(handles, modelSource));
-    }
-
-    private static byte[] renderThumbnailPngBytes(final LoaderHandles handles, final Object modelSource) {
-        try {
-            final Method renderDefault = handles.renderDefaultMethod(modelSource.getClass());
-            if (renderDefault == null) {
-                return null;
-            }
-            final Object writableImage =
-                    invoke(renderDefault, null, modelSource, 0, 0, null, null, null, RENDER_DEFAULT_MASK, null);
-            if (writableImage == null) {
-                return null;
-            }
-            final ByteArrayOutputStream buffer = new ByteArrayOutputStream();
-            final Method writePng = handles.writePngMethod(writableImage.getClass());
-            invoke(writePng, writableImage, buffer);
-            final byte[] bytes = buffer.toByteArray();
-            return bytes.length == 0 ? null : bytes;
-        } catch (ReflectiveOperationException | RuntimeException ignored) {
-            return null;
-        }
-    }
-
     private static List<Object> selectTargetMeshes(final List<?> allMeshes, final List<String> requestedIds)
             throws ReflectiveOperationException {
         if (requestedIds == null || requestedIds.isEmpty()) {
@@ -1226,7 +1175,11 @@ public final class NativeModelTemplateBridge implements ModelTemplateService, Au
         return new ActiveHostView(app, document, mode, model, source);
     }
 
-    private ExportHostContext exportHostContext() throws ReflectiveOperationException {
+    void requireNoAmbientTransaction(final String refusalLabel) {
+        authoringCoordinator.requireNoAmbientTransaction(refusalLabel);
+    }
+
+    ExportHostContext exportHostContext() throws ReflectiveOperationException {
         final LoaderHandles handles = handles();
         // Verify the host provides Cubism's 5.1.00+ template subsystem via JSON-backed symbol table.
         NativeModelTemplateResolver.resolveDirectories(this.hostLoader, this.cubismVersion);
@@ -1313,12 +1266,6 @@ public final class NativeModelTemplateBridge implements ModelTemplateService, Au
         return List.copyOf(result);
     }
 
-    private static void requireUi() {
-        if (!SwingUtilities.isEventDispatchThread()) {
-            throw new IllegalStateException(WRONG_THREAD);
-        }
-    }
-
     record HostTypes(Field companionField, Class<?> modelViewType, Class<?> mainModeType) {}
 
     static final class LoaderHandles {
@@ -1328,6 +1275,7 @@ public final class NativeModelTemplateBridge implements ModelTemplateService, Au
         private final ConcurrentMap<Class<?>, Method> saveModelMethods = new ConcurrentHashMap<>();
         private final ConcurrentMap<Class<?>, Method> setNameMethods = new ConcurrentHashMap<>();
         private final ConcurrentMap<Class<?>, Optional<Method>> renderDefaultMethods = new ConcurrentHashMap<>();
+        private final ConcurrentMap<Class<?>, Optional<Method>> getJImageMethods = new ConcurrentHashMap<>();
         private final ConcurrentMap<Class<?>, Method> writePngMethods = new ConcurrentHashMap<>();
 
         LoaderHandles(final ClassLoader loader) {
@@ -1385,6 +1333,16 @@ public final class NativeModelTemplateBridge implements ModelTemplateService, Au
             return (existing == null ? entry : existing).orElse(null);
         }
 
+        Method getJImageMethod(final Class<?> imageType) {
+            final Optional<Method> cached = getJImageMethods.get(imageType);
+            if (cached != null) {
+                return cached.orElse(null);
+            }
+            final Optional<Method> entry = Optional.ofNullable(HostHandleBinder.findMethod(imageType, GET_J_IMAGE));
+            final Optional<Method> existing = getJImageMethods.putIfAbsent(imageType, entry);
+            return (existing == null ? entry : existing).orElse(null);
+        }
+
         Method writePngMethod(final Class<?> imageType) throws NoSuchMethodException {
             final Method cached = writePngMethods.get(imageType);
             if (cached != null) {
@@ -1412,7 +1370,7 @@ public final class NativeModelTemplateBridge implements ModelTemplateService, Au
         }
     }
 
-    private record ExportHostContext(LoaderHandles handles, Object mode, Object source, Method saveModelMethod) {}
+    record ExportHostContext(LoaderHandles handles, Object mode, Object source, Method saveModelMethod) {}
 
     private record HostContext(
             ClassLoader loader,

@@ -149,6 +149,7 @@
       "cWarpDeformerBezierExtension.setBezierCol": "setBezierCol",
       "cWarpDeformerBezierExtension.setBezierRow": "setBezierRow",
       "cWidget.getJComponent": "getJComponent",
+      "cWritableImage.getJImage": "getJImage",
       "cWritableImage.writeImageAsPng": "writeImageAsPng",
       "cameraManager.componentToDocument": "componentToDocument",
       "canvasPosMethod": "e",

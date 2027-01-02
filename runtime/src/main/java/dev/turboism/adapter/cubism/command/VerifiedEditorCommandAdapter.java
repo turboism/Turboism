@@ -819,12 +819,10 @@ public final class VerifiedEditorCommandAdapter
     @Override
     public EditorCommandResult execute(final ResolvedEditorFileCommand command) {
         Objects.requireNonNull(command, "command");
-        // File commands bind the dedicated file-command record, so a host without the top-menu
-        // selectors still admits save and open.
+        // File commands bind the dedicated file-command record so save/open work without top-menu selectors.
         final VerifiedMemberResolver fileResolver = fileCommandResolver != null ? fileCommandResolver : resolver;
-        if (fileResolver == null) {
+        if (fileResolver == null)
             return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.commandId());
-        }
         if (!command.command().supports(fileResolver.cubismVersion())) {
             return new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, command.commandId());
         }
@@ -839,8 +837,9 @@ public final class VerifiedEditorCommandAdapter
                     || command.command() == EditorFileCommand.EXPORT_MODEL_PART_PACKAGE
                     || command.command() == EditorFileCommand.IMPORT_MODEL_PART_PACKAGE
                     || command.command() == EditorFileCommand.EXPORT_PNG_SEQUENCE
-                    || command.command() == EditorFileCommand.EXPORT_EMBEDDED_MODEL) {
-                // These commands keep I/O and encoding off-EDT, bracketing only host access via EdtDispatch.
+                    || command.command() == EditorFileCommand.EXPORT_EMBEDDED_MODEL
+                    || command.command() == EditorFileCommand.EXPORT_AS_TEMPLATE
+                    || command.command() == EditorFileCommand.MODELING_TEMPLATE) {
                 return operations.execute(command);
             }
             if (command.command() == EditorFileCommand.EXPORT_VIDEO) {
