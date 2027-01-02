@@ -511,7 +511,11 @@ final class AnimationCyclicPhaseOffsetPlanner {
         if (loopStart < firstFrame) {
             final int segEnd = Math.min(loopEnd, firstFrame);
             final double v = sorted.get(0).value().orElseThrow();
-            clipped.add(new Segment(loopStart, v, segEnd, v, AnimationCurveType.LINEAR, null, null));
+            final Optional<Boolean> endLock = kind == AnimationAttributeKind.FLOAT && segEnd == firstFrame
+                    ? sorted.get(0).forceFixSmoothHandle()
+                    : Optional.empty();
+            clipped.add(new Segment(
+                    loopStart, v, segEnd, v, AnimationCurveType.LINEAR, null, null, Optional.empty(), endLock));
         }
 
         for (int i = 0; i < sorted.size() - 1; i++) {
@@ -529,7 +533,9 @@ final class AnimationCyclicPhaseOffsetPlanner {
                             ? AnimationCurveType.LINEAR
                             : k0.curveType().orElse(AnimationCurveType.LINEAR),
                     kind == AnimationAttributeKind.FLOAT ? k0.outHandle().orElse(null) : null,
-                    kind == AnimationAttributeKind.FLOAT ? k1.inHandle().orElse(null) : null);
+                    kind == AnimationAttributeKind.FLOAT ? k1.inHandle().orElse(null) : null,
+                    kind == AnimationAttributeKind.FLOAT ? k0.forceFixSmoothHandle() : Optional.empty(),
+                    kind == AnimationAttributeKind.FLOAT ? k1.forceFixSmoothHandle() : Optional.empty());
             if (seg.startFrame < loopStart) {
                 seg = splitSegment(seg, loopStart, kind).right;
             }
@@ -542,8 +548,13 @@ final class AnimationCyclicPhaseOffsetPlanner {
         // Constant hold after last keyframe
         if (loopEnd > lastFrame) {
             final int segStart = Math.max(loopStart, lastFrame);
-            final double v = sorted.get(sorted.size() - 1).value().orElseThrow();
-            clipped.add(new Segment(segStart, v, loopEnd, v, AnimationCurveType.LINEAR, null, null));
+            final AnimationKeyframe lastKey = sorted.get(sorted.size() - 1);
+            final double v = lastKey.value().orElseThrow();
+            final Optional<Boolean> startLock = kind == AnimationAttributeKind.FLOAT && segStart == lastFrame
+                    ? lastKey.forceFixSmoothHandle()
+                    : Optional.empty();
+            clipped.add(new Segment(
+                    segStart, v, loopEnd, v, AnimationCurveType.LINEAR, null, null, startLock, Optional.empty()));
         }
 
         if (autoClosure != null && !clipped.isEmpty()) {
@@ -561,7 +572,9 @@ final class AnimationCyclicPhaseOffsetPlanner {
                             clipped.size() == 1 ? closedVal : first.endValue,
                             firstCt,
                             startOut,
-                            clipped.size() == 1 ? autoClosure.endInHandle().orElse(first.inHandle) : first.inHandle));
+                            clipped.size() == 1 ? autoClosure.endInHandle().orElse(first.inHandle) : first.inHandle,
+                            Optional.empty(),
+                            clipped.size() == 1 ? Optional.empty() : first.endForceFixSmoothHandle));
             if (clipped.size() > 1) {
                 final int lastIdx = clipped.size() - 1;
                 final Segment last = clipped.get(lastIdx);
@@ -577,7 +590,9 @@ final class AnimationCyclicPhaseOffsetPlanner {
                                 closedVal,
                                 lastCt,
                                 last.outHandle,
-                                endIn));
+                                endIn,
+                                last.startForceFixSmoothHandle,
+                                Optional.empty()));
             }
         }
 
@@ -613,18 +628,72 @@ final class AnimationCyclicPhaseOffsetPlanner {
         return switch (ct) {
             case STEP ->
                 new SegmentPair(
-                        new Segment(seg.startFrame, seg.startValue, splitFrame, seg.startValue, ct, null, null),
-                        new Segment(splitFrame, seg.startValue, seg.endFrame, seg.endValue, ct, null, null));
+                        new Segment(
+                                seg.startFrame,
+                                seg.startValue,
+                                splitFrame,
+                                seg.startValue,
+                                ct,
+                                null,
+                                null,
+                                seg.startForceFixSmoothHandle,
+                                Optional.empty()),
+                        new Segment(
+                                splitFrame,
+                                seg.startValue,
+                                seg.endFrame,
+                                seg.endValue,
+                                ct,
+                                null,
+                                null,
+                                Optional.empty(),
+                                seg.endForceFixSmoothHandle));
             case INVERSE_STEP ->
                 new SegmentPair(
-                        new Segment(seg.startFrame, seg.startValue, splitFrame, seg.endValue, ct, null, null),
-                        new Segment(splitFrame, seg.endValue, seg.endFrame, seg.endValue, ct, null, null));
+                        new Segment(
+                                seg.startFrame,
+                                seg.startValue,
+                                splitFrame,
+                                seg.endValue,
+                                ct,
+                                null,
+                                null,
+                                seg.startForceFixSmoothHandle,
+                                Optional.empty()),
+                        new Segment(
+                                splitFrame,
+                                seg.endValue,
+                                seg.endFrame,
+                                seg.endValue,
+                                ct,
+                                null,
+                                null,
+                                Optional.empty(),
+                                seg.endForceFixSmoothHandle));
             case LINEAR -> {
                 final double u = (double) (splitFrame - seg.startFrame) / (double) (seg.endFrame - seg.startFrame);
                 final double midVal = seg.startValue + u * (seg.endValue - seg.startValue);
                 yield new SegmentPair(
-                        new Segment(seg.startFrame, seg.startValue, splitFrame, midVal, ct, null, null),
-                        new Segment(splitFrame, midVal, seg.endFrame, seg.endValue, ct, null, null));
+                        new Segment(
+                                seg.startFrame,
+                                seg.startValue,
+                                splitFrame,
+                                midVal,
+                                ct,
+                                null,
+                                null,
+                                seg.startForceFixSmoothHandle,
+                                Optional.empty()),
+                        new Segment(
+                                splitFrame,
+                                midVal,
+                                seg.endFrame,
+                                seg.endValue,
+                                ct,
+                                null,
+                                null,
+                                Optional.empty(),
+                                seg.endForceFixSmoothHandle));
             }
             case BEZIER, SMOOTH -> {
                 final AnimationBezierHandlePair handles = effectiveBezierHandles(
@@ -675,7 +744,9 @@ final class AnimationCyclicPhaseOffsetPlanner {
                                 midY,
                                 AnimationCurveType.BEZIER,
                                 leftOut,
-                                leftIn),
+                                leftIn,
+                                seg.startForceFixSmoothHandle,
+                                Optional.empty()),
                         new Segment(
                                 splitFrame,
                                 midY,
@@ -683,7 +754,9 @@ final class AnimationCyclicPhaseOffsetPlanner {
                                 seg.endValue,
                                 AnimationCurveType.BEZIER,
                                 rightOut,
-                                rightIn));
+                                rightIn,
+                                Optional.empty(),
+                                seg.endForceFixSmoothHandle));
             }
         };
     }
@@ -699,11 +772,23 @@ final class AnimationCyclicPhaseOffsetPlanner {
             final Segment seg = segments.get(i);
             final AnimationBezierHandle inH = (i == 0) ? startInHandle : segments.get(i - 1).inHandle;
             final AnimationBezierHandle outH = seg.outHandle;
-            keys.add(buildKeyframe(kind, seg.startFrame, seg.startValue, seg.curveType, inH, outH));
+            final Optional<Boolean> forceFix = i == 0
+                    ? seg.startForceFixSmoothHandle
+                    : (seg.startForceFixSmoothHandle.isPresent()
+                            ? seg.startForceFixSmoothHandle
+                            : segments.get(i - 1).endForceFixSmoothHandle);
+            keys.add(buildKeyframe(kind, seg.startFrame, seg.startValue, seg.curveType, inH, outH, forceFix));
         }
         final Segment last = segments.get(segments.size() - 1);
         final AnimationCurveType tailCurve = endCurveType != null ? endCurveType : AnimationCurveType.LINEAR;
-        keys.add(buildKeyframe(kind, last.endFrame, last.endValue, tailCurve, last.inHandle, endOutHandle));
+        keys.add(buildKeyframe(
+                kind,
+                last.endFrame,
+                last.endValue,
+                tailCurve,
+                last.inHandle,
+                endOutHandle,
+                last.endForceFixSmoothHandle));
         return keys;
     }
 
@@ -713,7 +798,8 @@ final class AnimationCyclicPhaseOffsetPlanner {
             final double value,
             final AnimationCurveType curveType,
             final AnimationBezierHandle inHandle,
-            final AnimationBezierHandle outHandle) {
+            final AnimationBezierHandle outHandle,
+            final Optional<Boolean> forceFixSmoothHandle) {
         if (kind == AnimationAttributeKind.INTEGER) {
             return AnimationKeyframe.scalar(frame, value);
         }
@@ -722,7 +808,8 @@ final class AnimationCyclicPhaseOffsetPlanner {
                 value,
                 curveType != null ? curveType : AnimationCurveType.LINEAR,
                 Optional.ofNullable(inHandle),
-                Optional.ofNullable(outHandle));
+                Optional.ofNullable(outHandle),
+                forceFixSmoothHandle != null ? forceFixSmoothHandle : Optional.empty());
     }
 
     private static AnimationKeyframe withHandles(
@@ -768,7 +855,9 @@ final class AnimationCyclicPhaseOffsetPlanner {
             double endValue,
             AnimationCurveType curveType,
             AnimationBezierHandle outHandle,
-            AnimationBezierHandle inHandle) {
+            AnimationBezierHandle inHandle,
+            Optional<Boolean> startForceFixSmoothHandle,
+            Optional<Boolean> endForceFixSmoothHandle) {
 
         Segment translate(final int deltaFrames) {
             final int newStart = startFrame + deltaFrames;
@@ -785,7 +874,16 @@ final class AnimationCyclicPhaseOffsetPlanner {
                             clampFrame((double) inHandle.frame() + deltaFrames, newStart, newEnd),
                             inHandle.value(),
                             inHandle.corner());
-            return new Segment(newStart, startValue, newEnd, endValue, curveType, newOut, newIn);
+            return new Segment(
+                    newStart,
+                    startValue,
+                    newEnd,
+                    endValue,
+                    curveType,
+                    newOut,
+                    newIn,
+                    startForceFixSmoothHandle,
+                    endForceFixSmoothHandle);
         }
     }
 

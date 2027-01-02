@@ -726,6 +726,7 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 ### 0.68.61
 
+- Update the bundled plugin development guide, MCP help catalog, and SDK coverage ledger for the `ModelingCommandLifecycleEvent` family and its intercept permission (`93` canonical `PermissionIds`).
 - Update the MCP SDK coverage ledger for the `DeformerShapeLifecycleEvent` and `KeyformEditLifecycleEvent` families.
 
 ### 0.68.60
