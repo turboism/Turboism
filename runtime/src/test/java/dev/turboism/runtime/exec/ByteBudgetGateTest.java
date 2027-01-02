@@ -181,6 +181,7 @@ final class ByteBudgetGateTest {
         try {
             final CountDownLatch waiterStarted = new CountDownLatch(1);
             final CountDownLatch waiterAdmitted = new CountDownLatch(1);
+            final CountDownLatch waiterReleased = new CountDownLatch(1);
             final AtomicBoolean interruptFlagPreserved = new AtomicBoolean(false);
             final Future<?> future = pool.submit(() -> {
                 waiterStarted.countDown();
@@ -191,6 +192,7 @@ final class ByteBudgetGateTest {
                 } finally {
                     Thread.interrupted();
                     permit.release();
+                    waiterReleased.countDown();
                 }
             });
 
@@ -202,6 +204,7 @@ final class ByteBudgetGateTest {
             // Releasing capacity lets the uninterruptible acquisition complete.
             holder.release();
             assertTrue(waiterAdmitted.await(AWAIT_SECONDS, TimeUnit.SECONDS));
+            assertTrue(waiterReleased.await(AWAIT_SECONDS, TimeUnit.SECONDS));
             assertTrue(interruptFlagPreserved.get(), "Interrupt status must remain set after awaitUninterruptibly");
         } finally {
             holder.release();
