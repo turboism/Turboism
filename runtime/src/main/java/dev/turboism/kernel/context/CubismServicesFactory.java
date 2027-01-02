@@ -8,6 +8,10 @@ interface CubismServicesFactory {
 
     CubismContextServices create(CorePluginContext.Dependencies dependencies, RuntimePluginTaskScheduler pluginTasks);
 
+    default CubismContextServices create(CorePluginContext.Dependencies dependencies) {
+        return create(dependencies, null);
+    }
+
     default CubismContextServices create(
             CorePluginContext.Dependencies dependencies,
             RuntimePluginTaskScheduler pluginTasks,

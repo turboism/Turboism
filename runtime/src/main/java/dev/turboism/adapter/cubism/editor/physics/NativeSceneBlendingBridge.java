@@ -9,8 +9,10 @@ import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorB
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.physics.simulator.PhysicsSimulatorWriteCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.core.reflect.HostHandleBinder;
+import dev.turboism.sdk.cubism.modeling.PhysicsSimulatorLifecycleEvent;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -18,6 +20,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Bridges Cubism's scene blending playlists and scene groups to {@link PhysicsSimulatorService}.
@@ -119,15 +122,28 @@ public final class NativeSceneBlendingBridge {
             final PhysicsSimulatorService.PlaylistMutationRequest request) {
         Objects.requireNonNull(request, "request");
         final PhysicsAuthoringRuntime authoring = NativePhysicsSimulatorBridge.requireAuthoringRuntime();
-        return EditorHostThread.dispatch(OPERATION_MANAGE_PLAYLISTS, () -> {
-            final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
-            final NativePhysicsWindowController.ViewerWindow window = NativePhysicsWindowController.ViewerWindow.find();
-            final LinkedAnimation linked = resolveLinkedAnimation(window);
-            if (linked == null) {
-                throw new UnsupportedOperationException(ERR_NO_ANIMATION);
-            }
-            return managePlaylists(context, window, linked.animation(), linked.settings(), authoring, request);
-        });
+        return PhysicsSimulatorWriteCoordinator.execute(
+                NativePhysicsSimulatorBridge.simulatorLifecycleEvents(),
+                PhysicsSimulatorLifecycleEvent.Operation.MANAGE_PLAYLISTS,
+                playlistSubjectId(request),
+                () -> EditorHostThread.dispatch(OPERATION_MANAGE_PLAYLISTS, () -> {
+                    final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
+                    final NativePhysicsWindowController.ViewerWindow window =
+                            NativePhysicsWindowController.ViewerWindow.find();
+                    final LinkedAnimation linked = resolveLinkedAnimation(window);
+                    if (linked == null) {
+                        throw new UnsupportedOperationException(ERR_NO_ANIMATION);
+                    }
+                    return managePlaylists(context, window, linked.animation(), linked.settings(), authoring, request);
+                }),
+                result -> result != null && result.available());
+    }
+
+    private static Optional<String> playlistSubjectId(final PhysicsSimulatorService.PlaylistMutationRequest request) {
+        return PhysicsSimulatorWriteCoordinator.optionalSubject(request.targetId())
+                .or(() -> PhysicsSimulatorWriteCoordinator.optionalSubject(request.name()))
+                .or(() ->
+                        request.action() != null ? Optional.of(request.action().name()) : Optional.empty());
     }
 
     /** Package-private transactional entry point used by production dispatch and unit tests. */

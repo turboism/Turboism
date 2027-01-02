@@ -2,9 +2,11 @@ package dev.turboism.bootstrap.installer;
 
 import dev.turboism.adapter.cubism.bytecode.externalapp.ExternalAppCallbackMethodTransformer;
 import dev.turboism.adapter.cubism.externalapp.ExternalAppCallbackHookTarget;
-import dev.turboism.bootstrap.HookInstallSession;
+import dev.turboism.bootstrap.InstallContext;
 import dev.turboism.bootstrap.LoadedClassIndex;
 import dev.turboism.bootstrap.VerifiedHookInstallerSupport;
+import dev.turboism.bootstrap.VerifiedInstall;
+import dev.turboism.bootstrap.WeaveSpec;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import java.io.IOException;
 import java.lang.instrument.Instrumentation;
@@ -14,7 +16,7 @@ import java.util.Objects;
 
 /**
  * Owns the exact-reviewed external-application {@code SET_CALLBACK} guard bytecode hook and its
- * reversible {@link HookInstallSession} lifecycle.
+ * reversible {@link VerifiedInstall} lifecycle.
  *
  * <p>Resolves the target WebSocket server class and {@code SET_CALLBACK} method exclusively from
  * {@link ExternalAppCallbackHookTarget#of(HostArtifactDigest)}, weaves {@code SET_CALLBACK} entry
@@ -25,7 +27,9 @@ import java.util.Objects;
 public final class VerifiedExternalAppCallbackHookInstaller implements AutoCloseable {
 
     private final ExternalAppCallbackMethodTransformer transformer;
-    private final HookInstallSession session;
+    private final WeaveSpec<String> spec;
+    private final InstallContext context;
+    private VerifiedInstall<String> handle;
 
     /**
      * Creates a new {@code VerifiedExternalAppCallbackHookInstaller} instance.
@@ -72,14 +76,24 @@ public final class VerifiedExternalAppCallbackHookInstaller implements AutoClose
         final List<String> targetClassNames = target.targetClasses().stream()
                 .map(VerifiedHookInstallerSupport::toBinaryName)
                 .toList();
-        this.session = HookInstallSession.builder(instrumentation, hostClassLoader, targetClassNames)
-                .loadedClasses(loadedClasses)
-                .transformer(transformer)
-                .restorePolicy(HookInstallSession.RestorePolicy.ALWAYS)
-                .retransformUnavailableMessage("External-application callback guard retransformation is unavailable.")
-                .installFailureMessage("External-application callback guard hook installation failed.")
-                .restoreFailureMessage("External-application callback guard hook restoration failed.")
-                .build();
+        this.spec = WeaveSpec.forLazyTargets(
+                "cubism.external-app.callback",
+                "External-application callback guard hook",
+                targetClassNames,
+                () -> List.of(transformer),
+                null,
+                null,
+                null,
+                WeaveSpec.Options.builder()
+                        .restorePolicy(WeaveSpec.RestorePolicy.ALWAYS)
+                        .restoreObservedTargetsOnClose(true)
+                        .lenientRemoval(true)
+                        .checkModifiableOnRestore(false)
+                        .retransformUnavailableMessage(
+                                "External-application callback guard retransformation is unavailable.")
+                        .restoreFailureMessage("External-application callback guard hook restoration failed.")
+                        .build());
+        this.context = InstallContext.withoutArtifact(instrumentation, hostClassLoader, loadedClasses);
     }
 
     private static ExternalAppCallbackHookTarget resolveTargetForExactArtifact(final Path hostArtifact)
@@ -99,8 +113,14 @@ public final class VerifiedExternalAppCallbackHookInstaller implements AutoClose
      * Installs the transformer and retransforms the WebSocket server class if already loaded.
      * @throws Exception if the operation fails
      */
-    public void install() throws Exception {
-        session.install();
+    public synchronized void install() throws Exception {
+        if (handle != null) {
+            return;
+        }
+        final var attempt = VerifiedInstall.install(spec, context);
+        if (attempt instanceof VerifiedInstall.Attempt.Installed<String> ok) {
+            handle = ok.hook();
+        }
     }
 
     /**
@@ -113,7 +133,11 @@ public final class VerifiedExternalAppCallbackHookInstaller implements AutoClose
     }
 
     @Override
-    public void close() {
-        session.close();
+    public synchronized void close() {
+        final VerifiedInstall<String> toClose = handle;
+        handle = null;
+        if (toClose != null) {
+            toClose.close();
+        }
     }
 }

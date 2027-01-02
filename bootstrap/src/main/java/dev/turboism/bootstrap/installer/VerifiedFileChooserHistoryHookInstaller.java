@@ -3,12 +3,15 @@ package dev.turboism.bootstrap.installer;
 import dev.turboism.adapter.cubism.filechooser.FileChooserHistoryHostProfile;
 import dev.turboism.adapter.cubism.filechooser.FileChooserHistoryNativeMethodTransformer;
 import dev.turboism.adapter.cubism.filechooser.NativeFileChooserHistoryBridge;
-import dev.turboism.bootstrap.HookInstallSession;
+import dev.turboism.bootstrap.InstallContext;
 import dev.turboism.bootstrap.LoadedClassIndex;
 import dev.turboism.bootstrap.VerifiedHookInstallerSupport;
+import dev.turboism.bootstrap.VerifiedInstall;
+import dev.turboism.bootstrap.WeaveSpec;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService;
 import java.lang.instrument.Instrumentation;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
@@ -20,7 +23,9 @@ import java.util.Set;
 public final class VerifiedFileChooserHistoryHookInstaller implements AutoCloseable {
 
     private final FileChooserHistoryHostProfile profile;
-    private final HookInstallSession session;
+    private final WeaveSpec<String> spec;
+    private final InstallContext context;
+    private VerifiedInstall<String> handle;
     private NativeFileChooserHistoryBridge bridge;
 
     /**
@@ -93,16 +98,23 @@ public final class VerifiedFileChooserHistoryHookInstaller implements AutoClosea
         this.profile = reviewed;
         final FileChooserHistoryNativeMethodTransformer transformer = new FileChooserHistoryNativeMethodTransformer(
                 reviewed.fileChooserClassInternalName(), reviewed.saveDialogMethods(), hostClassLoader);
-        this.session = HookInstallSession.builder(
-                        instrumentation,
-                        hostClassLoader,
-                        Set.of(VerifiedHookInstallerSupport.toBinaryName(reviewed.fileChooserClassInternalName())))
-                .loadedClasses(loadedClasses)
-                .transformer(transformer)
-                .bridge(bindOnInstall ? () -> bind(service) : () -> {}, this::uninstallBridge)
-                .afterRetransform(retransformed -> RuntimeDiagnostics.debug(
-                        "file-chooser", "Installed verified file-chooser hooks; retransformed=" + retransformed.size()))
-                .build();
+        this.spec = WeaveSpec.forLazyTargets(
+                "cubism.file-chooser.history",
+                "file-chooser history",
+                Set.of(VerifiedHookInstallerSupport.toBinaryName(reviewed.fileChooserClassInternalName())),
+                () -> List.of(transformer),
+                bindOnInstall ? () -> bind(service) : () -> {},
+                this::uninstallBridge,
+                retransformed -> RuntimeDiagnostics.debug(
+                        "file-chooser", "Installed verified file-chooser hooks; retransformed=" + retransformed.size()),
+                WeaveSpec.Options.builder()
+                        .restorePolicy(WeaveSpec.RestorePolicy.NONE)
+                        .restoreObservedTargetsOnClose(true)
+                        .lenientRemoval(true)
+                        .checkModifiableOnRestore(false)
+                        .retransformUnavailableMessage("Class retransformation is unavailable.")
+                        .build());
+        this.context = InstallContext.withoutArtifact(instrumentation, hostClassLoader, loadedClasses);
     }
 
     /**
@@ -129,12 +141,22 @@ public final class VerifiedFileChooserHistoryHookInstaller implements AutoClosea
      * Executes {@code install}.
      * @throws Exception if the operation fails
      */
-    public void install() throws Exception {
-        session.install();
+    public synchronized void install() throws Exception {
+        if (handle != null) {
+            return;
+        }
+        final var attempt = VerifiedInstall.install(spec, context);
+        if (attempt instanceof VerifiedInstall.Attempt.Installed<String> ok) {
+            handle = ok.hook();
+        }
     }
 
     @Override
-    public void close() {
-        session.close();
+    public synchronized void close() {
+        final VerifiedInstall<String> toClose = handle;
+        handle = null;
+        if (toClose != null) {
+            toClose.close();
+        }
     }
 }
