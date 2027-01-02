@@ -81,6 +81,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
+import javax.swing.JLabel;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 
@@ -114,6 +115,7 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
     private final List<StateListenerBinding> stateListeners = new ArrayList<>();
     private final List<RowHandle> rows = new ArrayList<>();
     private final List<PhysicsResponseGraphCanvas> graphCanvases = new ArrayList<>();
+    private final List<JLabel> sectionTitleLabels = new ArrayList<>();
     private final PanelEventBridge eventBridge;
     private final PhysicsParameterPanelSurfaceSupport surfaceSupport = new PhysicsParameterPanelSurfaceSupport();
     private volatile RuntimeEventBroker eventBroker;
@@ -504,6 +506,7 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
     private void removeSlotRootOnEdt() {
         rows.clear();
         graphCanvases.clear();
+        sectionTitleLabels.clear();
         lastRenderedDark = null;
         lastRenderedRowGeneration = null;
         lastRenderedSectionsByAttachment = null;
@@ -660,6 +663,7 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
             invoke(slotRoot, C_CONTAINER_REMOVE_ALL);
             rows.clear();
             graphCanvases.clear();
+            sectionTitleLabels.clear();
             for (int index = 0; index < currentSectionsByAttachment.size(); index++) {
                 final Consumer<String> clickHandler = currentClickHandlers.get(index);
                 for (final HostPanelSection section : currentSectionsByAttachment.get(index)) {
@@ -688,6 +692,8 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
             return false;
         }
         final List<HostPanelItem.ResponseGraph> nextGraphs = new ArrayList<>(graphCanvases.size());
+        final List<HostPanelSection> previousFlatSections = new ArrayList<>(sectionTitleLabels.size());
+        final List<HostPanelSection> nextFlatSections = new ArrayList<>(sectionTitleLabels.size());
         for (int attachmentIndex = 0; attachmentIndex < nextByAttachment.size(); attachmentIndex++) {
             if (lastRenderedClickHandlers.get(attachmentIndex) != nextClickHandlers.get(attachmentIndex)) {
                 return false;
@@ -701,13 +707,13 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
                 final HostPanelSection previousSection = previousSections.get(sectionIndex);
                 final HostPanelSection nextSection = nextSections.get(sectionIndex);
                 if (!previousSection.id().equals(nextSection.id())
-                        || !previousSection.title().equals(nextSection.title())
-                        || !Objects.equals(previousSection.tooltip(), nextSection.tooltip())
                         || previousSection.tone() != nextSection.tone()
                         || previousSection.clickableHeader() != nextSection.clickableHeader()
                         || previousSection.items().size() != nextSection.items().size()) {
                     return false;
                 }
+                previousFlatSections.add(previousSection);
+                nextFlatSections.add(nextSection);
                 for (int itemIndex = 0; itemIndex < nextSection.items().size(); itemIndex++) {
                     final HostPanelItem previousItem = previousSection.items().get(itemIndex);
                     final HostPanelItem nextItem = nextSection.items().get(itemIndex);
@@ -720,8 +726,31 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
                 }
             }
         }
-        if (nextGraphs.size() != graphCanvases.size()) {
+        if (nextGraphs.size() != graphCanvases.size() || nextFlatSections.size() != sectionTitleLabels.size()) {
             return false;
+        }
+        for (int i = 0; i < nextFlatSections.size(); i++) {
+            final HostPanelSection previousSection = previousFlatSections.get(i);
+            final HostPanelSection nextSection = nextFlatSections.get(i);
+            final boolean headerChanged = !previousSection.title().equals(nextSection.title())
+                    || !Objects.equals(previousSection.tooltip(), nextSection.tooltip());
+            if (headerChanged && sectionTitleLabels.get(i) == null) {
+                return false;
+            }
+        }
+        for (int i = 0; i < nextFlatSections.size(); i++) {
+            final HostPanelSection previousSection = previousFlatSections.get(i);
+            final HostPanelSection nextSection = nextFlatSections.get(i);
+            final JLabel headerLabel = sectionTitleLabels.get(i);
+            if (headerLabel == null) {
+                continue;
+            }
+            if (!previousSection.title().equals(nextSection.title())) {
+                headerLabel.setText(nextSection.title());
+            }
+            if (!Objects.equals(previousSection.tooltip(), nextSection.tooltip())) {
+                headerLabel.setToolTipText(nextSection.tooltip());
+            }
         }
         boolean anySizeChanged = false;
         for (int i = 0; i < nextGraphs.size(); i++) {
@@ -745,11 +774,13 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
         final ToneColors colors = currentPalette.colorsFor(section.tone());
         final Object container = PhysicsParameterPanelSurfaceSupport.createSectionBox(loader, colors.background());
         final Object titleLabel = createLabel(loader, section.title(), colors.text(), section.tooltip());
+        final Object swingTitleLabel = HostHandleBinder.tryInvokeZeroArg(titleLabel, PARAMETER_LABEL_GETTER);
+        sectionTitleLabels.add(swingTitleLabel instanceof JLabel jLabel ? jLabel : null);
         if (section.clickableHeader() && onHeaderClick != null) {
             invoke(
                     container,
                     C_CONTAINER_ADD,
-                    createClickableHeaderBar(titleLabel, () -> onHeaderClick.accept(section.id())));
+                    createClickableHeaderBar(titleLabel, swingTitleLabel, () -> onHeaderClick.accept(section.id())));
         } else {
             invoke(container, C_CONTAINER_ADD, titleLabel);
         }
@@ -779,12 +810,13 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
         invoke(slotRoot, C_CONTAINER_ADD, container);
     }
 
-    private Object createClickableHeaderBar(final Object titleLabel, final Runnable onClick) {
+    private Object createClickableHeaderBar(
+            final Object titleLabel, final Object swingTitleLabel, final Runnable onClick) {
         final Object titleBar = newInstance(type(loader, C_VBOX_CLASS), new Class<?>[0]);
         invoke(titleBar, C_WIDGET_SET_OPAQUE, Boolean.FALSE);
         invoke(titleBar, C_CONTAINER_ADD, titleLabel);
         final Set<Component> targets = Collections.newSetFromMap(new IdentityHashMap<>());
-        addComponentTarget(targets, HostHandleBinder.tryInvokeZeroArg(titleLabel, PARAMETER_LABEL_GETTER));
+        addComponentTarget(targets, swingTitleLabel);
         addComponentTarget(targets, HostHandleBinder.tryInvokeZeroArg(titleLabel, C_WIDGET_GET_COMPONENT));
         addComponentTarget(targets, HostHandleBinder.tryInvokeZeroArg(titleBar, C_WIDGET_GET_COMPONENT));
         for (final Component target : targets) {

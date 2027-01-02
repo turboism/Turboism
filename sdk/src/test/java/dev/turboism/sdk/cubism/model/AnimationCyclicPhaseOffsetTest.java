@@ -337,6 +337,111 @@ final class AnimationCyclicPhaseOffsetTest {
                 .anyMatch(i -> i.code() == AnimationTimelineEditIssue.EditIssueCode.NON_MONOTONIC_BEZIER_HANDLE));
     }
 
+    @Test
+    void cyclicPhaseOffsetPreservesForceFixSmoothHandleOnOriginalKeysAndLeavesSyntheticBoundariesEmpty() {
+        // Closed loop [0, 30] with outer keys at -5 and 40, plus interior key at 10 (no handles, locked)
+        // and key at 20 (explicitly unlocked).
+        final List<AnimationKeyframe> keys = List.of(
+                AnimationKeyframe.scalar(
+                        -5, -1.0, AnimationCurveType.LINEAR, Optional.empty(), Optional.empty(), Optional.of(true)),
+                AnimationKeyframe.scalar(
+                        0,
+                        0.0,
+                        AnimationCurveType.BEZIER,
+                        Optional.empty(),
+                        Optional.of(new AnimationBezierHandle(3.0f, 0.3, false)),
+                        Optional.of(true)),
+                AnimationKeyframe.scalar(
+                        10, 1.0, AnimationCurveType.LINEAR, Optional.empty(), Optional.empty(), Optional.of(true)),
+                AnimationKeyframe.scalar(
+                        20, 0.5, AnimationCurveType.LINEAR, Optional.empty(), Optional.empty(), Optional.of(false)),
+                AnimationKeyframe.scalar(
+                        30, 0.0, AnimationCurveType.LINEAR, Optional.empty(), Optional.empty(), Optional.of(true)),
+                AnimationKeyframe.scalar(
+                        40, 2.0, AnimationCurveType.LINEAR, Optional.empty(), Optional.empty(), Optional.of(false)));
+
+        // Offset +5 splits at frame 25 (between 20 and 30, not an existing key)
+        final AnimationCyclicPhaseOffsetPlan splitPlan =
+                AnimationCurveTools.planCyclicPhaseOffset(new AnimationCyclicPhaseOffsetPlanRequest(
+                        -10,
+                        60,
+                        0,
+                        30,
+                        5,
+                        0,
+                        AnimationLoopUnclosedPolicy.FAIL,
+                        AnimationCurveTools.LoopAnchor.MATCH_START,
+                        List.of(target("t1", "a1", AnimationAttributeKind.FLOAT, true, true, keys))));
+        assertTrue(splitPlan.isValid(), "Expected valid split plan: " + splitPlan.issues());
+        final List<AnimationKeyframe> splitResult =
+                splitPlan.attributePlans().get(0).resultingKeyframes();
+
+        // Outer keys keep their original flags
+        assertEquals(Optional.of(true), keyAt(splitResult, -5).forceFixSmoothHandle());
+        assertEquals(Optional.of(false), keyAt(splitResult, 40).forceFixSmoothHandle());
+        // Newly split boundaries at 0 and 30 must remain empty (not falsely locked)
+        assertEquals(Optional.empty(), keyAt(splitResult, 0).forceFixSmoothHandle());
+        assertEquals(Optional.empty(), keyAt(splitResult, 30).forceFixSmoothHandle());
+        // Original interior keys shifted by +5: 0->5 (true), 10->15 (true, no handles), 20->25 (false)
+        assertEquals(Optional.of(true), keyAt(splitResult, 5).forceFixSmoothHandle());
+        assertEquals(Optional.of(true), keyAt(splitResult, 15).forceFixSmoothHandle());
+        assertEquals(Optional.of(false), keyAt(splitResult, 25).forceFixSmoothHandle());
+
+        // Offset +10 splits directly on existing key at frame 20 (forceFixSmoothHandle=false)
+        final AnimationCyclicPhaseOffsetPlan exactSplitPlan =
+                AnimationCurveTools.planCyclicPhaseOffset(new AnimationCyclicPhaseOffsetPlanRequest(
+                        -10,
+                        60,
+                        0,
+                        30,
+                        10,
+                        0,
+                        AnimationLoopUnclosedPolicy.FAIL,
+                        AnimationCurveTools.LoopAnchor.MATCH_START,
+                        List.of(target("t1", "a1", AnimationAttributeKind.FLOAT, true, true, keys))));
+        assertTrue(exactSplitPlan.isValid(), "Expected valid exact-split plan: " + exactSplitPlan.issues());
+        final List<AnimationKeyframe> exactResult =
+                exactSplitPlan.attributePlans().get(0).resultingKeyframes();
+        assertEquals(Optional.of(false), keyAt(exactResult, 0).forceFixSmoothHandle());
+        assertEquals(Optional.of(true), keyAt(exactResult, 10).forceFixSmoothHandle());
+        assertEquals(Optional.of(true), keyAt(exactResult, 20).forceFixSmoothHandle());
+        assertEquals(Optional.of(false), keyAt(exactResult, 30).forceFixSmoothHandle());
+
+        // AUTO_CLOSE synthesizes closed seam endpoints -> seam points keep Optional.empty(), interior keeps true
+        final List<AnimationKeyframe> unclosed = List.of(
+                AnimationKeyframe.scalar(
+                        0, 0.0, AnimationCurveType.LINEAR, Optional.empty(), Optional.empty(), Optional.of(true)),
+                AnimationKeyframe.scalar(
+                        15, 1.0, AnimationCurveType.LINEAR, Optional.empty(), Optional.empty(), Optional.of(true)),
+                AnimationKeyframe.scalar(
+                        30, 0.5, AnimationCurveType.LINEAR, Optional.empty(), Optional.empty(), Optional.of(true)));
+        final AnimationCyclicPhaseOffsetPlan autoClosePlan =
+                AnimationCurveTools.planCyclicPhaseOffset(new AnimationCyclicPhaseOffsetPlanRequest(
+                        0,
+                        60,
+                        0,
+                        30,
+                        5,
+                        0,
+                        AnimationLoopUnclosedPolicy.AUTO_CLOSE,
+                        AnimationCurveTools.LoopAnchor.MATCH_START,
+                        List.of(target("t1", "a1", AnimationAttributeKind.FLOAT, true, true, unclosed))));
+        assertTrue(autoClosePlan.isValid(), "Expected valid auto-close plan: " + autoClosePlan.issues());
+        final List<AnimationKeyframe> autoCloseResult =
+                autoClosePlan.attributePlans().get(0).resultingKeyframes();
+        assertEquals(Optional.empty(), keyAt(autoCloseResult, 0).forceFixSmoothHandle());
+        assertEquals(Optional.empty(), keyAt(autoCloseResult, 5).forceFixSmoothHandle());
+        assertEquals(Optional.of(true), keyAt(autoCloseResult, 20).forceFixSmoothHandle());
+        assertEquals(Optional.empty(), keyAt(autoCloseResult, 30).forceFixSmoothHandle());
+    }
+
+    private static AnimationKeyframe keyAt(final List<AnimationKeyframe> keys, final int frame) {
+        return keys.stream()
+                .filter(k -> k.frame() == frame)
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("Missing keyframe at frame " + frame));
+    }
+
     private static void assertDenseEquivalence(
             final List<AnimationKeyframe> original,
             final int loopStart,
