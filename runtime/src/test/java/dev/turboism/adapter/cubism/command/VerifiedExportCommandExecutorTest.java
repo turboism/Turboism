@@ -1,6 +1,8 @@
 package dev.turboism.adapter.cubism.command;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
@@ -22,9 +24,12 @@ import dev.turboism.sdk.ui.UserFileHandleState;
 import dev.turboism.sdk.ui.UserFileLifetime;
 import dev.turboism.sdk.ui.UserFileMode;
 import dev.turboism.testkit.RuntimeTestKit;
+import dev.turboism.ui.host.EdtDispatch;
 import java.io.File;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -34,6 +39,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -193,6 +199,226 @@ class VerifiedExportCommandExecutorTest {
         assertEquals(1.0f, psdCustomColor.a);
     }
 
+    @Test
+    void offEdtExportsRenderOnEdtAndWriteOnCallingThreadWhileKeepingEdtResponsive() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final ExportLifecycleCoordinator coordinator = new ExportLifecycleCoordinator(broker);
+            final FakeExportHost host = new FakeExportHost();
+            host.verifyEdtResponsiveDuringWrite = true;
+            final VerifiedExportCommandExecutor executor = host.executor(coordinator);
+
+            final AtomicReference<Boolean> beforeVetoOnEdt = new AtomicReference<>();
+            final AtomicReferenceLatch settled = new AtomicReferenceLatch();
+            broker.subscribe(
+                    broker.pluginOwner("test.veto.thread"),
+                    ExportLifecycleEvent.BeforeVeto.class,
+                    e -> beforeVetoOnEdt.set(SwingUtilities.isEventDispatchThread()));
+            broker.subscribe(
+                    broker.pluginOwner("test.after.thread"),
+                    ExportLifecycleEvent.After.class,
+                    e -> settled.countDown());
+
+            final Thread callerThread = Thread.currentThread();
+            assertFalse(SwingUtilities.isEventDispatchThread(), "test must start off EDT");
+
+            final Map<String, long[]> baseline = EdtDispatch.labelSnapshot();
+            final Path pngTarget = tempDir.resolve("off-edt.png");
+            final EditorCommandResult pngResult = executor.execute(
+                    new EditorExportModelAsPngRequest(
+                            writeHandle("off-edt.png"), EditorOverwritePolicy.REPLACE_EXISTING, 512, 512),
+                    pngTarget);
+            assertTrue(settled.await());
+            assertEquals(EditorCommandResult.Status.EXECUTED, pngResult.status());
+            assertEquals(Boolean.FALSE, beforeVetoOnEdt.get(), "BeforeVeto must run off EDT");
+            assertEquals(Boolean.TRUE, host.lastViewContextOnEdt.get(), "viewContext lookup must run on EDT");
+            assertEquals(Boolean.TRUE, host.lastPngRenderOnEdt.get(), "PNG render must run on EDT");
+            assertEquals(Boolean.FALSE, host.lastPngWriteOnEdt.get(), "PNG write must run off EDT");
+            assertEquals(callerThread, host.lastPngWriteThread.get(), "PNG write must run on caller thread");
+            assertTrue(host.edtResponsiveDuringPngWrite.get(), "EDT must remain responsive during PNG write");
+            assertEquals(1L, dispatchedSince(baseline, VerifiedExportCommandExecutor.EXPORT_PNG_RENDER_LABEL));
+
+            settled.reset();
+            beforeVetoOnEdt.set(null);
+            final Path psdTarget = tempDir.resolve("off-edt.psd");
+            final EditorCommandResult psdResult = executor.execute(
+                    new EditorExportModelAsPsdRequest(
+                            writeHandle("off-edt.psd"), EditorOverwritePolicy.REPLACE_EXISTING, 512, 512),
+                    psdTarget);
+            assertTrue(settled.await());
+            assertEquals(EditorCommandResult.Status.EXECUTED, psdResult.status());
+            assertEquals(Boolean.FALSE, beforeVetoOnEdt.get(), "BeforeVeto must run off EDT");
+            assertEquals(Boolean.TRUE, host.lastViewContextOnEdt.get(), "viewContext lookup must run on EDT");
+            assertEquals(Boolean.TRUE, host.lastPsdRenderOnEdt.get(), "PSD render must run on EDT");
+            assertEquals(Boolean.FALSE, host.lastPsdWriteOnEdt.get(), "PSD write must run off EDT");
+            assertEquals(callerThread, host.lastPsdWriteThread.get(), "PSD write must run on caller thread");
+            assertTrue(host.edtResponsiveDuringPsdWrite.get(), "EDT must remain responsive during PSD write");
+            assertEquals(1L, dispatchedSince(baseline, VerifiedExportCommandExecutor.EXPORT_PSD_RENDER_LABEL));
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void directEdtInvocationCompletesWithoutDeadlock() throws Exception {
+        final FakeExportHost host = new FakeExportHost();
+        final VerifiedExportCommandExecutor executor = host.executor(null);
+        final Path pngTarget = tempDir.resolve("reentrant.png");
+        final Path psdTarget = tempDir.resolve("reentrant.psd");
+
+        final AtomicReference<EditorCommandResult> pngOut = new AtomicReference<>();
+        final AtomicReference<EditorCommandResult> psdOut = new AtomicReference<>();
+        SwingUtilities.invokeAndWait(() -> {
+            pngOut.set(executor.execute(
+                    new EditorExportModelAsPngRequest(
+                            writeHandle("reentrant.png"), EditorOverwritePolicy.REPLACE_EXISTING, 256, 256),
+                    pngTarget));
+            psdOut.set(executor.execute(
+                    new EditorExportModelAsPsdRequest(
+                            writeHandle("reentrant.psd"), EditorOverwritePolicy.REPLACE_EXISTING, 256, 256),
+                    psdTarget));
+        });
+
+        assertEquals(EditorCommandResult.Status.EXECUTED, pngOut.get().status());
+        assertEquals(EditorCommandResult.Status.EXECUTED, psdOut.get().status());
+        assertEquals(Boolean.TRUE, host.lastPngRenderOnEdt.get());
+        assertEquals(Boolean.TRUE, host.lastPsdRenderOnEdt.get());
+        assertEquals(1, host.pngWriteCalls.get());
+        assertEquals(1, host.psdWriteCalls.get());
+    }
+
+    @Test
+    void rejectionsInvalidStateAndNullRenderPreserveContractWithoutUnnecessaryEdtHops() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final ExportLifecycleCoordinator coordinator = new ExportLifecycleCoordinator(broker);
+            final FakeExportHost host = new FakeExportHost();
+            final VerifiedExportCommandExecutor executor = host.executor(coordinator);
+
+            final List<String> phases = new CopyOnWriteArrayList<>();
+            final AtomicBoolean veto = new AtomicBoolean(false);
+            final AtomicReferenceLatch settled = new AtomicReferenceLatch();
+            broker.subscribe(broker.pluginOwner("test.veto.err"), ExportLifecycleEvent.BeforeVeto.class, e -> {
+                phases.add("BeforeVeto");
+                if (veto.get()) e.cancel("blocked");
+            });
+            broker.subscribe(
+                    broker.pluginOwner("test.obs.err"), ExportLifecycleEvent.Before.class, e -> phases.add("Before"));
+            broker.subscribe(broker.pluginOwner("test.obs.err"), ExportLifecycleEvent.On.class, e -> phases.add("On"));
+            broker.subscribe(broker.pluginOwner("test.obs.err"), ExportLifecycleEvent.After.class, e -> {
+                phases.add("After:" + e.succeeded());
+                settled.countDown();
+            });
+
+            // 1. REJECT_EXISTING on existing file rejects off-EDT without touching EDT or lifecycle.
+            final Path existing = Files.writeString(tempDir.resolve("existing.png"), "already-there");
+            final Map<String, long[]> beforeReject = EdtDispatch.labelSnapshot();
+            assertEquals(
+                    EditorCommandResult.Status.REJECTED,
+                    executor.execute(
+                                    new EditorExportModelAsPngRequest(
+                                            writeHandle("existing.png"),
+                                            EditorOverwritePolicy.REJECT_EXISTING,
+                                            256,
+                                            256),
+                                    existing)
+                            .status());
+            assertEquals(0L, dispatchedSince(beforeReject, VerifiedExportCommandExecutor.EXPORT_PNG_RENDER_LABEL));
+            assertTrue(phases.isEmpty());
+
+            // 2. Symlink target rejects off-EDT without touching EDT.
+            final Path symlink = tempDir.resolve("link.psd");
+            Files.createSymbolicLink(symlink, existing);
+            assertEquals(
+                    EditorCommandResult.Status.REJECTED,
+                    executor.execute(
+                                    new EditorExportModelAsPsdRequest(
+                                            writeHandle("link.psd"), EditorOverwritePolicy.REPLACE_EXISTING, 256, 256),
+                                    symlink)
+                            .status());
+            assertEquals(0L, dispatchedSince(beforeReject, VerifiedExportCommandExecutor.EXPORT_PSD_RENDER_LABEL));
+            assertTrue(phases.isEmpty());
+
+            // 3. Invalid backgroundColor channel fails off-EDT before touching EDT.
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> executor.execute(
+                            new EditorExportModelAsPngRequest(
+                                    writeHandle("bad-color.png"),
+                                    EditorOverwritePolicy.REPLACE_EXISTING,
+                                    256,
+                                    256,
+                                    Optional.of(new Color(1.5f, 0.0f, 0.0f, 1.0f))),
+                            tempDir.resolve("bad-color.png")));
+            assertEquals(0L, dispatchedSince(beforeReject, VerifiedExportCommandExecutor.EXPORT_PNG_RENDER_LABEL));
+            assertTrue(phases.isEmpty());
+
+            // 4. BeforeVeto rejects without touching EDT.
+            veto.set(true);
+            assertEquals(
+                    EditorCommandResult.Status.REJECTED,
+                    executor.execute(
+                                    new EditorExportModelAsPngRequest(
+                                            writeHandle("veto.png"), EditorOverwritePolicy.REPLACE_EXISTING, 256, 256),
+                                    tempDir.resolve("veto.png"))
+                            .status());
+            assertEquals(0L, dispatchedSince(beforeReject, VerifiedExportCommandExecutor.EXPORT_PNG_RENDER_LABEL));
+            assertEquals(List.of("BeforeVeto"), phases);
+            veto.set(false);
+
+            // 5. Null modeling document returns INVALID_STATE and completes lifecycle with succeeded=false.
+            phases.clear();
+            settled.reset();
+            host.returnNullDocument = true;
+            assertEquals(
+                    EditorCommandResult.Status.INVALID_STATE,
+                    executor.execute(
+                                    new EditorExportModelAsPngRequest(
+                                            writeHandle("no-doc.png"),
+                                            EditorOverwritePolicy.REPLACE_EXISTING,
+                                            256,
+                                            256),
+                                    tempDir.resolve("no-doc.png"))
+                            .status());
+            assertTrue(settled.await());
+            assertEquals(List.of("BeforeVeto", "Before", "After:false"), phases);
+            assertEquals(0, host.pngWriteCalls.get());
+            host.returnNullDocument = false;
+
+            // 6. Render returning null returns FAILED and completes lifecycle with succeeded=false.
+            phases.clear();
+            settled.reset();
+            host.returnNullRender = true;
+            assertEquals(
+                    EditorCommandResult.Status.FAILED,
+                    executor.execute(
+                                    new EditorExportModelAsPsdRequest(
+                                            writeHandle("null-render.psd"),
+                                            EditorOverwritePolicy.REPLACE_EXISTING,
+                                            256,
+                                            256),
+                                    tempDir.resolve("null-render.psd"))
+                            .status());
+            assertTrue(settled.await());
+            assertEquals(List.of("BeforeVeto", "Before", "After:false"), phases);
+            assertEquals(0, host.psdWriteCalls.get());
+            host.returnNullRender = false;
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    private static long dispatchedSince(final Map<String, long[]> baseline, final String label) {
+        final long[] after = EdtDispatch.labelSnapshot().get(label);
+        if (after == null) {
+            return 0L;
+        }
+        final long[] before = baseline.get(label);
+        return after[0] - (before == null ? 0L : before[0]);
+    }
+
     private static final class AtomicReferenceLatch {
         private volatile CountDownLatch latch = new CountDownLatch(1);
 
@@ -213,11 +439,23 @@ class VerifiedExportCommandExecutorTest {
         private static final String APP_ALIAS = "test.app.instance";
         static volatile FakeExportHost current;
 
+        volatile boolean verifyEdtResponsiveDuringWrite;
+        volatile boolean returnNullDocument;
+        volatile boolean returnNullRender;
         final AtomicInteger pngWriteCalls = new AtomicInteger();
         final AtomicReference<File> lastPngTarget = new AtomicReference<>();
         final AtomicReference<Object> lastPngBackground = new AtomicReference<>();
+        final AtomicReference<Boolean> lastViewContextOnEdt = new AtomicReference<>();
+        final AtomicReference<Boolean> lastPngRenderOnEdt = new AtomicReference<>();
+        final AtomicReference<Boolean> lastPngWriteOnEdt = new AtomicReference<>();
+        final AtomicReference<Thread> lastPngWriteThread = new AtomicReference<>();
+        final AtomicBoolean edtResponsiveDuringPngWrite = new AtomicBoolean();
         final AtomicInteger psdWriteCalls = new AtomicInteger();
         final AtomicReference<Object> lastPsdBackground = new AtomicReference<>();
+        final AtomicReference<Boolean> lastPsdRenderOnEdt = new AtomicReference<>();
+        final AtomicReference<Boolean> lastPsdWriteOnEdt = new AtomicReference<>();
+        final AtomicReference<Thread> lastPsdWriteThread = new AtomicReference<>();
+        final AtomicBoolean edtResponsiveDuringPsdWrite = new AtomicBoolean();
         final FakeApp app = new FakeApp();
         final FakeViewContext viewContext = new FakeViewContext();
         final FakeDocument document = new FakeDocument();
@@ -229,25 +467,26 @@ class VerifiedExportCommandExecutorTest {
             current = this;
         }
 
-        VerifiedExportCommandExecutor executor(final ExportLifecycleCoordinator coordinator) {
+        VerifiedMemberResolver supportResolver(final String cubismVersion) {
             final ClassLoader loader = FakeExportHost.class.getClassLoader();
             final String hostClass = FakeExportHost.class.getName();
             final String appClass = FakeApp.class.getName();
             final String viewClass = FakeViewContext.class.getName();
             final String docClass = FakeDocument.class.getName();
             final String srcClass = FakeModelSource.class.getName();
-            final String modelClass = FakeModel.class.getName();
-            final String paramClass = FakeParameterSet.class.getName();
-            final String colorClass = FakeColor.class.getName();
-            final String imgClass = FakeImage.class.getName();
-            final String psdClass = FakePsd.class.getName();
-
-            final VerifiedMemberResolver supportResolver = TestVerifiedResolvers.create(
+            return TestVerifiedResolvers.create(
+                    cubismVersion,
                     "test.support",
                     Set.of("test.support.cap"),
                     List.of(
                             StaticSelector.staticMethod(
                                     APP_ALIAS, internal(hostClass), "appInstance", "()L" + internal(appClass) + ";", 0),
+                            StaticSelector.staticMethod(
+                                    "cubism.ui-top-menu.app-controller.instance",
+                                    internal(hostClass),
+                                    "appInstance",
+                                    "()L" + internal(appClass) + ";",
+                                    0),
                             StaticSelector.method(
                                     Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
                                     internal(appClass),
@@ -265,8 +504,20 @@ class VerifiedExportCommandExecutorTest {
                                     "modelSource",
                                     "()L" + internal(srcClass) + ";")),
                     loader);
+        }
 
-            final VerifiedMemberResolver exportResolver = TestVerifiedResolvers.create(
+        VerifiedMemberResolver exportResolver(final String cubismVersion) {
+            final ClassLoader loader = FakeExportHost.class.getClassLoader();
+            final String hostClass = FakeExportHost.class.getName();
+            final String viewClass = FakeViewContext.class.getName();
+            final String srcClass = FakeModelSource.class.getName();
+            final String modelClass = FakeModel.class.getName();
+            final String paramClass = FakeParameterSet.class.getName();
+            final String colorClass = FakeColor.class.getName();
+            final String imgClass = FakeImage.class.getName();
+            final String psdClass = FakePsd.class.getName();
+            return TestVerifiedResolvers.create(
+                    cubismVersion,
                     EditorCommandExportVerificationManifest.ADAPTER_SLICE_ID,
                     Set.of(EditorCommandExportVerificationManifest.CAPABILITY_ID),
                     List.of(
@@ -301,9 +552,13 @@ class VerifiedExportCommandExecutorTest {
                             StaticSelector.method(
                                     Aliases.EXPORT_WRITE_PSD, internal(psdClass), "write", "(Ljava/io/File;)V")),
                     loader);
+        }
 
+        VerifiedExportCommandExecutor executor(final ExportLifecycleCoordinator coordinator) {
             return new VerifiedExportCommandExecutor(
-                    new VerifiedCommandSupport(supportResolver, APP_ALIAS), exportResolver, coordinator);
+                    new VerifiedCommandSupport(supportResolver("5.3.05"), APP_ALIAS),
+                    exportResolver("5.3.05"),
+                    coordinator);
         }
 
         private static String internal(final String binaryName) {
@@ -324,19 +579,21 @@ class VerifiedExportCommandExecutorTest {
                 final Object unused1,
                 final int flags,
                 final Object unused2) {
+            current.lastPngRenderOnEdt.set(SwingUtilities.isEventDispatchThread());
             current.lastPngBackground.set(background);
-            return new FakeImage();
+            return current.returnNullRender ? null : new FakeImage();
         }
 
         public static final class FakeApp {
             public FakeViewContext currentViewContext() {
+                current.lastViewContextOnEdt.set(SwingUtilities.isEventDispatchThread());
                 return current.viewContext;
             }
         }
 
         public static final class FakeViewContext {
             public FakeDocument document() {
-                return current.document;
+                return current.returnNullDocument ? null : current.document;
             }
 
             public FakeModel model() {
@@ -358,8 +615,9 @@ class VerifiedExportCommandExecutorTest {
                     final Object background,
                     final Object unused1,
                     final Object unused2) {
+                current.lastPsdRenderOnEdt.set(SwingUtilities.isEventDispatchThread());
                 current.lastPsdBackground.set(background);
-                return new FakePsd();
+                return current.returnNullRender ? null : new FakePsd();
             }
         }
 
@@ -387,6 +645,15 @@ class VerifiedExportCommandExecutorTest {
 
         public static final class FakeImage {
             public void write(final File target) {
+                current.lastPngWriteOnEdt.set(SwingUtilities.isEventDispatchThread());
+                current.lastPngWriteThread.set(Thread.currentThread());
+                if (current.verifyEdtResponsiveDuringWrite) {
+                    try {
+                        SwingUtilities.invokeAndWait(() -> current.edtResponsiveDuringPngWrite.set(true));
+                    } catch (Exception e) {
+                        throw new IllegalStateException("EDT was blocked during PNG write", e);
+                    }
+                }
                 current.lastPngTarget.set(Objects.requireNonNull(target, "target"));
                 current.pngWriteCalls.incrementAndGet();
             }
@@ -394,12 +661,21 @@ class VerifiedExportCommandExecutorTest {
 
         public static final class FakePsd {
             public void write(final File target) {
+                current.lastPsdWriteOnEdt.set(SwingUtilities.isEventDispatchThread());
+                current.lastPsdWriteThread.set(Thread.currentThread());
+                if (current.verifyEdtResponsiveDuringWrite) {
+                    try {
+                        SwingUtilities.invokeAndWait(() -> current.edtResponsiveDuringPsdWrite.set(true));
+                    } catch (Exception e) {
+                        throw new IllegalStateException("EDT was blocked during PSD write", e);
+                    }
+                }
                 current.psdWriteCalls.incrementAndGet();
             }
         }
     }
 
-    private static UserFileHandle writeHandle(final String displayName) {
+    static UserFileHandle writeHandle(final String displayName) {
         return new UserFileHandle() {
             @Override
             public String id() {

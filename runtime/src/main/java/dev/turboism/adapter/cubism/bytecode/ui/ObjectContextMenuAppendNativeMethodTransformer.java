@@ -1,18 +1,19 @@
 package dev.turboism.adapter.cubism.bytecode.ui;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.adapter.cubism.weaving.TargetedClassFileTransformer;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.contract.BytecodeContractTable;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry.Location;
-import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.Objects;
+import java.util.Set;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
 
 /** Exact-selector transformer for one object context-menu append point. */
-public final class ObjectContextMenuAppendNativeMethodTransformer implements ClassFileTransformer {
+public final class ObjectContextMenuAppendNativeMethodTransformer implements TargetedClassFileTransformer {
 
     private static final String CONTRACT_ID = "object-context-menu";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
@@ -87,6 +88,11 @@ public final class ObjectContextMenuAppendNativeMethodTransformer implements Cla
             throw new IllegalArgumentException(
                     "object context-menu append selector must accept one or two reference arguments");
         }
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return Set.of(ownerInternalName);
     }
 
     @Override

@@ -2,16 +2,17 @@ package dev.turboism.adapter.cubism.bytecode.ui;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.weaving.TargetClassTable;
+import dev.turboism.adapter.cubism.weaving.TargetedClassFileTransformer;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.contract.BytecodeContractTable;
-import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.Objects;
+import java.util.Set;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
 /** Exact-selector transformer that augments Cubism's native dock-tab popup. */
-public final class DockTabPopupNativeMethodTransformer implements ClassFileTransformer {
+public final class DockTabPopupNativeMethodTransformer implements TargetedClassFileTransformer {
 
     private static final String CONTRACT_ID = "dock-tab-popup";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
@@ -66,6 +67,11 @@ public final class DockTabPopupNativeMethodTransformer implements ClassFileTrans
         this.menuAppendDescriptor = Requirements.text(menuAppendDescriptor, "menuAppendDescriptor");
         this.paletteFieldName = Requirements.text(paletteFieldName, "paletteFieldName");
         this.paletteFieldDescriptor = Requirements.text(paletteFieldDescriptor, "paletteFieldDescriptor");
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return Set.of(ownerInternalName);
     }
 
     @Override

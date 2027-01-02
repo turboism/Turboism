@@ -48,26 +48,27 @@ import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorB
 import static dev.turboism.mapping.verification.contract.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.physics.simulator.PhysicsPresetAliasParser;
+import dev.turboism.adapter.cubism.editor.physics.simulator.PhysicsPresetAliasParser.FactoryMeta;
+import dev.turboism.adapter.cubism.editor.physics.simulator.PhysicsSimulatorWriteCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.core.io.TempFiles;
 import dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.PhysicsSettings;
+import dev.turboism.sdk.cubism.modeling.PhysicsSimulatorLifecycleEvent;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService;
 import java.io.File;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * Owns Cubism's physics preset catalog for {@link NativePhysicsSimulatorBridge}.
@@ -155,7 +156,6 @@ final class NativePhysicsPresetStore {
     private static final String TEMP_FILE_PREFIX = "turboism-physics-preset-";
     private static final String XML_SUFFIX = ".xml";
     private static final String PRESET_ELEMENT = "preset";
-    private static final Pattern ATTRIBUTE_PATTERN = Pattern.compile("([A-Za-z_][A-Za-z0-9_]*)\\s*=\\s*\"([^\"]*)\"");
     private static final String ALIAS_ATTRIBUTE = "tr_name";
     private static final String NAME_ATTRIBUTE = "name";
 
@@ -200,11 +200,18 @@ final class NativePhysicsPresetStore {
         Objects.requireNonNull(request, "request");
         EditorHostThread.requireHostThread(OPERATION_LIST_PRESETS);
         final ClassLoader loader = NativePhysicsSimulatorBridge.requireLoader();
-        final Catalog catalog = Catalog.open(loader);
-        if (catalog.find(request.kind(), request.name()) != null) {
-            throw new IllegalArgumentException(ERR_PRESET_EXISTS);
-        }
-        return catalog.addNew(request);
+        return PhysicsSimulatorWriteCoordinator.execute(
+                NativePhysicsSimulatorBridge.simulatorLifecycleEvents(),
+                PhysicsSimulatorLifecycleEvent.Operation.CREATE_PRESET,
+                PhysicsSimulatorWriteCoordinator.optionalSubject(request.name()),
+                () -> {
+                    final Catalog catalog = Catalog.open(loader);
+                    if (catalog.find(request.kind(), request.name()) != null) {
+                        throw new IllegalArgumentException(ERR_PRESET_EXISTS);
+                    }
+                    return catalog.addNew(request);
+                },
+                Objects::nonNull);
     }
 
     /** Overwrites one user-defined preset and persists the merged store. */
@@ -212,15 +219,22 @@ final class NativePhysicsPresetStore {
         Objects.requireNonNull(request, "request");
         EditorHostThread.requireHostThread(OPERATION_LIST_PRESETS);
         final ClassLoader loader = NativePhysicsSimulatorBridge.requireLoader();
-        final Catalog catalog = Catalog.open(loader);
-        final PresetView existing = catalog.find(request.kind(), request.name());
-        if (existing == null) {
-            throw new IllegalArgumentException(ERR_PRESET_MISSING);
-        }
-        if (existing.builtIn()) {
-            throw new IllegalArgumentException(ERR_BUILT_IN_READ_ONLY);
-        }
-        return catalog.replace(existing, request);
+        return PhysicsSimulatorWriteCoordinator.execute(
+                NativePhysicsSimulatorBridge.simulatorLifecycleEvents(),
+                PhysicsSimulatorLifecycleEvent.Operation.UPDATE_PRESET,
+                PhysicsSimulatorWriteCoordinator.optionalSubject(request.name()),
+                () -> {
+                    final Catalog catalog = Catalog.open(loader);
+                    final PresetView existing = catalog.find(request.kind(), request.name());
+                    if (existing == null) {
+                        throw new IllegalArgumentException(ERR_PRESET_MISSING);
+                    }
+                    if (existing.builtIn()) {
+                        throw new IllegalArgumentException(ERR_BUILT_IN_READ_ONLY);
+                    }
+                    return catalog.replace(existing, request);
+                },
+                Objects::nonNull);
     }
 
     /** Renames one user-defined preset and persists the merged store. */
@@ -232,18 +246,27 @@ final class NativePhysicsPresetStore {
         }
         EditorHostThread.requireHostThread(OPERATION_LIST_PRESETS);
         final ClassLoader loader = NativePhysicsSimulatorBridge.requireLoader();
-        final Catalog catalog = Catalog.open(loader);
-        final PresetView existing = catalog.find(kind, currentName);
-        if (existing == null) {
-            throw new IllegalArgumentException(ERR_PRESET_MISSING);
-        }
-        if (existing.builtIn()) {
-            throw new IllegalArgumentException(ERR_BUILT_IN_READ_ONLY);
-        }
-        invoke(existing.raw(), SET_NAME, newName.strip());
-        catalog.persist();
-        return PresetView.describe(loader, existing.raw(), kind, catalog.factory(kind), catalog.aliases())
-                .entry();
+        final Optional<String> subjectId = PhysicsSimulatorWriteCoordinator.optionalSubject(currentName)
+                .or(() -> PhysicsSimulatorWriteCoordinator.optionalSubject(newName));
+        return PhysicsSimulatorWriteCoordinator.execute(
+                NativePhysicsSimulatorBridge.simulatorLifecycleEvents(),
+                PhysicsSimulatorLifecycleEvent.Operation.RENAME_PRESET,
+                subjectId,
+                () -> {
+                    final Catalog catalog = Catalog.open(loader);
+                    final PresetView existing = catalog.find(kind, currentName);
+                    if (existing == null) {
+                        throw new IllegalArgumentException(ERR_PRESET_MISSING);
+                    }
+                    if (existing.builtIn()) {
+                        throw new IllegalArgumentException(ERR_BUILT_IN_READ_ONLY);
+                    }
+                    invoke(existing.raw(), SET_NAME, newName.strip());
+                    catalog.persist();
+                    return PresetView.describe(loader, existing.raw(), kind, catalog.factory(kind), catalog.aliases())
+                            .entry();
+                },
+                Objects::nonNull);
     }
 
     /** Deletes one user-defined preset and persists the merged store. */
@@ -251,17 +274,24 @@ final class NativePhysicsPresetStore {
         Objects.requireNonNull(kind, "kind");
         EditorHostThread.requireHostThread(OPERATION_LIST_PRESETS);
         final ClassLoader loader = NativePhysicsSimulatorBridge.requireLoader();
-        final Catalog catalog = Catalog.open(loader);
-        final PresetView existing = catalog.find(kind, name);
-        if (existing == null) {
-            return false;
-        }
-        if (existing.builtIn()) {
-            throw new IllegalArgumentException(ERR_BUILT_IN_READ_ONLY);
-        }
-        catalog.group(kind).removeIf(candidate -> candidate == existing.raw());
-        catalog.persist();
-        return true;
+        return PhysicsSimulatorWriteCoordinator.execute(
+                NativePhysicsSimulatorBridge.simulatorLifecycleEvents(),
+                PhysicsSimulatorLifecycleEvent.Operation.DELETE_PRESET,
+                PhysicsSimulatorWriteCoordinator.optionalSubject(name),
+                () -> {
+                    final Catalog catalog = Catalog.open(loader);
+                    final PresetView existing = catalog.find(kind, name);
+                    if (existing == null) {
+                        return Boolean.FALSE;
+                    }
+                    if (existing.builtIn()) {
+                        throw new IllegalArgumentException(ERR_BUILT_IN_READ_ONLY);
+                    }
+                    catalog.group(kind).removeIf(candidate -> candidate == existing.raw());
+                    catalog.persist();
+                    return Boolean.TRUE;
+                },
+                Boolean::booleanValue);
     }
 
     /** Imports a preset XML payload into the merged store and persists it. */
@@ -271,15 +301,22 @@ final class NativePhysicsPresetStore {
         }
         EditorHostThread.requireHostThread(OPERATION_LIST_PRESETS);
         final ClassLoader loader = NativePhysicsSimulatorBridge.requireLoader();
-        try (TempFiles.Handle tempFile = TempFiles.create(TEMP_FILE_PREFIX, XML_SUFFIX)) {
-            Files.write(tempFile.path(), xmlBytes);
-            final Catalog catalog = Catalog.open(loader);
-            invoke(catalog.store(), STORE_MERGE_FILE, tempFile.path().toFile());
-            catalog.persist();
-            return listPresets();
-        } catch (IOException failure) {
-            throw new IllegalStateException(ERR_PRESET_MISSING, failure);
-        }
+        return PhysicsSimulatorWriteCoordinator.execute(
+                NativePhysicsSimulatorBridge.simulatorLifecycleEvents(),
+                PhysicsSimulatorLifecycleEvent.Operation.IMPORT_PRESETS_XML,
+                Optional.of("presets-xml"),
+                () -> {
+                    try (TempFiles.Handle tempFile = TempFiles.create(TEMP_FILE_PREFIX, XML_SUFFIX)) {
+                        final File file = Files.write(tempFile.path(), xmlBytes).toFile();
+                        final Catalog catalog = Catalog.open(loader);
+                        invoke(catalog.store(), STORE_MERGE_FILE, file);
+                        catalog.persist();
+                        return listPresets();
+                    } catch (IOException failure) {
+                        throw new IllegalStateException(ERR_PRESET_MISSING, failure);
+                    }
+                },
+                Objects::nonNull);
     }
 
     /** Exports the merged preset store as Cubism preset XML bytes. */
@@ -301,12 +338,21 @@ final class NativePhysicsPresetStore {
         Objects.requireNonNull(kind, "kind");
         EditorHostThread.requireHostThread(OPERATION_LIST_PRESETS);
         final ClassLoader loader = NativePhysicsSimulatorBridge.requireLoader();
-        final Catalog catalog = Catalog.open(loader);
-        invoke(
-                catalog.store(),
-                kind == PhysicsSimulatorService.PresetKind.INPUT ? STORE_RESET_INPUT : STORE_RESET_PHYSICS_MODEL);
-        catalog.persist();
-        return listPresets();
+        return PhysicsSimulatorWriteCoordinator.execute(
+                NativePhysicsSimulatorBridge.simulatorLifecycleEvents(),
+                PhysicsSimulatorLifecycleEvent.Operation.RESET_PRESETS,
+                Optional.of(kind.name()),
+                () -> {
+                    final Catalog catalog = Catalog.open(loader);
+                    invoke(
+                            catalog.store(),
+                            kind == PhysicsSimulatorService.PresetKind.INPUT
+                                    ? STORE_RESET_INPUT
+                                    : STORE_RESET_PHYSICS_MODEL);
+                    catalog.persist();
+                    return listPresets();
+                },
+                Objects::nonNull);
     }
 
     /** Applies named presets to a physics group inside an authoring transaction and refreshes the live model. */
@@ -977,64 +1023,16 @@ final class NativePhysicsPresetStore {
         }
 
         private static Map<String, FactoryMeta> readFactoryAliases(final ClassLoader loader) {
-            final Map<String, FactoryMeta> aliases = new LinkedHashMap<>();
-            try (var stream = loader.getResourceAsStream(FACTORY_PRESET_RESOURCE)) {
-                if (stream == null) {
-                    return aliases;
-                }
-                final String text = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
-                for (final String element : presetElements(text)) {
-                    final String rawName = attribute(element, NAME_ATTRIBUTE);
-                    final String alias = attribute(element, ALIAS_ATTRIBUTE);
-                    if (rawName.isEmpty()) {
-                        continue;
-                    }
-                    final String plainKey =
-                            rawName.startsWith(BUILT_IN_PREFIX) ? rawName.substring(BUILT_IN_PREFIX.length()) : rawName;
-                    final String localizedName = PresetView.localized(loader, plainKey);
-                    final FactoryMeta meta = new FactoryMeta(rawName, plainKey, localizedName, alias);
-                    aliases.putIfAbsent(rawName, meta);
-                    aliases.putIfAbsent(plainKey, meta);
-                    if (!localizedName.isBlank()) {
-                        aliases.putIfAbsent(localizedName, meta);
-                    }
-                }
-            } catch (IOException | RuntimeException ignored) {
-                // An unreadable factory resource degrades to key-only preset labels.
-            }
-            return aliases;
-        }
-
-        private static List<String> presetElements(final String text) {
-            final List<String> elements = new ArrayList<>();
-            int cursor = 0;
-            while (true) {
-                final int start = text.indexOf("<" + PRESET_ELEMENT, cursor);
-                if (start < 0) {
-                    return elements;
-                }
-                final int end = text.indexOf('>', start);
-                if (end < 0) {
-                    return elements;
-                }
-                elements.add(text.substring(start, end));
-                cursor = end + 1;
-            }
-        }
-
-        private static String attribute(final String element, final String name) {
-            final Matcher matcher = ATTRIBUTE_PATTERN.matcher(element);
-            while (matcher.find()) {
-                if (name.equals(matcher.group(1))) {
-                    return matcher.group(2);
-                }
-            }
-            return "";
+            return PhysicsPresetAliasParser.readFactoryAliases(
+                    loader,
+                    FACTORY_PRESET_RESOURCE,
+                    PRESET_ELEMENT,
+                    NAME_ATTRIBUTE,
+                    ALIAS_ATTRIBUTE,
+                    BUILT_IN_PREFIX,
+                    plainKey -> PresetView.localized(loader, plainKey));
         }
     }
-
-    /** Factory metadata connecting a Cubism message key, localized title, and Japanese alias. */
-    record FactoryMeta(String rawKey, String plainKey, String localizedName, String aliasName) {}
 
     /** One preset of the merged catalog with its resolved labels. */
     record PresetView(

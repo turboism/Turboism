@@ -2,12 +2,13 @@ package dev.turboism.adapter.cubism.bytecode.ui;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.weaving.TargetClassTable;
+import dev.turboism.adapter.cubism.weaving.TargetedClassFileTransformer;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.contract.BytecodeContractTable;
-import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.Objects;
+import java.util.Set;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -15,7 +16,7 @@ import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
 /** Injects one exact Q-menu show callback before normal return. */
-public final class ParameterPointContextMenuNativeMethodTransformer implements ClassFileTransformer {
+public final class ParameterPointContextMenuNativeMethodTransformer implements TargetedClassFileTransformer {
 
     private static final String CONTRACT_ID = "parameter-point-context-menu";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
@@ -54,6 +55,11 @@ public final class ParameterPointContextMenuNativeMethodTransformer implements C
         this.descriptor = Requirements.text(descriptor, "descriptor");
         this.menuGetter = Requirements.text(menuGetter, "menuGetter");
         this.loader = Objects.requireNonNull(loader, "loader");
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return Set.of(owner);
     }
 
     @Override

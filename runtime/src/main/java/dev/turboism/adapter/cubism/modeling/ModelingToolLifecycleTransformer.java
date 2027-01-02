@@ -1,12 +1,12 @@
 package dev.turboism.adapter.cubism.modeling;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.adapter.cubism.weaving.TargetedClassFileTransformer;
 import dev.turboism.adapter.cubism.weaving.TransformOutcome;
 import dev.turboism.core.reflect.CodeSources;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.contract.BytecodeContractTable;
 import dev.turboism.mapping.verification.contract.ReviewedResourceTable;
-import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
 import java.util.Objects;
@@ -17,7 +17,7 @@ import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
 /** Observes every normal return of the exact native tool setter, including same-tool requests. */
-public final class ModelingToolLifecycleTransformer implements ClassFileTransformer {
+public final class ModelingToolLifecycleTransformer implements TargetedClassFileTransformer {
     private static final String CONTRACT_ID = "modeling-tool-lifecycle";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
     private static final String BRIDGE = "dev/turboism/adapter/cubism/modeling/NativeModelingToolBridge";
@@ -85,6 +85,11 @@ public final class ModelingToolLifecycleTransformer implements ClassFileTransfor
     /** Resets the transformation counter before a new installation pass. */
     public void resetTransformedCount() {
         transformedCount.set(0);
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return targetClassNames();
     }
 
     @Override

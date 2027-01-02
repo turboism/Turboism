@@ -5,9 +5,9 @@ import static dev.turboism.mapping.verification.contract.ReviewedResourceTable.h
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.weaving.ReviewedHostContract;
 import dev.turboism.adapter.cubism.weaving.ReviewedMethodShape;
+import dev.turboism.adapter.cubism.weaving.TargetedClassFileTransformer;
 import dev.turboism.adapter.cubism.weaving.TransformOutcome;
 import dev.turboism.mapping.verification.contract.BytecodeContractTable;
-import java.lang.instrument.ClassFileTransformer;
 import java.net.URISyntaxException;
 import java.nio.file.Path;
 import java.security.CodeSource;
@@ -41,7 +41,7 @@ import org.objectweb.asm.Opcodes;
  *       caller's own selection/undo envelope.</li>
  * </ul>
  */
-public final class WarpAltMirrorNativeMethodTransformer implements ClassFileTransformer {
+public final class WarpAltMirrorNativeMethodTransformer implements TargetedClassFileTransformer {
     private static final String CONTRACT_ID = "warp-alt-mirror-native-method";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
@@ -111,6 +111,19 @@ public final class WarpAltMirrorNativeMethodTransformer implements ClassFileTran
                 : expectedArtifact.toAbsolutePath().normalize();
         this.targetOwners = java.util.Set.copyOf(targetOwners);
         this.diagnostic = Objects.requireNonNull(diagnostic, "diagnostic");
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return Set.copyOf(java.util.List.of(
+                profile.artMeshMoveOwner(),
+                profile.pointMoveOwner(),
+                profile.dragTickOwner(),
+                profile.stripOwner(),
+                profile.greenTickOwner(),
+                profile.weightWriteOwner(),
+                profile.actionDispatchOwner(),
+                profile.inputIngressOwner()));
     }
 
     @Override

@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.editor.physics;
 
 import static dev.turboism.mapping.verification.contract.ReviewedResourceTable.hostSymbol;
 
+import dev.turboism.adapter.cubism.editor.physics.simulator.PhysicsSimulatorLifecycleEvents;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.MethodHandleCache;
@@ -122,6 +123,7 @@ public final class NativePhysicsSimulatorBridge {
     private static volatile String cubismVersion;
     private static volatile PhysicsAuthoringRuntime authoringRuntime;
     private static volatile PhysicsSettingsLifecycleEvents lifecycleEvents;
+    private static volatile PhysicsSimulatorLifecycleEvents simulatorLifecycleEvents;
     private static volatile Supplier<String> modelIdentitySupplier;
 
     private NativePhysicsSimulatorBridge() {}
@@ -178,13 +180,30 @@ public final class NativePhysicsSimulatorBridge {
      */
     public static void connectLifecycleEvents(
             final PhysicsSettingsLifecycleEvents events, final Supplier<String> identitySupplier) {
+        connectLifecycleEvents(events, null, identitySupplier);
+    }
+
+    /**
+     * Connects the session {@link PhysicsSettingsLifecycleEvents} and
+     * {@link PhysicsSimulatorLifecycleEvents} publishers plus active model identity resolver.
+     *
+     * @param events session physics-settings lifecycle publisher, or {@code null} to clear
+     * @param simulatorEvents session physics-simulator lifecycle publisher, or {@code null} to clear
+     * @param identitySupplier supplier resolving the active logical model identity, or {@code null}
+     */
+    public static void connectLifecycleEvents(
+            final PhysicsSettingsLifecycleEvents events,
+            final PhysicsSimulatorLifecycleEvents simulatorEvents,
+            final Supplier<String> identitySupplier) {
         lifecycleEvents = events;
+        simulatorLifecycleEvents = simulatorEvents;
         modelIdentitySupplier = identitySupplier;
     }
 
-    /** Disconnects the session physics-settings lifecycle publisher and identity resolver. */
+    /** Disconnects the session physics lifecycle publishers and identity resolver. */
     public static void disconnectLifecycleEvents() {
         lifecycleEvents = null;
+        simulatorLifecycleEvents = null;
         modelIdentitySupplier = null;
     }
 
@@ -193,11 +212,16 @@ public final class NativePhysicsSimulatorBridge {
         authoringRuntime = null;
         cubismVersion = null;
         lifecycleEvents = null;
+        simulatorLifecycleEvents = null;
         modelIdentitySupplier = null;
     }
 
     static PhysicsSettingsLifecycleEvents lifecycleEvents() {
         return lifecycleEvents;
+    }
+
+    static PhysicsSimulatorLifecycleEvents simulatorLifecycleEvents() {
+        return simulatorLifecycleEvents;
     }
 
     static String resolveModelIdentity() {
@@ -865,7 +889,7 @@ public final class NativePhysicsSimulatorBridge {
             final Class<?> owner, final NoSuchMethodException missing, final Object... arguments) {
         for (final Constructor<?> candidate : HostHandleBinder.declaredConstructors(owner)) {
             if (candidate.getParameterCount() != arguments.length
-                    || !isAssignable(candidate.getParameterTypes(), arguments)) {
+                    || !NativePhysicsInvokeMethodCache.isAssignable(candidate.getParameterTypes(), arguments)) {
                 continue;
             }
             try {
@@ -981,37 +1005,11 @@ public final class NativePhysicsSimulatorBridge {
 
     private static Method findByArity(final Class<?> owner, final String methodName, final Object... args) {
         for (final Method candidate : overloads(owner, methodName, args.length)) {
-            if (isAssignable(candidate.getParameterTypes(), args)) {
+            if (NativePhysicsInvokeMethodCache.isAssignable(candidate.getParameterTypes(), args)) {
                 return candidate;
             }
         }
         return null;
-    }
-
-    /**
-     * Reports whether every argument fits its parameter, treating a boxed value as its primitive.
-     *
-     * <p>Cubism declares numeric members with primitive parameters while bridge call sites hold
-     * wrapper values, so exact descriptor lookup alone cannot resolve them.</p>
-     */
-    static boolean isAssignable(final Class<?>[] parameterTypes, final Object[] args) {
-        for (int index = 0; index < parameterTypes.length; index++) {
-            if (!isParameterAssignable(parameterTypes[index], args[index])) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private static boolean isParameterAssignable(final Class<?> parameterType, final Object argument) {
-        if (argument == null) {
-            return !parameterType.isPrimitive();
-        }
-        if (parameterType.isInstance(argument)) {
-            return true;
-        }
-        return parameterType.isPrimitive()
-                && NativePhysicsInvokeMethodCache.wrapperOf(parameterType).isInstance(argument);
     }
 
     static float readFloat(final Object value, final float fallback) {

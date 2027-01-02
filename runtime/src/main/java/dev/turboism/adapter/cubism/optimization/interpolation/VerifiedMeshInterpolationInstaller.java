@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.interpolation;
 
+import dev.turboism.adapter.bytecode.RuntimeTransformerLifecycle;
 import dev.turboism.adapter.cubism.weaving.LoadedClassIndex;
 import java.lang.instrument.Instrumentation;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -114,7 +115,7 @@ public final class VerifiedMeshInterpolationInstaller {
                 OWNED.set(false);
                 return null;
             }
-            instrumentation.addTransformer(transformer, false);
+            RuntimeTransformerLifecycle.register(instrumentation, transformer, false);
             registered = true;
             NativeMeshInterpolationBridge.enabled(interpolation);
             NativeMeshInterpolationBridge.coefficientDefault(productMode && interpolation);

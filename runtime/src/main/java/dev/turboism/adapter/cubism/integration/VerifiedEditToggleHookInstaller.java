@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.integration;
 import static dev.turboism.mapping.verification.contract.ReviewedResourceTable.hostSymbol;
 import static dev.turboism.mapping.verification.contract.ReviewedResourceTable.optionalHostSymbol;
 
+import dev.turboism.adapter.bytecode.RuntimeTransformerLifecycle;
 import dev.turboism.adapter.cubism.weaving.BatchRetransform;
 import dev.turboism.adapter.cubism.weaving.LoadedClassIndex;
 import dev.turboism.core.reflect.HostSlotRegistry;
@@ -176,7 +177,7 @@ public final class VerifiedEditToggleHookInstaller implements AutoCloseable {
     private List<Class<?>> prepareAndRegister(final Runnable ingress) {
         installed.set(true);
         HostSlotRegistry.put(INGRESS_KEY, ingress);
-        instrumentation.addTransformer(transformer, true);
+        RuntimeTransformerLifecycle.register(instrumentation, transformer, true);
         final String className = buildOwner.replace('/', '.');
         stagedTarget = null;
         for (final Class<?> loaded : LoadedClassIndex.snapshot(instrumentation).named(className)) {

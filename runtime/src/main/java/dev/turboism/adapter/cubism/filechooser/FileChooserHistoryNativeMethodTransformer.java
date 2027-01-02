@@ -3,13 +3,14 @@ package dev.turboism.adapter.cubism.filechooser;
 import static dev.turboism.mapping.verification.contract.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.adapter.cubism.weaving.TargetedClassFileTransformer;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.contract.BytecodeContractTable;
-import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Consumer;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.MethodVisitor;
@@ -23,7 +24,7 @@ import org.objectweb.asm.Opcodes;
  * on method entry, {@code after} immediately before every {@code ARETURN}
  * while the returned {@code java/io/File} is still on the stack (DUP + call).
  */
-public final class FileChooserHistoryNativeMethodTransformer implements ClassFileTransformer {
+public final class FileChooserHistoryNativeMethodTransformer implements TargetedClassFileTransformer {
     private static final BytecodeContractTable.BytecodeContract CONTRACT =
             BytecodeContractTable.load("file-chooser-history");
 
@@ -91,6 +92,11 @@ public final class FileChooserHistoryNativeMethodTransformer implements ClassFil
         this.expectedClassLoader = expectedClassLoader;
         this.transformedMethod = Objects.requireNonNull(transformedMethod, "transformedMethod");
         this.validationDialogShim = validationDialogShim;
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return Set.of(ownerInternalName);
     }
 
     @Override

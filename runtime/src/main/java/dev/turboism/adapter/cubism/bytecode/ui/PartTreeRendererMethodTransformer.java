@@ -1,11 +1,12 @@
 package dev.turboism.adapter.cubism.bytecode.ui;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.adapter.cubism.weaving.TargetedClassFileTransformer;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.contract.BytecodeContractTable;
-import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.Objects;
+import java.util.Set;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -13,7 +14,7 @@ import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
 /** Exact-selector transformer for native Part-tree renderer returns. */
-public final class PartTreeRendererMethodTransformer implements ClassFileTransformer {
+public final class PartTreeRendererMethodTransformer implements TargetedClassFileTransformer {
     private static final BytecodeContractTable.BytecodeContract CONTRACT =
             BytecodeContractTable.load("part-tree-renderer");
     private static final String BRIDGE = "dev/turboism/ui/appearance/control/NativePartTreeAppearanceBridge";
@@ -36,6 +37,11 @@ public final class PartTreeRendererMethodTransformer implements ClassFileTransfo
         this.method = Requirements.text(method, "method");
         this.descriptor = Requirements.text(descriptor, "descriptor");
         this.loader = Objects.requireNonNull(loader, "loader");
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return Set.of(owner);
     }
 
     @Override

@@ -17,14 +17,17 @@ import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorB
 import static dev.turboism.mapping.verification.contract.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.physics.simulator.PhysicsSimulatorWriteCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.core.reflect.HostHandleBinder;
+import dev.turboism.sdk.cubism.modeling.PhysicsSimulatorLifecycleEvent;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 import javax.swing.JMenuItem;
 
@@ -96,18 +99,35 @@ public final class NativeRandomPoseBridge {
             final PhysicsSimulatorService.RandomPoseUpdateRequest request) {
         Objects.requireNonNull(request, "request");
         final PhysicsAuthoringRuntime authoring = NativePhysicsSimulatorBridge.requireAuthoringRuntime();
-        return EditorHostThread.dispatch(OPERATION_UPDATE, () -> {
-            final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
-            return updateConfig(context.loader(), context.source(), authoring, request);
-        });
+        return PhysicsSimulatorWriteCoordinator.execute(
+                NativePhysicsSimulatorBridge.simulatorLifecycleEvents(),
+                PhysicsSimulatorLifecycleEvent.Operation.UPDATE_RANDOM_POSE_CONFIG,
+                randomPoseSubjectId(request),
+                () -> EditorHostThread.dispatch(OPERATION_UPDATE, () -> {
+                    final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
+                    return updateConfig(context.loader(), context.source(), authoring, request);
+                }),
+                result -> result != null && result.available());
     }
 
     /** Executes random pose randomization on enabled parameters of the selected or active preset. */
     static List<String> executeRandomPose(final Integer presetIndex) {
-        return EditorHostThread.dispatch(OPERATION_EXECUTE, () -> {
-            final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
-            return executeRandomPose(context, presetIndex);
-        });
+        final Optional<String> subjectId =
+                Optional.of(presetIndex != null ? "preset:" + presetIndex : SUBJECT_RANDOM_POSE);
+        return PhysicsSimulatorWriteCoordinator.execute(
+                NativePhysicsSimulatorBridge.simulatorLifecycleEvents(),
+                PhysicsSimulatorLifecycleEvent.Operation.EXECUTE_RANDOM_POSE,
+                subjectId,
+                () -> EditorHostThread.dispatch(OPERATION_EXECUTE, () -> {
+                    final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
+                    return executeRandomPose(context, presetIndex);
+                }),
+                result -> result != null && !result.isEmpty());
+    }
+
+    private static Optional<String> randomPoseSubjectId(final PhysicsSimulatorService.RandomPoseUpdateRequest request) {
+        final Integer targetIndex = request.presetIndex() != null ? request.presetIndex() : request.currentIndex();
+        return Optional.of(targetIndex != null ? "preset:" + targetIndex : SUBJECT_RANDOM_POSE);
     }
 
     /** Package-private catalog reader used by production dispatch and unit tests. */

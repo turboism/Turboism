@@ -1,16 +1,17 @@
 package dev.turboism.adapter.cubism.bytecode.ui;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.adapter.cubism.weaving.TargetedClassFileTransformer;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.contract.BytecodeContractTable;
-import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.Objects;
+import java.util.Set;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
 /** Exact-selector transformer for a palette-frame disposal method. */
-public final class FloatingFrameDisposeNativeMethodTransformer implements ClassFileTransformer {
+public final class FloatingFrameDisposeNativeMethodTransformer implements TargetedClassFileTransformer {
 
     private static final String CONTRACT_ID = "floating-frame-dispose";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
@@ -38,6 +39,11 @@ public final class FloatingFrameDisposeNativeMethodTransformer implements ClassF
         this.methodName = Requirements.text(methodName, "methodName");
         this.descriptor = Requirements.text(descriptor, "descriptor");
         this.expectedClassLoader = Objects.requireNonNull(expectedClassLoader, "expectedClassLoader");
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return Set.of(ownerInternalName);
     }
 
     @Override

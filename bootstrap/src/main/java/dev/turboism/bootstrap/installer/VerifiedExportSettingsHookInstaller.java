@@ -1,15 +1,18 @@
 package dev.turboism.bootstrap.installer;
 
 import dev.turboism.adapter.cubism.bytecode.export.ExportSettingsNativeMethodTransformer;
-import dev.turboism.bootstrap.HookInstallSession;
+import dev.turboism.bootstrap.InstallContext;
 import dev.turboism.bootstrap.LoadedClassIndex;
 import dev.turboism.bootstrap.VerifiedHookInstallerSupport;
+import dev.turboism.bootstrap.VerifiedInstall;
+import dev.turboism.bootstrap.WeaveSpec;
 import dev.turboism.exportsettings.host.ExportSettingsHostProfile;
 import dev.turboism.exportsettings.host.NativeExportSettingsDialogBridge;
 import dev.turboism.mapping.verification.contract.StaticSelector;
 import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.plugin.Registration;
 import java.lang.instrument.Instrumentation;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
@@ -39,7 +42,9 @@ public final class VerifiedExportSettingsHookInstaller implements AutoCloseable 
         return ExportSettingsHostProfile.supportsHostVersion(version);
     }
 
-    private final HookInstallSession session;
+    private final WeaveSpec<String> spec;
+    private final InstallContext context;
+    private VerifiedInstall<String> handle;
     private Registration bridge;
 
     /**
@@ -149,14 +154,23 @@ public final class VerifiedExportSettingsHookInstaller implements AutoCloseable 
                 jdialog.memberName(),
                 jdialog.descriptor(),
                 hostClassLoader);
-        this.session = HookInstallSession.builder(instrumentation, hostClassLoader, Set.of(targetClassName))
-                .loadedClasses(loadedClasses)
-                .transformer(transformer)
-                .bridge(bridgeHandler != null ? () -> bind(bridgeHandler) : () -> {}, this::uninstallBridge)
-                .restorePolicy(HookInstallSession.RestorePolicy.RETRYABLE_BEFORE_BRIDGE_CLOSE)
-                .installFailureMessage("Verified export settings hook installation failed")
-                .restoreFailureMessage("Verified export settings hook restoration failed")
-                .build();
+        this.spec = WeaveSpec.forLazyTargets(
+                "cubism.export-settings",
+                "Verified export settings hook",
+                Set.of(targetClassName),
+                () -> List.of(transformer),
+                bridgeHandler != null ? () -> bind(bridgeHandler) : () -> {},
+                this::uninstallBridge,
+                null,
+                WeaveSpec.Options.builder()
+                        .restorePolicy(WeaveSpec.RestorePolicy.RETRYABLE_BEFORE_BRIDGE_CLOSE)
+                        .restoreObservedTargetsOnClose(true)
+                        .lenientRemoval(true)
+                        .checkModifiableOnRestore(false)
+                        .retransformUnavailableMessage("Class retransformation is unavailable.")
+                        .restoreFailureMessage("Verified export settings hook restoration failed")
+                        .build());
+        this.context = InstallContext.withoutArtifact(instrumentation, hostClassLoader, loadedClasses);
     }
 
     /**
@@ -325,13 +339,23 @@ public final class VerifiedExportSettingsHookInstaller implements AutoCloseable 
      * Executes {@code install}.
      * @throws Exception if the operation fails
      */
-    public void install() throws Exception {
-        session.install();
+    public synchronized void install() throws Exception {
+        if (handle != null) {
+            return;
+        }
+        final var attempt = VerifiedInstall.install(spec, context);
+        if (attempt instanceof VerifiedInstall.Attempt.Installed<String> ok) {
+            handle = ok.hook();
+        }
     }
 
     @Override
-    public void close() {
-        session.close();
+    public synchronized void close() {
+        if (handle == null) {
+            return;
+        }
+        handle.close();
+        handle = null;
     }
 
     private static StaticSelector requireSelector(final VerifiedMemberResolver resolver, final String alias) {

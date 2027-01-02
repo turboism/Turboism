@@ -25,7 +25,12 @@ final class LoadedClassSnapshot {
      *     environment that never reads the loaded classes, such as an admission-only test fixture
      */
     LoadedClassSnapshot(final Instrumentation instrumentation) {
+        this(instrumentation, null);
+    }
+
+    LoadedClassSnapshot(final Instrumentation instrumentation, final LoadedClassIndex preCaptured) {
         this.instrumentation = instrumentation;
+        this.captured = preCaptured;
     }
 
     /**

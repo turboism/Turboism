@@ -3,9 +3,11 @@ package dev.turboism.bootstrap.installer;
 import dev.turboism.adapter.cubism.bytecode.ow.OwPreviewCameraScaleMethodTransformer;
 import dev.turboism.adapter.cubism.editor.ow.OwPreviewCameraScaleCallbackBridge;
 import dev.turboism.adapter.cubism.editor.ow.OwPreviewCameraScaleHookTarget;
-import dev.turboism.bootstrap.HookInstallSession;
+import dev.turboism.bootstrap.InstallContext;
 import dev.turboism.bootstrap.LoadedClassIndex;
 import dev.turboism.bootstrap.VerifiedHookInstallerSupport;
+import dev.turboism.bootstrap.VerifiedInstall;
+import dev.turboism.bootstrap.WeaveSpec;
 import dev.turboism.mapping.verification.contract.HostArtifactDigest;
 import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 import dev.turboism.sdk.plugin.Registration;
@@ -19,7 +21,7 @@ import java.util.concurrent.atomic.AtomicReference;
 /**
  * Owns the exact-reviewed {@code OWPreviewWidget#setOnCameraScaleChanged} callback guard bytecode
  * hook, its loader-neutral {@link OwPreviewCameraScaleCallbackBridge} host slot lease, and its
- * reversible {@link HookInstallSession} lifecycle.
+ * reversible {@link VerifiedInstall} lifecycle.
  *
  * <p>Resolves the target preview widget class and {@code setOnCameraScaleChanged} method
  * exclusively from {@link OwPreviewCameraScaleHookTarget#of(HostArtifactDigest)}, publishes the
@@ -30,7 +32,9 @@ import java.util.concurrent.atomic.AtomicReference;
 public final class VerifiedOwPreviewCallbackHookInstaller implements AutoCloseable {
 
     private final OwPreviewCameraScaleMethodTransformer transformer;
-    private final HookInstallSession session;
+    private final WeaveSpec<String> spec;
+    private final InstallContext context;
+    private VerifiedInstall<String> handle;
     private final AtomicReference<Registration> bridgeRegistration = new AtomicReference<>();
 
     /**
@@ -78,15 +82,23 @@ public final class VerifiedOwPreviewCallbackHookInstaller implements AutoCloseab
         final List<String> targetClassNames = target.targetClasses().stream()
                 .map(VerifiedHookInstallerSupport::toBinaryName)
                 .toList();
-        this.session = HookInstallSession.builder(instrumentation, hostClassLoader, targetClassNames)
-                .loadedClasses(loadedClasses)
-                .transformer(transformer)
-                .bridge(this::installBridgeSlot, this::uninstallBridgeSlot)
-                .restorePolicy(HookInstallSession.RestorePolicy.ALWAYS)
-                .retransformUnavailableMessage("OW Preview callback guard retransformation is unavailable.")
-                .installFailureMessage("OW Preview callback guard hook installation failed.")
-                .restoreFailureMessage("OW Preview callback guard hook restoration failed.")
-                .build();
+        this.spec = WeaveSpec.forLazyTargets(
+                "cubism.ow-preview-callback",
+                "OW Preview callback guard",
+                targetClassNames,
+                () -> List.of(transformer),
+                this::installBridgeSlot,
+                this::uninstallBridgeSlot,
+                null,
+                WeaveSpec.Options.builder()
+                        .restorePolicy(WeaveSpec.RestorePolicy.ALWAYS)
+                        .restoreObservedTargetsOnClose(true)
+                        .lenientRemoval(true)
+                        .checkModifiableOnRestore(false)
+                        .retransformUnavailableMessage("OW Preview callback guard retransformation is unavailable.")
+                        .restoreFailureMessage("OW Preview callback guard hook restoration failed.")
+                        .build());
+        this.context = InstallContext.withoutArtifact(instrumentation, hostClassLoader, loadedClasses);
     }
 
     private void installBridgeSlot() {
@@ -121,8 +133,14 @@ public final class VerifiedOwPreviewCallbackHookInstaller implements AutoCloseab
      * Installs the transformer and retransforms {@code OWPreviewWidget} if already loaded.
      * @throws Exception if the operation fails
      */
-    public void install() throws Exception {
-        session.install();
+    public synchronized void install() throws Exception {
+        if (handle != null) {
+            return;
+        }
+        final var attempt = VerifiedInstall.install(spec, context);
+        if (attempt instanceof VerifiedInstall.Attempt.Installed<String> ok) {
+            handle = ok.hook();
+        }
     }
 
     /**
@@ -135,7 +153,11 @@ public final class VerifiedOwPreviewCallbackHookInstaller implements AutoCloseab
     }
 
     @Override
-    public void close() {
-        session.close();
+    public synchronized void close() {
+        final VerifiedInstall<String> toClose = handle;
+        handle = null;
+        if (toClose != null) {
+            toClose.close();
+        }
     }
 }

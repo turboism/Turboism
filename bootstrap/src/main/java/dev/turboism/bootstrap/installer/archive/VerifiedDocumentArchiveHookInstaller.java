@@ -3,9 +3,11 @@ package dev.turboism.bootstrap.installer.archive;
 import dev.turboism.adapter.cubism.archive.DocumentArchiveHostProfile;
 import dev.turboism.adapter.cubism.archive.DocumentArchiveSaveTransformer;
 import dev.turboism.adapter.cubism.archive.DocumentFormatCheckTransformer;
-import dev.turboism.bootstrap.HookInstallSession;
+import dev.turboism.bootstrap.InstallContext;
 import dev.turboism.bootstrap.LoadedClassIndex;
 import dev.turboism.bootstrap.VerifiedHookInstallerSupport;
+import dev.turboism.bootstrap.VerifiedInstall;
+import dev.turboism.bootstrap.WeaveSpec;
 import dev.turboism.mapping.verification.contract.HostArtifactDigest;
 import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
@@ -18,7 +20,7 @@ import java.util.function.Consumer;
 
 /**
  * Owns the exact-reviewed document archive extension bytecode hooks and their reversible
- * {@link HookInstallSession} lifecycle.
+ * {@link VerifiedInstall} lifecycle.
  *
  * <p>Installs both {@link DocumentFormatCheckTransformer} (extending Cubism's project-file format
  * checks to recognize {@code .tcmo3}/{@code .tcan3}) and {@link DocumentArchiveSaveTransformer}
@@ -33,7 +35,9 @@ public final class VerifiedDocumentArchiveHookInstaller implements AutoCloseable
 
     private final DocumentFormatCheckTransformer formatCheckTransformer;
     private final DocumentArchiveSaveTransformer saveTransformer;
-    private final HookInstallSession session;
+    private final WeaveSpec<String> spec;
+    private final InstallContext context;
+    private VerifiedInstall<String> handle;
 
     /**
      * Creates a new {@code VerifiedDocumentArchiveHookInstaller} for an exact reviewed Cubism
@@ -87,14 +91,23 @@ public final class VerifiedDocumentArchiveHookInstaller implements AutoCloseable
         final List<String> targetClassNames = profile.targetClasses().stream()
                 .map(VerifiedHookInstallerSupport::toBinaryName)
                 .toList();
-        this.session = HookInstallSession.builder(instrumentation, hostClassLoader, targetClassNames)
-                .loadedClasses(loadedClasses)
-                .transformers(List.of(formatCheckTransformer, saveTransformer))
-                .restorePolicy(HookInstallSession.RestorePolicy.ALWAYS)
-                .retransformUnavailableMessage("Document archive extension retransformation is unavailable.")
-                .installFailureMessage("Document archive extension hook installation failed.")
-                .restoreFailureMessage("Document archive extension hook restoration failed.")
-                .build();
+        this.spec = WeaveSpec.forLazyTargets(
+                HOOK_ID,
+                "Document archive extension",
+                targetClassNames,
+                () -> List.of(formatCheckTransformer, saveTransformer),
+                null,
+                null,
+                null,
+                WeaveSpec.Options.builder()
+                        .restorePolicy(WeaveSpec.RestorePolicy.ALWAYS)
+                        .restoreObservedTargetsOnClose(true)
+                        .lenientRemoval(true)
+                        .checkModifiableOnRestore(false)
+                        .retransformUnavailableMessage("Document archive extension retransformation is unavailable.")
+                        .restoreFailureMessage("Document archive extension hook restoration failed.")
+                        .build());
+        this.context = InstallContext.withoutArtifact(instrumentation, hostClassLoader, loadedClasses);
     }
 
     private static DocumentArchiveHostProfile resolveProfileForExactArtifact(final Path hostArtifact)
@@ -115,8 +128,14 @@ public final class VerifiedDocumentArchiveHookInstaller implements AutoCloseable
      *
      * @throws Exception when retransformation is unavailable or installation fails
      */
-    public void install() throws Exception {
-        session.install();
+    public synchronized void install() throws Exception {
+        if (handle != null) {
+            return;
+        }
+        final var attempt = VerifiedInstall.install(spec, context);
+        if (attempt instanceof VerifiedInstall.Attempt.Installed<String> ok) {
+            handle = ok.hook();
+        }
     }
 
     /**
@@ -129,9 +148,13 @@ public final class VerifiedDocumentArchiveHookInstaller implements AutoCloseable
     }
 
     @Override
-    public void close() {
+    public synchronized void close() {
         formatCheckTransformer.deactivate();
         saveTransformer.deactivate();
-        session.close();
+        final VerifiedInstall<String> toClose = handle;
+        handle = null;
+        if (toClose != null) {
+            toClose.close();
+        }
     }
 }

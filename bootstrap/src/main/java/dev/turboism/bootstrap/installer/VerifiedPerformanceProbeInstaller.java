@@ -9,11 +9,18 @@ import dev.turboism.adapter.cubism.performance.PerformanceProbeRollbackWriter;
 import dev.turboism.adapter.cubism.performance.PerformanceProbeSessionMonitor;
 import dev.turboism.adapter.cubism.performance.PerformanceProbeStartupTimeline;
 import dev.turboism.adapter.cubism.performance.PerformanceProbeTargets;
-import dev.turboism.adapter.cubism.weaving.BatchRetransform;
 import dev.turboism.adapter.cubism.weaving.TargetClassTable;
-import dev.turboism.bootstrap.HookInstrumentation;
+import dev.turboism.bootstrap.Admission;
+import dev.turboism.bootstrap.BridgeLayer;
+import dev.turboism.bootstrap.InstallContext;
+import dev.turboism.bootstrap.JvmCheck;
 import dev.turboism.bootstrap.LoadedClassIndex;
-import dev.turboism.bootstrap.VerifiedHookInstallerSupport;
+import dev.turboism.bootstrap.PolicyCheck;
+import dev.turboism.bootstrap.VerifiedInstall;
+import dev.turboism.bootstrap.WeaveEffects;
+import dev.turboism.bootstrap.WeavePlan;
+import dev.turboism.bootstrap.WeaveSpec;
+import dev.turboism.bootstrap.WeaveTarget;
 import dev.turboism.bootstrap.carrier.PerformanceProbeCallback;
 import dev.turboism.bootstrap.carrier.PerformanceProbeCarrier;
 import dev.turboism.core.reflect.HostClassCache;
@@ -33,9 +40,9 @@ import java.nio.file.WatchKey;
 import java.nio.file.WatchService;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.Executors;
@@ -47,6 +54,9 @@ import java.util.stream.Collectors;
 
 /** Owns an exact-version Cubism 5.3 validation-only timing transformer. */
 public final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
+
+    private static final Admission ADMISSION =
+            new Admission("cubism.performance.probe", PolicyCheck.SKIP, JvmCheck.ANY);
 
     private static final Duration ADMISSION_TIMEOUT = Duration.ofSeconds(120);
 
@@ -98,7 +108,7 @@ public final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
     };
     private final AtomicBoolean installed = new AtomicBoolean();
     private final AtomicBoolean admitted = new AtomicBoolean();
-    private final List<Class<?>> transformed = new ArrayList<>();
+    private volatile VerifiedInstall<String> handle;
     private final LoadedClassIndex loadedClasses;
     private final PerformanceProbeStartupTimeline startupTimeline;
     private final ScheduledExecutorService reporter = Executors.newSingleThreadScheduledExecutor(runnable -> {
@@ -363,34 +373,55 @@ public final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
         this.variant = capture ? "on" : "off";
         this.scenario = scenario;
         try {
-            BatchRetransform.deferOrWeave(new BatchRetransform.Participant() {
-                @Override
-                public Instrumentation instrumentation() {
-                    return instrumentation;
-                }
-
-                @Override
-                public List<Class<?>> prepareAndRegister() {
-                    return prepareAndRegisterProbe();
-                }
-
-                @Override
-                public void finishAfterRetransform() throws Exception {
-                    finishProbeAfterRetransform(capture, scenario, delay, duration, output);
-                }
-
-                @Override
-                public void weave() throws Exception {
-                    final List<Class<?>> loadedTargets = prepareAndRegisterProbe();
-                    VerifiedHookInstallerSupport.retransformAll(instrumentation, loadedTargets);
-                    finishProbeAfterRetransform(capture, scenario, delay, duration, output);
-                }
-
-                @Override
-                public void resetAfterBatchRollback() {
-                    close();
-                }
-            });
+            final Set<String> targetInternalNames = targets.stream()
+                    .map(PerformanceProbeMethodTransformer.Target::ownerInternalName)
+                    .collect(Collectors.toUnmodifiableSet());
+            final List<String> targetNames = targetInternalNames.stream()
+                    .map(name -> name.replace('/', '.'))
+                    .toList();
+            final WeaveSpec<String> spec = new WeaveSpec<>(
+                    ADMISSION,
+                    "performance probe",
+                    ctx -> Optional.of(cubismVersion),
+                    new WeavePlan<>(
+                            (ignoredVersion, source) -> {
+                                final List<Class<?>> loadedTargets = source.loadedClassIndex()
+                                        .select(
+                                                hostClassLoader,
+                                                loaded -> targetNames.contains(loaded.getName())
+                                                        && instrumentation.isModifiableClass(loaded));
+                                final List<WeaveTarget> weaveTargets = new ArrayList<>(loadedTargets.size() + 1);
+                                for (final Class<?> loaded : loadedTargets) {
+                                    weaveTargets.add(WeaveTarget.single(loaded, transformer, -1, () -> 0, () -> null));
+                                }
+                                weaveTargets.add(
+                                        WeaveTarget.registeredOnlyInternalNames(transformer, targetInternalNames));
+                                return List.copyOf(weaveTargets);
+                            },
+                            WeavePlan.PostCheck.NONE),
+                    (ignoredVersion, ctx) -> BridgeLayer.of(
+                            () -> PerformanceProbeCarrier.install(callback),
+                            () -> PerformanceProbeCarrier.clear(callback)),
+                    new WeaveEffects<>() {
+                        @Override
+                        public void confirmed(final VerifiedInstall<String> ignored) {
+                            finishProbeAfterRetransform(capture, scenario, delay, duration, output);
+                        }
+                    },
+                    WeaveSpec.Options.builder()
+                            .restorePolicy(WeaveSpec.RestorePolicy.ALWAYS)
+                            .restoreObservedTargetsOnClose(true)
+                            .lenientRemoval(true)
+                            .checkModifiableOnRestore(false)
+                            .retransformUnavailableMessage("Class retransformation is unavailable.")
+                            .restoreFailureMessage("performance probe bytecode restoration failed")
+                            .build());
+            final InstallContext context =
+                    InstallContext.withoutArtifact(instrumentation, hostClassLoader, loadedClasses);
+            final var attempt = VerifiedInstall.install(spec, context);
+            if (attempt instanceof VerifiedInstall.Attempt.Installed<String> ok) {
+                handle = ok.hook();
+            }
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             close();
@@ -398,35 +429,18 @@ public final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
         }
     }
 
-    private List<Class<?>> prepareAndRegisterProbe() {
-        PerformanceProbeCarrier.install(callback);
-        HookInstrumentation.addTargetedTransformer(
-                instrumentation,
-                transformer,
-                true,
-                targets.stream()
-                        .map(PerformanceProbeMethodTransformer.Target::ownerInternalName)
-                        .collect(Collectors.toUnmodifiableSet()));
-        final List<String> targetNames = targets.stream()
-                .map(target -> target.ownerInternalName().replace('/', '.'))
-                .distinct()
-                .toList();
-        final List<Class<?>> loadedTargets = loadedClasses()
-                .select(
-                        hostClassLoader,
-                        loaded -> targetNames.contains(loaded.getName()) && instrumentation.isModifiableClass(loaded));
-        transformed.addAll(loadedTargets);
-        return loadedTargets;
-    }
-
     private void finishProbeAfterRetransform(
             final boolean capture,
             final String scenario,
             final Duration delay,
             final Duration duration,
-            final Path output)
-            throws InterruptedException {
-        awaitAdmission();
+            final Path output) {
+        try {
+            awaitAdmission();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("performance probe target admission was interrupted", interrupted);
+        }
         admitted.set(true);
         if (capture) scheduleCapture(scenario, delay, duration, output);
         startTriggerWatch();
@@ -582,30 +596,6 @@ public final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
         }
     }
 
-    /**
-     * Currently loaded classes this transformer actually instrumented, pinned to the host loader.
-     *
-     * <p>The close path runs long after the install pass, so it samples the JVM again instead of
-     * reusing the phase snapshot.</p>
-     */
-    private List<Class<?>> currentlyLoadedTargets() {
-        final Set<String> instrumentedOwners = transformer.wovenOwners();
-        return VerifiedHookInstallerSupport.captureFreshLoadedClasses(instrumentation)
-                .select(
-                        hostClassLoader,
-                        candidate ->
-                                instrumentedOwners.contains(candidate.getName().replace('.', '/'))
-                                        && instrumentation.isModifiableClass(candidate));
-    }
-
-    /**
-     * @return the phase snapshot this installer was handed, or a fresh one when it installs on its
-     *     own outside a phase pass
-     */
-    private LoadedClassIndex loadedClasses() {
-        return loadedClasses != null ? loadedClasses : LoadedClassIndex.snapshot(instrumentation);
-    }
-
     private void appendCarrier(final Path carrierJar) throws IOException {
         instrumentation.appendToSystemClassLoaderSearch(new JarFile(carrierJar.toFile()));
     }
@@ -713,29 +703,12 @@ public final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
             }
         }
         reporter.shutdownNow();
-        instrumentation.removeTransformer(transformer);
-        Throwable cleanupFailure = null;
-        try {
-            final Set<Class<?>> restoreTargets = new LinkedHashSet<>(transformed);
-            restoreTargets.addAll(currentlyLoadedTargets());
-            dev.turboism.runtime.log.RuntimeDiagnostics.debug(
-                    "performance-probe", "Restoring " + restoreTargets.size() + " performance probe targets");
-            try {
-                VerifiedHookInstallerSupport.retransformAll(
-                        instrumentation,
-                        restoreTargets.stream()
-                                .filter(instrumentation::isModifiableClass)
-                                .toList());
-            } catch (Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                cleanupFailure = failure;
-            }
-            transformed.clear();
-        } finally {
+        final VerifiedInstall<String> toClose = handle;
+        handle = null;
+        if (toClose != null) {
+            toClose.close();
+        } else {
             PerformanceProbeCarrier.clear(callback);
-        }
-        if (cleanupFailure != null) {
-            throw new IllegalStateException("performance probe bytecode restoration failed", cleanupFailure);
         }
         publishRollbackManifest();
     }

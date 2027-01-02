@@ -1,9 +1,9 @@
 package dev.turboism.adapter.cubism.bytecode.ui;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.adapter.cubism.weaving.TargetedClassFileTransformer;
 import dev.turboism.adapter.ui.OffCanvasBackgroundHostAccess;
 import dev.turboism.mapping.verification.contract.BytecodeContractTable;
-import java.lang.instrument.ClassFileTransformer;
 import java.net.URISyntaxException;
 import java.nio.file.Path;
 import java.security.CodeSource;
@@ -12,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.Label;
@@ -28,7 +29,7 @@ import org.objectweb.asm.Opcodes;
  * hardcoded here. Transformation fails closed when the loader, artifact code source, or static
  * return-method contract does not match.</p>
  */
-public final class HostDefaultsReadyMethodTransformer implements ClassFileTransformer {
+public final class HostDefaultsReadyMethodTransformer implements TargetedClassFileTransformer {
 
     private static final String CONTRACT_ID = "host-defaults-ready";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
@@ -79,6 +80,11 @@ public final class HostDefaultsReadyMethodTransformer implements ClassFileTransf
      */
     public int matches() {
         return matches.get();
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return Set.copyOf(targetsByOwner.keySet());
     }
 
     @Override

@@ -4,11 +4,12 @@ import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.profile.CubismExportHostProfile;
 import dev.turboism.adapter.cubism.weaving.SlotBridgeEmitter;
 import dev.turboism.adapter.cubism.weaving.TargetClassTable;
+import dev.turboism.adapter.cubism.weaving.TargetedClassFileTransformer;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.contract.BytecodeContractTable;
-import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.Objects;
+import java.util.Set;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
@@ -45,7 +46,7 @@ import org.objectweb.asm.Opcodes;
  * {@code ICONST_0}/{@code ICONST_1}. Any other shape, or a class that already carries
  * the bridge marker (idempotent retransformation), leaves the class bytes unchanged.</p>
  */
-public final class ExportSettingsNativeMethodTransformer implements ClassFileTransformer {
+public final class ExportSettingsNativeMethodTransformer implements TargetedClassFileTransformer {
 
     private static final BytecodeContractTable.BytecodeContract CONTRACT =
             BytecodeContractTable.load("export-settings");
@@ -112,6 +113,11 @@ public final class ExportSettingsNativeMethodTransformer implements ClassFileTra
         this.jdialogMethodName = Requirements.text(jdialogMethodName, "jdialogMethodName");
         this.jdialogMethodDescriptor = Requirements.text(jdialogMethodDescriptor, "jdialogMethodDescriptor");
         this.expectedClassLoader = Objects.requireNonNull(expectedClassLoader, "expectedClassLoader");
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return Set.of(ownerInternalName);
     }
 
     @Override

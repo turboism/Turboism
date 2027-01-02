@@ -1,17 +1,18 @@
 package dev.turboism.adapter.cubism.lifecycle;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.adapter.bytecode.TargetedClassFileTransformer;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.contract.BytecodeContractTable;
 import dev.turboism.mapping.verification.contract.ReviewedResourceTable;
-import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
+import java.util.Set;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
 /** Exact-selector ASM transformer for the canonical Editor parameter-palette operation. */
-public final class ParameterNativeMethodTransformer implements ClassFileTransformer {
+public final class ParameterNativeMethodTransformer implements TargetedClassFileTransformer {
 
     private static final String CONTRACT_ID = "parameter-value";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
@@ -123,6 +124,11 @@ public final class ParameterNativeMethodTransformer implements ClassFileTransfor
         this.idOwner = Requirements.text(idOwner, "idOwner");
         this.idValueMethod = Requirements.text(idValueMethod, "idValueMethod");
         this.idValueDescriptor = Requirements.text(idValueDescriptor, "idValueDescriptor");
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return Set.of(ownerInternalName);
     }
 
     @Override

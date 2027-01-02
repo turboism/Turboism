@@ -460,6 +460,7 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
         final String nameAlias =
                 switch (targetType) {
                     case "PARAMETER" -> "cubism.editor-model.parameter-source.name";
+                    case "PARAMETER_GROUP" -> "cubism.editor-model.parameter-group.name";
                     case "PART",
                             "ART_MESH",
                             "ART_PATH",

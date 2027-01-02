@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.bytecode.automesh;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.weaving.SlotBridgeEmitter;
+import dev.turboism.adapter.cubism.weaving.TargetedClassFileTransformer;
 import dev.turboism.automesh.host.AutoMeshFunnel;
 import dev.turboism.automesh.host.AutoMeshHostProfile;
 import dev.turboism.automesh.host.NativeAutoMeshBridge;
@@ -9,7 +10,6 @@ import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.contract.BytecodeContractTable;
 import dev.turboism.mapping.verification.contract.StaticSelector;
-import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Consumer;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -42,7 +43,7 @@ import org.objectweb.asm.Opcodes;
  * untouched, and so does a class that already carries the guard marker. The same input always
  * produces the same output, which keeps a retransformation byte-identical to the first one.</p>
  */
-public final class AutoMeshFunnelTransformer implements ClassFileTransformer {
+public final class AutoMeshFunnelTransformer implements TargetedClassFileTransformer {
 
     /** Reviewed bytecode contract covering the Auto-Mesh funnel and attach transformers. */
     public static final String CONTRACT_ID = "auto-mesh-ingress";
@@ -189,6 +190,11 @@ public final class AutoMeshFunnelTransformer implements ClassFileTransformer {
 
     private static Site siteOf(final AutoMeshFunnel funnel, final StaticSelector selector) {
         return new Site(funnel, selector.ownerInternalName(), selector.memberName(), selector.descriptor());
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return Set.of(ownerInternalName);
     }
 
     @Override

@@ -2,12 +2,13 @@ package dev.turboism.adapter.cubism.bytecode.ui;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.weaving.SlotBridgeEmitter;
+import dev.turboism.adapter.cubism.weaving.TargetedClassFileTransformer;
 import dev.turboism.mapping.verification.contract.BytecodeContractTable;
 import dev.turboism.mapping.verification.contract.StaticSelector;
 import dev.turboism.ui.overlay.NativeCanvasOverlayBridge;
-import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.Objects;
+import java.util.Set;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -36,7 +37,7 @@ import org.objectweb.asm.Opcodes;
  * {@link SlotBridgeEmitter} and contains zero {@code dev/turboism/**} references. Any callback
  * error fails open and is reported through {@link NativeCanvasOverlayBridge#FAILURE_PROPERTY}.</p>
  */
-public class CanvasOverlayHookTransformer implements ClassFileTransformer {
+public class CanvasOverlayHookTransformer implements TargetedClassFileTransformer {
 
     private static final String CONTRACT_ID = "canvas-overlay";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
@@ -76,6 +77,12 @@ public class CanvasOverlayHookTransformer implements ClassFileTransformer {
         this.updateSceneSelector = Objects.requireNonNull(updateSceneSelector, "updateSceneSelector");
         this.keyPressedSelector = Objects.requireNonNull(keyPressedSelector, "keyPressedSelector");
         this.mouseActionSelector = Objects.requireNonNull(mouseActionSelector, "mouseActionSelector");
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return Set.copyOf(
+                java.util.List.of(updateSceneSelector.ownerInternalName(), mouseActionSelector.ownerInternalName()));
     }
 
     @Override

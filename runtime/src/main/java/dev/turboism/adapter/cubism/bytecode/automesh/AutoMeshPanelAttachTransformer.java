@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.bytecode.automesh;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.weaving.SlotBridgeEmitter;
+import dev.turboism.adapter.cubism.weaving.TargetedClassFileTransformer;
 import dev.turboism.automesh.host.AutoMeshContainer;
 import dev.turboism.automesh.host.AutoMeshHostProfile;
 import dev.turboism.automesh.host.NativeAutoMeshBridge;
@@ -9,13 +10,13 @@ import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.contract.BytecodeContractTable;
 import dev.turboism.mapping.verification.contract.StaticSelector;
-import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Consumer;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -44,7 +45,7 @@ import org.objectweb.asm.Opcodes;
  * always produces the same output, which keeps a retransformation byte-identical to the first
  * one.</p>
  */
-public final class AutoMeshPanelAttachTransformer implements ClassFileTransformer {
+public final class AutoMeshPanelAttachTransformer implements TargetedClassFileTransformer {
 
     /**
      * One exact attach site: the container identity plus the owner and constructor descriptor the
@@ -130,6 +131,11 @@ public final class AutoMeshPanelAttachTransformer implements ClassFileTransforme
             throw new IllegalArgumentException("container anchors must be constructors: " + selector.alias());
         }
         return new Site(container, selector.ownerInternalName(), selector.descriptor());
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return Set.of(ownerInternalName);
     }
 
     @Override

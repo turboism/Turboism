@@ -1,22 +1,23 @@
 package dev.turboism.adapter.cubism.lifecycle;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.adapter.bytecode.TargetedClassFileTransformer;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.contract.BytecodeContractTable;
 import dev.turboism.sdk.cubism.ProjectContentKind;
 import dev.turboism.sdk.cubism.ProjectFileOperationType;
-import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
 /** Exact-selector transformer for model, animation, and editor lifecycle methods. */
-public final class ProjectLifecycleNativeMethodTransformer implements ClassFileTransformer {
+public final class ProjectLifecycleNativeMethodTransformer implements TargetedClassFileTransformer {
 
     private static final String CONTRACT_ID = "project-lifecycle";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
@@ -38,6 +39,13 @@ public final class ProjectLifecycleNativeMethodTransformer implements ClassFileT
         this.expectedClassLoader = expectedClassLoader;
         dev.turboism.runtime.log.RuntimeDiagnostics.debug(
                 "lifecycle", "Prepared verified lifecycle transformer with " + this.bindings.size() + " bindings");
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return bindings.stream()
+                .map(Binding::ownerInternalName)
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
     }
 
     @Override

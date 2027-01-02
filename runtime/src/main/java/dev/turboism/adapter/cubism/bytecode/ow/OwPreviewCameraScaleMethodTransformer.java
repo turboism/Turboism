@@ -4,13 +4,14 @@ import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.editor.ow.OwPreviewCameraScaleCallbackBridge;
 import dev.turboism.adapter.cubism.editor.ow.OwPreviewCameraScaleHookTarget;
 import dev.turboism.adapter.cubism.weaving.SlotBridgeEmitter;
+import dev.turboism.adapter.cubism.weaving.TargetedClassFileTransformer;
 import dev.turboism.mapping.verification.contract.BytecodeContractTable;
-import java.lang.instrument.ClassFileTransformer;
 import java.net.URISyntaxException;
 import java.nio.file.Path;
 import java.security.CodeSource;
 import java.security.ProtectionDomain;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.Label;
@@ -30,7 +31,7 @@ import org.objectweb.asm.Type;
  * artifact code source, or non-static single-object void method signature does not match, and
  * introduces zero extra local scratch slots.</p>
  */
-public final class OwPreviewCameraScaleMethodTransformer implements ClassFileTransformer {
+public final class OwPreviewCameraScaleMethodTransformer implements TargetedClassFileTransformer {
 
     private static final String CONTRACT_ID = "ow-preview-callback";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
@@ -82,6 +83,11 @@ public final class OwPreviewCameraScaleMethodTransformer implements ClassFileTra
      */
     public int matches() {
         return matches.get();
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return Set.of(target.previewWidgetOwner());
     }
 
     @Override

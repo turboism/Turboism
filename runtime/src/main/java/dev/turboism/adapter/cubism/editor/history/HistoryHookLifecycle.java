@@ -1,11 +1,11 @@
 package dev.turboism.adapter.cubism.editor.history;
 
+import dev.turboism.adapter.bytecode.RuntimeTransformerLifecycle;
 import dev.turboism.adapter.cubism.weaving.BatchRetransform;
 import dev.turboism.adapter.cubism.weaving.LoadedClassIndex;
 import dev.turboism.adapter.cubism.weaving.TargetedClassFileTransformer;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.jar.ArtifactJarSession;
 import java.io.IOException;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.IllegalClassFormatException;
@@ -231,7 +231,7 @@ final class HistoryHookLifecycle<R> {
         for (final ClassFileTransformer transformer : transformers) {
             final ClassFileTransformer registered =
                     hasUnloadedTarget ? wrapForLazyVerification(transformer) : transformer;
-            instrumentation.addTransformer(registered, true);
+            RuntimeTransformerLifecycle.register(instrumentation, registered, true);
             registeredTransformers.add(registered);
         }
         final List<Class<?>> loadedClasses = new ArrayList<>(targets.size());
@@ -285,20 +285,18 @@ final class HistoryHookLifecycle<R> {
     }
 
     private boolean staticTargetExists(final String internalName) throws IOException {
-        final String entryName = internalName + ".class";
-        if (hostArtifact != null) {
-            try (ArtifactJarSession.JarHandle handle = ArtifactJarSession.openJar(hostArtifact)) {
-                return handle.jar().getJarEntry(entryName) != null;
-            }
-        }
-        return hostClassLoader.getResource(entryName) != null;
+        return RuntimeTransformerLifecycle.staticTargetExists(hostArtifact, hostClassLoader, internalName);
     }
 
     private ClassFileTransformer wrapForLazyVerification(final ClassFileTransformer delegate) {
         if (delegate instanceof TargetedClassFileTransformer targeted) {
-            return new TargetedLazyVerifyingTransformer(targeted);
+            return new LazyVerifyingTransformer(targeted, targeted.targetInternalNames());
         }
-        return new LazyVerifyingTransformer(delegate);
+        final Set<String> targetNames = new LinkedHashSet<>(targets.size());
+        for (final Target target : targets) {
+            targetNames.add(target.ownerInternalName());
+        }
+        return new LazyVerifyingTransformer(delegate, Set.copyOf(targetNames));
     }
 
     private byte[] transformWithLazyVerification(
@@ -359,11 +357,18 @@ final class HistoryHookLifecycle<R> {
         }
     }
 
-    private class LazyVerifyingTransformer implements ClassFileTransformer {
+    private final class LazyVerifyingTransformer implements TargetedClassFileTransformer {
         private final ClassFileTransformer delegate;
+        private final Set<String> targetNames;
 
-        private LazyVerifyingTransformer(final ClassFileTransformer delegate) {
+        private LazyVerifyingTransformer(final ClassFileTransformer delegate, final Set<String> targetNames) {
             this.delegate = delegate;
+            this.targetNames = targetNames;
+        }
+
+        @Override
+        public Set<String> targetInternalNames() {
+            return targetNames;
         }
 
         @Override
@@ -377,21 +382,6 @@ final class HistoryHookLifecycle<R> {
                 throws IllegalClassFormatException {
             return transformWithLazyVerification(
                     delegate, module, loader, className, classBeingRedefined, protectionDomain, classfileBuffer);
-        }
-    }
-
-    private final class TargetedLazyVerifyingTransformer extends LazyVerifyingTransformer
-            implements TargetedClassFileTransformer {
-        private final Set<String> targetNames;
-
-        private TargetedLazyVerifyingTransformer(final TargetedClassFileTransformer delegate) {
-            super(delegate);
-            this.targetNames = delegate.targetInternalNames();
-        }
-
-        @Override
-        public Set<String> targetInternalNames() {
-            return targetNames;
         }
     }
 

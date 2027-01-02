@@ -1,9 +1,9 @@
 package dev.turboism.adapter.cubism.bytecode.ui;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.adapter.cubism.weaving.TargetedClassFileTransformer;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.contract.BytecodeContractTable;
-import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.Objects;
 import java.util.Set;
@@ -14,7 +14,7 @@ import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
 /** Hooks exact parameter-row constructor and selection normal returns. */
-public final class ParameterRowMethodTransformer implements ClassFileTransformer {
+public final class ParameterRowMethodTransformer implements TargetedClassFileTransformer {
     private static final BytecodeContractTable.BytecodeContract CONTRACT =
             BytecodeContractTable.load("parameter-row-appearance");
     private static final String BRIDGE = "dev/turboism/ui/appearance/control/NativeParameterAppearanceBridge";
@@ -38,6 +38,11 @@ public final class ParameterRowMethodTransformer implements ClassFileTransformer
         if (this.methods.isEmpty()) throw new IllegalArgumentException("methods must not be empty");
         this.callback = folder ? "afterParameterFolder" : "afterParameterRow";
         this.loader = Objects.requireNonNull(loader, "loader");
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return Set.of(owner);
     }
 
     @Override

@@ -2,16 +2,17 @@ package dev.turboism.adapter.cubism.physics;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.weaving.TargetClassTable;
+import dev.turboism.adapter.cubism.weaving.TargetedClassFileTransformer;
 import dev.turboism.mapping.verification.contract.BytecodeContractTable;
-import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.Objects;
+import java.util.Set;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
 /** Exact-owner constructor transformer for the Physics Settings group-list panel. */
-public final class PhysicsEditorConstructorTransformer implements ClassFileTransformer {
+public final class PhysicsEditorConstructorTransformer implements TargetedClassFileTransformer {
     /** Externalized bytecode contract identifier verified across reviewed Cubism JARs. */
     public static final String CONTRACT_ID = "physics-editor-constructor";
 
@@ -38,6 +39,11 @@ public final class PhysicsEditorConstructorTransformer implements ClassFileTrans
     public PhysicsEditorConstructorTransformer(final String ownerInternalName, final ClassLoader expectedClassLoader) {
         this.ownerInternalName = Objects.requireNonNull(ownerInternalName, "ownerInternalName");
         this.expectedClassLoader = expectedClassLoader;
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return Set.copyOf(java.util.List.of(ownerInternalName, PREVIEW_OWNER, PARAMETER_PANEL_OWNER));
     }
 
     @Override
