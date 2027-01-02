@@ -2,6 +2,7 @@ package dev.turboism.kernel.context;
 
 import dev.turboism.adapter.RuntimeHostAdapters;
 import dev.turboism.adapter.host.RuntimeHostAdapterAccess;
+import dev.turboism.kernel.context.capability.DefaultCubismServicesFactory;
 import dev.turboism.sdk.cubism.export.ExportSettingsContributionService;
 import dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService;
 import dev.turboism.sdk.hostread.AsyncHostReadService;
@@ -569,9 +570,11 @@ public final class PluginContextEnvironment {
         public PluginContextEnvironment build() {
             final CubismServicesFactory factory = servicesFactory != null
                     ? servicesFactory
-                    : (hostAccess != null
-                            ? defaultServicesFactory(hostAccess, userFiles)
-                            : DefaultCubismServicesFactory.builder(hostAdapters).build());
+                    : CorePluginContextComposition.adaptFactory(
+                            hostAccess != null
+                                    ? defaultServicesFactory(hostAccess, userFiles)
+                                    : DefaultCubismServicesFactory.builder(hostAdapters)
+                                            .build());
             return new PluginContextEnvironment(
                     hostAccess,
                     hostAdapters,

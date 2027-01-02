@@ -33,7 +33,7 @@
       "dev/turboism/adapter/ui/OffCanvasBackgroundHostAccess": 1,
       "dev/turboism/automesh/AutoMeshLivePlacement": 2,
       "dev/turboism/automesh/AutoMeshSelectorRow": 4,
-      "dev/turboism/kernel/CubismLoggerBridge": 1,
+      "dev/turboism/kernel/logging/CubismLoggerBridge": 1,
       "dev/turboism/keybinding/KeyStrokeCodec": 1,
       "dev/turboism/mapping/verification/VerifiedFieldHandle": 1,
       "dev/turboism/mapping/verification/VerifiedMemberResolver": 1,

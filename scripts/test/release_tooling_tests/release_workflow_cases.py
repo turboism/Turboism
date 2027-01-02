@@ -33,9 +33,17 @@ class ReleaseWorkflowTest(unittest.TestCase):
         )
         self.assertEqual(
             workflow.count(
-                "./gradlew --no-daemon :buildSrc:test :buildSrc:spotlessCheck devCheck checkCompletedCommit --console=plain"
+                "./gradlew --no-daemon :buildSrc:test :buildSrc:spotlessCheck devCheckRuntimeIntegration --console=plain"
             ),
             1,
+        )
+        self.assertEqual(
+            workflow.count("./gradlew --no-daemon devCheckPluginsGates --console=plain"),
+            1,
+        )
+        self.assertNotIn(
+            "./gradlew --no-daemon :buildSrc:test :buildSrc:spotlessCheck devCheck checkCompletedCommit",
+            workflow,
         )
         self.assertNotIn("checkIntegration", workflow)
         self.assertNotIn("integration-tests", workflow)

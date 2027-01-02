@@ -1,6 +1,7 @@
 package dev.turboism.exportsettings.watermark;
 
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.runtime.exec.ByteBudgetGate;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.io.IOException;
 import java.io.InterruptedIOException;
@@ -18,8 +19,6 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.concurrent.locks.Condition;
-import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
 import java.util.function.ToLongFunction;
 
@@ -45,10 +44,6 @@ final class ProtectedExportPageExecutor {
     private static final int SHARED_QUEUE_CAPACITY = 256;
     private static final Duration WORKER_IDLE_KEEP_ALIVE = Duration.ofSeconds(30L);
     private static final String PAGE_FAILURE_PREFIX = "Protected export page processing failed";
-    private static final long MIN_BUDGET_BYTES = 32L * 1024L * 1024L;
-    private static final long MAX_BUDGET_BYTES = 192L * 1024L * 1024L;
-    private static final long FALLBACK_MAX_HEAP_BYTES = 2L * 1024L * 1024L * 1024L;
-    private static final int BUDGET_HEAP_DIVISOR = 16;
     private static final int SHARED_WORKER_COUNT =
             Math.max(1, Math.min(MAX_SHARED_WORKERS, Runtime.getRuntime().availableProcessors()));
     private static final ExecutorService SHARED_PAGE_LANE = RuntimeThreads.boundedElasticLane(
@@ -432,186 +427,43 @@ final class ProtectedExportPageExecutor {
     }
 
     /**
-     * Shared fair-lock byte-budget admission core with heap-proportional default sizing,
-     * oversized-page starvation prevention, and optional exclusive-admission tracking.
-     */
-    static final class ByteBudgetCore {
-        private final ReentrantLock lock = new ReentrantLock(true);
-        private final Condition budgetChanged = lock.newCondition();
-        private final long limitBytes;
-        private final long exclusiveBudgetDivisor;
-        private long inFlightBytes;
-        private long peakInFlightBytes;
-        private int exclusiveWaiters;
-        private int exclusiveInFlight;
-
-        ByteBudgetCore(final long limitBytes, final long exclusiveBudgetDivisor) {
-            if (limitBytes <= 0L) {
-                throw new IllegalArgumentException("limitBytes must be positive: " + limitBytes);
-            }
-            if (exclusiveBudgetDivisor < 0L) {
-                throw new IllegalArgumentException(
-                        "exclusiveBudgetDivisor must be non-negative: " + exclusiveBudgetDivisor);
-            }
-            this.limitBytes = limitBytes;
-            this.exclusiveBudgetDivisor = exclusiveBudgetDivisor;
-        }
-
-        static long defaultLimitBytes() {
-            final long maxHeap = Runtime.getRuntime().maxMemory();
-            final long effectiveHeap = (maxHeap <= 0L || maxHeap == Long.MAX_VALUE) ? FALLBACK_MAX_HEAP_BYTES : maxHeap;
-            return Math.max(MIN_BUDGET_BYTES, Math.min(MAX_BUDGET_BYTES, effectiveHeap / BUDGET_HEAP_DIVISOR));
-        }
-
-        long limitBytes() {
-            return limitBytes;
-        }
-
-        Permit acquireInterruptibly(final long bytes) throws InterruptedException {
-            if (bytes <= 0L) {
-                return Permit.NOOP;
-            }
-            lock.lockInterruptibly();
-            boolean countedExclusive = false;
-            boolean acquired = false;
-            try {
-                if (bytes > limitBytes) {
-                    exclusiveWaiters++;
-                    countedExclusive = true;
-                }
-                while (!canAdmitLocked(bytes, countedExclusive)) {
-                    budgetChanged.await();
-                }
-                final boolean exclusive = exclusiveBudgetDivisor > 0L
-                        && exclusiveInFlight == 0
-                        && bytes > (limitBytes / exclusiveBudgetDivisor);
-                if (exclusive) {
-                    exclusiveInFlight++;
-                }
-                inFlightBytes += bytes;
-                if (inFlightBytes > peakInFlightBytes) {
-                    peakInFlightBytes = inFlightBytes;
-                }
-                acquired = true;
-                return new Permit(this, bytes, exclusive);
-            } finally {
-                if (countedExclusive) {
-                    exclusiveWaiters--;
-                    if (!acquired) {
-                        budgetChanged.signalAll();
-                    }
-                }
-                lock.unlock();
-            }
-        }
-
-        long inFlightBytes() {
-            lock.lock();
-            try {
-                return inFlightBytes;
-            } finally {
-                lock.unlock();
-            }
-        }
-
-        long peakInFlightBytes() {
-            lock.lock();
-            try {
-                return peakInFlightBytes;
-            } finally {
-                lock.unlock();
-            }
-        }
-
-        private boolean canAdmitLocked(final long bytes, final boolean isOversized) {
-            if (bytes > limitBytes) {
-                return inFlightBytes == 0L;
-            }
-            if (!isOversized && exclusiveWaiters > 0) {
-                return false;
-            }
-            return inFlightBytes + bytes <= limitBytes;
-        }
-
-        private void release(final long bytes, final boolean exclusive) {
-            lock.lock();
-            try {
-                if (exclusive) {
-                    exclusiveInFlight = Math.max(0, exclusiveInFlight - 1);
-                }
-                inFlightBytes = Math.max(0L, inFlightBytes - bytes);
-                budgetChanged.signalAll();
-            } finally {
-                lock.unlock();
-            }
-        }
-
-        static final class Permit {
-            static final Permit NOOP = new Permit(null, 0L, false);
-
-            private final ByteBudgetCore owner;
-            private final long bytes;
-            private final boolean exclusive;
-            private boolean released;
-
-            private Permit(final ByteBudgetCore owner, final long bytes, final boolean exclusive) {
-                this.owner = owner;
-                this.bytes = bytes;
-                this.exclusive = exclusive;
-            }
-
-            boolean isExclusive() {
-                return exclusive;
-            }
-
-            void release() {
-                if (released || owner == null || bytes <= 0L) {
-                    return;
-                }
-                released = true;
-                owner.release(bytes, exclusive);
-            }
-        }
-    }
-
-    /**
      * Event-driven byte-budget admission controller bounding concurrent per-page working sets
      * across multi-page protected exports.
      */
     static final class PageByteBudget {
-        private final ByteBudgetCore core;
+        private final ByteBudgetGate gate;
 
         PageByteBudget(final long limitBytes) {
-            this.core = new ByteBudgetCore(limitBytes, 0L);
+            this.gate = new ByteBudgetGate(limitBytes, 0L);
         }
 
         static PageByteBudget createDefault() {
-            return new PageByteBudget(ByteBudgetCore.defaultLimitBytes());
+            return new PageByteBudget(ByteBudgetGate.defaultLimitBytes());
         }
 
         long limitBytes() {
-            return core.limitBytes();
+            return gate.fullBudgetBytes();
         }
 
         Permit acquireInterruptibly(final long bytes) throws InterruptedException {
-            final ByteBudgetCore.Permit permit = core.acquireInterruptibly(bytes);
-            return permit == ByteBudgetCore.Permit.NOOP ? Permit.NOOP : new Permit(permit);
+            final ByteBudgetGate.Permit permit = gate.acquireInterruptibly(bytes);
+            return permit == ByteBudgetGate.Permit.NOOP ? Permit.NOOP : new Permit(permit);
         }
 
         long inFlightBytes() {
-            return core.inFlightBytes();
+            return gate.inFlightBytes();
         }
 
         long peakInFlightBytes() {
-            return core.peakInFlightBytes();
+            return gate.peakInFlightBytes();
         }
 
         static final class Permit {
-            static final Permit NOOP = new Permit(ByteBudgetCore.Permit.NOOP);
+            static final Permit NOOP = new Permit(ByteBudgetGate.Permit.NOOP);
 
-            private final ByteBudgetCore.Permit delegate;
+            private final ByteBudgetGate.Permit delegate;
 
-            private Permit(final ByteBudgetCore.Permit delegate) {
+            private Permit(final ByteBudgetGate.Permit delegate) {
                 this.delegate = delegate;
             }
 
