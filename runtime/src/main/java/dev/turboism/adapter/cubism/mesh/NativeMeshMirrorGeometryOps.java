@@ -32,7 +32,7 @@ final class NativeMeshMirrorGeometryOps {
     private static final String HOST_REMOVE_EDGES_INTO_REMOVE = hostSymbol("removeEdgesInto.remove");
     private static final boolean CHECK_LAYOUT_EDGE_CROSSINGS = true;
     private static final String HOST_POSITIONS = "getGlPositions";
-    private static final String HOST_TRIANGLES = "getGlIndices$default";
+    private static final String HOST_TRIANGLES = hostSymbol("gEditableMesh2.getGlIndicesDefault");
     private static final int HOST_TRIANGLE_DEFAULTS = 3;
     private static final int HOST_TRIANGLE_PARAMETER_COUNT = 5;
     private static final String LAYOUT_UNDO_UNAVAILABLE = "geometric layout requires a mesh undo group";
@@ -214,7 +214,7 @@ final class NativeMeshMirrorGeometryOps {
                 subToolField = HostHandleBinder.declaredField(
                         toolModeClass, hostSymbol("toolModeMeshEditManual.currentSubTool"));
             } catch (NoSuchFieldException ignored) {
-                for (java.lang.reflect.Field candidate : toolModeClass.getDeclaredFields()) {
+                for (java.lang.reflect.Field candidate : HostHandleBinder.declaredFields(toolModeClass)) {
                     if (Modifier.isStatic(candidate.getModifiers())
                             && candidate.getType().isEnum()) {
                         subToolField = candidate;
@@ -281,7 +281,7 @@ final class NativeMeshMirrorGeometryOps {
     }
 
     private static Method addPointMethod(final Object mesh) {
-        for (Method method : MethodHandleCache.overloads(mesh.getClass(), "addPoint", 4)) {
+        for (Method method : MethodHandleCache.overloads(mesh.getClass(), hostSymbol("gEditableMesh2.addPoint"), 4)) {
             final Class<?>[] parameters = method.getParameterTypes();
             if (parameters[0] == float.class
                     && parameters[1] == float.class
@@ -339,7 +339,7 @@ final class NativeMeshMirrorGeometryOps {
 
     private static Method addEdgeMethod(final Object mesh, final MeshEdgeRef edge) {
         if (edge.kind() == dev.turboism.sdk.cubism.mesh.MeshEdgeKind.UNKNOWN) return null;
-        for (Method method : MethodHandleCache.overloads(mesh.getClass(), "addEdge", 5)) {
+        for (Method method : MethodHandleCache.overloads(mesh.getClass(), hostSymbol("gEditableMesh2.addEdge"), 5)) {
             final Class<?>[] parameters = method.getParameterTypes();
             if (parameters[0] == int.class
                     && parameters[1] == int.class
