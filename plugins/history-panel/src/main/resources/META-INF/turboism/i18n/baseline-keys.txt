@@ -233,8 +233,11 @@ history.property.invert-clipping-mask
 history.property.key-value
 history.property.keyform
 history.property.keyform-bindings
+history.property.keyform-control-points
+history.property.keyform-draw-orders-batch
 history.property.keyform-forms-batch
 history.property.keyform-positions-batch
+history.property.keyform-values-batch
 history.property.keyforms
 history.property.label-color
 history.property.layer-index
@@ -274,6 +277,7 @@ history.property.origin
 history.property.original-shape
 history.property.param-type
 history.property.parameter
+history.property.parameter-binding
 history.property.parameter-bookmark
 history.property.parameter-guid
 history.property.parameter-set
@@ -345,6 +349,7 @@ history.property.use-offscreen
 history.property.user-data
 history.property.uvs
 history.property.value
+history.property.vertex-bindings
 history.property.vertex-positions
 history.property.vertex-selection
 history.property.viewer-settings
@@ -681,6 +686,8 @@ history.value.paint.named
 history.value.paint.radial-gradient
 history.value.paint.texture
 history.value.param-count
+history.value.parameter-binding.keys
+history.value.parameter-keys.summary
 history.value.physics.preset-summary
 history.value.physics.settings-set-summary
 history.value.point-weight
@@ -696,9 +703,14 @@ history.value.sprite.magnification
 history.value.stroke-opacity
 history.value.text-layer.summary
 history.value.texture-count
+history.value.texture-input.atlas-id
+history.value.texture-input.model-image
+history.value.texture-input.model-image-id
+history.value.texture-input.none
 history.value.texture-input.summary
 history.value.texture-uv.profile
 history.value.texture-uv.range
 history.value.unknown
+history.value.unset
 plugin.description
 plugin.name
