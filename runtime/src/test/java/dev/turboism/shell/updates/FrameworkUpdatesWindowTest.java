@@ -1804,9 +1804,10 @@ class FrameworkUpdatesWindowTest {
             requestedRange.set(from + "->" + to + ":" + locale.getLanguage());
             return Optional.of("### Added\n\n- Range change between " + from + " and " + to + ".");
         })) {
+            f.planned();
             await(() -> f.window.releaseNotesPane().getText().contains("Range change between"));
             assertTrue(requestedRange.get().contains("->"));
-            assertTrue(f.window.releaseNotesPane().getText().contains("Range change between"));
+            assertTrue(edt(() -> f.window.releaseNotesPane().getText()).contains("Range change between"));
         }
     }
 

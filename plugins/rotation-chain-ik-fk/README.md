@@ -49,7 +49,7 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 
 ## Install and enable
 
-Enable **Rotation Chain IK/FK** in **Turboism -> Plugin Management**.
+This is a **development-only** source-repository plugin. It is not currently distributed in standard Turboism release packages or the official Plugin Marketplace. Build and load it from this repository's development runtime, then enable **Rotation Chain IK/FK** in **Turboism -> Plugin Management**.
 
 ## How to use
 

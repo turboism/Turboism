@@ -53,6 +53,12 @@ def _cmd_check(root: Path) -> int:
             file=sys.stderr,
         )
         return 1
+    delivery_errors = structured.check_delivery_consistency(root, committed)
+    if delivery_errors:
+        print("delivery consistency check failed:", file=sys.stderr)
+        for error in delivery_errors:
+            print(f"- {error}", file=sys.stderr)
+        return 1
     return 0
 
 

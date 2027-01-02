@@ -200,8 +200,11 @@ final class VerticalToolbarFlyout {
             dialog.setContentPane(frameRoot);
 
             floatingEntries.put(token, entry);
-            if (savedBounds.isPresent()) {
-                dialog.setBounds(FlyoutBoundsStore.clampToVisibleScreen(savedBounds.get(), button));
+            final Rectangle clampedSavedBounds = savedBounds
+                    .map(bounds -> FlyoutBoundsStore.clampToVisibleScreen(bounds, button))
+                    .orElse(null);
+            if (clampedSavedBounds != null) {
+                dialog.setBounds(clampedSavedBounds);
                 if (dock != null) {
                     relayoutFloatingWindows();
                 }
@@ -214,7 +217,10 @@ final class VerticalToolbarFlyout {
             frameRoot.revalidate();
             frameRoot.repaint();
             dialog.setVisible(true);
-            if (dock != null && savedBounds.isEmpty()) {
+            if (clampedSavedBounds != null) {
+                // Reapplies persisted bounds after mapping so X11 window managers do not snap new dialogs to (1, 20).
+                dialog.setBounds(clampedSavedBounds);
+            } else if (dock != null) {
                 // Reapplies stacked bounds after mapping so X11 window managers do not snap new dialogs to (0, 0).
                 relayoutFloatingWindows();
             }
