@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.editor.texture.EditorTextureAccess;
+import dev.turboism.adapter.cubism.editor.texture.lifecycle.ModelImageLifecycleEvents;
 import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLifecycleEvents;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
@@ -24,6 +25,7 @@ import dev.turboism.sdk.cubism.model.ModelImageEntry;
 import dev.turboism.sdk.cubism.model.ModelTextures;
 import dev.turboism.sdk.cubism.model.RawTexture;
 import dev.turboism.sdk.cubism.model.TextureRelationsSnapshot;
+import dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.NoSuchElementException;
@@ -258,6 +260,133 @@ class EditorTextureAccessTest {
                         "BeforeVeto:REMOVE_TEXTURE_ATLAS",
                         "Before:REMOVE_TEXTURE_ATLAS",
                         "After:REMOVE_TEXTURE_ATLAS:false"),
+                phases);
+    }
+
+    @Test
+    void modelImageLibraryWritesEmitFourPhaseLifecycleAndHonorVetoAndFailure() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        final ModelImageLifecycleEvents lifecycleEvents = new ModelImageLifecycleEvents();
+        lifecycleEvents.attachEventBroker(broker);
+        final RuntimeEventBroker.Owner owner = broker.admit("model.image.library.lifecycle.test");
+        final AtomicBoolean shouldVeto = new AtomicBoolean(false);
+        final List<String> phases = new ArrayList<>();
+        final List<ModelImageLifecycleEvent> observed = new ArrayList<>();
+        broker.subscribe(owner.key(), ModelImageLifecycleEvent.BeforeVeto.class, event -> {
+            phases.add("BeforeVeto:" + event.operation());
+            if (shouldVeto.get()) {
+                event.cancel("blocked by policy");
+            }
+        });
+        broker.subscribe(owner.key(), ModelImageLifecycleEvent.Before.class, event -> {
+            phases.add("Before:" + event.operation());
+            observed.add(event);
+        });
+        broker.subscribe(owner.key(), ModelImageLifecycleEvent.On.class, event -> {
+            phases.add("On:" + event.operation());
+            observed.add(event);
+        });
+        broker.subscribe(owner.key(), ModelImageLifecycleEvent.After.class, event -> {
+            phases.add("After:" + event.operation() + ":" + event.succeeded());
+            observed.add(event);
+        });
+        owner.activate();
+
+        final EditorTextureAccess textureAccess = access("5.3.04", true);
+        textureAccess.bindModelImageLifecycleEvents(lifecycleEvents);
+        final ModelTextures textures = textureAccess.textures("session-a", fixture.source, fixture.model);
+
+        // 1. Vetoed ADD_MODEL_IMAGE_GROUP, REMOVE_MODEL_IMAGE, REMOVE_RAW_IMAGE
+        shouldVeto.set(true);
+        final int groupsBefore = fixture.manager.modelImageGroups.size();
+        final int imagesBefore =
+                fixture.manager.modelImageGroups.get(0).modelImages.size();
+        final int rawBefore = fixture.manager.rawImages.size();
+        final int editsBefore = fixture.editMode.edits.size();
+
+        final IllegalStateException addGroupVeto =
+                assertThrows(IllegalStateException.class, () -> textures.addModelImageGroup("Vetoed Group"));
+        assertTrue(addGroupVeto.getMessage().contains("blocked by policy"));
+        assertEquals(List.of("BeforeVeto:ADD_MODEL_IMAGE_GROUP"), phases);
+        assertEquals(groupsBefore, fixture.manager.modelImageGroups.size());
+        assertEquals(editsBefore, fixture.editMode.edits.size());
+
+        phases.clear();
+        final IllegalStateException removeImgVeto =
+                assertThrows(IllegalStateException.class, () -> textures.removeModelImage(new ModelImageId("image-1")));
+        assertTrue(removeImgVeto.getMessage().contains("blocked by policy"));
+        assertEquals(List.of("BeforeVeto:REMOVE_MODEL_IMAGE"), phases);
+        assertEquals(
+                imagesBefore,
+                fixture.manager.modelImageGroups.get(0).modelImages.size());
+        assertEquals(editsBefore, fixture.editMode.edits.size());
+
+        phases.clear();
+        final IllegalStateException removeRawVeto =
+                assertThrows(IllegalStateException.class, () -> textures.removeRawImage(new RawImageId("raw-1")));
+        assertTrue(removeRawVeto.getMessage().contains("blocked by policy"));
+        assertEquals(List.of("BeforeVeto:REMOVE_RAW_IMAGE"), phases);
+        assertEquals(rawBefore, fixture.manager.rawImages.size());
+        assertEquals(editsBefore, fixture.editMode.edits.size());
+
+        // 2. Admitted ADD_MODEL_IMAGE_GROUP, REMOVE_MODEL_IMAGE, REMOVE_RAW_IMAGE
+        shouldVeto.set(false);
+        phases.clear();
+        observed.clear();
+        textures.addModelImageGroup("Lifecycle Group");
+        assertEquals(
+                List.of(
+                        "BeforeVeto:ADD_MODEL_IMAGE_GROUP",
+                        "Before:ADD_MODEL_IMAGE_GROUP",
+                        "On:ADD_MODEL_IMAGE_GROUP",
+                        "After:ADD_MODEL_IMAGE_GROUP:true"),
+                phases);
+        assertEquals("session-a", observed.get(0).modelIdentity());
+        assertEquals(java.util.Optional.of("Lifecycle Group"), observed.get(0).groupName());
+
+        phases.clear();
+        observed.clear();
+        textures.removeModelImage(new ModelImageId("image-1"));
+        assertEquals(
+                List.of(
+                        "BeforeVeto:REMOVE_MODEL_IMAGE",
+                        "Before:REMOVE_MODEL_IMAGE",
+                        "On:REMOVE_MODEL_IMAGE",
+                        "After:REMOVE_MODEL_IMAGE:true"),
+                phases);
+        assertEquals(
+                java.util.Optional.of(new ModelImageId("image-1")),
+                observed.get(0).modelImageId());
+
+        phases.clear();
+        observed.clear();
+        textures.removeRawImage(new RawImageId("raw-1"));
+        assertEquals(
+                List.of(
+                        "BeforeVeto:REMOVE_RAW_IMAGE",
+                        "Before:REMOVE_RAW_IMAGE",
+                        "On:REMOVE_RAW_IMAGE",
+                        "After:REMOVE_RAW_IMAGE:true"),
+                phases);
+        assertEquals(
+                java.util.Optional.of(new RawImageId("raw-1")), observed.get(0).rawImageId());
+
+        // 3. Pre-validation failure emits zero events; Undo rejection after admission emits After(false)
+        phases.clear();
+        assertThrows(NoSuchElementException.class, () -> textures.removeModelImage(new ModelImageId("missing")));
+        assertThrows(NoSuchElementException.class, () -> textures.removeRawImage(new RawImageId("missing")));
+        assertTrue(phases.isEmpty());
+
+        fixture.editMode.rejectUndo = true;
+        phases.clear();
+        assertThrows(IllegalStateException.class, () -> textures.addModelImageGroup("Failing Group"));
+        assertEquals(
+                List.of(
+                        "BeforeVeto:ADD_MODEL_IMAGE_GROUP",
+                        "Before:ADD_MODEL_IMAGE_GROUP",
+                        "After:ADD_MODEL_IMAGE_GROUP:false"),
                 phases);
     }
 

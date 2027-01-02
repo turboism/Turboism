@@ -24,12 +24,21 @@ final class NativeLegacyModelTemplateApplier {
     static ModelTemplateService.ApplyResult applyFile(
             final NativeModelTemplateBridge bridge, final String fileName, final File templateModelFile)
             throws ReflectiveOperationException {
+        return applyFile(bridge, fileName, templateModelFile, null);
+    }
+
+    static ModelTemplateService.ApplyResult applyFile(
+            final NativeModelTemplateBridge bridge,
+            final String fileName,
+            final File templateModelFile,
+            final Object preloadedTemplateModel)
+            throws ReflectiveOperationException {
         final String cubismVersion = bridge.cubismVersion();
         if (NativeLegacyModelTemplateResolver.usesLegacyEngine(cubismVersion)) {
             return applyFileLegacy(bridge, fileName, templateModelFile);
         }
         try {
-            return bridge.applyModernFile(fileName, templateModelFile);
+            return bridge.applyModernFile(fileName, templateModelFile, preloadedTemplateModel);
         } catch (ClassNotFoundException missingModernHost) {
             if (cubismVersion != null && !cubismVersion.isBlank()) {
                 throw missingModernHost;

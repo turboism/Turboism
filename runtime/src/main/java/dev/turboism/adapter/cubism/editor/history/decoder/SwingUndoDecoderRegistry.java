@@ -8,6 +8,8 @@ import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecode
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.sanitize;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.summary;
 
+import dev.turboism.adapter.cubism.editor.history.decoder.swing.SwingUndoDecodeBudget;
+import dev.turboism.adapter.cubism.editor.history.decoder.swing.SwingUndoLazyPrimitiveTracker;
 import dev.turboism.adapter.cubism.editor.history.decoder.swing.SwingUndoWriteFootprintScanner;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
@@ -19,9 +21,7 @@ import dev.turboism.sdk.cubism.history.HistoryGroup;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -311,7 +311,7 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
         Objects.requireNonNull(edit, "edit");
         final SwingUndoDecodeContext decodeContext = Objects.requireNonNull(context, "context");
         final Tier2Binding binding = tier2Binding(resolver);
-        final DecodeBudget budget = new DecodeBudget();
+        final SwingUndoDecodeBudget budget = new SwingUndoDecodeBudget(MAX_DEPTH, MAX_NODES);
         return HistoryDecoderRuntime.runWithScope(
                 resolver, binding.handles(), ignored -> decodeInternal(resolver, edit, decodeContext, budget, 0));
     }
@@ -337,7 +337,7 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
             final VerifiedMemberResolver resolver,
             final Object edit,
             final SwingUndoDecodeContext context,
-            final DecodeBudget budget,
+            final SwingUndoDecodeBudget budget,
             final int depth) {
         final boolean significant = isSignificant(edit);
         final String domain = SwingUndoDomainClassifier.classify(resolver, edit);
@@ -417,7 +417,7 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
                 return decodeInternal(resolver, legacyDelegate.orElseThrow(), context, budget, depth + 1);
             }
 
-            final SwingUndoDecodeContext effectiveContext = budget.effectiveContext(edit, context);
+            final SwingUndoDecodeContext effectiveContext = effectiveContext(budget, edit, context);
             final Optional<Tier2Decode> tier2 = decodeTier2(resolver, edit, label, effectiveContext);
             if (tier2.isPresent()) {
                 final Tier2Decode decoded = tier2.orElseThrow();
@@ -568,7 +568,7 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
             final String domain,
             final String label,
             final SwingUndoDecodeContext context,
-            final DecodeBudget budget,
+            final SwingUndoDecodeBudget budget,
             final int depth) {
         final Optional<Object> rawList =
                 readField(resolver, EditorSwingHistorySliceLoader.COMPOUND_EDIT_EDITS_FIELD_ALIAS, edit);
@@ -583,7 +583,7 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
             final Object edit,
             final String label,
             final SwingUndoDecodeContext context,
-            final DecodeBudget budget,
+            final SwingUndoDecodeBudget budget,
             final int depth) {
         if (!authorized(
                 resolver,
@@ -615,7 +615,7 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
             final String bridgeLabel,
             final String fallbackLabel,
             final SwingUndoDecodeContext context,
-            final DecodeBudget budget,
+            final SwingUndoDecodeBudget budget,
             final int depth) {
         if (!authorized(
                 resolver,
@@ -677,7 +677,7 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
             final String parentDomain,
             final String label,
             final SwingUndoDecodeContext context,
-            final DecodeBudget budget,
+            final SwingUndoDecodeBudget budget,
             final int depth,
             final boolean allowEmptyGroup,
             final boolean allowSingleChildHoist) {
@@ -715,7 +715,7 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
                 allFull = false;
                 continue;
             }
-            final SwingUndoDecodeContext childContext = budget.effectiveContext(child, context);
+            final SwingUndoDecodeContext childContext = effectiveContext(budget, child, context);
             final SwingDecodeResult childResult = decodeInternal(resolver, child, childContext, budget, depth + 1);
             if (total == 1) {
                 singleChildResult = childResult;
@@ -823,11 +823,45 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
         return true;
     }
 
+    /**
+     * Weakly records that {@code edit} has completed {@code undo()} and populated its lazy
+     * primitive after-state fields, without strongly retaining {@code edit}.
+     *
+     * @param edit host {@code UndoableEdit} instance whose lazy primitive after-state is populated
+     */
+    public static void markLazyPrimitiveAfterPopulated(final Object edit) {
+        SwingUndoLazyPrimitiveTracker.markPopulated(edit);
+    }
+
+    /**
+     * Reports whether {@code edit} was previously recorded as having populated its lazy primitive
+     * after-state fields, without retaining a strong reference.
+     *
+     * @param edit host {@code UndoableEdit} instance to query
+     * @return {@code true} if {@code edit} was recorded as populated
+     */
+    public static boolean wasLazyPrimitiveAfterPopulated(final Object edit) {
+        return SwingUndoLazyPrimitiveTracker.wasPopulated(edit);
+    }
+
+    /** Clears all weakly recorded lazy-primitive after-state markers. */
+    public static void clearLazyPrimitiveAfterPopulated() {
+        SwingUndoLazyPrimitiveTracker.clear();
+    }
+
+    private static SwingUndoDecodeContext effectiveContext(
+            final SwingUndoDecodeBudget budget, final Object edit, final SwingUndoDecodeContext requested) {
+        if (requested == SwingUndoDecodeContext.ADD_EDIT_TIP && budget.isLivePostStateWithheld(edit)) {
+            return SwingUndoDecodeContext.SNAPSHOT_PROJECTION;
+        }
+        return requested;
+    }
+
     private void withholdEarlierWriters(
             final VerifiedMemberResolver resolver,
             final Object parentEdit,
             final List<?> childEdits,
-            final DecodeBudget budget,
+            final SwingUndoDecodeBudget budget,
             final int depth) {
         budget.markWriteScanCompleted();
         final SwingUndoWriteFootprintScanner.ScanResult result = SwingUndoWriteFootprintScanner.scan(
@@ -924,59 +958,5 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
                 delegate.recordValue(namespace, key);
             }
         };
-    }
-
-    private static final class DecodeBudget {
-        private final Set<Object> visited = Collections.newSetFromMap(new IdentityHashMap<>());
-        private final Set<Object> withheldLivePostState = Collections.newSetFromMap(new IdentityHashMap<>());
-        private int nodes;
-        private boolean writeScanCompleted;
-        private boolean allLivePostStateWithheld;
-
-        boolean enter(final Object node, final int depth) {
-            if (depth > MAX_DEPTH || nodes >= MAX_NODES || !visited.add(node)) {
-                return false;
-            }
-            nodes++;
-            return true;
-        }
-
-        Set<Object> copyVisited() {
-            final Set<Object> copy = Collections.newSetFromMap(new IdentityHashMap<>());
-            copy.addAll(visited);
-            return copy;
-        }
-
-        int nodeCount() {
-            return nodes;
-        }
-
-        boolean isWriteScanCompleted() {
-            return writeScanCompleted;
-        }
-
-        void markWriteScanCompleted() {
-            this.writeScanCompleted = true;
-        }
-
-        void withholdAllLivePostState() {
-            this.allLivePostStateWithheld = true;
-        }
-
-        void withholdLivePostState(final Object edit) {
-            if (edit != null) {
-                this.withheldLivePostState.add(edit);
-            }
-        }
-
-        SwingUndoDecodeContext effectiveContext(final Object edit, final SwingUndoDecodeContext requested) {
-            if (requested != SwingUndoDecodeContext.ADD_EDIT_TIP) {
-                return requested;
-            }
-            if (allLivePostStateWithheld || withheldLivePostState.contains(edit)) {
-                return SwingUndoDecodeContext.SNAPSHOT_PROJECTION;
-            }
-            return requested;
-        }
     }
 }

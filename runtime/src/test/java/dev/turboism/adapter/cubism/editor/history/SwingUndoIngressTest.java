@@ -24,6 +24,7 @@ import dev.turboism.sdk.cubism.history.HistoryGroup;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -2117,6 +2118,143 @@ final class SwingUndoIngressTest {
         assertEquals(
                 CubismOperation.UPDATE_EDITOR_UI_STATE,
                 SwingUndoIngress.resolveOperation("SWING.COMPOUND", textureRebindCompound));
+    }
+
+    @Test
+    void coalescedUndoAndRedoInSameBatchPreservesFullLazyPrimitiveAfterState() throws Exception {
+        final DynamicLoader loader = new DynamicLoader();
+        final VerifiedMemberResolver swingResolver =
+                EditorSwingHistorySliceLoader.loadForVersion("5.3.05", loader).orElseThrow();
+
+        final String managerInternal = swingResolver
+                .verifiedSelector(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS)
+                .ownerInternalName();
+        final Class<?> managerClass = loader.define(
+                managerInternal.replace('/', '.'),
+                SwingUndoTransformerTest.generateSwingUndoManagerClass(managerInternal));
+        final UndoManager movieManager =
+                (UndoManager) managerClass.getDeclaredConstructor().newInstance();
+
+        final StaticSelector classSel =
+                swingResolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_BOUNDS_EDIT_CLASS_ALIAS);
+        final StaticSelector trackFieldSel =
+                swingResolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_BOUNDS_EDIT_TRACK_ALIAS);
+        final StaticSelector beforeStartSel =
+                swingResolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_BOUNDS_EDIT_BEFORE_START_ALIAS);
+        final StaticSelector beforeDurSel =
+                swingResolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_BOUNDS_EDIT_BEFORE_DURATION_ALIAS);
+        final StaticSelector beforeOffsetSel =
+                swingResolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_BOUNDS_EDIT_BEFORE_OFFSET_ALIAS);
+        final StaticSelector afterStartSel =
+                swingResolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_BOUNDS_EDIT_AFTER_START_ALIAS);
+        final StaticSelector afterDurSel =
+                swingResolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_BOUNDS_EDIT_AFTER_DURATION_ALIAS);
+        final StaticSelector afterOffsetSel =
+                swingResolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_BOUNDS_EDIT_AFTER_OFFSET_ALIAS);
+
+        final Class<?> boundsEditClass = defineMovieBoundsEditClass(
+                loader,
+                classSel.ownerInternalName(),
+                List.of(
+                        trackFieldSel,
+                        beforeStartSel,
+                        beforeDurSel,
+                        beforeOffsetSel,
+                        afterStartSel,
+                        afterDurSel,
+                        afterOffsetSel));
+        final UndoableEdit boundsEdit =
+                (UndoableEdit) boundsEditClass.getDeclaredConstructor().newInstance();
+        setDeclaredField(boundsEdit, beforeStartSel.memberName(), 10);
+        setDeclaredField(boundsEdit, beforeOffsetSel.memberName(), 20);
+        setDeclaredField(boundsEdit, beforeDurSel.memberName(), 30);
+
+        // Edit is already on the Swing stack prior to undo(); first snapshot projection caches PARTIAL
+        movieManager.addEdit(boundsEdit);
+
+        final EditorHistorySnapshotProvider provider = new EditorHistorySnapshotProvider(Optional::empty, () -> 99L);
+        final List<PublishedCall> published = new ArrayList<>();
+        final List<Runnable> drains = new ArrayList<>();
+
+        try (SwingUndoIngress ingress = new SwingUndoIngress(
+                swingResolver,
+                provider,
+                (op, origin, subject, label) -> published.add(new PublishedCall(op, origin, subject, label)),
+                drains::add)) {
+            ingress.attach();
+
+            final HistorySnapshot preUndoSnap = provider.swingSnapshot(movieManager, swingResolver);
+            assertEquals(1, preUndoSnap.entries().size());
+            assertEquals(
+                    HistoryAction.DetailLevel.PARTIAL,
+                    preUndoSnap.entries().get(0).detail().detailLevel());
+            assertTrue(preUndoSnap
+                    .entries()
+                    .get(0)
+                    .detail()
+                    .changes()
+                    .get(0)
+                    .after()
+                    .isEmpty());
+
+            // Simulate undo() populating after fields + firing synchronous OP_LAZY_PRIMITIVE_POPULATED hook,
+            // followed immediately by redo() in the SAME drain batch (so canRedo() is false at drain time)
+            setDeclaredField(boundsEdit, afterStartSel.memberName(), 41);
+            setDeclaredField(boundsEdit, afterOffsetSel.memberName(), 51);
+            setDeclaredField(boundsEdit, afterDurSel.memberName(), 61);
+            movieManager.undo();
+            SwingUndoBridge.ingress().accept(boundsEdit, SwingUndoBridge.OP_LAZY_PRIMITIVE_POPULATED);
+            assertTrue(drains.isEmpty(), "OP_LAZY_PRIMITIVE_POPULATED must not schedule an async drain");
+            SwingUndoBridge.ingress().accept(movieManager, SwingUndoBridge.OP_UNDO);
+
+            movieManager.redo();
+            assertFalse(boundsEdit.canRedo(), "canRedo() is false after redo()");
+            SwingUndoBridge.ingress().accept(movieManager, SwingUndoBridge.OP_REDO);
+
+            assertEquals(1, drains.size(), "UNDO and REDO in the same batch must coalesce into one drain");
+            drains.remove(0).run();
+
+            final HistorySnapshot postCoalescedSnap = provider.swingSnapshot(movieManager, swingResolver);
+            assertEquals(1, postCoalescedSnap.entries().size());
+            assertEquals(1, postCoalescedSnap.position());
+            assertTrue(postCoalescedSnap.canUndo());
+            assertFalse(postCoalescedSnap.canRedo());
+            final HistoryEntryDetail detail = postCoalescedSnap.entries().get(0).detail();
+            assertEquals(HistoryAction.DetailLevel.FULL, detail.detailLevel());
+            assertEquals(
+                    Optional.of(HistoryVocabulary.encodeValueToken("MOVIE_TRACK_BOUNDS", "10", "20", "30")),
+                    detail.changes().get(0).before());
+            assertEquals(
+                    Optional.of(HistoryVocabulary.encodeValueToken("MOVIE_TRACK_BOUNDS", "41", "51", "61")),
+                    detail.changes().get(0).after());
+        }
+    }
+
+    private static Class<?> defineMovieBoundsEditClass(
+            final DynamicLoader loader, final String internalName, final List<StaticSelector> fields) {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "javax/swing/undo/AbstractUndoableEdit", null);
+        for (final StaticSelector field : fields) {
+            final String descriptor = field.descriptor().startsWith("L") ? "Ljava/lang/Object;" : field.descriptor();
+            cw.visitField(Opcodes.ACC_PUBLIC, field.memberName(), descriptor, null, null)
+                    .visitEnd();
+        }
+        final MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        mv.visitCode();
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitMethodInsn(Opcodes.INVOKESPECIAL, "javax/swing/undo/AbstractUndoableEdit", "<init>", "()V", false);
+        mv.visitInsn(Opcodes.RETURN);
+        mv.visitMaxs(1, 1);
+        mv.visitEnd();
+        cw.visitEnd();
+        return loader.define(internalName.replace('/', '.'), cw.toByteArray());
+    }
+
+    private static void setDeclaredField(final Object target, final String fieldName, final Object value)
+            throws Exception {
+        final Field field = target.getClass().getDeclaredField(fieldName);
+        field.setAccessible(true);
+        field.set(target, value);
     }
 
     private static HistoryEntryDetail nativePropertyDetail(

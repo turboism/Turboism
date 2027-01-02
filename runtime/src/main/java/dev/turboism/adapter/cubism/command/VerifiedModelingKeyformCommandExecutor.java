@@ -5,6 +5,10 @@ import dev.turboism.adapter.cubism.command.keyform.AutoBlend4CornerPropertySuppo
 import dev.turboism.adapter.cubism.command.keyform.ExtendedInterpolationEditSupport;
 import dev.turboism.adapter.cubism.command.keyform.ReverseAllKeysSupport;
 import dev.turboism.adapter.cubism.command.modeling.EditorCommandLifecycleHooks;
+import dev.turboism.adapter.cubism.command.modeling.ModelingRotationParameterSelectorContract;
+import dev.turboism.adapter.cubism.command.modeling.ModelingScaleSelectorContract;
+import dev.turboism.adapter.cubism.command.modeling.RotationDeformerParameterCreationSupport;
+import dev.turboism.adapter.cubism.command.multikey.MultiKeyCommandAliases;
 import dev.turboism.adapter.cubism.command.multikey.VerifiedModelingMultiKeyCommandExecutor;
 import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureVetoedException;
@@ -747,82 +751,79 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
 
     private EditorCommandResult addParameterForRotationDeformer(
             final EditorAddParameterForRotationDeformerRequest request) {
+        support.requireResolvable(Aliases.CANVAS_GROUP_ADD);
+        support.requireCommonModelingSelectors(
+                modelingCommandResolver, ModelingRotationParameterSelectorContract.coreSelectors());
         support.requireCommonModelingSelectors(
                 modelingCommandResolver,
                 Aliases.MODELING_EDIT_MODE_BEGIN_EDIT,
                 Aliases.MODELING_EDIT_MODE_END_EDIT,
-                Aliases.MODELING_PARAM_UTILS_INSTANCE,
-                Aliases.MODELING_PARAM_UTILS_ADD_FOR_ROTATION_DEFORMER,
                 Aliases.MODELING_ROTATION_DEFORMER_SOURCE_CLASS,
                 Aliases.MODELING_DEFORMER_SOURCE_GUID,
-                Aliases.MODELING_MODEL_GET_ROTATION_DEFORMER);
+                Aliases.MODELING_MODEL_GET_ROTATION_DEFORMER,
+                Aliases.MODELING_MODEL_SOURCE_UPDATE_INSTANCES,
+                Aliases.MODELING_PARAMETER_GUID,
+                ModelingScaleSelectorContract.MODELING_CONTROLLABLE_CURRENT_KEYFORM,
+                Aliases.MODELING_CONTROLLABLE_GET_HANDLER,
+                MultiKeyCommandAliases.MODELING_CONTROLLABLE_HANDLER_CREATE_UNDO_GRID_EDIT,
+                Aliases.MODELING_CONTROLLABLE_KEYFORM_GRID,
+                Aliases.MODELING_CONTROLLABLE_KEYFORM,
+                Aliases.MODELING_KEYFORM_GRID_CONTAINS_PARAMETER,
+                MultiKeyCommandAliases.MODELING_KEYFORM_GRID_ADD_KEY,
+                MultiKeyCommandAliases.MODELING_KEYFORM_GRID_FIND_KEYFORM,
+                Aliases.MODELING_KEYFORM_ON_GRID_FORM_GUID,
+                MultiKeyCommandAliases.MODELING_MODEL_PARAMETER_SET,
+                MultiKeyCommandAliases.MODELING_PARAMETER_SET_DEEP_COPY,
+                MultiKeyCommandAliases.MODELING_PARAMETER_SET_SET_DEFAULT_VALUES,
+                MultiKeyCommandAliases.MODELING_PARAMETER_SET_SET_VALUE,
+                ModelingScaleSelectorContract.MODELING_ROTATION_DEFORMER_FORM_CLASS);
+        final GeneratedCommandCallSites sites = support.callSites(modelingCommandResolver);
+        final boolean useKeyformUtils = sites.hasModelingKeyformUtilsAddKey()
+                && sites.hasModelingKeyformUtilsInstanceStaticField()
+                && sites.hasNewModelingKeyformUtilsKeyParam();
+        if (useKeyformUtils) {
+            support.requireCommonModelingSelectors(
+                    modelingCommandResolver, ModelingRotationParameterSelectorContract.keyformUtilsSelectors());
+        }
         final VerifiedCommandSupport.ModelingContext context = support.openModelingContext();
-        if (context.model() == null || support.isModelingEditing(modelingCommandResolver, context.editMode())) {
+        if (context.model() == null
+                || context.modelSource() == null
+                || support.isModelingEditing(modelingCommandResolver, context.editMode())) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        final List<?> selected = support.selectedObjects(modelingCommandResolver, context.editMode());
-        final List<Object> rotationDeformers = new ArrayList<>(selected.size());
-        for (Object obj : selected) {
-            if (!support.callSites(modelingCommandResolver)
-                    .modelingRotationDeformerSourceClass()
-                    .isInstance(obj)) {
-                continue;
-            }
-            final Object guid = support.callSites(modelingCommandResolver)
-                    .modelingDeformerSourceGuid()
-                    .invoke(obj);
-            if (guid == null) {
-                continue;
-            }
-            final Object deformer = support.callSites(modelingCommandResolver)
-                    .modelingModelGetRotationDeformer()
-                    .invoke(context.model(), guid);
-            if (deformer != null) {
-                rotationDeformers.add(deformer);
-            }
+        final RotationDeformerParameterCreationSupport.HostCallSites hostSites =
+                toRotationParameterCallSites(sites, useKeyformUtils);
+        final List<RotationDeformerParameterCreationSupport.RotationDeformerTarget> rotationTargets =
+                RotationDeformerParameterCreationSupport.collectTargets(
+                        support.selectedObjects(modelingCommandResolver, context.editMode()),
+                        context.model(),
+                        hostSites);
+        if (rotationTargets.isEmpty()) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        if (rotationDeformers.isEmpty()) {
+        final Object parameterSourceSet =
+                sites.modelingModelSourceParameterSourceSet().invoke(context.modelSource());
+        if (parameterSourceSet == null) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+        }
+        final Object parameterId = sites.newModelingParameterId().construct(request.parameterId());
+        if (sites.modelingParameterSourceSetGetById().invoke(parameterSourceSet, parameterId) != null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
         final Supplier<EditorCommandResult> writeAction = () -> support.executeModelingEditTransaction(
                 modelingCommandResolver,
                 context,
-                rotationDeformers,
+                rotationTargets,
                 request.commandId(),
                 "Add Parameter For Rotation Deformer",
-                (ctx, targets, groupUndo) -> {
-                    final Object paramUtils = support.callSites(modelingCommandResolver)
-                            .modelingParamUtilsInstanceStaticField()
-                            .readStatic();
-                    final String desc = modelingCommandResolver
-                            .verifiedSelector(Aliases.MODELING_PARAM_UTILS_ADD_FOR_ROTATION_DEFORMER)
-                            .descriptor();
-                    if (desc.endsWith("I)V")) {
-                        support.callSites(modelingCommandResolver)
-                                .modelingParamUtilsAddForRotationDeformer()
-                                .invoke(
-                                        paramUtils,
-                                        ctx.model(),
-                                        targets,
-                                        request.parameterName(),
-                                        request.parameterId(),
-                                        request.angleRange(),
-                                        groupUndo,
-                                        request.insertIndex());
-                    } else {
-                        support.callSites(modelingCommandResolver)
-                                .modelingParamUtilsAddForRotationDeformer()
-                                .invoke(
-                                        paramUtils,
-                                        ctx.model(),
-                                        targets,
-                                        request.parameterName(),
-                                        request.parameterId(),
-                                        request.angleRange(),
-                                        groupUndo);
-                    }
-                    return true;
-                });
+                (ctx, targets, groupUndo) -> RotationDeformerParameterCreationSupport.executeTransaction(
+                        request,
+                        ctx.model(),
+                        ctx.modelSource(),
+                        parameterId,
+                        rotationTargets,
+                        hostSites,
+                        undoable -> support.admitUndoable(groupUndo, "Add Parameter For Rotation Deformer", undoable)));
         final ParameterStructureLifecycleEvents events = parameterStructureLifecycleEvents;
         if (events != null) {
             final String modelIdentity = resolveModelIdentity(context.modelSource());
@@ -843,6 +844,43 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
         }
         return DeferredSemanticLifecycleScope.enterIfPresent(
                 writeAction, result -> result != null && result.executed());
+    }
+
+    private static RotationDeformerParameterCreationSupport.HostCallSites toRotationParameterCallSites(
+            final GeneratedCommandCallSites sites, final boolean useKeyformUtils) {
+        return new RotationDeformerParameterCreationSupport.HostCallSites(
+                sites.modelingRotationDeformerSourceClass(),
+                sites.modelingDeformerSourceGuid(),
+                sites.modelingModelGetRotationDeformer(),
+                sites.modelingControllableCurrentKeyform(),
+                sites.modelingRotationDeformerFormClass(),
+                sites.modelingRotationDeformerFormGetAngle(),
+                sites.modelingRotationDeformerFormSetAngle(),
+                sites.modelingParameterSourceTypeNormalStaticField(),
+                sites.newModelingParameterSource(),
+                sites.modelingParameterGuid(),
+                sites.modelingModelSourceRootParameterGroup(),
+                sites.modelingParameterGroupChildren(),
+                sites.modelingModelSourceHandler(),
+                sites.modelingModelHandlerAddParameter(),
+                sites.modelingControllableKeyformGrid(),
+                sites.modelingKeyformGridContainsParameter(),
+                sites.modelingControllableGetHandlerDynM(),
+                sites.modelingControllableHandlerCreateUndoGridEdit(),
+                sites.modelingKeyformGridAddKey(),
+                sites.modelingModelSourceSetup(),
+                sites.modelingModelSourceUpdateInstances(),
+                sites.modelingModelParameterSet(),
+                sites.modelingParameterSetDeepCopy(),
+                sites.modelingParameterSetSetDefaultValues(),
+                sites.modelingParameterSetSetValue(),
+                sites.modelingKeyformGridFindKeyform(),
+                sites.modelingKeyformOnGridFormGuidDynM(),
+                sites.modelingControllableKeyform(),
+                useKeyformUtils,
+                useKeyformUtils ? sites.modelingKeyformUtilsInstanceStaticField() : null,
+                useKeyformUtils ? sites.newModelingKeyformUtilsKeyParam() : null,
+                useKeyformUtils ? sites.modelingKeyformUtilsAddKey() : null);
     }
 
     private String resolveModelIdentity(final Object modelSource) {

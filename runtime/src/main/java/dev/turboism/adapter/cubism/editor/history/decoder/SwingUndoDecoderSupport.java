@@ -190,8 +190,15 @@ final class SwingUndoDecoderSupport {
         if (!(edit instanceof UndoableEdit undoable)) {
             return false;
         }
+        if (SwingUndoDecoderRegistry.wasLazyPrimitiveAfterPopulated(edit)) {
+            return true;
+        }
         try {
-            return undoable.canRedo();
+            if (undoable.canRedo()) {
+                SwingUndoDecoderRegistry.markLazyPrimitiveAfterPopulated(edit);
+                return true;
+            }
+            return false;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return false;

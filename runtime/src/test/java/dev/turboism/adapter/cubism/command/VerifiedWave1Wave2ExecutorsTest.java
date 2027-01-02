@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -12,6 +13,7 @@ import dev.turboism.adapter.cubism.command.fade.VerifiedFadeCommandAliases;
 import dev.turboism.adapter.cubism.command.keyform.AutoBlend4CornerPropertySupport;
 import dev.turboism.adapter.cubism.command.keyform.ReverseAllKeysSupport;
 import dev.turboism.adapter.cubism.command.lipsync.VerifiedAnimationLipSyncAliases;
+import dev.turboism.adapter.cubism.command.modeling.ModelingRotationParameterSelectorContract;
 import dev.turboism.adapter.cubism.command.modeling.ModelingScaleSelectorContract;
 import dev.turboism.adapter.cubism.command.multikey.MultiKeyCommandAliases;
 import dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents;
@@ -1060,24 +1062,39 @@ class VerifiedWave1Wave2ExecutorsTest {
                         .status());
         assertEquals(explicitSlots, host.lastAutoDeformerAssignments);
 
-        // ADD_PARAMETER_FOR_ROTATION_DEFORMER: 7-arg on 5.3.05, 6-arg on 5.2.03.
+        // ADD_PARAMETER_FOR_ROTATION_DEFORMER: exact parameterId/parameterName & KeyformUtils on 5.3.05,
+        // KeyformGridSource.addKey on 5.1.03, and clamped insertIndex on both.
         host.selector.setItems(List.of(host.rotationDeformerSource));
+        ((FakeRotationDeformerForm) host.rotationDeformerSource.currentKeyform).angle = 12.0f;
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
                 adapter53
                         .execute(new EditorAddParameterForRotationDeformerRequest("ArmRot", "ParamArmRot", 30.0f, 2))
                         .status());
-        assertEquals(1, host.addParam7ArgCalls);
-        assertEquals(List.of(host.rotationDeformerInstance), host.lastAddParamDeformers);
+        assertEquals(1, host.keyformUtilsAddKeyCalls);
+        assertEquals(2, host.lastAddedParameterIndex);
+        FakeParameter created53 = host.document.getParameterSourceSet().get(new FakeId("ParamArmRot"));
+        assertNotNull(created53);
+        assertEquals("ParamArmRot", created53.getId().getIdString());
+        assertEquals("ArmRot", created53.name);
+        assertEquals(-30.0f, created53.getMinValue(), 1e-4f);
+        assertEquals(30.0f, created53.getMaxValue(), 1e-4f);
+        assertEquals(0.0f, created53.getDefaultValue(), 1e-4f);
+        assertEquals(FakeParameterType.NORMAL, created53.type);
 
-        VerifiedEditorCommandAdapter adapter5203 = host.adapter("5.2.03");
+        VerifiedEditorCommandAdapter adapter5103 = host.adapter("5.1.03");
+        int gridAddCallsBefore = host.gridAddKeyCalls;
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
-                adapter5203
-                        .execute(new EditorAddParameterForRotationDeformerRequest("ArmRot", "ParamArmRot", 30.0f, 0))
+                adapter5103
+                        .execute(new EditorAddParameterForRotationDeformerRequest(
+                                "ArmRotLegacy", "ParamArmRotLegacy", 25.0f, 999))
                         .status());
-        assertEquals(1, host.addParam6ArgCalls);
-        assertEquals(List.of(host.rotationDeformerInstance), host.lastAddParamDeformers);
+        assertEquals(gridAddCallsBefore + 3, host.gridAddKeyCalls);
+        FakeParameter created51 = host.document.getParameterSourceSet().get(new FakeId("ParamArmRotLegacy"));
+        assertNotNull(created51);
+        assertEquals("ArmRotLegacy", created51.name);
+        assertEquals(host.document.getRootParameterGroup().getChildren().size() - 1, host.lastAddedParameterIndex);
         host.selector.setItems(List.of(host.selectable));
 
         // Rollback on failure.
@@ -2129,17 +2146,146 @@ class VerifiedWave1Wave2ExecutorsTest {
         assertEquals(beginCallsBefore, host.editMode.beginEditCalls, "no edit transaction should open");
         assertEquals(dirtyBefore, host.document.dirtyCount, "document should not be marked dirty");
 
-        // Mixed selection filters out non-rotation objects and passes CRotationDeformer instances.
+        // Mixed selection filters out non-rotation objects and binds only the rotation deformer.
         host.selector.setItems(List.of(host.selectable, warpDeformer, host.rotationDeformerSource, host.artPath));
+        ((FakeRotationDeformerForm) host.rotationDeformerSource.currentKeyform).angle = 10.0f;
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
                 adapter53
                         .execute(new EditorAddParameterForRotationDeformerRequest("ArmRot", "ParamArmRot", 45.0f, 1))
                         .status());
-        assertEquals(1, host.addParam7ArgCalls);
-        assertEquals(List.of(host.rotationDeformerInstance), host.lastAddParamDeformers);
+        assertEquals(1, host.keyformUtilsAddKeyCalls);
+        assertEquals(1, host.lastAddedParameterIndex);
+        FakeParameter created = host.document.getParameterSourceSet().get(new FakeId("ParamArmRot"));
+        assertNotNull(created);
+        assertEquals("ArmRot", created.name);
+        assertTrue(host.rotationDeformerSource.keyformGrid().containsParameter(created.getGuid()));
         assertEquals(beginCallsBefore + 1, host.editMode.beginEditCalls);
         assertEquals(dirtyBefore + 1, host.document.dirtyCount);
+    }
+
+    @Test
+    void addParameterForRotationDeformerCreatesCustomParamClampsIndexBindsMultipleAndRollsBack() {
+        FakeModelingHost host = new FakeModelingHost();
+        VerifiedEditorCommandAdapter adapter53 = host.adapter("5.3.05");
+        VerifiedEditorCommandAdapter adapter50 = host.adapter("5.0.00");
+
+        // Second selected rotation deformer with a distinct initial angle.
+        FakeRotationDeformerSource secondSource = new FakeRotationDeformerSource("rot-deformer-2");
+        FakeRotationDeformer secondInstance = new FakeRotationDeformer("rot-deformer-2", secondSource);
+        host.model.registerRotationDeformer(secondSource.deformerGuid, secondInstance);
+        ((FakeRotationDeformerForm) host.rotationDeformerSource.currentKeyform).angle = 15.0f;
+        ((FakeRotationDeformerForm) secondSource.currentKeyform).angle = -10.0f;
+
+        // Multi-selection + out-of-bounds insertIndex clamps to end of rootParameterGroup.
+        int initialParamCount =
+                host.document.getRootParameterGroup().getChildren().size();
+        host.selector.setItems(List.of(host.rotationDeformerSource, secondSource));
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorAddParameterForRotationDeformerRequest(
+                                "Custom Arm", "ParamCustomArm", 30.0f, 999))
+                        .status());
+        assertEquals(initialParamCount, host.lastAddedParameterIndex);
+        FakeParameter param = host.document.getParameterSourceSet().get(new FakeId("ParamCustomArm"));
+        assertNotNull(param);
+        assertEquals("ParamCustomArm", param.getId().getIdString());
+        assertEquals("Custom Arm", param.name);
+        assertEquals(-30.0f, param.getMinValue(), 1e-4f);
+        assertEquals(30.0f, param.getMaxValue(), 1e-4f);
+        assertEquals(0.0f, param.getDefaultValue(), 1e-4f);
+        assertEquals(FakeParameterType.NORMAL, param.type);
+        assertEquals(param, host.document.getRootParameterGroup().getChildren().get(initialParamCount));
+        assertEquals(2, host.keyformUtilsAddKeyCalls);
+        assertEquals(1, host.setupCalls);
+
+        // Verify three-point angles (currentAngle - paramValue) on both selected rotation deformers.
+        assertEquals(45.0f, rotationAngleFor(host.rotationDeformerSource, param.getGuid(), -30.0f), 1e-4f);
+        assertEquals(15.0f, rotationAngleFor(host.rotationDeformerSource, param.getGuid(), 0.0f), 1e-4f);
+        assertEquals(-15.0f, rotationAngleFor(host.rotationDeformerSource, param.getGuid(), 30.0f), 1e-4f);
+        assertEquals(20.0f, rotationAngleFor(secondSource, param.getGuid(), -30.0f), 1e-4f);
+        assertEquals(-10.0f, rotationAngleFor(secondSource, param.getGuid(), 0.0f), 1e-4f);
+        assertEquals(-40.0f, rotationAngleFor(secondSource, param.getGuid(), 30.0f), 1e-4f);
+
+        // Duplicate parameterId returns INVALID_STATE without opening a transaction or mutating the model.
+        int beginBefore = host.editMode.beginEditCalls;
+        int dirtyBefore = host.document.dirtyCount;
+        int undoPosBefore = host.undoManager.pos;
+        int countBefore = host.document.getRootParameterGroup().getChildren().size();
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53
+                        .execute(new EditorAddParameterForRotationDeformerRequest(
+                                "Duplicate", "ParamCustomArm", 20.0f, 0))
+                        .status());
+        assertEquals(beginBefore, host.editMode.beginEditCalls);
+        assertEquals(dirtyBefore, host.document.dirtyCount);
+        assertEquals(undoPosBefore, host.undoManager.pos);
+        assertEquals(
+                countBefore, host.document.getRootParameterGroup().getChildren().size());
+
+        // 5.0.00 (pre-KeyformUtils) inserts at exact valid index 1 and binds via KeyformGridSource.addKey.
+        FakeRotationDeformerSource legacySource = new FakeRotationDeformerSource("rot-deformer-legacy");
+        FakeRotationDeformer legacyInstance = new FakeRotationDeformer("rot-deformer-legacy", legacySource);
+        host.model.registerRotationDeformer(legacySource.deformerGuid, legacyInstance);
+        ((FakeRotationDeformerForm) legacySource.currentKeyform).angle = 5.0f;
+        host.selector.setItems(List.of(legacySource));
+        int gridAddsBefore = host.gridAddKeyCalls;
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter50
+                        .execute(new EditorAddParameterForRotationDeformerRequest(
+                                "Legacy Rot", "ParamLegacyRot", 20.0f, 1))
+                        .status());
+        assertEquals(gridAddsBefore + 3, host.gridAddKeyCalls);
+        assertEquals(1, host.lastAddedParameterIndex);
+        FakeParameter legacyParam = host.document.getParameterSourceSet().get(new FakeId("ParamLegacyRot"));
+        assertNotNull(legacyParam);
+        assertEquals(
+                legacyParam, host.document.getRootParameterGroup().getChildren().get(1));
+        assertEquals(25.0f, rotationAngleFor(legacySource, legacyParam.getGuid(), -20.0f), 1e-4f);
+        assertEquals(5.0f, rotationAngleFor(legacySource, legacyParam.getGuid(), 0.0f), 1e-4f);
+        assertEquals(-15.0f, rotationAngleFor(legacySource, legacyParam.getGuid(), 20.0f), 1e-4f);
+
+        // Mid-transaction failure rolls back the entire GroupUndo (parameter + keyform grid).
+        FakeRotationDeformerSource rollbackSource = new FakeRotationDeformerSource("rot-deformer-rollback");
+        FakeRotationDeformer rollbackInstance = new FakeRotationDeformer("rot-deformer-rollback", rollbackSource);
+        host.model.registerRotationDeformer(rollbackSource.deformerGuid, rollbackInstance);
+        host.selector.setItems(List.of(rollbackSource));
+        int paramsBeforeRollback =
+                host.document.getRootParameterGroup().getChildren().size();
+        int undoCountBefore = host.undoManager.undoCount;
+        host.failOnSetAngle = true;
+        try {
+            assertEquals(
+                    EditorCommandResult.Status.FAILED,
+                    adapter53
+                            .execute(new EditorAddParameterForRotationDeformerRequest(
+                                    "Rollback Param", "ParamRollback", 30.0f, 0))
+                            .status());
+        } finally {
+            host.failOnSetAngle = false;
+        }
+        assertEquals(undoCountBefore + 1, host.undoManager.undoCount, "partial transaction must roll back");
+        assertEquals(
+                paramsBeforeRollback,
+                host.document.getRootParameterGroup().getChildren().size());
+        assertNull(host.document.getParameterSourceSet().get(new FakeId("ParamRollback")));
+        assertTrue(rollbackSource.keyformGrid().boundParameters.isEmpty());
+        assertTrue(rollbackSource.keyformGrid().keyformsOnGrid.isEmpty());
+    }
+
+    private static float rotationAngleFor(
+            final FakeRotationDeformerSource source, final FakeParameterGuid paramGuid, final float paramValue) {
+        for (FakeKeyformOnGrid kfog : source.keyformGrid().keyformsOnGrid) {
+            for (FakeKeyOnParameter kop : kfog.getAccessKey().getKeys()) {
+                if (kop.getParameterGuid().equals(paramGuid) && Math.abs(kop.getValue() - paramValue) <= 1e-4f) {
+                    return ((FakeRotationDeformerForm) source.getKeyform(kfog.getFormGuid())).angle;
+                }
+            }
+        }
+        throw new AssertionError("No rotation keyform found for " + paramGuid.value + " at " + paramValue);
     }
 
     @Test
@@ -3724,7 +3870,8 @@ class VerifiedWave1Wave2ExecutorsTest {
         }
 
         final FakeRotationDeformerSource rotationDeformerSource = new FakeRotationDeformerSource("rot-deformer-1");
-        final FakeRotationDeformer rotationDeformerInstance = new FakeRotationDeformer("rot-deformer-1");
+        final FakeRotationDeformer rotationDeformerInstance =
+                new FakeRotationDeformer("rot-deformer-1", rotationDeformerSource);
         final FakeMeshEditorEditMode meshEditorEditMode =
                 new FakeMeshEditorEditMode(meshEditorUndoManager, List.of(new FakeMeshEditData(selectable)));
         final FakeDocument document = new FakeDocument(
@@ -3789,18 +3936,21 @@ class VerifiedWave1Wave2ExecutorsTest {
         int extendedInterpSyncCalls;
         List<Object> lastExtendedInterpSyncTargets = List.of();
         boolean lastExtendedInterpSyncFlag;
+        int keyformUtilsAddKeyCalls;
+        int gridAddKeyCalls;
+        int setupCalls;
+        int lastAddedParameterIndex = -1;
         int gridEditUndoCreatedCount;
         int addRemoveExtensionUndoCreatedCount;
         final Set<FakeParameterGuid> morphTargetParamGuids = new java.util.LinkedHashSet<>();
         final Set<FakeControllable> unaffectedByExtendedInterp =
                 java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         FakeControllable failExtendedInterpOnTarget;
-        int addParam6ArgCalls;
-        int addParam7ArgCalls;
         int drawOrderSetCalls;
         int failOnDrawOrderCallNumber;
         boolean failOnSetPositions;
-        List<?> lastAddParamDeformers = List.of();
+        boolean failOnSetup;
+        boolean failOnSetAngle;
         boolean failOnAutoBlend;
         boolean returnNullAutoBlendEditData;
         boolean returnNullReflectionMainSetting;
@@ -3809,7 +3959,7 @@ class VerifiedWave1Wave2ExecutorsTest {
         public static FakeModelingHost CURRENT;
         public static final FakeAutoBlend AUTO_BLEND = new FakeAutoBlend();
         public static final FakeExtendedInterp EXTENDED_INTERP = new FakeExtendedInterp();
-        public static final FakeParamUtils PARAM_UTILS = new FakeParamUtils();
+        public static final FakeKeyformUtils KEYFORM_UTILS = new FakeKeyformUtils();
         public static final FakeReflection REFLECTION = new FakeReflection();
 
         VerifiedEditorCommandAdapter adapter(final String version) {
@@ -4173,8 +4323,13 @@ class VerifiedWave1Wave2ExecutorsTest {
             String ctrlHandlerC = internalName(FakeControllableHandler.class);
             String simpleUndoC = internalName(FakeSimpleUndo.class);
             String eiC = internalName(FakeExtendedInterp.class);
-            String puC = internalName(FakeParamUtils.class);
+            String kuC = internalName(FakeKeyformUtils.class);
+            String kuParamC = internalName(FakeKeyformUtilsParam.class);
             String pC = internalName(FakeParameter.class);
+            String pTypeC = internalName(FakeParameterType.class);
+            String pSetSrcC = internalName(FakeParameterSourceSet.class);
+            String pGroupC = internalName(FakeParameterGroup.class);
+            String modelHandlerC = internalName(FakeModelHandler.class);
             String idC = internalName(FakeId.class);
             String pGuidC = internalName(FakeParameterGuid.class);
             String refC = internalName(FakeReflection.class);
@@ -4647,8 +4802,76 @@ class VerifiedWave1Wave2ExecutorsTest {
                             "SNS_CURVE",
                             "Ljava/lang/Object;",
                             PUB_STATIC),
+                    StaticSelector.method(
+                            ModelingRotationParameterSelectorContract.MODELING_MODEL_SOURCE_PARAMETER_SOURCE_SET,
+                            docC,
+                            "getParameterSourceSet",
+                            "()L" + pSetSrcC + ";",
+                            PUB),
+                    StaticSelector.method(
+                            ModelingRotationParameterSelectorContract.MODELING_MODEL_SOURCE_ROOT_PARAMETER_GROUP,
+                            docC,
+                            "getRootParameterGroup",
+                            "()L" + pGroupC + ";",
+                            PUB),
+                    StaticSelector.method(
+                            ModelingRotationParameterSelectorContract.MODELING_MODEL_SOURCE_HANDLER,
+                            docC,
+                            "getHandler",
+                            "()L" + modelHandlerC + ";",
+                            PUB),
+                    StaticSelector.method(
+                            ModelingRotationParameterSelectorContract.MODELING_MODEL_SOURCE_SETUP,
+                            docC,
+                            "setup",
+                            "()V",
+                            PUB),
+                    StaticSelector.method(
+                            ModelingRotationParameterSelectorContract.MODELING_PARAMETER_SOURCE_SET_GET_BY_ID,
+                            pSetSrcC,
+                            "get",
+                            "(L" + idC + ";)L" + pC + ";",
+                            PUB),
+                    StaticSelector.constructor(
+                            ModelingRotationParameterSelectorContract.MODELING_PARAMETER_ID_CTOR,
+                            idC,
+                            "(Ljava/lang/String;)V",
+                            PUB),
+                    StaticSelector.constructor(
+                            ModelingRotationParameterSelectorContract.MODELING_PARAMETER_SOURCE_CTOR,
+                            pC,
+                            "(L" + idC + ";Ljava/lang/String;FFFLjava/lang/String;L" + pGuidC + ";L" + pTypeC + ";)V",
+                            PUB),
                     StaticSelector.field(
-                            Aliases.MODELING_PARAM_UTILS_INSTANCE, hostC, "PARAM_UTILS", "L" + puC + ";", PUB_STATIC),
+                            ModelingRotationParameterSelectorContract.MODELING_PARAMETER_SOURCE_TYPE_NORMAL,
+                            pTypeC,
+                            "NORMAL",
+                            "L" + pTypeC + ";",
+                            PUB_STATIC),
+                    StaticSelector.method(
+                            ModelingRotationParameterSelectorContract.MODELING_PARAMETER_GROUP_CHILDREN,
+                            pGroupC,
+                            "getChildren",
+                            "()Ljava/util/List;",
+                            PUB),
+                    StaticSelector.method(
+                            ModelingRotationParameterSelectorContract.MODELING_MODEL_HANDLER_ADD_PARAMETER,
+                            modelHandlerC,
+                            "addParameter",
+                            "(L" + pGroupC + ";L" + pC + ";I)L" + simpleUndoC + ";",
+                            PUB),
+                    StaticSelector.method(
+                            ModelingRotationParameterSelectorContract.MODELING_ROTATION_DEFORMER_FORM_GET_ANGLE,
+                            internalName(FakeRotationDeformerForm.class),
+                            "getAngle",
+                            "()F",
+                            PUB),
+                    StaticSelector.method(
+                            ModelingRotationParameterSelectorContract.MODELING_ROTATION_DEFORMER_FORM_SET_ANGLE,
+                            internalName(FakeRotationDeformerForm.class),
+                            "setAngle",
+                            "(F)V",
+                            PUB),
                     StaticSelector.method(
                             Aliases.MODELING_MODEL_SOURCE_ALL_PARAMETERS,
                             docC,
@@ -5275,18 +5498,24 @@ class VerifiedWave1Wave2ExecutorsTest {
                         "setReflectRotDeformerPosition",
                         "(Z)V",
                         PUB));
+            }
+            if (!is50 && !version.startsWith("5.1.")) {
+                selectors.add(StaticSelector.field(
+                        ModelingRotationParameterSelectorContract.MODELING_KEYFORM_UTILS_INSTANCE,
+                        hostC,
+                        "KEYFORM_UTILS",
+                        "L" + kuC + ";",
+                        PUB_STATIC));
                 selectors.add(StaticSelector.method(
-                        Aliases.MODELING_PARAM_UTILS_ADD_FOR_ROTATION_DEFORMER,
-                        puC,
-                        "add7",
-                        "(Ljava/lang/Object;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;FLjava/lang/Object;I)V",
+                        ModelingRotationParameterSelectorContract.MODELING_KEYFORM_UTILS_ADD_KEY,
+                        kuC,
+                        "addKey",
+                        "(L" + ctrlC + ";L" + kuParamC + ";)V",
                         PUB));
-            } else {
-                selectors.add(StaticSelector.method(
-                        Aliases.MODELING_PARAM_UTILS_ADD_FOR_ROTATION_DEFORMER,
-                        puC,
-                        "add6",
-                        "(Ljava/lang/Object;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;FLjava/lang/Object;)V",
+                selectors.add(StaticSelector.constructor(
+                        ModelingRotationParameterSelectorContract.MODELING_KEYFORM_UTILS_KEY_PARAM_CTOR,
+                        kuParamC,
+                        "(L" + pGuidC + ";Ljava/util/List;)V",
                         PUB));
             }
 
@@ -5342,7 +5571,7 @@ class VerifiedWave1Wave2ExecutorsTest {
         }
     }
 
-    public static final class FakeControllableInstance {
+    public static class FakeControllableInstance {
         private final Object currentKeyform;
 
         FakeControllableInstance(final Object currentKeyform) {
@@ -5610,6 +5839,9 @@ class VerifiedWave1Wave2ExecutorsTest {
         FakePartSource rootPart;
         final List<FakeWarpDeformer> deformers = new ArrayList<>();
         final List<Object> extraObjects = new ArrayList<>();
+        final FakeParameterSourceSet parameterSourceSet;
+        final FakeParameterGroup rootParameterGroup;
+        final FakeModelHandler modelHandler;
         int updateInstancesCalls;
         int dirtyCount;
 
@@ -5619,8 +5851,30 @@ class VerifiedWave1Wave2ExecutorsTest {
                 final List<FakeArtMeshSource> artMeshes) {
             this.activeEditMode = editMode;
             this.parameters = new ArrayList<>(parameters);
+            this.parameterSourceSet = new FakeParameterSourceSet(this.parameters);
+            this.rootParameterGroup = new FakeParameterGroup(this.parameters);
+            this.modelHandler = new FakeModelHandler(this);
             this.artMeshes = new ArrayList<>(artMeshes);
             this.rootPart = new FakePartSource(false, false, artMeshes);
+        }
+
+        public FakeParameterSourceSet getParameterSourceSet() {
+            return parameterSourceSet;
+        }
+
+        public FakeParameterGroup getRootParameterGroup() {
+            return rootParameterGroup;
+        }
+
+        public FakeModelHandler getHandler() {
+            return modelHandler;
+        }
+
+        public void setup() {
+            FakeModelingHost.CURRENT.setupCalls++;
+            if (FakeModelingHost.CURRENT.failOnSetup) {
+                throw new IllegalStateException("Injected setup failure");
+            }
         }
 
         public FakePartSource getRootPart() {
@@ -5691,6 +5945,7 @@ class VerifiedWave1Wave2ExecutorsTest {
         private final int undoGeometryBlendGeneration;
         private final FakeDeformerGuid undoDrawableDeformerGuid;
         private final List<FakeKeyformOnGrid> undoGridKeyforms;
+        private final Set<FakeParameterGuid> undoGridBoundParams;
         private final List<FakeParameterGuid> undoGridReversedParams;
         private final Map<FakeParameterGuid, List<FakeMorphTarget>> undoMorphTargets;
         private final Runnable customUndo;
@@ -5722,6 +5977,9 @@ class VerifiedWave1Wave2ExecutorsTest {
             this.customUndo = customUndo;
             this.customRedo = customRedo;
             this.undoGridReversedParams = target instanceof FakeGrid grid ? new ArrayList<>(grid.reversedParams) : null;
+            this.undoGridBoundParams = target instanceof FakeControllable c && c.keyformGrid() != null
+                    ? new HashSet<>(c.keyformGrid().boundParameters)
+                    : null;
             if (target instanceof FakeForm form) {
                 this.undoDrawOrder = form.drawOrder;
                 this.undoOpacity = form.opacity;
@@ -5988,6 +6246,10 @@ class VerifiedWave1Wave2ExecutorsTest {
                     this.redoGridKeyforms = new ArrayList<>(controllable.keyformGrid().keyformsOnGrid);
                     controllable.keyformGrid().keyformsOnGrid.clear();
                     controllable.keyformGrid().keyformsOnGrid.addAll(undoGridKeyforms);
+                }
+                if (undoGridBoundParams != null && controllable.keyformGrid() != null) {
+                    controllable.keyformGrid().boundParameters.clear();
+                    controllable.keyformGrid().boundParameters.addAll(undoGridBoundParams);
                 }
                 if (undoMorphTargets != null) {
                     this.redoMorphTargets = controllable.morphTargetSet.snapshot();
@@ -6559,6 +6821,7 @@ class VerifiedWave1Wave2ExecutorsTest {
 
     public static final class FakeRotationDeformerForm extends FakeDeformerForm {
         float scale;
+        float angle;
 
         FakeRotationDeformerForm() {
             this(1.0f);
@@ -6574,6 +6837,17 @@ class VerifiedWave1Wave2ExecutorsTest {
 
         public void setScale(final float scale) {
             this.scale = scale;
+        }
+
+        public float getAngle() {
+            return angle;
+        }
+
+        public void setAngle(final float angle) {
+            if (FakeModelingHost.CURRENT != null && FakeModelingHost.CURRENT.failOnSetAngle) {
+                throw new IllegalStateException("Injected setAngle failure");
+            }
+            this.angle = angle;
         }
     }
 
@@ -6655,18 +6929,26 @@ class VerifiedWave1Wave2ExecutorsTest {
         }
     }
 
-    public static final class FakeRotationDeformer {
+    public static final class FakeRotationDeformer extends FakeControllableInstance {
         final String guid;
+        final FakeRotationDeformerSource source;
 
-        FakeRotationDeformer(final String guid) {
+        FakeRotationDeformer(final String guid, final FakeRotationDeformerSource source) {
+            super(source.currentKeyform);
             this.guid = guid;
+            this.source = source;
+        }
+
+        @Override
+        public Object getCurrentKeyform() {
+            return source.currentKeyform;
         }
     }
 
     public static final class FakeId {
         private final String value;
 
-        FakeId(final String value) {
+        public FakeId(final String value) {
             this.value = value;
         }
 
@@ -6683,12 +6965,86 @@ class VerifiedWave1Wave2ExecutorsTest {
         }
     }
 
+    public static final class FakeParameterType {
+        public static final FakeParameterType NORMAL = new FakeParameterType("NORMAL");
+        public static final FakeParameterType MORPH_TARGET = new FakeParameterType("MORPH_TARGET");
+        final String name;
+
+        private FakeParameterType(final String name) {
+            this.name = name;
+        }
+    }
+
+    public static final class FakeParameterSourceSet {
+        private final List<FakeParameter> parameters;
+
+        FakeParameterSourceSet(final List<FakeParameter> parameters) {
+            this.parameters = parameters;
+        }
+
+        public FakeParameter get(final FakeId id) {
+            if (id == null) {
+                return null;
+            }
+            for (FakeParameter p : parameters) {
+                if (id.getIdString().equals(p.getId().getIdString())) {
+                    return p;
+                }
+            }
+            return null;
+        }
+    }
+
+    public static final class FakeParameterGroup {
+        private final List<FakeParameter> children;
+
+        FakeParameterGroup(final List<FakeParameter> children) {
+            this.children = children;
+        }
+
+        public List<FakeParameter> getChildren() {
+            return children;
+        }
+    }
+
+    public static final class FakeModelHandler {
+        private final FakeDocument document;
+
+        FakeModelHandler(final FakeDocument document) {
+            this.document = document;
+        }
+
+        public FakeSimpleUndo addParameter(
+                final FakeParameterGroup group, final FakeParameter parameter, final int index) {
+            group.getChildren().add(index, parameter);
+            FakeModelingHost.CURRENT.lastAddedParameterIndex = index;
+            FakeModelingHost.CURRENT.model.parameterSet.setDefault(parameter.getGuid(), parameter.getDefaultValue());
+            return new FakeSimpleUndo(
+                    "add-parameter",
+                    parameter,
+                    () -> {
+                        group.getChildren().remove(parameter);
+                        FakeModelingHost.CURRENT.model.parameterSet.defaults.remove(parameter.getGuid());
+                        FakeModelingHost.CURRENT.model.parameterSet.values.remove(parameter.getGuid());
+                    },
+                    () -> {
+                        int bounded = Math.min(index, group.getChildren().size());
+                        group.getChildren().add(bounded, parameter);
+                        FakeModelingHost.CURRENT.model.parameterSet.setDefault(
+                                parameter.getGuid(), parameter.getDefaultValue());
+                    });
+        }
+    }
+
     public static final class FakeParameter {
         final FakeId id;
+        final String name;
         final FakeParameterGuid guid;
         final float minValue;
         final float maxValue;
         final float defaultValue;
+        final String description;
+        final FakeParameterType type;
         final boolean morphTarget;
 
         FakeParameter(
@@ -6707,12 +7063,35 @@ class VerifiedWave1Wave2ExecutorsTest {
                 final float maxValue,
                 final float defaultValue,
                 final boolean morphTarget) {
-            this.id = new FakeId(id);
-            this.guid = guid;
+            this(
+                    new FakeId(id),
+                    id,
+                    minValue,
+                    maxValue,
+                    defaultValue,
+                    "",
+                    guid,
+                    morphTarget ? FakeParameterType.MORPH_TARGET : FakeParameterType.NORMAL);
+        }
+
+        public FakeParameter(
+                final FakeId id,
+                final String name,
+                final float minValue,
+                final float maxValue,
+                final float defaultValue,
+                final String description,
+                final FakeParameterGuid guid,
+                final FakeParameterType type) {
+            this.id = Objects.requireNonNull(id, "id");
+            this.name = Objects.requireNonNull(name, "name");
+            this.guid = guid != null ? guid : new FakeParameterGuid("param-guid-" + id.getIdString());
             this.minValue = minValue;
             this.maxValue = maxValue;
             this.defaultValue = defaultValue;
-            this.morphTarget = morphTarget;
+            this.description = description == null ? "" : description;
+            this.type = type != null ? type : FakeParameterType.NORMAL;
+            this.morphTarget = this.type == FakeParameterType.MORPH_TARGET;
         }
 
         public FakeId getId() {
@@ -6989,6 +7368,11 @@ class VerifiedWave1Wave2ExecutorsTest {
             }
             Map<FakeParameterGuid, String> before = new LinkedHashMap<>(owner.normalGridBindings);
             Map<FakeParameterGuid, String> after = new LinkedHashMap<>();
+            FakeGrid grid = owner.keyformGrid();
+            List<FakeKeyformOnGrid> beforeKeyforms = grid != null ? new ArrayList<>(grid.keyformsOnGrid) : null;
+            List<FakeKeyformOnGrid> afterKeyforms = new ArrayList<>();
+            Set<FakeParameterGuid> beforeBoundParams = grid != null ? new HashSet<>(grid.boundParameters) : null;
+            Set<FakeParameterGuid> afterBoundParams = new HashSet<>();
             boolean[] capturedAfter = {false};
             return new FakeSimpleUndo(
                     label,
@@ -6997,14 +7381,32 @@ class VerifiedWave1Wave2ExecutorsTest {
                         if (!capturedAfter[0]) {
                             after.clear();
                             after.putAll(owner.normalGridBindings);
+                            if (grid != null) {
+                                afterKeyforms.clear();
+                                afterKeyforms.addAll(grid.keyformsOnGrid);
+                                afterBoundParams.clear();
+                                afterBoundParams.addAll(grid.boundParameters);
+                            }
                             capturedAfter[0] = true;
                         }
                         owner.normalGridBindings.clear();
                         owner.normalGridBindings.putAll(before);
+                        if (grid != null) {
+                            grid.keyformsOnGrid.clear();
+                            grid.keyformsOnGrid.addAll(beforeKeyforms);
+                            grid.boundParameters.clear();
+                            grid.boundParameters.addAll(beforeBoundParams);
+                        }
                     },
                     () -> {
                         owner.normalGridBindings.clear();
                         owner.normalGridBindings.putAll(after);
+                        if (grid != null) {
+                            grid.keyformsOnGrid.clear();
+                            grid.keyformsOnGrid.addAll(afterKeyforms);
+                            grid.boundParameters.clear();
+                            grid.boundParameters.addAll(afterBoundParams);
+                        }
                     });
         }
 
@@ -7469,10 +7871,17 @@ class VerifiedWave1Wave2ExecutorsTest {
 
         public void addKey(final float keyValue, final FakeParameterGuid paramGuid) {
             boundParameters.add(paramGuid);
+            if (FakeModelingHost.CURRENT != null) {
+                FakeModelingHost.CURRENT.gridAddKeyCalls++;
+            }
             String kfGuid = "grid-kf-" + paramGuid.value + "-" + keyValue;
-            FakeForm kf = owner instanceof FakeArtPathSource ap ? ap.createDefaultArtPathKeyform() : new FakeForm();
-            if (owner != null) {
-                owner.keyformsByGuid.put(kfGuid, kf);
+            if (owner instanceof FakeRotationDeformerSource) {
+                owner.genericKeyformsByGuid.put(kfGuid, new FakeRotationDeformerForm());
+            } else {
+                FakeForm kf = owner instanceof FakeArtPathSource ap ? ap.createDefaultArtPathKeyform() : new FakeForm();
+                if (owner != null) {
+                    owner.keyformsByGuid.put(kfGuid, kf);
+                }
             }
             keyformsOnGrid.add(new FakeKeyformOnGrid(
                     kfGuid, new FakeKeyformGridAccessKey(List.of(new FakeKeyOnParameter(paramGuid, keyValue)))));
@@ -8010,39 +8419,23 @@ class VerifiedWave1Wave2ExecutorsTest {
         }
     }
 
-    public static final class FakeParamUtils {
-        public void add6(
-                final Object model,
-                final List<?> deformers,
-                final String name,
-                final String id,
-                final float range,
-                final Object undo) {
-            validateRotationDeformers(deformers);
-            FakeModelingHost.CURRENT.lastAddParamDeformers = List.copyOf(deformers);
-            FakeModelingHost.CURRENT.addParam6ArgCalls++;
-        }
+    public static final class FakeKeyformUtilsParam {
+        final FakeParameterGuid paramGuid;
+        final List<Float> keys;
 
-        public void add7(
-                final Object model,
-                final List<?> deformers,
-                final String name,
-                final String id,
-                final float range,
-                final Object undo,
-                final int index) {
-            validateRotationDeformers(deformers);
-            FakeModelingHost.CURRENT.lastAddParamDeformers = List.copyOf(deformers);
-            FakeModelingHost.CURRENT.addParam7ArgCalls++;
+        public FakeKeyformUtilsParam(final FakeParameterGuid paramGuid, final List<Float> keys) {
+            this.paramGuid = Objects.requireNonNull(paramGuid, "paramGuid");
+            this.keys = List.copyOf(Objects.requireNonNull(keys, "keys"));
         }
+    }
 
-        private static void validateRotationDeformers(final List<?> deformers) {
-            Objects.requireNonNull(deformers, "deformers");
-            for (Object item : deformers) {
-                if (!(item instanceof FakeRotationDeformer)) {
-                    throw new ClassCastException("Expected FakeRotationDeformer, got "
-                            + (item == null ? "null" : item.getClass().getName()));
-                }
+    public static final class FakeKeyformUtils {
+        public void addKey(final FakeControllable source, final FakeKeyformUtilsParam keyParam) {
+            Objects.requireNonNull(source, "source");
+            Objects.requireNonNull(keyParam, "keyParam");
+            FakeModelingHost.CURRENT.keyformUtilsAddKeyCalls++;
+            for (Float keyValue : keyParam.keys) {
+                source.keyformGrid().addKey(keyValue, keyParam.paramGuid);
             }
         }
     }

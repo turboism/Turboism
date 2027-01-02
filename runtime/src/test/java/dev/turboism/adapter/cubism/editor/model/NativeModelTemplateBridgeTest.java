@@ -773,6 +773,8 @@ public class NativeModelTemplateBridgeTest {
                                 + "import com.live2d.cubism.doc.model.CModelSource;\n"
                                 + "import java.io.File;\n"
                                 + "public final class " + modelSimple + " {\n"
+                                + "    public static volatile int LEGACY_LOAD_COUNT = 0;\n"
+                                + "    public static volatile boolean LEGACY_LOAD_ON_EDT = false;\n"
                                 + "    public static final a a = new a();\n"
                                 + "    private final CModelSource source;\n"
                                 + "    public " + modelSimple
@@ -782,6 +784,8 @@ public class NativeModelTemplateBridgeTest {
                                 + "    public CModelSource a() { return source; }\n"
                                 + "    public static final class a {\n"
                                 + "        public " + modelSimple + " a(File file, String label, int size) {\n"
+                                + "            LEGACY_LOAD_COUNT++;\n"
+                                + "            LEGACY_LOAD_ON_EDT = javax.swing.SwingUtilities.isEventDispatchThread();\n"
                                 + "            CModelSource src = new CModelSource();\n"
                                 + "            src.meshes.add(new CModelSource.Item(\"src-g1\", \"SrcMesh1\"));\n"
                                 + "            return new " + modelSimple + "(src, null, label, size);\n"
@@ -857,17 +861,19 @@ public class NativeModelTemplateBridgeTest {
             final NativeModelTemplateBridge bridge =
                     new NativeModelTemplateBridge(loader, "5.3.05", writer, coordinator);
 
-            // Off-EDT call is rejected
-            assertThrows(
-                    IllegalStateException.class,
-                    () -> bridge.exportTemplate(
-                            NativeModelTemplateBridge.ExportTarget.singleFile(outDir.resolve("off-edt.cmo3"))));
-
             final Class<?> appClass = Class.forName("com.live2d.cubism.CEAppCtrl", true, loader);
             final Field modeField = appClass.getField("SAVE_MODE");
             final Field thumbModeField = appClass.getField("THUMB_MODE");
             final Field editingField = appClass.getField("IS_EDITING");
             final Field hasViewField = appClass.getField("HAS_VIEW");
+
+            // Off-EDT call now succeeds via staged off-EDT pipeline
+            assertFalse(SwingUtilities.isEventDispatchThread());
+            final Path offEdtSingle = outDir.resolve("off-edt.cmo3");
+            bridge.exportTemplate(NativeModelTemplateBridge.ExportTarget.singleFile(offEdtSingle));
+            assertTrue(Files.isRegularFile(offEdtSingle));
+            assertTrue(Files.size(offEdtSingle) > 0L);
+            assertNoTempExportFiles(outDir);
 
             SwingUtilities.invokeAndWait(() -> {
                 try {
@@ -1091,12 +1097,24 @@ public class NativeModelTemplateBridgeTest {
                                 + "        public Object getSource() { return source; }\n"
                                 + "    }\n"
                                 + "    public static final class WritableImage {\n"
+                                + "        public static volatile boolean USE_J_IMAGE = false;\n"
+                                + "        public static volatile boolean GET_J_IMAGE_ON_EDT = false;\n"
+                                + "        public static volatile int WRITE_PNG_CALLS = 0;\n"
+                                + "        public static volatile java.awt.image.BufferedImage NEXT_IMAGE = null;\n"
+                                + "        public java.awt.Image getJImage() {\n"
+                                + "            GET_J_IMAGE_ON_EDT = javax.swing.SwingUtilities.isEventDispatchThread();\n"
+                                + "            return USE_J_IMAGE ? NEXT_IMAGE : null;\n"
+                                + "        }\n"
                                 + "        public void writeImageAsPng(OutputStream out) throws IOException {\n"
+                                + "            WRITE_PNG_CALLS++;\n"
                                 + "            out.write(\"PNG-STUB\".getBytes(StandardCharsets.UTF_8));\n"
                                 + "        }\n"
                                 + "    }\n"
                                 + "    public static final class Source {\n"
+                                + "        public static volatile boolean SAVE_ON_EDT = false;\n"
+                                + "        public static volatile boolean RENDER_ON_EDT = false;\n"
                                 + "        public boolean saveModel(File target, boolean backup) throws Exception {\n"
+                                + "            SAVE_ON_EDT = javax.swing.SwingUtilities.isEventDispatchThread();\n"
                                 + "            if (\"RETURN_FALSE\".equals(CEAppCtrl.SAVE_MODE)) { return false; }\n"
                                 + "            if (\"THROW\".equals(CEAppCtrl.SAVE_MODE)) { throw new IllegalArgumentException(\"boom\"); }\n"
                                 + "            if (\"THROW_IO_EXCEPTION\".equals(CEAppCtrl.SAVE_MODE)) {\n"
@@ -1118,6 +1136,7 @@ public class NativeModelTemplateBridgeTest {
                                 + "        }\n"
                                 + "        public static WritableImage getRenderedImage$default(\n"
                                 + "                Source s, int w, int h, Object a, Object b, Object c, int mask, Object d) {\n"
+                                + "            RENDER_ON_EDT = javax.swing.SwingUtilities.isEventDispatchThread();\n"
                                 + "            if (\"FAIL\".equals(CEAppCtrl.THUMB_MODE)) { return null; }\n"
                                 + "            return new WritableImage();\n"
                                 + "        }\n"
@@ -1452,6 +1471,236 @@ public class NativeModelTemplateBridgeTest {
             assertEquals(0, bridge.previewCacheSizeForTest(), "close() must clear preview cache");
         } finally {
             scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void exportTemplateOffEdtEncodesThumbnailWithFastPngAndHandlesFallbackAndCleanup(@TempDir final Path tempDir)
+            throws Exception {
+        final Path bundleDir = Files.createDirectories(tempDir.resolve("bundle-off-edt"));
+        final Path singleDir = Files.createDirectories(tempDir.resolve("single-off-edt"));
+        try (URLClassLoader loader = compileFakeExportHost(tempDir.resolve("fake-export-off-edt"))) {
+            final EditorAuthoringTransactionCoordinator coordinator =
+                    new EditorAuthoringTransactionCoordinator(new AvailableStubHost());
+            final EditorAuthoringWriter writer = write -> {
+                throw new AssertionError("exportTemplate must not invoke authoringWriter");
+            };
+            final NativeModelTemplateBridge bridge =
+                    new NativeModelTemplateBridge(loader, "5.3.05", writer, coordinator);
+
+            final Class<?> appClass = Class.forName("com.live2d.cubism.CEAppCtrl", true, loader);
+            final Class<?> sourceClass =
+                    Class.forName("com.live2d.cubism.view.context.CEViewContext_ModelingView$Source", true, loader);
+            final Class<?> imageClass = Class.forName(
+                    "com.live2d.cubism.view.context.CEViewContext_ModelingView$WritableImage", true, loader);
+
+            final java.awt.image.BufferedImage expectedImage =
+                    new java.awt.image.BufferedImage(4, 3, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+            expectedImage.setRGB(0, 0, 0xFF112233);
+            expectedImage.setRGB(3, 2, 0x80AABBCC);
+            imageClass.getField("NEXT_IMAGE").set(null, expectedImage);
+            imageClass.getField("USE_J_IMAGE").setBoolean(null, true);
+            imageClass.getField("WRITE_PNG_CALLS").setInt(null, 0);
+
+            assertFalse(SwingUtilities.isEventDispatchThread());
+
+            // 1. Bundle mode off-EDT captures BufferedImage on EDT and encodes PNG off-EDT via FastPngEncoder.
+            final Path bundleModel = bundleDir.resolve("hero.cmo3");
+            final Path bundleThumb = bundleDir.resolve("thumbnail.png");
+            final Path bundleMeta = bundleDir.resolve("hero.json");
+            bridge.exportTemplate(
+                    NativeModelTemplateBridge.ExportTarget.bundle(bundleModel, "hero", bundleThumb, bundleMeta));
+
+            assertTrue(sourceClass.getField("SAVE_ON_EDT").getBoolean(null), "saveModel must run on EDT");
+            assertTrue(sourceClass.getField("RENDER_ON_EDT").getBoolean(null), "thumbnail render must run on EDT");
+            assertTrue(imageClass.getField("GET_J_IMAGE_ON_EDT").getBoolean(null), "getJImage must run on EDT");
+            assertEquals(
+                    0,
+                    imageClass.getField("WRITE_PNG_CALLS").getInt(null),
+                    "FastPngEncoder off-EDT path must bypass CWritableImage.writeImageAsPng when getJImage succeeds");
+            assertTrue(Files.isRegularFile(bundleModel));
+            assertTrue(Files.isRegularFile(bundleThumb));
+            final java.awt.image.BufferedImage decoded = javax.imageio.ImageIO.read(bundleThumb.toFile());
+            assertNotNull(decoded, "FastPngEncoder output must be a valid PNG");
+            assertEquals(4, decoded.getWidth());
+            assertEquals(3, decoded.getHeight());
+            assertEquals(0xFF112233, decoded.getRGB(0, 0));
+            assertEquals(0x80AABBCC, decoded.getRGB(3, 2));
+            final String metaJson = Files.readString(bundleMeta, StandardCharsets.UTF_8);
+            assertTrue(metaJson.contains("\"Thumbnail\":\"thumbnail.png\""));
+            assertNoTempExportFiles(bundleDir);
+
+            // 2. Fallback to writeImageAsPng when getJImage() returns null.
+            imageClass.getField("USE_J_IMAGE").setBoolean(null, false);
+            bridge.exportTemplate(
+                    NativeModelTemplateBridge.ExportTarget.bundle(bundleModel, "hero", bundleThumb, bundleMeta));
+            assertEquals(1, imageClass.getField("WRITE_PNG_CALLS").getInt(null));
+            assertEquals("PNG-STUB", Files.readString(bundleThumb, StandardCharsets.UTF_8));
+            assertNoTempExportFiles(bundleDir);
+
+            // 3. No-thumbnail mode deletes stale thumbnail.png and writes empty Thumbnail field.
+            appClass.getField("THUMB_MODE").set(null, "FAIL");
+            bridge.exportTemplate(
+                    NativeModelTemplateBridge.ExportTarget.bundle(bundleModel, "hero", bundleThumb, bundleMeta));
+            assertFalse(Files.exists(bundleThumb), "Stale thumbnail.png must be deleted when thumbnail is absent");
+            assertTrue(Files.readString(bundleMeta, StandardCharsets.UTF_8).contains("\"Thumbnail\":\"\""));
+            assertNoTempExportFiles(bundleDir);
+            appClass.getField("THUMB_MODE").set(null, "SUCCESS");
+
+            // 4. Single-file mode off-EDT writes only .cmo3.
+            final Path soloFile = singleDir.resolve("solo.cmo3");
+            bridge.exportTemplate(NativeModelTemplateBridge.ExportTarget.singleFile(soloFile));
+            assertTrue(Files.isRegularFile(soloFile));
+            assertFalse(Files.exists(singleDir.resolve("thumbnail.png")));
+            assertNoTempExportFiles(singleDir);
+
+            // 5. I/O failure preserves existing bundle files and leaves no temp files.
+            Files.writeString(bundleModel, "KEEP-MODEL", StandardCharsets.UTF_8);
+            Files.writeString(bundleMeta, "KEEP-META", StandardCharsets.UTF_8);
+            appClass.getField("SAVE_MODE").set(null, "PARTIAL_THEN_IO_EXCEPTION");
+            assertThrows(
+                    UncheckedIOException.class,
+                    () -> bridge.exportTemplate(NativeModelTemplateBridge.ExportTarget.bundle(
+                            bundleModel, "hero", bundleThumb, bundleMeta)));
+            assertEquals("KEEP-MODEL", Files.readString(bundleModel, StandardCharsets.UTF_8));
+            assertEquals("KEEP-META", Files.readString(bundleMeta, StandardCharsets.UTF_8));
+            assertNoTempExportFiles(bundleDir);
+        }
+    }
+
+    @Test
+    void applyAndApplyFileOffEdtPreloadFallbackLegacyAndVeto(@TempDir final Path tempDir) throws Exception {
+        final Path localRoot = Files.createDirectories(tempDir.resolve("local_off_edt"));
+        final Path officialRoot = Files.createDirectories(tempDir.resolve("official_off_edt"));
+        final Path tplDir = Files.createDirectories(localRoot.resolve("rig_a"));
+        final Path tplCmo3 = tplDir.resolve("rig_a.cmo3");
+        Files.writeString(tplCmo3, "stub-cmo3-rig-a", StandardCharsets.UTF_8);
+        NativeModelTemplateBridge.writeMetadataJson(
+                tplDir.resolve("rig_a.json"), "rig_a", "rig_a.cmo3", "", "desc", "author");
+
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try (URLClassLoader loader =
+                compileFakeCubism53Host(tempDir.resolve("fake-53-off-edt"), localRoot, officialRoot)) {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner owner = broker.admit("test.template.offedt.veto");
+            owner.activate();
+            final PluginEventBus bus = new PluginEventBus(broker, owner.key(), PermissionChecker.allowAll());
+            final AtomicBoolean vetoApplyFile = new AtomicBoolean(false);
+            final List<ModelTemplateLifecycleEvent> lifecycleRecorded = new CopyOnWriteArrayList<>();
+            bus.subscribe(ModelTemplateLifecycleEvent.BeforeVeto.class, event -> {
+                if (event.operation() == ModelTemplateLifecycleEvent.Operation.APPLY_FILE && vetoApplyFile.get()) {
+                    event.cancel("apply-file-blocked");
+                }
+            });
+            bus.subscribe(ModelTemplateLifecycleEvent.Before.class, lifecycleRecorded::add);
+            bus.subscribe(ModelTemplateLifecycleEvent.On.class, lifecycleRecorded::add);
+            bus.subscribe(ModelTemplateLifecycleEvent.After.class, lifecycleRecorded::add);
+
+            final EditorAuthoringTransactionCoordinator coordinator =
+                    new EditorAuthoringTransactionCoordinator(new AvailableStubHost());
+            final Class<?> groupUndoClass = Class.forName("com.live2d.undo.GroupUndo", true, loader);
+            final Object fakeEditGroup = groupUndoClass.getDeclaredConstructor().newInstance();
+            final EditorAuthoringWriter writer = write -> {
+                final var contribution = write.contribution(() -> true);
+                contribution.undoAdmission().admit(fakeEditGroup, write.label());
+                contribution.mutation().run();
+                assertTrue(contribution.applied().getAsBoolean());
+            };
+            final ModelTemplateLifecycleEvents events = new ModelTemplateLifecycleEvents();
+            events.attachEventBroker(broker);
+            final NativeModelTemplateBridge bridge =
+                    new NativeModelTemplateBridge(loader, "5.3.05", writer, coordinator, events);
+            bridge.bindInvalidationEventBroker(broker);
+
+            final Class<?> templateModelClass =
+                    Class.forName("com.live2d.cubism.doc.modeling.ui.template.FakeTemplateModel", true, loader);
+            final Field loadCount = templateModelClass.getField("LOAD_COUNT");
+            final Field loadOffEdt = templateModelClass.getField("LOAD_OFF_EDT_COUNT");
+            final Field loadOnEdt = templateModelClass.getField("LOAD_ON_EDT_COUNT");
+            final Field failOffEdt = templateModelClass.getField("FAIL_OFF_EDT");
+
+            assertFalse(SwingUtilities.isEventDispatchThread());
+
+            // 1. Off-EDT apply() on cache miss preloads .cmo3 off-EDT and reuses it on EDT.
+            final ModelTemplateService.ApplyResult applied = bridge.apply(new ModelTemplateService.ApplyRequest(
+                    "local:rig_a",
+                    List.of(),
+                    List.of(),
+                    false,
+                    ModelTemplateService.IdMergeMode.OVERWRITE,
+                    ModelTemplateService.MergeOptions.defaults()));
+            assertEquals("local:rig_a", applied.templateId());
+            assertEquals(1, loadCount.getInt(null));
+            assertEquals(1, loadOffEdt.getInt(null), "apply() cache miss must preload .cmo3 off-EDT");
+            assertEquals(0, loadOnEdt.getInt(null), "preloaded model must be injected without reloading on EDT");
+
+            // 2. Off-EDT apply() falls back cleanly to EDT load when off-EDT preload throws.
+            failOffEdt.setBoolean(null, true);
+            final ModelTemplateService.ApplyResult appliedFallback = bridge.apply(new ModelTemplateService.ApplyRequest(
+                    "local:rig_a",
+                    List.of(),
+                    List.of(),
+                    false,
+                    ModelTemplateService.IdMergeMode.OVERWRITE,
+                    ModelTemplateService.MergeOptions.defaults()));
+            assertEquals("local:rig_a", appliedFallback.templateId());
+            assertEquals(1, loadOnEdt.getInt(null), "preload failure must fall back to EDT load");
+            failOffEdt.setBoolean(null, false);
+
+            // 3. Off-EDT applyFile() on Cubism 5.3.05 preloads off-EDT and injects into modern session.
+            final int offEdtBeforeFile = loadOffEdt.getInt(null);
+            final int onEdtBeforeFile = loadOnEdt.getInt(null);
+            final ModelTemplateService.ApplyResult appliedFile = bridge.applyFile(tplCmo3.toFile());
+            assertEquals("rig_a.cmo3", appliedFile.templateId());
+            assertEquals(offEdtBeforeFile + 1, loadOffEdt.getInt(null), "applyFile() must preload .cmo3 off-EDT");
+            assertEquals(onEdtBeforeFile, loadOnEdt.getInt(null), "applyFile() must inject preloaded model on EDT");
+
+            // 4. Off-EDT applyFile() falls back cleanly to EDT when off-EDT preload throws.
+            failOffEdt.setBoolean(null, true);
+            final ModelTemplateService.ApplyResult appliedFileFallback = bridge.applyFile(tplCmo3.toFile());
+            assertEquals("rig_a.cmo3", appliedFileFallback.templateId());
+            assertEquals(onEdtBeforeFile + 1, loadOnEdt.getInt(null), "applyFile() preload failure must fall back");
+            failOffEdt.setBoolean(null, false);
+
+            // 5. Off-EDT applyFile() veto leaks zero Before/On/After lifecycle events.
+            final Path vetoedCmo3 = tempDir.resolve("rig_vetoed.cmo3");
+            Files.writeString(vetoedCmo3, "VETOED", StandardCharsets.UTF_8);
+            vetoApplyFile.set(true);
+            assertThrows(
+                    dev.turboism.core.event.LifecycleOperationVetoedException.class,
+                    () -> bridge.applyFile(vetoedCmo3.toFile()));
+            assertTrue(
+                    lifecycleRecorded.stream().noneMatch(event -> "rig_vetoed.cmo3".equals(event.templateId())),
+                    "Vetoed applyFile() must not emit Before/On/After events");
+        } finally {
+            scheduler.shutdown();
+        }
+
+        // 6. Cubism 5.0.06 off-EDT applyFile() uses NativeLegacyModelTemplateApplier on EDT without off-EDT load.
+        try (URLClassLoader legacyLoader = compileFakeLegacy50Host(tempDir.resolve("fake-50-off-edt"))) {
+            final Class<?> groupUndoClass = Class.forName("com.live2d.undo.GroupUndo", true, legacyLoader);
+            final Object fakeEditGroup = groupUndoClass.getDeclaredConstructor().newInstance();
+            final EditorAuthoringTransactionCoordinator coordinator =
+                    new EditorAuthoringTransactionCoordinator(new AvailableStubHost());
+            final EditorAuthoringWriter writer = write -> {
+                final var contribution = write.contribution(() -> true);
+                contribution.undoAdmission().admit(fakeEditGroup, write.label());
+                contribution.mutation().run();
+                assertTrue(contribution.applied().getAsBoolean());
+            };
+            final NativeModelTemplateBridge legacyBridge =
+                    new NativeModelTemplateBridge(legacyLoader, "5.0.06", writer, coordinator);
+
+            assertFalse(SwingUtilities.isEventDispatchThread());
+            final ModelTemplateService.ApplyResult legacyResult = legacyBridge.applyFile(tplCmo3.toFile());
+            assertEquals("rig_a.cmo3", legacyResult.templateId());
+            final String legacyModelFqcn =
+                    optionalHostSymbol("5.0.06", "legacyTemplateModel").orElseThrow();
+            final Class<?> legacyModelClass = Class.forName(legacyModelFqcn, true, legacyLoader);
+            assertEquals(1, legacyModelClass.getField("LEGACY_LOAD_COUNT").getInt(null));
+            assertTrue(
+                    legacyModelClass.getField("LEGACY_LOAD_ON_EDT").getBoolean(null),
+                    "Cubism 5.0.x legacy api.loadModel must execute on EDT, never off-EDT");
         }
     }
 
@@ -1838,6 +2087,8 @@ public class NativeModelTemplateBridgeTest {
                                 + "import javax.swing.SwingUtilities;\n"
                                 + "public final class FakeTemplateModel extends FakeTemplateBase {\n"
                                 + "    public static volatile int LOAD_COUNT = 0;\n"
+                                + "    public static volatile int LOAD_OFF_EDT_COUNT = 0;\n"
+                                + "    public static volatile int LOAD_ON_EDT_COUNT = 0;\n"
                                 + "    public static volatile boolean FAIL_OFF_EDT = false;\n"
                                 + "    public static final a " + companionField + " = new a();\n"
                                 + "    private final CModelSource source;\n"
@@ -1845,10 +2096,12 @@ public class NativeModelTemplateBridgeTest {
                                 + "    public CModelSource getSource() { return source; }\n"
                                 + "    public static final class a {\n"
                                 + "        public FakeTemplateModel load(File file) {\n"
-                                + "            if (FAIL_OFF_EDT && !SwingUtilities.isEventDispatchThread()) {\n"
+                                + "            final boolean onEdt = SwingUtilities.isEventDispatchThread();\n"
+                                + "            if (FAIL_OFF_EDT && !onEdt) {\n"
                                 + "                throw new IllegalStateException(\"EDT required\");\n"
                                 + "            }\n"
                                 + "            LOAD_COUNT++;\n"
+                                + "            if (onEdt) { LOAD_ON_EDT_COUNT++; } else { LOAD_OFF_EDT_COUNT++; }\n"
                                 + "            CModelSource src = new CModelSource();\n"
                                 + "            src.meshes.add(new CModelSource.Item(\"src-g1\", \"SrcMesh1\"));\n"
                                 + "            return new FakeTemplateModel(src);\n"

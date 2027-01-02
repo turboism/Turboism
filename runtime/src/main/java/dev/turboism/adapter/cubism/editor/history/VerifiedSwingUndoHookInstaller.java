@@ -270,6 +270,28 @@ public final class VerifiedSwingUndoHookInstaller implements AutoCloseable {
             addAddEditCallSiteTarget(targetsByOwner, batchUncheckInvoke);
         }
 
+        // 5. Movie lazy-primitive edit undo() normal-return hooks when authorized
+        if (verified.authorizesFeature(
+                EditorSwingHistorySliceLoader.ADAPTER_SLICE_ID,
+                EditorSwingHistorySliceLoader.CAPABILITY_SWING_INGRESS,
+                EditorSwingHistorySliceLoader.LAZY_PRIMITIVE_AFTER_UNDO_HOOK_ALIASES)) {
+            for (final String undoAlias : List.of(
+                    EditorSwingHistorySliceLoader.MOVIE_START_EDIT_UNDO_ALIAS,
+                    EditorSwingHistorySliceLoader.MOVIE_DURATION_EDIT_UNDO_ALIAS,
+                    EditorSwingHistorySliceLoader.MOVIE_BOUNDS_EDIT_UNDO_ALIAS,
+                    EditorSwingHistorySliceLoader.MOVIE_EDITOR_SCENE_BOUNDS_EDIT_UNDO_ALIAS)) {
+                final String undoOwner =
+                        validateMethodSelector(verified, undoAlias, UNDO_NAME, VOID_NO_ARGS_DESC, null);
+                addClassTarget(
+                        targetsByOwner,
+                        undoOwner,
+                        List.of(new SwingUndoTransformer.MethodTarget(
+                                UNDO_NAME, VOID_NO_ARGS_DESC, SwingUndoBridge.OP_LAZY_PRIMITIVE_POPULATED)),
+                        List.of(),
+                        null);
+            }
+        }
+
         final List<SwingUndoTransformer.ClassTarget> classTargets =
                 targetsByOwner.values().stream().map(ClassTargetBuilder::build).toList();
 

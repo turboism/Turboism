@@ -11,8 +11,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.texture.EditorTextureAccess;
+import dev.turboism.adapter.cubism.editor.texture.lifecycle.ModelImageLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.contract.StaticSelector;
 import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
@@ -25,6 +27,7 @@ import dev.turboism.sdk.cubism.id.RawLayerId;
 import dev.turboism.sdk.cubism.model.ModelImageRelation;
 import dev.turboism.sdk.cubism.model.ModelTextures;
 import dev.turboism.sdk.cubism.model.RawLayerBinding;
+import dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
 import java.util.ArrayList;
@@ -95,6 +98,113 @@ class EditorTextureModelImageInputTest {
         fixture.editMode.redo();
         assertEquals(fixture.rawGuidB, fixture.modelImage1.filterEnv.currentImageGuid);
         assertEquals(3, fixture.modelImage1.resetCalls);
+    }
+
+    @Test
+    void modelImageInputWritesEmitFourPhaseLifecycleAndHonorVetoAndNoOpShortCircuit() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        final ModelImageLifecycleEvents lifecycleEvents = new ModelImageLifecycleEvents();
+        lifecycleEvents.attachEventBroker(broker);
+        final RuntimeEventBroker.Owner owner = broker.admit("model.image.input.lifecycle.test");
+        final AtomicBoolean shouldVeto = new AtomicBoolean(false);
+        final List<String> phases = new ArrayList<>();
+        final List<ModelImageLifecycleEvent> observed = new ArrayList<>();
+        broker.subscribe(owner.key(), ModelImageLifecycleEvent.BeforeVeto.class, event -> {
+            phases.add("BeforeVeto:" + event.operation());
+            if (shouldVeto.get()) {
+                event.cancel("input write blocked");
+            }
+        });
+        broker.subscribe(owner.key(), ModelImageLifecycleEvent.Before.class, event -> {
+            phases.add("Before:" + event.operation());
+            observed.add(event);
+        });
+        broker.subscribe(owner.key(), ModelImageLifecycleEvent.On.class, event -> {
+            phases.add("On:" + event.operation());
+            observed.add(event);
+        });
+        broker.subscribe(owner.key(), ModelImageLifecycleEvent.After.class, event -> {
+            phases.add("After:" + event.operation() + ":" + event.succeeded());
+            observed.add(event);
+        });
+        owner.activate();
+
+        final EditorTextureAccess textureAccess = access("5.3.05");
+        textureAccess.bindModelImageLifecycleEvents(lifecycleEvents);
+        final ModelTextures textures = textureAccess.textures("session-a", fixture.source, fixture.model);
+
+        // 1. Idempotent no-op calls emit ZERO events (even when veto is enabled)
+        shouldVeto.set(true);
+        textures.switchModelImageRawSource(MODEL_IMG_1, RAW_IMG_A);
+        textures.updateModelImageLayerInputs(MODEL_IMG_1, RAW_IMG_A, List.of(LAYER_A1));
+        textures.setModelImageMemo(MODEL_IMG_1, fixture.modelImage1.memo);
+        assertTrue(phases.isEmpty(), "Idempotent early returns must not emit lifecycle events");
+        assertTrue(fixture.editMode.edits.isEmpty());
+
+        // 2. Vetoed actual writes perform zero host mutations and emit only BeforeVeto
+        final IllegalStateException switchVeto = assertThrows(
+                IllegalStateException.class, () -> textures.switchModelImageRawSource(MODEL_IMG_1, RAW_IMG_B));
+        assertTrue(switchVeto.getMessage().contains("input write blocked"));
+        assertEquals(List.of("BeforeVeto:SWITCH_MODEL_IMAGE_RAW_SOURCE"), phases);
+        assertEquals(fixture.rawGuidA, fixture.modelImage1.filterEnv.currentImageGuid);
+        assertTrue(fixture.editMode.edits.isEmpty());
+
+        phases.clear();
+        final IllegalStateException updateVeto = assertThrows(
+                IllegalStateException.class,
+                () -> textures.updateModelImageLayerInputs(MODEL_IMG_1, RAW_IMG_A, List.of(LAYER_A2, LAYER_A1)));
+        assertTrue(updateVeto.getMessage().contains("input write blocked"));
+        assertEquals(List.of("BeforeVeto:UPDATE_MODEL_IMAGE_LAYER_INPUTS"), phases);
+        assertTrue(fixture.editMode.edits.isEmpty());
+
+        phases.clear();
+        final IllegalStateException memoVeto = assertThrows(
+                IllegalStateException.class, () -> textures.setModelImageMemo(MODEL_IMG_1, "Updated Memo"));
+        assertTrue(memoVeto.getMessage().contains("input write blocked"));
+        assertEquals(List.of("BeforeVeto:SET_MODEL_IMAGE_MEMO"), phases);
+        assertTrue(fixture.editMode.edits.isEmpty());
+
+        // 3. Admitted writes emit full 4-phase lifecycle with domain context
+        shouldVeto.set(false);
+        phases.clear();
+        observed.clear();
+        textures.switchModelImageRawSource(MODEL_IMG_1, RAW_IMG_B);
+        assertEquals(
+                List.of(
+                        "BeforeVeto:SWITCH_MODEL_IMAGE_RAW_SOURCE",
+                        "Before:SWITCH_MODEL_IMAGE_RAW_SOURCE",
+                        "On:SWITCH_MODEL_IMAGE_RAW_SOURCE",
+                        "After:SWITCH_MODEL_IMAGE_RAW_SOURCE:true"),
+                phases);
+        assertEquals(Optional.of(MODEL_IMG_1), observed.get(0).modelImageId());
+        assertEquals(Optional.of(RAW_IMG_B), observed.get(0).rawImageId());
+
+        phases.clear();
+        observed.clear();
+        textures.updateModelImageLayerInputs(MODEL_IMG_1, RAW_IMG_A, List.of(LAYER_A2, LAYER_A1));
+        assertEquals(
+                List.of(
+                        "BeforeVeto:UPDATE_MODEL_IMAGE_LAYER_INPUTS",
+                        "Before:UPDATE_MODEL_IMAGE_LAYER_INPUTS",
+                        "On:UPDATE_MODEL_IMAGE_LAYER_INPUTS",
+                        "After:UPDATE_MODEL_IMAGE_LAYER_INPUTS:true"),
+                phases);
+        assertEquals(Optional.of(MODEL_IMG_1), observed.get(0).modelImageId());
+        assertEquals(Optional.of(RAW_IMG_A), observed.get(0).rawImageId());
+
+        phases.clear();
+        observed.clear();
+        textures.setModelImageMemo(MODEL_IMG_1, "Updated Memo");
+        assertEquals(
+                List.of(
+                        "BeforeVeto:SET_MODEL_IMAGE_MEMO",
+                        "Before:SET_MODEL_IMAGE_MEMO",
+                        "On:SET_MODEL_IMAGE_MEMO",
+                        "After:SET_MODEL_IMAGE_MEMO:true"),
+                phases);
+        assertEquals(Optional.of(MODEL_IMG_1), observed.get(0).modelImageId());
     }
 
     @ParameterizedTest
