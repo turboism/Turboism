@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.model.TexturePixels;
+import dev.turboism.test.ui.SwingUiTest;
 import java.awt.Frame;
 import java.awt.GraphicsEnvironment;
 import java.awt.Window;
@@ -33,6 +34,7 @@ import org.junit.jupiter.api.io.TempDir;
  * Alpha IoU that decides whether it covers its silhouette, the result file the runner reads, and the
  * dump layout the offline renderer consumes.</p>
  */
+@SwingUiTest
 class AutoMeshFrameworkValidationProbeTest {
 
     private static final double DEGENERATE_TOLERANCE = 1.0e-9;

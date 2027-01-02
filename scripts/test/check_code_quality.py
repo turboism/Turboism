@@ -132,6 +132,9 @@ from code_quality.javadoc import (  # noqa: F401
 )
 from code_quality.kdoc import check_kdoc  # noqa: F401
 from code_quality.ratchet import main  # noqa: F401
+from code_quality.swing_ui_test_guard import (  # noqa: F401
+    check_swing_ui_test_guard,
+)
 from code_quality.source_rules import (  # noqa: F401
     _PYTHON_SHARED_JSON_NAMES,
     _PYTHON_SHARED_SHA256_NAMES,
@@ -236,6 +239,7 @@ CHECKS = {
     "python-runtime-docstrings": check_python_runtime_docstrings,
     "validation-catalog": check_validation_catalog,
     "edt-affinity-guard": check_edt_affinity_guard,
+    "swing-ui-test-guard": check_swing_ui_test_guard,
 }
 
 

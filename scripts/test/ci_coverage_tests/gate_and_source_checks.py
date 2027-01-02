@@ -240,6 +240,9 @@ def check_gates(
             f"checkScriptRatchets must track managed script directory {managed_dir}/ as an input"
         )
     assert "checkFormattingCoverage" in dev_check, "formatting coverage guard must run in devCheck"
+    assert ":runtime:swingUiTest" in dev_check, (
+        "devCheck must run serial Swing UI tests in :runtime:swingUiTest"
+    )
     assert ":runtime:updateUiRegressionTest" in dev_check, (
         "devCheck must cover update and UI regressions"
     )

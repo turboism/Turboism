@@ -9,11 +9,11 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.extension.ExtendWith;
 
 /**
- * Opt-in meta-annotation for JUnit 5 Swing/AWT UI test classes or methods.
+ * Meta-annotation for JUnit 5 Swing/AWT UI test classes or methods.
  *
- * <p>Applies the {@value #TAG} JUnit tag and registers {@link SwingTestHygieneExtension} so leaked
- * windows and keyboard focus state are cleaned up after each test method without affecting suites
- * that intentionally create and reuse shared windows in {@code @BeforeAll}.
+ * <p>Applies the {@value #TAG} JUnit tag so Gradle routes the suite into the serial X11/Swing lane,
+ * and registers {@link SwingTestHygieneExtension} so leaked windows and keyboard focus state are
+ * cleaned up according to {@link #cleanup()}.
  */
 @Target({ElementType.TYPE, ElementType.METHOD})
 @Retention(RetentionPolicy.RUNTIME)
@@ -22,6 +22,28 @@ import org.junit.jupiter.api.extension.ExtendWith;
 @ExtendWith(SwingTestHygieneExtension.class)
 public @interface SwingUiTest {
 
-    /** JUnit 5 tag applied to opt-in Swing/AWT UI tests. */
+    /** JUnit 5 tag applied to Swing/AWT UI tests. */
     String TAG = "swing-ui";
+
+    /**
+     * Controls when {@link SwingTestHygieneExtension} disposes open windows and clears global
+     * keyboard focus.
+     */
+    enum CleanupScope {
+        /** Cleans up leaked windows after every test method and again after the test class. */
+        PER_METHOD,
+        /**
+         * Preserves windows across test methods (for suites that intentionally reuse a shared
+         * {@code @BeforeAll} window) and disposes all remaining windows in {@code afterAll}.
+         */
+        PER_CLASS
+    }
+
+    /**
+     * Configures whether window and focus hygiene runs after each test method or once after the
+     * test class completes.
+     *
+     * @return configured cleanup scope, defaulting to {@link CleanupScope#PER_METHOD}
+     */
+    CleanupScope cleanup() default CleanupScope.PER_METHOD;
 }

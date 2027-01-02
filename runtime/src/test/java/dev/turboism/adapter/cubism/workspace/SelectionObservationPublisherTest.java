@@ -25,6 +25,7 @@ import dev.turboism.sdk.cubism.service.query.SelectionSummary;
 import dev.turboism.sdk.hostread.ProjectWorkspaceSnapshot;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.test.concurrent.Await;
+import dev.turboism.test.ui.SwingUiTest;
 import java.awt.AWTEvent;
 import java.awt.Frame;
 import java.awt.GraphicsEnvironment;
@@ -56,6 +57,7 @@ import org.junit.jupiter.api.Test;
  * {@link HostSessionSnapshotSource} over a mutable {@link ProjectWorkspaceAdapter} in
  * {@link #sessionSourceObservesDocumentCloseToEmpty()}.</p>
  */
+@SwingUiTest
 class SelectionObservationPublisherTest {
 
     private static final Clock FIXED_CLOCK = Clock.fixed(Instant.parse("2026-08-23T00:00:00Z"), ZoneOffset.UTC);

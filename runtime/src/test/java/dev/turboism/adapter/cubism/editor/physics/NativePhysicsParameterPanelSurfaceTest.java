@@ -12,6 +12,7 @@ import dev.turboism.sdk.ui.surface.PhysicsSimulatorParameterState;
 import dev.turboism.sdk.ui.surface.SectionTone;
 import dev.turboism.sdk.ui.surface.SlotPosition;
 import dev.turboism.sdk.ui.window.TurboismThemeTokens;
+import dev.turboism.test.ui.SwingUiTest;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Toolkit;
@@ -41,6 +42,7 @@ import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Test;
 
+@SwingUiTest
 final class NativePhysicsParameterPanelSurfaceTest {
 
     @Test

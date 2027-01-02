@@ -12,6 +12,7 @@ import dev.turboism.sdk.runtime.RuntimeLogReader;
 import dev.turboism.sdk.runtime.RuntimeSettings;
 import dev.turboism.sdk.runtime.RuntimeSettingsService;
 import dev.turboism.sdk.ui.settings.SettingsControl;
+import dev.turboism.test.ui.SwingUiTest;
 import java.awt.GraphicsEnvironment;
 import java.util.Locale;
 import java.util.Optional;
@@ -20,6 +21,7 @@ import javax.swing.JCheckBox;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
+@SwingUiTest
 class CoreWindowsTest {
 
     private static final PluginLocalization I18N = new PluginLocalization() {

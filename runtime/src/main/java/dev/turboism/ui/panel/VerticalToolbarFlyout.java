@@ -215,6 +215,9 @@ final class VerticalToolbarFlyout {
             frameRoot.revalidate();
             frameRoot.repaint();
             dialog.setVisible(true);
+            if (dock != null && savedBounds.isEmpty()) {
+                relayoutFloatingWindows();
+            }
             dialog.toFront();
             return token;
         }

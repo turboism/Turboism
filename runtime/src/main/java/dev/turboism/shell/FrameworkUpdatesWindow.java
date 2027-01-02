@@ -154,6 +154,7 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
     private long notesGeneration;
     private volatile long lastCatalogVersion;
     private PluginCatalogClient.DownloadProgress completedPluginProgress;
+    private volatile Runnable stateObserverForTest;
 
     record ChannelOption(String id, String label) {
         @Override
@@ -748,6 +749,7 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
         final boolean showOpenPluginManagement = pendingReviewBlocked && openPluginManagement != null;
         openPluginManagementButton.setVisible(showOpenPluginManagement);
         openPluginManagementButton.setEnabled(showOpenPluginManagement);
+        notifyStateObserver();
     }
 
     /**
@@ -943,6 +945,7 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
         displayedNotes = themed;
         releaseNotes.setText(themed);
         releaseNotes.setCaretPosition(0);
+        notifyStateObserver();
     }
 
     private CompletableFuture<Void> startCoordinatedInstall() {
@@ -1304,6 +1307,21 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
         worker.shutdown();
         notesWorker.shutdownNow();
         if (window != null) window.dispose();
+    }
+
+    void setStateObserverForTest(final Runnable observer) {
+        this.stateObserverForTest = observer;
+    }
+
+    boolean awaitWorkerTerminationForTest(final java.time.Duration timeout) throws InterruptedException {
+        return worker.awaitTermination(timeout.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS);
+    }
+
+    private void notifyStateObserver() {
+        final Runnable observer = stateObserverForTest;
+        if (observer != null) {
+            observer.run();
+        }
     }
 
     final class PluginSelectionTableModel extends AbstractTableModel {

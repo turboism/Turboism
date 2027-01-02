@@ -27,6 +27,7 @@ import dev.turboism.sdk.ui.table.HostTableEvent;
 import dev.turboism.sdk.ui.table.HostTableSurface;
 import dev.turboism.sdk.ui.table.HostTableSurfaceService;
 import dev.turboism.sdk.ui.window.TurboismThemeTokens;
+import dev.turboism.test.ui.SwingUiTest;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Graphics2D;
@@ -72,6 +73,7 @@ import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Test;
 
+@SwingUiTest
 class PhysicsEditorCoordinatorTest {
 
     @Test

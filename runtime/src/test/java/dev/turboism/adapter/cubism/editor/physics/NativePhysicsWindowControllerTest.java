@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService;
+import dev.turboism.test.ui.SwingUiTest;
 import java.awt.Toolkit;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -24,6 +25,7 @@ import org.junit.jupiter.api.Test;
  * Verifies {@link NativePhysicsWindowController} snapshot playback/fade/interval parity and
  * random-pose menu dispatch via the verified Cubism host viewer symbols.
  */
+@SwingUiTest
 class NativePhysicsWindowControllerTest {
 
     @Test

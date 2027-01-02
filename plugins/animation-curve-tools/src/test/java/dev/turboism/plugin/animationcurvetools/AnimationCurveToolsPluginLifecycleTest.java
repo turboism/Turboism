@@ -45,6 +45,7 @@ import dev.turboism.sdk.menu.MenuRegistry;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginServices;
 import dev.turboism.sdk.ui.UiScheduler;
+import dev.turboism.test.ui.SwingUiTest;
 import java.awt.Graphics2D;
 import java.awt.GraphicsEnvironment;
 import java.awt.image.BufferedImage;
@@ -77,6 +78,7 @@ import org.junit.jupiter.api.Test;
  * rejection, event-driven scene synchronization, all 3 workbench tabs (easing/tidy/step, curve
  * paste, multi-track retime), localization coverage, and strict zero-polling static checks.
  */
+@SwingUiTest
 final class AnimationCurveToolsPluginLifecycleTest {
 
     private static final List<String> ALL_LOCALES = List.of("en", "zh_Hans", "zh_Hant", "ja", "ko");

@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.test.ui.SwingUiTest;
 import java.awt.DefaultKeyboardFocusManager;
 import java.awt.KeyEventDispatcher;
 import java.awt.KeyboardFocusManager;
@@ -32,6 +33,7 @@ import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 
+@SwingUiTest
 class MeshCanvasOverlayControllerTest {
     private static final String ACTION_KEY = "turboism:test-overlay-deactivate";
     private static final KeyStroke ESCAPE = KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0);

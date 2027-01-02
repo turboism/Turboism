@@ -17,6 +17,7 @@ import dev.turboism.sdk.ui.UiHostCapabilityService;
 import dev.turboism.sdk.ui.UiScheduler;
 import dev.turboism.sdk.ui.settings.SettingsContribution;
 import dev.turboism.sdk.ui.settings.SettingsControl;
+import dev.turboism.test.ui.SwingUiTest;
 import java.awt.Component;
 import java.awt.DefaultKeyboardFocusManager;
 import java.awt.Frame;
@@ -41,6 +42,7 @@ import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 
+@SwingUiTest
 final class MainViewImeLockPluginTest {
 
     @Test

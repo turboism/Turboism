@@ -33,6 +33,7 @@ import dev.turboism.plugin.acp.ui.theme.ProjectAccessSwitch;
 import dev.turboism.plugin.acp.ui.transcript.AcpMessageRenderer;
 import dev.turboism.plugin.acp.ui.transcript.AcpTranscriptEditorKit;
 import dev.turboism.sdk.i18n.PluginLocalization;
+import dev.turboism.test.ui.SwingUiTest;
 import java.awt.Color;
 import java.awt.GraphicsEnvironment;
 import java.awt.event.ActionEvent;
@@ -54,6 +55,7 @@ import javax.swing.text.StyleConstants;
 import org.junit.jupiter.api.Test;
 
 /** Run with xvfb-run when no desktop display is available. */
+@SwingUiTest
 final class AcpChatWindowRenderingTest {
     private static final int DRAG_SCREEN_OFFSET = 1000;
 
