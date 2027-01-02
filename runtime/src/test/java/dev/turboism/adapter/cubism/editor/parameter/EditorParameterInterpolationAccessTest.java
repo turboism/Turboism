@@ -72,7 +72,8 @@ class EditorParameterInterpolationAccessTest {
                     () -> meshFixture.binding,
                     meshFixture.writer,
                     null,
-                    lifecycleEvents);
+                    lifecycleEvents,
+                    null);
 
             // 1. Vetoed setInterpolation -> zero mutation, zero semantic admission.
             final var semanticAdmitted = new java.util.concurrent.atomic.AtomicBoolean(false);

@@ -698,7 +698,8 @@ final class EditorGlueWeightsAndParameterBindingTest {
                     () -> binding,
                     new CoordinatorAuthoringWriter(coordinator, resolver, () -> binding),
                     null,
-                    lifecycleEvents);
+                    lifecycleEvents,
+                    null);
         }
 
         public static BindingFixture instance() {

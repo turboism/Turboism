@@ -118,6 +118,7 @@ public final class EditorParameterBindingAccess
     private final EditorAuthoringTransactionCoordinator coordinator;
     private final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding;
     private final EditorAuthoringWriter writer;
+    private final Supplier<EditorObjectReadCore.ReadSnapshotState> readSnapshot;
 
     /**
      * Creates a new editor parameter binding access instance.
@@ -209,12 +210,13 @@ public final class EditorParameterBindingAccess
                 authoringBinding,
                 writer,
                 sharedCallSites,
+                null,
                 null);
     }
 
     /**
-     * Creates a new editor parameter binding access instance sharing a session call-site table and
-     * lifecycle event publisher.
+     * Creates a new editor parameter binding access instance sharing a session call-site table,
+     * lifecycle event publisher, and read snapshot scope.
      *
      * @param resolver resolver
      * @param identity identity
@@ -230,6 +232,7 @@ public final class EditorParameterBindingAccess
      * @param writer writer
      * @param sharedCallSites optional shared call-site table owned by the caller
      * @param lifecycleEvents optional lifecycle event publisher owned by the host session
+     * @param readSnapshot optional supplier for the active ReadSnapshotState
      */
     public EditorParameterBindingAccess(
             final VerifiedMemberResolver resolver,
@@ -245,7 +248,8 @@ public final class EditorParameterBindingAccess
             final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding,
             final EditorAuthoringWriter writer,
             final GeneratedEditorParameterCallSites sharedCallSites,
-            final ParameterBindingLifecycleEvents lifecycleEvents) {
+            final ParameterBindingLifecycleEvents lifecycleEvents,
+            final Supplier<EditorObjectReadCore.ReadSnapshotState> readSnapshot) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.callSites =
                 sharedCallSites != null ? sharedCallSites : GeneratedEditorParameterCallSites.bind(this.resolver);
@@ -262,6 +266,7 @@ public final class EditorParameterBindingAccess
         this.authoringBinding = Objects.requireNonNull(authoringBinding, "authoringBinding");
         this.writer = Objects.requireNonNull(writer, "writer");
         this.lifecycleEvents = lifecycleEvents != null ? lifecycleEvents : new ParameterBindingLifecycleEvents();
+        this.readSnapshot = readSnapshot;
     }
 
     private final ParameterBindingLifecycleEvents lifecycleEvents;
@@ -361,7 +366,8 @@ public final class EditorParameterBindingAccess
                     writer,
                     coordinator,
                     authoringBinding,
-                    callSites);
+                    callSites,
+                    readSnapshot);
         });
     }
 
