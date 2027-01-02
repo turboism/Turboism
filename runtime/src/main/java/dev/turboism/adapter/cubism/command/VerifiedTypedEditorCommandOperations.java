@@ -195,9 +195,44 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
                 "cubism.editor-command.modeling.extended-interp.type.ellipse";
         static final String MODELING_EXTENDED_INTERP_TYPE_SNS_CURVE =
                 "cubism.editor-command.modeling.extended-interp.type.sns-curve";
-        static final String MODELING_PARAM_UTILS_INSTANCE = "cubism.editor-command.modeling.param-utils.instance";
-        static final String MODELING_PARAM_UTILS_ADD_FOR_ROTATION_DEFORMER =
-                "cubism.editor-command.modeling.param-utils.add-for-rotation-deformer";
+        static final String MODELING_MODEL_SOURCE_PARAMETER_SOURCE_SET =
+                "cubism.editor-command.modeling.model-source.parameter-source-set";
+        static final String MODELING_MODEL_SOURCE_ROOT_PARAMETER_GROUP =
+                "cubism.editor-command.modeling.model-source.root-parameter-group";
+        static final String MODELING_MODEL_SOURCE_HANDLER = "cubism.editor-command.modeling.model-source.handler";
+        static final String MODELING_MODEL_SOURCE_SETUP = "cubism.editor-command.modeling.model-source.setup";
+        static final String MODELING_PARAMETER_SOURCE_SET_GET_BY_ID =
+                "cubism.editor-command.modeling.parameter-source-set.get-by-id";
+        static final String MODELING_PARAMETER_ID_CTOR = "cubism.editor-command.modeling.parameter-id.ctor";
+        static final String MODELING_PARAMETER_SOURCE_CTOR = "cubism.editor-command.modeling.parameter-source.ctor";
+        static final String MODELING_PARAMETER_SOURCE_TYPE_NORMAL =
+                "cubism.editor-command.modeling.parameter-source.type-normal";
+        static final String MODELING_PARAMETER_GROUP_CHILDREN =
+                "cubism.editor-command.modeling.parameter-group.children";
+        static final String MODELING_MODEL_HANDLER_ADD_PARAMETER =
+                "cubism.editor-command.modeling.model-handler.add-parameter";
+        static final String MODELING_CONTROLLABLE_CURRENT_KEYFORM =
+                "cubism.editor-command.modeling.controllable.current-keyform";
+        static final String MODELING_CONTROLLABLE_HANDLER_CREATE_UNDO_GRID_EDIT =
+                "cubism.editor-command.modeling.controllable-handler.create-undo-grid-edit";
+        static final String MODELING_KEYFORM_GRID_ADD_KEY = "cubism.editor-command.modeling.keyform-grid.add-key";
+        static final String MODELING_KEYFORM_GRID_FIND_KEYFORM =
+                "cubism.editor-command.modeling.keyform-grid.find-keyform";
+        static final String MODELING_MODEL_PARAMETER_SET = "cubism.editor-command.modeling.model.parameter-set";
+        static final String MODELING_PARAMETER_SET_DEEP_COPY = "cubism.editor-command.modeling.parameter-set.deep-copy";
+        static final String MODELING_PARAMETER_SET_SET_DEFAULT_VALUES =
+                "cubism.editor-command.modeling.parameter-set.set-default-values";
+        static final String MODELING_PARAMETER_SET_SET_VALUE = "cubism.editor-command.modeling.parameter-set.set-value";
+        static final String MODELING_ROTATION_DEFORMER_FORM_CLASS =
+                "cubism.editor-command.modeling.rotation-deformer-form.class";
+        static final String MODELING_ROTATION_DEFORMER_FORM_GET_ANGLE =
+                "cubism.editor-command.modeling.rotation-deformer-form.get-angle";
+        static final String MODELING_ROTATION_DEFORMER_FORM_SET_ANGLE =
+                "cubism.editor-command.modeling.rotation-deformer-form.set-angle";
+        static final String MODELING_KEYFORM_UTILS_INSTANCE = "cubism.editor-command.modeling.keyform-utils.instance";
+        static final String MODELING_KEYFORM_UTILS_ADD_KEY = "cubism.editor-command.modeling.keyform-utils.add-key";
+        static final String MODELING_KEYFORM_UTILS_KEY_PARAM_CTOR =
+                "cubism.editor-command.modeling.keyform-utils.key-param.ctor";
         static final String MODELING_PARAMETER_GUID = "cubism.editor-command.modeling.parameter.guid";
         static final String MODELING_PARAMETER_ID = "cubism.editor-command.modeling.parameter.id";
         static final String MODELING_MODEL_SOURCE_ALL_PARAMETERS =

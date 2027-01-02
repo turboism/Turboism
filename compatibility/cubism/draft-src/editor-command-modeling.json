@@ -854,6 +854,24 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.modeling.keyform-utils.add-key": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.keyform-utils.instance": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.keyform-utils.key-param.ctor": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.mesh-generator.class": [
       {
         "versions": "5.0.00-5.3.05",
@@ -944,6 +962,12 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.modeling.model-handler.add-parameter": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.model-source.add-controllable": [
       {
         "versions": "5.1.00-5.3.05",
@@ -974,7 +998,31 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.modeling.model-source.handler": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.model-source.parameter-source-set": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.model-source.root-parameter-group": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.model-source.root-part": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.model-source.setup": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 0
@@ -1070,22 +1118,22 @@
         "template": 0
       }
     ],
-    "cubism.editor-command.modeling.param-utils.add-for-rotation-deformer": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 0
-      }
-    ],
-    "cubism.editor-command.modeling.param-utils.instance": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 0
-      }
-    ],
     "cubism.editor-command.modeling.parameter-controllable-source.class": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
+      }
+    ],
+    "cubism.editor-command.modeling.parameter-group.children": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.parameter-id.ctor": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
       }
     ],
     "cubism.editor-command.modeling.parameter-set.deep-copy": [
@@ -1107,6 +1155,24 @@
       }
     ],
     "cubism.editor-command.modeling.parameter-set.set-values-by-id": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.parameter-source-set.get-by-id": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.parameter-source.ctor": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.parameter-source.type-normal": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 0
@@ -1340,7 +1406,19 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.modeling.rotation-deformer-form.get-angle": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.rotation-deformer-form.get-scale": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.rotation-deformer-form.set-angle": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 0
