@@ -1,7 +1,10 @@
+diagnostics.failed
 diagnostics.graph-tooltip
 diagnostics.no-outputs
 diagnostics.recalculate
 diagnostics.recalculate-tooltip
+diagnostics.recalculating
+diagnostics.series-tooltip
 diagnostics.simulating
 diagnostics.title
 diagnostics.tooltip
