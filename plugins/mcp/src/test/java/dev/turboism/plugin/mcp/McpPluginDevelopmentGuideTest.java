@@ -49,6 +49,7 @@ final class McpPluginDevelopmentGuideTest {
             "PsdTextureReplaceLifecycleEvent.BeforeVeto",
             "AnimationResourceLifecycleEvent.BeforeVeto",
             "ParameterBindingLifecycleEvent.BeforeVeto",
+            "ParameterControllerLifecycleEvent.BeforeVeto",
             "ParameterStructureLifecycleEvent.BeforeVeto",
             "ShapeCopyPasteLifecycleEvent.BeforeVeto",
             "AnimationParameterBookmarkLifecycleEvent.BeforeVeto",

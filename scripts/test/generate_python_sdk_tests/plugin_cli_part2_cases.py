@@ -252,6 +252,7 @@ class PluginCliAndWheelPart2Test(_PluginCliAndWheelBase):
                 "turboism.cubism.psd-replace.intercept",
                 "turboism.cubism.animation-resource.intercept",
                 "turboism.cubism.parameter-binding.intercept",
+                "turboism.cubism.parameter-controller.intercept",
                 "turboism.cubism.parameter-structure.intercept",
                 "turboism.cubism.shape-copy-paste.intercept",
                 "turboism.cubism.animation-parameter-bookmark.intercept",

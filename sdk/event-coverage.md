@@ -136,6 +136,14 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   `TRANSFER_BINDINGS_CLAMPED`, `TRANSFER_BINDINGS_MORPH_CLAMPED`); the
   observation phases require `turboism.cubism.model.observe` and the synchronous
   `BeforeVeto` state requires `turboism.cubism.parameter-binding.intercept`.
+- `sdk.cubism.event.ParameterControllerLifecycleEvent` — parameter controller
+  point, controller, conversion, split, direction-reversal, and calculation-order
+  mutations (`UPSERT_POINT`, `MOVE_POINT`, `REMOVE_POINT`, `UPSERT_CONTROLLER`,
+  `REMOVE_CONTROLLER`, `CONVERT_TO_LINE_CONTROLLER`, `SPLIT_LINE_CONTROLLER`,
+  `REVERSE_LINE_CONTROLLER_DIRECTION`, `SET_CALCULATION_ORDER`, `IMPORT_JSON`)
+  across `MODEL`, `ANIMATION_TRACK`, and `ANIMATION_SCENE` scopes; the
+  observation phases require `turboism.cubism.model.observe` and the synchronous
+  `BeforeVeto` state requires `turboism.cubism.parameter-controller.intercept`.
 - `sdk.cubism.event.ParameterStructureLifecycleEvent` — parameter and
   parameter-group structure, definition, metadata, and combine edits
   (`CREATE_PARAMETER`, `CREATE_PARAMETERS_BATCH`, `COPY_PARAMETER`,
@@ -319,6 +327,7 @@ synchronous subtypes.
   `MeshEditLifecycleEvent.BeforeVeto`,
   `PsdTextureReplaceLifecycleEvent.BeforeVeto`,
   `AnimationResourceLifecycleEvent.BeforeVeto`,
+  `ParameterControllerLifecycleEvent.BeforeVeto`,
   `ParameterStructureLifecycleEvent.BeforeVeto`,
   `ShapeCopyPasteLifecycleEvent.BeforeVeto`,
   `AnimationParameterBookmarkLifecycleEvent.BeforeVeto`,
@@ -362,7 +371,8 @@ synchronous subtypes.
   `ModelingGuideLifecycleEvent.Before`,
   `ModelingSoloLifecycleEvent.Before`,
   `ModelingTempSnapshotLifecycleEvent.Before`,
-  `OwViewerLifecycleEvent.Before`, `ParameterStructureLifecycleEvent.Before`,
+  `OwViewerLifecycleEvent.Before`, `ParameterControllerLifecycleEvent.Before`,
+  `ParameterStructureLifecycleEvent.Before`,
   `PhysicsBakeLifecycleEvent.Before`, `PhysicsSettingsLifecycleEvent.Before`,
   `PluginLifecycleEvent.Before`, `ProjectDocumentLifecycleEvent.Before`,
   `PsdTextureReplaceLifecycleEvent.Before`,
@@ -423,6 +433,11 @@ synchronous subtypes.
   `AnimationResourceLifecycleEvent.BeforeVeto` covers `REPLACE_MODEL`,
   `REPLACE_MODEL_RESOURCE`, `RENAME_RESOURCE`, `RELINK_RESOURCE`,
   `CREATE_GROUP`, `RENAME_GROUP`, `MOVE_ENTRY`, and `REMOVE_GROUP`; and
+  `ParameterControllerLifecycleEvent.BeforeVeto` covers `UPSERT_POINT`,
+  `MOVE_POINT`, `REMOVE_POINT`, `UPSERT_CONTROLLER`, `REMOVE_CONTROLLER`,
+  `CONVERT_TO_LINE_CONTROLLER`, `SPLIT_LINE_CONTROLLER`,
+  `REVERSE_LINE_CONTROLLER_DIRECTION`, `SET_CALCULATION_ORDER`, and
+  `IMPORT_JSON` across `MODEL`, `ANIMATION_TRACK`, and `ANIMATION_SCENE` scopes;
   `ParameterStructureLifecycleEvent.BeforeVeto` covers `CREATE_PARAMETER`,
   `CREATE_PARAMETERS_BATCH`, `COPY_PARAMETER`, `REMOVE_PARAMETER`,
   `REMOVE_PARAMETERS_BATCH`, `CREATE_GROUP`, `REMOVE_GROUP`, `RENAME_GROUP`,
