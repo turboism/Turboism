@@ -181,15 +181,16 @@ public final class EditorCommandRouting {
     }
 
     /**
-     * Reports whether a file command executes I/O and encoding off the Swing EDT, bracketing only
-     * host access via {@code EdtDispatch}.
+     * Reports whether a file command executes I/O, parsing, and encoding off the Swing EDT,
+     * bracketing only host access via {@code EdtDispatch}.
      *
      * @param command the file command
      * @return {@code true} when the command must bypass the outer EDT wrapper
      */
     public static boolean isOffEdtFileCommand(final EditorFileCommand command) {
         return switch (command) {
-            case REIMPORT_PSD,
+            case OPEN,
+                    REIMPORT_PSD,
                     IMPORT_MOTION,
                     EXPORT_MODEL_PART_PACKAGE,
                     IMPORT_MODEL_PART_PACKAGE,
