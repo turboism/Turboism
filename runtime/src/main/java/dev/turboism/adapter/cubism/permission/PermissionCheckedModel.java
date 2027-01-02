@@ -449,8 +449,11 @@ final class PermissionCheckedModel implements CubismModel {
         facade.requireModelWrite("model.renameDeformers");
         final List<dev.turboism.sdk.cubism.model.DeformerRename> checked =
                 List.copyOf(Objects.requireNonNull(renames, "renames"));
-        facade.runSemanticConfirmed(
-                CubismOperation.MANAGE_DEFORMERS, delegate.id().value(), () -> delegate.renameDeformers(checked));
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
+                CubismOperation.MANAGE_DEFORMERS,
+                delegate.id().value(),
+                () -> delegate.renameDeformers(checked));
     }
 
     @Override
@@ -459,7 +462,8 @@ final class PermissionCheckedModel implements CubismModel {
         final List<dev.turboism.sdk.cubism.model.rename.ObjectRename> checked =
                 List.copyOf(Objects.requireNonNull(renames, "renames"));
         final CubismOperation operation = selectRenameOperation(checked);
-        facade.runSemanticConfirmed(operation, delegate.id().value(), () -> delegate.renameObjects(checked));
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate, operation, delegate.id().value(), () -> delegate.renameObjects(checked));
     }
 
     private static CubismOperation selectRenameOperation(
@@ -542,7 +546,8 @@ final class PermissionCheckedModel implements CubismModel {
         facade.requireModelWrite("model.replaceArtMeshClipMasks");
         final List<dev.turboism.sdk.cubism.clipmask.ClipMaskReplacement> checked =
                 List.copyOf(Objects.requireNonNull(replacements, "replacements"));
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.REPLACE_CLIP_MASKS,
                 delegate.id().value(),
                 () -> delegate.replaceArtMeshClipMasks(checked));
@@ -586,7 +591,8 @@ final class PermissionCheckedModel implements CubismModel {
         facade.requireModelWrite("model.shiftDrawOrders");
         final List<dev.turboism.sdk.cubism.model.DrawOrderShift> checked =
                 dev.turboism.sdk.cubism.model.DrawOrderShift.requireUnique(shifts);
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.SET_DRAWABLE_KEYFORM_DRAW_ORDERS_BATCH,
                 delegate.id().value(),
                 () -> delegate.shiftDrawOrders(checked));

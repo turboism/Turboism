@@ -703,7 +703,7 @@
         "cubism/editor/timeline/NativeAnimationParameterBookmarkService.java": 1242,
         "cubism/editor/timeline/ProjectedScene.java": 1078,
         "cubism/editor/transaction/EditorAuthoringTransactionCoordinator.java": 1103,
-        "cubism/editor/warp/EditorDeformerAndGlueReadViews.java": 1480,
+        "cubism/editor/warp/EditorDeformerAndGlueReadViews.java": 1473,
         "cubism/editor/warp/EditorWarpMirrorAccess.java": 1523,
         "cubism/integration/EditApiRouter.java": 1137,
         "cubism/mesh/NativeMeshMirrorBridge.java": 1645,

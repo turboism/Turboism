@@ -218,8 +218,11 @@ class PermissionCheckedDeformer implements dev.turboism.sdk.cubism.model.Deforme
     @Override
     public void setId(final dev.turboism.sdk.cubism.id.DeformerId id) {
         facade.requireModelWrite("deformer.setId");
-        facade.runSemanticConfirmed(
-                CubismOperation.UPDATE_DEFORMER_PROPERTIES, delegate.id().value(), () -> delegate.setId(id));
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
+                CubismOperation.UPDATE_DEFORMER_PROPERTIES,
+                delegate.id().value(),
+                () -> delegate.setId(id));
     }
 
     @Override
@@ -249,7 +252,8 @@ class PermissionCheckedDeformer implements dev.turboism.sdk.cubism.model.Deforme
     @Override
     public void setTargetDeformer(final Optional<dev.turboism.sdk.cubism.id.DeformerId> targetDeformer) {
         facade.requireModelWrite("deformer.setTargetDeformer");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.SET_HIERARCHY_PARENT,
                 delegate.id().value(),
                 () -> delegate.setTargetDeformer(targetDeformer));
