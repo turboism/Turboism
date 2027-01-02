@@ -376,14 +376,22 @@ class WorkflowContractTest(unittest.TestCase):
         for pattern in expected_patterns:
             self.assertIn(pattern, promo_subjects)
 
-        for wf in ("ci.yml", "release.yml"):
-            text = self.text(wf)
-            self.assertRegex(
-                text,
-                r"npm install --global '@ast-grep/cli@\d+\.\d+\.\d+'",
-                f"{wf} must pin @ast-grep/cli to an exact semver version",
-            )
-            self.assertNotIn("npm install --global '@ast-grep/cli'", text)
+        ci_text = self.text("ci.yml")
+        self.assertRegex(
+            ci_text,
+            r"ast-grep-cli==\d+\.\d+\.\d+",
+            "ci.yml must pin ast-grep-cli to an exact semver version",
+        )
+        self.assertNotIn("'ast-grep-cli'", ci_text)
+        self.assertNotIn("npm install --global '@ast-grep/cli'", ci_text)
+
+        release_text = self.text("release.yml")
+        self.assertRegex(
+            release_text,
+            r"npm install --global '@ast-grep/cli@\d+\.\d+\.\d+'",
+            "release.yml must pin @ast-grep/cli to an exact semver version",
+        )
+        self.assertNotIn("npm install --global '@ast-grep/cli'", release_text)
 
     def test_plugin_candidate_jars_are_attested_and_verified_before_promotion(self):
         yaml = __import__("yaml")
