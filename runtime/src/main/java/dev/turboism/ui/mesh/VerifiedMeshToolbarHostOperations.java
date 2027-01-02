@@ -34,53 +34,14 @@ public final class VerifiedMeshToolbarHostOperations implements MeshToolbarHostO
             GeneratedMeshToolbarCallSites::isClosed,
             GeneratedMeshToolbarCallSites::close);
 
-    private static final String MESH_TOOL_MODE_INSTANCE = "cubism.ui-main-toolbar.mesh-tool-mode.instance";
-    private static final String MESH_TOOL_MODE_TOOL_PANEL = "cubism.ui-main-toolbar.mesh-tool-mode.tool-panel";
-    private static final String MESH_TOOL_PANEL_ARROW_BUTTON = "cubism.ui-main-toolbar.mesh-tool-panel.arrow-button";
-    private static final String ABSTRACT_BUTTON_SET_SELECTED = "cubism.ui-main-toolbar.abstract-button.set-selected";
-    private static final String ABSTRACT_BUTTON_CLASS = "cubism.ui-main-toolbar.abstract-button.class";
-    private static final String ABSTRACT_BUTTON_GET_JABSTRACT_BUTTON =
-            "cubism.ui-main-toolbar.abstract-button.get-jabstract-button";
-    private static final String ABSTRACT_BUTTON_SET_ICON = "cubism.ui-main-toolbar.abstract-button.set-icon";
-    private static final String ABSTRACT_BUTTON_SET_PRESSED_ICON =
-            "cubism.ui-main-toolbar.abstract-button.set-pressed-icon";
-    private static final String ABSTRACT_BUTTON_SET_SELECTED_ICON =
-            "cubism.ui-main-toolbar.abstract-button.set-selected-icon";
-    private static final String ABSTRACT_BUTTON_SET_DISABLED_ICON =
-            "cubism.ui-main-toolbar.abstract-button.set-disabled-icon";
-    private static final String ABSTRACT_BUTTON_SET_DISABLED_SELECTED_ICON =
-            "cubism.ui-main-toolbar.abstract-button.set-disabled-selected-icon";
-    private static final String WIDGET_PARENT = "cubism.ui-main-toolbar.widget.parent";
-    private static final String WIDGET_JCOMPONENT = "cubism.ui-main-toolbar.widget.jcomponent";
-    private static final String WIDGET_NAME = "cubism.ui-main-toolbar.widget.name";
-    private static final String WIDGET_SET_NAME = "cubism.ui-main-toolbar.widget.set-name";
-    private static final String WIDGET_SET_TOOLTIP = "cubism.ui-main-toolbar.widget.set-tooltip";
-    private static final String WIDGET_SET_PREF_WIDTH = "cubism.ui-main-toolbar.widget.set-pref-width";
-    private static final String WIDGET_SET_PREF_HEIGHT = "cubism.ui-main-toolbar.widget.set-pref-height";
-    private static final String WIDGET_REVALIDATE = "cubism.ui-main-toolbar.widget.revalidate";
-    private static final String WIDGET_REPAINT = "cubism.ui-main-toolbar.widget.repaint";
-    private static final String CONTAINER_CHILDREN = "cubism.ui-main-toolbar.container.children";
-    private static final String CONTAINER_ADD = "cubism.ui-main-toolbar.container.add";
-    private static final String CONTAINER_REMOVE = "cubism.ui-main-toolbar.container.remove";
     private static final String ICON_BUTTON_CREATE = "cubism.ui-main-toolbar.icon-button.create";
-    private static final String ICON_BUTTON_SET_ROLLOVER_ICON = "cubism.ui-main-toolbar.icon-button.set-rollover-icon";
-    private static final String ICON_CLASS = "cubism.ui-main-toolbar.icon.class";
-    private static final String ICON_CREATE = "cubism.ui-main-toolbar.icon.create";
     private static final String MESH_BUTTON_PREFIX = "turboism:mesh:";
-    private static final String MESH_TOOL_PANEL_PANEL = "cubism.ui-main-toolbar.mesh-tool-panel.panel";
-    private static final String VBOX_CREATE = "cubism.ui-main-toolbar.vbox.create";
     private static final String MIRROR_FOLDING_PANE = hostSymbol("meshEditToolPanel.mirrorEditFoldingPaneField");
     private static final String SLIDER_ROW_SUFFIX = ":row";
     private static final int TITLE_INDEX = 0;
     private static final int SLIDER_INDEX = 1;
     private static final int SLIDER_WIDTH = 140;
     private static final int SLIDER_HEIGHT = 24;
-    private static final String SLIDER_CLASS = "cubism.ui-main-toolbar.slider.class";
-    private static final String SLIDER_CREATE = "cubism.ui-main-toolbar.slider.create";
-    private static final String SLIDER_VALUE = "cubism.ui-main-toolbar.slider.value";
-    private static final String SLIDER_SET_VALUE = "cubism.ui-main-toolbar.slider.set-value";
-    private static final String SLIDER_SET_MIN = "cubism.ui-main-toolbar.slider.set-min";
-    private static final String SLIDER_SET_MAX = "cubism.ui-main-toolbar.slider.set-max";
     private static final String SLIDER_SET_ON_CHANGED = "cubism.ui-main-toolbar.slider.set-on-changed";
     private static final String MESH_SLIDER_PREFIX = "turboism:mesh-slider:";
 
