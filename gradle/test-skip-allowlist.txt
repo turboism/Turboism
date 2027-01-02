@@ -102,7 +102,7 @@ dev.turboism.automesh.host.AutoMeshSelectorRowReviewedArtifactsTest.* # requires
 dev.turboism.tests.mapping.ExactArtifactRecordVerificationTest.everyPackagedProductionRecordVerifiesAgainstTheExactArtifact() # requires TURBOISM_EXACT_ARTIFACTS_DIR with the reviewed exact-artifact jars.
 # Opt-in interactive Swing/display cases. Each is gated behind its own environment
 # variable, so a default run skips them by design; enabling the variable executes them.
-dev.turboism.shell.DeclarativeSettingsRendererTest.displaySessionKeepsActionsVisibleAndRevealsRealKeyboardFocus() # opt-in display test: requires TURBOISM_TEST_SETTINGS_DISPLAY=true and a real keyboard-focus session.
+dev.turboism.shell.settings.DeclarativeSettingsRendererTest.displaySessionKeepsActionsVisibleAndRevealsRealKeyboardFocus() # opt-in display test: requires TURBOISM_TEST_SETTINGS_DISPLAY=true and a real keyboard-focus session.
 dev.turboism.userfile.SwingUserFileGrantSourceDisplayTest.* # opt-in Swing chooser test: requires TURBOISM_TEST_SWING_CHOOSER=1 and an interactive display.
 # Model-import-3D suites pin gitignored local 3D fixtures (artifacts/, build/model-import-3d-inputs/)
 # and skip via Assumptions when they are absent (.github/CONTRIBUTING.md "Test suite expectations").
@@ -216,3 +216,4 @@ dev.turboism.mapping.verification.MotionFadeTimeContractReviewedArtifactsTest.al
 dev.turboism.mapping.verification.DeleteObjectReflectMotionReviewedArtifactsTest.everyReviewedVersionPreservesDeleteObjectReflectMotionContract() # requires TURBOISM_CUBISM_REF_ROOT or TURBOISM_CUBISM_REF with local reviewed Cubism Editor JARs (5.0.00-5.3.05); offline CI runs skip by design.
 dev.turboism.adapter.cubism.command.VerifiedEditorFileCommandOperationsTest.exportsEmbeddedModelWithNon2048ScaledNizimaAndAllSixCompanionJsons() # requires symlink creation privilege; unprivileged Windows skips via assumption.
 dev.turboism.adapter.cubism.command.VerifiedEditorFileCommandOperationsTest.rejectsAndFailsClosedForNizimaThreeBundleEdgeCases() # requires symlink creation privilege; unprivileged Windows skips via assumption.
+dev.turboism.mapping.verification.ModelExportWriteBytecodeSafetyTest.allReviewedCubismJarsWriteImageAndWritePsdHaveNoSwingEdtOrOpenGlDependencies() # requires local reviewed Cubism Editor JARs (5.0.00-5.3.05); offline CI runs skip by design.

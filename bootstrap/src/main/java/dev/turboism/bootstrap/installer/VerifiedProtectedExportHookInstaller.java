@@ -1,12 +1,17 @@
 package dev.turboism.bootstrap.installer;
 
 import dev.turboism.adapter.cubism.bytecode.export.ProtectedExportChooserRedirectTransformer;
-import dev.turboism.bootstrap.HookInstallSession;
+import dev.turboism.bootstrap.InstallContext;
+import dev.turboism.bootstrap.LoadedClassIndex;
 import dev.turboism.bootstrap.VerifiedHookInstallerSupport;
+import dev.turboism.bootstrap.VerifiedInstall;
+import dev.turboism.bootstrap.WeaveSpec;
+import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.exportsettings.host.ProtectedExportChooserProfile;
 import dev.turboism.mapping.verification.StaticSelector;
 import java.lang.instrument.Instrumentation;
 import java.lang.reflect.Modifier;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
@@ -19,7 +24,9 @@ import java.util.Set;
  * callback passes every pick through unchanged, so native export stays byte-identical.</p>
  */
 public final class VerifiedProtectedExportHookInstaller implements AutoCloseable {
-    private final HookInstallSession session;
+    private final WeaveSpec<String> spec;
+    private final InstallContext context;
+    private VerifiedInstall<String> handle;
 
     /**
      * Creates a new {@code VerifiedProtectedExportHookInstaller} instance.
@@ -42,6 +49,28 @@ public final class VerifiedProtectedExportHookInstaller implements AutoCloseable
             final StaticSelector gatedContinuation,
             final StaticSelector gatedChooser,
             final ClassLoader hostClassLoader) {
+        this(
+                instrumentation,
+                exporterOwner,
+                exportEntry,
+                moc3Continuation,
+                moc3Chooser,
+                gatedContinuation,
+                gatedChooser,
+                hostClassLoader,
+                null);
+    }
+
+    private VerifiedProtectedExportHookInstaller(
+            final Instrumentation instrumentation,
+            final StaticSelector exporterOwner,
+            final StaticSelector exportEntry,
+            final StaticSelector moc3Continuation,
+            final StaticSelector moc3Chooser,
+            final StaticSelector gatedContinuation,
+            final StaticSelector gatedChooser,
+            final ClassLoader hostClassLoader,
+            final LoadedClassIndex loadedClasses) {
         Objects.requireNonNull(instrumentation, "instrumentation");
         final String targetClassName = requireExactExporterShape(
                 exporterOwner, exportEntry, moc3Continuation, moc3Chooser, gatedContinuation, gatedChooser);
@@ -59,10 +88,22 @@ public final class VerifiedProtectedExportHookInstaller implements AutoCloseable
                 gatedChooser.memberName(),
                 gatedChooser.descriptor(),
                 hostClassLoader);
-        this.session = HookInstallSession.builder(instrumentation, hostClassLoader, Set.of(targetClassName))
-                .transformer(transformer)
-                .restorePolicy(HookInstallSession.RestorePolicy.BEST_EFFORT_AFTER_BRIDGE_UNINSTALL)
-                .build();
+        this.spec = WeaveSpec.forLazyTargets(
+                "cubism.protected-export",
+                "protected export",
+                Set.of(targetClassName),
+                () -> List.of(transformer),
+                null,
+                null,
+                null,
+                WeaveSpec.Options.builder()
+                        .restorePolicy(WeaveSpec.RestorePolicy.BEST_EFFORT_AFTER_BRIDGE_UNINSTALL)
+                        .restoreObservedTargetsOnClose(true)
+                        .lenientRemoval(true)
+                        .checkModifiableOnRestore(false)
+                        .retransformUnavailableMessage("Class retransformation is unavailable.")
+                        .build());
+        this.context = InstallContext.withoutArtifact(instrumentation, hostClassLoader, loadedClasses);
     }
 
     /**
@@ -82,6 +123,24 @@ public final class VerifiedProtectedExportHookInstaller implements AutoCloseable
             final Instrumentation instrumentation,
             final ProtectedExportChooserProfile profile,
             final ClassLoader hostClassLoader) {
+        return fromHostProfile(instrumentation, profile, hostClassLoader, null);
+    }
+
+    /**
+     * Builds the installer from a reviewed host profile using the phase's loaded-class snapshot.
+     *
+     * @param instrumentation the instrumentation
+     * @param profile the profile
+     * @param hostClassLoader the hostClassLoader
+     * @param loadedClasses the loaded-class snapshot of this install phase, or {@code null}
+     * @return an uninstalled installer; callers must call {@link #install()}
+     * @throws IllegalArgumentException if the profile is not a reviewed chooser profile
+     */
+    public static VerifiedProtectedExportHookInstaller fromHostProfile(
+            final Instrumentation instrumentation,
+            final ProtectedExportChooserProfile profile,
+            final ClassLoader hostClassLoader,
+            final LoadedClassIndex loadedClasses) {
         final ProtectedExportChooserProfile requested = Objects.requireNonNull(profile, "profile");
         if (!ProtectedExportChooserProfile.supportsHostVersion(requested.hostVersion())) {
             throw new IllegalArgumentException(
@@ -95,7 +154,8 @@ public final class VerifiedProtectedExportHookInstaller implements AutoCloseable
                 requested.moc3Chooser(),
                 requested.gatedContinuation(),
                 requested.gatedChooser(),
-                Objects.requireNonNull(hostClassLoader, "hostClassLoader"));
+                Objects.requireNonNull(hostClassLoader, "hostClassLoader"),
+                loadedClasses);
     }
 
     private static String requireExactExporterShape(
@@ -150,12 +210,29 @@ public final class VerifiedProtectedExportHookInstaller implements AutoCloseable
      *
      * @return {@code true} only when the exporter bytes carry the redirect seam afterwards
      */
-    public boolean install() {
-        return session.installQuietly();
+    public synchronized boolean install() {
+        if (handle != null) {
+            return true;
+        }
+        try {
+            final var attempt = VerifiedInstall.install(spec, context);
+            if (attempt instanceof VerifiedInstall.Attempt.Installed<String> ok) {
+                handle = ok.hook();
+                return true;
+            }
+            return false;
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            return false;
+        }
     }
 
     @Override
-    public void close() {
-        session.close();
+    public synchronized void close() {
+        final VerifiedInstall<String> toClose = handle;
+        handle = null;
+        if (toClose != null) {
+            toClose.close();
+        }
     }
 }

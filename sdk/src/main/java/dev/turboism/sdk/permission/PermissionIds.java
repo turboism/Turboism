@@ -112,6 +112,9 @@ public final class PermissionIds {
     /** Constant for turboism cubism physics-settings intercept. */
     public static final String TURBOISM_CUBISM_PHYSICS_SETTINGS_INTERCEPT =
             "turboism.cubism.physics-settings.intercept";
+    /** Constant for turboism cubism physics-simulator intercept. */
+    public static final String TURBOISM_CUBISM_PHYSICS_SIMULATOR_INTERCEPT =
+            "turboism.cubism.physics-simulator.intercept";
     /** Constant for turboism cubism physics-bake intercept. */
     public static final String TURBOISM_CUBISM_PHYSICS_BAKE_INTERCEPT = "turboism.cubism.physics-bake.intercept";
     /** Constant for turboism cubism model-template intercept. */
@@ -126,6 +129,9 @@ public final class PermissionIds {
     /** Constant for turboism cubism parameter-structure intercept. */
     public static final String TURBOISM_CUBISM_PARAMETER_STRUCTURE_INTERCEPT =
             "turboism.cubism.parameter-structure.intercept";
+    /** Constant for turboism cubism parameter-controller intercept. */
+    public static final String TURBOISM_CUBISM_PARAMETER_CONTROLLER_INTERCEPT =
+            "turboism.cubism.parameter-controller.intercept";
     /** Constant for turboism cubism OW viewer intercept. */
     public static final String TURBOISM_CUBISM_OW_VIEWER_INTERCEPT = "turboism.cubism.ow-viewer.intercept";
     /** Constant for turboism cubism backup observe. */

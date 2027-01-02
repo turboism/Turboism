@@ -1,5 +1,6 @@
 package dev.turboism.bootstrap;
 
+import dev.turboism.adapter.bytecode.RuntimeTransformerLifecycle;
 import dev.turboism.config.NativeOptimizationDiagnostics;
 import dev.turboism.config.optimization.Optimization;
 import java.lang.instrument.ClassFileTransformer;
@@ -53,6 +54,11 @@ public abstract class AbstractAccelerationHookContributor implements ReportedHoo
     }
 
     @Override
+    public final boolean hasPrecaptureTargets() {
+        return false;
+    }
+
+    @Override
     public final boolean admitted(final HookEnvironment environment) {
         final boolean requested = environment.plan().choice(optimization).enabled();
         final boolean admitted = environment.startupPolicy() != null
@@ -69,7 +75,7 @@ public abstract class AbstractAccelerationHookContributor implements ReportedHoo
     public final AutoCloseable install(final HookEnvironment environment) {
         final var instrumentation = environment.instrumentation();
         final ClassFileTransformer transformer = createTransformer();
-        instrumentation.addTransformer(transformer);
+        RuntimeTransformerLifecycle.register(instrumentation, transformer);
         NativeOptimizationDiagnostics.installed(id, INSTALLED, INSTALLED);
         return () -> {
             try {

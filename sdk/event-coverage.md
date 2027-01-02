@@ -62,10 +62,12 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
   requires `turboism.cubism.temporary-deform.intercept`.
 - `sdk.cubism.event.ModelObjectLifecycleEvent` — programmatic model-object
-  `CREATE`, `DELETE`, `DELETE_AND_REFLECT_TO_CHILDREN`, `RENAME`, and
-  `REPARENT` operations across both `ModelObjectService` and direct
-  `CubismModel` write boundaries (`Drawables`, `Parts`, `Deformers`, `Glues`,
-  `ArtPaths`, `Aliases`, and their individual object handles, with thread-local
+  `CREATE`, `DELETE`, `DELETE_AND_REFLECT_TO_CHILDREN`, `RENAME`, `REPARENT`,
+  `SET_ID`, `REPLACE_CLIP_MASKS`, and `SHIFT_DRAW_ORDERS` operations across
+  both `ModelObjectService` and direct `CubismModel` write boundaries
+  (`Drawables`, `Parts`, `Deformers`, `Glues`, `ArtPaths`, `Aliases`,
+  `renameDeformers`, `renameObjects`, `replaceArtMeshClipMasks`,
+  `shiftDrawOrders`, and their individual object handles, with thread-local
   re-entrancy guards preventing double publication); the observation phases
   require `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
   requires `turboism.cubism.model-object.intercept`.
@@ -77,9 +79,19 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
 - `sdk.cubism.event.PhysicsSettingsLifecycleEvent` — physics-settings document
   replacement and simulator configuration writes (`REPLACE`, `APPLY_PRESET`,
   `ADJUST_OUTPUT_SCALE`, `IMPORT_JSON`, `RESET_CALCULATION_FPS`,
-  `CLEAN_INVALID_PARAMETERS`, `SIMULATE_TRANSIENT`); the observation phases require
+  `CLEAN_INVALID_PARAMETERS`, `SIMULATE_TRANSIENT`, `SIMULATE` when
+  `applyToLiveOutputs == true`); the observation phases require
   `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
   requires `turboism.cubism.physics-settings.intercept`.
+- `sdk.cubism.modeling.PhysicsSimulatorLifecycleEvent` — physics simulator preset
+  store, cursor tracking, parameter reset, scene-blending playlist, random-pose,
+  and window lifecycle mutations (`CREATE_PRESET`, `UPDATE_PRESET`,
+  `RENAME_PRESET`, `DELETE_PRESET`, `IMPORT_PRESETS_XML`, `RESET_PRESETS`,
+  `REPLACE_CURSOR_TRACKING_SETTINGS`, `RESET_PARAMETERS_TO_DEFAULT`,
+  `MANAGE_PLAYLISTS`, `UPDATE_RANDOM_POSE_CONFIG`, `EXECUTE_RANDOM_POSE`,
+  `OPEN_WINDOW`, `CLOSE_WINDOW`, `CONFIGURE_WINDOW`); the observation phases
+  require `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
+  requires `turboism.cubism.physics-simulator.intercept`.
 - `sdk.cubism.event.PhysicsBakeLifecycleEvent` — synchronous (`SYNC`) and
   event-driven asynchronous (`ASYNC`) physics baking into animation timelines;
   the observation phases require `turboism.cubism.model.observe` and the
@@ -129,11 +141,19 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   changes are observable via `OwPreviewService.onCameraScaleChanged`), whereas
   Expression/Pose window open/close and expression/pose/motion preview operations
   are included for session-lifecycle consistency.
+- `sdk.cubism.event.ParameterControllerLifecycleEvent` — parameter controller
+  point, controller, conversion, split, direction-reversal, and calculation-order
+  mutations (`UPSERT_POINT`, `MOVE_POINT`, `REMOVE_POINT`, `UPSERT_CONTROLLER`,
+  `REMOVE_CONTROLLER`, `CONVERT_TO_LINE_CONTROLLER`, `SPLIT_LINE_CONTROLLER`,
+  `REVERSE_LINE_CONTROLLER_DIRECTION`, `SET_CALCULATION_ORDER`, `IMPORT_JSON`)
+  across `MODEL`, `ANIMATION_TRACK`, and `ANIMATION_SCENE` scopes; the
+  observation phases require `turboism.cubism.model.observe` and the synchronous
+  `BeforeVeto` state requires `turboism.cubism.parameter-controller.intercept`.
 - `sdk.cubism.event.ParameterStructureLifecycleEvent` — parameter and
   parameter-group structure edits (`CREATE_PARAMETER`,
   `CREATE_PARAMETERS_BATCH`, `COPY_PARAMETER`, `REMOVE_PARAMETER`,
   `REMOVE_PARAMETERS_BATCH`, `CREATE_GROUP`, `REMOVE_GROUP`, `RENAME_GROUP`,
-  `MOVE_PARAMETER`); the observation phases require
+  `MOVE_PARAMETER`, `RENAME_PARAMETER`); the observation phases require
   `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
   requires `turboism.cubism.parameter-structure.intercept`.
 - `sdk.cubism.event.ShapeCopyPasteLifecycleEvent` — verified shape copy/paste
@@ -305,11 +325,13 @@ synchronous subtypes.
   `ModelObjectLifecycleEvent.BeforeVeto`,
   `AuthoringTransactionLifecycleEvent.BeforeVeto`,
   `PhysicsSettingsLifecycleEvent.BeforeVeto`,
+  `PhysicsSimulatorLifecycleEvent.BeforeVeto`,
   `PhysicsBakeLifecycleEvent.BeforeVeto`,
   `ModelTemplateLifecycleEvent.BeforeVeto`,
   `MeshEditLifecycleEvent.BeforeVeto`,
   `PsdTextureReplaceLifecycleEvent.BeforeVeto`,
   `AnimationResourceLifecycleEvent.BeforeVeto`,
+  `ParameterControllerLifecycleEvent.BeforeVeto`,
   `ParameterStructureLifecycleEvent.BeforeVeto`,
   `ShapeCopyPasteLifecycleEvent.BeforeVeto`,
   `AnimationParameterBookmarkLifecycleEvent.BeforeVeto`,
@@ -353,8 +375,10 @@ synchronous subtypes.
   `ModelingGuideLifecycleEvent.Before`,
   `ModelingSoloLifecycleEvent.Before`,
   `ModelingTempSnapshotLifecycleEvent.Before`,
-  `OwViewerLifecycleEvent.Before`, `ParameterStructureLifecycleEvent.Before`,
+  `OwViewerLifecycleEvent.Before`, `ParameterControllerLifecycleEvent.Before`,
+  `ParameterStructureLifecycleEvent.Before`,
   `PhysicsBakeLifecycleEvent.Before`, `PhysicsSettingsLifecycleEvent.Before`,
+  `PhysicsSimulatorLifecycleEvent.Before`,
   `PluginLifecycleEvent.Before`, `ProjectDocumentLifecycleEvent.Before`,
   `PsdTextureReplaceLifecycleEvent.Before`,
   `ShapeCopyPasteLifecycleEvent.Before`,
@@ -402,7 +426,13 @@ synchronous subtypes.
   (rollback and recovery are never vetoable);
   `PhysicsSettingsLifecycleEvent.BeforeVeto` covers `REPLACE`, `APPLY_PRESET`,
   `ADJUST_OUTPUT_SCALE`, `IMPORT_JSON`, `RESET_CALCULATION_FPS`,
-  `CLEAN_INVALID_PARAMETERS`, and `SIMULATE_TRANSIENT`; `PhysicsBakeLifecycleEvent.BeforeVeto` covers `SYNC` and `ASYNC`
+  `CLEAN_INVALID_PARAMETERS`, `SIMULATE_TRANSIENT`, and `SIMULATE` (when
+  `applyToLiveOutputs == true`); `PhysicsSimulatorLifecycleEvent.BeforeVeto`
+  covers `CREATE_PRESET`, `UPDATE_PRESET`, `RENAME_PRESET`, `DELETE_PRESET`,
+  `IMPORT_PRESETS_XML`, `RESET_PRESETS`, `REPLACE_CURSOR_TRACKING_SETTINGS`,
+  `RESET_PARAMETERS_TO_DEFAULT`, `MANAGE_PLAYLISTS`,
+  `UPDATE_RANDOM_POSE_CONFIG`, `EXECUTE_RANDOM_POSE`, `OPEN_WINDOW`,
+  `CLOSE_WINDOW`, and `CONFIGURE_WINDOW`; `PhysicsBakeLifecycleEvent.BeforeVeto` covers `SYNC` and `ASYNC`
   physics bake start (cleanup and failure recovery are never vetoable);
   `ModelTemplateLifecycleEvent.BeforeVeto` covers `CREATE`, `IMPORT`, `DELETE`,
   `APPLY`, and `APPLY_FILE`; `MeshEditLifecycleEvent.BeforeVeto` covers `ADD_POINTS`,
@@ -414,6 +444,11 @@ synchronous subtypes.
   `AnimationResourceLifecycleEvent.BeforeVeto` covers `REPLACE_MODEL`,
   `REPLACE_MODEL_RESOURCE`, `RENAME_RESOURCE`, `RELINK_RESOURCE`,
   `CREATE_GROUP`, `RENAME_GROUP`, `MOVE_ENTRY`, and `REMOVE_GROUP`; and
+  `ParameterControllerLifecycleEvent.BeforeVeto` covers `UPSERT_POINT`,
+  `MOVE_POINT`, `REMOVE_POINT`, `UPSERT_CONTROLLER`, `REMOVE_CONTROLLER`,
+  `CONVERT_TO_LINE_CONTROLLER`, `SPLIT_LINE_CONTROLLER`,
+  `REVERSE_LINE_CONTROLLER_DIRECTION`, `SET_CALCULATION_ORDER`, and
+  `IMPORT_JSON` across `MODEL`, `ANIMATION_TRACK`, and `ANIMATION_SCENE` scopes;
   `ParameterStructureLifecycleEvent.BeforeVeto` covers `CREATE_PARAMETER`,
   `CREATE_PARAMETERS_BATCH`, `COPY_PARAMETER`, `REMOVE_PARAMETER`,
   `REMOVE_PARAMETERS_BATCH`, `CREATE_GROUP`, `REMOVE_GROUP`, `RENAME_GROUP`,
@@ -458,6 +493,7 @@ synchronous subtypes.
   `turboism.cubism.model-object.intercept`,
   `turboism.cubism.authoring-transaction.intercept`,
   `turboism.cubism.physics-settings.intercept`,
+  `turboism.cubism.physics-simulator.intercept`,
   `turboism.cubism.physics-bake.intercept`,
   `turboism.cubism.model-template.intercept`,
   `turboism.cubism.mesh-edit.intercept`,

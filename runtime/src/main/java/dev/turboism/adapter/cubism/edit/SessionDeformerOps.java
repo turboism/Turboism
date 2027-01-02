@@ -435,31 +435,15 @@ final class SessionDeformerOps implements DeformerOps {
             final String requestedName,
             final String prefix) {
         final String name = requestedName == null || requestedName.isBlank() ? prefix : requestedName;
-        final String id =
-                requestedId == null || requestedId.isBlank() ? nextObjectId(access, prefix, name) : requestedId;
+        final String id = requestedId == null || requestedId.isBlank()
+                ? access.nextObjectId(
+                        ops.allObjectSources(access), source -> ops.objectId(access, source), prefix, name, "deformer")
+                : requestedId;
         access.invoke(
                 "cubism.editor-model.deformer-source.set-id",
                 created,
                 access.construct("cubism.editor-model.deformer-id.create", id));
         access.invoke("cubism.editor-model.parameter-controllable-source.set-local-name", created, name);
-    }
-
-    private String nextObjectId(final EditSessionOpsAccess access, final String prefix, final String name) {
-        final Set<String> existing = new HashSet<>();
-        for (final Object source : ops.allObjectSources(access)) {
-            existing.add(ops.objectId(access, source));
-        }
-        final String base = prefix + name.replaceAll("[^A-Za-z0-9_]+", "_");
-        if (!existing.contains(base)) {
-            return base;
-        }
-        for (int suffix = 2; suffix < 1_000_000; suffix++) {
-            final String candidate = base + "_" + suffix;
-            if (!existing.contains(candidate)) {
-                return candidate;
-            }
-        }
-        throw ops.unavailable("Could not allocate a unique Cubism deformer ID.");
     }
 
     private void initializeKeyformSource(
@@ -570,7 +554,7 @@ final class SessionDeformerOps implements DeformerOps {
                     "cubism.editor-model.deformer-source.set-id",
                     source,
                     access.construct("cubism.editor-model.deformer-id.create", newId));
-            verifyModel(access);
+            access.verifyModel();
         }
         if (name != null) {
             access.invoke("cubism.editor-model.parameter-controllable-source.set-local-name", source, name);
@@ -592,12 +576,12 @@ final class SessionDeformerOps implements DeformerOps {
                         Float.valueOf(EditSessionPercentCodec.opacityToNative(opacity)));
             }
             if (multiplyColor != null) {
-                writeFloatColor(
-                        access, access.invoke("cubism.editor-model.deformer-form.multiply-color", form), multiplyColor);
+                access.writeFloatColor(
+                        access.invoke("cubism.editor-model.deformer-form.multiply-color", form), multiplyColor);
             }
             if (screenColor != null) {
-                writeFloatColor(
-                        access, access.invoke("cubism.editor-model.deformer-form.screen-color", form), screenColor);
+                access.writeFloatColor(
+                        access.invoke("cubism.editor-model.deformer-form.screen-color", form), screenColor);
             }
         }
         if (labelColor != null) {
@@ -621,39 +605,6 @@ final class SessionDeformerOps implements DeformerOps {
             }
         }
         throw ops.unavailable("Editor deformer instance is unavailable.");
-    }
-
-    private void writeFloatColor(final EditSessionOpsAccess access, final Object color, final String hex) {
-        final String digits = hex.startsWith("#") ? hex.substring(1) : hex;
-        if (!digits.matches("[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?")) {
-            throw new IllegalArgumentException("color must be #RRGGBB or #RRGGBBAA");
-        }
-        access.invoke(
-                "cubism.editor-model.float-color.set-red",
-                color,
-                Float.valueOf(Integer.parseInt(digits.substring(0, 2), 16) / 255.0f));
-        access.invoke(
-                "cubism.editor-model.float-color.set-green",
-                color,
-                Float.valueOf(Integer.parseInt(digits.substring(2, 4), 16) / 255.0f));
-        access.invoke(
-                "cubism.editor-model.float-color.set-blue",
-                color,
-                Float.valueOf(Integer.parseInt(digits.substring(4, 6), 16) / 255.0f));
-        access.invoke(
-                "cubism.editor-model.float-color.set-alpha",
-                color,
-                Float.valueOf(digits.length() == 8 ? Integer.parseInt(digits.substring(6, 8), 16) / 255.0f : 1.0f));
-    }
-
-    private void verifyModel(final EditSessionOpsAccess access) {
-        access.invokeStatic(
-                "cubism.editor-model.model-source.verify",
-                access.modelSource(),
-                Boolean.TRUE,
-                null,
-                Integer.valueOf(2),
-                null);
     }
 
     private WarpDeformerPrimitives.BezierExtensionBridge bezierExtensionBridge(final EditSessionOpsAccess access) {

@@ -1878,6 +1878,9 @@
       "eventType": "dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent$BeforeVeto",
       "permissions": [ "turboism.cubism.physics-settings.intercept" ]
     }, {
+      "eventType": "dev.turboism.sdk.cubism.modeling.PhysicsSimulatorLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.physics-simulator.intercept" ]
+    }, {
       "eventType": "dev.turboism.sdk.cubism.event.PhysicsBakeLifecycleEvent$BeforeVeto",
       "permissions": [ "turboism.cubism.physics-bake.intercept" ]
     }, {
@@ -1895,6 +1898,9 @@
     }, {
       "eventType": "dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent$BeforeVeto",
       "permissions": [ "turboism.cubism.parameter-structure.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.ParameterControllerLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.parameter-controller.intercept" ]
     }, {
       "eventType": "dev.turboism.sdk.cubism.event.ShapeCopyPasteLifecycleEvent$BeforeVeto",
       "permissions": [ "turboism.cubism.shape-copy-paste.intercept" ]
@@ -2216,6 +2222,9 @@
       "eventType": "dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent",
       "permissions": [ "turboism.cubism.model.observe" ]
     }, {
+      "eventType": "dev.turboism.sdk.cubism.modeling.PhysicsSimulatorLifecycleEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
       "eventType": "dev.turboism.sdk.cubism.event.PhysicsBakeLifecycleEvent",
       "permissions": [ "turboism.cubism.model.observe" ]
     }, {
@@ -2262,6 +2271,9 @@
       "permissions": [ "turboism.cubism.model.observe" ]
     }, {
       "eventType": "dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.ParameterControllerLifecycleEvent",
       "permissions": [ "turboism.cubism.model.observe" ]
     }, {
       "eventType": "dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent",

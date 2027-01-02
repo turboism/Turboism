@@ -2,14 +2,15 @@ package dev.turboism.adapter.cubism.archive;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
+import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.TransformOutcome;
 import dev.turboism.core.reflect.CodeSources;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.BytecodeContractTable;
-import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
@@ -28,7 +29,7 @@ import org.objectweb.asm.Opcodes;
  * <p>Every transformation enforces {@link BytecodeContractTable} method signatures, access flags,
  * and host local slots before emitting bytecode, failing closed on any contract drift.</p>
  */
-public final class DocumentFormatCheckTransformer implements ClassFileTransformer {
+public final class DocumentFormatCheckTransformer implements TargetedClassFileTransformer {
 
     private static final BytecodeContractTable.BytecodeContract CONTRACT =
             BytecodeContractTable.load(DocumentArchiveHostProfile.TABLE);
@@ -120,6 +121,11 @@ public final class DocumentFormatCheckTransformer implements ClassFileTransforme
     /** Disables further transformations. */
     public void deactivate() {
         active.set(false);
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return Set.of(profile.formatCheckOwner());
     }
 
     @Override

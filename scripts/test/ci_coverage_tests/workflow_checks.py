@@ -13,19 +13,26 @@ from ci_coverage_tests.manifest_and_parser import (
     AFFECTED_TEST_SELECTOR,
     BUILDSRC_SPOTLESS_TASK,
     BUILDSRC_TEST_TASK,
+    CI_AGGREGATOR_JOB_ID,
+    CI_PLUGINS_JOB_ID,
+    CI_PR_JOB_ID,
+    CI_RUNNER_JOB_IDS,
+    CI_RUNTIME_JOB_ID,
     COMPLETED_COMMIT_EVENT_CONDITION,
     FORBIDDEN_BROAD_CHANNEL_PATHS,
     FORMAL_RELEASE_GATE,
     HISTORY_BOUNDARY_WORKFLOWS,
     MAIN_SAFE_CONCURRENCY_WORKFLOWS,
     NON_PR_EVENT_CONDITION,
-    ORDINARY_GATES,
     PACKAGING_GATE,
     PR_CONCURRENCY_CANCEL,
     PR_EVENT_CONDITION,
     PR_TASK_ARRAY,
     PUSH_SHA_CONCURRENCY_TOKEN,
     SHA_ISOLATED_PUSH_CONCURRENCY_WORKFLOWS,
+    SHARD_GATES,
+    SHARD_PLUGINS_GATE,
+    SHARD_RUNTIME_GATE,
     gate_commands,
     job_runs,
     workflow_document,
@@ -81,8 +88,14 @@ DEDUP_MARKERS = (
 CHANNEL_SWITCH_CHAIN = ["beta", "nightly", "stable"]
 
 
+def _gradle_steps(job: dict) -> list[dict]:
+    """Return the steps that invoke Gradle in one job."""
+    return [step for step in job.get("steps", []) if "./gradlew" in step.get("run", "")]
+
+
 def check_workflow(root: Path, gates: dict[str, set[str]]) -> None:
     workflow = workflow_document(root, "ci.yml")
+    jobs = workflow["jobs"]
     triggers = workflow.get("on", workflow.get(True, {}))
     assert "pull_request" in triggers and "merge_group" in triggers and "push" in triggers, (
         "missing ordinary CI event (expected pull_request, merge_group, and push)"
@@ -91,37 +104,117 @@ def check_workflow(root: Path, gates: dict[str, set[str]]) -> None:
     assert not triggers["merge_group"], "merge queue groups must not be filtered"
     assert triggers["push"] == {"branches": ["main"]}, "main pushes must run CI"
     assert workflow.get("permissions") == {"contents": "read"}, "CI must be read-only"
-    assert "secrets." not in str(workflow["jobs"]["dev-check"]), (
-        "ordinary devCheck CI must not consume secrets"
-    )
-    assert "devCheck" in {job.get("name") for job in workflow["jobs"].values()}, (
+    assert "secrets." not in str(workflow), "ordinary CI must not consume secrets"
+    assert "devCheck" in {job.get("name") for job in jobs.values()}, (
         "the required devCheck check name must stay"
     )
-    assert gates["ci.yml"] == set(ORDINARY_GATES), (
-        f"CI must execute both ordinary aggregates: {sorted(gates['ci.yml'])}"
+    assert gates["ci.yml"] == set(SHARD_GATES), (
+        f"CI must execute both shard aggregates: {sorted(gates['ci.yml'])}"
     )
-    ci_commands = gate_commands(workflow, allow_event_partition=True)
-    assert any(ORDINARY_GATES <= set(command) for command in ci_commands), (
-        "CI must execute both aggregates in one main invocation"
+    assert gate_commands(workflow, "devCheck", allow_event_partition=True) == []
+    assert gate_commands(workflow, "checkCompletedCommit", allow_event_partition=True) == []
+
+    aggregator = jobs[CI_AGGREGATOR_JOB_ID]
+    assert aggregator.get("name") == "devCheck", (
+        "the aggregator job must own the required devCheck name"
     )
+    assert set(aggregator.get("needs") or []) == set(CI_RUNNER_JOB_IDS), (
+        "the devCheck aggregator must depend on the PR lane and both completed-commit shards"
+    )
+    assert aggregator.get("if") == "always()", (
+        "the devCheck aggregator must run after skipped lanes"
+    )
+    assert aggregator.get("runs-on") == "ubuntu-24.04"
+    assert not aggregator.get("continue-on-error")
+    aggregator_steps = aggregator.get("steps") or []
+    assert len(aggregator_steps) == 1, "the devCheck aggregator must stay one lightweight check"
+    aggregator_env = aggregator_steps[0].get("env") or {}
+    for job_id, env_key in (
+        (CI_PR_JOB_ID, "PR_RESULT"),
+        (CI_RUNTIME_JOB_ID, "RUNTIME_INTEGRATION_RESULT"),
+        (CI_PLUGINS_JOB_ID, "PLUGINS_GATES_RESULT"),
+    ):
+        assert aggregator_env.get(env_key) == f"${{{{ needs.{job_id}.result }}}}", (
+            f"the devCheck aggregator must read needs.{job_id}.result"
+        )
+    aggregator_run = aggregator_steps[0].get("run", "")
+    for marker in ('case "$result" in', "success)", "skipped)", "exit 1", "success_count"):
+        assert marker in aggregator_run, (
+            f"the devCheck aggregator must fail closed when an upstream lane fails: missing {marker}"
+        )
+
+    pr_job = jobs[CI_PR_JOB_ID]
+    runtime_job = jobs[CI_RUNTIME_JOB_ID]
+    plugins_job = jobs[CI_PLUGINS_JOB_ID]
+    assert pr_job.get("if") == PR_EVENT_CONDITION, "the PR lane must run only on pull_request"
+    assert runtime_job.get("if") == COMPLETED_COMMIT_EVENT_CONDITION
+    assert plugins_job.get("if") == COMPLETED_COMMIT_EVENT_CONDITION
+    for job in (pr_job, runtime_job, plugins_job):
+        assert job.get("runs-on") == "ubuntu-24.04", "CI runner jobs must use ubuntu-24.04"
+        assert "needs" not in job, "parallel CI shards must not serialize on each other"
+        timeout = job.get("timeout-minutes")
+        assert isinstance(timeout, int) and not isinstance(timeout, bool) and timeout > 0, (
+            "CI runner jobs need a positive timeout-minutes"
+        )
+        checkout_steps = [
+            step
+            for step in job.get("steps", [])
+            if step.get("uses", "").startswith("actions/checkout@")
+        ]
+        assert len(checkout_steps) == 1
+        checkout_with = checkout_steps[0].get("with") or {}
+        assert checkout_with.get("ref") == "${{ github.sha }}"
+        assert checkout_with.get("fetch-depth") == 0
+        assert checkout_with.get("persist-credentials") is False
+        java_steps = [
+            step
+            for step in job.get("steps", [])
+            if step.get("uses", "").startswith("actions/setup-java@")
+        ]
+        assert (
+            len(java_steps) == 1 and (java_steps[0].get("with") or {}).get("java-version") == "17"
+        )
+    for job in jobs.values():
+        assert not job.get("permissions"), "job must inherit read-only permissions"
+        if "runs-on" in job:
+            timeout = job.get("timeout-minutes")
+            assert isinstance(timeout, int) and not isinstance(timeout, bool) and timeout > 0, (
+                "runner jobs need a positive timeout-minutes"
+            )
+    for job_id in CI_RUNNER_JOB_IDS:
+        job_text = str(jobs[job_id])
+        assert "pip install" in job_text and "ast-grep-cli==0.51.4" in job_text, (
+            f"{job_id} must install the pinned ast-grep-cli toolchain during setup"
+        )
+    cache_steps = [
+        (job_id, step)
+        for job_id, job in jobs.items()
+        for step in job.get("steps", [])
+        if "scripts/check-gradle-config-cache.sh" in step.get("run", "")
+    ]
+    assert any(
+        job_id == CI_RUNTIME_JOB_ID and not step.get("if") for job_id, step in cache_steps
+    ), "the runtime shard must verify Gradle configuration cache compatibility"
+    assert any(
+        job_id == CI_PR_JOB_ID
+        and step.get("if") == "steps.pr.outputs.docs != 'base' && steps.pr.outputs.docs != 'plugin'"
+        for job_id, step in cache_steps
+    ), "the PR lane must keep the configuration cache compatibility check for Gradle runs"
+
     pr_steps = [
         step
-        for job in workflow["jobs"].values()
+        for job in jobs.values()
         for step in job.get("steps", [])
         if step.get("if") == PR_EVENT_CONDITION and "./gradlew" in step.get("run", "")
-    ]
-    completed_steps = [
-        step
-        for job in workflow["jobs"].values()
-        for step in job.get("steps", [])
-        if step.get("if") == COMPLETED_COMMIT_EVENT_CONDITION and "./gradlew" in step.get("run", "")
     ]
     assert len(pr_steps) == 1 and pr_steps[0]["run"].count("./gradlew") == 1, (
         "PR CI must run the selected checks in one Gradle invocation"
     )
+    assert _gradle_steps(pr_job) == pr_steps, "the PR lane must own the single PR Gradle invocation"
     affected_step = pr_steps[0]
     assert f"{AFFECTED_TEST_SELECTOR} --pr --base" in affected_step["run"]
     assert 'mapfile -t TASKS <<< "$SELECTED"' in affected_step["run"]
+    ci_commands = gate_commands(workflow, allow_event_partition=True)
     assert [
         "--no-daemon",
         PR_TASK_ARRAY,
@@ -133,45 +226,131 @@ def check_workflow(root: Path, gates: dict[str, set[str]]) -> None:
         "github.event.pull_request.base.sha" in str(affected_step.get("env", {}))
         or "github.event.pull_request.base.sha" in affected_step["run"]
     ), "PR affected-module step must diff against github.event.pull_request.base.sha"
-    assert any(
-        step.get("uses", "").startswith("actions/checkout@")
-        and (step.get("with") or {}).get("fetch-depth") == 0
-        for job in workflow["jobs"].values()
-        for step in job.get("steps", [])
-    ), (
-        "CI checkout must set fetch-depth: 0 so PR base commits are reachable for affected-module diffing"
-    )
-    assert len(completed_steps) == 1 and all(
-        t in completed_steps[0]["run"]
-        for t in (*ORDINARY_GATES, BUILDSRC_TEST_TASK, BUILDSRC_SPOTLESS_TASK)
-    ), (
-        "merge_group and main push CI must run :buildSrc:test, :buildSrc:spotlessCheck, devCheck and checkCompletedCommit in one invocation"
-    )
-    completed_env = completed_steps[0].get("env") or {}
-    sdk_base_ref = str(completed_env.get("TURBOISM_SDK_API_BASE_REF", ""))
-    assert "github.event.merge_group.base_sha" in sdk_base_ref, (
-        "completed-commit CI step must bind TURBOISM_SDK_API_BASE_REF to github.event.merge_group.base_sha on merge_group"
-    )
-    gifsicle_steps = [
-        step
-        for job in workflow["jobs"].values()
-        for step in job.get("steps", [])
-        if step.get("if") == COMPLETED_COMMIT_EVENT_CONDITION and "gifsicle" in step.get("run", "")
+
+    completed_gradle_steps = [
+        (job_id, step)
+        for job_id, job in jobs.items()
+        if job.get("if") == COMPLETED_COMMIT_EVENT_CONDITION
+        for step in _gradle_steps(job)
     ]
-    assert len(gifsicle_steps) == 1, (
-        "merge_group and main push CI must install gifsicle before running checkCompletedCommit"
+    assert {job_id for job_id, _ in completed_gradle_steps} == {
+        CI_RUNTIME_JOB_ID,
+        CI_PLUGINS_JOB_ID,
+    } and len(completed_gradle_steps) == 2, (
+        "merge_group and main push CI must invoke one Gradle command per parallel shard job"
     )
-    guard_runs = [
-        step
-        for job in workflow["jobs"].values()
+    runtime_commands = gate_commands(workflow, SHARD_RUNTIME_GATE, allow_event_partition=True)
+    assert runtime_commands == [
+        [
+            "--no-daemon",
+            BUILDSRC_TEST_TASK,
+            BUILDSRC_SPOTLESS_TASK,
+            SHARD_RUNTIME_GATE,
+            "--console=plain",
+            "--init-script",
+            "gradle/init-ci-cache.gradle.kts",
+        ]
+    ], (
+        "the runtime shard must run :buildSrc:test, :buildSrc:spotlessCheck, and devCheckRuntimeIntegration"
+    )
+    plugins_commands = gate_commands(workflow, SHARD_PLUGINS_GATE, allow_event_partition=True)
+    assert plugins_commands == [
+        [
+            "--no-daemon",
+            SHARD_PLUGINS_GATE,
+            "--console=plain",
+            "--init-script",
+            "gradle/init-ci-cache.gradle.kts",
+        ]
+    ], "the plugins-and-gates shard must run devCheckPluginsGates"
+    shard_commands = [command for command in ci_commands if set(command) & set(SHARD_GATES)]
+    assert len(shard_commands) == 2 and all(
+        len(set(command) & set(SHARD_GATES)) == 1 for command in shard_commands
+    ), "each shard job must launch exactly one shard aggregate"
+    for job in (runtime_job, plugins_job):
+        env = _gradle_steps(job)[0].get("env") or {}
+        sdk_base_ref = str(env.get("TURBOISM_SDK_API_BASE_REF", ""))
+        assert "github.event.merge_group.base_sha" in sdk_base_ref, (
+            "completed-commit shard steps must bind TURBOISM_SDK_API_BASE_REF to github.event.merge_group.base_sha"
+        )
+    gifsicle_steps = [
+        (job_id, step)
+        for job_id, job in jobs.items()
+        if job.get("if") == COMPLETED_COMMIT_EVENT_CONDITION
+        for step in job.get("steps", [])
+        if "gifsicle" in step.get("run", "")
+    ]
+    assert len(gifsicle_steps) == 1 and gifsicle_steps[0][0] == CI_PLUGINS_JOB_ID, (
+        "the plugins-and-gates shard must install gifsicle before running plugin tests"
+    )
+    plugins_env = _gradle_steps(plugins_job)[0].get("env") or {}
+    assert plugins_env.get("TURBOISM_TEST_GIFSICLE") == "/usr/bin/gifsicle", (
+        "the plugins-and-gates shard must pass TURBOISM_TEST_GIFSICLE to plugin tests"
+    )
+    guard_job_ids = {
+        job_id
+        for job_id, job in jobs.items()
         for step in job.get("steps", [])
         if step.get("run", "").strip() == "python3 scripts/test/test_ci_coverage.py"
-    ]
-    assert guard_runs and all(
-        not step.get("if") and not step.get("continue-on-error") for step in guard_runs
-    ), "CI must execute its coverage guard"
-    for job in workflow["jobs"].values():
-        assert not job.get("permissions"), "job must inherit read-only permissions"
+    }
+    assert guard_job_ids == set(CI_RUNNER_JOB_IDS), (
+        "every CI runner job must execute its coverage guard"
+    )
+    for job_id in CI_RUNNER_JOB_IDS:
+        guard_runs = [
+            step
+            for step in jobs[job_id].get("steps", [])
+            if step.get("run", "").strip() == "python3 scripts/test/test_ci_coverage.py"
+        ]
+        assert guard_runs and all(
+            not step.get("if") and not step.get("continue-on-error") for step in guard_runs
+        ), "CI must execute its coverage guard unconditionally in each runner job"
+        audit_runs = [
+            step
+            for step in jobs[job_id].get("steps", [])
+            if step.get("run", "").strip() == "python3 scripts/check-workflows.py"
+        ]
+        assert audit_runs and all(
+            not step.get("if") and not step.get("continue-on-error") for step in audit_runs
+        ), "CI must audit workflow syntax and pins unconditionally in each runner job"
+    artifact_names: list[str] = []
+    for job_id, job in (
+        (CI_PR_JOB_ID, pr_job),
+        (CI_RUNTIME_JOB_ID, runtime_job),
+        (CI_PLUGINS_JOB_ID, plugins_job),
+    ):
+        report_steps = [
+            step
+            for step in job.get("steps", [])
+            if "python3 scripts/report_junit_failures.py" in step.get("run", "")
+        ]
+        assert len(report_steps) == 1 and report_steps[0].get("if") == "failure()", (
+            f"{job_id} must publish JUnit failure annotations"
+        )
+        archive_steps = [
+            step for step in job.get("steps", []) if "junit-reports.tar.gz" in step.get("run", "")
+        ]
+        assert len(archive_steps) == 1 and archive_steps[0].get("if") == "failure()", (
+            f"{job_id} must archive JUnit reports on failure"
+        )
+        upload_steps = [
+            step
+            for step in job.get("steps", [])
+            if step.get("uses", "").startswith("actions/upload-artifact@")
+        ]
+        assert len(upload_steps) == 1 and upload_steps[0].get("if") == "failure()", (
+            f"{job_id} must upload JUnit reports on failure"
+        )
+        upload_with = upload_steps[0].get("with") or {}
+        assert upload_with.get("path") == "${{ runner.temp }}/junit-reports"
+        artifact_name = str(upload_with.get("name", ""))
+        assert "${{ github.run_id }}-${{ github.run_attempt }}" in artifact_name, (
+            f"{job_id} JUnit artifact name must rotate per run and attempt"
+        )
+        artifact_names.append(artifact_name)
+    assert len(set(artifact_names)) == len(artifact_names), (
+        "each CI runner job must upload JUnit reports under a distinct artifact name"
+    )
 
     # One owner per responsibility: the required lane, the release-only delta and the
     # formal candidate. Any other workflow launching an aggregate duplicates a closure.
@@ -187,7 +366,7 @@ def check_workflow(root: Path, gates: dict[str, set[str]]) -> None:
         "release.yml",
     }, "an extra workflow executes an aggregate gate"
 
-    steps = workflow["jobs"]["dev-check"]["steps"]
+    steps = pr_job["steps"]
     docs_scripts = {
         DOCS_CONDITION: ("test/check_markdown_links",),
         PLUGIN_DOCS_CONDITION: ("test/check_official_plugin_readmes", "sync_plugin_api"),
@@ -200,7 +379,11 @@ def check_workflow(root: Path, gates: dict[str, set[str]]) -> None:
             assert f"scripts.test.test_{Path(script).name}" in step["run"], condition
         if condition == DOCS_CONDITION:
             assert WORKTREE_SCAN in step["run"]
-    assert job_runs(workflow["jobs"]["dev-check"]).count(WORKTREE_SCAN) == 1
+    assert job_runs(pr_job).count(WORKTREE_SCAN) == 1
+    for job_id in (CI_RUNTIME_JOB_ID, CI_PLUGINS_JOB_ID):
+        assert WORKTREE_SCAN not in job_runs(jobs[job_id]), (
+            f"{job_id} must not duplicate the PR documentation worktree scan"
+        )
     for marker, label in DEDUP_MARKERS:
         expected_owners = ["unified-channel-checks.yml"]
         if marker == WORKTREE_SCAN:

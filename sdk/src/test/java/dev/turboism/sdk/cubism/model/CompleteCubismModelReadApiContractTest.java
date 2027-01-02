@@ -517,6 +517,7 @@ class CompleteCubismModelReadApiContractTest {
                 "textureAtlases",
                 "textureInput",
                 "textureInputMode",
+                "textureInputs",
                 "updateModelImageLayerInputs",
                 "withImageGroup");
         assertMethods(
@@ -533,6 +534,11 @@ class CompleteCubismModelReadApiContractTest {
         assertEquals(
                 java.util.Optional.class,
                 ModelTextures.class.getMethod("textureInput", ArtMeshId.class).getReturnType());
+        assertEquals(
+                java.util.Map.class,
+                ModelTextures.class
+                        .getMethod("textureInputs", java.util.Collection.class)
+                        .getReturnType());
         assertEquals(
                 java.util.Set.of("MODEL_IMAGE", "TEXTURE_ATLAS_REGION"),
                 Arrays.stream(ArtMeshTextureInput.Kind.class.getEnumConstants())

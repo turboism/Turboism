@@ -85,7 +85,7 @@ class ReadPhysicsScopeCompositionTest {
         final DisposableScope scope = new DisposableScope();
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 4);
         try {
-            final DefaultCubismServicesFactory factory =
+            final CubismServicesFactory factory =
                     DefaultCubismServicesFactoryTestSupport.withModelAccess(probe.adapters(), probe.modelAccess());
             final CubismContextServices services =
                     factory.create(dependencies("test.read-scope", scope, scheduler, probe));
@@ -130,7 +130,7 @@ class ReadPhysicsScopeCompositionTest {
         final DisposableScope scope = new DisposableScope();
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 4);
         try {
-            final DefaultCubismServicesFactory factory =
+            final CubismServicesFactory factory =
                     DefaultCubismServicesFactoryTestSupport.withModelAccess(probe.adapters(), probe.modelAccess());
             final CubismContextServices services =
                     factory.create(dependencies("test.clipmask-scope", scope, scheduler, probe));
@@ -160,7 +160,7 @@ class ReadPhysicsScopeCompositionTest {
         final DisposableScope scopeB = new DisposableScope();
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 4);
         try {
-            final DefaultCubismServicesFactory factory =
+            final CubismServicesFactory factory =
                     DefaultCubismServicesFactoryTestSupport.withModelAccess(probeA.adapters(), probeA.modelAccess());
             final CubismContextServices servicesA =
                     factory.create(dependencies("test.scope-a", scopeA, scheduler, probeA));
@@ -174,7 +174,10 @@ class ReadPhysicsScopeCompositionTest {
             assertThrows(IllegalStateException.class, servicesA.cubismClipMaskService()::collectClipMaskRecords);
             assertThrows(
                     IllegalStateException.class,
-                    () -> servicesA.physicsEditorService().contribute(new PhysicsEditorContribution(true, false)));
+                    () -> servicesA
+                            .bundle()
+                            .physicsEditorService()
+                            .contribute(new PhysicsEditorContribution(true, false)));
             assertEquals(accessesAtClose, probeA.accesses.get());
 
             // The still-active plugin keeps reading through the shared adapters and model access.
@@ -196,7 +199,7 @@ class ReadPhysicsScopeCompositionTest {
         final DisposableScope scopeB = new DisposableScope();
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 4);
         try {
-            final DefaultCubismServicesFactory factory = DefaultCubismServicesFactoryTestSupport.withEditorCommands(
+            final CubismServicesFactory factory = DefaultCubismServicesFactoryTestSupport.withEditorCommands(
                     probe.adapters(),
                     probe.modelAccess(),
                     new ParameterLifecycleCoordinator(),
@@ -212,11 +215,11 @@ class ReadPhysicsScopeCompositionTest {
 
             // The plugin never closes its registration; scope close must revoke the contribution.
             final Registration stale =
-                    servicesA.physicsEditorService().contribute(new PhysicsEditorContribution(true, false));
+                    servicesA.bundle().physicsEditorService().contribute(new PhysicsEditorContribution(true, false));
             scopeA.close();
 
             final Registration second =
-                    servicesB.physicsEditorService().contribute(new PhysicsEditorContribution(false, true));
+                    servicesB.bundle().physicsEditorService().contribute(new PhysicsEditorContribution(false, true));
             // Closing the released handle afterwards is a no-op and must not revoke the new owner.
             stale.close();
             assertThrows(
@@ -237,7 +240,7 @@ class ReadPhysicsScopeCompositionTest {
         final DisposableScope scope = new DisposableScope();
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 4);
         try {
-            final DefaultCubismServicesFactory factory = DefaultCubismServicesFactoryTestSupport.withEditorCommands(
+            final CubismServicesFactory factory = DefaultCubismServicesFactoryTestSupport.withEditorCommands(
                     probe.adapters(),
                     probe.modelAccess(),
                     new ParameterLifecycleCoordinator(),
@@ -248,7 +251,7 @@ class ReadPhysicsScopeCompositionTest {
                     EditorFileCommandResolver.unavailable());
             final CubismContextServices services =
                     factory.create(dependencies("test.physics-stale", scope, scheduler, probe));
-            final PhysicsEditorService service = services.physicsEditorService();
+            final PhysicsEditorService service = services.bundle().physicsEditorService();
 
             final Registration first = service.contribute(new PhysicsEditorContribution(true, false));
             scope.close();
@@ -273,7 +276,7 @@ class ReadPhysicsScopeCompositionTest {
         final DisposableScope scopeB = new DisposableScope();
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 4);
         try {
-            final DefaultCubismServicesFactory factory = DefaultCubismServicesFactoryTestSupport.withEditorCommands(
+            final CubismServicesFactory factory = DefaultCubismServicesFactoryTestSupport.withEditorCommands(
                     probe.adapters(),
                     probe.modelAccess(),
                     new ParameterLifecycleCoordinator(),
@@ -286,7 +289,7 @@ class ReadPhysicsScopeCompositionTest {
                     factory.create(dependencies("test.physics-race-a", scopeA, scheduler, probe));
             final CubismContextServices servicesB =
                     factory.create(dependencies("test.physics-race-b", scopeB, scheduler, probe));
-            final PhysicsEditorService serviceA = servicesA.physicsEditorService();
+            final PhysicsEditorService serviceA = servicesA.bundle().physicsEditorService();
 
             final AtomicBoolean contributedDuringClose = new AtomicBoolean();
             final AtomicBoolean rejectedDuringClose = new AtomicBoolean();
@@ -305,6 +308,7 @@ class ReadPhysicsScopeCompositionTest {
             assertFalse(contributedDuringClose.get());
             assertTrue(rejectedDuringClose.get());
             servicesB
+                    .bundle()
                     .physicsEditorService()
                     .contribute(new PhysicsEditorContribution(true, false))
                     .close();
@@ -323,7 +327,7 @@ class ReadPhysicsScopeCompositionTest {
         final DisposableScope scopeB = new DisposableScope();
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 4);
         try {
-            final DefaultCubismServicesFactory factory = DefaultCubismServicesFactoryTestSupport.withEditorCommands(
+            final CubismServicesFactory factory = DefaultCubismServicesFactoryTestSupport.withEditorCommands(
                     probe.adapters(),
                     probe.modelAccess(),
                     new ParameterLifecycleCoordinator(),
@@ -338,7 +342,7 @@ class ReadPhysicsScopeCompositionTest {
                     factory.create(dependencies("test.physics-other-b", scopeB, scheduler, probe));
 
             final Registration owned =
-                    servicesB.physicsEditorService().contribute(new PhysicsEditorContribution(true, false));
+                    servicesB.bundle().physicsEditorService().contribute(new PhysicsEditorContribution(true, false));
             scopeA.close();
 
             // The surviving plugin still owns the slot; the coordinator itself stays open.
@@ -348,6 +352,7 @@ class ReadPhysicsScopeCompositionTest {
             owned.close();
             owned.close();
             servicesB
+                    .bundle()
                     .physicsEditorService()
                     .contribute(new PhysicsEditorContribution(false, true))
                     .close();
@@ -364,7 +369,7 @@ class ReadPhysicsScopeCompositionTest {
         final DisposableScope scope = new DisposableScope();
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 4);
         try {
-            final DefaultCubismServicesFactory factory =
+            final CubismServicesFactory factory =
                     DefaultCubismServicesFactoryTestSupport.withModelAccess(probe.adapters(), probe.modelAccess());
             final CubismContextServices services = factory.create(dependencies(
                     "test.physics-readonly",
@@ -376,7 +381,9 @@ class ReadPhysicsScopeCompositionTest {
 
             assertThrows(
                     UnsupportedOperationException.class,
-                    () -> services.physicsEditorService().contribute(new PhysicsEditorContribution(true, false)));
+                    () -> services.bundle()
+                            .physicsEditorService()
+                            .contribute(new PhysicsEditorContribution(true, false)));
         } finally {
             scope.close();
             if (!scheduler.isClosed()) scheduler.shutdown();

@@ -171,6 +171,7 @@ final class AcpChatLayoutBuilder {
             window.agentSelector.addItem(new AgentItem(profile.id(), null));
         }
         window.agentSelector.addItem(CUSTOM_ITEM);
+        window.agentSelector.setMaximumRowCount(10);
         window.agentSelector.setRenderer(new DefaultListCellRenderer() {
             private boolean detected;
 

@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.deformer;
 
+import dev.turboism.adapter.bytecode.RuntimeTransformerLifecycle;
 import dev.turboism.adapter.cubism.optimization.BatchRetransform;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.sdk.appearance.DeformerPart;
@@ -37,7 +38,7 @@ public final class DeformerColors implements AutoCloseable {
      */
     public static synchronized DeformerColors install(Instrumentation instrumentation, ClassLoader loader) {
         final var session = new DeformerColors(instrumentation, loader);
-        instrumentation.addTransformer(session.transformer, true);
+        RuntimeTransformerLifecycle.register(instrumentation, session.transformer, true);
         try {
             DeformerPalette.bind(session.sink);
             return session;

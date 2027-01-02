@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import re
 
+from turboism_dev.family_records import resolve_family_records
 from turboism_dev.versions import dotted_to_compact, version_tag
 
 from .constants import (
@@ -50,7 +51,18 @@ def wire_catalog_json(records: dict[str, dict[str, str]]) -> None:
     """Handle wire catalog json for records."""
     path = FAMILY_JSON / "compatibility-catalog.json"
     document = json.loads(path.read_text())
-    names = set(document["records"])
+    if "recordSpecs" in document:
+        resolved = set(resolve_family_records(document, root=ROOT))
+        expected = {
+            name for slice_id in CATALOG_SLICES for name in (records.get(slice_id) or {}).values()
+        }
+        missing = sorted(expected - resolved)
+        if missing:
+            raise ValueError(
+                f"{path.name}: declarative recordSpecs missing catalog records: {missing}"
+            )
+        return
+    names = set(resolve_family_records(document, root=ROOT))
     for slice_id in CATALOG_SLICES:
         names.update((records.get(slice_id) or {}).values())
     document["records"] = sorted(names)
@@ -67,7 +79,19 @@ def wire_family_manifests(records: dict[str, dict[str, str]]) -> None:
         name = family["family"]
         if name == "compatibility-catalog":
             continue
-        bound = set(family["records"])
+        if "recordSpecs" in family:
+            resolved = set(resolve_family_records(family, root=ROOT))
+            expected = set((records.get(name) or {}).values())
+            if name == "recent-preview":
+                for dep in ("ui-embedded-panel", "project-workspace"):
+                    expected.update((records.get(dep) or {}).values())
+            missing = sorted(expected - resolved)
+            if missing:
+                raise ValueError(
+                    f"{family_path.name}: declarative recordSpecs missing records: {missing}"
+                )
+            continue
+        bound = set(resolve_family_records(family, root=ROOT))
         bound.update((records.get(name) or {}).values())
         # recent-preview binds the embedded-panel + project-workspace records it
         # resolves across; keep that coupling for every admitted version.
@@ -75,7 +99,7 @@ def wire_family_manifests(records: dict[str, dict[str, str]]) -> None:
             for dep in ("ui-embedded-panel", "project-workspace"):
                 bound.update((records.get(dep) or {}).values())
         family["records"] = sorted(bound)
-        if name == "protected-export":
+        if name == "protected-export" and "packSpecs" not in family:
             packs = set(family.get("packs") or [])
             for version in records.get(name) or {}:
                 packs.add(f"cubism-{version}-protected-export.json")

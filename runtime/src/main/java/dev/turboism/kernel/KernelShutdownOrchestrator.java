@@ -145,4 +145,194 @@ final class KernelShutdownOrchestrator {
     private interface ShutdownAction {
         void run() throws Throwable;
     }
+
+    static KernelRuntime.ShutdownLifecycle lifecycleFor(
+            final KernelLog log,
+            final HostRuntimeIngress hostIngress,
+            final LocalPluginRuntime pluginRuntime,
+            final Runnable closeAutoMeshGuard,
+            final RuntimeScheduler scheduler,
+            final java.util.function.BiPredicate<HostSession.State, Boolean> writeFinalReport) {
+        return new KernelRuntime.ShutdownLifecycle() {
+            @Override
+            public void logStopping() {
+                log.info("runtime", "Stopping Turboism Developer Preview");
+            }
+
+            @Override
+            public HostSession.State hostState() {
+                return hostIngress.state();
+            }
+
+            @Override
+            public void closePluginRuntime() {
+                pluginRuntime.close();
+            }
+
+            @Override
+            public void closeAutoMeshGuard() {
+                closeAutoMeshGuard.run();
+            }
+
+            @Override
+            public void closeHostIngress() {
+                dev.turboism.adapter.cubism.warpalt.NativeArtMeshSymmetryBridge.flushAndUnbindPersistence();
+                hostIngress.close();
+            }
+
+            @Override
+            public void shutdownScheduler() {
+                scheduler.shutdown();
+            }
+
+            @Override
+            public boolean writeFinalReport(
+                    final HostSession.State observedHostState, final boolean shutdownAttempted) {
+                return writeFinalReport.test(observedHostState, shutdownAttempted);
+            }
+
+            @Override
+            public void logDegradedShutdown() {
+                log.warn("runtime", "RUNTIME_SHUTDOWN_DEGRADED: one or more shutdown stages failed safely.");
+            }
+
+            @Override
+            public void closeLog() throws IOException {
+                dev.turboism.runtime.log.RuntimeDiagnostics.clear();
+                log.close();
+            }
+        };
+    }
+
+    static boolean writeReportsOnce(
+            final LocalPluginRuntime pluginRuntime,
+            final dev.turboism.kernel.report.KernelReportWriter reportWriter,
+            final String runtimeId,
+            final java.nio.file.Path home,
+            final HostSession.State observedHostState,
+            final java.nio.file.Path hostArtifact,
+            final java.nio.file.Path verificationRecord,
+            final LocalPluginRuntime.LoadReport loadReport,
+            final boolean stopped,
+            final boolean shutdownAttempted,
+            final dev.turboism.mapping.verification.CompatibilityResolution hostResolution) {
+        final LocalPluginRuntimeReportSnapshot snapshot = pluginRuntime.reportSnapshot();
+        final java.util.Map<dev.turboism.kernel.report.KernelReportType, com.fasterxml.jackson.databind.node.ObjectNode>
+                reports = KernelReportSnapshotFactory.create(
+                        runtimeId,
+                        java.time.Instant.now(),
+                        home,
+                        observedHostState,
+                        hostArtifact,
+                        verificationRecord,
+                        loadReport,
+                        snapshot.pluginSummaries(),
+                        snapshot.failures(),
+                        stopped,
+                        shutdownAttempted,
+                        hostResolution);
+        final java.util.Map<?, Boolean> results = reportWriter.writeAll(reports);
+        return results.values().stream().allMatch(Boolean.TRUE::equals);
+    }
+
+    static KernelRuntime.ShutdownReportCounts shutdownReportCounts(
+            final List<LocalPluginRuntime.LoadedPluginSummary> summaries) {
+        final long succeeded = summaries.stream()
+                .filter(summary -> summary.unloadState().equals("SUCCEEDED"))
+                .count();
+        final long scopesClosed = summaries.stream()
+                .filter(summary -> summary.scopeCleanupState().equals("SUCCEEDED"))
+                .count();
+        final long classloadersClosed = summaries.stream()
+                .filter(summary -> summary.classloaderCleanupState().equals("SUCCEEDED"))
+                .count();
+        final long cleanupFailures = summaries.stream()
+                .mapToLong(summary -> (summary.scopeCleanupState().equals("FAILED") ? 1 : 0)
+                        + (summary.classloaderCleanupState().equals("FAILED") ? 1 : 0))
+                .sum();
+        return new KernelRuntime.ShutdownReportCounts(
+                summaries.size(),
+                succeeded,
+                summaries.size() - succeeded,
+                scopesClosed,
+                classloadersClosed,
+                cleanupFailures);
+    }
+
+    static java.util.Set<String> disableEditorCapabilitiesRequiringHook(
+            final HostRuntimeIngress hostIngress, final KernelLog log, final String hookId) {
+        final dev.turboism.mapping.verification.VerifiedMemberResolver resolver;
+        try {
+            resolver = hostIngress.editorModelResolver();
+        } catch (IllegalStateException unavailable) {
+            return java.util.Set.of();
+        }
+        final var disabled = resolver.disableCapabilitiesRequiringHook(hookId);
+        if (!disabled.isEmpty()) {
+            log.warn("host-capabilities", "hook=" + hookId + " unavailable; disabled=" + disabled);
+        }
+        return disabled;
+    }
+
+    static void requireSafePendingPlugins(
+            final dev.turboism.pluginmanagement.PendingPluginOperations.ApplyResult result) throws IOException {
+        if (result.status() != dev.turboism.pluginmanagement.PendingPluginOperations.Status.APPLIED
+                && result.status() != dev.turboism.pluginmanagement.PendingPluginOperations.Status.ROLLED_BACK
+                && result.status() != dev.turboism.pluginmanagement.PendingPluginOperations.Status.DEFERRED) {
+            throw new IOException(result.code());
+        }
+    }
+
+    static void confirmFrameworkHealthAfterPluginApply(
+            final dev.turboism.pluginmanagement.PendingPluginOperations.ApplyResult result,
+            final Runnable confirmation,
+            final java.util.function.Consumer<String> diagnostic) {
+        if (result.applied()) {
+            confirmation.run();
+        } else {
+            diagnostic.accept("UPDATE_STARTUP_NOT_CONFIRMED: " + result.code());
+        }
+    }
+
+    record ReportContext(
+            dev.turboism.kernel.report.KernelReportWriter reportWriter,
+            String runtimeId,
+            java.nio.file.Path home,
+            java.nio.file.Path hostArtifact,
+            java.nio.file.Path verificationRecord,
+            dev.turboism.mapping.verification.CompatibilityResolution hostResolution) {
+        boolean writeOnce(
+                final LocalPluginRuntime pluginRuntime,
+                final LocalPluginRuntime.LoadReport loadReport,
+                final HostSession.State observedHostState,
+                final boolean stopped,
+                final boolean shutdownAttempted) {
+            return writeReportsOnce(
+                    pluginRuntime,
+                    reportWriter,
+                    runtimeId,
+                    home,
+                    observedHostState,
+                    hostArtifact,
+                    verificationRecord,
+                    loadReport,
+                    stopped,
+                    shutdownAttempted,
+                    hostResolution);
+        }
+
+        void writeInitial(
+                final LocalPluginRuntime pluginRuntime,
+                final LocalPluginRuntime.LoadReport loadReport,
+                final HostSession.State observedHostState,
+                final KernelLog log) {
+            try {
+                if (!writeOnce(pluginRuntime, loadReport, observedHostState, false, false)) {
+                    throw new IllegalStateException("Preview report persistence failed safely");
+                }
+            } catch (RuntimeException failure) {
+                log.warn("preview-report", "PREVIEW_REPORT_SNAPSHOT_FAILED: report snapshot failed safely: " + failure);
+            }
+        }
+    }
 }
