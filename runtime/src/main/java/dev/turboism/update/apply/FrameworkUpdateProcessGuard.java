@@ -1,4 +1,4 @@
-package dev.turboism.update;
+package dev.turboism.update.apply;
 
 import dev.turboism.core.io.TempFiles;
 import dev.turboism.runtime.env.HostOperatingSystem;
@@ -11,12 +11,22 @@ import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
 /** Read-only process inspection. Failure to establish Windows process state is never permission to apply. */
-final class FrameworkUpdateProcessGuard {
+public final class FrameworkUpdateProcessGuard {
     private FrameworkUpdateProcessGuard() {}
 
-    static boolean inUse(final Path root) throws IOException, InterruptedException {
+    /**
+     * Returns whether another live JVM process is currently running from {@code root}.
+     *
+     * @param root installation root directory
+     * @return {@code true} if another process references the installation's agent JAR
+     * @throws IOException if process state cannot be safely established
+     * @throws InterruptedException if interrupted while querying processes
+     */
+    public static boolean inUse(final Path root) throws IOException, InterruptedException {
         final Path agent = root.toAbsolutePath().normalize().resolve("turboism-agent.jar");
-        if (HostOperatingSystem.isWindows()) return windows(agent);
+        if (HostOperatingSystem.isWindows()) {
+            return windows(agent);
+        }
         try (var processes = ProcessHandle.allProcesses()) {
             return processes
                     .filter(p -> p.pid() != ProcessHandle.current().pid() && p.isAlive())
@@ -49,8 +59,9 @@ final class FrameworkUpdateProcessGuard {
                 if ($busy) { Write-Output 'BUSY' } else { Write-Output 'IDLE' }
                 """.formatted(encodedAgent, ProcessHandle.current().pid());
         final String windowsRoot = System.getenv("SystemRoot");
-        if (windowsRoot == null || !Path.of(windowsRoot).isAbsolute())
+        if (windowsRoot == null || !Path.of(windowsRoot).isAbsolute()) {
             throw new IOException("Windows system root unavailable");
+        }
         final Path powershell = Path.of(windowsRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
         final Path output = TempFiles.createPath("turboism-process-guard-", ".log");
         Process query = null;
@@ -66,14 +77,17 @@ final class FrameworkUpdateProcessGuard {
                     .redirectErrorStream(true)
                     .redirectOutput(output.toFile())
                     .start();
-            if (!query.waitFor(15, TimeUnit.SECONDS)) throw new IOException("Windows process query timed out");
+            if (!query.waitFor(15, TimeUnit.SECONDS)) {
+                throw new IOException("Windows process query timed out");
+            }
             if (query.exitValue() != 0 || Files.size(output) > 1024) {
                 throw new IOException("Windows process state could not be established");
             }
             final String status =
                     Files.readString(output, StandardCharsets.UTF_8).trim().toUpperCase(Locale.ROOT);
-            if (!status.equals("BUSY") && !status.equals("IDLE"))
+            if (!status.equals("BUSY") && !status.equals("IDLE")) {
                 throw new IOException("Invalid Windows process query response");
+            }
             return status.equals("BUSY");
         } finally {
             if (query != null && query.isAlive()) {

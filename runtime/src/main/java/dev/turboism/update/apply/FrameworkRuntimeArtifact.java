@@ -1,4 +1,4 @@
-package dev.turboism.update;
+package dev.turboism.update.apply;
 
 import dev.turboism.core.FrameworkBuildInfo;
 import java.net.JarURLConnection;
@@ -6,10 +6,15 @@ import java.net.URL;
 import java.nio.file.Path;
 
 /** Location of the runtime's actual artifact, including classes loaded via agent Boot-Class-Path. */
-final class FrameworkRuntimeArtifact {
+public final class FrameworkRuntimeArtifact {
     private FrameworkRuntimeArtifact() {}
 
-    static Path resolve() {
+    /**
+     * Resolves the filesystem path of the defining runtime artifact, or {@code null} if unavailable.
+     *
+     * @return normalized path to the runtime artifact, or {@code null}
+     */
+    public static Path resolve() {
         try {
             final var source = FrameworkBuildInfo.class.getProtectionDomain().getCodeSource();
             if (source != null && "file".equals(source.getLocation().getProtocol())) {

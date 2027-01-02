@@ -110,8 +110,9 @@
     "label": "Runtime high-density package",
     "directory": "runtime/src/main/java/dev/turboism/update",
     "scope": "directOnly",
-    "maxFiles": 45,
-    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+    "maxFiles": 41,
+    "classifiedSubPackages": [ "apply", "discovery", "download", "state", "trust" ],
+    "fileCountGuidance": "place new collaborators in a classified update sub-package"
   }, {
     "id": "runtimeHighDensityCubismLifecycle",
     "label": "Runtime high-density package",
@@ -427,7 +428,7 @@
     "label": "PluginManagement root package",
     "directory": "runtime/src/main/java/dev/turboism/pluginmanagement",
     "scope": "directOnly",
-    "maxFiles": 23,
+    "maxFiles": 22,
     "classifiedSubPackages": [ "catalog", "install", "lifecycle", "update" ],
     "fileCountGuidance": "place new collaborators in a classified pluginmanagement sub-package"
   }, {
@@ -647,10 +648,10 @@
       "legacyFileLimits": {
         "HostVerificationEvidence.java": 1022,
         "cubism/backup/AutoBackupCoordinator.java": 1171,
-        "cubism/command/VerifiedEditorCommandAdapter.java": 1018,
+        "cubism/command/VerifiedEditorCommandAdapter.java": 1011,
         "cubism/command/VerifiedEditorFileCommandOperations.java": 1053,
         "cubism/command/VerifiedMediaExportCommandExecutor.java": 1110,
-        "cubism/command/VerifiedSnapshotCommandExecutor.java": 1252,
+        "cubism/command/VerifiedSnapshotCommandExecutor.java": 1241,
         "cubism/command/VerifiedTypedEditorCommandOperations.java": 1364,
         "cubism/customtree/CustomTreeAdapterCore.java": 1465,
         "cubism/edit/SessionPartObjectOps.java": 1275,
@@ -679,7 +680,7 @@
         "cubism/editor/physics/NativePhysicsBakeBridge.java": 1462,
         "cubism/editor/physics/NativePhysicsPresetStore.java": 1176,
         "cubism/editor/physics/NativePhysicsSimulationEngine.java": 1578,
-        "cubism/editor/physics/NativePhysicsSimulatorBridge.java": 1077,
+        "cubism/editor/physics/NativePhysicsSimulatorBridge.java": 1057,
         "cubism/editor/physics/NativePhysicsWindowController.java": 1138,
         "cubism/editor/texture/EditorTextureRegistrationBindingAccess.java": 1580,
         "cubism/editor/texture/EditorTextureReplacementDiagnostic.java": 1017,
@@ -772,6 +773,7 @@
         "event/RuntimeEventBroker.java": 1470
       }
     },
+    "delivery": { },
     "diagnostics": { },
     "distribution": { },
     "exportsettings": {
@@ -821,11 +823,9 @@
       "legacyFileLimits": {
         "CoordinatedPluginUpdateService.java": 1429,
         "PendingPluginOperations.java": 1243,
-        "PluginCatalogClient.java": 1258,
-        "PluginCatalogVerifier.java": 1161,
         "PluginMarketService.java": 1473,
-        "RuntimePluginAutoUpdater.java": 1522,
-        "RuntimePluginManagementService.java": 1508
+        "RuntimePluginAutoUpdater.java": 1220,
+        "RuntimePluginManagementService.java": 1507
       }
     },
     "psd": { },
@@ -859,8 +859,8 @@
     },
     "update": {
       "legacyFileLimits": {
-        "FrameworkUpdateDownloader.java": 1758,
-        "RuntimeUpdateService.java": 1199
+        "FrameworkUpdateDownloader.java": 1373,
+        "RuntimeUpdateService.java": 1054
       }
     },
     "userfile": { },
@@ -933,14 +933,14 @@
       },
       "dev.turboism.config": {
         "maxOutgoing": 19,
-        "maxIncoming": 7
+        "maxIncoming": 6
       },
       "dev.turboism.exportsettings": {
         "maxOutgoing": 19,
         "maxIncoming": 1
       },
       "dev.turboism.pluginmanagement": {
-        "maxOutgoing": 20,
+        "maxOutgoing": 19,
         "maxIncoming": 5
       },
       "dev.turboism.shell": {
