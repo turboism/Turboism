@@ -1,6 +1,6 @@
 package dev.turboism.plugin.physicsgifrecorder.encoder;
 
-import dev.turboism.plugin.ioutils.PluginAtomicFiles;
+import dev.turboism.core.io.AtomicFiles;
 import dev.turboism.sdk.io.LosslessPngEncoder;
 import java.awt.Color;
 import java.awt.image.BufferedImage;
@@ -213,7 +213,7 @@ public final class PngSequenceExporter {
                     if (Thread.currentThread().isInterrupted()) {
                         throw new InterruptedException();
                     }
-                    PluginAtomicFiles.moveReplacing(temp, destination, PluginAtomicFiles.Durability.NONE);
+                    AtomicFiles.moveReplacing(temp, destination, AtomicFiles.Durability.NONE);
                     temp = null;
                     exported++;
                     if (progress != null) {
@@ -253,7 +253,7 @@ public final class PngSequenceExporter {
                         if (Thread.currentThread().isInterrupted()) {
                             throw new InterruptedException();
                         }
-                        PluginAtomicFiles.moveReplacing(temp, destination, PluginAtomicFiles.Durability.NONE);
+                        AtomicFiles.moveReplacing(temp, destination, AtomicFiles.Durability.NONE);
                         temp = null;
                         exported[0]++;
                         if (progress != null) {

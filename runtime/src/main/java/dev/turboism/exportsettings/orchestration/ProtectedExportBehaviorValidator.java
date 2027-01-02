@@ -4,7 +4,6 @@ import dev.turboism.exportsettings.moc3.Moc3ArtMeshMerger;
 import dev.turboism.sdk.cubism.core.OwnedCanvasInfo;
 import dev.turboism.sdk.cubism.core.OwnedModel;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -342,12 +341,5 @@ final class ProtectedExportBehaviorValidator {
             }
         }
         return null;
-    }
-
-    /** {@code actual \ expected} for float key sets. */
-    private static Set<Float> floatDiff(final Set<Float> actual, final Set<Float> expected) {
-        final Set<Float> out = new LinkedHashSet<>(actual);
-        expected.forEach(out::remove);
-        return out;
     }
 }

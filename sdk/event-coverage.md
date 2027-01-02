@@ -276,6 +276,10 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
 - `sdk.action.ActionInvocationEvent` — action invocation lifecycle.
 - `sdk.config.PluginConfigChangedEvent` — plugin configuration writes; the
   `Before` state is a synchronous veto scope, `On`/`After` are observations.
+- `sdk.ui.surface.HostInputActivityEvent` — asynchronous host interactive input
+  activity transitions (`active=true` while any mouse button or key is held in
+  the host Editor, `active=false` once all held inputs are released or window
+  focus is lost); requires `turboism.ui.viewport.read`.
 - `sdk.ui.surface.HostPanelSurfaceEvent` — retained host panel surface lifecycle
   observations; requires `turboism.cubism.model.observe`.
 - `sdk.ui.table.HostTableEvent` — retained host table lifecycle observations;
@@ -299,7 +303,7 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
 
 Every concrete SDK `TurboismEvent` declares its authoritative delivery mode via
 `@TurboismEvent.Delivery(TurboismEvent.DeliveryMode)` (96 synchronous types and
-134 asynchronous types). `EventThreadAffinity.UI` is strictly rejected — at
+135 asynchronous types). `EventThreadAffinity.UI` is strictly rejected — at
 compile time and across all runtime subscription entrypoints — for every
 synchronous event and for any supertype or sealed family root containing
 synchronous subtypes.
@@ -390,7 +394,7 @@ synchronous subtypes.
   delivered one-way asynchronously with slow-delivery telemetry for Python
   subscribers to avoid blocking the host UI. Subscribers cannot veto or mutate
   the operation through them.
-- **Asynchronous observations (`ASYNC`, 134 types)**:
+- **Asynchronous observations (`ASYNC`, 135 types)**:
   All remaining `On`, `After`, `Failed`, and single-point fact/telemetry events are
   queued through the per-owner asynchronous mailbox. Java plugins support both
   `EventThreadAffinity.ASYNC` and `EventThreadAffinity.UI`, whereas

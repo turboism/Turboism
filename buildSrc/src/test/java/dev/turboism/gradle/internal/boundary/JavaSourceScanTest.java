@@ -397,7 +397,7 @@ class JavaSourceScanTest {
     void admitsStrictZipArchiveAllowlistedHostOptimizationsAndZipComments() {
         String root = "runtime/src/main/java/dev/turboism/";
         assertTrue(JavaSourceScan.directRuntimeConstructions(new JavaSourceScan.SourceFile(
-                        root + "core/archive/StrictZipArchive.java",
+                        "core/io/src/main/java/dev/turboism/core/archive/StrictZipArchive.java",
                         List.of("class F { Object z = new ZipFile(\"a.zip\"); }")))
                 .isEmpty());
         assertTrue(JavaSourceScan.directRuntimeConstructions(new JavaSourceScan.SourceFile(
@@ -718,7 +718,7 @@ class JavaSourceScanTest {
         assertEquals(
                 List.of(),
                 JavaSourceScan.rawAtomicMoveCalls(new JavaSourceScan.SourceFile(
-                        "runtime/src/main/java/dev/turboism/core/io/DurableFiles.java",
+                        "core/io/src/main/java/dev/turboism/core/io/DurableFiles.java",
                         List.of("class DurableFiles { Object x = StandardCopyOption.ATOMIC_MOVE; }"))));
     }
 
@@ -849,9 +849,9 @@ class JavaSourceScanTest {
         assertEquals(
                 List.of(
                         "Forbidden raw Files.walk recursive delete in " + FIXTURE
-                                + ":8: use dev.turboism.plugin.ioutils.PluginRecursiveDeletes",
+                                + ":8: use dev.turboism.core.io.RecursiveDeletes",
                         "Forbidden raw Files.walk recursive delete in " + FIXTURE
-                                + ":15: use dev.turboism.plugin.ioutils.PluginRecursiveDeletes"),
+                                + ":15: use dev.turboism.core.io.RecursiveDeletes"),
                 violations);
 
         // Separate search and single-file delete methods (e.g. NativeSessionReplay) must not be flagged.
@@ -886,12 +886,52 @@ class JavaSourceScanTest {
         assertEquals(
                 List.of(),
                 JavaSourceScan.rawPluginRecursiveDeletes(new JavaSourceScan.SourceFile(
-                        "plugins/shared/io-utils/src/main/java/dev/turboism/plugin/ioutils/PluginRecursiveDeletes.java",
+                        "plugins/shared/helper/src/main/java/dev/turboism/plugin/helper/SharedDeleteHelper.java",
                         List.of(
-                                "class PluginRecursiveDeletes {",
+                                "class SharedDeleteHelper {",
                                 "    void delete(Path dir) throws Exception {",
                                 "        try (var walk = Files.walk(dir)) { Files.deleteIfExists(dir); }",
                                 "    }",
+                                "}"))));
+    }
+
+    @Test
+    void flagsPluginAwtEventListenersInPluginMainSources() {
+        List<String> violations = JavaSourceScan.rawPluginAwtEventListeners(source(
+                "import java.awt.AWTEvent;",
+                "import java.awt.Toolkit;",
+                "class BadPlugin {",
+                "    void enable() {",
+                "        Toolkit.getDefaultToolkit().addAWTEventListener(e -> {}, AWTEvent.MOUSE_EVENT_MASK);",
+                "        Toolkit tk = Toolkit.getDefaultToolkit();",
+                "        tk.addAWTEventListener(e -> {}, AWTEvent.KEY_EVENT_MASK);",
+                "    }",
+                "}"));
+        assertEquals(
+                List.of(
+                        "Forbidden global AWTEventListener registration in " + FIXTURE + ":5: "
+                                + "use SDK events or runtime-managed capability services instead of Toolkit.addAWTEventListener",
+                        "Forbidden global AWTEventListener registration in " + FIXTURE + ":7: "
+                                + "use SDK events or runtime-managed capability services instead of Toolkit.addAWTEventListener"),
+                violations);
+
+        assertEquals(
+                List.of(),
+                JavaSourceScan.rawPluginAwtEventListeners(source(
+                        "class GoodPlugin {",
+                        "    void doc() {",
+                        "        // Toolkit.getDefaultToolkit().addAWTEventListener(e -> {}, 1L);",
+                        "        String msg = \"addAWTEventListener\";",
+                        "    }",
+                        "}")));
+
+        assertEquals(
+                List.of(),
+                JavaSourceScan.rawPluginAwtEventListeners(new JavaSourceScan.SourceFile(
+                        "runtime/src/main/java/dev/turboism/ui/host/SharedHostReadinessObserver.java",
+                        List.of(
+                                "class SharedHostReadinessObserver {",
+                                "    void mount() { Toolkit.getDefaultToolkit().addAWTEventListener(e -> {}, 1L); }",
                                 "}"))));
     }
 
