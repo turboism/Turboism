@@ -705,7 +705,10 @@ history.value.paint.texture
 history.value.param-count
 history.value.parameter-binding.keys
 history.value.parameter-keys.summary
+history.value.physics.changes-truncated
+history.value.physics.item
 history.value.physics.normalization-range
+history.value.physics.preset-group-item
 history.value.physics.preset-summary
 history.value.physics.settings-set-summary
 history.value.point-weight
