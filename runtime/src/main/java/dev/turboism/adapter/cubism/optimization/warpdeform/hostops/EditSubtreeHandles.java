@@ -656,7 +656,6 @@ public final class EditSubtreeHandles extends EditSubtreeCoreHandles {
      * Returns the host application settings singleton.
      * @return host app settings
      * @throws Throwable on host error
-     * @return result
      */
     public Object appSettingInstance() throws Throwable {
         return (Object) getAppSetting.invokeExact();
@@ -666,7 +665,6 @@ public final class EditSubtreeHandles extends EditSubtreeCoreHandles {
      * Returns the host form-animation singleton.
      * @return host form-animation instance
      * @throws Throwable on host error
-     * @return result
      */
     public Object formAnimTInstance() throws Throwable {
         return (Object) getFormAnimation.invokeExact();
@@ -675,7 +673,6 @@ public final class EditSubtreeHandles extends EditSubtreeCoreHandles {
     /**
      * Returns the optional host ArtMesh settings singleton.
      * @return host ArtMesh settings or {@code null}
-     * @return result
      */
     public Object appArtMeshInstance() {
         return readOptionalStaticField(appArtMeshField);
@@ -712,9 +709,6 @@ public final class EditSubtreeHandles extends EditSubtreeCoreHandles {
      * @param h handles
      * @param floatColor host color
      * @return packed RGBA hash
-     * @param h h
-     * @param floatColor floatColor
-     * @return result
      */
     public static long packColorRgba(final EditSubtreeHandles h, final Object floatColor) {
         final int r = Float.floatToRawIntBits(h.acc.colorGetR(floatColor));
@@ -730,9 +724,6 @@ public final class EditSubtreeHandles extends EditSubtreeCoreHandles {
      * @param color host color
      * @return packed RGBA hash
      * @throws Throwable on host error
-     * @param h h
-     * @param color color
-     * @return result
      */
     public static long packCColorRgba(final EditSubtreeHandles h, final Object color) throws Throwable {
         if (color == null) {
@@ -754,13 +745,6 @@ public final class EditSubtreeHandles extends EditSubtreeCoreHandles {
      * @param other host color
      * @param h handles
      * @return {@code true} if identical
-     * @param r r
-     * @param g g
-     * @param b b
-     * @param a a
-     * @param other other
-     * @param h h
-     * @return result
      */
     public static boolean sameFloatColor(
             final float r,

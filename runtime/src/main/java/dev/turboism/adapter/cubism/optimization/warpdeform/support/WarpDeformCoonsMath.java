@@ -22,7 +22,9 @@ public final class WarpDeformCoonsMath {
     private static final float SIMPLEX_TOL_F = 1.0e-4f;
     private static final int SIMPLEX_MAX_ITER = 100000;
     private static final int SIMPLEX_SLOTS = 4;
-    private static final int COONS_CTRL_STRIDE = 10;
+    /** Number of packed float values per Coons patch control node. */
+    public static final int COONS_CTRL_STRIDE = 10;
+
     private static final double TWO_D = 2.0d;
     private static final int COORD_STRIDE = 2;
 

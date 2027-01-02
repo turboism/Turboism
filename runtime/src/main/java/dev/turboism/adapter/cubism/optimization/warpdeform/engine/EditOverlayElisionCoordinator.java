@@ -882,6 +882,7 @@ public final class EditOverlayElisionCoordinator {
 
     /**
      * Executes {@code updateWeakRef}.
+     * @param <T> referent type
      * @param existing existing
      * @param target target
      * @return result

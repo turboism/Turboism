@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Reviewed method specifications rewritten by {@link WarpDeformEditTransformer}.
+ * Reviewed method specifications rewritten by {@code WarpDeformEditTransformer}.
  */
 public final class WarpDeformEditMethodCatalog {
 

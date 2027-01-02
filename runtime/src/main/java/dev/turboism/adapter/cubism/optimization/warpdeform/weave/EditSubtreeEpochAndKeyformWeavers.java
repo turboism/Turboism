@@ -327,7 +327,7 @@ public final class EditSubtreeEpochAndKeyformWeavers {
      *
      * <p>When {@code guardFastMeshTransform} is true, self-mutations executed inside incremental
      * coordinator evaluation (EDT re-interpolation and DAG evaluation on EDT/workers) are suppressed
-     * via {@link EditSubtreeBridge#FAST_MESH_TRANSFORM_THREAD_PROPERTY}.</p>
+     * via {@link WarpDeformSlotNames#FAST_MESH_TRANSFORM_THREAD_PROPERTY}.</p>
      */
     public static final class LocalDeformerEpochEntryAdapter extends MethodVisitor {
 
@@ -386,7 +386,7 @@ public final class EditSubtreeEpochAndKeyformWeavers {
      *
      * <p>When {@code guardFastMeshTransform} is true, self-mutations executed inside incremental
      * coordinator evaluation (including {@code updaterUpdateAffectersSubset}) are suppressed via
-     * {@link EditSubtreeBridge#FAST_MESH_TRANSFORM_THREAD_PROPERTY}.</p>
+     * {@link WarpDeformSlotNames#FAST_MESH_TRANSFORM_THREAD_PROPERTY}.</p>
      */
     public static final class LocalGlueEpochEntryAdapter extends MethodVisitor {
 

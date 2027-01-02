@@ -104,7 +104,7 @@ public final class WarpDeformBridgeLifecycle {
         }
     }
 
-    /** Activates this bridge without publishing slots (used when composed by {@link WarpDeformEditBridge}). */
+    /** Activates this bridge without publishing slots (used when composed by {@code WarpDeformEditBridge}). */
     public synchronized void activate() {
         beforeActivate.run();
         refreshPreferenceEnabled();

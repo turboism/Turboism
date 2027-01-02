@@ -14,7 +14,7 @@ import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
 /**
- * Structural bytecode scanners, anchor records, and shared bytecode constants for {@link WarpDeformEditTransformer}.
+ * Structural bytecode scanners, anchor records, and shared bytecode constants for {@code WarpDeformEditTransformer}.
  */
 public final class WarpDeformEditBytecodeScanners {
 

@@ -71,6 +71,7 @@ public record EditOverlayDrawHandles(
      * Executes {@code resolve}.
      * @param loader loader
      * @return result
+     * @throws ReflectiveOperationException if host classes or members cannot be resolved
      */
     public static EditOverlayDrawHandles resolve(final ClassLoader loader) throws ReflectiveOperationException {
         final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(BINDING_TABLE, loader);

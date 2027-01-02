@@ -24,7 +24,7 @@ import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
 /**
- * Overlay draw and deform-brush ASM {@link MethodVisitor} adapters for {@link WarpDeformEditTransformer}.
+ * Overlay draw and deform-brush ASM {@link MethodVisitor} adapters for {@code WarpDeformEditTransformer}.
  */
 public final class WarpDeformOverlayAndBrushAdapters {
 

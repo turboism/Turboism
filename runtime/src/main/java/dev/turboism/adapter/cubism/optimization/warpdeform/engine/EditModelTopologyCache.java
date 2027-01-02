@@ -242,6 +242,7 @@ public final class EditModelTopologyCache {
 
     /**
      * Executes {@code toWeakRef}.
+     * @param <T> referent type
      * @param target target
      * @return result
      */
@@ -251,6 +252,7 @@ public final class EditModelTopologyCache {
 
     /**
      * Executes {@code updateWeakRef}.
+     * @param <T> referent type
      * @param existing existing
      * @param target target
      * @return result
@@ -329,6 +331,7 @@ public final class EditModelTopologyCache {
      * @param visibleMeshesArg visibleMeshesArg
      * @param h h
      * @return result
+     * @throws Throwable on host invocation error
      */
     public boolean matchesTopologyAndGlobals(
             final Object model,

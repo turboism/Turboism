@@ -223,7 +223,7 @@ public final class WarpDeformMath {
     /**
      * Evaluates a Coons-blended cubic Bezier patch matching {@code extension.a.f.a(c, c, c, c, float, float)}.
      *
-     * @param gridPts packed patch control points with {@value #COONS_CTRL_STRIDE} floats per node
+     * @param gridPts packed patch control points with {@value WarpDeformCoonsMath#COONS_CTRL_STRIDE} floats per node
      * @param nwIdx flattened node index of the top-left corner
      * @param neIdx flattened node index of the top-right corner
      * @param swIdx flattened node index of the bottom-left corner
@@ -247,7 +247,7 @@ public final class WarpDeformMath {
     /**
      * Inverts a Coons Bezier patch using the 2D Nelder-Mead solver matching {@code extension.a.f.a(..., GVector2, float, float)}.
      *
-     * @param gridPts packed patch control points with {@value #COONS_CTRL_STRIDE} floats per node
+     * @param gridPts packed patch control points with {@value WarpDeformCoonsMath#COONS_CTRL_STRIDE} floats per node
      * @param nwIdx flattened node index of the top-left corner
      * @param neIdx flattened node index of the top-right corner
      * @param swIdx flattened node index of the bottom-left corner

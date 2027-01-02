@@ -19,7 +19,7 @@ import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
 /**
- * Warp-deformer and Bezier grid ASM {@link MethodVisitor} adapters for {@link WarpDeformEditTransformer}.
+ * Warp-deformer and Bezier grid ASM {@link MethodVisitor} adapters for {@code WarpDeformEditTransformer}.
  */
 public final class WarpDeformCoreMethodAdapters {
 

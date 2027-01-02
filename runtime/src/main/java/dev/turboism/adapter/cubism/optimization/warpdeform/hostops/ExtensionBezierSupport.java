@@ -103,6 +103,7 @@ public final class ExtensionBezierSupport {
      * @param vec2GetX vec2GetX
      * @param vec2GetY vec2GetY
      * @return result
+     * @throws ReflectiveOperationException if host classes or members cannot be resolved
      */
     public static ExtensionBezierSupport tryCreate(
             final ClassLoader loader,

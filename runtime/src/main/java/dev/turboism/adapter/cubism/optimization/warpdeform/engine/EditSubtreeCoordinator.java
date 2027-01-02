@@ -352,6 +352,7 @@ public final class EditSubtreeCoordinator {
      * @param startTopologyEpoch startTopologyEpoch
      * @param startLocalMeshEpoch startLocalMeshEpoch
      * @return result
+     * @throws Throwable on host invocation error
      */
     public boolean validateTopologyGate(
             final EditModelTopologyCache cache,
@@ -842,6 +843,7 @@ public final class EditSubtreeCoordinator {
      * @param ws reusable frame workspace
      * @param stamp current frame stamp
      * @return {@code true} if fast-path dirty detection succeeded
+     * @throws Throwable on host invocation error
      */
     public boolean detectDirtyRootDeformers(
             final EditModelTopologyCache c,
@@ -869,6 +871,7 @@ public final class EditSubtreeCoordinator {
      * @param needsReinterp output re-interpolation flags
      * @param dirtyDef output dirty deformer flags
      * @return {@code true} if fast-path dirty detection succeeded
+     * @throws Throwable on host invocation error
      */
     public boolean detectDirtyRootDeformers(
             final EditModelTopologyCache c,
@@ -902,6 +905,7 @@ public final class EditSubtreeCoordinator {
      * @param ws reusable frame workspace
      * @param stamp current frame stamp
      * @return {@code true} if any glue is dirty
+     * @throws Throwable on host invocation error
      */
     public boolean computeDirtyGlueClosure(
             final EditModelTopologyCache c,
@@ -925,6 +929,7 @@ public final class EditSubtreeCoordinator {
      * @param ws reusable frame workspace
      * @param stamp current frame stamp
      * @return {@code true} if any glue is dirty
+     * @throws Throwable on host invocation error
      */
     public boolean computeDirtyGlueClosure(
             final EditModelTopologyCache c,
