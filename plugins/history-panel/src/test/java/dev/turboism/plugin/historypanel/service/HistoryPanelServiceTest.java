@@ -4301,6 +4301,99 @@ class HistoryPanelServiceTest {
         }
     }
 
+    @Test
+    void parameterGroupAddAndPropertyEntriesRenderRichInlineLabelWhenDisplayNamePresent() {
+        final HistoryEntryDetail addGroupWithName = new HistoryEntryDetail(
+                "Add Parameter Group",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("PARAMETER_GROUP", Optional.of("ParamGroup1"), Optional.of("Face"))),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.ADD,
+                        Optional.of(0),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()))),
+                Optional.empty(),
+                Optional.empty());
+        final HistoryEntryDetail labelColorWithName = new HistoryEntryDetail(
+                "Label color",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("PARAMETER_GROUP", Optional.of("ParamGroup1"), Optional.of("Face"))),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of("labelColor"),
+                        Optional.of("#112233"),
+                        Optional.of("#aabbcc"),
+                        new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()))),
+                Optional.empty(),
+                Optional.empty());
+        final HistoryEntryDetail addGroupWithoutName = new HistoryEntryDetail(
+                "Add Parameter Group",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("PARAMETER_GROUP", Optional.of("ParamGroup2"), Optional.empty())),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.ADD,
+                        Optional.of(0),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()))),
+                Optional.empty(),
+                Optional.empty());
+        final HistorySnapshot snapshot = available(
+                1,
+                3,
+                3,
+                List.of(
+                        new HistoryEntry(
+                                0,
+                                "Add Parameter Group",
+                                true,
+                                Optional.empty(),
+                                Optional.of(new HistoryEntryId("pg-add-named")),
+                                Optional.empty(),
+                                addGroupWithName),
+                        new HistoryEntry(
+                                1,
+                                "Label color",
+                                true,
+                                Optional.empty(),
+                                Optional.of(new HistoryEntryId("pg-color-named")),
+                                Optional.empty(),
+                                labelColorWithName),
+                        new HistoryEntry(
+                                2,
+                                "Add Parameter Group",
+                                true,
+                                Optional.empty(),
+                                Optional.of(new HistoryEntryId("pg-add-unnamed")),
+                                Optional.empty(),
+                                addGroupWithoutName)),
+                true,
+                false);
+
+        final List<PanelView.Toggle> rows = toggles(
+                service(new FakeHistory(snapshot), new RecordingUiHost()).render(snapshot));
+
+        assertEquals(3, rows.size());
+        assertNotNull(rows.get(0).inlineLabel(), "named PARAMETER_GROUP add should render richInlineLabel");
+        assertTrue(
+                rows.get(0).inlineLabel().fallbackText().contains("Face"),
+                rows.get(0).label());
+        assertNotNull(rows.get(1).inlineLabel(), "named PARAMETER_GROUP labelColor should render richInlineLabel");
+        assertTrue(
+                rows.get(1).inlineLabel().fallbackText().contains("Face"),
+                rows.get(1).label());
+        assertTrue(
+                rows.get(2).inlineLabel() == null,
+                "unnamed PARAMETER_GROUP should skip richInlineLabel when displayName is empty");
+    }
+
     private static List<PanelView.Toggle> toggles(final PanelView view) {
         final List<PanelView.Toggle> result = new ArrayList<>();
         collectToggles(view, result);

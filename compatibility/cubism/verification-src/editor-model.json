@@ -105825,6 +105825,82 @@
           "id": "cubism.mapping.v5_3_02.editor_model.method.auto-face-motion-evaluator_retarget-slot"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.parameter-guid.companion",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/type/CParameterGuid",
+        "memberName": "Companion",
+        "descriptor": "Lcom/live2d/type/CParameterGuid$a;",
+        "requiredAccessFlags": 9,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.field.parameter-guid_companion"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.field.parameter-guid_companion"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.field.parameter-guid_companion"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.parameter-guid.not-initialized",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/type/CParameterGuid$a",
+        "memberName": "a",
+        "descriptor": "()Lcom/live2d/type/CParameterGuid;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.parameter-guid_not-initialized"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.parameter-guid_not-initialized"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.parameter-guid_not-initialized"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -108095,7 +108171,9 @@
         2872,
         2875,
         2876,
-        2878
+        2878,
+        2880,
+        2881
       ]
     },
     {
@@ -110367,7 +110445,9 @@
         2872,
         2875,
         2876,
-        2878
+        2878,
+        2880,
+        2881
       ]
     },
     {
@@ -112640,7 +112720,9 @@
         2872,
         2875,
         2876,
-        2878
+        2878,
+        2880,
+        2881
       ]
     },
     {
@@ -114914,7 +114996,9 @@
         2872,
         2875,
         2876,
-        2878
+        2878,
+        2880,
+        2881
       ]
     },
     {
@@ -117284,7 +117368,9 @@
         2872,
         2875,
         2876,
-        2878
+        2878,
+        2880,
+        2881
       ]
     },
     {
@@ -119659,7 +119745,9 @@
         2872,
         2875,
         2876,
-        2878
+        2878,
+        2880,
+        2881
       ]
     },
     {
@@ -122034,7 +122122,9 @@
         2872,
         2875,
         2876,
-        2878
+        2878,
+        2880,
+        2881
       ]
     },
     {
@@ -124559,7 +124649,9 @@
         2872,
         2875,
         2876,
-        2878
+        2878,
+        2880,
+        2881
       ]
     },
     {
@@ -127086,7 +127178,9 @@
         2874,
         2875,
         2877,
-        2879
+        2879,
+        2880,
+        2881
       ]
     },
     {
@@ -129698,7 +129792,9 @@
         2874,
         2875,
         2877,
-        2879
+        2879,
+        2880,
+        2881
       ]
     },
     {
@@ -132318,7 +132414,9 @@
         2874,
         2875,
         2877,
-        2879
+        2879,
+        2880,
+        2881
       ]
     },
     {
@@ -134938,7 +135036,9 @@
         2874,
         2875,
         2877,
-        2879
+        2879,
+        2880,
+        2881
       ]
     },
     {
@@ -137558,7 +137658,9 @@
         2874,
         2875,
         2877,
-        2879
+        2879,
+        2880,
+        2881
       ]
     },
     {
@@ -140178,7 +140280,9 @@
         2874,
         2875,
         2877,
-        2879
+        2879,
+        2880,
+        2881
       ]
     }
   ],

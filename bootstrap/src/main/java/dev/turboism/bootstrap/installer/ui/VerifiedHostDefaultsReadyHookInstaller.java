@@ -2,9 +2,11 @@ package dev.turboism.bootstrap.installer.ui;
 
 import dev.turboism.adapter.cubism.bytecode.ui.HostDefaultsReadyMethodTransformer;
 import dev.turboism.adapter.ui.OffCanvasBackgroundHostAccess;
-import dev.turboism.bootstrap.weave.HookInstallSession;
+import dev.turboism.bootstrap.weave.InstallContext;
 import dev.turboism.bootstrap.weave.LoadedClassIndex;
 import dev.turboism.bootstrap.weave.VerifiedHookInstallerSupport;
+import dev.turboism.bootstrap.weave.VerifiedInstall;
+import dev.turboism.bootstrap.weave.WeaveSpec;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.io.IOException;
@@ -15,7 +17,7 @@ import java.util.Objects;
 
 /**
  * Owns the exact-reviewed host defaults-ready bytecode hook and its reversible
- * {@link HookInstallSession} lifecycle.
+ * {@link VerifiedInstall} lifecycle.
  *
  * <p>Resolves target theme {@code setup()Z} methods exclusively from
  * {@link OffCanvasBackgroundHostAccess#defaultsReadyTargets(String)}, weaves their successful
@@ -26,7 +28,9 @@ import java.util.Objects;
 public final class VerifiedHostDefaultsReadyHookInstaller implements AutoCloseable {
 
     private final HostDefaultsReadyMethodTransformer transformer;
-    private final HookInstallSession session;
+    private final WeaveSpec<String> spec;
+    private final InstallContext context;
+    private VerifiedInstall<String> handle;
 
     /**
      * Creates a new {@code VerifiedHostDefaultsReadyHookInstaller} instance.
@@ -73,14 +77,23 @@ public final class VerifiedHostDefaultsReadyHookInstaller implements AutoCloseab
         final List<String> targetClassNames = targets.stream()
                 .map(target -> VerifiedHookInstallerSupport.toBinaryName(target.ownerInternalName()))
                 .toList();
-        this.session = HookInstallSession.builder(instrumentation, hostClassLoader, targetClassNames)
-                .loadedClasses(loadedClasses)
-                .transformer(transformer)
-                .restorePolicy(HookInstallSession.RestorePolicy.ALWAYS)
-                .retransformUnavailableMessage("Host defaults-ready retransformation is unavailable.")
-                .installFailureMessage("Host defaults-ready hook installation failed.")
-                .restoreFailureMessage("Host defaults-ready hook restoration failed.")
-                .build();
+        this.spec = WeaveSpec.forLazyTargets(
+                "cubism.host-defaults-ready",
+                "Host defaults-ready",
+                targetClassNames,
+                () -> List.of(transformer),
+                null,
+                null,
+                null,
+                WeaveSpec.Options.builder()
+                        .restorePolicy(WeaveSpec.RestorePolicy.ALWAYS)
+                        .restoreObservedTargetsOnClose(true)
+                        .lenientRemoval(true)
+                        .checkModifiableOnRestore(false)
+                        .retransformUnavailableMessage("Host defaults-ready retransformation is unavailable.")
+                        .restoreFailureMessage("Host defaults-ready hook restoration failed.")
+                        .build());
+        this.context = InstallContext.withoutArtifact(instrumentation, hostClassLoader, loadedClasses);
     }
 
     private static List<OffCanvasBackgroundHostAccess.DefaultsReadyHookTarget> resolveTargetsForExactArtifact(
@@ -97,8 +110,14 @@ public final class VerifiedHostDefaultsReadyHookInstaller implements AutoCloseab
      * Installs the transformer and retransforms any already-loaded theme setup classes.
      * @throws Exception if the operation fails
      */
-    public void install() throws Exception {
-        session.install();
+    public synchronized void install() throws Exception {
+        if (handle != null) {
+            return;
+        }
+        final var attempt = VerifiedInstall.install(spec, context);
+        if (attempt instanceof VerifiedInstall.Attempt.Installed<String> ok) {
+            handle = ok.hook();
+        }
     }
 
     /**
@@ -111,7 +130,11 @@ public final class VerifiedHostDefaultsReadyHookInstaller implements AutoCloseab
     }
 
     @Override
-    public void close() {
-        session.close();
+    public synchronized void close() {
+        final VerifiedInstall<String> toClose = handle;
+        handle = null;
+        if (toClose != null) {
+            toClose.close();
+        }
     }
 }

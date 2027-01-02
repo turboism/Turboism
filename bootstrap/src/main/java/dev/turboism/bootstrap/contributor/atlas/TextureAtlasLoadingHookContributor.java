@@ -1,5 +1,6 @@
 package dev.turboism.bootstrap.contributor.atlas;
 
+import dev.turboism.adapter.bytecode.RuntimeTransformerLifecycle;
 import dev.turboism.adapter.cubism.optimization.atlas.TextureAtlasLoadingTransformer;
 import dev.turboism.adapter.cubism.optimization.triangulation.TextureAtlasTriangleSetTransformer;
 import dev.turboism.bootstrap.contributor.mesh.MeshTriangulationHashHookContributor;
@@ -68,7 +69,7 @@ public final class TextureAtlasLoadingHookContributor implements ReportedHookCon
                         .enabled();
         final boolean requested = environment.plan().admitted(OptimizationCatalog.ATLAS_LOADING);
         final var transformer = new TextureAtlasLoadingTransformer(requested);
-        instrumentation.addTransformer(transformer);
+        RuntimeTransformerLifecycle.register(instrumentation, transformer);
         if (!requested || (hasGlobalHash && !indexScopedEdges)) {
             NativeOptimizationDiagnostics.installed(
                     ID, requested ? INSTALLED : NOT_INSTALLED, requested ? INSTALLED : PREFERENCE_DISABLED);
@@ -79,7 +80,7 @@ public final class TextureAtlasLoadingHookContributor implements ReportedHookCon
         }
         final var triangleSet = new TextureAtlasTriangleSetTransformer(indexScopedEdges, hasGlobalHash);
         try {
-            instrumentation.addTransformer(triangleSet);
+            RuntimeTransformerLifecycle.register(instrumentation, triangleSet);
         } catch (RuntimeException failure) {
             instrumentation.removeTransformer(transformer);
             throw failure;

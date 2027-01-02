@@ -3,10 +3,19 @@ package dev.turboism.bootstrap.installer.warp;
 import dev.turboism.adapter.cubism.warpalt.NativeWarpAltMirrorBridge;
 import dev.turboism.adapter.cubism.warpalt.WarpAltMirrorHostProfile;
 import dev.turboism.adapter.cubism.warpalt.WarpAltMirrorNativeMethodTransformer;
-import dev.turboism.bootstrap.weave.HookInstrumentation;
+import dev.turboism.bootstrap.weave.Admission;
+import dev.turboism.bootstrap.weave.BridgeFactory;
+import dev.turboism.bootstrap.weave.InstallContext;
+import dev.turboism.bootstrap.weave.JvmCheck;
 import dev.turboism.bootstrap.weave.LoadedClassIndex;
+import dev.turboism.bootstrap.weave.PolicyCheck;
 import dev.turboism.bootstrap.weave.PremainMirrorHookSlots;
 import dev.turboism.bootstrap.weave.VerifiedHookInstallerSupport;
+import dev.turboism.bootstrap.weave.VerifiedInstall;
+import dev.turboism.bootstrap.weave.WeaveEffects;
+import dev.turboism.bootstrap.weave.WeavePlan;
+import dev.turboism.bootstrap.weave.WeaveSpec;
+import dev.turboism.bootstrap.weave.WeaveTarget;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
@@ -14,6 +23,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
@@ -25,6 +35,8 @@ import java.util.function.Consumer;
  * the admitted host loader and a participating plugin is admitted.
  */
 public final class VerifiedWarpAltMirrorHookInstaller implements AutoCloseable {
+    private static final Admission ADMISSION = new Admission("cubism.warp.alt-mirror", PolicyCheck.SKIP, JvmCheck.ANY);
+
     /** Active premain installer reference shared between the contributor and agent failure cleanup. */
     public static final AtomicReference<AutoCloseable> CURRENT = PremainMirrorHookSlots.WARP_ALT_MIRROR;
 
@@ -55,6 +67,7 @@ public final class VerifiedWarpAltMirrorHookInstaller implements AutoCloseable {
     private final LoadedClassIndex loadedClasses;
     private final Object lifecycleLock = new Object();
     private volatile ClassLoader expectedHostLoader;
+    private VerifiedInstall<String> handle;
     private boolean installed;
     private boolean bound;
     private boolean closed;
@@ -178,30 +191,54 @@ public final class VerifiedWarpAltMirrorHookInstaller implements AutoCloseable {
                     throw new IllegalStateException("warp alt mirror retransform is not supported");
                 }
                 rejectLoadedTargets();
-                HookInstrumentation.addTargetedTransformer(
-                        instrumentation,
-                        registeredTransformer,
-                        true,
-                        java.util.Set.copyOf(List.of(
-                                profile.artMeshMoveOwner(),
-                                profile.pointMoveOwner(),
-                                profile.dragTickOwner(),
-                                profile.stripOwner(),
-                                profile.greenTickOwner(),
-                                profile.weightWriteOwner(),
-                                profile.actionDispatchOwner(),
-                                profile.inputIngressOwner())));
+                final Set<String> targetInternalNames = java.util.Set.copyOf(List.of(
+                        profile.artMeshMoveOwner(),
+                        profile.pointMoveOwner(),
+                        profile.dragTickOwner(),
+                        profile.stripOwner(),
+                        profile.greenTickOwner(),
+                        profile.weightWriteOwner(),
+                        profile.actionDispatchOwner(),
+                        profile.inputIngressOwner()));
+                final WeaveSpec<String> spec = new WeaveSpec<>(
+                        ADMISSION,
+                        "warp alt mirror",
+                        ctx -> Optional.of("warp-alt-mirror"),
+                        new WeavePlan<>(
+                                (ignored, source) -> List.of(WeaveTarget.registeredOnlyInternalNames(
+                                        registeredTransformer, targetInternalNames)),
+                                WeavePlan.PostCheck.NONE),
+                        BridgeFactory.none(),
+                        WeaveEffects.none(),
+                        WeaveSpec.Options.builder()
+                                .restorePolicy(WeaveSpec.RestorePolicy.NONE)
+                                .lenientRemoval(false)
+                                .retransformUnavailableMessage("warp alt mirror retransform is not supported")
+                                .build());
+                final ClassLoader contextLoader = expectedHostLoader != null
+                        ? expectedHostLoader
+                        : VerifiedWarpAltMirrorHookInstaller.class.getClassLoader();
+                final InstallContext context =
+                        InstallContext.withoutArtifact(instrumentation, contextLoader, loadedClasses);
+                final var attempt = VerifiedInstall.install(spec, context);
+                if (attempt instanceof VerifiedInstall.Attempt.Installed<String> ok) {
+                    handle = ok.hook();
+                }
                 installed = true;
                 report("WARP_ALT_MIRROR_DIAG stage=TRANSFORMER_REGISTERED");
             } catch (Throwable failure) {
                 FatalErrors.rethrowIfFatal(failure);
                 closed = true;
                 transformer.deactivate();
-                try {
-                    instrumentation.removeTransformer(registeredTransformer);
-                } catch (Throwable cleanupFailure) {
-                    FatalErrors.rethrowIfFatal(cleanupFailure);
-                    if (cleanupFailure != failure) failure.addSuppressed(cleanupFailure);
+                final VerifiedInstall<String> toClose = handle;
+                handle = null;
+                if (toClose != null) {
+                    try {
+                        toClose.close();
+                    } catch (Throwable cleanupFailure) {
+                        FatalErrors.rethrowIfFatal(cleanupFailure);
+                        if (cleanupFailure != failure) failure.addSuppressed(cleanupFailure);
+                    }
                 }
                 throw new IllegalStateException("warp alt mirror hook installation failed", failure);
             }
@@ -318,13 +355,15 @@ public final class VerifiedWarpAltMirrorHookInstaller implements AutoCloseable {
             }
             if (installed) {
                 installed = false;
-                try {
-                    if (!instrumentation.removeTransformer(registeredTransformer)) {
-                        failures.add(new IllegalStateException("warp transformer removal was not confirmed"));
+                final VerifiedInstall<String> toClose = handle;
+                handle = null;
+                if (toClose != null) {
+                    try {
+                        toClose.close();
+                    } catch (Throwable failure) {
+                        FatalErrors.rethrowIfFatal(failure);
+                        failures.add(new IllegalStateException("warp transformer removal was not confirmed", failure));
                     }
-                } catch (Throwable failure) {
-                    FatalErrors.rethrowIfFatal(failure);
-                    failures.add(failure);
                 }
                 restoreLoadedTargets(failures);
             }

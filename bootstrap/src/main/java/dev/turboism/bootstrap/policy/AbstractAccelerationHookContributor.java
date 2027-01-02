@@ -1,5 +1,6 @@
 package dev.turboism.bootstrap.policy;
 
+import dev.turboism.adapter.bytecode.RuntimeTransformerLifecycle;
 import dev.turboism.config.NativeOptimizationDiagnostics;
 import dev.turboism.config.optimization.Optimization;
 import java.lang.instrument.ClassFileTransformer;
@@ -74,7 +75,7 @@ public abstract class AbstractAccelerationHookContributor implements ReportedHoo
     public final AutoCloseable install(final HookEnvironment environment) {
         final var instrumentation = environment.instrumentation();
         final ClassFileTransformer transformer = createTransformer();
-        instrumentation.addTransformer(transformer);
+        RuntimeTransformerLifecycle.register(instrumentation, transformer);
         NativeOptimizationDiagnostics.installed(id, INSTALLED, INSTALLED);
         return () -> {
             try {

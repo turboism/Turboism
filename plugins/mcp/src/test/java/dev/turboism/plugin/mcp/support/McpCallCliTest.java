@@ -477,6 +477,54 @@ final class McpCallCliTest {
         }
     }
 
+    @Test
+    void sharedLivenessTimestampAndStaleFileHelpersHandleEdgeCases() throws Exception {
+        assertFalse(McpCallTargetResolver.isProcessAlive(0L, null));
+        assertFalse(McpCallTargetResolver.isProcessAlive(-1L, null));
+        final long livePid = ProcessHandle.current().pid();
+        assertTrue(McpCallTargetResolver.isProcessAlive(livePid, null));
+        assertFalse(McpCallTargetResolver.isProcessAlive(livePid, "invalid-timestamp"));
+        final var startOpt = ProcessHandle.current().info().startInstant();
+        if (startOpt.isPresent()) {
+            final Instant start = startOpt.get();
+            assertTrue(McpCallTargetResolver.isProcessAlive(
+                    livePid,
+                    start.plusMillis(McpCallTargetResolver.START_INSTANT_TOLERANCE_MILLIS)
+                            .toString()));
+            assertFalse(McpCallTargetResolver.isProcessAlive(
+                    livePid,
+                    start.plusMillis(McpCallTargetResolver.START_INSTANT_TOLERANCE_MILLIS + 1L)
+                            .toString()));
+        }
+
+        assertNull(McpCallTargetResolver.parseInstantOrNull(null));
+        assertNull(McpCallTargetResolver.parseInstantOrNull("   "));
+        assertNull(McpCallTargetResolver.parseInstantOrNull("not-a-timestamp"));
+        assertEquals(
+                Instant.parse("2026-01-02T03:04:05Z"),
+                McpCallTargetResolver.parseInstantOrNull("  2026-01-02T03:04:05Z  "));
+
+        assertEquals(
+                Instant.parse("2026-01-02T00:00:00Z"),
+                McpCallTargetResolver.sortTimestamp("2026-01-02T00:00:00Z", "2026-01-01T00:00:00Z"));
+        assertEquals(
+                Instant.parse("2026-01-01T00:00:00Z"),
+                McpCallTargetResolver.sortTimestamp("invalid", "2026-01-01T00:00:00Z"));
+        assertEquals(Instant.EPOCH, McpCallTargetResolver.sortTimestamp(null, "invalid"));
+        assertEquals(Instant.EPOCH, McpCallTargetResolver.sortTimestamp("", ""));
+
+        final Path regularFile = Files.writeString(tempDir.resolve("stale.json"), "{}", StandardCharsets.UTF_8);
+        McpCallTargetResolver.deleteStaleFileQuietly(regularFile);
+        assertTrue(Files.notExists(regularFile));
+
+        final Path targetFile = Files.writeString(tempDir.resolve("target.json"), "{}", StandardCharsets.UTF_8);
+        final Path symlinkFile = tempDir.resolve("stale-link.json");
+        Files.createSymbolicLink(symlinkFile, targetFile);
+        McpCallTargetResolver.deleteStaleFileQuietly(symlinkFile);
+        assertTrue(Files.isSymbolicLink(symlinkFile), "Symlinks must never be deleted by deleteStaleFileQuietly");
+        assertTrue(Files.exists(targetFile), "Symlink target must remain intact");
+    }
+
     private Path writeStateDir(final String token, final String endpoint) throws IOException {
         final Path dir = Files.createTempDirectory(tempDir, "mcp-state-");
         Files.writeString(dir.resolve("mcp.token"), token + "\n", StandardCharsets.UTF_8);

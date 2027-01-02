@@ -1,15 +1,23 @@
 package dev.turboism.bootstrap.installer.modeling;
 
-import dev.turboism.adapter.cubism.optimization.BatchRetransform;
 import dev.turboism.adapter.cubism.optimization.startup.StartupSuppressionInstaller.AttachmentMode;
 import dev.turboism.adapter.cubism.temporarydeform.NativeTemporaryDeformBridge;
 import dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformComboBoxCallbackBridge;
 import dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformCoordinator;
 import dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformHostProfile;
 import dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformNativeTransformer;
-import dev.turboism.bootstrap.weave.HookInstrumentation;
+import dev.turboism.bootstrap.weave.Admission;
+import dev.turboism.bootstrap.weave.BridgeLayer;
+import dev.turboism.bootstrap.weave.InstallContext;
+import dev.turboism.bootstrap.weave.JvmCheck;
 import dev.turboism.bootstrap.weave.LoadedClassIndex;
+import dev.turboism.bootstrap.weave.PolicyCheck;
 import dev.turboism.bootstrap.weave.VerifiedHookInstallerSupport;
+import dev.turboism.bootstrap.weave.VerifiedInstall;
+import dev.turboism.bootstrap.weave.WeaveEffects;
+import dev.turboism.bootstrap.weave.WeavePlan;
+import dev.turboism.bootstrap.weave.WeaveSpec;
+import dev.turboism.bootstrap.weave.WeaveTarget;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.plugin.Registration;
@@ -19,6 +27,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Installs and retracts the loader-neutral temporary deform bridge and bytecode transformer for one
@@ -27,17 +36,17 @@ import java.util.Objects;
 public final class VerifiedTemporaryDeformHookInstaller implements AutoCloseable {
 
     private static final String LOG_COMPONENT = "temporary-deform";
+    private static final Admission ADMISSION = new Admission("cubism.temporary-deform", PolicyCheck.SKIP, JvmCheck.ANY);
 
     private final Instrumentation instrumentation;
     private final AttachmentMode attachmentMode;
     private final ClassLoader hostClassLoader;
     private final TemporaryDeformCoordinator coordinator;
+    private final TemporaryDeformHostProfile profile;
     private final TemporaryDeformNativeTransformer transformer;
     private final LoadedClassIndex loadedClasses;
 
-    private Registration bridgeRegistration;
-    private Registration comboBridgeRegistration;
-    private boolean transformerAdded;
+    private VerifiedInstall<TemporaryDeformHostProfile> handle;
     private boolean installed;
     private int stagedTargetCount;
 
@@ -64,8 +73,9 @@ public final class VerifiedTemporaryDeformHookInstaller implements AutoCloseable
         this.attachmentMode = Objects.requireNonNull(attachmentMode, "attachmentMode");
         this.hostClassLoader = Objects.requireNonNull(hostClassLoader, "hostClassLoader");
         this.coordinator = Objects.requireNonNull(coordinator, "coordinator");
+        this.profile = Objects.requireNonNull(profile, "profile");
         this.transformer = new TemporaryDeformNativeTransformer(
-                Objects.requireNonNull(profile, "profile"),
+                this.profile,
                 hostClassLoader,
                 Objects.requireNonNull(expectedArtifact, "expectedArtifact"),
                 message -> RuntimeDiagnostics.debug(LOG_COMPONENT, message));
@@ -77,160 +87,135 @@ public final class VerifiedTemporaryDeformHookInstaller implements AutoCloseable
         if (installed) {
             return;
         }
-        if (attachmentMode != AttachmentMode.PREMAIN) {
-            throw new IllegalStateException("temporary deform hook is premain-only");
-        }
-        if (!instrumentation.isRetransformClassesSupported()) {
-            throw new IllegalStateException("temporary deform retransformation is unavailable");
-        }
+        final WeaveSpec<TemporaryDeformHostProfile> spec = new WeaveSpec<>(
+                ADMISSION,
+                "temporary deform",
+                ctx -> Optional.of(profile),
+                new WeavePlan<>(
+                        (ignoredProfile, source) -> {
+                            final List<Class<?>> alreadyLoaded = findLoadedTargets(source.loadedClassIndex());
+                            transformer.resetTransformedCount();
+                            stagedTargetCount = alreadyLoaded.size();
+                            final List<WeaveTarget> targets = new ArrayList<>(alreadyLoaded.size() + 1);
+                            for (final Class<?> type : alreadyLoaded) {
+                                targets.add(WeaveTarget.single(type, transformer, -1, () -> 0, () -> null));
+                            }
+                            targets.add(WeaveTarget.registeredOnlyInternalNames(
+                                    transformer, transformer.targetClassNames()));
+                            return List.copyOf(targets);
+                        },
+                        targets -> {
+                            if (stagedTargetCount > 0 && transformer.transformedCount() != stagedTargetCount) {
+                                return "temporary deform retransform count mismatch: expected "
+                                        + stagedTargetCount
+                                        + ", got "
+                                        + transformer.transformedCount();
+                            }
+                            return null;
+                        }),
+                (ignoredProfile, ctx) -> new BridgeLayer() {
+                    private Registration mainBridge;
+                    private Registration comboBridge;
+
+                    @Override
+                    public void install() {
+                        mainBridge = NativeTemporaryDeformBridge.install(coordinator);
+                        try {
+                            comboBridge = TemporaryDeformComboBoxCallbackBridge.install();
+                        } catch (Throwable failure) {
+                            FatalErrors.rethrowIfFatal(failure);
+                            try {
+                                mainBridge.close();
+                            } catch (Throwable cleanup) {
+                                FatalErrors.rethrowIfFatal(cleanup);
+                                failure.addSuppressed(cleanup);
+                            }
+                            mainBridge = null;
+                            throw FatalErrors.propagate(failure);
+                        }
+                    }
+
+                    @Override
+                    public void close() {
+                        RuntimeException cleanupFailure = null;
+                        final Registration combo = comboBridge;
+                        comboBridge = null;
+                        if (combo != null) {
+                            try {
+                                combo.close();
+                            } catch (Throwable failure) {
+                                FatalErrors.rethrowIfFatal(failure);
+                                cleanupFailure = new IllegalStateException(
+                                        "temporary deform combo callback bridge close failed", failure);
+                            }
+                        }
+                        final Registration main = mainBridge;
+                        mainBridge = null;
+                        if (main != null) {
+                            try {
+                                main.close();
+                            } catch (Throwable failure) {
+                                FatalErrors.rethrowIfFatal(failure);
+                                final RuntimeException wrapped =
+                                        new IllegalStateException("temporary deform bridge close failed", failure);
+                                if (cleanupFailure == null) {
+                                    cleanupFailure = wrapped;
+                                } else {
+                                    cleanupFailure.addSuppressed(wrapped);
+                                }
+                            }
+                        }
+                        if (cleanupFailure != null) {
+                            throw cleanupFailure;
+                        }
+                    }
+                },
+                new WeaveEffects<>() {
+                    @Override
+                    public void confirmed(final VerifiedInstall<TemporaryDeformHostProfile> h) {
+                        synchronized (VerifiedTemporaryDeformHookInstaller.this) {
+                            installed = true;
+                        }
+                    }
+                },
+                WeaveSpec.Options.builder()
+                        .requirePremain(true)
+                        .premainOnlyMessage("temporary deform hook is premain-only")
+                        .retransformUnavailableMessage("temporary deform retransformation is unavailable")
+                        .restorePolicy(WeaveSpec.RestorePolicy.ALWAYS)
+                        .restoreObservedTargetsOnClose(true)
+                        .lenientRemoval(true)
+                        .restoreFailureMessage("temporary deform bytecode restore failed")
+                        .build());
+        final InstallContext context =
+                InstallContext.withoutArtifact(instrumentation, hostClassLoader, loadedClasses, attachmentMode);
         try {
-            BatchRetransform.deferOrWeave(new BatchRetransform.Participant() {
-                @Override
-                public Instrumentation instrumentation() {
-                    return instrumentation;
-                }
-
-                @Override
-                public List<Class<?>> prepareAndRegister() {
-                    return prepareAndRegisterLocked();
-                }
-
-                @Override
-                public void finishAfterRetransform() {
-                    finishAfterRetransformLocked();
-                }
-
-                @Override
-                public void weave() {
-                    weaveInlineLocked();
-                }
-
-                @Override
-                public void resetAfterBatchRollback() {
-                    close();
-                }
-            });
+            final var attempt = VerifiedInstall.install(spec, context);
+            if (attempt instanceof VerifiedInstall.Attempt.Installed<TemporaryDeformHostProfile> ok) {
+                handle = ok.hook();
+            }
         } catch (RuntimeException | Error failure) {
-            // @containment-exempt: cleans up transformer and bridge before rethrowing with fatal prioritized
-            Throwable toThrow = failure;
-            try {
-                closeLocked();
-            } catch (Throwable cleanup) {
-                // @containment-exempt: cleanup failure merged, prioritizing fatal error
-                toThrow = FatalErrors.mergeForCleanup(toThrow, cleanup);
-            }
-            throw FatalErrors.propagate(toThrow);
+            throw failure;
         } catch (Exception failure) {
-            Throwable toThrow = new IllegalStateException("temporary deform target retransform failed", failure);
-            try {
-                closeLocked();
-            } catch (Throwable cleanup) {
-                // @containment-exempt: cleanup failure merged, prioritizing fatal error
-                toThrow = FatalErrors.mergeForCleanup(toThrow, cleanup);
-            }
-            throw FatalErrors.propagate(toThrow);
+            throw new IllegalStateException("temporary deform target retransform failed", failure);
         }
-    }
-
-    private synchronized List<Class<?>> prepareAndRegisterLocked() {
-        final List<Class<?>> alreadyLoaded = findLoadedTargets(false);
-        bridgeRegistration = NativeTemporaryDeformBridge.install(coordinator);
-        comboBridgeRegistration = TemporaryDeformComboBoxCallbackBridge.install();
-        transformer.resetTransformedCount();
-        HookInstrumentation.addTargetedTransformer(instrumentation, transformer, true, transformer.targetClassNames());
-        transformerAdded = true;
-        stagedTargetCount = alreadyLoaded.size();
-        return alreadyLoaded;
-    }
-
-    private synchronized void finishAfterRetransformLocked() {
-        if (stagedTargetCount > 0 && transformer.transformedCount() != stagedTargetCount) {
-            throw new IllegalStateException("temporary deform retransform count mismatch: expected "
-                    + stagedTargetCount
-                    + ", got "
-                    + transformer.transformedCount());
-        }
-        installed = true;
-    }
-
-    private synchronized void weaveInlineLocked() {
-        final List<Class<?>> alreadyLoaded = prepareAndRegisterLocked();
-        if (!alreadyLoaded.isEmpty()) {
-            try {
-                VerifiedHookInstallerSupport.retransformAll(instrumentation, alreadyLoaded);
-            } catch (Exception failure) {
-                throw new IllegalStateException("temporary deform target retransform failed", failure);
-            }
-        }
-        finishAfterRetransformLocked();
     }
 
     @Override
     public synchronized void close() {
-        closeLocked();
-    }
-
-    private void closeLocked() {
         installed = false;
-        RuntimeException cleanupFailure = null;
-        if (transformerAdded) {
-            try {
-                instrumentation.removeTransformer(transformer);
-                final List<Class<?>> loaded = findLoadedTargets(true);
-                if (!loaded.isEmpty()) {
-                    VerifiedHookInstallerSupport.retransformAll(instrumentation, loaded);
-                }
-            } catch (Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                cleanupFailure = new IllegalStateException("temporary deform bytecode restore failed", failure);
-            } finally {
-                transformerAdded = false;
-            }
+        if (handle == null) {
+            return;
         }
-        if (comboBridgeRegistration != null) {
-            try {
-                comboBridgeRegistration.close();
-            } catch (Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                final RuntimeException wrapped =
-                        new IllegalStateException("temporary deform combo callback bridge close failed", failure);
-                if (cleanupFailure == null) {
-                    cleanupFailure = wrapped;
-                } else {
-                    cleanupFailure.addSuppressed(wrapped);
-                }
-            } finally {
-                comboBridgeRegistration = null;
-            }
-        }
-        if (bridgeRegistration != null) {
-            try {
-                bridgeRegistration.close();
-            } catch (Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                final RuntimeException wrapped =
-                        new IllegalStateException("temporary deform bridge close failed", failure);
-                if (cleanupFailure == null) {
-                    cleanupFailure = wrapped;
-                } else {
-                    cleanupFailure.addSuppressed(wrapped);
-                }
-            } finally {
-                bridgeRegistration = null;
-            }
-        }
-        if (cleanupFailure != null) {
-            throw cleanupFailure;
-        }
+        final VerifiedInstall<TemporaryDeformHostProfile> toClose = handle;
+        handle = null;
+        toClose.close();
     }
 
-    private List<Class<?>> findLoadedTargets(final boolean captureFresh) {
-        final Class<?>[] all = (captureFresh
-                        ? VerifiedHookInstallerSupport.captureFreshLoadedClasses(instrumentation)
-                        : (loadedClasses != null ? loadedClasses : LoadedClassIndex.snapshot(instrumentation)))
-                .all();
+    private List<Class<?>> findLoadedTargets(final LoadedClassIndex index) {
+        final Class<?>[] all = index.all();
         final var expectedBinaryNames = transformer.targetClassNames().stream()
-                .map(name -> VerifiedHookInstallerSupport.toBinaryName(name))
+                .map(VerifiedHookInstallerSupport::toBinaryName)
                 .collect(java.util.stream.Collectors.toSet());
         final var seen = new HashSet<String>();
         final List<Class<?>> exact = new ArrayList<>();

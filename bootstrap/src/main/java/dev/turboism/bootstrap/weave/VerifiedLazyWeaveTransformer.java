@@ -133,7 +133,7 @@ final class VerifiedLazyWeaveTransformer<T> implements ClassFileTransformer {
             }
             if (owner.pendingLazyOwners.isEmpty() && owner.eagerRetransformFinished) {
                 try {
-                    owner.verifyWeave();
+                    VerifiedInstallSupport.verifyWeave(owner.spec, owner.registered);
                     owner.spec.effects().confirmed(owner);
                     owner.effectsConfirmed = true;
                 } catch (Throwable verificationFailure) {

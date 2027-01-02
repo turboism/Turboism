@@ -1,9 +1,11 @@
 package dev.turboism.bootstrap.installer.ui;
 
 import dev.turboism.adapter.cubism.bytecode.ui.FloatingFrameDisposeNativeMethodTransformer;
-import dev.turboism.bootstrap.weave.HookInstallSession;
+import dev.turboism.bootstrap.weave.InstallContext;
 import dev.turboism.bootstrap.weave.LoadedClassIndex;
 import dev.turboism.bootstrap.weave.VerifiedHookInstallerSupport;
+import dev.turboism.bootstrap.weave.VerifiedInstall;
+import dev.turboism.bootstrap.weave.WeaveSpec;
 import dev.turboism.mapping.verification.StaticSelector;
 import java.lang.instrument.Instrumentation;
 import java.util.List;
@@ -13,7 +15,9 @@ import java.util.Set;
 /** Installs the exact palette-frame disposal transformer only for verified selectors. */
 public final class VerifiedFloatingFrameDisposeHookInstaller implements AutoCloseable {
 
-    private final HookInstallSession session;
+    private final WeaveSpec<String> spec;
+    private final InstallContext context;
+    private VerifiedInstall<String> handle;
 
     /**
      * Creates a new {@code VerifiedFloatingFrameDisposeHookInstaller} instance.
@@ -47,25 +51,50 @@ public final class VerifiedFloatingFrameDisposeHookInstaller implements AutoClos
             throw new IllegalArgumentException(
                     "Floating-frame dispose selector does not describe an exact instance method");
         }
-        this.session = HookInstallSession.builder(
-                        instrumentation,
-                        hostClassLoader,
-                        Set.of(VerifiedHookInstallerSupport.toBinaryName(dispose.ownerInternalName())))
-                .loadedClasses(loadedClasses)
-                .transformerFactory(() -> List.of(new FloatingFrameDisposeNativeMethodTransformer(
-                        dispose.ownerInternalName(), dispose.memberName(), dispose.descriptor(), hostClassLoader)))
-                .retransformUnavailableMessage("Floating-frame dispose retransformation is unavailable")
-                .installFailureMessage("Verified floating-frame dispose hook installation failed")
-                .build();
+        this.spec = WeaveSpec.forLazyTargets(
+                "cubism.floating-frame.dispose",
+                "floating-frame dispose",
+                Set.of(VerifiedHookInstallerSupport.toBinaryName(dispose.ownerInternalName())),
+                () -> List.of(new FloatingFrameDisposeNativeMethodTransformer(
+                        dispose.ownerInternalName(), dispose.memberName(), dispose.descriptor(), hostClassLoader)),
+                null,
+                null,
+                null,
+                WeaveSpec.Options.builder()
+                        .restorePolicy(WeaveSpec.RestorePolicy.NONE)
+                        .restoreObservedTargetsOnClose(true)
+                        .lenientRemoval(true)
+                        .checkModifiableOnRestore(false)
+                        .retransformUnavailableMessage("Floating-frame dispose retransformation is unavailable")
+                        .build());
+        this.context = InstallContext.withoutArtifact(instrumentation, hostClassLoader, loadedClasses);
     }
 
     /** Executes {@code install}. */
-    public void install() {
-        session.installWrapped();
+    public synchronized void install() {
+        if (handle != null) {
+            return;
+        }
+        try {
+            final var attempt = VerifiedInstall.install(spec, context);
+            if (attempt instanceof VerifiedInstall.Attempt.Installed<String> ok) {
+                handle = ok.hook();
+            }
+        } catch (Exception failure) {
+            if (failure instanceof IllegalStateException ise
+                    && "Verified floating-frame dispose hook installation failed".equals(ise.getMessage())) {
+                throw ise;
+            }
+            throw new IllegalStateException("Verified floating-frame dispose hook installation failed", failure);
+        }
     }
 
     @Override
-    public void close() {
-        session.close();
+    public synchronized void close() {
+        final VerifiedInstall<String> toClose = handle;
+        handle = null;
+        if (toClose != null) {
+            toClose.close();
+        }
     }
 }
