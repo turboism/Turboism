@@ -144,7 +144,10 @@ class OptimizationPlanTest {
                 "clipMaskDeduplication-disabled",
                 refusal(plan(), OptimizationCatalog.CLIP_MASK_SCISSOR_CLEAR).reasonCode());
 
-        writeConfig(Map.of("incrementalUpdateAffecters", true), Map.of());
+        writeVersionedConfig(
+                Map.of("incrementalUpdateAffecters", true, "incrementalUpdate", false),
+                Map.of(),
+                dev.turboism.config.PerformanceSettingsConfig.CURRENT_OPTIMIZATION_DEFAULTS_VERSION);
         assertEquals(
                 "incrementalUpdate-disabled",
                 refusal(plan(), OptimizationCatalog.INCREMENTAL_UPDATE_AFFECTERS)
@@ -472,10 +475,22 @@ class OptimizationPlanTest {
 
     /** Writes one config document with the given launcher and root booleans. */
     private void writeConfig(final Map<String, Boolean> launcher, final Map<String, Boolean> root) throws Exception {
+        writeVersionedConfig(launcher, root, null);
+    }
+
+    /** Writes one config document with an optional optimizationDefaultsVersion stamp. */
+    private void writeVersionedConfig(
+            final Map<String, Boolean> launcher,
+            final Map<String, Boolean> root,
+            final Integer optimizationDefaultsVersion)
+            throws Exception {
         final List<String> parts = new ArrayList<>();
         parts.add("\"format\":\"turboism.runtime.config\"");
         parts.add("\"schemaVersion\":1");
         parts.add("\"worktreeId\":\"optimization-plan-test\"");
+        if (optimizationDefaultsVersion != null) {
+            parts.add("\"optimizationDefaultsVersion\":" + optimizationDefaultsVersion);
+        }
         root.forEach((name, value) -> parts.add('"' + name + "\":" + value));
         final String launcherJson = launcher.entrySet().stream()
                 .map(entry -> '"' + entry.getKey() + "\":" + entry.getValue())

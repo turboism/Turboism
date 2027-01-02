@@ -848,8 +848,8 @@ final class EditApiRouter {
         requireModelUid(exchange.state, data);
         final ModelObjectReference object =
                 objectReference(exchange.state, exchange.session(), data.requiredString("Id"));
-        return EditApiWire.result(
-                exchange.session().partObjects().deleteObject(new PartObjectOps.DeleteObject(object)));
+        final var req = new PartObjectOps.DeleteObject(object, data.optionalBoolean("ReflectMotionOnChildren", false));
+        return EditApiWire.result(exchange.session().partObjects().deleteObject(req));
     }
 
     private JsonNode moveObjectOnPartsPalette(final Exchange exchange) throws EditApiFailure, EditSessionException {

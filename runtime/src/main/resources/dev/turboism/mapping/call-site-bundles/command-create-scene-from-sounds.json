@@ -31,6 +31,11 @@
       "alias": "cubism.editor-command.file.animation-content.update-last-modified",
       "optional": true
     },
+    "animationCurrentScene": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.animation.current-scene",
+      "optional": true
+    },
     "animationResourceManager": {
       "kind": "method",
       "alias": "cubism.editor-command.file.animation.resource-manager",

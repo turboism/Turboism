@@ -183,18 +183,18 @@ if ($JdkParserOnly) {
         Assert-ManagedLaunch ((Read-CubismJvmPreference -TurboismHome $zgcHome) -eq "bundled") "launcher without cubismJvm defaults the preference to bundled Java"
         [System.IO.File]::WriteAllText((Join-Path $zgcHome "config.json"), '{"launcher":{"zgc":true}}')
         $optTokens = Get-CubismManagedJdkOptionTokens -TurboismHome $zgcHome
-        Assert-ManagedLaunch ($optTokens -notcontains '-Dturboism.optimization.modelUpdateSkip=false' -and $optTokens -notcontains '-Dturboism.optimization.incrementalUpdate=true' -and $optTokens -notcontains '-Dturboism.optimization.incrementalUpdate=false') "absent preferences enable reviewed frame reuse but leave incremental geometry off"
-        [System.IO.File]::WriteAllText((Join-Path $zgcHome "config.json"), '{"launcher":{"modelUpdateSkip":false,"incrementalUpdate":false}}')
+        Assert-ManagedLaunch ($optTokens -notcontains '-Dturboism.optimization.modelUpdateSkip=false' -and $optTokens -contains '-Dturboism.optimization.incrementalUpdate=true' -and $optTokens -contains '-Dturboism.optimization.incrementalUpdateAffecters=true' -and $optTokens -notcontains '-Dturboism.optimization.incrementalUpdate=false') "absent preferences enable reviewed frame reuse and default-on incremental geometry"
+        [System.IO.File]::WriteAllText((Join-Path $zgcHome "config.json"), '{"optimizationDefaultsVersion":3,"launcher":{"modelUpdateSkip":false,"incrementalUpdate":false}}')
         $optTokens = Get-CubismManagedJdkOptionTokens -TurboismHome $zgcHome
-        Assert-ManagedLaunch ($optTokens -contains '-Dturboism.optimization.modelUpdateSkip=false' -and $optTokens -notcontains '-Dturboism.optimization.incrementalUpdate=true') "explicit false disables frame reuse and leaves experimental geometry off"
-        [System.IO.File]::WriteAllText((Join-Path $zgcHome "config.json"), '{"launcher":{"modelUpdateSkip":true,"incrementalUpdate":false}}')
+        Assert-ManagedLaunch ($optTokens -contains '-Dturboism.optimization.modelUpdateSkip=false' -and $optTokens -notcontains '-Dturboism.optimization.incrementalUpdate=true') "explicit false disables frame reuse and incremental geometry at v3"
+        [System.IO.File]::WriteAllText((Join-Path $zgcHome "config.json"), '{"optimizationDefaultsVersion":3,"launcher":{"modelUpdateSkip":true,"incrementalUpdate":false,"incrementalUpdateAffecters":false}}')
         $optTokens = Get-CubismManagedJdkOptionTokens -TurboismHome $zgcHome
-        Assert-ManagedLaunch ($optTokens -notcontains '-Dturboism.optimization.modelUpdateSkip=false' -and $optTokens -notcontains '-Dturboism.optimization.incrementalUpdate=true') "reviewed frame enable does not opt into incremental geometry"
+        Assert-ManagedLaunch ($optTokens -notcontains '-Dturboism.optimization.modelUpdateSkip=false' -and $optTokens -notcontains '-Dturboism.optimization.incrementalUpdate=true' -and $optTokens -notcontains '-Dturboism.optimization.incrementalUpdateAffecters=true') "explicit v3 opt-out disables incremental geometry and affecters"
         [System.IO.File]::WriteAllText((Join-Path $zgcHome "config.json"), '{"launcher":{"incrementalUpdate":true}}')
         $optTokens = Get-CubismManagedJdkOptionTokens -TurboismHome $zgcHome
         Assert-ManagedLaunch ($optTokens -contains '-Dturboism.optimization.incrementalUpdate=true' -and $optTokens -notcontains '-Dturboism.optimization.incrementalUpdate=false') "explicit incremental opt-in is emitted on restart"
         Assert-ManagedLaunch ($optTokens -notcontains '-Dturboism.optimization.uniformLocationCache=false') "experimental opt-in leaves the independent uniform preference unchanged"
-        Assert-ManagedLaunch ($optTokens -notcontains '-Dturboism.optimization.incrementalUpdateAffecters=true') "glue admission stays off without its own preference"
+        Assert-ManagedLaunch ($optTokens -contains '-Dturboism.optimization.incrementalUpdateAffecters=true') "glue admission defaults on when absent"
         [System.IO.File]::WriteAllText((Join-Path $zgcHome "config.json"), '{"launcher":{"incrementalUpdate":true,"incrementalUpdateAffecters":true}}')
         $optTokens = Get-CubismManagedJdkOptionTokens -TurboismHome $zgcHome
         Assert-ManagedLaunch ($optTokens -contains '-Dturboism.optimization.incrementalUpdate=true' -and $optTokens -contains '-Dturboism.optimization.incrementalUpdateAffecters=true') "explicit glue admission is emitted next to the incremental opt-in"
@@ -211,8 +211,8 @@ if ($JdkParserOnly) {
             Assert-ManagedLaunch $incrementalInvalid "non-boolean incremental opt-in fails closed"
         }
         [System.IO.File]::WriteAllText((Join-Path $zgcHome "config.json"), '{}')
-        Assert-ManagedLaunch (-not (Read-CubismOptimizationPreference -TurboismHome $zgcHome -Name "incrementalUpdate")) "missing launcher keeps incremental geometry off"
-        Assert-ManagedLaunch (-not (Read-CubismOptimizationPreference -Name "incrementalUpdate")) "missing home keeps incremental geometry off"
+        Assert-ManagedLaunch (Read-CubismOptimizationPreference -TurboismHome $zgcHome -Name "incrementalUpdate") "missing launcher defaults incremental geometry on"
+        Assert-ManagedLaunch (Read-CubismOptimizationPreference -Name "incrementalUpdate") "missing home defaults incremental geometry on"
         $incrementalCleanup = Remove-TurboismJdkOptions '-Dturboism.optimization.incrementalUpdate=true -Xmx2g -Dturboism.optimization.incrementalUpdate=false -Dturboism.optimization.incrementalUpdateAffecters=true -Dapp.test=kept'
         Assert-ManagedLaunch ($incrementalCleanup -eq '-Xmx2g -Dapp.test=kept') "stale incremental choices cannot override current preferences"
         [System.IO.File]::WriteAllText((Join-Path $zgcHome "config.json"), '{"launcher":{"modelUpdateSkip":"no"}}')
@@ -255,8 +255,12 @@ if ($JdkParserOnly) {
         Assert-ManagedLaunch ((Get-CubismManagedJdkOptionTokens -TurboismHome $zgcHome) -notcontains '-Dturboism.optimization.mesaGlThread=false') "minimal v1 config promotes mesaGlThread to default-on"
         [System.IO.File]::WriteAllText((Join-Path $zgcHome "config.json"), '{"optimizationDefaultsVersion":1,"atlasLoading":false,"launcher":{"modelUpdateSkip":false,"mesaGlThread":false}}')
         Assert-ManagedLaunch ((Get-CubismManagedJdkOptionTokens -TurboismHome $zgcHome) -contains '-Dturboism.optimization.mesaGlThread=false') "v1 OFF preset keeps mesaGlThread disabled"
-        [System.IO.File]::WriteAllText((Join-Path $zgcHome "config.json"), '{"optimizationDefaultsVersion":2,"launcher":{"mesaGlThread":false}}')
-        Assert-ManagedLaunch ((Get-CubismManagedJdkOptionTokens -TurboismHome $zgcHome) -contains '-Dturboism.optimization.mesaGlThread=false') "v2 explicit mesaGlThread opt-out stays disabled"
+        [System.IO.File]::WriteAllText((Join-Path $zgcHome "config.json"), '{"optimizationDefaultsVersion":2,"launcher":{"mesaGlThread":false,"incrementalUpdate":false,"incrementalUpdateAffecters":false}}')
+        $v2Tokens = Get-CubismManagedJdkOptionTokens -TurboismHome $zgcHome
+        Assert-ManagedLaunch (($v2Tokens -contains '-Dturboism.optimization.mesaGlThread=false') -and ($v2Tokens -contains '-Dturboism.optimization.incrementalUpdate=true') -and ($v2Tokens -contains '-Dturboism.optimization.incrementalUpdateAffecters=true')) "v2 config keeps mesaGlThread opt-out while promoting incrementalUpdate and affecters"
+        [System.IO.File]::WriteAllText((Join-Path $zgcHome "config.json"), '{"optimizationDefaultsVersion":3,"launcher":{"mesaGlThread":false,"incrementalUpdate":false,"incrementalUpdateAffecters":false}}')
+        $v3Tokens = Get-CubismManagedJdkOptionTokens -TurboismHome $zgcHome
+        Assert-ManagedLaunch (($v3Tokens -contains '-Dturboism.optimization.mesaGlThread=false') -and ($v3Tokens -notcontains '-Dturboism.optimization.incrementalUpdate=true') -and ($v3Tokens -notcontains '-Dturboism.optimization.incrementalUpdateAffecters=true')) "v3 explicit opt-outs stay disabled"
         [System.IO.File]::WriteAllText((Join-Path $zgcHome "config.json"), '{"atlasLoading":true,"launcher":{"modelUpdateSkip":true,"mesaGlThread":false,"uploadElision":false}}')
         $legacyTokens = Get-CubismManagedJdkOptionTokens -TurboismHome $zgcHome
         Assert-ManagedLaunch (($legacyTokens -notcontains '-Dturboism.optimization.mesaGlThread=false') -and ($legacyTokens -contains '-Dturboism.optimization.uploadElision=false')) "unversioned enabled config promotes mesaGlThread while keeping other opt-outs"

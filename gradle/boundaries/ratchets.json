@@ -492,7 +492,7 @@
     "label": "Plugin high-density package",
     "directory": "plugins/model-import-3d/src/main/java/dev/turboism/plugin/modelimport3d/planner",
     "scope": "directOnly",
-    "maxFiles": 32,
+    "maxFiles": 28,
     "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   }, {
     "id": "pluginHighDensityTurboMeshDomainRegions",
@@ -658,12 +658,12 @@
         "cubism/editor/bridge/NativeParameterControllerBridge.java": 1043,
         "cubism/editor/deformer/NativeDeformPathBridge.java": 1570,
         "cubism/editor/deformer/NativeSkinningBridge.java": 1151,
-        "cubism/editor/history/EditorHistorySnapshotProvider.java": 1461,
+        "cubism/editor/history/EditorHistorySnapshotProvider.java": 1459,
         "cubism/editor/history/NativeEditIngressSession.java": 1028,
         "cubism/editor/history/decoder/BasicDataUndoDecoder.java": 1401,
         "cubism/editor/history/decoder/ListUndoDecoder.java": 1499,
         "cubism/editor/history/decoder/basicdata/BasicDataFieldCatalog.java": 1260,
-        "cubism/editor/model/NativeModelTemplateBridge.java": 1443,
+        "cubism/editor/model/NativeModelTemplateBridge.java": 1436,
         "cubism/editor/model/NativeModelTemplateResolver.java": 1098,
         "cubism/editor/object/EditorKeyformWriteSupport.java": 1171,
         "cubism/editor/object/EditorObjectHierarchyEditAccess.java": 1059,
@@ -727,7 +727,7 @@
         "cubism/optimization/modelopen/StreamingXmlDeserializeBridge.java": 1143,
         "cubism/optimization/modelopen/Utf8XmlPullScanner.java": 1429,
         "cubism/optimization/modelupdate/ModelUpdateSkipBridge.java": 1220,
-        "cubism/optimization/modelupdate/incremental/IncrementalUpdateBridge.java": 1077,
+        "cubism/optimization/modelupdate/incremental/IncrementalUpdateBridge.java": 1051,
         "cubism/optimization/physics/PhysicsMethodEmitters.java": 1484,
         "cubism/optimization/renderpass/RenderPassTraversalTransformer.java": 1419,
         "cubism/optimization/shader/NativeShaderUniformBridge.java": 1322,
@@ -836,7 +836,7 @@
     "script": { },
     "shell": {
       "legacyFileLimits": {
-        "FrameworkUpdatesWindow.java": 1454,
+        "FrameworkUpdatesWindow.java": 1403,
         "KeybindingsWindow.java": 1453,
         "PluginManagementWindows.java": 1146,
         "PluginMarketWindow.java": 1177,

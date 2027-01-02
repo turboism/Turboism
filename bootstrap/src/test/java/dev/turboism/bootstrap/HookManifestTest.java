@@ -3,6 +3,7 @@ package dev.turboism.bootstrap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -80,10 +81,8 @@ final class HookManifestTest {
         assertFalse(contributors.isEmpty());
         assertEquals(
                 List.of(
+                        // [PREMAIN] (13 contributors)
                         MeshMirrorHookContributor.class,
-                        MeshToolSessionHookContributor.class,
-                        ModelingToolHookContributor.class,
-                        TemporaryDeformHookContributor.class,
                         WarpAltMirrorHookContributor.class,
                         MeshTriangulationHashHookContributor.class,
                         TextureAtlasLoadingHookContributor.class,
@@ -95,16 +94,11 @@ final class HookManifestTest {
                         ModelOpenAccelerationHookContributor.class,
                         RuntimeExportAccelerationHookContributor.class,
                         MeshInterpolationHookContributor.class,
+                        ShaderUniformHookContributor.class,
+                        // [HOST_RESOLVED] (5 class contributors + 43 declarative contributors)
                         // Declarative: opt-in pipelined canvas readback.
                         DeclarativeHookContributor.class,
-                        ShaderUniformHookContributor.class,
                         FpsHookContributor.class,
-                        ParameterHookContributor.class,
-                        ProjectLifecycleHookContributor.class,
-                        FileChooserHistoryHookContributor.class,
-                        ExportSettingsHookContributor.class,
-                        // Entry guard of the two native Auto Mesh Generate funnels.
-                        AutoMeshGuardHookContributor.class,
                         // Declarative native-optimization family: one token per install.
                         DeclarativeHookContributor.class,
                         DeclarativeHookContributor.class,
@@ -133,23 +127,6 @@ final class HookManifestTest {
                         DeclarativeHookContributor.class,
                         DeclarativeHookContributor.class,
                         DeclarativeHookContributor.class,
-                        NativeEditBeginHookContributor.class,
-                        NativeUndoManagerHookContributor.class,
-                        SwingUndoHookContributor.class,
-                        EditApiDispatchHookContributor.class,
-                        TextureAtlasDataModelHookContributor.class,
-                        TextureAtlasAutoLayoutHookContributor.class,
-                        PerformanceProbeHookContributor.class,
-                        DockTabPopupHookContributor.class,
-                        FloatingFrameDisposeHookContributor.class,
-                        FloatingTabCloseHookContributor.class,
-                        ObjectContextMenuHookContributor.class,
-                        PhysicsEditorHookContributor.class,
-                        // Rewrites the preview model holder class on load, which happens after install.
-                        PhysicsOpenHookContributor.class,
-                        BoundingBoxOverlayHookContributor.class,
-                        CanvasOverlayHookContributor.class,
-                        ControlAppearanceHookContributor.class,
                         // Measurement-only: no behaviour, no ordering constraints.
                         DeclarativeHookContributor.class,
                         // Declarative: zero-quality-loss clipping-mask deduplication.
@@ -183,17 +160,42 @@ final class HookManifestTest {
                         DeclarativeHookContributor.class,
                         DeclarativeHookContributor.class,
                         DeclarativeHookContributor.class,
+                        HostDefaultsReadyHookContributor.class,
+                        ExternalAppCallbackHookContributor.class,
+                        OwPreviewCallbackHookContributor.class,
+                        DocumentArchiveHookContributor.class,
+                        // [RUNTIME_STARTED] (31 contributors)
+                        MeshToolSessionHookContributor.class,
+                        ModelingToolHookContributor.class,
+                        TemporaryDeformHookContributor.class,
+                        ParameterHookContributor.class,
+                        ProjectLifecycleHookContributor.class,
+                        FileChooserHistoryHookContributor.class,
+                        ExportSettingsHookContributor.class,
+                        AutoMeshGuardHookContributor.class,
+                        NativeEditBeginHookContributor.class,
+                        NativeUndoManagerHookContributor.class,
+                        SwingUndoHookContributor.class,
+                        EditApiDispatchHookContributor.class,
+                        TextureAtlasDataModelHookContributor.class,
+                        TextureAtlasAutoLayoutHookContributor.class,
+                        PerformanceProbeHookContributor.class,
+                        DockTabPopupHookContributor.class,
+                        FloatingFrameDisposeHookContributor.class,
+                        FloatingTabCloseHookContributor.class,
+                        ObjectContextMenuHookContributor.class,
+                        PhysicsEditorHookContributor.class,
+                        PhysicsOpenHookContributor.class,
+                        BoundingBoxOverlayHookContributor.class,
+                        CanvasOverlayHookContributor.class,
+                        ControlAppearanceHookContributor.class,
                         PartsTreeCustomObjectHookContributor.class,
                         DeformerTreeCustomObjectHookContributor.class,
                         MirrorSyncHookContributor.class,
                         DeformerColorHookContributor.class,
                         SlidableIntDragHookContributor.class,
                         ModelingGuideHookContributor.class,
-                        ModelingSoloHookContributor.class,
-                        HostDefaultsReadyHookContributor.class,
-                        ExternalAppCallbackHookContributor.class,
-                        OwPreviewCallbackHookContributor.class,
-                        DocumentArchiveHookContributor.class),
+                        ModelingSoloHookContributor.class),
                 contributors.stream().map(HookContributor::getClass).toList());
     }
 
@@ -374,6 +376,94 @@ final class HookManifestTest {
                 () -> HookManifest.requireDistinctIdentities(List.of(
                         DeclarativeHookContributor.of(declared), new SameIdentityContributor(declared.reportId()))));
         assertTrue(failure.getMessage().contains("duplicate hook identity"), failure.getMessage());
+    }
+
+    @Test
+    void loadPremainInstantiatesOnlyPremainContributorsWithoutLoadingLaterPhaseClasses() throws Exception {
+        final java.util.Set<String> requestedClasses = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        final ClassLoader parent = HookManifestTest.class.getClassLoader();
+        final ClassLoader tracking = new ClassLoader(parent) {
+            @Override
+            public Class<?> loadClass(final String name) throws ClassNotFoundException {
+                requestedClasses.add(name);
+                return super.loadClass(name);
+            }
+        };
+
+        final HookManifest.Parsed parsed = HookManifest.parse(tracking);
+        final List<HookContributor> premain = parsed.loadPremain(tracking);
+        assertEquals(13, premain.size(), "packaged manifest must load exactly 13 PREMAIN contributors");
+        for (final HookContributor contributor : premain) {
+            assertEquals(HookContributor.Phase.PREMAIN, contributor.phase(), contributor.id());
+        }
+        assertFalse(
+                requestedClasses.contains(ParameterHookContributor.class.getName()),
+                "loadPremain must not load RUNTIME_STARTED contributor classes");
+        assertFalse(
+                requestedClasses.contains(FpsHookContributor.class.getName()),
+                "loadPremain must not load HOST_RESOLVED contributor classes");
+
+        final List<HookContributor> all = parsed.loadAll(tracking, premain);
+        assertEquals(92, all.size(), "loadAll must load all 92 contributors");
+        for (int i = 0; i < premain.size(); i++) {
+            assertSame(
+                    premain.get(i),
+                    all.get(i),
+                    "loadAll must reuse the exact PREMAIN contributor instances already instantiated");
+        }
+    }
+
+    @Test
+    void loadPremainDefersDeclarativeValidationUntilLoadAll() throws Exception {
+        final ClassLoader parent = HookManifestTest.class.getClassLoader();
+        final String body = "[PREMAIN]\n"
+                + MeshMirrorHookContributor.class.getName() + "\n"
+                + "[HOST_RESOLVED]\n"
+                + HookManifest.DECLARATIVE_PREFIX + "verified-not-a-hook\n";
+        final ClassLoader loader = new ClassLoader(parent) {
+            @Override
+            public InputStream getResourceAsStream(final String name) {
+                if (HookManifest.RESOURCE.equals(name)) {
+                    return new ByteArrayInputStream(body.getBytes(StandardCharsets.UTF_8));
+                }
+                return super.getResourceAsStream(name);
+            }
+        };
+        final HookManifest.Parsed parsed = HookManifest.parse(loader);
+        final List<HookContributor> premain = parsed.loadPremain(loader);
+        assertEquals(1, premain.size());
+        assertInstanceOf(MeshMirrorHookContributor.class, premain.get(0));
+        final HookManifest.HookManifestException failure =
+                assertThrows(HookManifest.HookManifestException.class, () -> parsed.loadAll(loader, premain));
+        assertTrue(failure.getMessage().contains("unknown declarative hook"), failure.getMessage());
+    }
+
+    @Test
+    void invalidPhaseSectionOrPhaseMismatchFailsClosed() {
+        final ClassLoader parent = HookManifestTest.class.getClassLoader();
+        final HookManifest.HookManifestException unknownSection = assertThrows(
+                HookManifest.HookManifestException.class, () -> HookManifest.parse(manifest("[UNKNOWN]\n")));
+        assertTrue(unknownSection.getMessage().contains("unknown phase header"), unknownSection.getMessage());
+
+        final HookManifest.HookManifestException declarativeInPremain = assertThrows(
+                HookManifest.HookManifestException.class,
+                () -> HookManifest.parse(manifest("[PREMAIN]\n@verified-fps\n")));
+        assertTrue(declarativeInPremain.getMessage().contains("HOST_RESOLVED"), declarativeInPremain.getMessage());
+
+        final String wrongPhaseBody = "[PREMAIN]\n" + FpsHookContributor.class.getName() + "\n";
+        final ClassLoader wrongPhaseLoader = new ClassLoader(parent) {
+            @Override
+            public InputStream getResourceAsStream(final String name) {
+                if (HookManifest.RESOURCE.equals(name)) {
+                    return new ByteArrayInputStream(wrongPhaseBody.getBytes(StandardCharsets.UTF_8));
+                }
+                return super.getResourceAsStream(name);
+            }
+        };
+        final HookManifest.HookManifestException wrongPhase = assertThrows(
+                HookManifest.HookManifestException.class,
+                () -> HookManifest.parse(wrongPhaseLoader).loadPremain(wrongPhaseLoader));
+        assertTrue(wrongPhase.getMessage().contains("under [PREMAIN]"), wrongPhase.getMessage());
     }
 
     /** Stands in for a class entry that reports under an identity a declarative entry already claims. */

@@ -75,6 +75,8 @@ final class OptimizationCatalogTest {
 
     private static final java.util.Set<Optimization> DEFAULT_ON = java.util.Set.of(
             OptimizationCatalog.MODEL_UPDATE_SKIP,
+            OptimizationCatalog.INCREMENTAL_UPDATE,
+            OptimizationCatalog.INCREMENTAL_UPDATE_AFFECTERS,
             OptimizationCatalog.UPLOAD_ELISION,
             OptimizationCatalog.MESH_SETUP_ELISION,
             OptimizationCatalog.MESA_GL_THREAD,

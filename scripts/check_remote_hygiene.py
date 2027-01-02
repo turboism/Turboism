@@ -26,6 +26,7 @@ Modes (exactly one):
   --outgoing-stdin     pre-push hook mode: read '<local-ref> <local-sha>
                        <remote-ref> <remote-sha>' lines from stdin and check
                        each push range; malformed non-empty input fails closed
+  --push-url URL       exclude the destination main history for new branches
   --all                check all reachable history
   --commit-msg FILE    check a commit message file for assistant attribution
                        trailers and check the current Git author/committer
@@ -62,9 +63,11 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import stat
 import subprocess
 import sys
+import threading
 from pathlib import Path, PurePosixPath
 
 _SCRIPTS_DIR = str(Path(__file__).resolve().parent)
@@ -383,29 +386,119 @@ def scan_staged(repo):
     return violations
 
 
-def scan_commits(repo, shas):
-    """Scan commits."""
-    violations = []
-    reader = BlobReader(repo)
+DIFF_TREE_BATCH_ARGS = (
+    "git",
+    "diff-tree",
+    "--stdin",
+    "-m",
+    "--no-commit-id",
+    "--root",
+    "--no-renames",
+    "--raw",
+    "-r",
+    "-z",
+)
+CAT_FILE_BATCH_ARGS = ("git", "-C")
+CAT_FILE_BATCH_SUFFIX = ("cat-file", "--batch")
+SUBPROCESS_WAIT_TIMEOUT_SECONDS = 10
+
+
+def _iter_git_objects(repo, shas):
+    """Stream (sha, objtype, data) tuples through one batched git cat-file process."""
+    if not shas:
+        return
+    proc = subprocess.Popen(
+        [*CAT_FILE_BATCH_ARGS, repo, *CAT_FILE_BATCH_SUFFIX],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+    )
+    assert proc.stdin is not None and proc.stdout is not None
+    feed_errors = []
+
+    def _feed():
+        try:
+            proc.stdin.write(("\n".join(shas) + "\n").encode("ascii"))
+            proc.stdin.close()
+        except OSError as exc:
+            feed_errors.append(exc)
+
+    feeder = threading.Thread(target=_feed, daemon=True)
+    feeder.start()
     try:
         for sha in shas:
-            objtype, data = reader.read_object(sha)
-            if objtype == b"commit":
-                header_bytes, _sep, message_bytes = data.partition(b"\n\n")
-                header_text = header_bytes.decode("utf-8", errors="replace")
-                message = message_bytes.decode("utf-8", errors="replace")
-                for rule in scan_commit_headers(header_text):
-                    violations.append((sha, rule))
-                for rule in scan_commit_message(message):
-                    violations.append((sha, rule))
-            for p in changed_paths(repo, sha):
-                rule = classify_path(p)
-                if rule:
-                    violations.append((p, rule))
-            for p, rule in changed_blobs(repo, sha, reader.read):
-                violations.append((p, rule))
+            header = proc.stdout.readline()
+            parts = header.split()
+            if len(parts) < 3:
+                yield sha, b"", b""
+            else:
+                size = int(parts[2])
+                yield sha, parts[1], proc.stdout.read(size + 1)[:-1]
     finally:
-        reader.close()
+        proc.stdout.close()
+        feeder.join(timeout=SUBPROCESS_WAIT_TIMEOUT_SECONDS)
+        try:
+            proc.wait(timeout=SUBPROCESS_WAIT_TIMEOUT_SECONDS)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+    if proc.returncode != 0:
+        raise subprocess.CalledProcessError(proc.returncode, proc.args)
+    if feed_errors:
+        raise feed_errors[0]
+
+
+def scan_commits(repo, shas):
+    """Scan commit headers, messages, changed paths, and unique added or modified blobs."""
+    unique_shas = list(dict.fromkeys(shas))
+    if not unique_shas:
+        return []
+    violations = []
+    for sha, objtype, data in _iter_git_objects(repo, unique_shas):
+        if objtype == b"commit":
+            header_bytes, _sep, message_bytes = data.partition(b"\n\n")
+            header_text = header_bytes.decode("utf-8", errors="replace")
+            message = message_bytes.decode("utf-8", errors="replace")
+            for rule in scan_commit_headers(header_text):
+                violations.append((sha, rule))
+            for rule in scan_commit_message(message):
+                violations.append((sha, rule))
+    diff_proc = subprocess.run(
+        DIFF_TREE_BATCH_ARGS,
+        cwd=repo,
+        input=("\n".join(unique_shas) + "\n").encode("ascii"),
+        capture_output=True,
+        check=True,
+    )
+    toks = [t for t in diff_proc.stdout.split(b"\x00") if t]
+    seen_paths = set()
+    blob_to_paths = {}
+    i = 0
+    while i + 1 < len(toks):
+        meta, path = toks[i], _unquote(toks[i + 1])
+        i += 2
+        if not meta.startswith(b":") or meta.startswith(b"::"):
+            continue
+        fields = meta.split()
+        if len(fields) < 5 or fields[4] not in (b"A", b"M") or not path:
+            continue
+        decoded_path = path.decode("utf-8", errors="replace")
+        if decoded_path not in seen_paths:
+            seen_paths.add(decoded_path)
+            rule = classify_path(decoded_path)
+            if rule:
+                violations.append((decoded_path, rule))
+        new_sha = fields[3].decode("ascii")
+        if new_sha != ZERO_SHA:
+            blob_to_paths.setdefault(new_sha, set()).add(decoded_path)
+    for new_sha, objtype, data in _iter_git_objects(repo, list(blob_to_paths)):
+        if objtype != b"blob":
+            continue
+        content_rules = scan_repository_content("", data)
+        if not content_rules:
+            continue
+        for decoded_path in blob_to_paths[new_sha]:
+            for rule in content_rules:
+                violations.append((decoded_path, "value-signature=" + rule))
     return violations
 
 
@@ -421,6 +514,63 @@ def parse_push_lines(raw):
         local_ref, local_sha, remote_ref, remote_sha = parts
         entries.append((local_ref, local_sha, remote_ref, remote_sha))
     return entries
+
+
+BRANCH_PREFIX = "refs/heads/"
+MAIN_REF = BRANCH_PREFIX + "main"
+REMOTE_QUERY_TIMEOUTS_SECONDS = (15, 30)
+REMOTE_UNAVAILABLE = "remote-hygiene: destination main unavailable, scanning full history"
+REMOTE_BASE = "remote-hygiene: excluding existing destination main history at"
+REMOTE_TIP_PATTERN = re.compile(rb"[0-9a-f]{40}")
+REMOTE_QUERY = ("git", "ls-remote", "--refs", "--")
+COMMIT_PROBE = ("git", "cat-file", "-e")
+COMMIT_SUFFIX = "^{commit}"
+PUSH_URL_OPTION = "--push-url"
+PUSH_URL_HELP = "use the push destination to identify existing main history for new branches"
+
+
+def query_destination_main(repo: str, url: str) -> list[bytes]:
+    """Allow one retry when a transient transport failure prevents a remote lookup."""
+    for timeout in REMOTE_QUERY_TIMEOUTS_SECONDS:
+        try:
+            result = subprocess.run(
+                [*REMOTE_QUERY, url, MAIN_REF],
+                cwd=repo,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                timeout=timeout,
+                check=True,
+            )
+            return result.stdout.split()
+        except subprocess.SubprocessError:
+            continue
+    return []
+
+
+def destination_main(repo: str, url: str) -> str | None:
+    """Trust only a live destination ref that the local object database can resolve."""
+    try:
+        fields = query_destination_main(repo, url)
+        if (
+            not fields
+            or fields[1:] != [MAIN_REF.encode()]
+            or not REMOTE_TIP_PATTERN.fullmatch(fields[0])
+        ):
+            return None
+        tip = fields[0].decode()
+        subprocess.run(
+            [*COMMIT_PROBE, tip + COMMIT_SUFFIX], cwd=repo, capture_output=True, check=True
+        )
+        return tip
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def new_branch(remote_ref: str, remote_sha: str) -> bool:
+    """Keep tag creation, main creation and existing ref updates on their original scan paths."""
+    return (
+        remote_sha == ZERO_SHA and remote_ref.startswith(BRANCH_PREFIX) and remote_ref != MAIN_REF
+    )
 
 
 def resolve_push_base(repo, local_sha, remote_sha):
@@ -615,7 +765,7 @@ if [ ! -f "$repo/scripts/check_remote_hygiene.py" ]; then
   echo "remote-hygiene: checker missing; refusing push (fail closed)" >&2
   exit 1
 fi
-exec python3 "$repo/scripts/check_remote_hygiene.py" --outgoing-stdin
+exec python3 "$repo/scripts/check_remote_hygiene.py" --outgoing-stdin --push-url="${2:-}"
 """
 
 COMMIT_MSG_HOOK = """#!/bin/sh
@@ -724,6 +874,7 @@ def run(argv, repo=None):
         action="store_true",
         help="read pre-push stdin push lines and check ranges",
     )
+    parser.add_argument(PUSH_URL_OPTION, help=PUSH_URL_HELP)
     modes.add_argument("--all", action="store_true", help="check all reachable history")
     modes.add_argument(
         "--commit-msg",
@@ -787,8 +938,19 @@ def run(argv, repo=None):
                 )
                 return 2
             violations = []
-            for _local_ref, local_sha, _remote_ref, remote_sha in entries:
-                base = resolve_push_base(args.repo, local_sha, remote_sha)
+            main_tip = None
+            if args.push_url and any(new_branch(ref, sha) for _, _, ref, sha in entries):
+                main_tip = destination_main(args.repo, args.push_url)
+                if main_tip:
+                    print(REMOTE_BASE, main_tip, file=sys.stderr)
+                else:
+                    print(REMOTE_UNAVAILABLE, file=sys.stderr)
+            for _local_ref, local_sha, remote_ref, remote_sha in entries:
+                base = (
+                    main_tip
+                    if new_branch(remote_ref, remote_sha)
+                    else resolve_push_base(args.repo, local_sha, remote_sha)
+                )
                 if base is None:
                     ranges = [local_sha]  # new/unavailable/non-ff: whole branch
                 else:

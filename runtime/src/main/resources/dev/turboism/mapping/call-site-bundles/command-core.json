@@ -751,16 +751,6 @@
       "alias": "cubism.editor-command.file.media.writable-image.write-image",
       "optional": true
     },
-    "fileModelAllObjects": {
-      "kind": "method",
-      "alias": "cubism.editor-command.file.model.all-objects",
-      "optional": true
-    },
-    "fileModelAllParameters": {
-      "kind": "method",
-      "alias": "cubism.editor-command.file.model.all-parameters",
-      "optional": true
-    },
     "fileModelAllParts": {
       "kind": "method",
       "alias": "cubism.editor-command.file.model.all-parts",
@@ -899,11 +889,6 @@
     "filePartPackageAppCurrentEditMode": {
       "kind": "method",
       "alias": "cubism.editor-command.file.part-package.app-current-edit-mode",
-      "optional": true
-    },
-    "filePartPackageAppResetTextureInput": {
-      "kind": "method",
-      "alias": "cubism.editor-command.file.part-package.app-reset-texture-input",
       "optional": true
     },
     "filePartPackageArchiveFormatInstanceStaticField": {
