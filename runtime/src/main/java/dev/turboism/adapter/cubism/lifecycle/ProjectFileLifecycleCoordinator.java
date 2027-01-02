@@ -26,6 +26,8 @@ import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 /** Runtime-owned before/on/after coordinator for model and animation file content. */
 public final class ProjectFileLifecycleCoordinator implements ProjectFileCompletionSource, AutoCloseable {
@@ -34,6 +36,7 @@ public final class ProjectFileLifecycleCoordinator implements ProjectFileComplet
     public static final String OPERATION_PREFIX = "cubism.project-content.";
 
     private static final String INTERNAL_OWNER_ID = "turboism.runtime.project-file-lifecycle";
+    private static final ThreadLocal<Integer> ACTIVE_DEPTH = ThreadLocal.withInitial(() -> 0);
 
     private final LifecycleRegistrationSupport<PluginHooks> registrations;
     private final ProjectDocumentLifecycleEvents documentEvents = new ProjectDocumentLifecycleEvents();
@@ -422,6 +425,70 @@ public final class ProjectFileLifecycleCoordinator implements ProjectFileComplet
                     }
                 }
             });
+        }
+    }
+
+    /**
+     * Executes a menu-driven model reload command inside the full
+     * {@link ProjectFileLifecycleEvent} lifecycle ({@code BeforeVeto} -> {@code Before} -> action
+     * -> {@code On} -> {@code After}), coordinating with any ambient
+     * {@link DeferredSemanticLifecycleScope}.
+     *
+     * @param <T> command result type
+     * @param modelIdentity optional active model identifier
+     * @param onVetoed supplier producing the rejected result when vetoed
+     * @param action host command action to execute when admitted
+     * @param succeededPredicate predicate classifying whether the action result succeeded
+     * @return the vetoed or executed result
+     */
+    public <T> T runReloadCommandLifecycle(
+            final Optional<String> modelIdentity,
+            final Supplier<T> onVetoed,
+            final Supplier<T> action,
+            final Predicate<T> succeededPredicate) {
+        Objects.requireNonNull(modelIdentity, "modelIdentity");
+        Objects.requireNonNull(onVetoed, "onVetoed");
+        Objects.requireNonNull(action, "action");
+        Objects.requireNonNull(succeededPredicate, "succeededPredicate");
+        if (ACTIVE_DEPTH.get() > 0) {
+            return DeferredSemanticLifecycleScope.enterIfPresent(action, succeededPredicate);
+        }
+        final Optional<String> normalizedId = modelIdentity.filter(id -> !id.isBlank());
+        final ProjectFileOperation operation = new ProjectFileOperation(
+                ProjectContentKind.MODEL,
+                ProjectFileOperationType.OPEN,
+                normalizedId,
+                "Reload model",
+                Optional.empty());
+        final Invocation invocation = begin(operation);
+        if (invocation.isCancelled()) {
+            DeferredSemanticLifecycleScope.recordVeto();
+            return onVetoed.get();
+        }
+        final ProjectContentSnapshot snapshot = new ProjectContentSnapshot(
+                normalizedId.orElse("active-model"),
+                "Reload model",
+                ProjectContentKind.MODEL,
+                Optional.empty(),
+                normalizedId.map(List::of).orElse(List.of()));
+        final int previous = ACTIVE_DEPTH.get();
+        ACTIVE_DEPTH.set(previous + 1);
+        boolean succeeded = false;
+        Throwable failure = null;
+        try {
+            final T result = action.get();
+            succeeded = succeededPredicate.test(result);
+            return result;
+        } catch (RuntimeException | Error error) {
+            failure = error;
+            throw error;
+        } finally {
+            if (previous == 0) {
+                ACTIVE_DEPTH.remove();
+            } else {
+                ACTIVE_DEPTH.set(previous);
+            }
+            complete(invocation, snapshot, succeeded, failure);
         }
     }
 

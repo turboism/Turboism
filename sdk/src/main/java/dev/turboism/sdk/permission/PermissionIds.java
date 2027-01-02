@@ -207,6 +207,8 @@ public final class PermissionIds {
     /** Constant for turboism cubism modeling-command intercept. */
     public static final String TURBOISM_CUBISM_MODELING_COMMAND_INTERCEPT =
             "turboism.cubism.modeling-command.intercept";
+    /** Constant for turboism cubism editor-command intercept. */
+    public static final String TURBOISM_CUBISM_EDITOR_COMMAND_INTERCEPT = "turboism.cubism.editor-command.intercept";
     /** Constant for turboism process. */
     public static final String TURBOISM_PROCESS = "turboism.process.run";
     /** Constant for turboism MCP connection read. */

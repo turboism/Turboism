@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.command;
 
+import dev.turboism.adapter.cubism.command.VerifiedParameterizedCommandExecutor.MenuSupport;
 import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
 import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents;
@@ -969,13 +970,11 @@ public final class VerifiedEditorCommandAdapter
     }
 
     private Set<EditorCommand> availableOnEdt() {
-        return resolver == null
-                ? Set.of()
-                : VerifiedParameterizedCommandExecutor.MenuSupport.available(requireCallSites(), supported);
+        return resolver == null ? Set.of() : MenuSupport.available(requireCallSites(), supported);
     }
 
     private EditorCommandResult invoke(final EditorCommand command) {
-        return VerifiedParameterizedCommandExecutor.MenuSupport.invoke(requireCallSites(), command);
+        return state.executeNoArgCommand(command, () -> MenuSupport.invoke(requireCallSites(), command));
     }
 
     private static EditorCommandResult result(final EditorCommand command, final EditorCommandResult.Status status) {

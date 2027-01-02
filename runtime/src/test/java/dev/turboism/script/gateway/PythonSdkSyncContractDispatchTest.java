@@ -885,6 +885,20 @@ final class PythonSdkSyncContractDispatchTest {
             }
             assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
 
+            // 33. EditorCommandLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(dev.turboism.sdk.cubism.modeling.EditorCommandLifecycleEvent.BeforeVeto.class);
+            cancelReasonToApply.set("editor-command-vetoed");
+            try (var cb = dev.turboism.sdk.cubism.modeling.EditorCommandLifecycleEvent.BeforeVeto.openCallback(
+                    dev.turboism.sdk.cubism.command.EditorCommand.SELECT_ALL,
+                    dev.turboism.sdk.cubism.modeling.EditorCommandLifecycleEvent.Category.SELECTION,
+                    Optional.of("select-all"))) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("editor-command-vetoed"), cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
             for (final Class<? extends EventBus.TurboismEvent> vetoType : testedVetoTypes) {
                 assertTrue(
                         RuntimeEventContractCatalog.isSynchronousEventType(vetoType),
@@ -1505,7 +1519,11 @@ final class PythonSdkSyncContractDispatchTest {
                         Optional.of("active=true")),
                 new dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent.Before(
                         dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent.Operation.MODEL_SETTING,
-                        Optional.of("model-setting")));
+                        Optional.of("model-setting")),
+                new dev.turboism.sdk.cubism.modeling.EditorCommandLifecycleEvent.Before(
+                        dev.turboism.sdk.cubism.command.EditorCommand.SELECT_ALL,
+                        dev.turboism.sdk.cubism.modeling.EditorCommandLifecycleEvent.Category.SELECTION,
+                        Optional.of("select-all")));
     }
 
     @SuppressWarnings("unchecked")

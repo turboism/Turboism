@@ -180,7 +180,8 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   phases require `turboism.cubism.model.observe` and the synchronous
   `BeforeVeto` state requires `turboism.cubism.temp-snapshot.intercept`.
 - `sdk.cubism.modeling.ModelingCommandLifecycleEvent` — programmatic whole-model
-  transforms (`MODEL_SETTING`, `RESIZE_MODEL_DOCUMENT`, `MODELING_REFLECTION`),
+  transforms (`MODEL_SETTING`, `RESIZE_MODEL_DOCUMENT`, `MODELING_REFLECTION`,
+  `MODELING_MERGE_POINTS`),
   batch keyform commands (`AUTO_BLEND_4_CORNER`, `EDIT_EXTENSION_INTERPOLATION`,
   `INVERSION_OF_MOVEMENT`, `EDIT_REVERSE_ALL_KEYS`, `EDIT_MULTIKEY`,
   `EDIT_MULTIKEY_FOR_ARTPATH`), and parameter/viewer configuration writes
@@ -189,6 +190,22 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   the observation phases require `turboism.cubism.model.observe` and the
   synchronous `BeforeVeto` state requires
   `turboism.cubism.modeling-command.intercept`.
+- `sdk.cubism.modeling.EditorCommandLifecycleEvent` — pre-dispatch
+  lifecycle for long-tail no-argument write `EditorCommand` menu invocations
+  that do not overlap a more specific domain lifecycle family (grouped by
+  `Category`: `VISIBILITY_AND_LOCK`, `SELECTION`, `MESH_EDIT`,
+  `DEFORMER_AND_HANDLER`, `ART_PATH`, `GLUE`, `PARAMETER_AND_KEYFORM`,
+  `TIMELINE_AND_ANIMATION`, `SOLO_AND_GUIDE`, `PALETTE_AND_WORKSPACE`,
+  `GENERAL`); the observation phases require
+  `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
+  requires `turboism.cubism.editor-command.intercept`. Together with the
+  reused domain publishers (`ModelObjectLifecycleEvent`,
+  `ShapeCopyPasteLifecycleEvent`, `ModelingTempSnapshotLifecycleEvent`,
+  `WorkspaceLifecycleEvent`, `TextureAtlasLifecycleEvent`,
+  `ModelingCommandLifecycleEvent`, `ProjectFileLifecycleEvent`,
+  `EditorClipboardLifecycleEvent`, and `HistoryLifecycleEvent`), all 174
+  `TURBOISM_CUBISM_MODEL_WRITE` `EditorCommand` values are synchronously
+  veto-guarded prior to Swing `item.doClick(0)` execution.
 - `sdk.cubism.modeling.ModelingSoloLifecycleEvent` — programmatic modeling-view
   solo mode writes (`UPDATE`, `SET_ACTIVE`, `SET_TARGET_OBJECTS`,
   `SET_MASK_COLOR`, `SET_APPLY_OPACITY`, `SET_APPLY_COLOR`); the observation
@@ -332,7 +349,8 @@ synchronous subtypes.
   `ArtMeshMirrorLifecycleEvent.BeforeVeto`,
   `ModelingTempSnapshotLifecycleEvent.BeforeVeto`,
   `ModelingSoloLifecycleEvent.BeforeVeto`,
-  `ModelingCommandLifecycleEvent.BeforeVeto`, and
+  `ModelingCommandLifecycleEvent.BeforeVeto`,
+  `EditorCommandLifecycleEvent.BeforeVeto`, and
   `WorkspaceLifecycleEvent.BeforeVeto`) implement `CancellableEvent`. Each
   subscriber receives a callback-scoped event synchronously on the calling
   thread (blocking for both Java and Python plugins). Receiving the thirteen
@@ -354,6 +372,7 @@ synchronous subtypes.
   `DeformBrushLifecycleEvent.Before`,
   `DocumentArchiveLifecycleEvent.Before`,
   `EditSessionLifecycleEvent.Before`, `EditorClipboardLifecycleEvent.Before`,
+  `EditorCommandLifecycleEvent.Before`,
   `EditorStartupEvent.Before`, `ExportLifecycleEvent.Before`,
   `ExternalAppLinkLifecycleEvent.Before`, `HistoryLifecycleEvent.Before`,
   `ImportLifecycleEvent.Before`,
@@ -459,12 +478,15 @@ synchronous subtypes.
   `SET_TARGET_OBJECTS`, `SET_MASK_COLOR`, `SET_APPLY_OPACITY`, and
   `SET_APPLY_COLOR`;
   `ModelingCommandLifecycleEvent.BeforeVeto` covers `MODEL_SETTING`,
-  `RESIZE_MODEL_DOCUMENT`, `MODELING_REFLECTION`, `AUTO_BLEND_4_CORNER`,
+  `RESIZE_MODEL_DOCUMENT`, `MODELING_REFLECTION`, `MODELING_MERGE_POINTS`,
+  `AUTO_BLEND_4_CORNER`,
   `EDIT_EXTENSION_INTERPOLATION`, `INVERSION_OF_MOVEMENT`,
   `EDIT_REVERSE_ALL_KEYS`, `EDIT_MULTIKEY`, `EDIT_MULTIKEY_FOR_ARTPATH`,
   `SHOW_MORPH_TARGET_CONSTRAINT_EDIT_DIALOG`, `DISPLAY_MULTI_PASTE_SHAPE_DIALOG`,
   `OPEN_PARAMETER_BOOKMARK_SETTING`, and
-  `REORGANIZE_VIEWER_TRACK_CURSOR_SETTINGS`; and
+  `REORGANIZE_VIEWER_TRACK_CURSOR_SETTINGS`;
+  `EditorCommandLifecycleEvent.BeforeVeto` covers long-tail no-argument write
+  `EditorCommand` menu invocations outside overlapping domain families; and
   `WorkspaceLifecycleEvent.BeforeVeto` covers `SWITCH`, `UPDATE_DEFAULT`, and
   `RESET_DEFAULT` via `WorkspaceService`.
   Each requires its own interception permission
@@ -491,6 +513,7 @@ synchronous subtypes.
   `turboism.cubism.temp-snapshot.intercept`,
   `turboism.cubism.modeling-solo.intercept`,
   `turboism.cubism.modeling-command.intercept`,
+  `turboism.cubism.editor-command.intercept`,
   `turboism.ui.workspace.intercept`) and is never delivered to a
   subscriber that only holds the matching observe permission. The retained reason is the first one
   supplied; later calls are ignored and remaining subscribers are

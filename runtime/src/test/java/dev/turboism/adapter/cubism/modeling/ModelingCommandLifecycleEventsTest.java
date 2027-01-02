@@ -51,7 +51,7 @@ final class ModelingCommandLifecycleEventsTest {
             final ModelingCommandLifecycleEvents lifecycleEvents = new ModelingCommandLifecycleEvents();
             lifecycleEvents.attachEventBroker(broker);
 
-            assertEquals(13, ModelingCommandLifecycleEvent.Operation.values().length);
+            assertEquals(14, ModelingCommandLifecycleEvent.Operation.values().length);
 
             for (final ModelingCommandLifecycleEvent.Operation op : ModelingCommandLifecycleEvent.Operation.values()) {
                 events.clear();

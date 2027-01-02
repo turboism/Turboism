@@ -66,7 +66,9 @@ public sealed interface ModelingCommandLifecycleEvent extends TurboismEvent
         /** Updating parameter bookmark settings ({@code OPEN_PARAMETER_BOOKMARK_SETTING}). */
         OPEN_PARAMETER_BOOKMARK_SETTING,
         /** Reorganizing viewer track cursor settings via {@code SHOW_VIEWER}. */
-        REORGANIZE_VIEWER_TRACK_CURSOR_SETTINGS
+        REORGANIZE_VIEWER_TRACK_CURSOR_SETTINGS,
+        /** Merging selected modeling vertices ({@code MODELING_MERGE_POINTS}). */
+        MODELING_MERGE_POINTS
     }
 
     /**

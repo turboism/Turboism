@@ -333,6 +333,7 @@ _FALLBACK_PERMISSION_IDS = frozenset(
         "turboism.cubism.temp-snapshot.intercept",
         "turboism.cubism.modeling-solo.intercept",
         "turboism.cubism.modeling-command.intercept",
+        "turboism.cubism.editor-command.intercept",
         "turboism.cubism.backup.observe",
         "turboism.cubism.backup.intercept",
         "turboism.cubism.export.observe",

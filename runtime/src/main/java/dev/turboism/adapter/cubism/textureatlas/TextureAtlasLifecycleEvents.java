@@ -10,6 +10,7 @@ import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Supplier;
 
 /**
  * Publishes {@link TextureAtlasLifecycleEvent} states for one texture-atlas producer.
@@ -20,8 +21,42 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public final class TextureAtlasLifecycleEvents {
 
+    private static final ThreadLocal<Integer> ACTIVE_DEPTH = ThreadLocal.withInitial(() -> 0);
+
     private final AtomicLong semanticSequence = new AtomicLong();
     private volatile RuntimeEventBroker eventBroker;
+
+    /**
+     * Reports whether the current thread is already inside an active texture-atlas lifecycle scope.
+     *
+     * @return {@code true} when an outer lifecycle scope is active on this thread
+     */
+    public boolean isActiveOnCurrentThread() {
+        return ACTIVE_DEPTH.get() > 0;
+    }
+
+    /**
+     * Executes {@code action} inside a thread-local reentrancy scope so nested texture-atlas writes
+     * on the same thread do not double-publish {@link TextureAtlasLifecycleEvent} phases.
+     *
+     * @param <T> return type of {@code action}
+     * @param action work to execute inside the active scope
+     * @return value returned by {@code action}
+     */
+    public <T> T runWithinActiveScope(final Supplier<T> action) {
+        Objects.requireNonNull(action, "action");
+        final int previous = ACTIVE_DEPTH.get();
+        ACTIVE_DEPTH.set(previous + 1);
+        try {
+            return action.get();
+        } finally {
+            if (previous == 0) {
+                ACTIVE_DEPTH.remove();
+            } else {
+                ACTIVE_DEPTH.set(previous);
+            }
+        }
+    }
 
     /**
      * Attaches the session broker used for runtime-owned texture-atlas observations.

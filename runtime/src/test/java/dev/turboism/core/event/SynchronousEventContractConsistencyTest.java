@@ -149,6 +149,7 @@ final class SynchronousEventContractConsistencyTest {
                 dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(dev.turboism.sdk.cubism.modeling.EditorCommandLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.archive.DocumentArchiveLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.ui.workspace.event.WorkspaceLifecycleEvent.BeforeVeto.class);
 
@@ -174,6 +175,7 @@ final class SynchronousEventContractConsistencyTest {
                 dev.turboism.sdk.cubism.archive.DocumentArchiveLifecycleEvent.Before.class,
                 EditSessionLifecycleEvent.Before.class,
                 EditorClipboardLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.modeling.EditorCommandLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.EditorStartupEvent.Before.class,
                 ExportLifecycleEvent.Before.class,
                 ExternalAppLinkLifecycleEvent.Before.class,
@@ -384,6 +386,9 @@ final class SynchronousEventContractConsistencyTest {
         assertTrue(
                 coverageText.contains("`ModelingCommandLifecycleEvent.BeforeVeto`"),
                 "sdk/event-coverage.md must document ModelingCommandLifecycleEvent.BeforeVeto as cancellable");
+        assertTrue(
+                coverageText.contains("`EditorCommandLifecycleEvent.BeforeVeto`"),
+                "sdk/event-coverage.md must document EditorCommandLifecycleEvent.BeforeVeto as cancellable");
         assertTrue(
                 coverageText.contains("`DocumentArchiveLifecycleEvent.BeforeVeto`"),
                 "sdk/event-coverage.md must document DocumentArchiveLifecycleEvent.BeforeVeto as cancellable");

@@ -1932,6 +1932,9 @@
       "eventType": "dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent$BeforeVeto",
       "permissions": [ "turboism.cubism.modeling-command.intercept" ]
     }, {
+      "eventType": "dev.turboism.sdk.cubism.modeling.EditorCommandLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.editor-command.intercept" ]
+    }, {
       "eventType": "dev.turboism.sdk.cubism.archive.DocumentArchiveLifecycleEvent$BeforeVeto",
       "permissions": [ "turboism.cubism.archive.intercept" ]
     }, {
@@ -2247,6 +2250,9 @@
       "permissions": [ "turboism.cubism.model.observe" ]
     }, {
       "eventType": "dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.modeling.EditorCommandLifecycleEvent",
       "permissions": [ "turboism.cubism.model.observe" ]
     }, {
       "eventType": "dev.turboism.sdk.cubism.event.PsdTextureReplaceLifecycleEvent",

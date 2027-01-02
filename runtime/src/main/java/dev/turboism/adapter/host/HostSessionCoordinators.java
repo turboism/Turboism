@@ -1,6 +1,9 @@
 package dev.turboism.adapter.host;
 
 import dev.turboism.adapter.cubism.HostSnapshotSource;
+import dev.turboism.adapter.cubism.command.modeling.EditorCommandLifecycleEvents;
+import dev.turboism.adapter.cubism.editor.physics.PhysicsSettingsLifecycleEvents;
+import dev.turboism.adapter.cubism.editor.transaction.AuthoringTransactionLifecycleEvents;
 import dev.turboism.adapter.cubism.lifecycle.EditorLifecycleCoordinator;
 import dev.turboism.adapter.cubism.lifecycle.EditorObjectLifecycleCoordinator;
 import dev.turboism.adapter.cubism.lifecycle.ParameterLifecycleCoordinator;
@@ -118,6 +121,7 @@ final class HostSessionCoordinators {
             new dev.turboism.adapter.cubism.modeling.ModelingSoloLifecycleEvents();
     private final dev.turboism.adapter.cubism.modeling.ModelingCommandLifecycleEvents modelingCommandLifecycleEvents =
             new dev.turboism.adapter.cubism.modeling.ModelingCommandLifecycleEvents();
+    private final EditorCommandLifecycleEvents editorCommandLifecycleEvents = new EditorCommandLifecycleEvents();
     private final dev.turboism.adapter.cubism.modeling.ModelingSoloCoordinator modelingSoloCoordinator =
             new dev.turboism.adapter.cubism.modeling.ModelingSoloCoordinator(modelingSoloLifecycleEvents);
     private final dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformCoordinator temporaryDeformCoordinator =
@@ -126,12 +130,9 @@ final class HostSessionCoordinators {
             new dev.turboism.adapter.cubism.edit.EditSessionLifecycleEvents();
     private final dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents modelObjectLifecycleEvents =
             new dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents();
-    private final dev.turboism.adapter.cubism.editor.transaction.AuthoringTransactionLifecycleEvents
-            authoringTransactionLifecycleEvents =
-                    new dev.turboism.adapter.cubism.editor.transaction.AuthoringTransactionLifecycleEvents();
-    private final dev.turboism.adapter.cubism.editor.physics.PhysicsSettingsLifecycleEvents
-            physicsSettingsLifecycleEvents =
-                    new dev.turboism.adapter.cubism.editor.physics.PhysicsSettingsLifecycleEvents();
+    private final AuthoringTransactionLifecycleEvents authoringTransactionLifecycleEvents =
+            new AuthoringTransactionLifecycleEvents();
+    private final PhysicsSettingsLifecycleEvents physicsSettingsLifecycleEvents = new PhysicsSettingsLifecycleEvents();
     private final dev.turboism.adapter.cubism.editor.physics.PhysicsBakeLifecycleEvents physicsBakeLifecycleEvents =
             new dev.turboism.adapter.cubism.editor.physics.PhysicsBakeLifecycleEvents();
     private final dev.turboism.adapter.cubism.editor.model.ModelTemplateLifecycleEvents modelTemplateLifecycleEvents =
@@ -171,56 +172,42 @@ final class HostSessionCoordinators {
             parameterControllerLifecycleEvents =
                     new dev.turboism.adapter.cubism.editor.bridge.ParameterControllerLifecycleEvents();
     private final List<LifecyclePublisherBinding> lifecycleEventPublishers = List.of(
-            new LifecyclePublisherBinding(
-                    editSessionLifecycleEvents::attachEventBroker, editSessionLifecycleEvents::detachEventBroker),
-            new LifecyclePublisherBinding(
-                    modelObjectLifecycleEvents::attachEventBroker, modelObjectLifecycleEvents::detachEventBroker),
-            new LifecyclePublisherBinding(
+            bind(editSessionLifecycleEvents::attachEventBroker, editSessionLifecycleEvents::detachEventBroker),
+            bind(modelObjectLifecycleEvents::attachEventBroker, modelObjectLifecycleEvents::detachEventBroker),
+            bind(
                     authoringTransactionLifecycleEvents::attachEventBroker,
                     authoringTransactionLifecycleEvents::detachEventBroker),
-            new LifecyclePublisherBinding(
-                    physicsSettingsLifecycleEvents::attachEventBroker,
-                    physicsSettingsLifecycleEvents::detachEventBroker),
-            new LifecyclePublisherBinding(
-                    physicsBakeLifecycleEvents::attachEventBroker, physicsBakeLifecycleEvents::detachEventBroker),
-            new LifecyclePublisherBinding(
-                    modelTemplateLifecycleEvents::attachEventBroker, modelTemplateLifecycleEvents::detachEventBroker),
-            new LifecyclePublisherBinding(
-                    meshEditLifecycleEvents::attachEventBroker, meshEditLifecycleEvents::detachEventBroker),
-            new LifecyclePublisherBinding(
-                    mirrorRelationLifecycleEvents::attachEventBroker, mirrorRelationLifecycleEvents::detachEventBroker),
-            new LifecyclePublisherBinding(
-                    deformBrushLifecycleEvents::attachEventBroker, deformBrushLifecycleEvents::detachEventBroker),
-            new LifecyclePublisherBinding(
-                    modelingGuideLifecycleEvents::attachEventBroker, modelingGuideLifecycleEvents::detachEventBroker),
-            new LifecyclePublisherBinding(
-                    artMeshMirrorLifecycleEvents::attachEventBroker, artMeshMirrorLifecycleEvents::detachEventBroker),
-            new LifecyclePublisherBinding(
+            bind(physicsSettingsLifecycleEvents::attachEventBroker, physicsSettingsLifecycleEvents::detachEventBroker),
+            bind(physicsBakeLifecycleEvents::attachEventBroker, physicsBakeLifecycleEvents::detachEventBroker),
+            bind(modelTemplateLifecycleEvents::attachEventBroker, modelTemplateLifecycleEvents::detachEventBroker),
+            bind(meshEditLifecycleEvents::attachEventBroker, meshEditLifecycleEvents::detachEventBroker),
+            bind(mirrorRelationLifecycleEvents::attachEventBroker, mirrorRelationLifecycleEvents::detachEventBroker),
+            bind(deformBrushLifecycleEvents::attachEventBroker, deformBrushLifecycleEvents::detachEventBroker),
+            bind(modelingGuideLifecycleEvents::attachEventBroker, modelingGuideLifecycleEvents::detachEventBroker),
+            bind(artMeshMirrorLifecycleEvents::attachEventBroker, artMeshMirrorLifecycleEvents::detachEventBroker),
+            bind(
                     modelingTempSnapshotLifecycleEvents::attachEventBroker,
                     modelingTempSnapshotLifecycleEvents::detachEventBroker),
-            new LifecyclePublisherBinding(
-                    modelingSoloLifecycleEvents::attachEventBroker, modelingSoloLifecycleEvents::detachEventBroker),
-            new LifecyclePublisherBinding(
-                    modelingCommandLifecycleEvents::attachEventBroker,
-                    modelingCommandLifecycleEvents::detachEventBroker),
-            new LifecyclePublisherBinding(
+            bind(modelingSoloLifecycleEvents::attachEventBroker, modelingSoloLifecycleEvents::detachEventBroker),
+            bind(modelingCommandLifecycleEvents::attachEventBroker, modelingCommandLifecycleEvents::detachEventBroker),
+            bind(editorCommandLifecycleEvents::attachEventBroker, editorCommandLifecycleEvents::detachEventBroker),
+            bind(
                     psdTextureReplaceLifecycleEvents::attachEventBroker,
                     psdTextureReplaceLifecycleEvents::detachEventBroker),
-            new LifecyclePublisherBinding(
+            bind(
                     animationResourceLifecycleEvents::attachEventBroker,
                     animationResourceLifecycleEvents::detachEventBroker),
-            new LifecyclePublisherBinding(
+            bind(
                     animationParameterBookmarkLifecycleEvents::attachEventBroker,
                     animationParameterBookmarkLifecycleEvents::detachEventBroker),
-            new LifecyclePublisherBinding(
+            bind(
                     animationParameterGroupLifecycleEvents::attachEventBroker,
                     animationParameterGroupLifecycleEvents::detachEventBroker),
-            new LifecyclePublisherBinding(
-                    shapeCopyPasteLifecycleEvents::attachEventBroker, shapeCopyPasteLifecycleEvents::detachEventBroker),
-            new LifecyclePublisherBinding(
+            bind(shapeCopyPasteLifecycleEvents::attachEventBroker, shapeCopyPasteLifecycleEvents::detachEventBroker),
+            bind(
                     parameterStructureLifecycleEvents::attachEventBroker,
                     parameterStructureLifecycleEvents::detachEventBroker),
-            new LifecyclePublisherBinding(
+            bind(
                     parameterControllerLifecycleEvents::attachEventBroker,
                     parameterControllerLifecycleEvents::detachEventBroker));
     private final RuntimeEditorUiHostLifecycle editorUiLifecycle = new RuntimeEditorUiHostLifecycle();
@@ -454,6 +441,10 @@ final class HostSessionCoordinators {
 
     dev.turboism.adapter.cubism.modeling.ModelingCommandLifecycleEvents modelingCommandLifecycleEvents() {
         return modelingCommandLifecycleEvents;
+    }
+
+    EditorCommandLifecycleEvents editorCommandLifecycleEvents() {
+        return editorCommandLifecycleEvents;
     }
 
     dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents psdTextureReplaceLifecycleEvents() {
@@ -924,6 +915,10 @@ final class HostSessionCoordinators {
         for (Registration registration : toClose) {
             registration.close();
         }
+    }
+
+    private static LifecyclePublisherBinding bind(final Consumer<RuntimeEventBroker> attach, final Runnable detach) {
+        return new LifecyclePublisherBinding(attach, detach);
     }
 
     private record LifecyclePublisherBinding(Consumer<RuntimeEventBroker> attach, Runnable detach) {}

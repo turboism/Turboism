@@ -79,6 +79,7 @@ dev.turboism.sdk.cubism.event.DeformerVisibilityEvent
 dev.turboism.sdk.cubism.event.DrawableLockEvent
 dev.turboism.sdk.cubism.event.DrawableOpacityEvent
 dev.turboism.sdk.cubism.event.DrawableVisibilityEvent
+dev.turboism.sdk.cubism.modeling.EditorCommandLifecycleEvent
 dev.turboism.sdk.cubism.event.EditSessionLifecycleEvent
 dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent
 dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent

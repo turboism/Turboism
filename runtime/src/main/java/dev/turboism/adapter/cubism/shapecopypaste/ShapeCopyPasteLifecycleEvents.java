@@ -5,6 +5,7 @@ import dev.turboism.core.event.RuntimeLifecycleEventPublisher;
 import dev.turboism.sdk.cubism.event.ShapeCopyPasteLifecycleEvent;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 /**
  * Publishes {@link ShapeCopyPasteLifecycleEvent} states for {@link VerifiedShapeCopyPasteService}.
@@ -14,8 +15,43 @@ import java.util.Optional;
  */
 public final class ShapeCopyPasteLifecycleEvents {
 
+    private static final ThreadLocal<Integer> ACTIVE_DEPTH = ThreadLocal.withInitial(() -> 0);
+
     private final RuntimeLifecycleEventPublisher publisher =
             new RuntimeLifecycleEventPublisher("Shape copy/paste lifecycle events");
+
+    /**
+     * Reports whether the current thread is already inside an active shape copy/paste lifecycle
+     * scope.
+     *
+     * @return {@code true} when an outer lifecycle scope is active on this thread
+     */
+    public boolean isActiveOnCurrentThread() {
+        return ACTIVE_DEPTH.get() > 0;
+    }
+
+    /**
+     * Executes {@code action} inside a thread-local reentrancy scope so nested shape copy/paste
+     * writes on the same thread do not double-publish {@link ShapeCopyPasteLifecycleEvent} phases.
+     *
+     * @param <T> return type of {@code action}
+     * @param action work to execute inside the active scope
+     * @return value returned by {@code action}
+     */
+    public <T> T runWithinActiveScope(final Supplier<T> action) {
+        Objects.requireNonNull(action, "action");
+        final int previous = ACTIVE_DEPTH.get();
+        ACTIVE_DEPTH.set(previous + 1);
+        try {
+            return action.get();
+        } finally {
+            if (previous == 0) {
+                ACTIVE_DEPTH.remove();
+            } else {
+                ACTIVE_DEPTH.set(previous);
+            }
+        }
+    }
 
     /**
      * Attaches the session broker used for runtime-owned shape copy/paste observations and vetoes.

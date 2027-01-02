@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.command.modeling;
 
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
+import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ShapeCopyPasteLifecycleEvent;
@@ -8,22 +9,63 @@ import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.ModelObjectKind;
 import dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
 
 /**
- * Session-owned lifecycle hooks for parameterized editor commands, decoupling
+ * Session-owned lifecycle hooks for parameterized and no-argument editor commands, decoupling
  * {@code adapter.cubism.command} from {@code adapter.cubism.model},
- * {@code adapter.cubism.modeling}, and {@code adapter.cubism.shapecopypaste}.
+ * {@code adapter.cubism.modeling}, {@code adapter.cubism.shapecopypaste}, and other domain
+ * adapters.
  *
  * @param modelObject optional hook for model-object rename lifecycle interception
  * @param shapeCopyPaste optional hook for paste-blend settings lifecycle interception
  * @param modelingCommand optional hook for modeling-command lifecycle interception
+ * @param noArgCommand optional hook for no-argument write command pre-dispatch lifecycle interception
  */
 public record EditorCommandLifecycleHooks(
         ModelObjectLifecycle modelObject,
         ShapeCopyPasteLifecycle shapeCopyPaste,
-        ModelingCommandLifecycle modelingCommand) {
+        ModelingCommandLifecycle modelingCommand,
+        NoArgCommandLifecycle noArgCommand) {
+
+    /**
+     * Creates a hooks bundle without a no-argument command interceptor.
+     *
+     * @param modelObject optional hook for model-object rename lifecycle interception
+     * @param shapeCopyPaste optional hook for paste-blend settings lifecycle interception
+     * @param modelingCommand optional hook for modeling-command lifecycle interception
+     */
+    public EditorCommandLifecycleHooks(
+            final ModelObjectLifecycle modelObject,
+            final ShapeCopyPasteLifecycle shapeCopyPaste,
+            final ModelingCommandLifecycle modelingCommand) {
+        this(modelObject, shapeCopyPaste, modelingCommand, null);
+    }
+
+    /**
+     * Executes a no-argument {@link EditorCommand} through the bound pre-dispatch lifecycle hook
+     * when the command requires pre-dispatch routing, leaving clipboard ({@code COPY}/{@code CUT}/
+     * {@code PASTE}) and native-bridged ({@code UNDO}/{@code REDO}/{@code SAVE}/{@code NEW_MODEL})
+     * commands to their existing coordinators without duplicate emission.
+     *
+     * @param hooks optional session-owned lifecycle hooks bundle
+     * @param command the no-argument editor command
+     * @param action the underlying host menu invocation
+     * @return the command result, or {@link EditorCommandResult.Status#REJECTED} when vetoed
+     */
+    public static EditorCommandResult executeNoArgCommand(
+            final EditorCommandLifecycleHooks hooks,
+            final EditorCommand command,
+            final Supplier<EditorCommandResult> action) {
+        Objects.requireNonNull(command, "command");
+        Objects.requireNonNull(action, "action");
+        if (hooks != null && hooks.noArgCommand() != null) {
+            return hooks.noArgCommand().execute(command, action);
+        }
+        return action.get();
+    }
 
     /**
      * Executes {@code action} within the modeling-command lifecycle when {@code lifecycle} is bound,
@@ -211,5 +253,23 @@ public record EditorCommandLifecycleHooks(
                 Optional<String> detail,
                 String commandId,
                 Supplier<EditorCommandResult> action);
+    }
+
+    /**
+     * Lifecycle interceptor for pre-dispatch veto routing of no-argument write {@link EditorCommand}
+     * invocations.
+     */
+    @FunctionalInterface
+    public interface NoArgCommandLifecycle {
+
+        /**
+         * Executes {@code action} within the routed domain or generic editor-command lifecycle for
+         * {@code command}.
+         *
+         * @param command the no-argument write editor command
+         * @param action the underlying host menu invocation
+         * @return the command result, or {@link EditorCommandResult.Status#REJECTED} when vetoed
+         */
+        EditorCommandResult execute(EditorCommand command, Supplier<EditorCommandResult> action);
     }
 }

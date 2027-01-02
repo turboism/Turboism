@@ -622,6 +622,11 @@ interface VerifiedParameterizedCommandExecutor {
             }
         }
 
+        EditorCommandResult executeNoArgCommand(
+                final EditorCommand command, final Supplier<EditorCommandResult> action) {
+            return EditorCommandLifecycleHooks.executeNoArgCommand(boundLifecycleHooks, command, action);
+        }
+
         @Override
         public void close() {
             final GeneratedCommandCallSites currentCallSites;

@@ -1,5 +1,6 @@
 package dev.turboism.ui.workspace;
 
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.event.TurboismEvent;
@@ -11,6 +12,8 @@ import dev.turboism.ui.host.EdtDispatch;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 /**
  * Serializes all workspace reads and mutations against a single connected
@@ -30,6 +33,8 @@ public final class WorkspaceCoordinator implements AutoCloseable {
             Optional.empty(),
             List.of(),
             Optional.of("workspace.provider.unavailable"));
+
+    private static final ThreadLocal<Integer> ACTIVE_DEPTH = ThreadLocal.withInitial(() -> 0);
 
     private final Object monitor = new Object();
     private volatile RuntimeEventBroker eventBroker;
@@ -180,6 +185,97 @@ public final class WorkspaceCoordinator implements AutoCloseable {
                 WorkspaceLifecycleEvent.Operation.RESET_DEFAULT,
                 Optional.empty(),
                 WorkspaceHostProvider::resetToDefault);
+    }
+
+    /**
+     * Executes a menu-driven workspace command (such as {@code RESET_CURRENT_WORKSPACE_LAYOUT} or
+     * {@code STORE_CURRENT_WORKSPACE_LAYOUT_AS_DEFAULT}) inside the full
+     * {@link WorkspaceLifecycleEvent} lifecycle ({@code BeforeVeto} -> {@code Before} -> action ->
+     * {@code On} -> {@code After}), coordinating with any ambient
+     * {@link DeferredSemanticLifecycleScope}.
+     *
+     * @param <T> command result type
+     * @param operationType workspace operation kind
+     * @param onVetoed supplier producing the rejected result when vetoed
+     * @param action host command action to execute when admitted
+     * @param succeededPredicate predicate classifying whether the action result succeeded
+     * @return the vetoed or executed result
+     */
+    public <T> T runCommandLifecycle(
+            final WorkspaceLifecycleEvent.Operation operationType,
+            final Supplier<T> onVetoed,
+            final Supplier<T> action,
+            final Predicate<T> succeededPredicate) {
+        Objects.requireNonNull(operationType, "operationType");
+        Objects.requireNonNull(onVetoed, "onVetoed");
+        Objects.requireNonNull(action, "action");
+        Objects.requireNonNull(succeededPredicate, "succeededPredicate");
+        if (ACTIVE_DEPTH.get() > 0) {
+            return DeferredSemanticLifecycleScope.enterIfPresent(action, succeededPredicate);
+        }
+        final RuntimeEventBroker broker = eventBroker;
+        if (broker == null) {
+            return DeferredSemanticLifecycleScope.enterIfPresent(action, succeededPredicate);
+        }
+        final WorkspaceStatus beforeStatus = readCurrentStatusSafely();
+        final WorkspaceLifecycleEvent transition =
+                new WorkspaceLifecycleEvent(operationType, Optional.empty(), beforeStatus);
+        if (publishBeforeVeto(broker, transition).isPresent()) {
+            DeferredSemanticLifecycleScope.recordVeto();
+            return onVetoed.get();
+        }
+        return DeferredSemanticLifecycleScope.enterIfPresent(
+                () -> {
+                    final long startedNanos = System.nanoTime();
+                    publishPhaseSync(broker, new WorkspaceLifecycleEvent.Before(transition));
+                    boolean succeeded = false;
+                    try {
+                        final T result = runWithinActiveScope(action);
+                        succeeded = succeededPredicate.test(result);
+                        if (succeeded) {
+                            if (broker.hasExactObserversFor(WorkspaceLifecycleEvent.class)) {
+                                publishPhase(broker, transition);
+                            }
+                            publishPhase(broker, new WorkspaceLifecycleEvent.On(transition));
+                        }
+                        return result;
+                    } finally {
+                        final WorkspaceStatus afterStatus = readCurrentStatusSafely();
+                        final WorkspaceOperationResult settled = succeeded
+                                ? new WorkspaceOperationResult(
+                                        WorkspaceOperationResult.Outcome.CHANGED, afterStatus, Optional.empty())
+                                : new WorkspaceOperationResult(
+                                        WorkspaceOperationResult.Outcome.FAILED,
+                                        afterStatus,
+                                        Optional.of("workspace.operation.failed"));
+                        final long durationNanos = Math.max(0L, System.nanoTime() - startedNanos);
+                        publishPhase(broker, new WorkspaceLifecycleEvent.After(transition, settled, durationNanos));
+                    }
+                },
+                succeededPredicate);
+    }
+
+    private WorkspaceStatus readCurrentStatusSafely() {
+        synchronized (monitor) {
+            if (closed || provider == null) {
+                return UNAVAILABLE;
+            }
+            return safeStatus(provider);
+        }
+    }
+
+    private static <T> T runWithinActiveScope(final Supplier<T> action) {
+        final int previous = ACTIVE_DEPTH.get();
+        ACTIVE_DEPTH.set(previous + 1);
+        try {
+            return action.get();
+        } finally {
+            if (previous == 0) {
+                ACTIVE_DEPTH.remove();
+            } else {
+                ACTIVE_DEPTH.set(previous);
+            }
+        }
     }
 
     private WorkspaceOperationResult mutate(

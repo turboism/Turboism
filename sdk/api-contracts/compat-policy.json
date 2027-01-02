@@ -13,6 +13,9 @@
     "symbol": "dev.turboism.sdk.cubism.command.EditorParameterizedRequest",
     "rationale": "Open command-request family that grows with newly supported parameterized Cubism Editor actions; callers switching on it must include a default branch."
   }, {
+    "symbol": "dev.turboism.sdk.cubism.modeling.EditorCommandLifecycleEvent",
+    "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
+  }, {
     "symbol": "dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent",
     "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
   }, {

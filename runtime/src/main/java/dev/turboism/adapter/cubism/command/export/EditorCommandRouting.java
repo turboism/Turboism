@@ -7,11 +7,22 @@ import dev.turboism.sdk.cubism.command.EditorFileCommandRequest;
 import dev.turboism.sdk.cubism.command.EditorMotionImportOptions;
 import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
 import dev.turboism.sdk.cubism.event.CubismOperation;
+import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ShapeCopyPasteLifecycleEvent;
+import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
+import dev.turboism.sdk.cubism.model.ModelObjectDeletePolicy;
+import dev.turboism.sdk.cubism.model.ModelObjectKind;
+import dev.turboism.sdk.cubism.modeling.EditorCommandLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ImportLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotLifecycleEvent;
 import dev.turboism.sdk.permission.PermissionIds;
+import dev.turboism.sdk.ui.workspace.event.WorkspaceLifecycleEvent;
 import java.nio.file.Path;
 import java.util.Locale;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -114,13 +125,336 @@ public final class EditorCommandRouting {
     /**
      * Reports whether a no-argument command uses deferred semantic lifecycle publication.
      *
+     * <p>Every no-argument command requiring {@link PermissionIds#TURBOISM_CUBISM_MODEL_WRITE} is
+     * veto-guarded either by an existing coordinator/native bridge ({@code COPY}, {@code CUT},
+     * {@code PASTE}, {@code UNDO}, {@code REDO}, {@code SAVE}, {@code NEW_MODEL}) or by
+     * pre-dispatch routing via {@link #noArgVetoRoute(EditorCommand)}.</p>
+     *
      * @param command the editor command
      * @return {@code true} when veto-guarded
      */
     public static boolean isVetoGuardedCommand(final EditorCommand command) {
+        Objects.requireNonNull(command, "command");
+        return permissions(command).contains(WRITE_PERMISSION);
+    }
+
+    /**
+     * Declarative pre-dispatch {@code BeforeVeto} routing target for a no-argument write
+     * {@link EditorCommand}.
+     */
+    public sealed interface NoArgVetoRoute
+            permits NoArgVetoRoute.Clipboard,
+                    NoArgVetoRoute.NativeHistory,
+                    NoArgVetoRoute.NativeProjectFile,
+                    NoArgVetoRoute.ModelObject,
+                    NoArgVetoRoute.ShapeCopyPaste,
+                    NoArgVetoRoute.TempSnapshot,
+                    NoArgVetoRoute.Workspace,
+                    NoArgVetoRoute.TextureAtlas,
+                    NoArgVetoRoute.ModelingCommand,
+                    NoArgVetoRoute.ProjectFile,
+                    NoArgVetoRoute.GenericEditorCommand {
+
+        /** Coordinated exclusively by {@code EditorClipboardLifecycleCoordinator.observeCommand}. */
+        record Clipboard() implements NoArgVetoRoute {}
+
+        /** Coordinated by native undo/redo bridge with staged deferred semantic activation. */
+        record NativeHistory() implements NoArgVetoRoute {}
+
+        /** Coordinated by native project-file bridge with staged deferred semantic activation. */
+        record NativeProjectFile() implements NoArgVetoRoute {}
+
+        /**
+         * Routed to {@code ModelObjectLifecycleEvents}.
+         *
+         * @param operation model-object operation
+         * @param kind model-object kind
+         * @param deletePolicy optional delete policy
+         */
+        record ModelObject(
+                ModelObjectLifecycleEvent.Operation operation,
+                ModelObjectKind kind,
+                Optional<ModelObjectDeletePolicy> deletePolicy)
+                implements NoArgVetoRoute {}
+
+        /**
+         * Routed to {@code ShapeCopyPasteLifecycleEvents}.
+         *
+         * @param operation shape copy/paste operation
+         */
+        record ShapeCopyPaste(ShapeCopyPasteLifecycleEvent.Operation operation) implements NoArgVetoRoute {}
+
+        /**
+         * Routed to {@code ModelingTempSnapshotLifecycleEvents}.
+         *
+         * @param operation temporary snapshot operation
+         * @param slotIndex zero-based slot index ({@code 0..3})
+         */
+        record TempSnapshot(ModelingTempSnapshotLifecycleEvent.Operation operation, int slotIndex)
+                implements NoArgVetoRoute {}
+
+        /**
+         * Routed to {@code WorkspaceCoordinator}.
+         *
+         * @param operation workspace lifecycle operation
+         */
+        record Workspace(WorkspaceLifecycleEvent.Operation operation) implements NoArgVetoRoute {}
+
+        /**
+         * Routed to {@code TextureAtlasLifecycleEvents}.
+         *
+         * @param operation texture-atlas operation
+         */
+        record TextureAtlas(TextureAtlasLifecycleEvent.Operation operation) implements NoArgVetoRoute {}
+
+        /**
+         * Routed to {@code ModelingCommandLifecycleEvents}.
+         *
+         * @param operation modeling-command operation
+         */
+        record ModelingCommand(ModelingCommandLifecycleEvent.Operation operation) implements NoArgVetoRoute {}
+
+        /** Routed to {@code ProjectFileLifecycleCoordinator} (e.g. {@code RELOAD_MODEL}). */
+        record ProjectFile() implements NoArgVetoRoute {}
+
+        /**
+         * Routed to {@code EditorCommandLifecycleEvents}.
+         *
+         * @param category command category
+         */
+        record GenericEditorCommand(EditorCommandLifecycleEvent.Category category) implements NoArgVetoRoute {}
+    }
+
+    private static final NoArgVetoRoute.Clipboard CLIPBOARD_ROUTE = new NoArgVetoRoute.Clipboard();
+    private static final NoArgVetoRoute.NativeHistory NATIVE_HISTORY_ROUTE = new NoArgVetoRoute.NativeHistory();
+    private static final NoArgVetoRoute.NativeProjectFile NATIVE_PROJECT_FILE_ROUTE =
+            new NoArgVetoRoute.NativeProjectFile();
+    private static final NoArgVetoRoute.ProjectFile PROJECT_FILE_ROUTE = new NoArgVetoRoute.ProjectFile();
+
+    /**
+     * Resolves the declarative {@code BeforeVeto} routing target for a no-argument
+     * {@link EditorCommand}, or {@link Optional#empty()} when the command does not require
+     * {@link PermissionIds#TURBOISM_CUBISM_MODEL_WRITE}.
+     *
+     * @param command the editor command
+     * @return the declarative veto route, or empty for non-write commands
+     */
+    public static Optional<NoArgVetoRoute> noArgVetoRoute(final EditorCommand command) {
+        Objects.requireNonNull(command, "command");
+        if (!isVetoGuardedCommand(command)) {
+            return Optional.empty();
+        }
+        return Optional.of(
+                switch (command) {
+                    case COPY, CUT, PASTE -> CLIPBOARD_ROUTE;
+                    case UNDO, REDO -> NATIVE_HISTORY_ROUTE;
+                    case SAVE, NEW_MODEL -> NATIVE_PROJECT_FILE_ROUTE;
+                    case DELETE ->
+                        new NoArgVetoRoute.ModelObject(
+                                ModelObjectLifecycleEvent.Operation.DELETE,
+                                ModelObjectKind.ART_MESH,
+                                Optional.of(ModelObjectDeletePolicy.CASCADE));
+                    case DELETE_DEFORMER_AND_CHILDREN ->
+                        new NoArgVetoRoute.ModelObject(
+                                ModelObjectLifecycleEvent.Operation.DELETE,
+                                ModelObjectKind.WARP_DEFORMER,
+                                Optional.of(ModelObjectDeletePolicy.CASCADE));
+                    case DELETE_DEFORMER_AND_SET_PARAM ->
+                        new NoArgVetoRoute.ModelObject(
+                                ModelObjectLifecycleEvent.Operation.DELETE_AND_REFLECT_TO_CHILDREN,
+                                ModelObjectKind.WARP_DEFORMER,
+                                Optional.of(ModelObjectDeletePolicy.REFLECT_TO_CHILDREN));
+                    case CREATE_ARTMESH_FOR_HIT_TEST ->
+                        new NoArgVetoRoute.ModelObject(
+                                ModelObjectLifecycleEvent.Operation.CREATE, ModelObjectKind.ART_MESH, Optional.empty());
+                    case CREATE_ART_PATH_COLLECT, CREATE_ART_PATH_INDIVISUALLY ->
+                        new NoArgVetoRoute.ModelObject(
+                                ModelObjectLifecycleEvent.Operation.CREATE, ModelObjectKind.ART_PATH, Optional.empty());
+                    case CREATE_ALIAS ->
+                        new NoArgVetoRoute.ModelObject(
+                                ModelObjectLifecycleEvent.Operation.CREATE, ModelObjectKind.ALIAS, Optional.empty());
+                    case COPY_SHAPE, PASTE_SHAPE, PASTE_AS_COPIED_SHAPE ->
+                        new NoArgVetoRoute.ShapeCopyPaste(ShapeCopyPasteLifecycleEvent.Operation.BLEND_PASTE);
+                    case SAVE_TEMP_SNAP_SHOT_0 ->
+                        new NoArgVetoRoute.TempSnapshot(ModelingTempSnapshotLifecycleEvent.Operation.SAVE, 0);
+                    case SAVE_TEMP_SNAP_SHOT_1 ->
+                        new NoArgVetoRoute.TempSnapshot(ModelingTempSnapshotLifecycleEvent.Operation.SAVE, 1);
+                    case SAVE_TEMP_SNAP_SHOT_2 ->
+                        new NoArgVetoRoute.TempSnapshot(ModelingTempSnapshotLifecycleEvent.Operation.SAVE, 2);
+                    case SAVE_TEMP_SNAP_SHOT_3 ->
+                        new NoArgVetoRoute.TempSnapshot(ModelingTempSnapshotLifecycleEvent.Operation.SAVE, 3);
+                    case SHOW_TEMP_SNAP_SHOT_0 ->
+                        new NoArgVetoRoute.TempSnapshot(ModelingTempSnapshotLifecycleEvent.Operation.SHOW, 0);
+                    case SHOW_TEMP_SNAP_SHOT_1 ->
+                        new NoArgVetoRoute.TempSnapshot(ModelingTempSnapshotLifecycleEvent.Operation.SHOW, 1);
+                    case SHOW_TEMP_SNAP_SHOT_2 ->
+                        new NoArgVetoRoute.TempSnapshot(ModelingTempSnapshotLifecycleEvent.Operation.SHOW, 2);
+                    case SHOW_TEMP_SNAP_SHOT_3 ->
+                        new NoArgVetoRoute.TempSnapshot(ModelingTempSnapshotLifecycleEvent.Operation.SHOW, 3);
+                    case RESET_CURRENT_WORKSPACE_LAYOUT ->
+                        new NoArgVetoRoute.Workspace(WorkspaceLifecycleEvent.Operation.RESET_DEFAULT);
+                    case STORE_CURRENT_WORKSPACE_LAYOUT_AS_DEFAULT ->
+                        new NoArgVetoRoute.Workspace(WorkspaceLifecycleEvent.Operation.UPDATE_DEFAULT);
+                    case GENERATE_RAW_IMAGE_FROM_TEXTURE_ATLAS ->
+                        new NoArgVetoRoute.TextureAtlas(
+                                TextureAtlasLifecycleEvent.Operation.GENERATE_RAW_IMAGES_FROM_ATLAS);
+                    case CHANGE_ARTMESH_INPUT ->
+                        new NoArgVetoRoute.TextureAtlas(TextureAtlasLifecycleEvent.Operation.SET_TEXTURE_INPUT_MODE);
+                    case PREVIEW_REDUCTION_RATIO_1,
+                            PREVIEW_REDUCTION_RATIO_2,
+                            PREVIEW_REDUCTION_RATIO_4,
+                            PREVIEW_REDUCTION_RATIO_8 ->
+                        new NoArgVetoRoute.TextureAtlas(
+                                TextureAtlasLifecycleEvent.Operation.SET_PREVIEW_REDUCTION_RATIO);
+                    case MODELING_REFLECTION_H, MODELING_REFLECTION_V ->
+                        new NoArgVetoRoute.ModelingCommand(ModelingCommandLifecycleEvent.Operation.MODELING_REFLECTION);
+                    case MODELING_MERGE_POINTS ->
+                        new NoArgVetoRoute.ModelingCommand(
+                                ModelingCommandLifecycleEvent.Operation.MODELING_MERGE_POINTS);
+                    case RELOAD_MODEL -> PROJECT_FILE_ROUTE;
+                    default -> new NoArgVetoRoute.GenericEditorCommand(genericCategoryOf(command));
+                });
+    }
+
+    private static EditorCommandLifecycleEvent.Category genericCategoryOf(final EditorCommand command) {
         return switch (command) {
-            case COPY, CUT, PASTE, UNDO, REDO, SAVE, NEW_MODEL -> true;
-            default -> false;
+            case ALL_OBJECT_SHOW,
+                    ALL_OBJECT_UNLOCK,
+                    HIDE_OBJECT_SELECTION,
+                    NOT_SELECTED_OBJECT_HIDE,
+                    NOT_SELECTED_OBJECT_LOCK,
+                    SELECTED_OBJECT_UNLOCK,
+                    SELECTED_OBJECT_VISIBLE,
+                    LOAD_VISIBLE_MAP,
+                    CHANGE_VISIBLE_GUIDE_IMAGE,
+                    PART_PALETTE_CMD_CHANGE_VISIBLE_GUIDE_IMAGE ->
+                EditorCommandLifecycleEvent.Category.VISIBILITY_AND_LOCK;
+            case SELECT_ALL,
+                    SELECT_CHILD_ELEMENTS_OF_DEFORMER,
+                    SELECT_CLIPPED_OBJECT,
+                    SELECT_CLIPPING_OBJECT,
+                    SELECT_OBJECT_BY_CURRENT_KEY_VALUE,
+                    SELECT_PARENT_DEFORMER,
+                    DESELECT_INVISIBLE_AND_LOCK_OBJECTS,
+                    ESC -> EditorCommandLifecycleEvent.Category.SELECTION;
+            case START_OR_END_MESH_EDITOR,
+                    MESH_EDIT_CONNECT_AUTO,
+                    MESH_EDIT_RESET,
+                    MODELING_REFLECTION_AXIS_FOR_MESH_EDIT,
+                    STROKE_MESH_EDIT_ADD_SEGMENT_NUM,
+                    STROKE_MESH_EDIT_ADD_WIDTH,
+                    STROKE_MESH_EDIT_ON_END_EDIT,
+                    STROKE_MESH_EDIT_REDUCE_SEGMENT_NUM,
+                    STROKE_MESH_EDIT_REDUCE_WIDTH,
+                    STROKE_MESH_EDIT_TOGGLE_TYPE,
+                    TOOL_MODE_MESH_EDIT_ARROW,
+                    TOOL_MODE_MESH_EDIT_DEFORM_BRUSH,
+                    TOOL_MODE_MESH_EDIT_ERASER,
+                    TOOL_MODE_MESH_EDIT_LASSO,
+                    TOOL_MODE_MESH_EDIT_POINT_ADD,
+                    TOOL_MODE_MESH_EDIT_POINT_REMOVE,
+                    TOOL_MODE_MESH_EDIT_STROKE_MESH,
+                    TOOL_MODE_MESH_EDIT_SUBDIVIDE_MESH,
+                    FIT_ART_MESH_CONTOUR,
+                    ADD_NEAR_CTRL_POINT_FOR_SELECTED_ART_MESH_COUNTER,
+                    SWITCH_HIGHTLIGHT_CONFLICT_POLYGON,
+                    SWITCH_LOOP_EDITING_SUPPORT -> EditorCommandLifecycleEvent.Category.MESH_EDIT;
+            case ADJUST_BOUNDING_BOX_ANGLE,
+                    CREATE_FREE_DEFORM_HANDLER_AS_FREE_MODE,
+                    CREATE_FREE_DEFORM_HANDLER_AS_PERSPECTIVE_MODE,
+                    CREATE_FREE_DEFORM_HANDLER_AS_ROTATE_MODE,
+                    CREATE_FREE_DEFORM_HANDLER_AS_SCALE_MODE,
+                    CREATE_FREE_DEFORM_HANDLER_AS_WARP_MODE,
+                    CREATE_PATH_HANDLER,
+                    CREATE_WARP_HANDLER,
+                    DELETE_DEFORMER_ORIGINAL_SHAPE,
+                    DELETE_TEMPORARY_HANDLER,
+                    EXPAND_WARPDEFORMER,
+                    HALF_COLUMN_WARP_HANDLER,
+                    HALF_ROW_WARP_HANDLER,
+                    HIGHLIGHT_VERTICES_OUTSIDE_OF_PARENT_DEFORMER,
+                    HIGH_LIGHT_DEFORMER_CHILD,
+                    RESHAPE_WARP_DEFORMER,
+                    RESTORE_ORIGINAL_SHAPE,
+                    TOGGLE_DISPLAY_BOUNDINGBOX,
+                    TWICE_COLUMN_WARP_HANDLER,
+                    TWICE_ROW_WARP_HANDLER,
+                    UPDATE_DEFORMER_ORIGINAL_SHAPE,
+                    DEFORM_PATH_SKINNING,
+                    TOOL_MODE_DEFORM_BRUSH_EXPANSION_BRUSH,
+                    BRUSH_COMMON_SHAPE_NEXT,
+                    BRUSH_COMMON_SHAPE_PREV -> EditorCommandLifecycleEvent.Category.DEFORMER_AND_HANDLER;
+            case BIND_ART_PATH_POINT_TO_ARTMESH_EXTENSION,
+                    BIND_ART_PATH_POINT_TO_ARTMESH_EXTENSION_TO_ALL,
+                    CALIBRATE_ART_PATH_CTRL_POINT,
+                    CREATE_CONTROLLER_EXTENSION_BY_ART_PATH,
+                    ESTIMATE_LINE_WIDTH,
+                    INSERT_INTER_ART_PATH_POINTS_TO_ALL,
+                    INSERT_INTER_ART_PATH_POINTS_TO_SELECTED_POINTS,
+                    PICK_ART_MESH_ALPHA_FOR_ART_PATH,
+                    PICK_ART_MESH_COLOR_FOR_ART_PATH,
+                    PICK_ART_MESH_LINE_INFO,
+                    UNBIND_ART_PATH_POINT_TO_ARTMESH_EXTENSION,
+                    UNBIND_ART_PATH_POINT_TO_ARTMESH_EXTENSION_TO_ALL -> EditorCommandLifecycleEvent.Category.ART_PATH;
+            case GLUE_BIND, GLUE_CHANGE_ENABLE, GLUE_SKINNING, GLUE_UNBIND -> EditorCommandLifecycleEvent.Category.GLUE;
+            case CHANGE_DEFAULT_KEYFORM_LOCKED,
+                    COPY_PARAMETER_BOOKMARK_LABEL,
+                    COPY_PARAM_SET,
+                    HIDE_PARAMETER_BOOKMARK_LABEL,
+                    PARAM_CONTROLLER_CONVERT_TO_LINE_PARAM_CTRL,
+                    PARAM_CONTROLLER_LINE_PARAM_CTRL_REVERSE_DIRECTION,
+                    PARAM_CONTROLLER_PREVIEW_BAKE,
+                    PARAM_CONTROLLER_SPLIT_LINE_PARAM_CTRL,
+                    PASTE_PARAM_SET,
+                    SET_CURRENT_PARAMETER_AS_DEFAULT,
+                    SET_DEFAULT_PARAMETERS,
+                    SET_SAME_PARAMETERS_TO_ALL_SELECTED,
+                    SYNC_PARAMETERS_ACROSS_TABS,
+                    CHANGE_SYNC_PARAMETER_TO_SAME_MODEL,
+                    TOOL_MODE_PARAM_CTRL_TARGET_EDIT,
+                    PLAY_OR_STOP_RANDOM_POSE,
+                    EDIT_LEVEL_1,
+                    EDIT_LEVEL_2,
+                    EDIT_LEVEL_3 -> EditorCommandLifecycleEvent.Category.PARAMETER_AND_KEYFORM;
+            case ADD_SCENE,
+                    CREATE_FORMANIMATION_KEY,
+                    ENABLE_PLAYBACK_CACHE,
+                    MOVE_TRACK_INDICATOR,
+                    PLAY_STOP,
+                    PREVIEW_MOTIONPATH_ANIMATION,
+                    PREVIEW_ONIONSKIN_ANIMATOR,
+                    PREVIEW_ONIONSKIN_FORM_ANIMATION,
+                    PREVIEW_ONIONSKIN_MODELER,
+                    REMOVE_LABELS_ON_SELECTED_TRACKS,
+                    REVERSE_ENABLE_DRAW_INDICATOR_FRAME_RANGE,
+                    REVERSE_TIMELINE_DISPLAY_FRAMESTEP,
+                    REVERSE_TIMELINE_ENABLE_SCROLL_TO_PARAM_CTRL,
+                    REVERSE_TIMELINE_FOCUS_ROW_ON_CLICK,
+                    REVERSE_TIMELINE_FRAMESTEP_IGNORE_ADDORREMOVE,
+                    REVERSE_TIMELINE_OPERATION_OUTSIDE_DURATION,
+                    SET_END_TRACK,
+                    SET_END_WORKSPACE,
+                    SET_START_TRACK,
+                    SET_START_WORKSPACE -> EditorCommandLifecycleEvent.Category.TIMELINE_AND_ANIMATION;
+            case SOLO,
+                    SOLO_ENABLE_APPLY_COLOR,
+                    SOLO_ENABLE_APPLY_OPACITY,
+                    CHANGE_SNAP_TO_GUIDE,
+                    SETTING_GUIDES_MODELING_ADD_CENTER,
+                    SETTING_GUIDES_MODELING_ADD_SELECTED_VERTICES ->
+                EditorCommandLifecycleEvent.Category.SOLO_AND_GUIDE;
+            case ADD_TAB_TABBOX,
+                    DEFORMER_PALETTE_RESTRICT_DRAG_AND_DROP,
+                    DRAW_ORDER_RULER_EDITABLE,
+                    HIDE_OR_RESTORE_PALETTE,
+                    HIDE_PALETTE,
+                    PALETTE_MOVE_HERE,
+                    PALETTE_SET_MOVE_TARGET,
+                    PARAMETER_PALETTE_RESTRICT_DRAG_AND_DROP,
+                    PART_PALETTE_RESTRICT_DRAG_AND_DROP,
+                    RESET_MAINCANVAS,
+                    SWITCH_EDIT_MODE -> EditorCommandLifecycleEvent.Category.PALETTE_AND_WORKSPACE;
+            default -> EditorCommandLifecycleEvent.Category.GENERAL;
         };
     }
 
