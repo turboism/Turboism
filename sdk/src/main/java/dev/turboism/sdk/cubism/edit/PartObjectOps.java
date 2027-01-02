@@ -325,8 +325,8 @@ public interface PartObjectOps {
      * @param offscreen the offscreen
      * @param clippingIds the clipping IDs
      * @param reverseMask the reverse mask
-     * @param drawOrder the draw order
-     * @param opacity the opacity
+     * @param drawOrder the draw order in {@code [0, 1000]}
+     * @param opacity the opacity percentage in {@code [0.0, 100.0]} ({@code 100.0} = fully opaque)
      * @param multiplyColor the multiply color
      * @param screenColor the screen color
      * @param colorBlend the color blend
@@ -367,8 +367,8 @@ public interface PartObjectOps {
          * @param offscreen the offscreen
          * @param clippingIds the clipping IDs
          * @param reverseMask the reverse mask
-         * @param drawOrder the draw order
-         * @param opacity the opacity
+         * @param drawOrder the draw order in {@code [0, 1000]}
+         * @param opacity the opacity percentage in {@code [0.0, 100.0]} ({@code 100.0} = fully opaque)
          * @param multiplyColor the multiply color
          * @param screenColor the screen color
          * @param colorBlend the color blend
@@ -388,10 +388,15 @@ public interface PartObjectOps {
             Objects.requireNonNull(clippingIds, "clippingIds");
             Objects.requireNonNull(reverseMask, "reverseMask");
             Objects.requireNonNull(drawOrder, "drawOrder");
+            drawOrder.ifPresent(v -> {
+                if (v < 0 || v > 1000) {
+                    throw new IllegalArgumentException("drawOrder must be in [0, 1000], got: " + v);
+                }
+            });
             Objects.requireNonNull(opacity, "opacity");
             opacity.ifPresent(v -> {
-                if (!Double.isFinite(v)) {
-                    throw new IllegalArgumentException("opacity must be finite");
+                if (!Double.isFinite(v) || v < 0.0 || v > 100.0) {
+                    throw new IllegalArgumentException("opacity must be in [0.0, 100.0] percent, got: " + v);
                 }
             });
             Objects.requireNonNull(multiplyColor, "multiplyColor");
@@ -415,8 +420,8 @@ public interface PartObjectOps {
      * @param parentDeformerId the parent deformer ID
      * @param clippingIds the clipping IDs
      * @param reverseMask the reverse mask
-     * @param drawOrder the draw order
-     * @param opacity the opacity
+     * @param drawOrder the draw order in {@code [0, 1000]}
+     * @param opacity the opacity percentage in {@code [0.0, 100.0]} ({@code 100.0} = fully opaque)
      * @param multiplyColor the multiply color
      * @param screenColor the screen color
      * @param colorBlend the color blend
@@ -455,8 +460,8 @@ public interface PartObjectOps {
          * @param parentDeformerId the parent deformer ID
          * @param clippingIds the clipping IDs
          * @param reverseMask the reverse mask
-         * @param drawOrder the draw order
-         * @param opacity the opacity
+         * @param drawOrder the draw order in {@code [0, 1000]}
+         * @param opacity the opacity percentage in {@code [0.0, 100.0]} ({@code 100.0} = fully opaque)
          * @param multiplyColor the multiply color
          * @param screenColor the screen color
          * @param colorBlend the color blend
@@ -475,10 +480,15 @@ public interface PartObjectOps {
             Objects.requireNonNull(clippingIds, "clippingIds");
             Objects.requireNonNull(reverseMask, "reverseMask");
             Objects.requireNonNull(drawOrder, "drawOrder");
+            drawOrder.ifPresent(v -> {
+                if (v < 0 || v > 1000) {
+                    throw new IllegalArgumentException("drawOrder must be in [0, 1000], got: " + v);
+                }
+            });
             Objects.requireNonNull(opacity, "opacity");
             opacity.ifPresent(v -> {
-                if (!Double.isFinite(v)) {
-                    throw new IllegalArgumentException("opacity must be finite");
+                if (!Double.isFinite(v) || v < 0.0 || v > 100.0) {
+                    throw new IllegalArgumentException("opacity must be in [0.0, 100.0] percent, got: " + v);
                 }
             });
             Objects.requireNonNull(multiplyColor, "multiplyColor");

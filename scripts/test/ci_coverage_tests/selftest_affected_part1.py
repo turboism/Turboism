@@ -251,6 +251,8 @@ def self_test_affected_selector_part1():
         ":plugins:texture-atlas-stats:test",
         ":plugins:ui-theme:javadoc",
         ":plugins:ui-theme:test",
+        ":plugins:webdav-backup:javadoc",
+        ":plugins:webdav-backup:test",
         ":testing:integration-tests:test",
     ]
     # External rootProject.file(...) java.srcDir consumer.

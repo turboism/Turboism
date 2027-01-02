@@ -239,8 +239,46 @@ def _extract_strict_prefix_package(value: str) -> str | None:
     return candidate
 
 
+def _collect_value_variants_from_doc(
+    mapping_root: Path, doc: dict, key: str, visiting: set[str]
+) -> list[str]:
+    """Collect all non-null string values declared for key across a document and its v3 includes."""
+    found: list[str] = []
+    includes = doc.get("includes")
+    if isinstance(includes, list):
+        for inc_path in includes:
+            if not isinstance(inc_path, str) or inc_path in visiting:
+                continue
+            inc_file = mapping_root / inc_path
+            if not inc_file.is_file():
+                continue
+            try:
+                inc_doc = json.loads(inc_file.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                continue
+            if isinstance(inc_doc, dict):
+                visiting.add(inc_path)
+                try:
+                    found.extend(
+                        _collect_value_variants_from_doc(mapping_root, inc_doc, key, visiting)
+                    )
+                finally:
+                    visiting.remove(inc_path)
+    values_node = doc.get("values")
+    if isinstance(values_node, dict):
+        default_map = values_node.get("default")
+        if isinstance(default_map, dict) and isinstance(default_map.get(key), str):
+            found.append(default_map[key])
+        overrides = values_node.get("overrides")
+        if isinstance(overrides, dict):
+            for patch in overrides.values():
+                if isinstance(patch, dict) and isinstance(patch.get(key), str):
+                    found.append(patch[key])
+    return found
+
+
 def _load_table_value_variants(root: Path, table_name: str, key: str) -> list[str]:
-    """Collect all non-null string values declared for key in a host table (default + overrides)."""
+    """Collect all non-null string values declared for key in a host table (default + overrides + v3 includes)."""
     table_path = root / HOST_SYMBOLS_RELATIVE
     if table_name != HOST_SYMBOLS_RELATIVE.name:
         table_path = root / TARGET_CLASSES_RELATIVE / table_name
@@ -250,19 +288,10 @@ def _load_table_value_variants(root: Path, table_name: str, key: str) -> list[st
         doc = json.loads(table_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return []
-    values_node = doc.get("values")
-    if not isinstance(values_node, dict):
+    if not isinstance(doc, dict):
         return []
-    found: list[str] = []
-    default_map = values_node.get("default")
-    if isinstance(default_map, dict) and isinstance(default_map.get(key), str):
-        found.append(default_map[key])
-    overrides = values_node.get("overrides")
-    if isinstance(overrides, dict):
-        for patch in overrides.values():
-            if isinstance(patch, dict) and isinstance(patch.get(key), str):
-                found.append(patch[key])
-    return found
+    mapping_root = root / HOST_SYMBOLS_RELATIVE.parent
+    return _collect_value_variants_from_doc(mapping_root, doc, key, set())
 
 
 def _validate_sidecar_spec(

@@ -85,7 +85,8 @@
     "tempsnapshot": [ ],
     "deformer": [ "optimization" ],
     "deformertree": [ "customtree", "optimization" ],
-    "edit": [ "editor/history", "editor/transaction", "model" ],
+    "edit": [ "edit/codec", "editor/history", "editor/transaction", "model" ],
+    "edit/codec": [ ],
     "editor": [ "core", "edit", "editor/artmesh", "editor/artpath", "editor/bridge", "editor/deformer", "editor/history", "editor/host", "editor/model", "editor/object", "editor/object/composition", "editor/object/rename", "editor/ow", "editor/parameter", "editor/part", "editor/physics", "editor/texture", "editor/timeline", "editor/transaction", "editor/warp", "lifecycle", "mesh", "model", "optimization", "textureatlas", "warp" ],
     "editor/artmesh": [ "editor/host", "editor/object", "editor/transaction" ],
     "editor/artpath": [ "editor/host", "editor/object", "editor/transaction", "model" ],
@@ -109,8 +110,9 @@
     "editor/physics": [ "editor/host", "editor/physics/bake", "editor/transaction", "optimization/baking" ],
     "editor/physics/bake": [ ],
     "editor/texture": [ "editor/history", "editor/host", "editor/object", "editor/transaction", "optimization/modelopen", "textureatlas" ],
-    "editor/timeline": [ "editor/bridge", "editor/host", "editor/ow", "editor/physics", "editor/timeline/attribute", "editor/timeline/form", "editor/timeline/loopassist", "editor/timeline/shift", "editor/transaction", "optimization/baking", "permission" ],
+    "editor/timeline": [ "editor/bridge", "editor/host", "editor/ow", "editor/physics", "editor/timeline/attribute", "editor/timeline/bake", "editor/timeline/form", "editor/timeline/loopassist", "editor/timeline/shift", "editor/transaction", "optimization/baking", "permission" ],
     "editor/timeline/attribute": [ "editor/host" ],
+    "editor/timeline/bake": [ ],
     "editor/timeline/form": [ ],
     "editor/timeline/loopassist": [ ],
     "editor/timeline/shift": [ "editor/host" ],
@@ -216,6 +218,31 @@
     "forbiddenPrefixes": [ "script/" ],
     "message": "script.host may only depend on script.shm, script.msgpack, and script.gateway within dev.turboism.script",
     "allowedTargetPrefixes": [ "script/shm/", "script/msgpack/", "script/gateway/", "script/host/" ]
+  }, {
+    "sourcePrefix": "exportsettings/moc3/",
+    "forbiddenPrefixes": [ "exportsettings/", "adapter/", "ui/", "mapping/" ],
+    "message": "exportsettings.moc3 must stay a pure binary leaf without importing other exportsettings, adapter, ui, or mapping packages",
+    "allowedTargetPrefixes": [ "exportsettings/moc3/" ]
+  }, {
+    "sourcePrefix": "exportsettings/watermark/",
+    "forbiddenPrefixes": [ "exportsettings/", "adapter/", "ui/", "mapping/" ],
+    "message": "exportsettings.watermark may only depend on exportsettings.moc3 within exportsettings and must not import adapter, ui, or mapping packages",
+    "allowedTargetPrefixes": [ "exportsettings/moc3/", "exportsettings/watermark/" ]
+  }, {
+    "sourcePrefix": "exportsettings/orchestration/",
+    "forbiddenPrefixes": [ "exportsettings/" ],
+    "message": "exportsettings.orchestration may only depend on exportsettings.moc3 and exportsettings.watermark within exportsettings",
+    "allowedTargetPrefixes": [ "exportsettings/moc3/", "exportsettings/watermark/", "exportsettings/orchestration/" ]
+  }, {
+    "sourcePrefix": "exportsettings/host/",
+    "forbiddenPrefixes": [ "exportsettings/" ],
+    "message": "exportsettings.host may only depend on exportsettings.watermark and exportsettings.orchestration within exportsettings",
+    "allowedTargetPrefixes": [ "exportsettings/watermark/", "exportsettings/orchestration/", "exportsettings/host/" ]
+  }, {
+    "sourcePrefix": "exportsettings/dialog/",
+    "forbiddenPrefixes": [ "exportsettings/" ],
+    "message": "exportsettings.dialog may only depend on exportsettings.watermark, exportsettings.orchestration, and exportsettings.host within exportsettings",
+    "allowedTargetPrefixes": [ "exportsettings/watermark/", "exportsettings/orchestration/", "exportsettings/host/", "exportsettings/dialog/" ]
   }, {
     "sourcePrefix": "delivery/crypto/",
     "forbiddenPrefixes": [ "delivery/" ],
