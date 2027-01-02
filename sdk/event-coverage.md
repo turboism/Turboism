@@ -245,7 +245,7 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   programmatic SDK export commands (`BeforeVeto`, `Before`, `On`, `After`);
   requires `turboism.cubism.export.observe` (`BeforeVeto` requires
   `turboism.cubism.export.intercept`).
-- `sdk.cubism.export.ImportLifecycleEvent` — unified import lifecycle
+- `sdk.cubism.modeling.ImportLifecycleEvent` — unified import lifecycle
   across all document-mutating SDK import commands (`CSV_IMPORT_MODEL_IDS`,
   `CSV_IMPORT_MODEL_IDS_PARAMETER`, `IMPORT_MODEL_PART_PACKAGE`,
   `IMPORT_SCENE_FROM_ANIMATION`, `IMPORT_MOTION`) and
@@ -395,7 +395,8 @@ synchronous subtypes.
   `TemporaryDeformLifecycleEvent.BeforeVeto` covers `ACTIVATE` (while
   unregistration, deactivation, and host unbind/switch are never vetoable);
   `ModelObjectLifecycleEvent.BeforeVeto` covers `CREATE`, `DELETE`,
-  `DELETE_AND_REFLECT_TO_CHILDREN`, `RENAME`, and `REPARENT` via
+  `DELETE_AND_REFLECT_TO_CHILDREN`, `RENAME`, `REPARENT`, `SET_ID`,
+  `REPLACE_CLIP_MASKS`, and `SHIFT_DRAW_ORDERS` via
   `ModelObjectService` and direct `CubismModel` write boundaries; `AuthoringTransactionLifecycleEvent.BeforeVeto` covers
   root `EXECUTE` and `DRY_RUN` admission before acquiring `editScopeGate`
   (rollback and recovery are never vetoable);
@@ -416,7 +417,7 @@ synchronous subtypes.
   `ParameterStructureLifecycleEvent.BeforeVeto` covers `CREATE_PARAMETER`,
   `CREATE_PARAMETERS_BATCH`, `COPY_PARAMETER`, `REMOVE_PARAMETER`,
   `REMOVE_PARAMETERS_BATCH`, `CREATE_GROUP`, `REMOVE_GROUP`, `RENAME_GROUP`,
-  and `MOVE_PARAMETER`; `ShapeCopyPasteLifecycleEvent.BeforeVeto` covers
+  `MOVE_PARAMETER`, and `RENAME_PARAMETER`; `ShapeCopyPasteLifecycleEvent.BeforeVeto` covers
   `BLEND_PASTE`, `MAPPED_PASTE`, `CONSTRAINT_PASTE`, and
   `UPDATE_BLEND_SETTINGS`;
   `AnimationParameterBookmarkLifecycleEvent.BeforeVeto` covers `CREATE_LABEL`,

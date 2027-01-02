@@ -2324,10 +2324,9 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemantic",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ALIAS_PROPERTIES",
-        "subject": "delegate.id().value()",
-        "state": "delegate::id"
+        "subject": "delegate.id().value()"
       },
       "nonNullParams": [ {
         "index": 0,
@@ -4813,10 +4812,9 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemantic",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "SET_ART_PATH_ID",
-        "subject": "delegate.id().value()",
-        "state": "delegate::id"
+        "subject": "delegate.id().value()"
       },
       "nonNullParams": [ {
         "index": 0,
@@ -5522,7 +5520,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_DEFORMER_PROPERTIES",
         "subject": "delegate.id().value()"
       }
@@ -5553,7 +5551,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "SET_HIERARCHY_PARENT",
         "subject": "delegate.id().value()"
       }
@@ -6036,7 +6034,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_DRAWABLE_PROPERTIES",
         "subject": "delegate.id().value()"
       }
@@ -6046,7 +6044,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "SET_HIERARCHY_PARENT",
         "subject": "delegate.id().value()"
       }
@@ -6420,7 +6418,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_GLUE_PROPERTIES",
         "subject": "delegate.id().value()"
       }
@@ -7071,7 +7069,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_PART_PROPERTIES",
         "subject": "delegate.id().value()"
       }

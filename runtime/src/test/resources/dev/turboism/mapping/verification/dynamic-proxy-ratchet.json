@@ -20,7 +20,7 @@
       "dev/turboism/adapter/cubism/warpalt/RuntimeViewContextMenuRegistry": 1,
       "dev/turboism/adapter/cubism/workspace/PreviewCaptureHostOperations": 2,
       "dev/turboism/automesh/AutoMeshSelectorRow": 1,
-      "dev/turboism/exportsettings/ProtectedExportHostExportSurfaceOps": 1,
+      "dev/turboism/exportsettings/host/ProtectedExportHostExportSurfaceOps": 1,
       "dev/turboism/kernel/PythonPluginBridge": 1,
       "dev/turboism/kernel/context/SdkBoundaryProxy": 1,
       "dev/turboism/mapping/verification/VerifiedClassCheck": 1,
