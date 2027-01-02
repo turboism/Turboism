@@ -19,7 +19,7 @@ concurrency:
 jobs:
   dev-check:
     name: devCheck
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event_name == 'merge_group' && fromJSON('["self-hosted", "linux", "x64", "tw-ci"]') || 'ubuntu-24.04' }}
     timeout-minutes: 60
     env:
       ORG_GRADLE_PROJECT_runtimeTestForks: '2'

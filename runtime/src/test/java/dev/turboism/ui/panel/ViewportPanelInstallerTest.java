@@ -86,6 +86,11 @@ class ViewportPanelInstallerTest {
                     },
                     java.time.Duration.ofSeconds(5));
             flushEdt();
+            // Flushes X11 window-manager map/activate events before snapshotting baseline reads.
+            java.awt.Toolkit.getDefaultToolkit().sync();
+            flushEdt();
+            java.awt.Toolkit.getDefaultToolkit().sync();
+            flushEdt();
             assertEquals(1, completionSource.listenerCount(), "installer must register one completion listener");
 
             final int baselineReads = documentOpenReads.get();

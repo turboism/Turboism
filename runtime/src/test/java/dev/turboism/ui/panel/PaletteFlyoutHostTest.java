@@ -186,6 +186,8 @@ final class PaletteFlyoutHostTest {
                 rightDock.registerTab(
                         new dev.turboism.ui.toolbar.RightDockPanel.TabEntry("tab.b", "Parts", dockedAnchorB, () -> {}));
                 assertEquals(2, rightDock.tabCount());
+                // Anchors owner near the top-left so stacked flyouts do not clamp against the bottom screen edge.
+                owner.setLocation(20, 20);
                 owner.setSize(600, 700);
                 root.add(rightDock, BorderLayout.EAST);
                 owner.validate();

@@ -47,8 +47,8 @@
       "type": "merge_queue",
       "parameters": {
         "check_response_timeout_minutes": 240,
-        "grouping_strategy": "ALLGREEN",
-        "max_entries_to_build": 5,
+        "grouping_strategy": "HEADGREEN",
+        "max_entries_to_build": 2,
         "max_entries_to_merge": 5,
         "merge_method": "SQUASH",
         "min_entries_to_merge": 1,
