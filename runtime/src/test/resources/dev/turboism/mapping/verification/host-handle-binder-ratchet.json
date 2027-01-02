@@ -14,7 +14,7 @@
       "dev/turboism/adapter/cubism/customtree/CustomTreeTransferSupport": 5,
       "dev/turboism/adapter/cubism/editor/artpath/EditorArtPathPointBindingAccess": 2,
       "dev/turboism/adapter/cubism/editor/bridge/NativeDeformerReparentBridge": 5,
-      "dev/turboism/adapter/cubism/editor/bridge/NativeWarpBezierBridge": 13,
+      "dev/turboism/adapter/cubism/editor/bridge/NativeWarpBezierBridge": 11,
       "dev/turboism/adapter/cubism/editor/deformer/NativeDeformPathBridge": 21,
       "dev/turboism/adapter/cubism/editor/deformer/NativeDeformPathHandles": 31,
       "dev/turboism/adapter/cubism/editor/deformer/NativeSkinningBridge": 25,
