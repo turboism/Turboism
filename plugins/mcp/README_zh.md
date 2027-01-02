@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.62
+version: 0.68.63
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.62` |
+| 版本 | `0.68.63` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
 | 公开目录 | 248 个工具 · 27 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
@@ -677,9 +677,13 @@ PNG 帧保留透明通道；联系表与 GIF 使用深色背景；GIF 每 120 ms
 
 ## 更新日志
 
-### 0.68.62
+### 0.68.63
 
 - 更新 SDK 覆盖清单以登记 `PartVisibilityEvent`、`PartLockEvent`、`PartHooks` 可见性/锁定回调、`EntityRenderingPropertyLifecycleEvent` 与 `ModelSettingsLifecycleEvent`。
+
+### 0.68.62
+
+- 将 MCP 连接窗口的客户端配置预设扩展至 11 种（新增 WorkBuddy / CodeBuddy、Cursor、VS Code / Copilot、OpenCode、Gemini CLI 和 TRAE / Qoder / Cline / Kiro），并将客户端切换控件从标签页升级为带逐项配置提示的下拉选择器。
 
 ### 0.68.61
 

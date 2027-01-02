@@ -1896,6 +1896,9 @@
       "eventType": "dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent$BeforeVeto",
       "permissions": [ "turboism.cubism.parameter-structure.intercept" ]
     }, {
+      "eventType": "dev.turboism.sdk.cubism.event.ParameterControllerLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.parameter-controller.intercept" ]
+    }, {
       "eventType": "dev.turboism.sdk.cubism.event.ShapeCopyPasteLifecycleEvent$BeforeVeto",
       "permissions": [ "turboism.cubism.shape-copy-paste.intercept" ]
     }, {
@@ -2292,6 +2295,9 @@
       "permissions": [ "turboism.cubism.model.observe" ]
     }, {
       "eventType": "dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.ParameterControllerLifecycleEvent",
       "permissions": [ "turboism.cubism.model.observe" ]
     }, {
       "eventType": "dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent",

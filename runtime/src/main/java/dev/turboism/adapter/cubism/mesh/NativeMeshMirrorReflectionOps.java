@@ -2,15 +2,16 @@ package dev.turboism.adapter.cubism.mesh;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
+import dev.turboism.adapter.cubism.mesh.mirror.NativeMeshMirrorHostValues;
 import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.HostHandleBinder;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostMemberReflector;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
-import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -123,18 +124,11 @@ final class NativeMeshMirrorReflectionOps {
     private static final ReflectCaches.PerClassCache<ConcurrentHashMap<String, PropertyReader>> PROPERTY_READERS =
             ReflectCaches.perClass(ignored -> new ConcurrentHashMap<>());
 
-    private static final ReflectCaches.PerClassLoaderCache<HostValueOps> HOST_VALUE_OPS =
-            ReflectCaches.perClassLoader(NativeMeshMirrorReflectionOps::resolveHostValueOps);
-
-    private static final ReflectCaches.PerClassCache<Object[]> ENUM_CONSTANTS =
-            ReflectCaches.perClass(type -> type.isEnum() ? type.getEnumConstants() : null);
-
-    private static final ConcurrentHashMap<FieldKey, Optional<Field>> STATIC_FIELDS = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<FieldKey, Optional<MethodHandle>> STATIC_FIELDS = new ConcurrentHashMap<>();
 
     private record FieldKey(ClassLoader loader, String className, String fieldName) {}
 
-    private record VectorOps(
-            MethodHandle getX, MethodHandle getY, Constructor<?> ctorFloatFloat, MethodHandle newFloatFloat) {}
+    private record VectorOps(MethodHandle getX, MethodHandle getY, MethodHandle newFloatFloat) {}
 
     private record LegacyDrawOps(List<MethodHandle> overloads) {}
 
@@ -181,11 +175,9 @@ final class NativeMeshMirrorReflectionOps {
         }
     }
 
-    private record HostValueOps(MethodHandle newGVector2, MethodHandle newCPoint, Object sortingLayer2) {}
-
     private static MethodHandle resolveHelper(final String name, final MethodType type) {
         try {
-            return HostMemberReflector.unreflectMethod(HostHandleBinder.declaredMethodMember(
+            return HostMemberReflector.unreflectMethod(HostMemberReflector.declaredMethodUpMember(
                     NativeMeshMirrorReflectionOps.class, name, type.parameterArray()));
         } catch (ReflectiveOperationException failure) {
             throw new ExceptionInInitializerError(failure);
@@ -217,7 +209,7 @@ final class NativeMeshMirrorReflectionOps {
 
     private static MethodHandle unreflectZeroArgObject(final Class<?> owner, final String name) {
         try {
-            final Method method = HostHandleBinder.findMethod(owner, name);
+            final Method method = declaredMethod(owner, name);
             if (method == null || method.getParameterCount() != 0) return null;
             return HostMemberReflector.unreflectMethod(method).asType(OBJ_TO_OBJ);
         } catch (ReflectiveOperationException | RuntimeException failure) {
@@ -256,7 +248,7 @@ final class NativeMeshMirrorReflectionOps {
 
     private static MethodHandle unreflectZeroArgFloat(final Class<?> owner, final String name) {
         try {
-            final Method method = HostHandleBinder.findMethod(owner, name);
+            final Method method = declaredMethod(owner, name);
             if (method == null || method.getParameterCount() != 0) return null;
             return adaptToFloat(HostMemberReflector.unreflectMethod(method));
         } catch (ReflectiveOperationException | RuntimeException failure) {
@@ -266,7 +258,7 @@ final class NativeMeshMirrorReflectionOps {
 
     private static MethodHandle unreflectZeroArgInt(final Class<?> owner, final String name) {
         try {
-            final Method method = HostHandleBinder.findMethod(owner, name);
+            final Method method = declaredMethod(owner, name);
             if (method == null || method.getParameterCount() != 0) return null;
             return adaptToInt(HostMemberReflector.unreflectMethod(method));
         } catch (ReflectiveOperationException | RuntimeException failure) {
@@ -276,7 +268,7 @@ final class NativeMeshMirrorReflectionOps {
 
     private static MethodHandle unreflectZeroArgBoolean(final Class<?> owner, final String name) {
         try {
-            final Method method = HostHandleBinder.findMethod(owner, name);
+            final Method method = declaredMethod(owner, name);
             if (method == null || method.getParameterCount() != 0) return null;
             return adaptToBoolean(HostMemberReflector.unreflectMethod(method));
         } catch (ReflectiveOperationException | RuntimeException failure) {
@@ -290,7 +282,6 @@ final class NativeMeshMirrorReflectionOps {
             if (Modifier.isStatic(method.getModifiers())) continue;
             if (method.getParameterTypes()[0].isPrimitive()) continue;
             try {
-                HostHandleBinder.open(method);
                 resolved.add(HostMemberReflector.unreflectMethod(method).asType(OBJ_OBJ_TO_OBJ));
             } catch (ReflectiveOperationException | RuntimeException ignored) {
                 // Skip unopenable overload.
@@ -300,20 +291,31 @@ final class NativeMeshMirrorReflectionOps {
     }
 
     private static VectorOps resolveVectorOps(final Class<?> type) {
+        final HostTableHandleBinder binder =
+                HostTableHandleBinder.forLoader("mesh-edit-runtime", type.getClassLoader());
+        final Class<?> hostVec = binder.optionalClass("gVector2");
+        if (hostVec != null && hostVec.isAssignableFrom(type)) {
+            try {
+                final MethodHandle dx = binder.optionalVirtual("gVector2GetX", OBJ_TO_FLOAT);
+                final MethodHandle dy = binder.optionalVirtual("gVector2GetY", OBJ_TO_FLOAT);
+                final MethodHandle dctor =
+                        type == hostVec ? binder.optionalConstruct("gVector2CtorFloatFloat", FLOAT_FLOAT_TO_OBJ) : null;
+                if (dx != null && dy != null && (type != hostVec || dctor != null)) {
+                    return new VectorOps(dx, dy, dctor);
+                }
+            } catch (ReflectiveOperationException | RuntimeException ignored) {
+                // Fall through to open-type discovery.
+            }
+        }
         final MethodHandle getX = unreflectZeroArgFloat(type, "getX");
         final MethodHandle getY = unreflectZeroArgFloat(type, "getY");
-        Constructor<?> ctor = null;
         MethodHandle newFloatFloat = null;
         try {
-            ctor = HostHandleBinder.optionalDeclaredConstructorMember(type, float.class, float.class);
-            if (ctor != null) {
-                newFloatFloat = HostMemberReflector.unreflectConstructor(ctor).asType(FLOAT_FLOAT_TO_OBJ);
-            }
+            newFloatFloat = HostHandles.publicDeclaredConstructor(type, FLOAT_FLOAT_TO_OBJ, float.class, float.class);
         } catch (ReflectiveOperationException | RuntimeException ignored) {
-            ctor = null;
             newFloatFloat = null;
         }
-        return new VectorOps(getX, getY, ctor, newFloatFloat);
+        return new VectorOps(getX, getY, newFloatFloat);
     }
 
     private static LegacyDrawOps resolveLegacyDrawOps(final Class<?> drawerType) {
@@ -332,7 +334,6 @@ final class NativeMeshMirrorReflectionOps {
                 continue;
             }
             try {
-                if (!method.canAccess(null)) HostHandleBinder.open(method);
                 overloads.add(HostMemberReflector.unreflectMethod(method).asType(LEGACY_DRAW_TYPE));
             } catch (ReflectiveOperationException | RuntimeException ignored) {
                 // Try the next overload.
@@ -372,7 +373,6 @@ final class NativeMeshMirrorReflectionOps {
             if (Modifier.isStatic(method.getModifiers())) continue;
             final Class<?> param = method.getParameterTypes()[0];
             try {
-                HostHandleBinder.open(method);
                 final MethodHandle unreflected = HostMemberReflector.unreflectMethod(method);
                 if (param == int.class || param == Integer.class) {
                     if (sortOrderInt == null) sortOrderInt = unreflected.asType(OBJ_INT_TO_VOID);
@@ -398,7 +398,6 @@ final class NativeMeshMirrorReflectionOps {
                 continue;
             }
             try {
-                HostHandleBinder.open(method);
                 drawLines.add(HostMemberReflector.unreflectMethod(method).asType(DRAW_LINE_TYPE));
             } catch (ReflectiveOperationException | RuntimeException ignored) {
                 // Skip unopenable overload.
@@ -459,42 +458,12 @@ final class NativeMeshMirrorReflectionOps {
         final MethodHandle cubismGetter = unreflectZeroArgObject(type, getterName + "$cubism");
         MethodHandle fieldGetter = null;
         try {
-            final Field field = HostHandleBinder.findField(type, name);
-            if (field != null) {
-                fieldGetter = HostMemberReflector.unreflectGetter(field).asType(OBJ_TO_OBJ);
-            }
+            final Field field = HostMemberReflector.declaredFieldUp(type, name);
+            fieldGetter = HostMemberReflector.unreflectGetter(field).asType(OBJ_TO_OBJ);
         } catch (ReflectiveOperationException | RuntimeException ignored) {
             fieldGetter = null;
         }
         return new PropertyReader(getter, cubismGetter, fieldGetter);
-    }
-
-    private static HostValueOps resolveHostValueOps(final ClassLoader loader) {
-        MethodHandle newGVector2 = null;
-        try {
-            final Class<?> vectorClass = HostClassCache.load(loader, "com.live2d.graphics3d.type.GVector2", false);
-            final Constructor<?> ctor = HostHandleBinder.publicConstructor(vectorClass, float.class, float.class);
-            newGVector2 = HostMemberReflector.unreflectConstructor(ctor).asType(FLOAT_FLOAT_TO_OBJ);
-        } catch (ReflectiveOperationException | RuntimeException ignored) {
-            newGVector2 = null;
-        }
-        MethodHandle newCPoint = null;
-        try {
-            final Class<?> pointClass = HostClassCache.load(loader, "com.live2d.type.CPoint", false);
-            final Constructor<?> ctor = HostHandleBinder.publicConstructor(pointClass, int.class, int.class);
-            newCPoint = HostMemberReflector.unreflectConstructor(ctor).asType(INT_INT_TO_OBJ);
-        } catch (ReflectiveOperationException | RuntimeException ignored) {
-            newCPoint = null;
-        }
-        Object sortingLayer2 = null;
-        try {
-            final Field field = HostHandleBinder.declaredField(
-                    HostClassCache.load(loader, HOST_SORTING_LAYER, false), HOST_SORTING_LAYER2);
-            sortingLayer2 = field.get(null);
-        } catch (ReflectiveOperationException | RuntimeException ignored) {
-            sortingLayer2 = null;
-        }
-        return new HostValueOps(newGVector2, newCPoint, sortingLayer2);
     }
 
     // ------------------------------------------------------------------
@@ -617,7 +586,7 @@ final class NativeMeshMirrorReflectionOps {
     }
 
     static Object sortingLayer2(final ClassLoader loader) throws ReflectiveOperationException {
-        final Object value = HOST_VALUE_OPS.get(loader).sortingLayer2();
+        final Object value = NativeMeshMirrorHostValues.sortingLayer2(loader);
         if (value == null) throw new NoSuchFieldException(HOST_SORTING_LAYER + "#" + HOST_SORTING_LAYER2);
         return value;
     }
@@ -884,7 +853,24 @@ final class NativeMeshMirrorReflectionOps {
             throws ReflectiveOperationException {
         if (target == null) return null;
         final Method method = declaredMethod(target.getClass(), name, parameters);
-        return method == null ? null : HostHandleBinder.invokeMethod(method, target, arguments);
+        return method == null ? null : invokeResolvedMethod(method, target, arguments);
+    }
+
+    private static Object invokeResolvedMethod(final Method method, final Object target, final Object... arguments)
+            throws ReflectiveOperationException {
+        final MethodHandle handle = HostMemberReflector.unreflectMethod(method);
+        try {
+            if (Modifier.isStatic(method.getModifiers())) {
+                return handle.invokeWithArguments(arguments);
+            }
+            final Object[] all = new Object[arguments.length + 1];
+            all[0] = target;
+            System.arraycopy(arguments, 0, all, 1, arguments.length);
+            return handle.invokeWithArguments(all);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            throw handleFailure(failure);
+        }
     }
 
     // ------------------------------------------------------------------
@@ -920,8 +906,8 @@ final class NativeMeshMirrorReflectionOps {
         if (target == null) throw new NoSuchMethodException(name);
         for (Method method : HostMemberReflector.overloads(target.getClass(), name, arguments.length)) {
             try {
-                return HostHandleBinder.invokeMethod(method, target, arguments);
-            } catch (IllegalArgumentException ignored) {
+                return invokeResolvedMethod(method, target, arguments);
+            } catch (IllegalArgumentException | ClassCastException ignored) {
                 // Try the next overload.
             }
         }
@@ -946,19 +932,24 @@ final class NativeMeshMirrorReflectionOps {
 
     static Object staticField(final ClassLoader loader, final String className, final String fieldName)
             throws ReflectiveOperationException {
-        final Field field = STATIC_FIELDS
+        final MethodHandle getter = STATIC_FIELDS
                 .computeIfAbsent(new FieldKey(loader, className, fieldName), key -> {
                     try {
-                        final Field resolved = HostHandleBinder.declaredField(
+                        final Field resolved = HostMemberReflector.declaredFieldUp(
                                 HostClassCache.load(key.loader(), key.className(), false), key.fieldName());
-                        HostHandleBinder.open(resolved);
-                        return Optional.of(resolved);
+                        return Optional.of(HostMemberReflector.unreflectGetter(resolved)
+                                .asType(MethodType.methodType(Object.class)));
                     } catch (ReflectiveOperationException | RuntimeException failure) {
                         return Optional.empty();
                     }
                 })
                 .orElseThrow(() -> new NoSuchFieldException(className + "#" + fieldName));
-        return field.get(null);
+        try {
+            return getter.invokeExact();
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            throw handleFailure(failure);
+        }
     }
 
     static Object vector(final Object host, final MeshMirrorGeometry.Point point) throws ReflectiveOperationException {
@@ -966,53 +957,26 @@ final class NativeMeshMirrorReflectionOps {
     }
 
     static Object vector(final Object host, final float x, final float y) throws ReflectiveOperationException {
-        if (host == null) throw new NoSuchMethodException("com.live2d.graphics3d.type.GVector2");
-        final MethodHandle handle =
-                HOST_VALUE_OPS.get(host.getClass().getClassLoader()).newGVector2();
-        if (handle == null) throw new NoSuchMethodException("com.live2d.graphics3d.type.GVector2");
-        try {
-            return handle.invokeExact(x, y);
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            throw handleFailure(failure);
-        }
+        return NativeMeshMirrorHostValues.vector(host, x, y);
     }
 
     static Object point(final ClassLoader loader, final int x, final int y) throws ReflectiveOperationException {
-        final MethodHandle handle = HOST_VALUE_OPS.get(loader).newCPoint();
-        if (handle == null) throw new NoSuchMethodException("com.live2d.type.CPoint");
-        try {
-            return handle.invokeExact(x, y);
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            throw handleFailure(failure);
-        }
+        return NativeMeshMirrorHostValues.point(loader, x, y);
     }
 
     static Object enumConstant(final Class<?> type, final String name) {
-        if (!type.isEnum()) return null;
-        final Object[] constants = ENUM_CONSTANTS.get(type);
-        if (constants == null) return null;
-        for (Object value : constants) {
-            if (value instanceof Enum<?> item && item.name().equals(name)) return value;
-        }
-        return null;
+        return NativeMeshMirrorHostValues.enumConstant(type, name);
     }
 
-    static Constructor<?> vectorConstructor(final Class<?> vectorType) {
-        return vectorType == null ? null : VECTOR_OPS.get(vectorType).ctorFloatFloat();
+    static MethodHandle vectorConstructorHandle(final Class<?> vectorType) {
+        return vectorType == null ? null : VECTOR_OPS.get(vectorType).newFloatFloat();
     }
 
     static Method movePointMethod(final Class<?> pointType, final Class<?> vectorType) {
         for (Method method : HostMemberReflector.declaredOverloads(pointType, HOST_MOVE_TO_ON_LOCAL, 2)) {
             final Class<?>[] parameters = method.getParameterTypes();
             if (!parameters[0].isAssignableFrom(vectorType) || parameters[1] != float.class) continue;
-            try {
-                HostHandleBinder.open(method);
-                return method;
-            } catch (RuntimeException ignored) {
-                return null;
-            }
+            return method;
         }
         return null;
     }

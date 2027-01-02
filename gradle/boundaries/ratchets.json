@@ -27,6 +27,13 @@
     "maxFiles": 59,
     "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   }, {
+    "id": "cubismHighDensityEditorBridge",
+    "label": "Cubism high-density sub-package",
+    "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/editor/bridge",
+    "scope": "directOnly",
+    "maxFiles": 22,
+    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+  }, {
     "id": "cubismHighDensityEditorObject",
     "label": "Cubism high-density sub-package",
     "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/editor/object",
@@ -342,7 +349,7 @@
     "label": "SDK high-density package",
     "directory": "sdk/src/main/java/dev/turboism/sdk/cubism/event",
     "scope": "directOnly",
-    "maxFiles": 46,
+    "maxFiles": 47,
     "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   }, {
     "id": "sdkHighDensityCubismTextureAtlas",
@@ -707,7 +714,7 @@
         "cubism/editor/warp/EditorWarpMirrorAccess.java": 1523,
         "cubism/integration/EditApiRouter.java": 1137,
         "cubism/mesh/NativeMeshMirrorBridge.java": 1645,
-        "cubism/mesh/NativeMeshMirrorReflectionOps.java": 1110,
+        "cubism/mesh/NativeMeshMirrorReflectionOps.java": 1074,
         "cubism/mirror/CubismMirrorHostHandles.java": 1056,
         "cubism/mirror/MirrorPoseAndParamSupport.java": 1035,
         "cubism/mirror/NativeMirrorSyncEngine.java": 1487,
@@ -1041,6 +1048,7 @@
     ":plugins:rotation-chain-ik-fk": 1000,
     ":plugins:scene-palette-enhancer": 1000,
     ":plugins:selection-brush": 1000,
+    ":plugins:shape-paste-workbench": 1000,
     ":plugins:skinning-weight-tools": 1000,
     ":plugins:texture-atlas-stats": 1000,
     ":plugins:turbo-mesh": 1000,
