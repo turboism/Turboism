@@ -2,6 +2,8 @@ package dev.turboism.kernel;
 
 import dev.turboism.core.io.TempFiles;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.kernel.logging.KernelLogFormatter;
+import dev.turboism.kernel.logging.KernelLogSink;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.runtime.log.SubscribableRuntimeLogReader;
 import dev.turboism.sdk.plugin.Registration;
@@ -40,7 +42,8 @@ import java.util.stream.Stream;
  * performed asynchronously on a single background worker thread, while the in-memory recent lines
  * ring buffer remains immediately visible and bounded on calling threads.</p>
  */
-public final class KernelLog implements AutoCloseable, SubscribableRuntimeLogReader, RuntimeDiagnostics.Sink {
+public final class KernelLog
+        implements AutoCloseable, SubscribableRuntimeLogReader, RuntimeDiagnostics.Sink, KernelLogSink {
 
     private static final int RECENT_LINE_LIMIT = 5_000;
     private static final long RECENT_BYTES_LIMIT = 2 * 1024 * 1024L;
@@ -299,6 +302,7 @@ public final class KernelLog implements AutoCloseable, SubscribableRuntimeLogRea
      * @param component short subsystem tag included in the line
      * @param message the text; sanitized before it reaches the framework file and optional sink
      */
+    @Override
     public void debug(final String component, final String message) {
         write(Level.DEBUG, component, message, null);
     }
@@ -309,6 +313,7 @@ public final class KernelLog implements AutoCloseable, SubscribableRuntimeLogRea
      * @param component short subsystem tag included in the line
      * @param message the text; sanitized before it reaches the framework file and optional sink
      */
+    @Override
     public void info(final String component, final String message) {
         write(Level.INFO, component, message, null);
     }
@@ -319,6 +324,7 @@ public final class KernelLog implements AutoCloseable, SubscribableRuntimeLogRea
      * @param component short subsystem tag included in the line
      * @param message the text; sanitized before it reaches the framework file and optional sink
      */
+    @Override
     public void warn(final String component, final String message) {
         write(Level.WARN, component, message, null);
     }
@@ -333,6 +339,7 @@ public final class KernelLog implements AutoCloseable, SubscribableRuntimeLogRea
      * @param message the text; sanitized before it reaches the framework file and optional sink
      * @param failure throwable to attach, or null to write the line alone
      */
+    @Override
     public void error(final String component, final String message, final Throwable failure) {
         write(Level.ERROR, component, message, failure);
     }

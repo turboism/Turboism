@@ -194,7 +194,14 @@ final class SessionPartObjectOps implements PartObjectOps {
                 throw ops.unavailable("Editor part source construction is invalid.");
             }
             final String name = request.name().orElse("Part");
-            final String id = request.id().map(PartId::value).orElseGet(() -> nextObjectId(access, "Part", name));
+            final String id = request.id()
+                    .map(PartId::value)
+                    .orElseGet(() -> access.nextObjectId(
+                            ops.allObjectSources(access),
+                            source -> ops.objectId(access, source),
+                            "Part",
+                            name,
+                            "Part"));
             access.invoke(
                     "cubism.editor-model.part-source.set-id",
                     created,
@@ -268,7 +275,7 @@ final class SessionPartObjectOps implements PartObjectOps {
                                     access.construct(
                                             "cubism.editor-model.part-id.create",
                                             request.newId().get().value()));
-                            verifyModel(access);
+                            access.verifyModel();
                         }
                         if (request.name().isPresent()) {
                             access.invoke(
@@ -397,7 +404,7 @@ final class SessionPartObjectOps implements PartObjectOps {
                                     "cubism.editor-model.drawable-source.set-id",
                                     source,
                                     access.construct("cubism.editor-model.drawable-id.create", next));
-                            verifyModel(access);
+                            access.verifyModel();
                         }
                         if (request.name().isPresent()) {
                             access.invoke(
@@ -517,7 +524,7 @@ final class SessionPartObjectOps implements PartObjectOps {
                                     access.construct(
                                             "cubism.editor-model.glue-id.create",
                                             request.newId().get().value()));
-                            verifyModel(access);
+                            access.verifyModel();
                         }
                         if (request.name().isPresent()) {
                             access.invoke(
@@ -1173,47 +1180,6 @@ final class SessionPartObjectOps implements PartObjectOps {
                 });
     }
 
-    private void writeFloatColor(final EditSessionOpsAccess access, final Object color, final String hex) {
-        final String digits = hex.startsWith("#") ? hex.substring(1) : hex;
-        if (!digits.matches("[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?")) {
-            throw new IllegalArgumentException("color must be #RRGGBB or #RRGGBBAA");
-        }
-        access.invoke(
-                "cubism.editor-model.float-color.set-red",
-                color,
-                Float.valueOf(Integer.parseInt(digits.substring(0, 2), 16) / 255.0f));
-        access.invoke(
-                "cubism.editor-model.float-color.set-green",
-                color,
-                Float.valueOf(Integer.parseInt(digits.substring(2, 4), 16) / 255.0f));
-        access.invoke(
-                "cubism.editor-model.float-color.set-blue",
-                color,
-                Float.valueOf(Integer.parseInt(digits.substring(4, 6), 16) / 255.0f));
-        access.invoke(
-                "cubism.editor-model.float-color.set-alpha",
-                color,
-                Float.valueOf(digits.length() == 8 ? Integer.parseInt(digits.substring(6, 8), 16) / 255.0f : 1.0f));
-    }
-
-    private String nextObjectId(final EditSessionOpsAccess access, final String prefix, final String name) {
-        final Set<String> existing = new HashSet<>();
-        for (final Object source : ops.allObjectSources(access)) {
-            existing.add(ops.objectId(access, source));
-        }
-        final String base = prefix + name.replaceAll("[^A-Za-z0-9_]+", "_");
-        if (!existing.contains(base)) {
-            return base;
-        }
-        for (int suffix = 2; suffix < 1_000_000; suffix++) {
-            final String candidate = base + "_" + suffix;
-            if (!existing.contains(candidate)) {
-                return candidate;
-            }
-        }
-        throw ops.unavailable("Could not allocate a unique Cubism Part ID.");
-    }
-
     private void writeFormAppearance(
             final EditSessionOpsAccess access,
             final Object form,
@@ -1233,10 +1199,10 @@ final class SessionPartObjectOps implements PartObjectOps {
             access.invoke(opacityAlias, form, Float.valueOf(EditSessionPercentCodec.opacityToNative(opacity.get())));
         }
         if (multiplyColor.isPresent()) {
-            writeFloatColor(access, access.invoke(multiplyColorAlias, form), multiplyColor.get());
+            access.writeFloatColor(access.invoke(multiplyColorAlias, form), multiplyColor.get());
         }
         if (screenColor.isPresent()) {
-            writeFloatColor(access, access.invoke(screenColorAlias, form), screenColor.get());
+            access.writeFloatColor(access.invoke(screenColorAlias, form), screenColor.get());
         }
     }
 
@@ -1248,15 +1214,5 @@ final class SessionPartObjectOps implements PartObjectOps {
                     access.invoke("cubism.editor-model.parameter-controllable-source.label-color", source),
                     labelColor.get());
         }
-    }
-
-    private void verifyModel(final EditSessionOpsAccess access) {
-        access.invokeStatic(
-                "cubism.editor-model.model-source.verify",
-                access.modelSource(),
-                Boolean.TRUE,
-                null,
-                Integer.valueOf(2),
-                null);
     }
 }

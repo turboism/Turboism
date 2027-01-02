@@ -420,34 +420,111 @@ class HistoryRelationLabelFormatterTest {
     }
 
     @Test
-    void rejectsArtPathForDeformerParentAsParentOrWhenUnnamedOrUnknown() {
+    void formatsArtPathDeformerParentAndGlueAliasPartMembershipWithoutChildIcons() {
         final HistoryRelationLabelFormatter formatter = new HistoryRelationLabelFormatter(LOCALIZATION);
         final HistoryTarget artPath = target("ART_PATH", "art-path-1", "LinePath");
+        final HistoryTarget glue = target("GLUE", "glue-1", "EyeGlue");
+        final HistoryTarget alias = target("ALIAS", "alias-1", "HairAlias");
+        final HistoryTarget warp = target("WARP_DEFORMER", "warp-1", "Warp");
+        final HistoryTarget oldPart = target("PART", "part-old", "OldPart");
+        final HistoryTarget newPart = target("PART", "part-new", "NewPart");
+
+        final UiInlineLabel artPathSet = formatter
+                .format(
+                        relation(HistoryRelationChange.Kind.DEFORMER_PARENT, rootEndpoint(), targetEndpoint(warp)),
+                        artPath)
+                .orElseThrow();
+        final UiInlineLabel artPathDetach = formatter
+                .format(
+                        relation(HistoryRelationChange.Kind.DEFORMER_PARENT, targetEndpoint(warp), rootEndpoint()),
+                        artPath)
+                .orElseThrow();
+        assertEquals(List.of(CubismIcon.WARP_DEFORMER), icons(artPathSet));
+        assertEquals(List.of(CubismIcon.WARP_DEFORMER), icons(artPathDetach));
+        assertFalse(artPathSet.fallbackText().startsWith(" "));
+        assertFalse(artPathDetach.fallbackText().startsWith(" "));
+
+        final UiInlineLabel glueJoin = formatter
+                .format(
+                        relation(
+                                HistoryRelationChange.Kind.PART_MEMBERSHIP,
+                                targetEndpoint(oldPart),
+                                targetEndpoint(newPart)),
+                        glue)
+                .orElseThrow();
+        final UiInlineLabel aliasJoin = formatter
+                .format(
+                        relation(
+                                HistoryRelationChange.Kind.PART_MEMBERSHIP,
+                                targetEndpoint(oldPart),
+                                targetEndpoint(newPart)),
+                        alias)
+                .orElseThrow();
+        final UiInlineLabel groupedGlueAndAlias = formatter
+                .formatGroup(List.of(
+                        new HistoryRelationLabelFormatter.RelationEntry(
+                                relation(
+                                        HistoryRelationChange.Kind.PART_MEMBERSHIP,
+                                        targetEndpoint(oldPart),
+                                        targetEndpoint(newPart)),
+                                glue),
+                        new HistoryRelationLabelFormatter.RelationEntry(
+                                relation(
+                                        HistoryRelationChange.Kind.PART_MEMBERSHIP,
+                                        targetEndpoint(oldPart),
+                                        targetEndpoint(newPart)),
+                                alias)))
+                .orElseThrow();
+
+        assertEquals("EyeGlue 加入 部件图标 NewPart", glueJoin.fallbackText());
+        assertEquals("HairAlias 加入 部件图标 NewPart", aliasJoin.fallbackText());
+        assertEquals("EyeGlue, HairAlias 加入 部件图标 NewPart", groupedGlueAndAlias.fallbackText());
+        assertEquals(List.of(CubismIcon.PART), icons(glueJoin));
+        assertEquals(List.of(CubismIcon.PART), icons(aliasJoin));
+        assertEquals(List.of(CubismIcon.PART), icons(groupedGlueAndAlias));
+    }
+
+    @Test
+    void rejectsIllegalParentsGlueAndAliasForDeformerParentOrWhenUnnamedOrUnknown() {
+        final HistoryRelationLabelFormatter formatter = new HistoryRelationLabelFormatter(LOCALIZATION);
+        final HistoryTarget artPath = target("ART_PATH", "art-path-1", "LinePath");
+        final HistoryTarget glue = target("GLUE", "glue-1", "EyeGlue");
+        final HistoryTarget alias = target("ALIAS", "alias-1", "HairAlias");
         final HistoryTarget mesh = target("ART_MESH", "mesh-1", "Mesh");
         final HistoryTarget warp = target("WARP_DEFORMER", "warp-1", "Warp");
         final HistoryTarget part = target("PART", "part-1", "Part");
 
-        // ART_PATH is never a valid DEFORMER_PARENT child or parent.
+        // GLUE and ALIAS are never valid DEFORMER_PARENT children.
         assertTrue(formatter
                 .format(
                         relation(HistoryRelationChange.Kind.DEFORMER_PARENT, rootEndpoint(), targetEndpoint(warp)),
-                        artPath)
+                        glue)
                 .isEmpty());
         assertTrue(formatter
                 .format(
-                        relation(HistoryRelationChange.Kind.DEFORMER_PARENT, targetEndpoint(warp), rootEndpoint()),
-                        artPath)
+                        relation(HistoryRelationChange.Kind.DEFORMER_PARENT, rootEndpoint(), targetEndpoint(warp)),
+                        alias)
                 .isEmpty());
+
+        // ART_PATH, GLUE, and ALIAS can never be a parent.
         assertTrue(formatter
                 .format(
                         relation(HistoryRelationChange.Kind.DEFORMER_PARENT, rootEndpoint(), targetEndpoint(artPath)),
                         mesh)
                 .isEmpty());
-
-        // ART_PATH can never be a PART_MEMBERSHIP parent (old or new).
         assertTrue(formatter
                 .format(
                         relation(HistoryRelationChange.Kind.PART_MEMBERSHIP, rootEndpoint(), targetEndpoint(artPath)),
+                        mesh)
+                .isEmpty());
+        assertTrue(formatter
+                .format(
+                        relation(HistoryRelationChange.Kind.PART_MEMBERSHIP, rootEndpoint(), targetEndpoint(glue)),
+                        mesh)
+                .isEmpty());
+        assertTrue(formatter
+                .format(
+                        relation(HistoryRelationChange.Kind.PART_MEMBERSHIP, rootEndpoint(), targetEndpoint(alias)),
                         mesh)
                 .isEmpty());
         assertTrue(formatter

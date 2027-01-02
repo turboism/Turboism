@@ -67,6 +67,11 @@ import dev.turboism.sdk.ui.settings.SettingsContribution;
 import dev.turboism.sdk.ui.settings.SettingsControl;
 import dev.turboism.sdk.ui.toolbar.MainToolbarRegistry;
 import dev.turboism.sdk.ui.toolbar.PaletteToolbarRegistry;
+import dev.turboism.shell.settings.OptimizationSettingsContribution;
+import dev.turboism.shell.settings.SettingsWindows;
+import dev.turboism.shell.shared.ShellWindowHost;
+import dev.turboism.shell.updates.UpdateNotesWindow;
+import dev.turboism.shell.updates.UpdateWindows;
 import java.awt.GraphicsEnvironment;
 import java.awt.Window;
 import java.nio.file.Path;
@@ -958,7 +963,7 @@ class CoreShellTest {
         final RecordingPluginContext context = new RecordingPluginContext();
         context.useInlineUiScheduler();
         final List<String> opened = new ArrayList<>();
-        dev.turboism.shell.UpdateWindows.setTestUpdatesWindowObserver(() -> opened.add("updates"));
+        UpdateWindows.setTestUpdatesWindowObserver(() -> opened.add("updates"));
         try {
             plugin.start(context);
             updates.publish(new CoreUpdateService.Snapshot(
@@ -973,7 +978,7 @@ class CoreShellTest {
             hint.notification.onClick().orElseThrow().run();
             assertTrue(hint.closed, "opening the window must retire the hint");
         } finally {
-            dev.turboism.shell.UpdateWindows.clearTestUpdatesWindowObserver();
+            UpdateWindows.clearTestUpdatesWindowObserver();
         }
 
         assertEquals(List.of("updates"), opened, "the hint must open the update window");

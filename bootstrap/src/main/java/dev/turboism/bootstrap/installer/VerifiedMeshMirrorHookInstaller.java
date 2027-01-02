@@ -5,10 +5,19 @@ import dev.turboism.adapter.cubism.mesh.MeshMirrorNativeMethodTransformer;
 import dev.turboism.adapter.cubism.mesh.NativeMeshMirrorBridge;
 import dev.turboism.adapter.cubism.mesh.RuntimeMeshEditUiService;
 import dev.turboism.adapter.cubism.mesh.RuntimeMeshMirrorAxisService;
-import dev.turboism.bootstrap.HookInstrumentation;
+import dev.turboism.bootstrap.Admission;
+import dev.turboism.bootstrap.BridgeFactory;
+import dev.turboism.bootstrap.InstallContext;
+import dev.turboism.bootstrap.JvmCheck;
 import dev.turboism.bootstrap.LoadedClassIndex;
+import dev.turboism.bootstrap.PolicyCheck;
 import dev.turboism.bootstrap.TurboismAgent;
 import dev.turboism.bootstrap.VerifiedHookInstallerSupport;
+import dev.turboism.bootstrap.VerifiedInstall;
+import dev.turboism.bootstrap.WeaveEffects;
+import dev.turboism.bootstrap.WeavePlan;
+import dev.turboism.bootstrap.WeaveSpec;
+import dev.turboism.bootstrap.WeaveTarget;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
@@ -16,12 +25,15 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 /** Owns the exact reviewed mesh-mirror transformer and its two-phase lifecycle. */
 public final class VerifiedMeshMirrorHookInstaller implements AutoCloseable {
+    private static final Admission ADMISSION = new Admission("cubism.mesh.mirror", PolicyCheck.SKIP, JvmCheck.ANY);
+
     /** Active premain installer reference shared between the contributor and agent failure cleanup. */
     public static final AtomicReference<AutoCloseable> CURRENT = TurboismAgent.PremainMirrorHookSlots.MESH_MIRROR;
 
@@ -51,6 +63,7 @@ public final class VerifiedMeshMirrorHookInstaller implements AutoCloseable {
     private dev.turboism.sdk.plugin.Registration contributionObserver;
     private final Object lifecycleLock = new Object();
     private volatile ClassLoader expectedHostLoader;
+    private VerifiedInstall<String> handle;
     private boolean installed;
     private boolean bound;
     private boolean closed;
@@ -284,8 +297,30 @@ public final class VerifiedMeshMirrorHookInstaller implements AutoCloseable {
                     throw new IllegalStateException("mesh mirror retransform is not supported");
                 }
                 rejectLoadedTargets();
-                HookInstrumentation.addTargetedTransformer(
-                        instrumentation, registeredTransformer, true, targetInternalNames);
+                final WeaveSpec<String> spec = new WeaveSpec<>(
+                        ADMISSION,
+                        "mesh mirror",
+                        ctx -> Optional.of("mesh-mirror"),
+                        new WeavePlan<>(
+                                (ignored, source) -> List.of(WeaveTarget.registeredOnlyInternalNames(
+                                        registeredTransformer, targetInternalNames)),
+                                WeavePlan.PostCheck.NONE),
+                        BridgeFactory.none(),
+                        WeaveEffects.none(),
+                        WeaveSpec.Options.builder()
+                                .restorePolicy(WeaveSpec.RestorePolicy.NONE)
+                                .lenientRemoval(false)
+                                .retransformUnavailableMessage("mesh mirror retransform is not supported")
+                                .build());
+                final ClassLoader contextLoader = hostClassLoader != null
+                        ? hostClassLoader
+                        : VerifiedMeshMirrorHookInstaller.class.getClassLoader();
+                final InstallContext context =
+                        InstallContext.withoutArtifact(instrumentation, contextLoader, loadedClasses);
+                final var attempt = VerifiedInstall.install(spec, context);
+                if (attempt instanceof VerifiedInstall.Attempt.Installed<String> ok) {
+                    handle = ok.hook();
+                }
                 installed = true;
                 report("MESH_MIRROR_DIAG stage=TRANSFORMER_REGISTERED");
             } catch (Throwable failure) {
@@ -480,13 +515,15 @@ public final class VerifiedMeshMirrorHookInstaller implements AutoCloseable {
         }
         if (installed) {
             installed = false;
-            try {
-                if (!instrumentation.removeTransformer(registeredTransformer)) {
+            final VerifiedInstall<String> toClose = handle;
+            handle = null;
+            if (toClose != null) {
+                try {
+                    toClose.close();
+                } catch (Throwable failure) {
+                    FatalErrors.rethrowIfFatal(failure);
                     failures.add("MESH_MIRROR_TRANSFORMER_REMOVE_FAILED");
                 }
-            } catch (Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                failures.add("MESH_MIRROR_TRANSFORMER_REMOVE_FAILED");
             }
             restoreLoadedTargets(failures);
         }
