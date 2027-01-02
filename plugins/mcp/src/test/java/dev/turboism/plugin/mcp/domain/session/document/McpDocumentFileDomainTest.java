@@ -450,6 +450,11 @@ class McpDocumentFileDomainTest {
         var ok = f.call(McpDocumentFileDomain.EXPORT_EMBEDDED_MODEL, bundleArgs);
         assertEquals("EXECUTED", ok.get("outcome"), ok.toString());
         assertEquals(1, f.saves);
+        assertEquals(
+                McpExecutionAffinity.DIRECT,
+                f.tools
+                        .registration(McpDocumentFileDomain.EXPORT_EMBEDDED_MODEL)
+                        .affinity());
         var opts = (EditorEmbeddedModelExportOptions) f.lastRequest.options().orElseThrow();
         assertEquals(Optional.of(CubismMocFormat.V5_00_00), opts.settings().targetFormat());
         assertFalse(opts.settings().includePhysicsJson());
@@ -462,6 +467,81 @@ class McpDocumentFileDomainTest {
         var rejectedSave = f.save(f.request("save-bundle", f.grantBundle(List.of("cmo3"))));
         assertEquals("NOT_APPLIED", rejectedSave.get("outcome"), rejectedSave.toString());
         assertEquals(1, f.saves);
+    }
+
+    @Test
+    void embeddedModelExportRunsCommandOffUiThreadWithUiAdmissionAndReadback() {
+        var f = new Fixture();
+        f.command = EditorFileCommand.EXPORT_EMBEDDED_MODEL;
+        f.commandId = EditorFileCommand.EXPORT_EMBEDDED_MODEL.id();
+
+        var onUiThread = new java.util.concurrent.atomic.AtomicBoolean(false);
+        var stateReadsOnUi = new java.util.ArrayList<Boolean>();
+        var isAvailableOnUi = new java.util.concurrent.atomic.AtomicReference<Boolean>();
+        var executeOnUi = new java.util.concurrent.atomic.AtomicReference<Boolean>();
+        var uiRuns = new java.util.concurrent.atomic.AtomicInteger();
+
+        var trackingExecution = new McpExecutionBridge(new UiScheduler() {
+            @Override
+            public Registration runOnUiThread(Runnable work) {
+                uiRuns.incrementAndGet();
+                boolean prev = onUiThread.getAndSet(true);
+                try {
+                    work.run();
+                } finally {
+                    onUiThread.set(prev);
+                }
+                return () -> {};
+            }
+
+            @Override
+            public Registration runOnUiThreadLater(Runnable work, Duration delay) {
+                throw new AssertionError();
+            }
+        });
+
+        f.onAvailable = () -> isAvailableOnUi.set(onUiThread.get());
+        f.onNative = () -> executeOnUi.set(onUiThread.get());
+
+        var trackingDomain = new McpDocumentFileDomain(
+                f.commands,
+                f.grants.domain,
+                trackingExecution,
+                () -> {
+                    stateReadsOnUi.add(onUiThread.get());
+                    return f.state;
+                },
+                f.documents);
+        var trackingTools = trackingDomain.tools();
+        assertEquals(
+                McpExecutionAffinity.DIRECT,
+                trackingTools
+                        .registration(McpDocumentFileDomain.EXPORT_EMBEDDED_MODEL)
+                        .affinity());
+
+        var args = Map.<String, Object>of(
+                "operationId",
+                "emb-off-ui",
+                "grantId",
+                f.grantBundle(List.of("moc3")),
+                "overwritePolicy",
+                "REJECT_EXISTING",
+                "expectedState",
+                new LinkedHashMap<>(f.state));
+        @SuppressWarnings("unchecked")
+        var out = (Map<String, Object>) McpRequestRegistry.inSession(
+                        f.session, () -> trackingTools.call(McpDocumentFileDomain.EXPORT_EMBEDDED_MODEL, args))
+                .get("structuredContent");
+
+        assertEquals("EXECUTED", out.get("outcome"), out.toString());
+        assertEquals(1, f.saves);
+        assertEquals(Boolean.TRUE, isAvailableOnUi.get(), "availability check must run on UI thread");
+        assertEquals(Boolean.FALSE, executeOnUi.get(), "commands.execute(request) must run off UI thread");
+        assertEquals(
+                List.of(Boolean.TRUE, Boolean.TRUE, Boolean.TRUE),
+                stateReadsOnUi,
+                "pre-check, post-grant re-check, and post-execute readback must run on UI thread");
+        assertEquals(3, uiRuns.get(), "expected exactly 3 short UI-thread hops (pre-check, re-check, readback)");
     }
 
     @Test
