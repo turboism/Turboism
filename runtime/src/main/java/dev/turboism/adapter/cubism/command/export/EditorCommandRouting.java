@@ -90,13 +90,23 @@ public final class EditorCommandRouting {
                     EXPORT_SCENE_AS_ANIMATED_GIF,
                     EXPORT_SCENE_AS_VIDEO -> CubismOperation.EXPORT_PROJECT;
             case CREATE_YURE -> CubismOperation.UPDATE_AUTO_YURE_BINDING;
-            case BLEND_SHAPE -> CubismOperation.UPDATE_BLEND_SHAPE_BINDING;
+            case BLEND_SHAPE, SHOW_MORPH_TARGET_CONSTRAINT_EDIT_DIALOG -> CubismOperation.UPDATE_BLEND_SHAPE_BINDING;
             case TEXTURE_ATLAS -> CubismOperation.UPDATE_MODEL_TEXTURES;
             case OPEN_PARAMETER_SETTING -> CubismOperation.UPDATE_PARAMETER_DEFINITION;
             case OPEN_PARAMETER_GROUP_SETTING -> CubismOperation.MANAGE_PARAMETER_GROUPS;
+            case ADD_PARAMETER_FOR_ROTATION_DEFORMER -> CubismOperation.MANAGE_PARAMETERS;
+            case AUTO_CREATE_DEFORMERS -> CubismOperation.MANAGE_DEFORMERS;
             case GENERATE_MESH_IN_MODELING_MODE, GENERATE_MESH_IN_MESH_EDITOR_MODE ->
                 CubismOperation.AUTO_GENERATE_DRAWABLE_MESH;
-            case MODEL_SETTING -> CubismOperation.UPDATE_MODEL_SETTINGS;
+            case CHANGE_MESH_DRAW_ORDER -> CubismOperation.SET_DRAWABLE_KEYFORM_DRAW_ORDER;
+            case CHANGE_ALL_MESH_DRAW_ORDER -> CubismOperation.SET_DRAWABLE_KEYFORM_DRAW_ORDERS_BATCH;
+            case EDIT_EXTENSION_INTERPOLATION -> CubismOperation.SET_PARAMETER_INTERPOLATION;
+            case INVERSION_OF_MOVEMENT, EDIT_REVERSE_ALL_KEYS -> CubismOperation.INVERT_PARAMETER_BINDINGS;
+            case OPEN_PASTE_BLEND_SETTING_DIALOG -> CubismOperation.UPDATE_SHAPE_PASTE_BLEND_SETTINGS;
+            case CREATE_SCENE_FROM_SOUNDS, NEW_ANIMATION -> CubismOperation.MANAGE_ANIMATION_SCENES;
+            case FADE_SETTING, REFLECT_FADE -> CubismOperation.UPDATE_ANIMATION_SCENE;
+            case LIPSYNC -> CubismOperation.UPDATE_ANIMATION_TRACK;
+            case MODEL_SETTING, RESIZE_MODEL_DOCUMENT -> CubismOperation.UPDATE_MODEL_SETTINGS;
             default -> CubismOperation.EXECUTE_EDITOR_COMMAND;
         };
     }
