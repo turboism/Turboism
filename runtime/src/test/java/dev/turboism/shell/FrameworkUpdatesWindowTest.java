@@ -1035,8 +1035,23 @@ class FrameworkUpdatesWindowTest {
             f.framework.pendingDownload = new CompletableFuture<>();
             final var pending = edt(f.window::triggerDownload);
             await(() -> f.framework.snapshot().phase() == CoreFrameworkUpdates.Phase.DOWNLOADING);
+            // Flushes deferred RepaintManager revalidation after progressBar becomes visible.
+            SwingSync.flushEdt();
             edt(() -> {
+                final java.awt.Container slot = f.window.progressBar().getParent();
+                if (slot != null) {
+                    slot.invalidate();
+                    if (slot.getParent() != null) {
+                        slot.getParent().invalidate();
+                    }
+                }
+                root.invalidate();
+                frame.validate();
+                frame.getRootPane().validate();
                 root.validate();
+                if (slot != null) {
+                    slot.validate();
+                }
                 assertTrue(f.window.progressBar().isShowing());
                 assertEquals(
                         channel,
@@ -1054,11 +1069,22 @@ class FrameworkUpdatesWindowTest {
             });
             final java.awt.Rectangle bar = edt(() -> SwingUtilities.convertRectangle(
                     f.window.progressBar().getParent(), f.window.progressBar().getBounds(), root));
+            final java.awt.Dimension preferredBar =
+                    edt(() -> f.window.progressBar().getPreferredSize());
             assertEquals(channel.getCenterY(), target.getCenterY(), CENTER_TOLERANCE_PX, "one header line");
             assertEquals(channel.getCenterY(), bar.getCenterY(), CENTER_TOLERANCE_PX);
             assertTrue(channel.getMaxX() < bar.getX());
             assertTrue(bar.getMaxX() < versionBlock.getX());
-            assertTrue(bar.width >= edt(() -> f.window.progressBar().getPreferredSize().width));
+            assertTrue(
+                    bar.width >= preferredBar.width,
+                    () -> "progressBar width must meet preferred width: bar="
+                            + bar
+                            + ", preferred="
+                            + preferredBar
+                            + ", channel="
+                            + channel
+                            + ", versionBlock="
+                            + versionBlock);
             edt(() -> {
                 f.window.triggerCancel();
                 return null;
