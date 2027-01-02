@@ -659,26 +659,77 @@ class PermissionCheckedSemanticCoverageTest {
         }
     }
 
+    private static List<Path> collectPermissionCheckedWrapperSources() throws IOException {
+        final Path handWrittenDir = Path.of("src/main/java/dev/turboism/adapter/cubism/permission");
+        assertTrue(
+                Files.isDirectory(handWrittenDir),
+                "Expected adapter/cubism/permission source directory at " + handWrittenDir.toAbsolutePath());
+
+        final Path generatedDir = resolveGeneratedPermissionWrappersDir();
+        assertTrue(
+                Files.isDirectory(generatedDir),
+                "Expected generated permission-wrappers directory at " + generatedDir.toAbsolutePath());
+
+        final List<Path> wrappers = new ArrayList<>();
+        try (Stream<Path> files = Files.list(handWrittenDir)) {
+            files.filter(p -> p.getFileName().toString().startsWith("PermissionChecked")
+                            && p.getFileName().toString().endsWith(".java"))
+                    .sorted()
+                    .forEach(wrappers::add);
+        }
+        final int handWrittenCount = wrappers.size();
+        try (Stream<Path> files = Files.list(generatedDir)) {
+            files.filter(p -> p.getFileName().toString().startsWith("PermissionChecked")
+                            && p.getFileName().toString().endsWith(".java"))
+                    .sorted()
+                    .forEach(wrappers::add);
+        }
+        assertTrue(handWrittenCount > 0, "Expected hand-written PermissionChecked*.java sources");
+        assertTrue(
+                wrappers.size() - handWrittenCount >= 15,
+                "Expected >= 15 generated PermissionChecked*.java wrapper sources, found "
+                        + (wrappers.size() - handWrittenCount));
+        return wrappers;
+    }
+
+    private static Path resolveGeneratedPermissionWrappersDir() {
+        final String suffix = "generated/sources/permission-wrappers/java/main/dev/turboism/adapter/cubism/permission";
+        final Path direct = Path.of("build").resolve(suffix);
+        if (Files.isDirectory(direct)) {
+            return direct;
+        }
+        final String worktreeId = System.getenv("TURBOISM_WORKTREE_ID");
+        if (worktreeId != null && !worktreeId.isBlank()) {
+            final Path worktreeCandidate =
+                    Path.of("..", "build", "worktree", worktreeId, "runtime").resolve(suffix);
+            if (Files.isDirectory(worktreeCandidate)) {
+                return worktreeCandidate;
+            }
+        }
+        final Path worktreesRoot = Path.of("..", "build", "worktree");
+        if (Files.isDirectory(worktreesRoot)) {
+            try (Stream<Path> dirs = Files.list(worktreesRoot)) {
+                for (final Path dir : dirs.toList()) {
+                    final Path candidate = dir.resolve("runtime").resolve(suffix);
+                    if (Files.isDirectory(candidate)) {
+                        return candidate;
+                    }
+                }
+            } catch (IOException ignored) {
+                // Fall through to direct path for clear assertion failure message.
+            }
+        }
+        return direct;
+    }
+
     @Test
     void everyPermissionCheckedWriteMethodDispatchesThroughSemanticLifecycle() throws IOException {
-        final Path cubismDir = Path.of("src/main/java/dev/turboism/adapter/cubism/permission");
-        assertTrue(
-                Files.isDirectory(cubismDir),
-                "Expected adapter/cubism/permission source directory at " + cubismDir.toAbsolutePath());
-
+        final List<Path> wrappers = collectPermissionCheckedWrapperSources();
         final List<String> violations = new ArrayList<>();
-        try (Stream<Path> files = Files.list(cubismDir)) {
-            final List<Path> wrappers = files.filter(
-                            p -> p.getFileName().toString().startsWith("PermissionChecked")
-                                    && p.getFileName().toString().endsWith(".java"))
-                    .sorted()
-                    .toList();
-            assertFalse(wrappers.isEmpty(), "Expected PermissionChecked*.java wrapper sources");
-            for (final Path wrapper : wrappers) {
-                final String fileName = wrapper.getFileName().toString();
-                final String className = fileName.substring(0, fileName.length() - ".java".length());
-                violations.addAll(findUninstrumentedWriteMethods(className, Files.readString(wrapper)));
-            }
+        for (final Path wrapper : wrappers) {
+            final String fileName = wrapper.getFileName().toString();
+            final String className = fileName.substring(0, fileName.length() - ".java".length());
+            violations.addAll(findUninstrumentedWriteMethods(className, Files.readString(wrapper)));
         }
         assertEquals(
                 List.of(), violations, "Found PermissionChecked* write methods bypassing semantic lifecycle dispatch");
@@ -691,31 +742,17 @@ class PermissionCheckedSemanticCoverageTest {
         assertTrue(
                 Files.isDirectory(editorDir),
                 "Expected adapter/cubism/editor source directory at " + editorDir.toAbsolutePath());
-        final Path permissionDir = Path.of("src/main/java/dev/turboism/adapter/cubism/permission");
-        assertTrue(
-                Files.isDirectory(permissionDir),
-                "Expected adapter/cubism/permission source directory at " + permissionDir.toAbsolutePath());
 
         final Set<String> vetoGuardedMethodNames = collectVetoGuardedDelegateMethodNames(editorDir);
         assertFalse(vetoGuardedMethodNames.isEmpty(), "Expected vetoOrThrow-protected delegate methods in editor/");
 
+        final List<Path> wrappers = collectPermissionCheckedWrapperSources();
         final List<String> violations = new ArrayList<>();
-        try (Stream<Path> files = Files.list(permissionDir)) {
-            final List<Path> wrappers = files.filter(
-                            p -> p.getFileName().toString().startsWith("PermissionChecked")
-                                    && p.getFileName().toString().endsWith(".java"))
-                    .sorted()
-                    .toList();
-            assertFalse(wrappers.isEmpty(), "Expected PermissionChecked*.java wrapper sources");
-            for (final Path wrapper : wrappers) {
-                final String fileName = wrapper.getFileName().toString();
-                final String className = fileName.substring(0, fileName.length() - ".java".length());
-                violations.addAll(findEagerVetoGuardedWriteMethods(
-                        className,
-                        Files.readString(wrapper),
-                        vetoGuardedMethodNames,
-                        VETO_GUARDED_EXEMPTION_ALLOWLIST));
-            }
+        for (final Path wrapper : wrappers) {
+            final String fileName = wrapper.getFileName().toString();
+            final String className = fileName.substring(0, fileName.length() - ".java".length());
+            violations.addAll(findEagerVetoGuardedWriteMethods(
+                    className, Files.readString(wrapper), vetoGuardedMethodNames, VETO_GUARDED_EXEMPTION_ALLOWLIST));
         }
         assertEquals(
                 List.of(),

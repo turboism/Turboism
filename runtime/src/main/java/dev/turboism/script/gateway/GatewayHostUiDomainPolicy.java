@@ -4,16 +4,12 @@ import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.permissions.BoundaryNarrowingPolicy;
 import dev.turboism.permissions.ServiceGate;
 import dev.turboism.permissions.ServiceGateInstaller;
-import dev.turboism.sdk.config.PluginConfigRegistry;
 import dev.turboism.sdk.event.CancellableEvent;
-import dev.turboism.sdk.hostread.AsyncHostReadService;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginService;
 import dev.turboism.sdk.plugin.PluginServiceDirectory;
-import dev.turboism.sdk.storage.PluginStorage;
-import dev.turboism.sdk.ui.UserFileAccessService;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -39,21 +35,6 @@ final class GatewayHostUiDomainPolicy {
             buildNarrowedServiceGateTables();
 
     private GatewayHostUiDomainPolicy() {}
-
-    static HandleCapabilityScope enforceHostUiExplicitDomain(
-            final GatewayPermissionPolicy.ClassPermissionMetadata metadata,
-            final String memberName,
-            final Set<String> grantedPermissionIds) {
-        if (metadata.explicitDomain() == GatewayPermissionPrimitives.ExplicitDomain.APPEARANCE_MODEL) {
-            if (memberName != null && (memberName.startsWith("set") || memberName.startsWith("replace"))) {
-                GatewayPermissionPrimitives.requirePermission(
-                        grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
-                return GatewayCubismDomainPolicy.SCOPE_CUBISM_MODEL_WRITE;
-            }
-            return HandleCapabilityScope.unprivilegedReadOnly();
-        }
-        throw new IllegalStateException("Unexpected Host/UI domain: " + metadata.explicitDomain());
-    }
 
     static HandleCapabilityScope enforceEventPayload(
             final GatewayPermissionPolicy.ClassPermissionMetadata metadata,
@@ -91,31 +72,6 @@ final class GatewayHostUiDomainPolicy {
                     PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
         }
         return null;
-    }
-
-    static Object unavailableHostUiContextAccessor(final String methodName, final Set<String> scriptPermissions) {
-        return switch (methodName) {
-            case "userFiles" ->
-                GatewayPermissionPolicy.isServicePermittedInNarrowedSession(
-                                UserFileAccessService.class, scriptPermissions)
-                        ? null
-                        : UserFileAccessService.unavailable();
-            case "config" ->
-                GatewayPermissionPolicy.isServicePermittedInNarrowedSession(
-                                PluginConfigRegistry.class, scriptPermissions)
-                        ? null
-                        : PluginConfigRegistry.unavailable();
-            case "storage" ->
-                GatewayPermissionPolicy.isServicePermittedInNarrowedSession(PluginStorage.class, scriptPermissions)
-                        ? null
-                        : PluginStorage.unavailable();
-            case "hostReads" ->
-                GatewayPermissionPolicy.isServicePermittedInNarrowedSession(
-                                AsyncHostReadService.class, scriptPermissions)
-                        ? null
-                        : AsyncHostReadService.unavailable();
-            default -> null;
-        };
     }
 
     static PluginContext narrowStandaloneContext(
