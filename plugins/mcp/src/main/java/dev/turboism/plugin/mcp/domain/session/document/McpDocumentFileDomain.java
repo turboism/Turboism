@@ -578,6 +578,8 @@ public final class McpDocumentFileDomain {
 
     private static boolean isOffEdtFileCommand(EditorFileCommand command) {
         return command == EditorFileCommand.REIMPORT_PSD
+                || command == EditorFileCommand.IMPORT_MOTION
+                || command == EditorFileCommand.EXPORT_MOTION
                 || command == EditorFileCommand.EXPORT_MODEL_PART_PACKAGE
                 || command == EditorFileCommand.IMPORT_MODEL_PART_PACKAGE
                 || command == EditorFileCommand.EXPORT_EMBEDDED_MODEL;
