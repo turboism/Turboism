@@ -8,6 +8,7 @@ import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecode
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.sanitize;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.summary;
 
+import dev.turboism.adapter.cubism.editor.history.decoder.swing.SwingUndoWriteFootprintScanner;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
 import dev.turboism.mapping.verification.StaticSelector;
@@ -174,13 +175,33 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
                 VerifiedMemberResolver resolver, Object edit, String label, SwingUndoDecodeContext context);
     }
 
+    @FunctionalInterface
+    interface LiveTargetExtractor {
+        void extract(VerifiedMemberResolver resolver, Object edit, LiveTargetCollector collector);
+    }
+
+    interface LiveTargetCollector extends SwingUndoWriteFootprintScanner.TargetCollector {}
+
     interface Tier2RouteRegistrar {
         void register(String classAlias, Set<String> requiredAliases, Tier2Handler handler);
 
-        void registerContextual(String classAlias, Set<String> requiredAliases, ContextualTier2Handler handler);
+        default void registerContextual(
+                final String classAlias, final Set<String> requiredAliases, final ContextualTier2Handler handler) {
+            registerContextual(classAlias, requiredAliases, handler, null);
+        }
+
+        void registerContextual(
+                String classAlias,
+                Set<String> requiredAliases,
+                ContextualTier2Handler handler,
+                LiveTargetExtractor targetExtractor);
     }
 
-    private record Tier2Route(Set<String> requiredAliases, ContextualTier2Handler handler) {}
+    private record Tier2Route(
+            Set<String> requiredAliases,
+            ContextualTier2Handler handler,
+            boolean contextual,
+            LiveTargetExtractor targetExtractor) {}
 
     private record Tier2Binding(Map<String, Tier2Route> routes, HistoryDecoderRuntime handles) {}
 
@@ -380,7 +401,16 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
             final Optional<List<?>> tableBatchEdits = uiCore.readTableBatchEdits(resolver, edit);
             if (tableBatchEdits.isPresent()) {
                 final Optional<CompoundProjection> projected = projectChildGroup(
-                        resolver, tableBatchEdits.orElseThrow(), domain, label, context, budget, depth, false, false);
+                        resolver,
+                        edit,
+                        tableBatchEdits.orElseThrow(),
+                        domain,
+                        label,
+                        context,
+                        budget,
+                        depth,
+                        false,
+                        false);
                 if (projected.isPresent()) {
                     final CompoundProjection group = projected.orElseThrow();
                     return new SwingDecodeResult(
@@ -393,7 +423,8 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
                 return decodeInternal(resolver, legacyDelegate.orElseThrow(), context, budget, depth + 1);
             }
 
-            final Optional<Tier2Decode> tier2 = decodeTier2(resolver, edit, label, context);
+            final SwingUndoDecodeContext effectiveContext = budget.effectiveContext(edit, context);
+            final Optional<Tier2Decode> tier2 = decodeTier2(resolver, edit, label, effectiveContext);
             if (tier2.isPresent()) {
                 final Tier2Decode decoded = tier2.orElseThrow();
                 return new SwingDecodeResult(
@@ -418,15 +449,23 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
             final Object edit,
             final String label,
             final SwingUndoDecodeContext context) {
-        final Class<?> editClass = edit.getClass();
-        if (editClass.getClassLoader() != resolver.hostClassLoader()) {
-            return Optional.empty();
-        }
-        final Tier2Route route = tier2DispatchTable(resolver).get(editClass.getName());
-        if (route == null || !SwingUndoDecoderSupport.authorized(resolver, route.requiredAliases())) {
+        final Tier2Route route = tier2RouteFor(resolver, edit);
+        if (route == null) {
             return Optional.empty();
         }
         return route.handler().decode(resolver, edit, label, context);
+    }
+
+    private Tier2Route tier2RouteFor(final VerifiedMemberResolver resolver, final Object edit) {
+        final Class<?> editClass = edit.getClass();
+        if (editClass.getClassLoader() != resolver.hostClassLoader()) {
+            return null;
+        }
+        final Tier2Route route = tier2DispatchTable(resolver).get(editClass.getName());
+        if (route == null || !SwingUndoDecoderSupport.authorized(resolver, route.requiredAliases())) {
+            return null;
+        }
+        return route;
     }
 
     private Map<String, Tier2Route> tier2DispatchTable(final VerifiedMemberResolver resolver) {
@@ -460,16 +499,30 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
             @Override
             public void register(
                     final String classAlias, final Set<String> requiredAliases, final Tier2Handler handler) {
-                registerContextual(
+                registerRoute(
                         classAlias,
                         requiredAliases,
                         (res, edit, label, context) ->
-                                handler.decode(res, edit, label).map(Tier2Decode::of));
+                                handler.decode(res, edit, label).map(Tier2Decode::of),
+                        false,
+                        null);
             }
 
             @Override
             public void registerContextual(
-                    final String classAlias, final Set<String> requiredAliases, final ContextualTier2Handler handler) {
+                    final String classAlias,
+                    final Set<String> requiredAliases,
+                    final ContextualTier2Handler handler,
+                    final LiveTargetExtractor targetExtractor) {
+                registerRoute(classAlias, requiredAliases, handler, true, targetExtractor);
+            }
+
+            private void registerRoute(
+                    final String classAlias,
+                    final Set<String> requiredAliases,
+                    final ContextualTier2Handler handler,
+                    final boolean contextual,
+                    final LiveTargetExtractor targetExtractor) {
                 if (!hasAllAliases(resolver, requiredAliases) || !resolver.hasAlias(classAlias)) {
                     return;
                 }
@@ -478,7 +531,8 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
                     return;
                 }
                 routes.putIfAbsent(
-                        selector.ownerInternalName().replace('/', '.'), new Tier2Route(requiredAliases, handler));
+                        selector.ownerInternalName().replace('/', '.'),
+                        new Tier2Route(requiredAliases, handler, contextual, targetExtractor));
             }
         };
 
@@ -527,7 +581,7 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
         if (rawList.isEmpty() || !(rawList.orElseThrow() instanceof List<?> childEdits)) {
             return Optional.empty();
         }
-        return projectChildGroup(resolver, childEdits, domain, label, context, budget, depth, false, true);
+        return projectChildGroup(resolver, edit, childEdits, domain, label, context, budget, depth, false, true);
     }
 
     private Optional<CompoundProjection> decodeNestedManager(
@@ -550,6 +604,7 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
         }
         return projectChildGroup(
                 resolver,
+                edit,
                 childEdits,
                 SwingUndoDomainClassifier.UNKNOWN_DOMAIN,
                 label,
@@ -623,6 +678,7 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
 
     private Optional<CompoundProjection> projectChildGroup(
             final VerifiedMemberResolver resolver,
+            final Object parentEdit,
             final List<?> childEdits,
             final String parentDomain,
             final String label,
@@ -649,6 +705,9 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
                     parentDomain,
                     false));
         }
+        if (context == SwingUndoDecodeContext.ADD_EDIT_TIP && !budget.isWriteScanCompleted()) {
+            withholdEarlierWriters(resolver, parentEdit, childEdits, budget, depth);
+        }
         final int limit = Math.min(total, MAX_CHILDREN);
         final List<HistoryEntryDetail> projected = new ArrayList<>(limit);
         SwingDecodeResult singleChildResult = null;
@@ -662,7 +721,8 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
                 allFull = false;
                 continue;
             }
-            final SwingDecodeResult childResult = decodeInternal(resolver, child, context, budget, depth + 1);
+            final SwingUndoDecodeContext childContext = budget.effectiveContext(child, context);
+            final SwingDecodeResult childResult = decodeInternal(resolver, child, childContext, budget, depth + 1);
             if (total == 1) {
                 singleChildResult = childResult;
             }
@@ -849,9 +909,115 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
         }
     }
 
+    private void withholdEarlierWriters(
+            final VerifiedMemberResolver resolver,
+            final Object parentEdit,
+            final List<?> childEdits,
+            final DecodeBudget budget,
+            final int depth) {
+        budget.markWriteScanCompleted();
+        final SwingUndoWriteFootprintScanner.ScanResult result = SwingUndoWriteFootprintScanner.scan(
+                parentEdit,
+                childEdits,
+                depth,
+                MAX_DEPTH,
+                MAX_CHILDREN,
+                MAX_NODES,
+                budget.copyVisited(),
+                budget.nodeCount(),
+                (node, collector) -> inspectWriteFootprintNode(resolver, node, collector));
+        if (result.withholdAll()) {
+            budget.withholdAllLivePostState();
+            return;
+        }
+        for (final Object withheld : result.withheldEdits()) {
+            budget.withholdLivePostState(withheld);
+        }
+    }
+
+    private SwingUndoWriteFootprintScanner.NodeStep inspectWriteFootprintNode(
+            final VerifiedMemberResolver resolver,
+            final Object edit,
+            final SwingUndoWriteFootprintScanner.TargetCollector collector) {
+        if (isExactInstance(resolver, EditorSwingHistorySliceLoader.COMPOUND_EDIT_CLASS_ALIAS, edit)) {
+            final Optional<Object> rawList =
+                    readField(resolver, EditorSwingHistorySliceLoader.COMPOUND_EDIT_EDITS_FIELD_ALIAS, edit);
+            if (rawList.isPresent() && rawList.orElseThrow() instanceof List<?> childEdits) {
+                return new SwingUndoWriteFootprintScanner.NodeStep.Children(childEdits);
+            }
+            return SwingUndoWriteFootprintScanner.NodeStep.Leaf.UNKNOWN;
+        }
+        if (isExactInstance(resolver, EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS, edit)) {
+            if (authorized(
+                    resolver,
+                    Set.of(
+                            EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS,
+                            EditorSwingHistorySliceLoader.MANAGER_EDITS_ALIAS))) {
+                final Optional<Object> rawList =
+                        invoke(resolver, EditorSwingHistorySliceLoader.MANAGER_EDITS_ALIAS, edit);
+                if (rawList.isPresent() && rawList.orElseThrow() instanceof List<?> childEdits) {
+                    return new SwingUndoWriteFootprintScanner.NodeStep.Children(childEdits);
+                }
+            }
+            return SwingUndoWriteFootprintScanner.NodeStep.Leaf.UNKNOWN;
+        }
+        if (isExactInstance(resolver, EditorSwingHistorySliceLoader.NATIVE_BRIDGE_CLASS_ALIAS, edit)) {
+            return SwingUndoWriteFootprintScanner.NodeStep.Leaf.UNKNOWN;
+        }
+        final Optional<List<?>> tableBatchEdits = uiCore.readTableBatchEdits(resolver, edit);
+        if (tableBatchEdits.isPresent()) {
+            return new SwingUndoWriteFootprintScanner.NodeStep.Children(tableBatchEdits.orElseThrow());
+        }
+        final Optional<Object> legacyDelegate = legacyUi.readDelegate(resolver, edit);
+        if (legacyDelegate.isPresent()) {
+            return new SwingUndoWriteFootprintScanner.NodeStep.Delegate(legacyDelegate.orElseThrow());
+        }
+        final Tier2Route route = tier2RouteFor(resolver, edit);
+        if (route == null) {
+            return SwingUndoWriteFootprintScanner.NodeStep.Leaf.UNKNOWN;
+        }
+        if (!route.contextual()) {
+            return SwingUndoWriteFootprintScanner.NodeStep.Leaf.NON_CONTEXTUAL;
+        }
+        final LiveTargetExtractor extractor = route.targetExtractor();
+        if (extractor == null) {
+            return SwingUndoWriteFootprintScanner.NodeStep.Leaf.CONTEXTUAL_UNRESOLVABLE;
+        }
+        extractor.extract(resolver, edit, adaptTargetCollector(collector));
+        return SwingUndoWriteFootprintScanner.NodeStep.Leaf.CONTEXTUAL_EXTRACTED;
+    }
+
+    private static LiveTargetCollector adaptTargetCollector(
+            final SwingUndoWriteFootprintScanner.TargetCollector delegate) {
+        return new LiveTargetCollector() {
+            @Override
+            public void recordIdentity(final Object target) {
+                delegate.recordIdentity(target);
+            }
+
+            @Override
+            public void recordComposite(final Object owner, final Object subKey) {
+                delegate.recordComposite(owner, subKey);
+            }
+
+            @Override
+            public void recordTableCell(final Object table, final int row, final int col) {
+                delegate.recordTableCell(table, row, col);
+            }
+
+            @Override
+            public void recordValue(final String namespace, final Object key) {
+                delegate.recordValue(namespace, key);
+            }
+        };
+    }
+
     private static final class DecodeBudget {
         private final Set<Object> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+        private final Set<Object> withheldLivePostState = Collections.newSetFromMap(new IdentityHashMap<>());
         private int nodes;
+        private boolean writeScanCompleted;
+        private boolean allLivePostStateWithheld;
 
         boolean enter(final Object node, final int depth) {
             if (depth > MAX_DEPTH || nodes >= MAX_NODES || !visited.add(node)) {
@@ -859,6 +1025,44 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
             }
             nodes++;
             return true;
+        }
+
+        Set<Object> copyVisited() {
+            final Set<Object> copy = Collections.newSetFromMap(new IdentityHashMap<>());
+            copy.addAll(visited);
+            return copy;
+        }
+
+        int nodeCount() {
+            return nodes;
+        }
+
+        boolean isWriteScanCompleted() {
+            return writeScanCompleted;
+        }
+
+        void markWriteScanCompleted() {
+            this.writeScanCompleted = true;
+        }
+
+        void withholdAllLivePostState() {
+            this.allLivePostStateWithheld = true;
+        }
+
+        void withholdLivePostState(final Object edit) {
+            if (edit != null) {
+                this.withheldLivePostState.add(edit);
+            }
+        }
+
+        SwingUndoDecodeContext effectiveContext(final Object edit, final SwingUndoDecodeContext requested) {
+            if (requested != SwingUndoDecodeContext.ADD_EDIT_TIP) {
+                return requested;
+            }
+            if (allLivePostStateWithheld || withheldLivePostState.contains(edit)) {
+                return SwingUndoDecodeContext.SNAPSHOT_PROJECTION;
+            }
+            return requested;
         }
     }
 }

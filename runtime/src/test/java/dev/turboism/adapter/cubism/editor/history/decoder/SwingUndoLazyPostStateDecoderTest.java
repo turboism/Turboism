@@ -1673,6 +1673,378 @@ final class SwingUndoLazyPostStateDecoderTest {
     }
 
     @Test
+    void compoundEditSuppressesEarlierSameTargetWriterAndPreservesNonOverlappingAndNestedLastWriters()
+            throws Exception {
+        final DynamicClassLoader loader = new DynamicClassLoader();
+        final VerifiedMemberResolver resolver =
+                EditorSwingHistorySliceLoader.loadForVersion(VERSION, loader).orElseThrow();
+
+        final StaticSelector compoundClassSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.COMPOUND_EDIT_CLASS_ALIAS);
+        final StaticSelector compoundEditsSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.COMPOUND_EDIT_EDITS_FIELD_ALIAS);
+        final StaticSelector startClassSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_START_EDIT_CLASS_ALIAS);
+        final StaticSelector startTrackSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_START_EDIT_TRACK_ALIAS);
+        final StaticSelector startBeforeSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_START_EDIT_BEFORE_ALIAS);
+        final StaticSelector startAfterSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_START_EDIT_AFTER_ALIAS);
+        final StaticSelector startMethodSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_TRACK_START_METHOD_ALIAS);
+
+        final Class<?> trackType = defineBeanWithMethods(
+                loader, startMethodSel.ownerInternalName(), Map.of(startMethodSel.memberName(), "()I"));
+        final Object trackA = trackType.getDeclaredConstructor().newInstance();
+        setField(trackA, startMethodSel.memberName() + "_val", 90);
+        final Object trackB = trackType.getDeclaredConstructor().newInstance();
+        setField(trackB, startMethodSel.memberName() + "_val", 120);
+
+        final Class<?> compoundClass = defineUndoEditWithFields(
+                loader, compoundClassSel.ownerInternalName(), "Compound", List.of(compoundEditsSel));
+        final Class<?> startEditClass = defineUndoEditWithFields(
+                loader,
+                startClassSel.ownerInternalName(),
+                "Start",
+                List.of(startTrackSel, startBeforeSel, startAfterSel));
+
+        // 1) Same target twice in one compound edit: earlier writer suppressed, last writer FULL
+        final Object sameA1 = startEditClass.getDeclaredConstructor().newInstance();
+        setField(sameA1, startTrackSel.memberName(), trackA);
+        setField(sameA1, startBeforeSel.memberName(), 10);
+        final Object sameA2 = startEditClass.getDeclaredConstructor().newInstance();
+        setField(sameA2, startTrackSel.memberName(), trackA);
+        setField(sameA2, startBeforeSel.memberName(), 40);
+
+        final Object sameTargetCompound = compoundClass.getDeclaredConstructor().newInstance();
+        setField(sameTargetCompound, compoundEditsSel.memberName(), new java.util.ArrayList<>(List.of(sameA1, sameA2)));
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult sameTargetResult =
+                registry.decode(resolver, sameTargetCompound, SwingUndoDecodeContext.ADD_EDIT_TIP);
+        assertEquals(
+                HistoryAction.DetailLevel.PARTIAL, sameTargetResult.detail().detailLevel());
+        assertTrue(sameTargetResult.lazyPostStatePending());
+        final var sameChildren = sameTargetResult.detail().group().orElseThrow().children();
+        assertEquals(2, sameChildren.size());
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, sameChildren.get(0).detailLevel());
+        assertEquals(Optional.of("10"), sameChildren.get(0).changes().get(0).before());
+        assertEquals(Optional.empty(), sameChildren.get(0).changes().get(0).after());
+        assertEquals(HistoryAction.DetailLevel.FULL, sameChildren.get(1).detailLevel());
+        assertEquals(Optional.of("40"), sameChildren.get(1).changes().get(0).before());
+        assertEquals(Optional.of("90"), sameChildren.get(1).changes().get(0).after());
+
+        // 2) Distinct targets in one compound edit: both stay FULL at ADD_EDIT_TIP
+        final Object distinctA = startEditClass.getDeclaredConstructor().newInstance();
+        setField(distinctA, startTrackSel.memberName(), trackA);
+        setField(distinctA, startBeforeSel.memberName(), 15);
+        final Object distinctB = startEditClass.getDeclaredConstructor().newInstance();
+        setField(distinctB, startTrackSel.memberName(), trackB);
+        setField(distinctB, startBeforeSel.memberName(), 25);
+
+        final Object distinctCompound = compoundClass.getDeclaredConstructor().newInstance();
+        setField(
+                distinctCompound,
+                compoundEditsSel.memberName(),
+                new java.util.ArrayList<>(List.of(distinctA, distinctB)));
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult distinctResult =
+                registry.decode(resolver, distinctCompound, SwingUndoDecodeContext.ADD_EDIT_TIP);
+        assertEquals(HistoryAction.DetailLevel.FULL, distinctResult.detail().detailLevel());
+        assertFalse(distinctResult.lazyPostStatePending());
+        final var distinctChildren =
+                distinctResult.detail().group().orElseThrow().children();
+        assertEquals(2, distinctChildren.size());
+        assertEquals(HistoryAction.DetailLevel.FULL, distinctChildren.get(0).detailLevel());
+        assertEquals(Optional.of("90"), distinctChildren.get(0).changes().get(0).after());
+        assertEquals(HistoryAction.DetailLevel.FULL, distinctChildren.get(1).detailLevel());
+        assertEquals(
+                Optional.of("120"), distinctChildren.get(1).changes().get(0).after());
+
+        // 3) Nested compound edit: cross-level last-writer isolation
+        // Outer: [outerA1(trackA), Inner([innerA2(trackA), innerB1(trackB)]), outerB2(trackB)]
+        final Object outerA1 = startEditClass.getDeclaredConstructor().newInstance();
+        setField(outerA1, startTrackSel.memberName(), trackA);
+        setField(outerA1, startBeforeSel.memberName(), 5);
+        final Object innerA2 = startEditClass.getDeclaredConstructor().newInstance();
+        setField(innerA2, startTrackSel.memberName(), trackA);
+        setField(innerA2, startBeforeSel.memberName(), 35);
+        final Object innerB1 = startEditClass.getDeclaredConstructor().newInstance();
+        setField(innerB1, startTrackSel.memberName(), trackB);
+        setField(innerB1, startBeforeSel.memberName(), 50);
+        final Object outerB2 = startEditClass.getDeclaredConstructor().newInstance();
+        setField(outerB2, startTrackSel.memberName(), trackB);
+        setField(outerB2, startBeforeSel.memberName(), 80);
+
+        final Object innerCompound = compoundClass.getDeclaredConstructor().newInstance();
+        setField(innerCompound, compoundEditsSel.memberName(), new java.util.ArrayList<>(List.of(innerA2, innerB1)));
+        final Object outerCompound = compoundClass.getDeclaredConstructor().newInstance();
+        setField(
+                outerCompound,
+                compoundEditsSel.memberName(),
+                new java.util.ArrayList<>(List.of(outerA1, innerCompound, outerB2)));
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult nestedResult =
+                registry.decode(resolver, outerCompound, SwingUndoDecodeContext.ADD_EDIT_TIP);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, nestedResult.detail().detailLevel());
+        assertTrue(nestedResult.lazyPostStatePending());
+        final var outerChildren = nestedResult.detail().group().orElseThrow().children();
+        assertEquals(3, outerChildren.size());
+        // outerA1 is superseded by innerA2 -> PARTIAL
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, outerChildren.get(0).detailLevel());
+        assertEquals(Optional.empty(), outerChildren.get(0).changes().get(0).after());
+        // innerCompound: innerA2 is last writer of trackA -> FULL; innerB1 is superseded by outerB2 -> PARTIAL
+        final var innerChildren = outerChildren.get(1).group().orElseThrow().children();
+        assertEquals(2, innerChildren.size());
+        assertEquals(HistoryAction.DetailLevel.FULL, innerChildren.get(0).detailLevel());
+        assertEquals(Optional.of("90"), innerChildren.get(0).changes().get(0).after());
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, innerChildren.get(1).detailLevel());
+        assertEquals(Optional.empty(), innerChildren.get(1).changes().get(0).after());
+        // outerB2 is last writer of trackB -> FULL
+        assertEquals(HistoryAction.DetailLevel.FULL, outerChildren.get(2).detailLevel());
+        assertEquals(Optional.of("120"), outerChildren.get(2).changes().get(0).after());
+    }
+
+    @Test
+    void tableBatchEditIsolatesCompositeTableCellKeys() throws Exception {
+        final DynamicClassLoader loader = new DynamicClassLoader();
+        final VerifiedMemberResolver resolver =
+                EditorSwingHistorySliceLoader.loadForVersion(VERSION, loader).orElseThrow();
+
+        final StaticSelector batchClassSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.swing-ui.com-live2d-ui-swing-impl-cap-e-e.class");
+        final StaticSelector batchEditsSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.swing-ui.com-live2d-ui-swing-impl-cap-e-e.edits");
+        final StaticSelector cellClassSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.swing-ui.com-live2d-ui-swing-impl-cap-e-c.class");
+        final StaticSelector cellRowSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.swing-ui.com-live2d-ui-swing-impl-cap-e-c.row");
+        final StaticSelector cellColSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.swing-ui.com-live2d-ui-swing-impl-cap-e-c.column");
+        final StaticSelector cellBeforeSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.swing-ui.com-live2d-ui-swing-impl-cap-e-c.before");
+        final StaticSelector cellAfterSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.swing-ui.com-live2d-ui-swing-impl-cap-e-c.after");
+        final StaticSelector cellTableSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.SWING_UI_CELL_EDIT_TABLE_ALIAS);
+
+        final Class<?> tableClass = defineJTableSubclass(loader, cellTableSel.descriptor());
+        final Class<?> batchClass = defineUndoEditWithFields(
+                loader, batchClassSel.ownerInternalName(), "Table Batch", List.of(batchEditsSel));
+        final Class<?> cellEditClass = defineUndoEditWithFields(
+                loader,
+                cellClassSel.ownerInternalName(),
+                "Table Cell",
+                List.of(cellRowSel, cellColSel, cellBeforeSel, cellAfterSel, cellTableSel));
+
+        final JTable table = (JTable) tableClass.getDeclaredConstructor().newInstance();
+        table.setModel(new DefaultTableModel(new Object[][] {{"final00", "final01"}}, new Object[] {"C0", "C1"}));
+
+        // 1) Distinct cells (0,0) and (0,1) on the same table -> both FULL
+        final Object cell00 = cellEditClass.getDeclaredConstructor().newInstance();
+        setField(cell00, cellTableSel.memberName(), table);
+        setField(cell00, cellRowSel.memberName(), 0);
+        setField(cell00, cellColSel.memberName(), 0);
+        setField(cell00, cellBeforeSel.memberName(), "before00");
+
+        final Object cell01 = cellEditClass.getDeclaredConstructor().newInstance();
+        setField(cell01, cellTableSel.memberName(), table);
+        setField(cell01, cellRowSel.memberName(), 0);
+        setField(cell01, cellColSel.memberName(), 1);
+        setField(cell01, cellBeforeSel.memberName(), "before01");
+
+        final Object distinctBatch = batchClass.getDeclaredConstructor().newInstance();
+        setField(distinctBatch, batchEditsSel.memberName(), new java.util.ArrayList<>(List.of(cell00, cell01)));
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult distinctResult =
+                registry.decode(resolver, distinctBatch, SwingUndoDecodeContext.ADD_EDIT_TIP);
+        assertEquals(HistoryAction.DetailLevel.FULL, distinctResult.detail().detailLevel());
+        assertFalse(distinctResult.lazyPostStatePending());
+        final var distinctChildren =
+                distinctResult.detail().group().orElseThrow().children();
+        assertEquals(2, distinctChildren.size());
+        assertEquals(
+                Optional.of("final00"), distinctChildren.get(0).changes().get(0).after());
+        assertEquals(
+                Optional.of("final01"), distinctChildren.get(1).changes().get(0).after());
+
+        // 2) Same cell (0,0) written twice -> earlier cell edit suppressed, later cell edit FULL
+        final Object cell00First = cellEditClass.getDeclaredConstructor().newInstance();
+        setField(cell00First, cellTableSel.memberName(), table);
+        setField(cell00First, cellRowSel.memberName(), 0);
+        setField(cell00First, cellColSel.memberName(), 0);
+        setField(cell00First, cellBeforeSel.memberName(), "v0");
+
+        final Object cell00Second = cellEditClass.getDeclaredConstructor().newInstance();
+        setField(cell00Second, cellTableSel.memberName(), table);
+        setField(cell00Second, cellRowSel.memberName(), 0);
+        setField(cell00Second, cellColSel.memberName(), 0);
+        setField(cell00Second, cellBeforeSel.memberName(), "v1");
+
+        final Object overlapBatch = batchClass.getDeclaredConstructor().newInstance();
+        setField(
+                overlapBatch,
+                batchEditsSel.memberName(),
+                new java.util.ArrayList<>(List.of(cell00First, cell00Second)));
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult overlapResult =
+                registry.decode(resolver, overlapBatch, SwingUndoDecodeContext.ADD_EDIT_TIP);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, overlapResult.detail().detailLevel());
+        assertTrue(overlapResult.lazyPostStatePending());
+        final var overlapChildren = overlapResult.detail().group().orElseThrow().children();
+        assertEquals(2, overlapChildren.size());
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, overlapChildren.get(0).detailLevel());
+        assertEquals(Optional.of("v0"), overlapChildren.get(0).changes().get(0).before());
+        assertEquals(Optional.empty(), overlapChildren.get(0).changes().get(0).after());
+        assertEquals(HistoryAction.DetailLevel.FULL, overlapChildren.get(1).detailLevel());
+        assertEquals(Optional.of("v1"), overlapChildren.get(1).changes().get(0).before());
+        assertEquals(
+                Optional.of("final00"), overlapChildren.get(1).changes().get(0).after());
+    }
+
+    @Test
+    void compoundEditTruncationNullCycleAndUnknownChildActAsLiveReadBarriers() throws Exception {
+        final DynamicClassLoader loader = new DynamicClassLoader();
+        final VerifiedMemberResolver resolver =
+                EditorSwingHistorySliceLoader.loadForVersion(VERSION, loader).orElseThrow();
+
+        final StaticSelector compoundClassSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.COMPOUND_EDIT_CLASS_ALIAS);
+        final StaticSelector compoundEditsSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.COMPOUND_EDIT_EDITS_FIELD_ALIAS);
+        final StaticSelector startClassSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_START_EDIT_CLASS_ALIAS);
+        final StaticSelector startTrackSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_START_EDIT_TRACK_ALIAS);
+        final StaticSelector startBeforeSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_START_EDIT_BEFORE_ALIAS);
+        final StaticSelector startAfterSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_START_EDIT_AFTER_ALIAS);
+        final StaticSelector startMethodSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_TRACK_START_METHOD_ALIAS);
+
+        final Class<?> trackType = defineBeanWithMethods(
+                loader, startMethodSel.ownerInternalName(), Map.of(startMethodSel.memberName(), "()I"));
+        final Class<?> compoundClass = defineUndoEditWithFields(
+                loader, compoundClassSel.ownerInternalName(), "Compound", List.of(compoundEditsSel));
+        final Class<?> startEditClass = defineUndoEditWithFields(
+                loader,
+                startClassSel.ownerInternalName(),
+                "Start",
+                List.of(startTrackSel, startBeforeSel, startAfterSel));
+
+        // 1) Truncation (total > MAX_CHILDREN = 64): every projected writer must suppress live read
+        final java.util.ArrayList<Object> truncatedChildren = new java.util.ArrayList<>();
+        for (int i = 0; i < SwingUndoDecoderRegistry.MAX_CHILDREN + 1; i++) {
+            final Object track = trackType.getDeclaredConstructor().newInstance();
+            setField(track, startMethodSel.memberName() + "_val", 100 + i);
+            final Object edit = startEditClass.getDeclaredConstructor().newInstance();
+            setField(edit, startTrackSel.memberName(), track);
+            setField(edit, startBeforeSel.memberName(), i);
+            truncatedChildren.add(edit);
+        }
+        final Object truncatedCompound = compoundClass.getDeclaredConstructor().newInstance();
+        setField(truncatedCompound, compoundEditsSel.memberName(), truncatedChildren);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult truncatedResult =
+                registry.decode(resolver, truncatedCompound, SwingUndoDecodeContext.ADD_EDIT_TIP);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, truncatedResult.detail().detailLevel());
+        assertTrue(truncatedResult.lazyPostStatePending());
+        assertTrue(truncatedResult.detail().group().orElseThrow().truncated());
+        for (final var child : truncatedResult.detail().group().orElseThrow().children()) {
+            assertEquals(HistoryAction.DetailLevel.PARTIAL, child.detailLevel());
+            assertEquals(Optional.empty(), child.changes().get(0).after());
+        }
+
+        // 2) Unknown Tier-1 child barrier: writer before unknown is suppressed, writer after unknown stays FULL
+        final Object trackBefore = trackType.getDeclaredConstructor().newInstance();
+        setField(trackBefore, startMethodSel.memberName() + "_val", 55);
+        final Object editBeforeUnknown = startEditClass.getDeclaredConstructor().newInstance();
+        setField(editBeforeUnknown, startTrackSel.memberName(), trackBefore);
+        setField(editBeforeUnknown, startBeforeSel.memberName(), 10);
+
+        final UndoableEdit unknownChild = new AbstractUndoableEdit();
+
+        final Object trackAfter = trackType.getDeclaredConstructor().newInstance();
+        setField(trackAfter, startMethodSel.memberName() + "_val", 77);
+        final Object editAfterUnknown = startEditClass.getDeclaredConstructor().newInstance();
+        setField(editAfterUnknown, startTrackSel.memberName(), trackAfter);
+        setField(editAfterUnknown, startBeforeSel.memberName(), 20);
+
+        final Object unknownBarrierCompound =
+                compoundClass.getDeclaredConstructor().newInstance();
+        setField(
+                unknownBarrierCompound,
+                compoundEditsSel.memberName(),
+                new java.util.ArrayList<>(List.of(editBeforeUnknown, unknownChild, editAfterUnknown)));
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult unknownBarrierResult =
+                registry.decode(resolver, unknownBarrierCompound, SwingUndoDecodeContext.ADD_EDIT_TIP);
+        assertEquals(
+                HistoryAction.DetailLevel.PARTIAL, unknownBarrierResult.detail().detailLevel());
+        assertTrue(unknownBarrierResult.lazyPostStatePending());
+        final var barrierChildren =
+                unknownBarrierResult.detail().group().orElseThrow().children();
+        assertEquals(3, barrierChildren.size());
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, barrierChildren.get(0).detailLevel());
+        assertEquals(Optional.empty(), barrierChildren.get(0).changes().get(0).after());
+        assertEquals(HistoryAction.DetailLevel.FULL, barrierChildren.get(2).detailLevel());
+        assertEquals(Optional.of("77"), barrierChildren.get(2).changes().get(0).after());
+
+        // 3) Null child makes scan incomplete -> all writers suppressed
+        final java.util.ArrayList<Object> withNull = new java.util.ArrayList<>();
+        withNull.add(editAfterUnknown);
+        withNull.add(null);
+        final Object nullCompound = compoundClass.getDeclaredConstructor().newInstance();
+        setField(nullCompound, compoundEditsSel.memberName(), withNull);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult nullResult =
+                registry.decode(resolver, nullCompound, SwingUndoDecodeContext.ADD_EDIT_TIP);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, nullResult.detail().detailLevel());
+        assertTrue(nullResult.lazyPostStatePending());
+        assertEquals(
+                HistoryAction.DetailLevel.PARTIAL,
+                nullResult.detail().group().orElseThrow().children().get(0).detailLevel());
+        assertEquals(
+                Optional.empty(),
+                nullResult
+                        .detail()
+                        .group()
+                        .orElseThrow()
+                        .children()
+                        .get(0)
+                        .changes()
+                        .get(0)
+                        .after());
+
+        // 4) Cyclic reference makes scan incomplete -> all writers suppressed
+        final Object cyclicCompound = compoundClass.getDeclaredConstructor().newInstance();
+        final java.util.ArrayList<Object> cyclicList = new java.util.ArrayList<>();
+        cyclicList.add(editAfterUnknown);
+        cyclicList.add(cyclicCompound);
+        setField(cyclicCompound, compoundEditsSel.memberName(), cyclicList);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult cyclicResult =
+                registry.decode(resolver, cyclicCompound, SwingUndoDecodeContext.ADD_EDIT_TIP);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, cyclicResult.detail().detailLevel());
+        assertTrue(cyclicResult.lazyPostStatePending());
+        assertEquals(
+                HistoryAction.DetailLevel.PARTIAL,
+                cyclicResult.detail().group().orElseThrow().children().get(0).detailLevel());
+        assertEquals(
+                Optional.empty(),
+                cyclicResult
+                        .detail()
+                        .group()
+                        .orElseThrow()
+                        .children()
+                        .get(0)
+                        .changes()
+                        .get(0)
+                        .after());
+    }
+
+    @Test
     void movieAttrEditResolvesLazyPostStateWithMvAttrSummaries() throws Exception {
         final DynamicClassLoader loader = new DynamicClassLoader();
         final VerifiedMemberResolver resolver =
