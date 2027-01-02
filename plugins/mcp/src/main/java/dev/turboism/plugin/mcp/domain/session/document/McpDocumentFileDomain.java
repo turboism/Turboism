@@ -597,7 +597,9 @@ public final class McpDocumentFileDomain {
                 || command == EditorFileCommand.IMPORT_MODEL_PART_PACKAGE
                 || command == EditorFileCommand.EXPORT_EMBEDDED_MODEL
                 || command == EditorFileCommand.EXPORT_AS_TEMPLATE
-                || command == EditorFileCommand.MODELING_TEMPLATE;
+                || command == EditorFileCommand.MODELING_TEMPLATE
+                || command == EditorFileCommand.REPLACE_MODEL
+                || command == EditorFileCommand.REPLACE_MODEL_RESOURCE;
     }
 
     private static boolean expectsUnchangedModelState(EditorFileCommand command, boolean useDocumentSnapshot) {

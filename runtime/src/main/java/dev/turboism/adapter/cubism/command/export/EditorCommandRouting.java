@@ -199,7 +199,9 @@ public final class EditorCommandRouting {
                     EXPORT_PNG_SEQUENCE,
                     EXPORT_EMBEDDED_MODEL,
                     EXPORT_AS_TEMPLATE,
-                    MODELING_TEMPLATE -> true;
+                    MODELING_TEMPLATE,
+                    REPLACE_MODEL,
+                    REPLACE_MODEL_RESOURCE -> true;
             default -> false;
         };
     }

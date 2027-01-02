@@ -1,21 +1,21 @@
 package dev.turboism.adapter.cubism.editor.timeline;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.timeline.resource.Cmo3PreloadSupport;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
+import dev.turboism.mapping.verification.VerifiedAccessException;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent;
 import java.io.File;
-import java.io.IOException;
-import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 
 /**
  * Unified event-driven coordinator for animation model replacement and file-backed resource
@@ -44,6 +44,8 @@ public final class EditorAnimationModelReplacementService implements AutoCloseab
     static final String RESOURCE_DATA_CLASS = "cubism.editor-model.resource-data.class";
     static final String RESOURCE_DATA_RESOURCE_REF = "cubism.editor-model.resource-data.resource-ref";
     static final String RESOURCE_REF_SRC_FILE = "cubism.editor-model.resource-ref.src-file";
+    static final String RESOURCE_REF_IS_VALID = "cubism.editor-model.resource-ref.is-valid";
+    static final String RESOURCE_REF_IS_AVAILABLE = "cubism.editor-model.resource-ref.is-available";
     static final String RESOURCE_REF_RELOAD = "cubism.editor-model.resource-ref.reload";
     static final String RESOURCE_FILE_CLASS = "cubism.editor-model.resource-file.class";
     static final String RESOURCE_FILE_SET_SRC_FILE = "cubism.editor-model.resource-file.set-src-file";
@@ -96,37 +98,106 @@ public final class EditorAnimationModelReplacementService implements AutoCloseab
             RESOURCE_RELOAD_CONTEXT_COMPANION,
             RESOURCE_RELOAD_CONTEXT_CREATE);
 
-    private static final byte[] CAFF_MAGIC = {'C', 'A', 'F', 'F'};
-    private static final long MIN_CAFF_HEADER_BYTES = 58L;
-    private static final String CMO3_EXTENSION = ".cmo3";
     private static final int APPEND_INDEX = -1;
     private static final String RELINK_UNDO_LABEL = "Turboism: Relink Animation Resource";
     private static final String REPLACE_MODEL_UNDO_LABEL = "Turboism: Replace Track Model";
+    private static final String RELINK_COMMIT_DISPATCH_LABEL = "Cubism animation resource relink";
+    private static final String REPLACE_MODEL_COMMIT_DISPATCH_LABEL = "Cubism animation track model replace";
     private static final String STANDALONE_IDENTITY = "animation-model-replacement";
     private static final Object STANDALONE_SUBJECT = new Object();
+
+    /**
+     * Immutable file fingerprint captured off-EDT to detect whether an already-loaded
+     * {@code .cmo3} resource still matches the target file on disk.
+     *
+     * @param normalizedPath absolute normalized file path
+     * @param size file size in bytes
+     * @param lastModifiedMillis last modification timestamp in epoch milliseconds
+     */
+    public record FileFingerprint(Path normalizedPath, long size, long lastModifiedMillis) {
+        /**
+         * Validates that {@code normalizedPath} is non-null.
+         *
+         * @param normalizedPath absolute normalized file path
+         * @param size file size in bytes
+         * @param lastModifiedMillis last modification timestamp in epoch milliseconds
+         */
+        public FileFingerprint {
+            Objects.requireNonNull(normalizedPath, "normalizedPath");
+        }
+    }
+
+    /**
+     * Prevalidated {@code .cmo3} file and its off-EDT fingerprint ready for staged model
+     * replacement or resource relinking.
+     *
+     * @param file replacement {@code .cmo3} file
+     * @param fingerprint off-EDT file fingerprint
+     */
+    public record PreparedCmo3File(File file, FileFingerprint fingerprint) {
+        /**
+         * Validates that {@code file} and {@code fingerprint} are non-null.
+         *
+         * @param file replacement {@code .cmo3} file
+         * @param fingerprint off-EDT file fingerprint
+         */
+        public PreparedCmo3File {
+            Objects.requireNonNull(file, "file");
+            Objects.requireNonNull(fingerprint, "fingerprint");
+        }
+    }
+
+    @FunctionalInterface
+    interface PreloadFallbackHandler {
+        void onOffEdtPreloadFallback(String cubismVersion, RuntimeException failure);
+    }
+
+    private record PreparedModelReplacement(Object preloadedRef, FileFingerprint fingerprint) {
+        static PreparedModelReplacement preloaded(final Object preloadedRef, final FileFingerprint fingerprint) {
+            return new PreparedModelReplacement(preloadedRef, fingerprint);
+        }
+
+        static PreparedModelReplacement deferredToEdt(final FileFingerprint fingerprint) {
+            return new PreparedModelReplacement(null, fingerprint);
+        }
+    }
+
+    private record PreparedRelinkContext(Object prewarmedReloadContext, FileFingerprint fingerprint) {}
 
     private final EditorTimelineAccessCore core;
     private final VerifiedMemberResolver resolver;
     private final AnimationResourceLifecycleEvents lifecycleEvents;
+    private final PreloadFallbackHandler preloadFallbackHandler;
     private final boolean ownsCore;
 
     EditorAnimationModelReplacementService(final EditorTimelineAccessCore core) {
-        this(core, null, false);
+        this(core, null, false, null);
     }
 
     EditorAnimationModelReplacementService(
             final EditorTimelineAccessCore core, final AnimationResourceLifecycleEvents lifecycleEvents) {
-        this(core, lifecycleEvents, false);
+        this(core, lifecycleEvents, false, null);
+    }
+
+    EditorAnimationModelReplacementService(
+            final EditorTimelineAccessCore core,
+            final AnimationResourceLifecycleEvents lifecycleEvents,
+            final PreloadFallbackHandler preloadFallbackHandler) {
+        this(core, lifecycleEvents, false, preloadFallbackHandler);
     }
 
     private EditorAnimationModelReplacementService(
             final EditorTimelineAccessCore core,
             final AnimationResourceLifecycleEvents lifecycleEvents,
-            final boolean ownsCore) {
+            final boolean ownsCore,
+            final PreloadFallbackHandler preloadFallbackHandler) {
         this.core = Objects.requireNonNull(core, "core");
         this.resolver = core.resolver;
         this.lifecycleEvents = lifecycleEvents;
         this.ownsCore = ownsCore;
+        this.preloadFallbackHandler = preloadFallbackHandler != null
+                ? preloadFallbackHandler
+                : Cmo3PreloadSupport::recordOffEdtPreloadFallbackVersion;
     }
 
     /**
@@ -179,7 +250,8 @@ public final class EditorAnimationModelReplacementService implements AutoCloseab
                         STANDALONE_SUBJECT,
                         authoringCoordinator),
                 lifecycleEvents,
-                true);
+                true,
+                null);
     }
 
     /**
@@ -235,43 +307,30 @@ public final class EditorAnimationModelReplacementService implements AutoCloseab
      * @param file path to the candidate {@code .cmo3} model file to validate
      */
     public static void validateCmo3File(final Path file) {
-        if (file == null) {
-            throw new IllegalArgumentException("Replacement .cmo3 model file must not be null.");
-        }
-        final Path fileName = file.getFileName();
-        if (fileName == null || !fileName.toString().toLowerCase(Locale.ROOT).endsWith(CMO3_EXTENSION)) {
-            throw new IllegalArgumentException("Replacement model file must have .cmo3 extension: " + fileName);
-        }
-        if (!Files.exists(file) || !Files.isRegularFile(file) || !Files.isReadable(file)) {
-            throw new IllegalArgumentException(
-                    "Replacement .cmo3 model file does not exist or is unreadable: " + fileName);
-        }
-        try {
-            final long size = Files.size(file);
-            if (size < MIN_CAFF_HEADER_BYTES) {
-                throw new IllegalArgumentException("Replacement .cmo3 model file is empty or truncated: " + fileName);
-            }
-            final byte[] header = new byte[CAFF_MAGIC.length];
-            try (InputStream in = Files.newInputStream(file)) {
-                int offset = 0;
-                while (offset < header.length) {
-                    final int read = in.read(header, offset, header.length - offset);
-                    if (read < 0) {
-                        throw new IllegalArgumentException(
-                                "Replacement .cmo3 model file has an incomplete header: " + fileName);
-                    }
-                    offset += read;
-                }
-            }
-            for (int i = 0; i < CAFF_MAGIC.length; i++) {
-                if (header[i] != CAFF_MAGIC[i]) {
-                    throw new IllegalArgumentException(
-                            "Replacement .cmo3 model file does not have a valid CAFF archive header: " + fileName);
-                }
-            }
-        } catch (IOException ioError) {
-            throw new IllegalArgumentException("Unable to read replacement .cmo3 model file: " + fileName, ioError);
-        }
+        prepareCmo3File(file);
+    }
+
+    /**
+     * Performs lightweight off-EDT {@code .cmo3} CAFF archive validation and captures the file's
+     * normalized path, byte size, and modification timestamp for downstream preload and reuse
+     * checks.
+     *
+     * @param file path to the candidate {@code .cmo3} model file to validate
+     * @return prevalidated file wrapper and captured fingerprint
+     */
+    public static PreparedCmo3File prepareCmo3File(final Path file) {
+        final Cmo3PreloadSupport.ValidatedCmo3 validated = Cmo3PreloadSupport.validateCmo3File(file);
+        return new PreparedCmo3File(
+                validated.file(),
+                new FileFingerprint(validated.normalizedPath(), validated.size(), validated.lastModifiedMillis()));
+    }
+
+    static void resetOffEdtPreloadCapabilityForTests() {
+        Cmo3PreloadSupport.resetOffEdtPreloadCapabilityForTests();
+    }
+
+    static boolean isOffEdtPreloadFallbackRecorded(final String cubismVersion) {
+        return Cmo3PreloadSupport.isOffEdtPreloadFallbackRecorded(cubismVersion);
     }
 
     /**
@@ -297,6 +356,33 @@ public final class EditorAnimationModelReplacementService implements AutoCloseab
         relinkResource(sceneDocument, animation, resourceRef, newFile, requireCmo3, operation, Optional.empty());
     }
 
+    /**
+     * Relinks an existing file-backed animation resource using a prevalidated {@code .cmo3} file
+     * prepared off-EDT.
+     *
+     * @param sceneDocument active animation scene document
+     * @param animation host animation object owning the resource manager
+     * @param resourceRef file-backed animation resource reference to relink
+     * @param preparedFile prevalidated {@code .cmo3} file and fingerprint
+     */
+    public void relinkResource(
+            final Object sceneDocument,
+            final Object animation,
+            final Object resourceRef,
+            final PreparedCmo3File preparedFile) {
+        Objects.requireNonNull(preparedFile, "preparedFile");
+        relinkResourceInternal(
+                sceneDocument,
+                animation,
+                resourceRef,
+                preparedFile.file(),
+                true,
+                preparedFile,
+                AnimationResourceLifecycleEvent.Operation.REPLACE_MODEL_RESOURCE,
+                Optional.empty(),
+                null);
+    }
+
     void relinkResource(
             final Object sceneDocument,
             final Object animation,
@@ -305,6 +391,42 @@ public final class EditorAnimationModelReplacementService implements AutoCloseab
             final boolean requireCmo3,
             final AnimationResourceLifecycleEvent.Operation operation,
             final Optional<String> entryGuid) {
+        relinkResourceInternal(
+                sceneDocument, animation, resourceRef, newFile, requireCmo3, null, operation, entryGuid, null);
+    }
+
+    <T> T relinkResourceAndReadOnEdt(
+            final Object sceneDocument,
+            final Object animation,
+            final Object resourceRef,
+            final File newFile,
+            final boolean requireCmo3,
+            final PreparedCmo3File preValidated,
+            final AnimationResourceLifecycleEvent.Operation operation,
+            final Optional<String> entryGuid,
+            final Supplier<T> postCommitOnEdt) {
+        return relinkResourceInternal(
+                sceneDocument,
+                animation,
+                resourceRef,
+                newFile,
+                requireCmo3,
+                preValidated,
+                operation,
+                entryGuid,
+                postCommitOnEdt);
+    }
+
+    private <T> T relinkResourceInternal(
+            final Object sceneDocument,
+            final Object animation,
+            final Object resourceRef,
+            final File newFile,
+            final boolean requireCmo3,
+            final PreparedCmo3File preValidated,
+            final AnimationResourceLifecycleEvent.Operation operation,
+            final Optional<String> entryGuid,
+            final Supplier<T> postCommitOnEdt) {
         Objects.requireNonNull(sceneDocument, "sceneDocument");
         Objects.requireNonNull(animation, "animation");
         Objects.requireNonNull(resourceRef, "resourceRef");
@@ -317,14 +439,11 @@ public final class EditorAnimationModelReplacementService implements AutoCloseab
         }
         final boolean isModelResource = requireCmo3
                 || core.handles().animation().resourceLinkedModelClass().isInstance(resourceRef);
-        if (isModelResource) {
-            validateCmo3File(newFile.toPath());
-        } else if (!Files.exists(newFile.toPath())) {
-            throw new IllegalArgumentException("Replacement resource file does not exist: " + newFile.getName());
-        }
+        final PreparedRelinkContext prepared = prepareRelinkOffEdt(newFile, isModelResource, preValidated);
+        final FileFingerprint targetFingerprint = prepared.fingerprint();
 
         final Optional<String> targetName = AnimationResourceLifecycleEvents.nonBlankOptional(newFile.getName());
-        EditorHostThread.dispatch("Cubism animation resource relink", () -> {
+        return EditorHostThread.dispatch(RELINK_COMMIT_DISPATCH_LABEL, () -> {
             final Object resourceManager = resourceManager(animation);
             final Object rawPreviousFile =
                     core.handles().animation().resourceRefSrcFile().invoke(resourceRef);
@@ -337,6 +456,14 @@ public final class EditorAnimationModelReplacementService implements AutoCloseab
                 }
                 boolean succeeded = false;
                 try {
+                    final FileFingerprint previousLoadedFingerprint =
+                            Cmo3PreloadSupport.getLoadedFingerprint(resourceRef) instanceof FileFingerprint fp
+                                    ? fp
+                                    : null;
+                    final boolean unchangedLoadedTarget =
+                            isSameLoadedFingerprintAndReady(resourceRef, previousLoadedFingerprint, targetFingerprint);
+                    final AtomicReference<Object> prewarmedContextRef =
+                            new AtomicReference<>(prepared.prewarmedReloadContext());
                     core.writeWithLambdaUndo(
                             sceneDocument,
                             resourceManager,
@@ -346,8 +473,12 @@ public final class EditorAnimationModelReplacementService implements AutoCloseab
                                         .animation()
                                         .resourceFileSetSrcFile()
                                         .invoke(resourceRef, previousFile);
-                                if (previousFile != null) {
-                                    reloadResource(resourceRef);
+                                if (previousFile != null && !unchangedLoadedTarget) {
+                                    if (!isAlreadyLoadedForFile(resourceRef, previousFile, previousLoadedFingerprint)) {
+                                        reloadResource(resourceRef, null);
+                                        Cmo3PreloadSupport.updateLoadedFingerprint(
+                                                resourceRef, previousLoadedFingerprint);
+                                    }
                                 }
                                 core.handles()
                                         .animation()
@@ -364,7 +495,11 @@ public final class EditorAnimationModelReplacementService implements AutoCloseab
                                         .animation()
                                         .resourceFileSetSrcFile()
                                         .invoke(resourceRef, newFile);
-                                reloadResource(resourceRef);
+                                if (!unchangedLoadedTarget
+                                        && !isAlreadyLoadedForFingerprint(resourceRef, targetFingerprint)) {
+                                    reloadResource(resourceRef, null);
+                                    Cmo3PreloadSupport.recordLoadedFingerprint(resourceRef, targetFingerprint);
+                                }
                                 core.handles()
                                         .animation()
                                         .resourceManagerUpdateMap()
@@ -380,7 +515,10 @@ public final class EditorAnimationModelReplacementService implements AutoCloseab
                                         .animation()
                                         .resourceFileSetSrcFile()
                                         .invoke(resourceRef, newFile);
-                                reloadResource(resourceRef);
+                                if (!unchangedLoadedTarget) {
+                                    reloadResource(resourceRef, prewarmedContextRef.getAndSet(null));
+                                    Cmo3PreloadSupport.recordLoadedFingerprint(resourceRef, targetFingerprint);
+                                }
                                 core.handles()
                                         .animation()
                                         .resourceManagerUpdateMap()
@@ -403,16 +541,17 @@ public final class EditorAnimationModelReplacementService implements AutoCloseab
                     }
                 }
             });
-            return null;
+            return postCommitOnEdt != null ? postCommitOnEdt.get() : null;
         });
     }
 
     /**
      * Replaces the {@code CResource_Linked_Model} bound to a Live2D model track inside one native
-     * {@code ACEditMode} + {@code LambdaUndo} transaction. Reuses an existing registered resource
-     * from {@code CResourceManager.getResourceFor(File)} when present, or constructs and registers
-     * a new {@code CResource_Linked_Model} under {@code rootGroup} + {@code updateMap()} when
-     * absent, rolling back the track binding and newly created entry on Undo or failure.
+     * {@code ACEditMode} + {@code LambdaUndo} transaction. Performs off-EDT {@code .cmo3}
+     * prevalidation, fingerprinting, and unmounted resource preloading (with automatic EDT fallback
+     * if the host rejects off-EDT preloading), then atomically registers or reuses the resource in
+     * {@code CResourceManager}, switches the track reference, and refreshes maps and views once on
+     * the EDT.
      *
      * @param sceneDocument active animation scene document
      * @param animation host animation object owning the resource manager
@@ -421,16 +560,36 @@ public final class EditorAnimationModelReplacementService implements AutoCloseab
      */
     public void replaceModelOnTrack(
             final Object sceneDocument, final Object animation, final Object modelTrack, final File newFile) {
+        Objects.requireNonNull(newFile, "newFile");
+        replaceModelOnTrack(sceneDocument, animation, modelTrack, prepareCmo3File(newFile.toPath()));
+    }
+
+    /**
+     * Replaces the {@code CResource_Linked_Model} bound to a Live2D model track using a
+     * prevalidated {@code .cmo3} file prepared off-EDT.
+     *
+     * @param sceneDocument active animation scene document
+     * @param animation host animation object owning the resource manager
+     * @param modelTrack host Live2D model track whose linked model resource is replaced
+     * @param preparedFile prevalidated {@code .cmo3} file and fingerprint
+     */
+    public void replaceModelOnTrack(
+            final Object sceneDocument,
+            final Object animation,
+            final Object modelTrack,
+            final PreparedCmo3File preparedFile) {
         Objects.requireNonNull(sceneDocument, "sceneDocument");
         Objects.requireNonNull(animation, "animation");
         Objects.requireNonNull(modelTrack, "modelTrack");
-        Objects.requireNonNull(newFile, "newFile");
-        validateCmo3File(newFile.toPath());
+        Objects.requireNonNull(preparedFile, "preparedFile");
+        final File newFile = preparedFile.file();
+        final PreparedModelReplacement prepared = prepareModelReplacementOffEdt(preparedFile);
+        final FileFingerprint targetFingerprint = prepared.fingerprint();
 
         final AnimationResourceLifecycleEvent.Operation operation =
                 AnimationResourceLifecycleEvent.Operation.REPLACE_MODEL;
         final Optional<String> targetName = AnimationResourceLifecycleEvents.nonBlankOptional(newFile.getName());
-        EditorHostThread.dispatch("Cubism animation track model replace", () -> {
+        EditorHostThread.dispatch(REPLACE_MODEL_COMMIT_DISPATCH_LABEL, () -> {
             final Object resourceManager = resourceManager(animation);
             final Object rootGroup = rootGroup(resourceManager);
             final Object previousRef =
@@ -453,6 +612,7 @@ public final class EditorAnimationModelReplacementService implements AutoCloseab
                             .resourceManagerGetResourceFor()
                             .invoke(resourceManager, newFile);
                     final boolean createdNew;
+                    final boolean preloadedForTarget;
                     final Object targetRef;
                     if (existing != null
                             && core.handles()
@@ -461,6 +621,11 @@ public final class EditorAnimationModelReplacementService implements AutoCloseab
                                     .isInstance(existing)) {
                         targetRef = existing;
                         createdNew = false;
+                        preloadedForTarget = false;
+                    } else if (prepared.preloadedRef() != null) {
+                        targetRef = prepared.preloadedRef();
+                        createdNew = true;
+                        preloadedForTarget = true;
                     } else {
                         targetRef = core.handles()
                                 .animation()
@@ -471,6 +636,7 @@ public final class EditorAnimationModelReplacementService implements AutoCloseab
                                     "Failed to construct linked model resource for: " + newFile.getName());
                         }
                         createdNew = true;
+                        preloadedForTarget = false;
                     }
                     final AtomicReference<Object> createdEntryRef = new AtomicReference<>();
 
@@ -525,16 +691,15 @@ public final class EditorAnimationModelReplacementService implements AutoCloseab
                                                 .invoke(rootGroup, targetRef, APPEND_INDEX);
                                         createdEntryRef.set(findEntryForResourceRef(rootGroup, targetRef));
                                     }
-                                    core.handles()
-                                            .animation()
-                                            .resourceManagerUpdateMap()
-                                            .invoke(resourceManager);
                                 }
                                 core.handles()
                                         .animation()
                                         .trackModelResetModel()
                                         .invoke(modelTrack, targetRef);
-                                reloadResource(targetRef);
+                                if (!isResourceReadyAndUnchanged(targetRef, targetFingerprint)) {
+                                    reloadResource(targetRef, null);
+                                    Cmo3PreloadSupport.recordLoadedFingerprint(targetRef, targetFingerprint);
+                                }
                                 core.handles()
                                         .animation()
                                         .resourceManagerUpdateMap()
@@ -552,16 +717,19 @@ public final class EditorAnimationModelReplacementService implements AutoCloseab
                                             .resourceGroupAddRef()
                                             .invoke(rootGroup, targetRef, APPEND_INDEX);
                                     createdEntryRef.set(findEntryForResourceRef(rootGroup, targetRef));
-                                    core.handles()
-                                            .animation()
-                                            .resourceManagerUpdateMap()
-                                            .invoke(resourceManager);
                                 }
                                 core.handles()
                                         .animation()
                                         .trackModelResetModel()
                                         .invoke(modelTrack, targetRef);
-                                reloadResource(targetRef);
+                                if (preloadedForTarget) {
+                                    Cmo3PreloadSupport.recordLoadedFingerprint(targetRef, targetFingerprint);
+                                } else if (!createdNew && isResourceReadyAndUnchanged(targetRef, targetFingerprint)) {
+                                    Cmo3PreloadSupport.recordLoadedFingerprint(targetRef, targetFingerprint);
+                                } else {
+                                    reloadResource(targetRef, null);
+                                    Cmo3PreloadSupport.recordLoadedFingerprint(targetRef, targetFingerprint);
+                                }
                                 core.handles()
                                         .animation()
                                         .resourceManagerUpdateMap()
@@ -587,8 +755,128 @@ public final class EditorAnimationModelReplacementService implements AutoCloseab
         });
     }
 
-    private void reloadResource(final Object resourceRef) {
-        final Object context = createReloadContext();
+    private PreparedModelReplacement prepareModelReplacementOffEdt(final PreparedCmo3File preparedFile) {
+        final FileFingerprint fingerprint = preparedFile.fingerprint();
+        if (EditorHostThread.isCurrent() || !Cmo3PreloadSupport.isOffEdtPreloadAllowed(resolver.cubismVersion())) {
+            return PreparedModelReplacement.deferredToEdt(fingerprint);
+        }
+        try {
+            final Object candidate =
+                    core.handles().animation().newResourceLinkedModelCreate().construct(preparedFile.file());
+            if (candidate == null) {
+                return PreparedModelReplacement.deferredToEdt(fingerprint);
+            }
+            reloadResource(candidate, null);
+            return PreparedModelReplacement.preloaded(candidate, fingerprint);
+        } catch (VerifiedAccessException accessFailure) {
+            if (accessFailure.failureKind() == VerifiedAccessException.FailureKind.RESOLUTION) {
+                throw accessFailure;
+            }
+            notifyOffEdtPreloadFallback(accessFailure);
+            return PreparedModelReplacement.deferredToEdt(fingerprint);
+        } catch (RuntimeException failure) {
+            notifyOffEdtPreloadFallback(failure);
+            return PreparedModelReplacement.deferredToEdt(fingerprint);
+        }
+    }
+
+    private PreparedRelinkContext prepareRelinkOffEdt(
+            final File newFile, final boolean isModelResource, final PreparedCmo3File preValidated) {
+        final FileFingerprint fingerprint;
+        if (isModelResource) {
+            final PreparedCmo3File validated = preValidated != null ? preValidated : prepareCmo3File(newFile.toPath());
+            fingerprint = validated.fingerprint();
+        } else {
+            final Path path = newFile.toPath();
+            if (!Files.exists(path)) {
+                throw new IllegalArgumentException("Replacement resource file does not exist: " + newFile.getName());
+            }
+            final Cmo3PreloadSupport.ValidatedCmo3 meta = Cmo3PreloadSupport.captureMetadataQuietly(path);
+            fingerprint = meta != null
+                    ? new FileFingerprint(meta.normalizedPath(), meta.size(), meta.lastModifiedMillis())
+                    : null;
+        }
+        if (EditorHostThread.isCurrent() || !Cmo3PreloadSupport.isOffEdtPreloadAllowed(resolver.cubismVersion())) {
+            return new PreparedRelinkContext(null, fingerprint);
+        }
+        try {
+            return new PreparedRelinkContext(createReloadContext(), fingerprint);
+        } catch (VerifiedAccessException accessFailure) {
+            if (accessFailure.failureKind() == VerifiedAccessException.FailureKind.RESOLUTION) {
+                throw accessFailure;
+            }
+            notifyOffEdtPreloadFallback(accessFailure);
+            return new PreparedRelinkContext(null, fingerprint);
+        } catch (RuntimeException failure) {
+            notifyOffEdtPreloadFallback(failure);
+            return new PreparedRelinkContext(null, fingerprint);
+        }
+    }
+
+    private void notifyOffEdtPreloadFallback(final RuntimeException failure) {
+        final String version = resolver.cubismVersion();
+        Cmo3PreloadSupport.recordOffEdtPreloadFallbackVersion(version, failure);
+        preloadFallbackHandler.onOffEdtPreloadFallback(version, failure);
+    }
+
+    private boolean isResourceReadyAndUnchanged(final Object resourceRef, final FileFingerprint targetFingerprint) {
+        if (resourceRef == null || targetFingerprint == null || !isResourceValidAndAvailable(resourceRef)) {
+            return false;
+        }
+        final Object rawSrcFile =
+                core.handles().animation().resourceRefSrcFile().invoke(resourceRef);
+        if (!(rawSrcFile instanceof File srcFile)) {
+            return false;
+        }
+        if (!srcFile.toPath().toAbsolutePath().normalize().equals(targetFingerprint.normalizedPath())) {
+            return false;
+        }
+        final Object cached = Cmo3PreloadSupport.getLoadedFingerprint(resourceRef);
+        return cached == null || cached.equals(targetFingerprint);
+    }
+
+    private boolean isSameLoadedFingerprintAndReady(
+            final Object resourceRef,
+            final FileFingerprint previousLoadedFingerprint,
+            final FileFingerprint targetFingerprint) {
+        return previousLoadedFingerprint != null
+                && targetFingerprint != null
+                && previousLoadedFingerprint.equals(targetFingerprint)
+                && isResourceValidAndAvailable(resourceRef);
+    }
+
+    private boolean isAlreadyLoadedForFile(
+            final Object resourceRef, final File expectedFile, final FileFingerprint expectedFingerprint) {
+        if (expectedFile == null || expectedFingerprint == null || !isResourceValidAndAvailable(resourceRef)) {
+            return false;
+        }
+        final Object currentLoaded = Cmo3PreloadSupport.getLoadedFingerprint(resourceRef);
+        return currentLoaded != null && currentLoaded.equals(expectedFingerprint);
+    }
+
+    private boolean isAlreadyLoadedForFingerprint(final Object resourceRef, final FileFingerprint targetFingerprint) {
+        if (targetFingerprint == null || !isResourceValidAndAvailable(resourceRef)) {
+            return false;
+        }
+        final Object currentLoaded = Cmo3PreloadSupport.getLoadedFingerprint(resourceRef);
+        return currentLoaded != null && currentLoaded.equals(targetFingerprint);
+    }
+
+    private boolean isResourceValidAndAvailable(final Object resourceRef) {
+        if (!resolver.hasAlias(RESOURCE_REF_IS_VALID) || !resolver.hasAlias(RESOURCE_REF_IS_AVAILABLE)) {
+            return false;
+        }
+        final Object valid = core.handles().animation().resourceRefIsValid().invoke(resourceRef);
+        if (!Boolean.TRUE.equals(valid)) {
+            return false;
+        }
+        final Object available =
+                core.handles().animation().resourceRefIsAvailable().invoke(resourceRef);
+        return Boolean.TRUE.equals(available);
+    }
+
+    private void reloadResource(final Object resourceRef, final Object prewarmedContext) {
+        final Object context = prewarmedContext != null ? prewarmedContext : createReloadContext();
         if (core.handles().animation().resourceLinkedModelClass().isInstance(resourceRef)) {
             core.handles().animation().resourceLinkedModelReload().invoke(resourceRef, context);
         } else {

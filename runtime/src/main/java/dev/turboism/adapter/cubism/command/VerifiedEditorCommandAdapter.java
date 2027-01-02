@@ -816,7 +816,8 @@ public final class VerifiedEditorCommandAdapter
                 return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.commandId());
             }
             if (EditorCommandRouting.isOffEdtFileCommand(command.command())) {
-                // These commands keep I/O, parsing, and encoding off-EDT, bracketing only host access via EdtDispatch.
+                // These commands keep I/O, prevalidation, parsing, and encoding off-EDT, bracketing only host access
+                // via EdtDispatch.
                 return operations.execute(command);
             }
             if (command.command() == EditorFileCommand.EXPORT_VIDEO) {

@@ -670,6 +670,106 @@ class VerifiedEditorCommandAdapterTest {
         assertTrue(Files.isRegularFile(sdkDir.resolve("direct.model3.json")));
     }
 
+    @Test
+    void replaceModelAndResourceBypassGlobalEdtWrapperAndPrevalidateOffEdt() throws Exception {
+        VerifiedEditorFileCommandOperationsTest.FakeHost fileHost =
+                new VerifiedEditorFileCommandOperationsTest.FakeHost();
+        fileHost.app.viewContext = fileHost.sceneView;
+        VerifiedEditorCommandAdapter adapter = new VerifiedEditorCommandAdapter(
+                null, fileHost.fileModelResolver("5.3.05"), fileHost.fileResolver("5.3.05"));
+
+        assertFalse(SwingUtilities.isEventDispatchThread(), "test must invoke adapter from a non-EDT thread");
+
+        Path validCmo3 = tempDir.resolve("adapter-valid.cmo3");
+        byte[] caff = new byte[64];
+        caff[0] = 'C';
+        caff[1] = 'A';
+        caff[2] = 'F';
+        caff[3] = 'F';
+        Files.write(validCmo3, caff);
+
+        Path corruptCmo3 = tempDir.resolve("adapter-corrupt.cmo3");
+        Files.writeString(corruptCmo3, "NOT_A_CAFF_FILE", StandardCharsets.UTF_8);
+
+        // 1. Corrupt .cmo3 is rejected off-EDT before any host lookup EDT dispatch
+        Map<String, long[]> corruptBaseline = EdtDispatch.labelSnapshot();
+        assertEquals(
+                EditorCommandResult.Status.FAILED,
+                adapter.execute(new ResolvedEditorFileCommand(
+                                EditorFileCommand.REPLACE_MODEL,
+                                corruptCmo3,
+                                EditorOverwritePolicy.REJECT_EXISTING,
+                                false))
+                        .status());
+        assertEquals(
+                EditorCommandResult.Status.FAILED,
+                adapter.execute(new ResolvedEditorFileCommand(
+                                EditorFileCommand.REPLACE_MODEL_RESOURCE,
+                                corruptCmo3,
+                                EditorOverwritePolicy.REJECT_EXISTING,
+                                false))
+                        .status());
+        assertEquals(
+                0L,
+                dispatchedSince(corruptBaseline, "editor command EDT operation"),
+                "adapter must not wrap REPLACE_MODEL/REPLACE_MODEL_RESOURCE in global onEdt");
+        assertEquals(
+                0L,
+                dispatchedSince(corruptBaseline, VerifiedSnapshotCommandExecutor.REPLACE_MODEL_HOST_RESOLVE_LABEL),
+                "invalid .cmo3 must fail off-EDT before host lookup dispatch");
+        assertEquals(
+                0L,
+                dispatchedSince(
+                        corruptBaseline, VerifiedSnapshotCommandExecutor.REPLACE_MODEL_RESOURCE_HOST_RESOLVE_LABEL),
+                "invalid .cmo3 must fail off-EDT before host resource lookup dispatch");
+
+        // 2. Valid REPLACE_MODEL bypasses global onEdt wrapper and uses dedicated short EDT dispatches
+        Map<String, long[]> replaceBaseline = EdtDispatch.labelSnapshot();
+        EditorCommandResult replaceResult = adapter.execute(new ResolvedEditorFileCommand(
+                EditorFileCommand.REPLACE_MODEL, validCmo3, EditorOverwritePolicy.REJECT_EXISTING, false));
+        assertEquals(EditorCommandResult.Status.EXECUTED, replaceResult.status());
+        assertEquals(
+                0L,
+                dispatchedSince(replaceBaseline, "editor command EDT operation"),
+                "REPLACE_MODEL must bypass global onEdt wrapper");
+        assertEquals(
+                1L,
+                dispatchedSince(replaceBaseline, VerifiedSnapshotCommandExecutor.REPLACE_MODEL_HOST_RESOLVE_LABEL),
+                "REPLACE_MODEL must resolve host target in one short EDT dispatch");
+        assertEquals(
+                1L,
+                dispatchedSince(replaceBaseline, "Cubism animation track model replace"),
+                "REPLACE_MODEL must commit in one atomic EDT dispatch");
+        assertEquals(1, fileHost.sceneDoc.animation.resourceManager.updateMapCount);
+
+        // 3. Valid REPLACE_MODEL_RESOURCE bypasses global onEdt wrapper and uses dedicated short EDT dispatches
+        Map<String, long[]> relinkBaseline = EdtDispatch.labelSnapshot();
+        EditorCommandResult relinkResult = adapter.execute(new ResolvedEditorFileCommand(
+                EditorFileCommand.REPLACE_MODEL_RESOURCE, validCmo3, EditorOverwritePolicy.REJECT_EXISTING, false));
+        assertEquals(EditorCommandResult.Status.EXECUTED, relinkResult.status());
+        assertEquals(
+                0L,
+                dispatchedSince(relinkBaseline, "editor command EDT operation"),
+                "REPLACE_MODEL_RESOURCE must bypass global onEdt wrapper");
+        assertEquals(
+                1L,
+                dispatchedSince(
+                        relinkBaseline, VerifiedSnapshotCommandExecutor.REPLACE_MODEL_RESOURCE_HOST_RESOLVE_LABEL),
+                "REPLACE_MODEL_RESOURCE must resolve host resource in one short EDT dispatch");
+        assertEquals(
+                1L,
+                dispatchedSince(relinkBaseline, "Cubism animation resource relink"),
+                "REPLACE_MODEL_RESOURCE must commit in one atomic EDT dispatch");
+
+        // 4. Calling directly on EDT still completes without deadlock
+        Path directEdtCmo3 = tempDir.resolve("adapter-direct-edt.cmo3");
+        Files.write(directEdtCmo3, caff);
+        AtomicReference<EditorCommandResult> directResult = new AtomicReference<>();
+        SwingUtilities.invokeAndWait(() -> directResult.set(adapter.execute(new ResolvedEditorFileCommand(
+                EditorFileCommand.REPLACE_MODEL, directEdtCmo3, EditorOverwritePolicy.REJECT_EXISTING, false))));
+        assertEquals(EditorCommandResult.Status.EXECUTED, directResult.get().status());
+    }
+
     private static long dispatchedSince(final Map<String, long[]> baseline, final String label) {
         long[] before = baseline.get(label);
         long[] after = EdtDispatch.labelSnapshot().get(label);

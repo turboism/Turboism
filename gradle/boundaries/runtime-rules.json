@@ -116,7 +116,7 @@
     "editor/texture": [ "editor/history", "editor/host", "editor/object", "editor/texture/input", "editor/texture/lifecycle", "editor/transaction", "optimization/modelopen", "textureatlas" ],
     "editor/texture/input": [ "editor/host" ],
     "editor/texture/lifecycle": [ ],
-    "editor/timeline": [ "editor/bridge", "editor/host", "editor/ow", "editor/physics", "editor/timeline/attribute", "editor/timeline/bake", "editor/timeline/form", "editor/timeline/loopassist", "editor/timeline/shift", "editor/transaction", "optimization/baking", "permission" ],
+    "editor/timeline": [ "editor/bridge", "editor/host", "editor/ow", "editor/physics", "editor/timeline/attribute", "editor/timeline/bake", "editor/timeline/form", "editor/timeline/loopassist", "editor/timeline/resource", "editor/timeline/shift", "editor/transaction", "optimization/baking", "permission" ],
     "editor/timeline/attribute": [ "editor/host" ],
     "editor/timeline/bake": [ ],
     "editor/timeline/form": [ ],
@@ -149,7 +149,8 @@
     "textureatlas": [ "editor/transaction", "lifecycle", "optimization" ],
     "warp": [ ],
     "warpalt": [ "mesh", "optimization" ],
-    "workspace": [ "lifecycle", "optimization/paramrow" ]
+    "workspace": [ "lifecycle", "optimization/paramrow" ],
+    "editor/timeline/resource": [ ]
   },
   "subPackageRules": [ {
     "sourcePrefix": "core/schema/",

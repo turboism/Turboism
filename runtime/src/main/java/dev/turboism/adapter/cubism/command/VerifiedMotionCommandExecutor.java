@@ -5,10 +5,15 @@ import static dev.turboism.adapter.cubism.command.VerifiedEditorFileCommandOpera
 import dev.turboism.adapter.cubism.command.batch.BatchSceneExportPlanner;
 import dev.turboism.adapter.cubism.command.batch.GeneratedBatchSceneExportCallSites;
 import dev.turboism.adapter.cubism.command.motion.MotionExportNativeContract;
+import dev.turboism.adapter.cubism.editor.timeline.AnimationResourceVetoedException;
+import dev.turboism.adapter.cubism.editor.timeline.EditorAnimationModelReplacementService;
+import dev.turboism.adapter.cubism.editor.transaction.EditorAmbientTransactionRejection;
 import dev.turboism.core.io.AtomicMoves;
 import dev.turboism.mapping.verification.StaticSelector;
+import dev.turboism.mapping.verification.VerifiedAccessException;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
+import dev.turboism.sdk.cubism.command.EditorModelTrackSelectionOptions;
 import dev.turboism.sdk.cubism.command.EditorModelTrackTarget;
 import dev.turboism.sdk.cubism.command.EditorMotionExportOptions;
 import dev.turboism.sdk.cubism.command.EditorMotionImportOptions;
@@ -41,9 +46,14 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 final class VerifiedMotionCommandExecutor implements AutoCloseable {
 
+    static final String REPLACE_MODEL_HOST_RESOLVE_LABEL = "Cubism animation replace model host lookup";
+    static final String REPLACE_MODEL_RESOURCE_HOST_RESOLVE_LABEL =
+            "Cubism animation replace model resource host lookup";
     static final String MOTION_EXPORT_HOST_LABEL = "Cubism motion export host serialize";
     static final String MOTION_BATCH_PLAN_LABEL = "Cubism motion batch export plan";
     static final String MOTION_BATCH_SCENE_LABEL = "Cubism motion batch export scene";
+
+    private record ReplaceModelHostTarget(Object sceneDoc, Object animation, Object targetObject) {}
 
     private final VerifiedEditorFileCommandOperations ops;
     private final Map<VerifiedMemberResolver, GeneratedBatchSceneExportCallSites> batchExportCallSitesByResolver =
@@ -869,6 +879,111 @@ final class VerifiedMotionCommandExecutor implements AutoCloseable {
 
         static Phase1Snapshot valid(final String existingMotionJson) {
             return new Phase1Snapshot(true, existingMotionJson);
+        }
+    }
+
+    EditorCommandResult replaceModel(final ResolvedEditorFileCommand command) {
+        if (!ops.admit(command)) return rejected(command);
+        if (!ops.sceneContext.hasSceneAnimationAliases()
+                || !ops.hasAll(
+                        ANIMATION_CURRENT_SCENE,
+                        ANIMATION_RESOURCE_MANAGER,
+                        RESOURCE_MANAGER_GET_RESOURCE_FOR,
+                        RESOURCE_MANAGER_ROOT_GROUP,
+                        RESOURCE_MANAGER_UPDATE_MAP,
+                        RESOURCE_GROUP_ADD,
+                        SCENE_ALL_TRACKS,
+                        TRACK_LIVE2D_MODEL,
+                        TRACK_RESET_MODEL,
+                        TRACK_RESOURCE_REF,
+                        RESOURCE_LINKED_MODEL,
+                        RESOURCE_LINKED_MODEL_CREATE,
+                        RESOURCE_LINKED_MODEL_RELOAD,
+                        RESOURCE_REF_RELOAD,
+                        RESOURCE_RELOAD_CONTEXT_COMPANION,
+                        RESOURCE_RELOAD_CONTEXT_CREATE)
+                || !EditorAnimationModelReplacementService.hasRequiredReplacementAliases(ops.editorModelResolver)) {
+            return unavailable(command);
+        }
+        return executeModelReplacement(command, false, REPLACE_MODEL_HOST_RESOLVE_LABEL);
+    }
+
+    EditorCommandResult replaceModelResource(final ResolvedEditorFileCommand command) {
+        if (!ops.admit(command)) return rejected(command);
+        if (!ops.sceneContext.hasSceneAnimationAliases()
+                || !ops.hasAll(
+                        ANIMATION_CURRENT_SCENE,
+                        ANIMATION_RESOURCE_MANAGER,
+                        RESOURCE_MANAGER_UPDATE_MAP,
+                        SCENE_ALL_TRACKS,
+                        TRACK_LIVE2D_MODEL,
+                        TRACK_RESOURCE_REF,
+                        RESOURCE_FILE_BASE,
+                        RESOURCE_SET_SRC_FILE,
+                        RESOURCE_REF_RELOAD,
+                        RESOURCE_LINKED_MODEL_RELOAD,
+                        RESOURCE_RELOAD_CONTEXT_COMPANION,
+                        RESOURCE_RELOAD_CONTEXT_CREATE)
+                || !EditorAnimationModelReplacementService.hasRequiredRelinkAliases(ops.editorModelResolver)) {
+            return unavailable(command);
+        }
+        return executeModelReplacement(command, true, REPLACE_MODEL_RESOURCE_HOST_RESOLVE_LABEL);
+    }
+
+    private EditorCommandResult executeModelReplacement(
+            final ResolvedEditorFileCommand command, final boolean relink, final String dispatchLabel) {
+        final EditorAnimationModelReplacementService.PreparedCmo3File preparedFile;
+        try {
+            preparedFile = EditorAnimationModelReplacementService.prepareCmo3File(command.file());
+        } catch (RuntimeException invalidFile) {
+            return failed(command);
+        }
+        final EditorModelTrackTarget target =
+                command.options().orElse(null) instanceof EditorModelTrackSelectionOptions selectionOptions
+                        ? selectionOptions.targetTrack()
+                        : EditorModelTrackTarget.first();
+        try {
+            final ReplaceModelHostTarget hostTarget = EdtDispatch.call(dispatchLabel, () -> {
+                final Object sceneDoc = ops.sceneContext.activeSceneDocument();
+                final Object animation = sceneDoc == null ? null : ops.sceneContext.animation(sceneDoc);
+                final Object modelTrack =
+                        sceneDoc == null || animation == null ? null : ops.resolveLive2DModelTrack(target);
+                if (modelTrack == null) return null;
+                if (!relink) return new ReplaceModelHostTarget(sceneDoc, animation, modelTrack);
+                final Object ref =
+                        ops.callSites(ops.resolver).fileTrackResourceRef().invoke(modelTrack);
+                if (ref == null
+                        || !ops.callSites(ops.resolver)
+                                .fileResourceFileBaseClass()
+                                .isInstance(ref)) {
+                    return null;
+                }
+                return new ReplaceModelHostTarget(sceneDoc, animation, ref);
+            });
+            if (hostTarget == null) return invalidState(command);
+            try (EditorAnimationModelReplacementService service = new EditorAnimationModelReplacementService(
+                    ops.editorModelResolver,
+                    ops.authoringCoordinator(),
+                    ops.animationResourceLifecycleEventsSupplier.get())) {
+                if (relink) {
+                    service.relinkResource(
+                            hostTarget.sceneDoc(), hostTarget.animation(), hostTarget.targetObject(), preparedFile);
+                } else {
+                    service.replaceModelOnTrack(
+                            hostTarget.sceneDoc(), hostTarget.animation(), hostTarget.targetObject(), preparedFile);
+                }
+                return executed(command);
+            }
+        } catch (AnimationResourceVetoedException vetoed) {
+            return rejected(command);
+        } catch (VerifiedAccessException accessFailure) {
+            return accessFailure.failureKind() == VerifiedAccessException.FailureKind.RESOLUTION
+                    ? unavailable(command)
+                    : failed(command);
+        } catch (EditorAmbientTransactionRejection rejected) {
+            return invalidState(command);
+        } catch (RuntimeException failure) {
+            return failed(command);
         }
     }
 }

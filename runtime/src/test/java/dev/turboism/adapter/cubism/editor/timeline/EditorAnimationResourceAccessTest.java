@@ -19,6 +19,7 @@ import dev.turboism.sdk.ui.UserFileHandle;
 import dev.turboism.sdk.ui.UserFileHandleState;
 import dev.turboism.sdk.ui.UserFileLifetime;
 import dev.turboism.sdk.ui.UserFileMode;
+import dev.turboism.ui.host.EdtDispatch;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -237,6 +238,36 @@ class EditorAnimationResourceAccessTest {
             assertEquals(0, host.resModelRef.fireReloadCount);
             assertEquals(0, host.sceneDoc.resetAllViewContextCount);
             assertTrue(host.sceneDoc.updateModifiedCount >= 1);
+        });
+    }
+
+    @Test
+    void relinkResourceRejectsCorruptCmo3OffEdtWithoutOpeningUndoTransaction() throws Exception {
+        final FakeHost host = new FakeHost(tempDir);
+        final EditorAnimationResourceAccess access = createAccess(host);
+        final File originalFile = host.resModelRef.getSrcFile();
+
+        final Path corruptCmo3 = tempDir.resolve("corrupt-off-edt.cmo3");
+        Files.writeString(corruptCmo3, "NOT_CAFF", StandardCharsets.UTF_8);
+        final UserFileHandle corruptHandle = stubHandle(UserFileMode.READ, "corrupt-off-edt.cmo3");
+
+        assertFalse(EditorHostThread.isCurrent(), "test must invoke relinkResource off the EDT");
+        withReadHandleResolver(Map.of(corruptHandle, corruptCmo3), () -> {
+            final Map<String, long[]> baseline = EdtDispatch.labelSnapshot();
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> EditorTrackAssetGrantBridge.withCallerPlugin(
+                            "test-plugin",
+                            () -> access.relinkResource(host.fileContent, host.animation, "res-model", corruptHandle)));
+            assertEquals(originalFile, host.resModelRef.getSrcFile());
+            assertEquals(0, host.resModelRef.reloadWithContextCount);
+            assertTrue(host.undoStack.isEmpty(), "corrupt .cmo3 must not open a writeWithLambdaUndo transaction");
+            final long[] beforeCommit = baseline.get("Cubism animation resource relink");
+            final long[] afterCommit = EdtDispatch.labelSnapshot().get("Cubism animation resource relink");
+            final long commitDispatches =
+                    (afterCommit == null ? 0L : afterCommit[0]) - (beforeCommit == null ? 0L : beforeCommit[0]);
+            assertEquals(
+                    0L, commitDispatches, "corrupt .cmo3 must be rejected off-EDT before entering commit EDT dispatch");
         });
     }
 

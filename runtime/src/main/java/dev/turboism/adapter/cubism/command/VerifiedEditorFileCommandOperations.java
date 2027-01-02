@@ -547,11 +547,11 @@ final class VerifiedEditorFileCommandOperations implements AutoCloseable {
     }
 
     EditorCommandResult replaceModel(final ResolvedEditorFileCommand command) {
-        return snapshots.replaceModel(command);
+        return motions.replaceModel(command);
     }
 
     EditorCommandResult replaceModelResource(final ResolvedEditorFileCommand command) {
-        return snapshots.replaceModelResource(command);
+        return motions.replaceModelResource(command);
     }
 
     EditorCommandResult exportSceneAsPngSequence(final ResolvedEditorFileCommand command) {
