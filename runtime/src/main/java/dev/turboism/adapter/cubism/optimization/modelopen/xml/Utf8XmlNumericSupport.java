@@ -79,6 +79,7 @@ public final class Utf8XmlNumericSupport {
         int p = start;
         for (int index = 0; index < count; index++) {
             if (p >= end) {
+                dst[index] = parseFloatBytes(buf, p, end);
                 return false;
             }
             final int tokenStart = p;
@@ -180,7 +181,7 @@ public final class Utf8XmlNumericSupport {
 
             if (!tokenFallback && seenDigit && (p == end || buf[p] == BYTE_SPACE)) {
                 final float fastValue = tryConvertExactFloat(negative, mantissa, explicitExp - fracDigits);
-                dst[index] = Float.isNaN(fastValue) ? parseFloatBytes(buf, tokenStart, p) : fastValue;
+                dst[index] = Float.isNaN(fastValue) ? parseFloatFallback(buf, tokenStart, p) : fastValue;
             } else {
                 while (p < end && buf[p] != BYTE_SPACE) {
                     p++;

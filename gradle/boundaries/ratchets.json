@@ -252,7 +252,7 @@
     "label": "Runtime high-density package",
     "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/permission",
     "scope": "directOnly",
-    "maxFiles": 27,
+    "maxFiles": 14,
     "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   }, {
     "id": "runtimeHighDensityKernelContext",
@@ -741,13 +741,13 @@
         "cubism/optimization/memory/GlDeleteQueue.java": 1336,
         "cubism/optimization/memory/MemoryLeakMitigationTransformer.java": 1336,
         "cubism/optimization/meshedit/EditableMeshRenderOptimizer.java": 1403,
-        "cubism/optimization/meshedit/PointInTriangleAccelerator.java": 1405,
+        "cubism/optimization/meshedit/PointInTriangleAccelerator.java": 1394,
         "cubism/optimization/meshedit/SubdivisionUtilsAccelerator.java": 1039,
         "cubism/optimization/modelopen/DirectTextureUploadBridge.java": 1395,
         "cubism/optimization/modelopen/ImageDecodeBridge.java": 1262,
         "cubism/optimization/modelopen/ImageDecodePatcher.java": 1046,
         "cubism/optimization/modelopen/StreamingXmlDeserializeBridge.java": 1142,
-        "cubism/optimization/modelopen/Utf8XmlPullScanner.java": 1429,
+        "cubism/optimization/modelopen/Utf8XmlPullScanner.java": 1263,
         "cubism/optimization/modelupdate/ModelUpdateSkipBridge.java": 1214,
         "cubism/optimization/modelupdate/incremental/IncrementalUpdateBridge.java": 1051,
         "cubism/optimization/physics/PhysicsMethodEmitters.java": 1482,
@@ -1006,10 +1006,10 @@
   },
   "permissionConvergence": {
     "permissionCheckedRoot": "runtime/src/main/java",
-    "maxPermissionCheckedFiles": 23,
-    "maxPermissionCheckedFileLines": 823,
+    "maxPermissionCheckedFiles": 10,
+    "maxPermissionCheckedFileLines": 768,
     "explicitDomainSourceFile": "runtime/src/main/java/dev/turboism/script/gateway/GatewayPermissionPrimitives.java",
-    "maxExplicitDomainBranches": 2
+    "maxExplicitDomainBranches": 0
   },
   "deployablePlugins": {
     ":plugins:acp": 1000,
