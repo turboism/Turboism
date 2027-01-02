@@ -98,7 +98,14 @@ final class SwingMovieTrackUndoDecoder {
 
     static Set<String> declaredProperties() {
         return Set.of(
-                "trackStart", "trackDuration", "trackBounds", "trackIndex", "trackName", "trackMarker", "movieAttr");
+                "trackStart",
+                "trackDuration",
+                "trackBounds",
+                "trackIndex",
+                "trackName",
+                "visible",
+                "editable",
+                "movieAttr");
     }
 
     static Set<String> declaredDiagnosticCodes() {
@@ -311,42 +318,60 @@ final class SwingMovieTrackUndoDecoder {
         final Optional<Object> trackObj =
                 readField(resolver, EditorSwingHistorySliceLoader.MOVIE_MARKER_EDIT_TRACK_ALIAS, edit);
         final HistoryTarget target = trackTarget(resolver, trackObj);
-        final Optional<String> before = formatTrackState(
+        final TrackStateSnapshot before = readTrackState(
                 resolver, readField(resolver, EditorSwingHistorySliceLoader.MOVIE_MARKER_EDIT_BEFORE_ALIAS, edit));
         final Optional<Object> afterField =
                 readField(resolver, EditorSwingHistorySliceLoader.MOVIE_MARKER_EDIT_AFTER_ALIAS, edit);
-        Optional<String> after = formatTrackState(resolver, afterField);
+        TrackStateSnapshot after = readTrackState(resolver, afterField);
         if (afterField.isEmpty()
                 && context.allowLiveTargetPostState()
                 && authorized(resolver, TRACK_STATE_LIVE_ALIASES)) {
-            after = formatLiveTrackState(resolver, trackObj);
+            after = readLiveTrackState(resolver, trackObj);
         }
-        final boolean full = before.isPresent() && after.isPresent();
-        final HistoryChange change = new HistoryChange(
-                HistoryChange.Operation.SET, Optional.of(0), Optional.of("trackMarker"), before, after, OBJECT_CONTEXT);
+        final boolean full = before.isComplete() && after.isComplete();
+        final List<HistoryChange> changes = trackStateChanges(before, after);
         final HistoryEntryDetail detail = new HistoryEntryDetail(
                 summary(label),
                 full ? HistoryAction.DetailLevel.FULL : HistoryAction.DetailLevel.PARTIAL,
                 HistoryOrigin.hostUnattributed(),
                 List.of(target),
-                List.of(change),
+                changes,
                 Optional.empty(),
                 full ? Optional.empty() : Optional.of("history.swing.movie.marker-partial"));
-        return new Tier2Decode(detail, after.isEmpty());
+        return new Tier2Decode(detail, !after.isComplete());
     }
 
-    private static Optional<String> formatTrackState(
+    private static List<HistoryChange> trackStateChanges(
+            final TrackStateSnapshot before, final TrackStateSnapshot after) {
+        if (before.isComplete() && after.isComplete()) {
+            final boolean visibleChanged = !before.visible().equals(after.visible());
+            final boolean editableChanged = !before.editable().equals(after.editable());
+            if (visibleChanged && !editableChanged) {
+                return List.of(trackStateChange("visible", before.visible(), after.visible()));
+            }
+            if (!visibleChanged && editableChanged) {
+                return List.of(trackStateChange("editable", before.editable(), after.editable()));
+            }
+        }
+        return List.of(
+                trackStateChange("visible", before.visible(), after.visible()),
+                trackStateChange("editable", before.editable(), after.editable()));
+    }
+
+    private static HistoryChange trackStateChange(
+            final String property, final Optional<String> before, final Optional<String> after) {
+        return new HistoryChange(
+                HistoryChange.Operation.SET, Optional.of(0), Optional.of(property), before, after, OBJECT_CONTEXT);
+    }
+
+    private static TrackStateSnapshot readTrackState(
             final VerifiedMemberResolver resolver, final Optional<Object> stateObj) {
-        if (stateObj.isEmpty()) {
-            return Optional.empty();
+        if (stateObj.isEmpty() || !authorized(resolver, TRACK_STATE_SNAPSHOT_ALIASES)) {
+            return TrackStateSnapshot.EMPTY;
         }
         final Object raw = stateObj.orElseThrow();
-        final Optional<String> scalar = SwingUndoDecoderSupport.formatScalar(raw);
-        if (scalar.isPresent()) {
-            return scalar;
-        }
-        if (!authorized(resolver, TRACK_STATE_SNAPSHOT_ALIASES)) {
-            return Optional.empty();
+        if (SwingUndoDecoderSupport.formatScalar(raw).isPresent()) {
+            return TrackStateSnapshot.EMPTY;
         }
         final Optional<String> visible = readField(
                         resolver, EditorSwingHistorySliceLoader.MOVIE_TRACK_STATE_SNAPSHOT_VISIBLE_ALIAS, raw)
@@ -355,15 +380,15 @@ final class SwingMovieTrackUndoDecoder {
                         resolver, EditorSwingHistorySliceLoader.MOVIE_TRACK_STATE_SNAPSHOT_EDITABLE_ALIAS, raw)
                 .flatMap(SwingUndoDecoderSupport::formatScalar);
         if (visible.isPresent() && editable.isPresent()) {
-            return Optional.of(visible.orElseThrow() + "," + editable.orElseThrow());
+            return new TrackStateSnapshot(visible, editable);
         }
-        return Optional.empty();
+        return TrackStateSnapshot.EMPTY;
     }
 
-    private static Optional<String> formatLiveTrackState(
+    private static TrackStateSnapshot readLiveTrackState(
             final VerifiedMemberResolver resolver, final Optional<Object> trackObj) {
         if (trackObj.isEmpty()) {
-            return Optional.empty();
+            return TrackStateSnapshot.EMPTY;
         }
         final Object track = trackObj.orElseThrow();
         final Optional<String> visible = invoke(
@@ -373,9 +398,17 @@ final class SwingMovieTrackUndoDecoder {
                         resolver, EditorSwingHistorySliceLoader.MOVIE_TRACK_EDITABLE_METHOD_ALIAS, track)
                 .flatMap(SwingUndoDecoderSupport::formatScalar);
         if (visible.isPresent() && editable.isPresent()) {
-            return Optional.of(visible.orElseThrow() + "," + editable.orElseThrow());
+            return new TrackStateSnapshot(visible, editable);
         }
-        return Optional.empty();
+        return TrackStateSnapshot.EMPTY;
+    }
+
+    private record TrackStateSnapshot(Optional<String> visible, Optional<String> editable) {
+        private static final TrackStateSnapshot EMPTY = new TrackStateSnapshot(Optional.empty(), Optional.empty());
+
+        private boolean isComplete() {
+            return visible.isPresent() && editable.isPresent();
+        }
     }
 
     private HistoryEntryDetail decodeTrackScalarChange(

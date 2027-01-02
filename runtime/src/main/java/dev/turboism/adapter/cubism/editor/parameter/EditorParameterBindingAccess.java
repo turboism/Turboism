@@ -115,6 +115,7 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
     private final EditorAuthoringTransactionCoordinator coordinator;
     private final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding;
     private final EditorAuthoringWriter writer;
+    private final Supplier<EditorObjectReadCore.ReadSnapshotState> readSnapshot;
 
     /**
      * Creates a new editor parameter binding access instance.
@@ -192,6 +193,56 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
             final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding,
             final EditorAuthoringWriter writer,
             final GeneratedEditorParameterCallSites sharedCallSites) {
+        this(
+                resolver,
+                identity,
+                modelSource,
+                model,
+                parameterId,
+                currentGuard,
+                bindingReader,
+                targetLookup,
+                parameterSourceLookup,
+                coordinator,
+                authoringBinding,
+                writer,
+                sharedCallSites,
+                null);
+    }
+
+    /**
+     * Creates a new editor parameter binding access instance sharing a session call-site table and read snapshot scope.
+     *
+     * @param resolver resolver
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param parameterId parameter id
+     * @param currentGuard current guard
+     * @param bindingReader binding reader
+     * @param targetLookup target lookup
+     * @param parameterSourceLookup parameter source lookup
+     * @param coordinator coordinator
+     * @param authoringBinding authoring binding
+     * @param writer writer
+     * @param sharedCallSites optional shared call-site table owned by the caller
+     * @param readSnapshot optional supplier for the active ReadSnapshotState
+     */
+    public EditorParameterBindingAccess(
+            final VerifiedMemberResolver resolver,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final ParameterId parameterId,
+            final CurrentGuard currentGuard,
+            final BindingReader bindingReader,
+            final TargetLookup targetLookup,
+            final ParameterSourceLookup parameterSourceLookup,
+            final EditorAuthoringTransactionCoordinator coordinator,
+            final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding,
+            final EditorAuthoringWriter writer,
+            final GeneratedEditorParameterCallSites sharedCallSites,
+            final Supplier<EditorObjectReadCore.ReadSnapshotState> readSnapshot) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.callSites =
                 sharedCallSites != null ? sharedCallSites : GeneratedEditorParameterCallSites.bind(this.resolver);
@@ -207,6 +258,7 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
         this.coordinator = Objects.requireNonNull(coordinator, "coordinator");
         this.authoringBinding = Objects.requireNonNull(authoringBinding, "authoringBinding");
         this.writer = Objects.requireNonNull(writer, "writer");
+        this.readSnapshot = readSnapshot;
     }
 
     @Override
@@ -292,7 +344,8 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
                     writer,
                     coordinator,
                     authoringBinding,
-                    callSites);
+                    callSites,
+                    readSnapshot);
         });
     }
 
