@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.kernel.logging.CubismLoggerBridge;
+import dev.turboism.kernel.logging.NativeLogGate;
 import dev.turboism.ui.appearance.HostThemeReadiness;
 import java.awt.Color;
 import java.util.ArrayList;

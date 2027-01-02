@@ -737,16 +737,18 @@ class KernelPluginLifecycleEventIntegrationTest {
         return (List<LocalPluginRuntime.LoadedPlugin>) field.get(runtime);
     }
 
-    private static KernelPluginShutdown shutdownOf(final LocalPluginRuntime runtime) throws Exception {
-        final Field field = LocalPluginRuntime.class.getDeclaredField("shutdown");
+    private static KernelPluginRuntimeResources resourcesOf(final LocalPluginRuntime runtime) throws Exception {
+        final Field field = LocalPluginRuntime.class.getDeclaredField("resources");
         field.setAccessible(true);
-        return (KernelPluginShutdown) field.get(runtime);
+        return (KernelPluginRuntimeResources) field.get(runtime);
+    }
+
+    private static KernelPluginShutdown shutdownOf(final LocalPluginRuntime runtime) throws Exception {
+        return resourcesOf(runtime).shutdown();
     }
 
     private static RuntimeEventBroker brokerOf(final LocalPluginRuntime runtime) throws Exception {
-        final Field field = LocalPluginRuntime.class.getDeclaredField("contextFactory");
-        field.setAccessible(true);
-        return ((KernelPluginContextFactory) field.get(runtime)).eventBroker();
+        return resourcesOf(runtime).contextFactory().eventBroker();
     }
 
     private static PluginLifecyclePolicy shortClosePolicy() {

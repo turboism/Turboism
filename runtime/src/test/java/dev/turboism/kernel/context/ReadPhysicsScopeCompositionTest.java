@@ -85,7 +85,7 @@ class ReadPhysicsScopeCompositionTest {
         final DisposableScope scope = new DisposableScope();
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 4);
         try {
-            final DefaultCubismServicesFactory factory =
+            final CubismServicesFactory factory =
                     DefaultCubismServicesFactoryTestSupport.withModelAccess(probe.adapters(), probe.modelAccess());
             final CubismContextServices services =
                     factory.create(dependencies("test.read-scope", scope, scheduler, probe));
@@ -130,7 +130,7 @@ class ReadPhysicsScopeCompositionTest {
         final DisposableScope scope = new DisposableScope();
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 4);
         try {
-            final DefaultCubismServicesFactory factory =
+            final CubismServicesFactory factory =
                     DefaultCubismServicesFactoryTestSupport.withModelAccess(probe.adapters(), probe.modelAccess());
             final CubismContextServices services =
                     factory.create(dependencies("test.clipmask-scope", scope, scheduler, probe));
@@ -160,7 +160,7 @@ class ReadPhysicsScopeCompositionTest {
         final DisposableScope scopeB = new DisposableScope();
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 4);
         try {
-            final DefaultCubismServicesFactory factory =
+            final CubismServicesFactory factory =
                     DefaultCubismServicesFactoryTestSupport.withModelAccess(probeA.adapters(), probeA.modelAccess());
             final CubismContextServices servicesA =
                     factory.create(dependencies("test.scope-a", scopeA, scheduler, probeA));
@@ -196,7 +196,7 @@ class ReadPhysicsScopeCompositionTest {
         final DisposableScope scopeB = new DisposableScope();
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 4);
         try {
-            final DefaultCubismServicesFactory factory = DefaultCubismServicesFactoryTestSupport.withEditorCommands(
+            final CubismServicesFactory factory = DefaultCubismServicesFactoryTestSupport.withEditorCommands(
                     probe.adapters(),
                     probe.modelAccess(),
                     new ParameterLifecycleCoordinator(),
@@ -237,7 +237,7 @@ class ReadPhysicsScopeCompositionTest {
         final DisposableScope scope = new DisposableScope();
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 4);
         try {
-            final DefaultCubismServicesFactory factory = DefaultCubismServicesFactoryTestSupport.withEditorCommands(
+            final CubismServicesFactory factory = DefaultCubismServicesFactoryTestSupport.withEditorCommands(
                     probe.adapters(),
                     probe.modelAccess(),
                     new ParameterLifecycleCoordinator(),
@@ -273,7 +273,7 @@ class ReadPhysicsScopeCompositionTest {
         final DisposableScope scopeB = new DisposableScope();
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 4);
         try {
-            final DefaultCubismServicesFactory factory = DefaultCubismServicesFactoryTestSupport.withEditorCommands(
+            final CubismServicesFactory factory = DefaultCubismServicesFactoryTestSupport.withEditorCommands(
                     probe.adapters(),
                     probe.modelAccess(),
                     new ParameterLifecycleCoordinator(),
@@ -323,7 +323,7 @@ class ReadPhysicsScopeCompositionTest {
         final DisposableScope scopeB = new DisposableScope();
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 4);
         try {
-            final DefaultCubismServicesFactory factory = DefaultCubismServicesFactoryTestSupport.withEditorCommands(
+            final CubismServicesFactory factory = DefaultCubismServicesFactoryTestSupport.withEditorCommands(
                     probe.adapters(),
                     probe.modelAccess(),
                     new ParameterLifecycleCoordinator(),
@@ -364,7 +364,7 @@ class ReadPhysicsScopeCompositionTest {
         final DisposableScope scope = new DisposableScope();
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 4);
         try {
-            final DefaultCubismServicesFactory factory =
+            final CubismServicesFactory factory =
                     DefaultCubismServicesFactoryTestSupport.withModelAccess(probe.adapters(), probe.modelAccess());
             final CubismContextServices services = factory.create(dependencies(
                     "test.physics-readonly",

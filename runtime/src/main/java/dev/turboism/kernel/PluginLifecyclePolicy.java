@@ -96,4 +96,16 @@ public record PluginLifecyclePolicy(
                 Duration.ofSeconds(5),
                 Duration.ofSeconds(1));
     }
+
+    dev.turboism.kernel.lifecycle.LifecycleBounds toBounds() {
+        return new dev.turboism.kernel.lifecycle.LifecycleBounds(
+                workerCount,
+                queueCapacity,
+                loadTimeout,
+                shellLoadTimeout,
+                cleanupTimeout,
+                closeTimeout,
+                eventQuiescenceTimeout,
+                retentionRetryInterval);
+    }
 }

@@ -5,6 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.core.descriptor.ShellManifest;
+import dev.turboism.kernel.lifecycle.PluginGenerationGuard;
+import dev.turboism.kernel.lifecycle.PluginLifecycleLane;
+import dev.turboism.kernel.lifecycle.RetainedPluginGenerations;
 import dev.turboism.test.concurrent.Await;
 import dev.turboism.testkit.RuntimeTestKit;
 import java.nio.file.Path;
@@ -35,9 +38,9 @@ class RetainedPluginGenerationsTest {
 
     @Test
     void retainedGenerationReclaimsOnlyAfterWorkerExits() throws Exception {
-        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY);
+        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY.toBounds());
         final KernelLog log = new KernelLog(temporary.resolve("logs/t.log"));
-        final RetainedPluginGenerations retention = new RetainedPluginGenerations(lane, POLICY, log);
+        final RetainedPluginGenerations retention = new RetainedPluginGenerations(lane, POLICY.toBounds(), log);
         try {
             final CompletableFuture<Void> worker = new CompletableFuture<>();
             final AtomicBoolean reclaimed = new AtomicBoolean();
@@ -61,9 +64,9 @@ class RetainedPluginGenerationsTest {
 
     @Test
     void retainedGenerationWaitsForAdmittedCallsToDrain() throws Exception {
-        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY);
+        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY.toBounds());
         final KernelLog log = new KernelLog(temporary.resolve("logs/t2.log"));
-        final RetainedPluginGenerations retention = new RetainedPluginGenerations(lane, POLICY, log);
+        final RetainedPluginGenerations retention = new RetainedPluginGenerations(lane, POLICY.toBounds(), log);
         try {
             final PluginGenerationGuard guard = new PluginGenerationGuard("p");
             final CountDownLatch entered = new CountDownLatch(1);
@@ -95,9 +98,9 @@ class RetainedPluginGenerationsTest {
 
     @Test
     void unquiescedEventOwnerBlocksReclaimUntilQuiescence() throws Exception {
-        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY);
+        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY.toBounds());
         final KernelLog log = new KernelLog(temporary.resolve("logs/t3.log"));
-        final RetainedPluginGenerations retention = new RetainedPluginGenerations(lane, POLICY, log);
+        final RetainedPluginGenerations retention = new RetainedPluginGenerations(lane, POLICY.toBounds(), log);
         final dev.turboism.core.runtime.RuntimeScheduler scheduler = scheduler();
         try {
             final dev.turboism.core.event.RuntimeEventBroker broker =
@@ -124,9 +127,9 @@ class RetainedPluginGenerationsTest {
 
     @Test
     void drainBarrierHoldsForGenerationsWithPendingStages() throws Exception {
-        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY);
+        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY.toBounds());
         final KernelLog log = new KernelLog(temporary.resolve("logs/t5.log"));
-        final RetainedPluginGenerations retention = new RetainedPluginGenerations(lane, POLICY, log);
+        final RetainedPluginGenerations retention = new RetainedPluginGenerations(lane, POLICY.toBounds(), log);
         try {
             // An idle retained generation whose reclaim has unexecuted stages is not
             // inert: nothing is in flight, yet the barrier must still hold.
@@ -152,9 +155,9 @@ class RetainedPluginGenerationsTest {
 
     @Test
     void failedReclaimIsRetriedAndDrainCallbackFiresOnceEmpty() throws Exception {
-        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY);
+        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY.toBounds());
         final KernelLog log = new KernelLog(temporary.resolve("logs/t4.log"));
-        final RetainedPluginGenerations retention = new RetainedPluginGenerations(lane, POLICY, log);
+        final RetainedPluginGenerations retention = new RetainedPluginGenerations(lane, POLICY.toBounds(), log);
         try {
             final AtomicInteger attempts = new AtomicInteger();
             retention.retain(new RetainedPluginGenerations.RetainedGeneration(
@@ -178,9 +181,9 @@ class RetainedPluginGenerationsTest {
 
     @Test
     void emptyQueueParksWatcherInWaitingStateWithoutTimedPolling() throws Exception {
-        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY);
+        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY.toBounds());
         final KernelLog log = new KernelLog(temporary.resolve("logs/t-empty-waiting.log"));
-        final RetainedPluginGenerations retention = new RetainedPluginGenerations(lane, POLICY, log);
+        final RetainedPluginGenerations retention = new RetainedPluginGenerations(lane, POLICY.toBounds(), log);
         try {
             final Thread watcher = retention.watcherThread();
             assertEquals("turboism-plugin-retention", watcher.getName());
@@ -207,9 +210,9 @@ class RetainedPluginGenerationsTest {
 
     @Test
     void asyncPrerequisitesParkWatcherInWaitingStateAndWakeOnAllEventPaths() throws Exception {
-        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY);
+        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY.toBounds());
         final KernelLog log = new KernelLog(temporary.resolve("logs/t-all-events.log"));
-        final RetainedPluginGenerations retention = new RetainedPluginGenerations(lane, POLICY, log);
+        final RetainedPluginGenerations retention = new RetainedPluginGenerations(lane, POLICY.toBounds(), log);
         final dev.turboism.core.runtime.RuntimeScheduler scheduler = scheduler();
         try {
             final CompletableFuture<Void> worker = new CompletableFuture<>();
@@ -297,9 +300,9 @@ class RetainedPluginGenerationsTest {
                 Duration.ofSeconds(5),
                 Duration.ofMillis(20),
                 Duration.ofMillis(30));
-        final PluginLifecycleLane lane = new PluginLifecycleLane(tightPolicy);
+        final PluginLifecycleLane lane = new PluginLifecycleLane(tightPolicy.toBounds());
         final KernelLog log = new KernelLog(temporary.resolve("logs/t-rejected.log"));
-        final RetainedPluginGenerations retention = new RetainedPluginGenerations(lane, tightPolicy, log);
+        final RetainedPluginGenerations retention = new RetainedPluginGenerations(lane, tightPolicy.toBounds(), log);
         final CountDownLatch blockerStarted = new CountDownLatch(1);
         final CountDownLatch blockerRelease = new CountDownLatch(1);
         try {

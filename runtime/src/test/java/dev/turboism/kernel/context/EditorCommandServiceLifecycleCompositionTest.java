@@ -72,7 +72,7 @@ class EditorCommandServiceLifecycleCompositionTest {
         DisposableScope scope = new DisposableScope();
         RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 4);
         try {
-            DefaultCubismServicesFactory factory =
+            CubismServicesFactory factory =
                     DefaultCubismServicesFactoryTestSupport.withModelAccess(RuntimeHostAdapters.safeMode(), () -> {
                         throw new IllegalStateException("no model");
                     });
@@ -106,7 +106,7 @@ class EditorCommandServiceLifecycleCompositionTest {
         final DisposableScope scope = new DisposableScope();
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 4);
         try {
-            final DefaultCubismServicesFactory factory = DefaultCubismServicesFactoryTestSupport.withModelAccess(
+            final CubismServicesFactory factory = DefaultCubismServicesFactoryTestSupport.withModelAccess(
                     RuntimeHostAdapters.safeMode(), new AuthoringProviderModelAccess(owner));
             final CorePluginContext.Dependencies dependencies = CorePluginContext.Dependencies.builder(
                             descriptor(), logger(), paths(), uiScheduler(), scheduler, diagnostics(), scope)
@@ -141,7 +141,7 @@ class EditorCommandServiceLifecycleCompositionTest {
         DisposableScope scope = new DisposableScope();
         RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 4);
         try {
-            DefaultCubismServicesFactory factory = DefaultCubismServicesFactoryTestSupport.withEditorCommands(
+            CubismServicesFactory factory = DefaultCubismServicesFactoryTestSupport.withEditorCommands(
                     RuntimeHostAdapters.safeMode(),
                     () -> {
                         throw new IllegalStateException("no model");

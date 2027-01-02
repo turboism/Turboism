@@ -10,6 +10,7 @@ import dev.turboism.core.runtime.DefaultWorkBudgetPolicy;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
 import dev.turboism.internal.core.CorePluginManagement;
+import dev.turboism.kernel.logging.RuntimeCrashFaultRegistry;
 import dev.turboism.pluginmanagement.RuntimePluginManagementService;
 import dev.turboism.script.host.PythonHostConfiguration;
 import dev.turboism.sdk.runtime.PluginLifecycleEvent;

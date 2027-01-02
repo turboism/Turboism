@@ -3,6 +3,7 @@ package dev.turboism.kernel;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.kernel.logging.KernelPluginLogger;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;

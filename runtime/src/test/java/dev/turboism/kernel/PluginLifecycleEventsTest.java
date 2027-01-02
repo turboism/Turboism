@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.RuntimeScheduler;
+import dev.turboism.kernel.lifecycle.PluginLifecycleEvents;
 import dev.turboism.sdk.event.TurboismEvent;
 import dev.turboism.sdk.runtime.PluginLifecycleEvent;
 import dev.turboism.testkit.RuntimeTestKit;

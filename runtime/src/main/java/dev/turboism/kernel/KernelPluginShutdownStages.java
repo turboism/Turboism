@@ -3,6 +3,8 @@ package dev.turboism.kernel;
 import dev.turboism.core.lifecycle.PluginLifecycleState;
 import dev.turboism.core.runtime.ContextClassLoaderScope;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.kernel.lifecycle.AdmittedGeneration;
+import dev.turboism.kernel.lifecycle.PluginLifecycleEvents;
 import java.util.List;
 
 /**

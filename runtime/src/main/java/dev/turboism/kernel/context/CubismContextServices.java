@@ -1,5 +1,6 @@
 package dev.turboism.kernel.context;
 
+import dev.turboism.kernel.context.capability.CubismServicesBundle;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.backup.EditorAutoBackupService;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
@@ -15,6 +16,7 @@ import dev.turboism.sdk.ui.surface.HostPanelSurfaceService;
 import dev.turboism.sdk.ui.table.HostTableSurfaceService;
 import java.util.Objects;
 
+@SuppressWarnings("deprecation") // Retains and installs deprecated PhysicsEditorService for plugin compatibility
 record CubismContextServices(
         CubismFacade cubismFacade,
         SelectionQueryService selectionQueryService,
@@ -22,7 +24,6 @@ record CubismContextServices(
         CubismReadCapabilityService cubismReadCapabilityService,
         ModelObjectService modelObjectService,
         ModelSelectionService modelSelectionService,
-        @SuppressWarnings("deprecation") // Retains deprecated PhysicsEditorService slot for plugin compatibility
         PhysicsEditorService physicsEditorService,
         HostTableSurfaceService hostTableSurfaceService,
         HostPanelSurfaceService hostPanelSurfaceService,
@@ -46,8 +47,24 @@ record CubismContextServices(
         backupService = Objects.requireNonNull(backupService, "backupService");
     }
 
+    static CubismContextServices fromBundle(final CubismServicesBundle bundle) {
+        Objects.requireNonNull(bundle, "bundle");
+        return new CubismContextServices(
+                bundle.cubismFacade(),
+                bundle.selectionQueryService(),
+                bundle.modelHierarchyQueryService(),
+                bundle.cubismReadCapabilityService(),
+                bundle.modelObjectService(),
+                bundle.modelSelectionService(),
+                bundle.physicsEditorService(),
+                bundle.hostTableSurfaceService(),
+                bundle.hostPanelSurfaceService(),
+                bundle.cubismClipMaskService(),
+                bundle.editorCommandService(),
+                bundle.backupService());
+    }
+
     @Override
-    @SuppressWarnings("deprecation") // Installs deprecated PhysicsEditorService for plugin compatibility
     public void registerServices(final RuntimePluginServiceDirectory directory) {
         directory.installWhenPresent(PluginService.SELECTION_QUERY, this::selectionQueryService);
         directory.installWhenPresent(PluginService.MODEL_HIERARCHY_QUERY, this::modelHierarchyQueryService);

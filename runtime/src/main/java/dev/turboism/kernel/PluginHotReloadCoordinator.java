@@ -4,6 +4,7 @@ import dev.turboism.config.RuntimeConfigRepository;
 import dev.turboism.core.dependency.DependencyResolver;
 import dev.turboism.core.io.TempFiles;
 import dev.turboism.core.plugin.PluginHotReloadPort;
+import dev.turboism.kernel.logging.RuntimeCrashFaultRegistry;
 import dev.turboism.script.host.PythonPluginManifestReader;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import java.io.IOException;

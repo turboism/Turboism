@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import dev.turboism.kernel.lifecycle.PluginParentBoundary;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.util.Collections;

@@ -6,6 +6,13 @@ import dev.turboism.adapter.cubism.lifecycle.PartHookRegistry;
 import dev.turboism.adapter.cubism.lifecycle.ProjectLifecycleHookRegistry;
 import dev.turboism.core.lifecycle.PluginLifecycleState;
 import dev.turboism.core.plugin.PluginRuntime;
+import dev.turboism.kernel.lifecycle.AdmittedGeneration;
+import dev.turboism.kernel.lifecycle.PluginLifecycleEvents;
+import dev.turboism.kernel.lifecycle.PluginLifecycleLane;
+import dev.turboism.kernel.lifecycle.PluginParentBoundary;
+import dev.turboism.kernel.lifecycle.RetainedPluginGenerations;
+import dev.turboism.kernel.logging.RuntimeCrashFaultRegistry;
+import dev.turboism.kernel.wiring.KernelPluginContextFactory;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import java.net.URLClassLoader;
 import java.util.List;
@@ -69,7 +76,7 @@ final class PluginClassLoader {
         this.policy = java.util.Objects.requireNonNull(policy, "policy");
         this.lifecycleEvents = new PluginLifecycleEvents(contextFactory.eventBroker(), log);
         this.admission = new AdmittedGeneration.Admission(
-                this.policy,
+                this.policy.toBounds(),
                 java.util.Objects.requireNonNull(lane, "lane"),
                 java.util.Objects.requireNonNull(retention, "retention"),
                 log);

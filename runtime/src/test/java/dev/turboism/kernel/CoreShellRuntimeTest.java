@@ -2,6 +2,7 @@ package dev.turboism.kernel;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.kernel.lifecycle.AdmittedGeneration;
 import org.junit.jupiter.api.Test;
 
 /**

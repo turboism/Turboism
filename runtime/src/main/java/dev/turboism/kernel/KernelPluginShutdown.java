@@ -6,6 +6,11 @@ import dev.turboism.adapter.cubism.lifecycle.PartHookRegistry;
 import dev.turboism.adapter.cubism.lifecycle.ProjectLifecycleHookRegistry;
 import dev.turboism.core.lifecycle.PluginLifecycleState;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.kernel.lifecycle.AdmittedGeneration;
+import dev.turboism.kernel.lifecycle.PluginGenerationGuard;
+import dev.turboism.kernel.lifecycle.PluginLifecycleEvents;
+import dev.turboism.kernel.lifecycle.PluginLifecycleLane;
+import dev.turboism.kernel.lifecycle.RetainedPluginGenerations;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -61,7 +66,7 @@ final class KernelPluginShutdown {
         this.policy = java.util.Objects.requireNonNull(policy, "policy");
         this.retention = java.util.Objects.requireNonNull(retention, "retention");
         this.lifecycleEvents = java.util.Objects.requireNonNull(lifecycleEvents, "lifecycleEvents");
-        this.admission = new AdmittedGeneration.Admission(policy, lane, retention, log);
+        this.admission = new AdmittedGeneration.Admission(policy.toBounds(), lane, retention, log);
     }
 
     /**

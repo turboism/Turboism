@@ -3,6 +3,10 @@ package dev.turboism.kernel;
 import dev.turboism.core.descriptor.ShellManifest;
 import dev.turboism.internal.core.ShellAdmission;
 import dev.turboism.internal.core.ShellServices;
+import dev.turboism.kernel.lifecycle.AdmittedGeneration;
+import dev.turboism.kernel.lifecycle.PluginLifecycleLane;
+import dev.turboism.kernel.lifecycle.RetainedPluginGenerations;
+import dev.turboism.kernel.wiring.KernelPluginContextFactory;
 import java.net.URLClassLoader;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeoutException;
@@ -89,7 +93,7 @@ final class CoreShellRuntime implements AutoCloseable {
         final ShellGenerationContent content =
                 new ShellGenerationContent(contexts, hookCleanup, admission, services, policy, log);
         final AdmittedGeneration.Admission generationAdmission =
-                new AdmittedGeneration.Admission(policy, lane, retention, log);
+                new AdmittedGeneration.Admission(policy.toBounds(), lane, retention, log);
         ShellGenerationContent.awaitHostEventQueue(log);
         final AdmittedGeneration.Submission<ShellGenerationContent> submission =
                 AdmittedGeneration.submit(content, generationAdmission, policy.shellLoadTimeout());

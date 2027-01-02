@@ -21,8 +21,10 @@ class LocalPluginRuntimeIntegrationTest {
     @Test
     void hasPreviewPluginContextFactoryExtractionBoundary() throws Exception {
         final Class<?> factory = Class.forName(
-                "dev.turboism.kernel.KernelPluginContextFactory", false, LocalPluginRuntime.class.getClassLoader());
-        assertEquals("dev.turboism.kernel.KernelPluginContextFactory", factory.getName());
+                "dev.turboism.kernel.wiring.KernelPluginContextFactory",
+                false,
+                LocalPluginRuntime.class.getClassLoader());
+        assertEquals("dev.turboism.kernel.wiring.KernelPluginContextFactory", factory.getName());
     }
 
     @Test

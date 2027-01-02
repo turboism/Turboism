@@ -9,6 +9,7 @@ import dev.turboism.failure.RuntimeFailureSnapshot;
 import dev.turboism.kernel.report.KernelReportDocuments;
 import dev.turboism.kernel.report.KernelReportType;
 import dev.turboism.kernel.report.KernelReportValidator;
+import dev.turboism.kernel.wiring.KernelHostAdmission;
 import dev.turboism.mapping.verification.CompatibilityResolution;
 import dev.turboism.mapping.verification.CubismHostIdentity;
 import dev.turboism.mapping.verification.HostArtifactDigest;
