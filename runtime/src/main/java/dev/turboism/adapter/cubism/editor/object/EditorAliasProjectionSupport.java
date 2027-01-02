@@ -88,6 +88,8 @@ abstract class EditorAliasProjectionSupport {
 
     EditorAuthoringWriter authoringWriter;
 
+    EditorObjectHierarchyEditAccess hierarchyEditAccess;
+
     volatile ModelObjectLifecycleEvents modelObjectLifecycleEvents;
 
     final class EditorAlias
@@ -269,6 +271,13 @@ abstract class EditorAliasProjectionSupport {
                                 parent == null ? null : EditorNativeSources.nativeSourceOf(parent, "Part parent");
                         final Object oldParent = findParentPartSource(source, cur.source());
                         if (oldParent == newParent) {
+                            return null;
+                        }
+                        if (newParent != null
+                                && hierarchyEditAccess != null
+                                && hierarchyEditAccess.relationCaptureAvailable()) {
+                            hierarchyEditAccess.setParent(
+                                    identity, source, model, cur.source(), newParent, false, index, "Alias");
                             return null;
                         }
                         writeAlias(
