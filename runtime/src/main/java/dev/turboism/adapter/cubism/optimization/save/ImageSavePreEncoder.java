@@ -211,7 +211,10 @@ public final class ImageSavePreEncoder {
 
     private static boolean cancelFutureList(final List<Future<byte[]>> futures) {
         boolean cancelledAny = false;
-        for (final Future<byte[]> future : futures) {
+        // Cancel newest (queued) futures before interrupting earliest (in-flight) ones so freed
+        // workers do not dequeue and complete later tasks normally before cancellation reaches them.
+        for (int i = futures.size() - 1; i >= 0; i--) {
+            final Future<byte[]> future = futures.get(i);
             if (!future.isDone()) {
                 future.cancel(true);
                 cancelledAny = true;
