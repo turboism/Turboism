@@ -8,6 +8,8 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
+from turboism_dev.paths import scripts_dir
+
 from .artifact_layout import (
     DEVELOPER_PRIMARY,
     format_artifact_name,
@@ -36,7 +38,7 @@ def framework_artifacts(
 ) -> list[dict[str, Any]]:
     """Handle framework artifacts for repo_root, dist, version."""
     verifier = _load_script(
-        "verify_release_candidate", Path(__file__).parents[1] / "verify-release.py"
+        "verify_release_candidate", scripts_dir(__file__) / "release" / "verify-release.py"
     )
     try:
         verify_kwargs = {} if include_installer else {"include_installer": False}

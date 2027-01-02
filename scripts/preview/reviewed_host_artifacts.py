@@ -22,13 +22,29 @@ SOURCE_NAME = Path(SOURCE_RELATIVE).name
 def default_source() -> Path:
     """Tree-relative source when present, else the flat sibling copy, else the tree path."""
     here = Path(__file__).resolve()
-    tree = here.parents[2] / SOURCE_RELATIVE if len(here.parents) > 2 else None
+    tree = next(
+        (
+            parent / SOURCE_RELATIVE
+            for parent in here.parents
+            if (parent / SOURCE_RELATIVE).is_file()
+        ),
+        None,
+    )
     flat = here.with_name(SOURCE_NAME)
-    if tree is not None and tree.is_file():
+    if tree is not None:
         return tree
     if flat.is_file():
         return flat
-    return tree if tree is not None else flat
+    repo = next(
+        (
+            parent
+            for parent in here.parents
+            if (parent / "gradle/common-java.gradle.kts").is_file()
+            or ((parent / "settings.gradle.kts").is_file() and (parent / "scripts").is_dir())
+        ),
+        None,
+    )
+    return (repo / SOURCE_RELATIVE) if repo is not None else flat
 
 
 DEFAULT_SOURCE = default_source()

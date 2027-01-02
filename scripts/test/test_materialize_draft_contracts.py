@@ -15,6 +15,7 @@ from materialize_draft_contracts import (
     OVERRIDES_FORMAT,
     load_evidence,
     render,
+    resolve_draft_releases,
 )
 
 from scripts.test.reviewed_releases_fixture import table
@@ -139,6 +140,156 @@ class RetainedEvidenceExpansionTest(unittest.TestCase):
             self.assertEqual(
                 "fixture/New", json.loads(evidence[self.FAMILY][newer])["entries"][0]["runtime"]
             )
+
+
+class DeclarativeDraftReleasesTest(unittest.TestCase):
+    """Open-ended release ranges and envelope-derived releases must expand deterministically."""
+
+    VERSIONS = ["5.0.00", "5.1.00", "5.2.00", "5.3.05"]
+
+    def test_open_range_releases_string(self):
+        self.assertEqual(
+            self.VERSIONS,
+            resolve_draft_releases({"releases": "5.0.00-"}, self.VERSIONS),
+        )
+        self.assertEqual(
+            ["5.1.00", "5.2.00", "5.3.05"],
+            resolve_draft_releases({"releases": "5.1.00-"}, self.VERSIONS),
+        )
+
+    def test_omitted_releases_derived_from_envelopes(self):
+        source = {
+            "envelopes": [
+                {"versions": "5.1.00-5.2.00", "value": {}},
+                {"versions": "5.3.05-", "value": {}},
+            ]
+        }
+        self.assertEqual(
+            ["5.1.00", "5.2.00", "5.3.05"],
+            resolve_draft_releases(source, self.VERSIONS),
+        )
+
+    def test_invalid_releases_rejected(self):
+        with self.assertRaises(ValueError):
+            resolve_draft_releases({"releases": "5.9.99-"}, self.VERSIONS)
+        with self.assertRaises(ValueError):
+            resolve_draft_releases({"envelopes": []}, self.VERSIONS)
+
+    def test_malformed_envelopes_raise_contextual_value_error(self):
+        with self.assertRaisesRegex(ValueError, r"envelopes\[0\].*versions"):
+            resolve_draft_releases({"envelopes": [{"value": {}}]}, self.VERSIONS)
+        with self.assertRaisesRegex(ValueError, r"envelopes\[1\].*versions"):
+            resolve_draft_releases(
+                {"envelopes": [{"versions": "5.0.00-", "value": {}}, "not-a-dict"]},
+                self.VERSIONS,
+            )
+        with self.assertRaisesRegex(ValueError, r"envelopes\[0\]\['versions'\]"):
+            resolve_draft_releases({"envelopes": [{"versions": "", "value": {}}]}, self.VERSIONS)
+
+    def test_render_wraps_missing_envelope_versions_as_value_error(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            version = "9.9.99"
+
+            def put(relative, value):
+                path = root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(json.dumps(value), encoding="utf-8")
+
+            put("compatibility/cubism/reviewed-releases.json", json.loads(table([version])))
+            put(
+                f"build/generated/verification/cubism-{version}-ui-test.json",
+                {"selectors": []},
+            )
+            put(
+                "compatibility/cubism/draft-src/ui-test.json",
+                {"family": "ui-test", "envelopes": [{"value": {}}], "entries": {}},
+            )
+            with self.assertRaises(ValueError) as failure:
+                render(root)
+            self.assertIn("invalid family/release declaration", str(failure.exception))
+            self.assertIn("envelopes[0]", str(failure.exception))
+
+    def test_render_rejects_malformed_envelopes_entries_and_templates_as_value_error(self):
+        version = "9.9.99"
+        alias = "cubism.fixture.selector"
+        record = {
+            "artifact": {"name": "Live2D_Cubism.jar", "size": 1, "sha256": "a" * 64},
+            "profileId": f"cubism-{version}",
+            "verificationId": f"cubism-{version}.ui-test.static",
+            "selectors": [
+                {
+                    "alias": alias,
+                    "mappingId": "cubism.fixture.mapping",
+                    "kind": "class",
+                    "ownerInternalName": "fixture/Owner",
+                }
+            ],
+            "capabilityIds": ["fixture.cap"],
+        }
+        cases = [
+            (
+                "missing entries",
+                {"family": "ui-test", "releases": [version]},
+                r"missing or invalid 'entries'",
+            ),
+            (
+                "missing envelopes",
+                {
+                    "family": "ui-test",
+                    "releases": [version],
+                    "entries": {alias: [{"versions": f"{version}-", "template": 0}]},
+                    "templates": [{"annotations": {}, "includeDescriptor": False}],
+                },
+                r"missing or empty 'envelopes'",
+            ),
+            (
+                "missing template key in entry rule",
+                {
+                    "family": "ui-test",
+                    "releases": [version],
+                    "envelopes": [{"versions": f"{version}-", "value": {}}],
+                    "entries": {alias: [{"versions": f"{version}-"}]},
+                    "templates": [{"annotations": {}, "includeDescriptor": False}],
+                },
+                r"missing required 'template'",
+            ),
+            (
+                "missing templates",
+                {
+                    "family": "ui-test",
+                    "releases": [version],
+                    "envelopes": [{"versions": f"{version}-", "value": {}}],
+                    "entries": {alias: [{"versions": f"{version}-", "template": 0}]},
+                },
+                r"missing or invalid 'templates'",
+            ),
+            (
+                "out-of-range template index",
+                {
+                    "family": "ui-test",
+                    "releases": [version],
+                    "envelopes": [{"versions": f"{version}-", "value": {}}],
+                    "entries": {alias: [{"versions": f"{version}-", "template": 5}]},
+                    "templates": [{"annotations": {}, "includeDescriptor": False}],
+                },
+                r"template index 5 out of range",
+            ),
+        ]
+        for label, draft_src, pattern in cases:
+            with self.subTest(case=label), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+
+                def put(relative, value, *, _root=root):
+                    path = _root / relative
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text(json.dumps(value), encoding="utf-8")
+
+                put("compatibility/cubism/reviewed-releases.json", json.loads(table([version])))
+                put(f"build/generated/verification/cubism-{version}-ui-test.json", record)
+                put("compatibility/cubism/draft-src/ui-test.json", draft_src)
+                with self.assertRaisesRegex(ValueError, pattern):
+                    render(root)
 
 
 if __name__ == "__main__":
