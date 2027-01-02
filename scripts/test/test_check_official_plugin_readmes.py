@@ -879,6 +879,18 @@ class MarketLocalizedRequirementTest(unittest.TestCase):
 
 
 class PublicEntrypointConsistencyTest(unittest.TestCase):
+    _DEV_ROLE = ("feature", "development", "development-only")
+    _DEMO_ACTION_JAVA = """
+        import dev.turboism.sdk.action.ActionRegistry;
+        public final class DemoPlugin {
+            public static final String OPEN_EFFECT_BAKE_ACTION_ID =
+                    "dev.turboism.plugin.demo.open-effect-bake";
+            void enable(ActionRegistry actions) {
+                actions.register(OPEN_EFFECT_BAKE_ACTION_ID, null);
+            }
+        }
+    """
+
     def _write_java(self, module: Path, rel_path: str, source: str) -> None:
         target = module / "src/main/java" / rel_path
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -888,51 +900,26 @@ class PublicEntrypointConsistencyTest(unittest.TestCase):
         return PrimaryReadmeTest()._primary_readme().replace("Open the panel.", usage_text)
 
     def test_undocumented_public_action_id_is_rejected(self):
-        dev_role = ("feature", "development", "development-only")
         with ModuleFixture(README__md=self._primary_readme_with_usage("Open the panel.")) as module:
             self._write_java(
-                module,
-                "dev/turboism/plugin/demo/DemoPlugin.java",
-                """
-                import dev.turboism.sdk.action.ActionRegistry;
-                public final class DemoPlugin {
-                    public static final String OPEN_EFFECT_BAKE_ACTION_ID =
-                            "dev.turboism.plugin.demo.open-effect-bake";
-                    void enable(ActionRegistry actions) {
-                        actions.register(OPEN_EFFECT_BAKE_ACTION_ID, null);
-                    }
-                }
-                """,
+                module, "dev/turboism/plugin/demo/DemoPlugin.java", self._DEMO_ACTION_JAVA
             )
-            errors = CHECK.validate_primary_readme(module, DESCRIPTOR, dev_role)
+            errors = CHECK.validate_primary_readme(module, DESCRIPTOR, self._DEV_ROLE)
         self.assertTrue(
             any("dev.turboism.plugin.demo.open-effect-bake" in e for e in errors),
             errors,
         )
 
     def test_documented_public_action_id_is_accepted(self):
-        dev_role = ("feature", "development", "development-only")
         usage = "Run `dev.turboism.plugin.demo.open-effect-bake` from Command Palette."
         with ModuleFixture(README__md=self._primary_readme_with_usage(usage)) as module:
             self._write_java(
-                module,
-                "dev/turboism/plugin/demo/DemoPlugin.java",
-                """
-                import dev.turboism.sdk.action.ActionRegistry;
-                public final class DemoPlugin {
-                    public static final String OPEN_EFFECT_BAKE_ACTION_ID =
-                            "dev.turboism.plugin.demo.open-effect-bake";
-                    void enable(ActionRegistry actions) {
-                        actions.register(OPEN_EFFECT_BAKE_ACTION_ID, null);
-                    }
-                }
-                """,
+                module, "dev/turboism/plugin/demo/DemoPlugin.java", self._DEMO_ACTION_JAVA
             )
-            errors = CHECK.validate_primary_readme(module, DESCRIPTOR, dev_role)
+            errors = CHECK.validate_primary_readme(module, DESCRIPTOR, self._DEV_ROLE)
         self.assertEqual(errors, [])
 
     def test_undocumented_workbench_tab_is_rejected_and_documented_passes(self):
-        dev_role = ("feature", "development", "development-only")
         tab_java = """
             import javax.swing.JTabbedPane;
             public final class DemoWorkbenchDialog {
@@ -943,18 +930,17 @@ class PublicEntrypointConsistencyTest(unittest.TestCase):
         """
         with ModuleFixture(README__md=self._primary_readme_with_usage("Open the panel.")) as module:
             self._write_java(module, "dev/turboism/plugin/demo/DemoWorkbenchDialog.java", tab_java)
-            errors = CHECK.validate_primary_readme(module, DESCRIPTOR, dev_role)
+            errors = CHECK.validate_primary_readme(module, DESCRIPTOR, self._DEV_ROLE)
         self.assertTrue(any("TAB_EFFECT_BAKE" in e for e in errors), errors)
         self.assertTrue(any("TAB_PARAMETER_BOOKMARKS" in e for e in errors), errors)
 
         usage = "Switch between the Effect Bake and Parameter Bookmarks tabs."
         with ModuleFixture(README__md=self._primary_readme_with_usage(usage)) as module:
             self._write_java(module, "dev/turboism/plugin/demo/DemoWorkbenchDialog.java", tab_java)
-            errors = CHECK.validate_primary_readme(module, DESCRIPTOR, dev_role)
+            errors = CHECK.validate_primary_readme(module, DESCRIPTOR, self._DEV_ROLE)
         self.assertEqual(errors, [])
 
     def test_excluded_internal_actions_and_non_tabbed_constants_do_not_false_positive(self):
-        dev_role = ("feature", "development", "development-only")
         with ModuleFixture(README__md=self._primary_readme_with_usage("Open the panel.")) as module:
             self._write_java(
                 module,
@@ -986,8 +972,7 @@ class PublicEntrypointConsistencyTest(unittest.TestCase):
                 excluded_actions={module.name: frozenset({"demo.central-internal"})},
             )
             self.assertEqual(errors, [])
-            # Without the centralized exclusion, CENTRAL_EXCLUDED is flagged while INTERNAL_MENU is still excluded.
-            unexcluded_errors = CHECK.validate_primary_readme(module, DESCRIPTOR, dev_role)
+            unexcluded_errors = CHECK.validate_primary_readme(module, DESCRIPTOR, self._DEV_ROLE)
         self.assertTrue(
             any("demo.central-internal" in e for e in unexcluded_errors), unexcluded_errors
         )
