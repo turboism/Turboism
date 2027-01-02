@@ -677,7 +677,7 @@
         "cubism/command/VerifiedSnapshotCommandExecutor.java": 1228,
         "cubism/command/VerifiedTypedEditorCommandOperations.java": 1364,
         "cubism/customtree/CustomTreeAdapterCore.java": 1465,
-        "cubism/edit/SessionPartObjectOps.java": 1262,
+        "cubism/edit/SessionPartObjectOps.java": 1218,
         "cubism/editor/bridge/NativeParameterControllerBridge.java": 1043,
         "cubism/editor/deformer/NativeDeformPathBridge.java": 1570,
         "cubism/editor/deformer/NativeSkinningBridge.java": 1151,
