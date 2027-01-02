@@ -1,7 +1,6 @@
 package dev.turboism.adapter.cubism.command.batch;
 
 import dev.turboism.sdk.cubism.command.EditorVideoExportOptions;
-import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -9,14 +8,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
-import javax.imageio.IIOImage;
-import javax.imageio.ImageIO;
-import javax.imageio.ImageWriteParam;
-import javax.imageio.ImageWriter;
-import javax.imageio.stream.ImageOutputStream;
 
 /**
  * Pure FFmpeg command-line, audio filter-graph, volume-envelope, and temp-directory helpers for
@@ -38,11 +31,6 @@ public final class MediaExportFfmpegSupport {
     private static final String VOLUME_DB_FORMAT = "%.3fdB";
     private static final String UNITY_LINEAR_GAIN_EXPRESSION = "1.0";
     private static final int DB_AMPLITUDE_DIVISOR = 20;
-    private static final String PNG_FORMAT_NAME = "png";
-    private static final int PNG_QUALITY_MIN = 1;
-    private static final int PNG_QUALITY_MAX = 100;
-    private static final float IMAGEIO_MIN_COMPRESSION_QUALITY = 0.0f;
-    private static final float IMAGEIO_MAX_COMPRESSION_QUALITY = 1.0f;
 
     private MediaExportFfmpegSupport() {}
 
@@ -477,44 +465,6 @@ public final class MediaExportFfmpegSupport {
         return List.copyOf(points);
     }
 
-    /**
-     * Writes an ARGB {@link BufferedImage} as lossless PNG using {@code quality} in {@code [1, 100]}.
-     *
-     * @param image rendered frame image
-     * @param frameFile destination PNG path
-     * @param quality deflate quality in {@code [1, 100]}
-     */
-    public static void writePngWithQuality(final BufferedImage image, final Path frameFile, final int quality) {
-        final Iterator<ImageWriter> writers = ImageIO.getImageWritersByFormatName(PNG_FORMAT_NAME);
-        if (!writers.hasNext()) {
-            throw new IllegalStateException("No PNG ImageWriter available");
-        }
-        final ImageWriter writer = writers.next();
-        try {
-            final ImageWriteParam param = writer.getDefaultWriteParam();
-            if (param.canWriteCompressed()) {
-                param.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
-                final float compressionQuality = Math.max(
-                        IMAGEIO_MIN_COMPRESSION_QUALITY,
-                        Math.min(
-                                IMAGEIO_MAX_COMPRESSION_QUALITY,
-                                (PNG_QUALITY_MAX - quality) / (float) (PNG_QUALITY_MAX - PNG_QUALITY_MIN)));
-                param.setCompressionQuality(compressionQuality);
-            }
-            try (ImageOutputStream ios = ImageIO.createImageOutputStream(frameFile.toFile())) {
-                if (ios == null) {
-                    throw new IOException("Could not open PNG output stream for " + frameFile);
-                }
-                writer.setOutput(ios);
-                writer.write(null, new IIOImage(image, null, null), param);
-            }
-        } catch (IOException ex) {
-            throw new UncheckedIOException(ex);
-        } finally {
-            writer.dispose();
-        }
-    }
-
     /** Outcome of launching and waiting for an FFmpeg subprocess. */
     public enum FfmpegRunStatus {
         /** FFmpeg exited with status code {@code 0}. */
@@ -574,6 +524,73 @@ public final class MediaExportFfmpegSupport {
         } catch (IOException ignored) {
             // best-effort temp cleanup
         }
+    }
+
+    /**
+     * Resolved constant volume and optional piecewise volume envelope for an audio track.
+     *
+     * @param constantDb constant or initial volume in dB
+     * @param envelope compressed volume envelope points (empty when constant)
+     */
+    public record ResolvedTrackVolume(double constantDb, List<VolumePoint> envelope) {
+        /**
+         * Defensively copies {@code envelope}.
+         *
+         * @param constantDb constant or initial volume in dB
+         * @param envelope compressed volume envelope points
+         */
+        public ResolvedTrackVolume {
+            envelope = envelope == null ? List.of() : List.copyOf(envelope);
+        }
+    }
+
+    /**
+     * Clamps a volume value in decibels to the supported FFmpeg audio filter range {@code [-96, 24]}.
+     *
+     * @param volumeDb raw volume in dB
+     * @return clamped volume in dB
+     */
+    public static double clampVolumeDb(final double volumeDb) {
+        return Math.max(-96.0, Math.min(24.0, volumeDb));
+    }
+
+    /**
+     * Samples a keyframed audio volume attribute across {@code [activeStartFrame, activeEndFrame]}
+     * and compresses collinear segments when the volume varies beyond the constant-volume epsilon.
+     *
+     * @param keyFrames host volume keyframe indices (may be {@code null})
+     * @param activeStartFrame inclusive active start frame
+     * @param activeEndFrame inclusive active end frame
+     * @param nestedFrameShift frame shift from nested scene tracks
+     * @param sceneFps native scene FPS
+     * @param frameVolumeEvaluator evaluates clamped volume in dB for a given frame index
+     * @return resolved constant volume and optional envelope
+     */
+    public static ResolvedTrackVolume resolveTrackVolume(
+            final int[] keyFrames,
+            final int activeStartFrame,
+            final int activeEndFrame,
+            final int nestedFrameShift,
+            final double sceneFps,
+            final java.util.function.IntToDoubleFunction frameVolumeEvaluator) {
+        if (keyFrames != null && keyFrames.length > 1 && activeEndFrame > activeStartFrame) {
+            final int sampleCount = activeEndFrame - activeStartFrame + 1;
+            final double[] samples = new double[sampleCount];
+            double minDb = Double.POSITIVE_INFINITY;
+            double maxDb = Double.NEGATIVE_INFINITY;
+            for (int offset = 0; offset < sampleCount; offset++) {
+                final double value = frameVolumeEvaluator.applyAsDouble((activeStartFrame + offset) - nestedFrameShift);
+                samples[offset] = value;
+                if (value < minDb) minDb = value;
+                if (value > maxDb) maxDb = value;
+            }
+            if (maxDb - minDb > 1e-4) {
+                return new ResolvedTrackVolume(samples[0], compressCollinearEnvelope(samples, sceneFps));
+            }
+            return new ResolvedTrackVolume(samples[0], List.of());
+        }
+        return new ResolvedTrackVolume(
+                frameVolumeEvaluator.applyAsDouble(activeStartFrame - nestedFrameShift), List.of());
     }
 
     private static String formatSeconds(final double seconds) {
