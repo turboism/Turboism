@@ -3,6 +3,9 @@ package dev.turboism.adapter.cubism.command;
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
 import dev.turboism.adapter.cubism.command.keyform.AutoBlend4CornerPropertySupport;
 import dev.turboism.adapter.cubism.command.keyform.ReverseAllKeysSupport;
+import dev.turboism.adapter.cubism.command.modeling.ModelingRotationParameterSelectorContract;
+import dev.turboism.adapter.cubism.command.modeling.ModelingScaleSelectorContract;
+import dev.turboism.adapter.cubism.command.multikey.MultiKeyCommandAliases;
 import dev.turboism.adapter.cubism.command.multikey.VerifiedModelingMultiKeyCommandExecutor;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.mapping.verification.EditorCommandModelingVerificationManifest;
@@ -693,34 +696,34 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
                 Aliases.MODELING_ROTATION_DEFORMER_SOURCE_CLASS,
                 Aliases.MODELING_DEFORMER_SOURCE_GUID,
                 Aliases.MODELING_MODEL_GET_ROTATION_DEFORMER,
-                Aliases.MODELING_MODEL_SOURCE_PARAMETER_SOURCE_SET,
-                Aliases.MODELING_MODEL_SOURCE_ROOT_PARAMETER_GROUP,
-                Aliases.MODELING_MODEL_SOURCE_HANDLER,
-                Aliases.MODELING_MODEL_SOURCE_SETUP,
+                ModelingRotationParameterSelectorContract.MODELING_MODEL_SOURCE_PARAMETER_SOURCE_SET,
+                ModelingRotationParameterSelectorContract.MODELING_MODEL_SOURCE_ROOT_PARAMETER_GROUP,
+                ModelingRotationParameterSelectorContract.MODELING_MODEL_SOURCE_HANDLER,
+                ModelingRotationParameterSelectorContract.MODELING_MODEL_SOURCE_SETUP,
                 Aliases.MODELING_MODEL_SOURCE_UPDATE_INSTANCES,
-                Aliases.MODELING_PARAMETER_SOURCE_SET_GET_BY_ID,
-                Aliases.MODELING_PARAMETER_ID_CTOR,
-                Aliases.MODELING_PARAMETER_SOURCE_CTOR,
-                Aliases.MODELING_PARAMETER_SOURCE_TYPE_NORMAL,
+                ModelingRotationParameterSelectorContract.MODELING_PARAMETER_SOURCE_SET_GET_BY_ID,
+                ModelingRotationParameterSelectorContract.MODELING_PARAMETER_ID_CTOR,
+                ModelingRotationParameterSelectorContract.MODELING_PARAMETER_SOURCE_CTOR,
+                ModelingRotationParameterSelectorContract.MODELING_PARAMETER_SOURCE_TYPE_NORMAL,
                 Aliases.MODELING_PARAMETER_GUID,
-                Aliases.MODELING_PARAMETER_GROUP_CHILDREN,
-                Aliases.MODELING_MODEL_HANDLER_ADD_PARAMETER,
-                Aliases.MODELING_CONTROLLABLE_CURRENT_KEYFORM,
+                ModelingRotationParameterSelectorContract.MODELING_PARAMETER_GROUP_CHILDREN,
+                ModelingRotationParameterSelectorContract.MODELING_MODEL_HANDLER_ADD_PARAMETER,
+                ModelingScaleSelectorContract.MODELING_CONTROLLABLE_CURRENT_KEYFORM,
                 Aliases.MODELING_CONTROLLABLE_GET_HANDLER,
-                Aliases.MODELING_CONTROLLABLE_HANDLER_CREATE_UNDO_GRID_EDIT,
+                MultiKeyCommandAliases.MODELING_CONTROLLABLE_HANDLER_CREATE_UNDO_GRID_EDIT,
                 Aliases.MODELING_CONTROLLABLE_KEYFORM_GRID,
                 Aliases.MODELING_CONTROLLABLE_KEYFORM,
                 Aliases.MODELING_KEYFORM_GRID_CONTAINS_PARAMETER,
-                Aliases.MODELING_KEYFORM_GRID_ADD_KEY,
-                Aliases.MODELING_KEYFORM_GRID_FIND_KEYFORM,
+                MultiKeyCommandAliases.MODELING_KEYFORM_GRID_ADD_KEY,
+                MultiKeyCommandAliases.MODELING_KEYFORM_GRID_FIND_KEYFORM,
                 Aliases.MODELING_KEYFORM_ON_GRID_FORM_GUID,
-                Aliases.MODELING_MODEL_PARAMETER_SET,
-                Aliases.MODELING_PARAMETER_SET_DEEP_COPY,
-                Aliases.MODELING_PARAMETER_SET_SET_DEFAULT_VALUES,
-                Aliases.MODELING_PARAMETER_SET_SET_VALUE,
-                Aliases.MODELING_ROTATION_DEFORMER_FORM_CLASS,
-                Aliases.MODELING_ROTATION_DEFORMER_FORM_GET_ANGLE,
-                Aliases.MODELING_ROTATION_DEFORMER_FORM_SET_ANGLE);
+                MultiKeyCommandAliases.MODELING_MODEL_PARAMETER_SET,
+                MultiKeyCommandAliases.MODELING_PARAMETER_SET_DEEP_COPY,
+                MultiKeyCommandAliases.MODELING_PARAMETER_SET_SET_DEFAULT_VALUES,
+                MultiKeyCommandAliases.MODELING_PARAMETER_SET_SET_VALUE,
+                ModelingScaleSelectorContract.MODELING_ROTATION_DEFORMER_FORM_CLASS,
+                ModelingRotationParameterSelectorContract.MODELING_ROTATION_DEFORMER_FORM_GET_ANGLE,
+                ModelingRotationParameterSelectorContract.MODELING_ROTATION_DEFORMER_FORM_SET_ANGLE);
         final GeneratedCommandCallSites sites = support.callSites(modelingCommandResolver);
         final boolean useKeyformUtils = sites.hasModelingKeyformUtilsAddKey()
                 && sites.hasModelingKeyformUtilsInstanceStaticField()
@@ -728,9 +731,9 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
         if (useKeyformUtils) {
             support.requireCommonModelingSelectors(
                     modelingCommandResolver,
-                    Aliases.MODELING_KEYFORM_UTILS_INSTANCE,
-                    Aliases.MODELING_KEYFORM_UTILS_ADD_KEY,
-                    Aliases.MODELING_KEYFORM_UTILS_KEY_PARAM_CTOR);
+                    ModelingRotationParameterSelectorContract.MODELING_KEYFORM_UTILS_INSTANCE,
+                    ModelingRotationParameterSelectorContract.MODELING_KEYFORM_UTILS_ADD_KEY,
+                    ModelingRotationParameterSelectorContract.MODELING_KEYFORM_UTILS_KEY_PARAM_CTOR);
         }
         final VerifiedCommandSupport.ModelingContext context = support.openModelingContext();
         if (context.model() == null

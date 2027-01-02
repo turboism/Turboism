@@ -12,6 +12,7 @@ import dev.turboism.adapter.cubism.command.fade.VerifiedFadeCommandAliases;
 import dev.turboism.adapter.cubism.command.keyform.AutoBlend4CornerPropertySupport;
 import dev.turboism.adapter.cubism.command.keyform.ReverseAllKeysSupport;
 import dev.turboism.adapter.cubism.command.lipsync.VerifiedAnimationLipSyncAliases;
+import dev.turboism.adapter.cubism.command.modeling.ModelingRotationParameterSelectorContract;
 import dev.turboism.adapter.cubism.command.modeling.ModelingScaleSelectorContract;
 import dev.turboism.adapter.cubism.command.multikey.MultiKeyCommandAliases;
 import dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents;
@@ -4371,62 +4372,71 @@ class VerifiedWave1Wave2ExecutorsTest {
                             "Ljava/lang/Object;",
                             PUB_STATIC),
                     StaticSelector.method(
-                            Aliases.MODELING_MODEL_SOURCE_PARAMETER_SOURCE_SET,
+                            ModelingRotationParameterSelectorContract.MODELING_MODEL_SOURCE_PARAMETER_SOURCE_SET,
                             docC,
                             "getParameterSourceSet",
                             "()L" + pSetSrcC + ";",
                             PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_MODEL_SOURCE_ROOT_PARAMETER_GROUP,
+                            ModelingRotationParameterSelectorContract.MODELING_MODEL_SOURCE_ROOT_PARAMETER_GROUP,
                             docC,
                             "getRootParameterGroup",
                             "()L" + pGroupC + ";",
                             PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_MODEL_SOURCE_HANDLER,
+                            ModelingRotationParameterSelectorContract.MODELING_MODEL_SOURCE_HANDLER,
                             docC,
                             "getHandler",
                             "()L" + modelHandlerC + ";",
                             PUB),
-                    StaticSelector.method(Aliases.MODELING_MODEL_SOURCE_SETUP, docC, "setup", "()V", PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_PARAMETER_SOURCE_SET_GET_BY_ID,
+                            ModelingRotationParameterSelectorContract.MODELING_MODEL_SOURCE_SETUP,
+                            docC,
+                            "setup",
+                            "()V",
+                            PUB),
+                    StaticSelector.method(
+                            ModelingRotationParameterSelectorContract.MODELING_PARAMETER_SOURCE_SET_GET_BY_ID,
                             pSetSrcC,
                             "get",
                             "(L" + idC + ";)L" + pC + ";",
                             PUB),
-                    StaticSelector.constructor(Aliases.MODELING_PARAMETER_ID_CTOR, idC, "(Ljava/lang/String;)V", PUB),
                     StaticSelector.constructor(
-                            Aliases.MODELING_PARAMETER_SOURCE_CTOR,
+                            ModelingRotationParameterSelectorContract.MODELING_PARAMETER_ID_CTOR,
+                            idC,
+                            "(Ljava/lang/String;)V",
+                            PUB),
+                    StaticSelector.constructor(
+                            ModelingRotationParameterSelectorContract.MODELING_PARAMETER_SOURCE_CTOR,
                             pC,
                             "(L" + idC + ";Ljava/lang/String;FFFLjava/lang/String;L" + pGuidC + ";L" + pTypeC + ";)V",
                             PUB),
                     StaticSelector.field(
-                            Aliases.MODELING_PARAMETER_SOURCE_TYPE_NORMAL,
+                            ModelingRotationParameterSelectorContract.MODELING_PARAMETER_SOURCE_TYPE_NORMAL,
                             pTypeC,
                             "NORMAL",
                             "L" + pTypeC + ";",
                             PUB_STATIC),
                     StaticSelector.method(
-                            Aliases.MODELING_PARAMETER_GROUP_CHILDREN,
+                            ModelingRotationParameterSelectorContract.MODELING_PARAMETER_GROUP_CHILDREN,
                             pGroupC,
                             "getChildren",
                             "()Ljava/util/List;",
                             PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_MODEL_HANDLER_ADD_PARAMETER,
+                            ModelingRotationParameterSelectorContract.MODELING_MODEL_HANDLER_ADD_PARAMETER,
                             modelHandlerC,
                             "addParameter",
                             "(L" + pGroupC + ";L" + pC + ";I)L" + simpleUndoC + ";",
                             PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_ROTATION_DEFORMER_FORM_GET_ANGLE,
+                            ModelingRotationParameterSelectorContract.MODELING_ROTATION_DEFORMER_FORM_GET_ANGLE,
                             internalName(FakeRotationDeformerForm.class),
                             "getAngle",
                             "()F",
                             PUB),
                     StaticSelector.method(
-                            Aliases.MODELING_ROTATION_DEFORMER_FORM_SET_ANGLE,
+                            ModelingRotationParameterSelectorContract.MODELING_ROTATION_DEFORMER_FORM_SET_ANGLE,
                             internalName(FakeRotationDeformerForm.class),
                             "setAngle",
                             "(F)V",
@@ -5060,15 +5070,19 @@ class VerifiedWave1Wave2ExecutorsTest {
             }
             if (!is50 && !version.startsWith("5.1.")) {
                 selectors.add(StaticSelector.field(
-                        Aliases.MODELING_KEYFORM_UTILS_INSTANCE, hostC, "KEYFORM_UTILS", "L" + kuC + ";", PUB_STATIC));
+                        ModelingRotationParameterSelectorContract.MODELING_KEYFORM_UTILS_INSTANCE,
+                        hostC,
+                        "KEYFORM_UTILS",
+                        "L" + kuC + ";",
+                        PUB_STATIC));
                 selectors.add(StaticSelector.method(
-                        Aliases.MODELING_KEYFORM_UTILS_ADD_KEY,
+                        ModelingRotationParameterSelectorContract.MODELING_KEYFORM_UTILS_ADD_KEY,
                         kuC,
                         "addKey",
                         "(L" + ctrlC + ";L" + kuParamC + ";)V",
                         PUB));
                 selectors.add(StaticSelector.constructor(
-                        Aliases.MODELING_KEYFORM_UTILS_KEY_PARAM_CTOR,
+                        ModelingRotationParameterSelectorContract.MODELING_KEYFORM_UTILS_KEY_PARAM_CTOR,
                         kuParamC,
                         "(L" + pGuidC + ";Ljava/util/List;)V",
                         PUB));
