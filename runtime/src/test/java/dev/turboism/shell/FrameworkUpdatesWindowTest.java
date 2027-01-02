@@ -990,9 +990,9 @@ class FrameworkUpdatesWindowTest {
                 // Waits for X11 window manager ConfigureNotify round-trip before snapshotting bounds.
                 await(() -> edt(() -> frame.getSize().equals(minSize)));
             }
-            // Locks WM_NORMAL_HINTS so delayed Openbox ConfigureNotify events cannot restore initial width.
+            // Locks WM_NORMAL_HINTS max size without toggling resizable decorations (which alters Openbox insets).
             edt(() -> {
-                frame.setResizable(false);
+                frame.setMaximumSize(minSize);
                 if (!frame.getSize().equals(minSize)) {
                     frame.setSize(minSize);
                 }
@@ -1026,18 +1026,20 @@ class FrameworkUpdatesWindowTest {
                     SwingUtilities.convertRectangle(
                             f.window.versionRow().getParent(),
                             f.window.versionRow().getBounds(),
-                            root)
+                            root),
+                    root.getBounds()
                 };
             });
             final java.awt.Rectangle channel = initialBounds[0];
             final java.awt.Rectangle target = initialBounds[1];
             final java.awt.Rectangle versionBlock = initialBounds[2];
+            final int initialRootWidth = initialBounds[3].width;
             f.framework.pendingDownload = new CompletableFuture<>();
             final var pending = edt(f.window::triggerDownload);
             await(() -> f.framework.snapshot().phase() == CoreFrameworkUpdates.Phase.DOWNLOADING);
             // Flushes deferred RepaintManager revalidation after progressBar becomes visible.
             SwingSync.flushEdt();
-            edt(() -> {
+            final java.awt.Rectangle activeVersionBlock = edt(() -> {
                 final java.awt.Container slot = f.window.progressBar().getParent();
                 if (slot != null) {
                     slot.invalidate();
@@ -1059,13 +1061,25 @@ class FrameworkUpdatesWindowTest {
                                 f.window.channelSelector().getParent(),
                                 f.window.channelSelector().getBounds(),
                                 root));
+                final java.awt.Rectangle currentVersionBlock = SwingUtilities.convertRectangle(
+                        f.window.versionRow().getParent(), f.window.versionRow().getBounds(), root);
+                // Openbox updates non-resizable border insets asynchronously (up to 2px horizontal delta),
+                // shifting the right-aligned versionBlock by the exact content-pane width delta.
+                final int rootWidthDelta = root.getWidth() - initialRootWidth;
+                assertTrue(
+                        Math.abs(rootWidthDelta) <= CENTER_TOLERANCE_PX,
+                        () -> "Unexpected content width drift during download: initial="
+                                + initialRootWidth
+                                + ", current="
+                                + root.getWidth());
                 assertEquals(
-                        versionBlock,
-                        SwingUtilities.convertRectangle(
-                                f.window.versionRow().getParent(),
-                                f.window.versionRow().getBounds(),
-                                root));
-                return null;
+                        new java.awt.Rectangle(
+                                versionBlock.x + rootWidthDelta,
+                                versionBlock.y,
+                                versionBlock.width,
+                                versionBlock.height),
+                        currentVersionBlock);
+                return currentVersionBlock;
             });
             final java.awt.Rectangle bar = edt(() -> SwingUtilities.convertRectangle(
                     f.window.progressBar().getParent(), f.window.progressBar().getBounds(), root));
@@ -1074,7 +1088,7 @@ class FrameworkUpdatesWindowTest {
             assertEquals(channel.getCenterY(), target.getCenterY(), CENTER_TOLERANCE_PX, "one header line");
             assertEquals(channel.getCenterY(), bar.getCenterY(), CENTER_TOLERANCE_PX);
             assertTrue(channel.getMaxX() < bar.getX());
-            assertTrue(bar.getMaxX() < versionBlock.getX());
+            assertTrue(bar.getMaxX() < activeVersionBlock.getX());
             assertTrue(
                     bar.width >= preferredBar.width,
                     () -> "progressBar width must meet preferred width: bar="
@@ -1084,7 +1098,7 @@ class FrameworkUpdatesWindowTest {
                             + ", channel="
                             + channel
                             + ", versionBlock="
-                            + versionBlock);
+                            + activeVersionBlock);
             edt(() -> {
                 f.window.triggerCancel();
                 return null;
