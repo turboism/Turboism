@@ -225,6 +225,7 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
                 this.objectReadAccess.bindingReads(),
                 this.authoringWriter,
                 this.objectCallSites);
+        this.aliasAccess.bindHierarchyEditAccess(this.hierarchyEditAccess);
         this.statisticsAccess = new EditorModelStatisticsAccess(resolver, this::requireCurrent, this.coreCallSites);
         this.conflictPolygonAccess =
                 new EditorHostConflictPolygonAccess(resolver, this::requireCurrent, this.objectCallSites);

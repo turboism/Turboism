@@ -62,10 +62,12 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
   requires `turboism.cubism.temporary-deform.intercept`.
 - `sdk.cubism.event.ModelObjectLifecycleEvent` — programmatic model-object
-  `CREATE`, `DELETE`, `DELETE_AND_REFLECT_TO_CHILDREN`, `RENAME`, and
-  `REPARENT` operations across both `ModelObjectService` and direct
-  `CubismModel` write boundaries (`Drawables`, `Parts`, `Deformers`, `Glues`,
-  `ArtPaths`, `Aliases`, and their individual object handles, with thread-local
+  `CREATE`, `DELETE`, `DELETE_AND_REFLECT_TO_CHILDREN`, `RENAME`, `REPARENT`,
+  `SET_ID`, `REPLACE_CLIP_MASKS`, and `SHIFT_DRAW_ORDERS` operations across
+  both `ModelObjectService` and direct `CubismModel` write boundaries
+  (`Drawables`, `Parts`, `Deformers`, `Glues`, `ArtPaths`, `Aliases`,
+  `renameDeformers`, `renameObjects`, `replaceArtMeshClipMasks`,
+  `shiftDrawOrders`, and their individual object handles, with thread-local
   re-entrancy guards preventing double publication); the observation phases
   require `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
   requires `turboism.cubism.model-object.intercept`.
@@ -148,11 +150,12 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   parameter-group structure, definition, metadata, and combine edits
   (`CREATE_PARAMETER`, `CREATE_PARAMETERS_BATCH`, `COPY_PARAMETER`,
   `REMOVE_PARAMETER`, `REMOVE_PARAMETERS_BATCH`, `CREATE_GROUP`, `REMOVE_GROUP`,
-  `RENAME_GROUP`, `MOVE_PARAMETER`, `UPDATE_PARAMETER_DEFINITION`,
-  `SET_PARAMETER_DECIMAL_PLACES`, `SET_PARAMETER_DESCRIPTION`,
-  `COMBINE_PARAMETERS`, `UNCOMBINE_PARAMETERS`, `SET_GROUP_DESCRIPTION`); the
-  observation phases require `turboism.cubism.model.observe` and the synchronous
-  `BeforeVeto` state requires `turboism.cubism.parameter-structure.intercept`.
+  `RENAME_GROUP`, `MOVE_PARAMETER`, `RENAME_PARAMETER`,
+  `UPDATE_PARAMETER_DEFINITION`, `SET_PARAMETER_DECIMAL_PLACES`,
+  `SET_PARAMETER_DESCRIPTION`, `COMBINE_PARAMETERS`, `UNCOMBINE_PARAMETERS`,
+  `SET_GROUP_DESCRIPTION`); the observation phases require
+  `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
+  requires `turboism.cubism.parameter-structure.intercept`.
 - `sdk.cubism.event.ShapeCopyPasteLifecycleEvent` — verified shape copy/paste
   writes (`BLEND_PASTE`, `MAPPED_PASTE`, `CONSTRAINT_PASTE`,
   `UPDATE_BLEND_SETTINGS`); the observation phases require

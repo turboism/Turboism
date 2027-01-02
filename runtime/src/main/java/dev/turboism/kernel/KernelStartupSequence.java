@@ -11,7 +11,15 @@ import dev.turboism.diagnostics.RecentPreviewDiagnostics;
 import dev.turboism.home.LegacyHomeMigration;
 import dev.turboism.home.TurboismHomeLayout;
 import dev.turboism.ingress.HostRuntimeIngress;
+import dev.turboism.kernel.logging.CubismLoggerBridge;
+import dev.turboism.kernel.logging.NativeLogGate;
 import dev.turboism.kernel.report.KernelReportWriter;
+import dev.turboism.kernel.wiring.KernelAutoMeshGuardFactory;
+import dev.turboism.kernel.wiring.KernelHostAdmission;
+import dev.turboism.kernel.wiring.KernelHostFeatureServices;
+import dev.turboism.kernel.wiring.StartupBanner;
+import dev.turboism.kernel.wiring.StartupCrashMarker;
+import dev.turboism.kernel.wiring.StartupPhaseTimer;
 import dev.turboism.mapping.verification.ArtifactJarSession;
 import dev.turboism.mapping.verification.CompatibilityResolution;
 import java.io.IOException;
@@ -163,12 +171,7 @@ final class KernelStartupSequence {
             // captures the native off-canvas background and persists runtime properties off
             // the EDT, then applies a single FlatLaf.updateUI() pass on the EDT (or safely
             // degrades to a single PanelUI repair pass when no theme is active).
-            new dev.turboism.ui.appearance.StartupAppearanceCoordinator(
-                            home,
-                            verifiedHostClassLoader,
-                            () -> log.info("runtime", "Early theme appearance injected from persisted selection"),
-                            message -> log.info("appearance", message))
-                    .start();
+            KernelHostFeatureServices.startStartupAppearance(home, verifiedHostClassLoader, log);
             scheduler = createScheduler(log);
             RecentPreviewDiagnostics.install(message -> log.warn("recent-preview", message));
             ingress = new HostRuntimeIngress(
@@ -453,7 +456,8 @@ final class KernelStartupSequence {
                     effectiveLocale.set(hostVerifiedLocale);
                 }
 
-                fileChooserHistory = KernelRuntime.createFileChooserHistoryService(home, log);
+                fileChooserHistory = KernelHostFeatureServices.createFileChooserHistoryService(
+                        separateExportSaveDirectorySupplier(home, log));
                 plugins = new LocalPluginRuntime(
                         home,
                         scheduler,
@@ -518,7 +522,10 @@ final class KernelStartupSequence {
                         layout,
                         log,
                         vetoSurface,
-                        runtime::loadReport,
+                        () -> {
+                            final LocalPluginRuntime.LoadReport report = runtime.loadReport();
+                            return report == null ? List.of() : report.loaded();
+                        },
                         plugins.eventBroker(),
                         effectiveLocale.get());
             }
@@ -681,6 +688,17 @@ final class KernelStartupSequence {
                             null);
                 }),
                 message -> log.debug("runtime", message));
+    }
+
+    static java.util.function.BooleanSupplier separateExportSaveDirectorySupplier(
+            final Path home, final KernelLog log) {
+        final var config =
+                new dev.turboism.config.RuntimeConfigRepository(home, diagnostic -> log.warn("config", diagnostic));
+        return () -> config.read()
+                .path("hooks")
+                .path("startup")
+                .path("separateExportSaveDirectory")
+                .asBoolean(false);
     }
 
     private static void withHostLogger(final ClassLoader hostClassLoader, final Consumer<CubismLoggerBridge> write) {
