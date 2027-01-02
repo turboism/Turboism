@@ -81,7 +81,7 @@ public final class VerifiedPaletteToolbarHostOperations implements PaletteToolba
     @Override
     public void setContributions(final List<ButtonContribution> requested) {
         Objects.requireNonNull(requested, "contributions");
-        onEdt(() -> {
+        VerifiedVerticalToolbarHostOperations.onEdt("palette-toolbar", () -> {
             final Map<String, ButtonContribution> next = new LinkedHashMap<>();
             for (ButtonContribution contribution : requested) {
                 final PaletteToolbarContributionDescriptor descriptor = contribution.descriptor();
@@ -118,7 +118,7 @@ public final class VerifiedPaletteToolbarHostOperations implements PaletteToolba
 
     @Override
     public void reconcileNow() {
-        onEdt(() -> {
+        VerifiedVerticalToolbarHostOperations.onEdt("palette-toolbar", () -> {
             reconcile();
             return null;
         });
@@ -129,7 +129,7 @@ public final class VerifiedPaletteToolbarHostOperations implements PaletteToolba
         // Removal semantics: on acceptance timeout the clear stays queued instead of
         // being dropped — EDT queue order keeps it ahead of any later setContributions,
         // so a disabled plugin's buttons are never orphaned.
-        onEdtEventually(() -> {
+        VerifiedVerticalToolbarHostOperations.onEdtEventually("palette-toolbar", () -> {
             contributions.clear();
             contributionsVersion++;
             stopPolling();
@@ -140,7 +140,8 @@ public final class VerifiedPaletteToolbarHostOperations implements PaletteToolba
 
     @Override
     public boolean hasLiveButtons() {
-        return onEdt(() -> binding != null && !binding.buttons.isEmpty());
+        return VerifiedVerticalToolbarHostOperations.onEdt(
+                "palette-toolbar", () -> binding != null && !binding.buttons.isEmpty());
     }
 
     private void reconcile() {
@@ -435,28 +436,9 @@ public final class VerifiedPaletteToolbarHostOperations implements PaletteToolba
         };
     }
 
-    private static <T> T onEdt(final Operation<T> operation) {
-        // setContributions/reconcile stay "call" semantics: an abandoned update is
-        // reported to the caller and the polling reconcile self-heals the visible state.
-        return EdtDispatch.call("palette-toolbar EDT operation", operation::run);
-    }
-
-    /**
-     * Idempotent removal work: on acceptance timeout the task stays queued and still runs
-     * exactly once when the EDT drains, so a cleared contribution set is never orphaned.
-     */
-    private static void onEdtEventually(final Runnable operation) {
-        EdtDispatch.runEventually("palette-toolbar EDT removal", operation);
-    }
-
     @FunctionalInterface
     interface LogPaletteRootResolver {
         JTextPane resolve();
-    }
-
-    @FunctionalInterface
-    private interface Operation<T> {
-        T run();
     }
 
     private static final class Binding {

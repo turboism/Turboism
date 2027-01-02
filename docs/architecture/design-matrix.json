@@ -659,7 +659,7 @@
     "relation": "AFFECTS",
     "evidenceStatus": "OBSERVED",
     "effectSummary": "ParameterLifecycleCoordinator invokes synchronous Before transforms ahead of every SDK and native parameter write.",
-    "evidencePaths": [ "runtime/src/main/java/dev/turboism/adapter/cubism/lifecycle/ParameterLifecycleCoordinator.java", "runtime/src/main/java/dev/turboism/adapter/cubism/permission/PermissionCheckedParameter.java" ]
+    "evidencePaths": [ "runtime/src/main/java/dev/turboism/adapter/cubism/lifecycle/ParameterLifecycleCoordinator.java", "runtime/src/main/java/dev/turboism/adapter/cubism/permission/PermissionCheckedEntityHooks.java" ]
   }, {
     "frId": "FR9",
     "dpId": "DP9",
