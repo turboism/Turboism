@@ -13,6 +13,7 @@ import dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasEditorUi;
 import dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasLayoutAlgorithmRegistry;
 import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLayoutCoordinator;
 import dev.turboism.adapter.host.PluginScopedCubismModelAccess;
+import dev.turboism.kernel.context.capability.DefaultCubismServicesFactory;
 import dev.turboism.sdk.cubism.core.CoreCapabilities;
 import dev.turboism.sdk.cubism.core.CoreRuntimeInfo;
 import dev.turboism.sdk.cubism.core.CoreVersion;
@@ -23,7 +24,7 @@ import dev.turboism.ui.appearance.control.PaletteAppearanceCoordinator;
 final class DefaultCubismServicesFactoryTestSupport {
     private DefaultCubismServicesFactoryTestSupport() {}
 
-    static DefaultCubismServicesFactory withEditorCommands(
+    static DefaultCubismServicesFactory buildWithEditorCommands(
             final RuntimeHostAdapters hostAdapters,
             final CubismModelAccess modelAccess,
             final ParameterLifecycleCoordinator parameterLifecycle,
@@ -59,7 +60,27 @@ final class DefaultCubismServicesFactoryTestSupport {
                 .build();
     }
 
-    static DefaultCubismServicesFactory withModelAccess(
+    static CubismServicesFactory withEditorCommands(
+            final RuntimeHostAdapters hostAdapters,
+            final CubismModelAccess modelAccess,
+            final ParameterLifecycleCoordinator parameterLifecycle,
+            final PartLifecycleCoordinator partLifecycle,
+            final EditorObjectLifecycleCoordinator editorObjectLifecycle,
+            final PhysicsEditorCoordinator physicsEditorCoordinator,
+            final EditorCommandAdapter editorCommands,
+            final EditorFileCommandResolver editorFiles) {
+        return CorePluginContextComposition.adaptFactory(buildWithEditorCommands(
+                hostAdapters,
+                modelAccess,
+                parameterLifecycle,
+                partLifecycle,
+                editorObjectLifecycle,
+                physicsEditorCoordinator,
+                editorCommands,
+                editorFiles));
+    }
+
+    static CubismServicesFactory withModelAccess(
             final RuntimeHostAdapters hostAdapters, final CubismModelAccess modelAccess) {
         return withEditorCommands(
                 hostAdapters,

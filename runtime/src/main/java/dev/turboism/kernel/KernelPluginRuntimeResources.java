@@ -14,6 +14,12 @@ import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.failure.RuntimeFailureCollector;
 import dev.turboism.hostread.SharedAsyncHostReadLane;
 import dev.turboism.i18n.CubismHostLocale;
+import dev.turboism.kernel.lifecycle.PluginLifecycleEvents;
+import dev.turboism.kernel.lifecycle.PluginLifecycleLane;
+import dev.turboism.kernel.lifecycle.RetainedPluginGenerations;
+import dev.turboism.kernel.logging.RuntimeCrashFaultRegistry;
+import dev.turboism.kernel.wiring.KernelHostFeatureServices;
+import dev.turboism.kernel.wiring.KernelPluginContextFactory;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
@@ -233,123 +239,42 @@ record KernelPluginRuntimeResources(
                 partHookRegistry.coordinator(),
                 editorObjectHookRegistry.coordinator(),
                 effectiveLocale);
-        contextFactory.bindPluginManagement(pluginManagement);
+        contextFactory.bindPluginManagement(
+                (pluginId, permissionChecker) -> new KernelPluginContextFactory.PluginManagementFacades(
+                        new dev.turboism.pluginmanagement.catalog.RuntimePluginCatalogService(
+                                pluginId, permissionChecker, pluginManagement),
+                        new dev.turboism.pluginmanagement.catalog.RuntimePluginDevReloadService(
+                                pluginId, permissionChecker, pluginManagement)));
+        contextFactory.bindTypedConfigFactory(
+                (baseConfig,
+                        pluginId,
+                        configDir,
+                        permissions,
+                        tasks,
+                        scope,
+                        evidence,
+                        collector,
+                        pluginName,
+                        adapterAccess,
+                        broker) -> new dev.turboism.config.RuntimeTypedPluginConfigRegistry(
+                        baseConfig,
+                        pluginId,
+                        configDir,
+                        permissions,
+                        tasks,
+                        scope,
+                        evidence,
+                        collector,
+                        pluginName,
+                        dev.turboism.ui.settings.ProcessSettingsContributions.forHost(adapterAccess)::register,
+                        broker));
         projectLifecycleHookRegistry.projectFiles().attachEventBroker(contextFactory.eventBroker());
         projectLifecycleHookRegistry.editor().attachEventBroker(contextFactory.eventBroker());
-        final dev.turboism.adapter.cubism.archive.RuntimeDocumentArchiveService archiveService =
-                dev.turboism.adapter.cubism.archive.NativeDocumentArchiveBridge.service();
         final dev.turboism.core.event.RuntimeEventBroker sessionEventBroker = contextFactory.eventBroker();
-        archiveService.attachEventBroker(sessionEventBroker);
-        final java.util.function.Consumer<dev.turboism.sdk.cubism.ProjectFileOperation> archiveBeforeListener =
-                archiveService::onBeforeProjectFileOperation;
-        final java.util.function.Consumer<dev.turboism.sdk.cubism.ProjectFileOperationResult>
-                archiveCompletionListener = archiveService::onProjectFileOperationCompleted;
-        projectLifecycleHookRegistry.projectFiles().registerBeforeListener(archiveBeforeListener);
-        projectLifecycleHookRegistry.projectFiles().registerCompletionListener(archiveCompletionListener);
-        final dev.turboism.sdk.plugin.Registration internalArchiveRegistration = projectLifecycleHookRegistry
-                .projectFiles()
-                .registerInternalArchiveListener(
-                        new ProjectFileLifecycleCoordinator.InternalArchiveLifecycleListener() {
-                            @Override
-                            public void onDocumentOpened(
-                                    final String documentId,
-                                    final java.nio.file.Path archivePath,
-                                    final ClassLoader hostLoader) {
-                                try {
-                                    archiveService.onDocumentOpened(documentId, archivePath, hostLoader);
-                                } catch (java.io.IOException failure) {
-                                    dev.turboism.runtime.log.RuntimeDiagnostics.warn(
-                                            "archive",
-                                            "Document archive extension read failed safely on open for "
-                                                    + archivePath + ": "
-                                                    + failure.getClass().getName() + ": "
-                                                    + failure.getMessage());
-                                }
-                            }
-
-                            @Override
-                            public void onDocumentSaved(
-                                    final String documentId, final java.nio.file.Path savedArchivePath) {
-                                archiveService.onDocumentSaved(documentId, savedArchivePath);
-                            }
-
-                            @Override
-                            public void onDocumentClosed(final String documentId) {
-                                archiveService.onDocumentClosed(documentId);
-                            }
-                        });
-        final dev.turboism.adapter.cubism.lifecycle.NativeProjectLifecycleBridge.ArchiveLifecycleSink archiveSink =
-                new dev.turboism.adapter.cubism.lifecycle.NativeProjectLifecycleBridge.ArchiveLifecycleSink() {
-                    @Override
-                    public void associateDocumentPath(final String documentId, final java.nio.file.Path archivePath) {
-                        archiveService.associateDocumentPath(documentId, archivePath);
-                    }
-
-                    @Override
-                    public void enrichActiveSaveContext(
-                            final java.util.List<String> candidateDocumentIds, final java.nio.file.Path targetPath) {
-                        archiveService.enrichActiveSaveContext(candidateDocumentIds, targetPath);
-                    }
-
-                    @Override
-                    public void onDocumentOpened(
-                            final String documentId, final java.nio.file.Path archivePath, final ClassLoader hostLoader)
-                            throws java.io.IOException {
-                        archiveService.onDocumentOpened(documentId, archivePath, hostLoader);
-                    }
-                };
-        dev.turboism.adapter.cubism.lifecycle.NativeProjectLifecycleBridge.setArchiveLifecycleSink(archiveSink);
-        final dev.turboism.adapter.cubism.lifecycle.ExportLifecycleCoordinator exportLifecycle =
-                editorObjectHookRegistry.coordinator().exportLifecycle();
-        final dev.turboism.sdk.plugin.Registration exportArchiveHookRegistration =
-                exportLifecycle.bindInternalArchiveHook(
-                        new dev.turboism.adapter.cubism.lifecycle.ExportLifecycleCoordinator
-                                .InternalRuntimeExportArchiveHook() {
-                            @Override
-                            public java.nio.file.Path resolveTargetSavePath(final java.nio.file.Path requestedPath) {
-                                return archiveService.resolveTargetSavePath(requestedPath);
-                            }
-
-                            @Override
-                            public java.nio.file.Path exportRuntimeModel(
-                                    final String documentId,
-                                    final java.nio.file.Path requestedMoc3Path,
-                                    final byte[] moc3Payload)
-                                    throws java.io.IOException {
-                                return archiveService.exportRuntimeModel(documentId, requestedMoc3Path, moc3Payload);
-                            }
-                        });
-        final dev.turboism.adapter.cubism.command.export.RuntimeModelExportHooks.Hook exportHook =
-                new dev.turboism.adapter.cubism.command.export.RuntimeModelExportHooks.Hook() {
-                    @Override
-                    public java.nio.file.Path resolveTargetSavePath(final java.nio.file.Path requestedPath) {
-                        return exportLifecycle.resolveRuntimeExportPath(requestedPath);
-                    }
-
-                    @Override
-                    public java.nio.file.Path exportRuntimeModel(
-                            final String documentId,
-                            final java.nio.file.Path requestedMoc3Path,
-                            final byte[] moc3Payload)
-                            throws java.io.IOException {
-                        return exportLifecycle.exportRuntimeModel(documentId, requestedMoc3Path, moc3Payload);
-                    }
-                };
-        dev.turboism.adapter.cubism.command.export.RuntimeModelExportHooks.set(exportHook);
-        final java.util.concurrent.atomic.AtomicBoolean archiveCleanupClosed =
-                new java.util.concurrent.atomic.AtomicBoolean(false);
-        final AutoCloseable archiveLifecycleCleanup = () -> {
-            if (!archiveCleanupClosed.compareAndSet(false, true)) {
-                return;
-            }
-            exportArchiveHookRegistration.close();
-            internalArchiveRegistration.close();
-            projectLifecycleHookRegistry.projectFiles().unregisterBeforeListener(archiveBeforeListener);
-            projectLifecycleHookRegistry.projectFiles().unregisterCompletionListener(archiveCompletionListener);
-            dev.turboism.adapter.cubism.command.export.RuntimeModelExportHooks.clear(exportHook);
-            dev.turboism.adapter.cubism.lifecycle.NativeProjectLifecycleBridge.clearArchiveLifecycleSink(archiveSink);
-            archiveService.detachEventBroker(sessionEventBroker);
-        };
+        final AutoCloseable archiveLifecycleCleanup = KernelHostFeatureServices.bindArchiveLifecycle(
+                projectLifecycleHookRegistry.projectFiles(),
+                editorObjectHookRegistry.coordinator().exportLifecycle(),
+                sessionEventBroker);
         final dev.turboism.config.RuntimeSettingsFileService runtimeSettings =
                 new dev.turboism.config.RuntimeSettingsFileService(
                         home,
@@ -357,13 +282,11 @@ record KernelPluginRuntimeResources(
                         log::setMinimumLevel,
                         log::setMaxStorageMiB,
                         message -> log.warn("config", message),
-                        dev.turboism.adapter.cubism.archive.NativeDocumentArchiveBridge::applySettings);
+                        KernelHostFeatureServices.archiveSettingsApplier());
         final dev.turboism.sdk.runtime.RuntimeSettings settings = runtimeSettings.read();
         log.setMinimumLevel(settings.logLevel());
         log.setMaxStorageMiB(settings.maxLogStorageMiB());
-        dev.turboism.adapter.cubism.archive.NativeDocumentArchiveBridge.applySettings(
-                new dev.turboism.sdk.cubism.archive.DocumentArchiveSettings(
-                        settings.writeConfigToProjectFile(), settings.useStandaloneFormat()));
+        KernelHostFeatureServices.applyArchiveSettings(settings);
         final dev.turboism.config.CubismJvmSettingsFileService cubismJvmSettings =
                 new dev.turboism.config.CubismJvmSettingsFileService(home, message -> log.warn("config", message));
         final dev.turboism.config.OptimizationSettingsFileService optimizationSettings =
@@ -404,8 +327,9 @@ record KernelPluginRuntimeResources(
         pluginAutoUpdater.attachEventBroker(contextFactory.eventBroker());
         pluginAutoUpdater.bindSessionSafeMode(sessionSafeMode);
         pluginManagement.bindAutoUpdater(pluginAutoUpdater);
-        final PluginLifecycleLane lifecycleLane = new PluginLifecycleLane(lifecyclePolicy);
-        final RetainedPluginGenerations retention = new RetainedPluginGenerations(lifecycleLane, lifecyclePolicy, log);
+        final PluginLifecycleLane lifecycleLane = new PluginLifecycleLane(lifecyclePolicy.toBounds());
+        final RetainedPluginGenerations retention =
+                new RetainedPluginGenerations(lifecycleLane, lifecyclePolicy.toBounds(), log);
         final RuntimeCrashFaultRegistry crashFaults = new RuntimeCrashFaultRegistry();
         // The shutdown is assembled before the coordinator so dependency rollback can reach it.
         final KernelPluginShutdown shutdown = new KernelPluginShutdown(
@@ -471,7 +395,10 @@ record KernelPluginRuntimeResources(
      */
     void bindExportSettingsAuthority(
             final dev.turboism.exportsettings.dialog.RuntimeExportSettingsAuthority authority) {
-        contextFactory.bindExportSettingsAuthority(authority);
+        final dev.turboism.exportsettings.dialog.RuntimeExportSettingsAuthority requested =
+                Objects.requireNonNull(authority, "authority");
+        contextFactory.bindExportSettingsRegistrar(
+                KernelProtectedExportFactory.exportSettingsRegistrar(() -> requested));
     }
 
     private static Metadata localizedMetadata(
@@ -497,4 +424,150 @@ record KernelPluginRuntimeResources(
     }
 
     private record Metadata(String name, String description) {}
+
+    static java.util.Map<String, String> loadFailuresById(
+            final LocalPluginRuntime.LoadReport report, final RuntimeCrashFaultRegistry crashFaults) {
+        final java.util.Map<String, String> runtimeCrashes = crashFaults.failureDetailsById();
+        if (report == null && runtimeCrashes.isEmpty()) {
+            return java.util.Map.of();
+        }
+        final java.util.Map<String, String> failures = new java.util.LinkedHashMap<>();
+        if (report != null) {
+            for (final LocalPluginRuntime.PluginFailure failure : report.failures()) {
+                final String message =
+                        failure.message() == null ? "" : failure.message().strip();
+                failures.put(failure.pluginId(), message.isEmpty() ? failure.code() : message);
+            }
+        }
+        failures.putAll(runtimeCrashes);
+        return failures;
+    }
+
+    static java.util.Map<String, String> loadFailureCodesById(
+            final LocalPluginRuntime.LoadReport report, final RuntimeCrashFaultRegistry crashFaults) {
+        final java.util.Map<String, String> runtimeCrashCodes = crashFaults.failureCodesById();
+        if (report == null && runtimeCrashCodes.isEmpty()) {
+            return java.util.Map.of();
+        }
+        final java.util.Map<String, String> codes = new java.util.LinkedHashMap<>();
+        if (report != null) {
+            for (final LocalPluginRuntime.PluginFailure failure : report.failures()) {
+                if (failure.code() != null && !failure.code().isBlank()) {
+                    codes.put(failure.pluginId(), failure.code().strip());
+                }
+            }
+        }
+        codes.putAll(runtimeCrashCodes);
+        return codes;
+    }
+
+    static String pluginDisplayName(
+            final List<dev.turboism.internal.core.CorePluginManagement.PluginInfo> infos, final String pluginId) {
+        for (dev.turboism.internal.core.CorePluginManagement.PluginInfo info : infos) {
+            if (info.id().equals(pluginId)) {
+                return info.name();
+            }
+        }
+        return null;
+    }
+
+    CoreShellRuntime startCoreShell(
+            final Path home,
+            final dev.turboism.internal.core.ShellAdmission shellAdmission,
+            final dev.turboism.internal.core.KeybindingService keybindingService,
+            final dev.turboism.internal.core.GuidePreferences guidePreferences,
+            final dev.turboism.internal.core.UpdateNotesService updateNotesService,
+            final KernelLog log,
+            final boolean sessionSafeMode,
+            final Runnable onFailureClose) {
+        if (shellAdmission == null) {
+            log.info("plugins", "Plugin lifecycle: no shell admission wired; running headless");
+            return null;
+        }
+        final long shellStartedAt = System.nanoTime();
+        try {
+            return CoreShellRuntime.start(
+                    contextFactory,
+                    shutdown,
+                    shellAdmission,
+                    KernelHostFeatureServices.createShellServices(
+                            runtimeSettings,
+                            cubismJvmSettings,
+                            optimizationSettings,
+                            contextFactory.hostAccessIdentity(),
+                            pluginManagement,
+                            log,
+                            updateService,
+                            keybindingService,
+                            guidePreferences,
+                            updateNotesService,
+                            home,
+                            sessionSafeMode),
+                    lifecyclePolicy,
+                    lifecycleLane,
+                    retention,
+                    log);
+        } catch (Exception failure) {
+            log.error(
+                    dev.turboism.internal.core.CorePluginManagement.CORE_PLUGIN_ID,
+                    "Shell startup failed after "
+                            + java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - shellStartedAt)
+                            + " ms",
+                    failure);
+            onFailureClose.run();
+            throw new IllegalStateException("Runtime-owned shell failed to start", failure);
+        }
+    }
+
+    dev.turboism.cleanup.RetryableCleanup createCleanup(
+            final KernelHostFeatureServices.KeybindingHandle keybindings,
+            final List<LocalPluginRuntime.LoadedPlugin> loaded,
+            final java.util.function.Consumer<List<LocalPluginRuntime.LoadedPluginSummary>> closedSummariesSink,
+            final Runnable closeShell,
+            final ParameterLifecycleCoordinator parameterLifecycle,
+            final PartLifecycleCoordinator partLifecycle,
+            final EditorObjectLifecycleCoordinator editorObjectLifecycle,
+            final ProjectFileLifecycleCoordinator projectFileLifecycle,
+            final EditorLifecycleCoordinator editorLifecycleEvents) {
+        return new dev.turboism.cleanup.RetryableCleanup(
+                "Local plugin runtime cleanup failed",
+                keybindings.closer()::close,
+                () -> shutdown.fence(loaded),
+                () -> {
+                    closedSummariesSink.accept(KernelPluginSummaryFactory.sorted(shutdown.closeAll(loaded)));
+                    loaded.clear();
+                },
+                closeShell::run,
+                () -> {
+                    lifecycleLane.stopAdmission();
+                    retention.retire(lifecycleLane::shutdown);
+                },
+                updateService::close,
+                pluginManagement::close,
+                () -> {
+                    if (cubismJvmSettings instanceof AutoCloseable closeable) {
+                        try {
+                            closeable.close();
+                        } catch (Exception | Error failure) {
+                            shutdown.tryLogStableFailure("runtime", "GRAAL_RUNTIME_CLOSE_FAILED");
+                            throw failure;
+                        }
+                    }
+                },
+                archiveLifecycleCleanup::close,
+                contextFactory::close,
+                editorLifecycleEvents::close,
+                projectFileLifecycle::close,
+                editorObjectLifecycle::close,
+                partLifecycle::close,
+                parameterLifecycle::close,
+                () -> {
+                    try {
+                        hostReadLane.close();
+                    } catch (RuntimeException | Error failure) {
+                        shutdown.tryLogStableFailure("runtime", "HOST_READ_LANE_CLOSE_FAILED");
+                        throw failure;
+                    }
+                });
+    }
 }

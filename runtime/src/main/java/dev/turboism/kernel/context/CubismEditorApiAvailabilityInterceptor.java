@@ -1,5 +1,6 @@
 package dev.turboism.kernel.context;
 
+import dev.turboism.kernel.context.capability.CubismServicesBundle;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -45,7 +46,7 @@ final class CubismEditorApiAvailabilityInterceptor {
     static CubismContextServices intercept(final CubismContextServices services, final SdkBoundaryProxy boundaryProxy) {
         Objects.requireNonNull(services, "services");
         Objects.requireNonNull(boundaryProxy, "boundaryProxy");
-        return new CubismContextServices(
+        return CubismContextServices.fromBundle(new CubismServicesBundle(
                 boundaryProxy.wrap(services.cubismFacade(), dev.turboism.sdk.cubism.CubismFacade.class),
                 boundaryProxy.wrap(
                         services.selectionQueryService(),
@@ -61,7 +62,8 @@ final class CubismEditorApiAvailabilityInterceptor {
                 boundaryProxy.wrap(
                         services.modelSelectionService(), dev.turboism.sdk.cubism.model.ModelSelectionService.class),
                 boundaryProxy.wrap(
-                        services.physicsEditorService(), dev.turboism.sdk.cubism.physics.PhysicsEditorService.class),
+                        services.bundle().physicsEditorService(),
+                        dev.turboism.sdk.cubism.physics.PhysicsEditorService.class),
                 boundaryProxy.wrap(
                         services.hostTableSurfaceService(), dev.turboism.sdk.ui.table.HostTableSurfaceService.class),
                 boundaryProxy.wrap(
@@ -72,7 +74,7 @@ final class CubismEditorApiAvailabilityInterceptor {
                 boundaryProxy.wrap(
                         services.editorCommandService(), dev.turboism.sdk.cubism.command.EditorCommandService.class),
                 boundaryProxy.wrap(
-                        services.backupService(), dev.turboism.sdk.cubism.backup.EditorAutoBackupService.class));
+                        services.backupService(), dev.turboism.sdk.cubism.backup.EditorAutoBackupService.class)));
     }
 
     <T> T wrapForTesting(final T value, final Class<T> sdkInterface) {
