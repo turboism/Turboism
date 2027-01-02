@@ -435,6 +435,82 @@ class StartupLoadingWindowTest {
         assertNoWindow();
     }
 
+    @Test
+    void systemFontFallbackNeverRunsOnEdtAndRefreshesWindowAsynchronously() throws Exception {
+        final CountDownLatch scannedOffEdt = new CountDownLatch(1);
+        final AtomicReference<Boolean> supplierRanOnEdt = new AtomicReference<>();
+        final java.awt.Font latinOnly = new java.awt.Font(java.awt.Font.DIALOG, java.awt.Font.PLAIN, 14) {
+            @Override
+            public String getFamily(final Locale locale) {
+                return java.awt.Font.DIALOG;
+            }
+
+            @Override
+            public boolean canDisplay(final char ch) {
+                return ch < 128;
+            }
+
+            @Override
+            public boolean canDisplay(final int codePoint) {
+                return codePoint < 128;
+            }
+
+            @Override
+            public int canDisplayUpTo(final String text) {
+                for (int i = 0; i < text.length(); ) {
+                    final int cp = text.codePointAt(i);
+                    if (cp >= 128) return i;
+                    i += Character.charCount(cp);
+                }
+                return -1;
+            }
+        };
+        final java.awt.Font customKorean = new java.awt.Font("CustomFallbackHangul", java.awt.Font.PLAIN, 14) {
+            @Override
+            public String getFamily(final Locale locale) {
+                return "CustomFallbackHangul";
+            }
+
+            @Override
+            public boolean canDisplay(final char ch) {
+                return true;
+            }
+
+            @Override
+            public boolean canDisplay(final int codePoint) {
+                return true;
+            }
+
+            @Override
+            public int canDisplayUpTo(final String text) {
+                return -1;
+            }
+        };
+
+        try (StartupLoadingWindow loading = StartupLoadingWindow.openForFontFallbackTest(
+                "직면하라, 그리고 창조하라.",
+                Locale.ENGLISH,
+                latinOnly,
+                (base, family) -> "CustomFallbackHangul".equals(family) ? customKorean : latinOnly,
+                () -> {
+                    supplierRanOnEdt.set(EventQueue.isDispatchThread());
+                    scannedOffEdt.countDown();
+                    return List.of("CustomFallbackHangul");
+                })) {
+            final Dialog window = awaitWindow();
+            assertTrue(
+                    scannedOffEdt.await(5, TimeUnit.SECONDS),
+                    "System font fallback must run asynchronously when curated fonts miss");
+            assertEquals(
+                    Boolean.FALSE,
+                    supplierRanOnEdt.get(),
+                    "System font family enumeration must never execute on the AWT EDT");
+            // Drain the EDT so the EventQueue.invokeLater refresh callback completes cleanly.
+            EventQueue.invokeAndWait(() -> assertTrue(window.isShowing()));
+        }
+        assertNoWindow();
+    }
+
     private static BufferedImage paint(final Canvas canvas) throws Exception {
         final AtomicReference<BufferedImage> rendered = new AtomicReference<>();
         EventQueue.invokeAndWait(() -> {
