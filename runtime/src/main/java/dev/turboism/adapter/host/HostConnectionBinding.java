@@ -156,14 +156,11 @@ final class HostConnectionBinding {
     private void bindEditorUiResolverWithdrawals(final HostAdapterConnection candidate) {
         unbindEditorUiResolverWithdrawals();
         final List<VerifiedMemberResolver> resolvers = candidate.editorUiResolvers();
-        if (resolvers.isEmpty()) {
-            return;
-        }
+        if (resolvers.isEmpty()) return;
         final List<dev.turboism.sdk.plugin.Registration> registrations = new ArrayList<>(resolvers.size());
         for (VerifiedMemberResolver resolver : resolvers) {
-            if (resolver != null) {
+            if (resolver != null)
                 registrations.add(coordinators.editorUiLifecycle().bindResolver(resolver));
-            }
         }
         synchronized (monitor) {
             editorUiWithdrawalBindings = List.copyOf(registrations);
@@ -176,9 +173,7 @@ final class HostConnectionBinding {
             previous = editorUiWithdrawalBindings;
             editorUiWithdrawalBindings = List.of();
         }
-        for (dev.turboism.sdk.plugin.Registration registration : previous) {
-            registration.close();
-        }
+        for (dev.turboism.sdk.plugin.Registration registration : previous) registration.close();
     }
 
     private void bindExpressionPose(final HostAdapterConnection candidate) {

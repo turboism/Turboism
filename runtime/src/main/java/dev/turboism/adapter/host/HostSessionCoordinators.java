@@ -1,6 +1,7 @@
 package dev.turboism.adapter.host;
 
 import dev.turboism.adapter.cubism.HostSnapshotSource;
+import dev.turboism.adapter.cubism.command.modeling.EditorCommandLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.bridge.ParameterControllerLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsSettingsLifecycleEvents;
@@ -129,9 +130,7 @@ final class HostSessionCoordinators {
             new dev.turboism.adapter.cubism.modeling.ModelingSoloLifecycleEvents();
     private final dev.turboism.adapter.cubism.modeling.ModelingCommandLifecycleEvents modelingCommandLifecycleEvents =
             new dev.turboism.adapter.cubism.modeling.ModelingCommandLifecycleEvents();
-    private final dev.turboism.adapter.cubism.command.modeling.EditorCommandLifecycleEvents
-            editorCommandLifecycleEvents =
-                    new dev.turboism.adapter.cubism.command.modeling.EditorCommandLifecycleEvents();
+    private final EditorCommandLifecycleEvents editorCommandLifecycleEvents = new EditorCommandLifecycleEvents();
     private final dev.turboism.adapter.cubism.modeling.ModelingSoloCoordinator modelingSoloCoordinator =
             new dev.turboism.adapter.cubism.modeling.ModelingSoloCoordinator(modelingSoloLifecycleEvents);
     private final dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformCoordinator temporaryDeformCoordinator =
@@ -456,7 +455,7 @@ final class HostSessionCoordinators {
         return modelingCommandLifecycleEvents;
     }
 
-    dev.turboism.adapter.cubism.command.modeling.EditorCommandLifecycleEvents editorCommandLifecycleEvents() {
+    EditorCommandLifecycleEvents editorCommandLifecycleEvents() {
         return editorCommandLifecycleEvents;
     }
 
@@ -987,15 +986,9 @@ final class HostSessionCoordinators {
          * @return the merged outcome
          */
         Outcome combine(final Outcome other) {
-            if (succeeded()) {
-                return other;
-            }
-            if (other.succeeded()) {
-                return this;
-            }
-            if (failure != other.failure) {
-                failure.addSuppressed(other.failure);
-            }
+            if (succeeded()) return other;
+            if (other.succeeded()) return this;
+            if (failure != other.failure) failure.addSuppressed(other.failure);
             return this;
         }
     }
