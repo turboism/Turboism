@@ -828,8 +828,7 @@ public final class VerifiedEditorCommandAdapter
                         EXPORT_ANIMATED_GIF,
                         EXPORT_EMBEDDED_MODEL -> operations.execute(command);
                 case EXPORT_VIDEO -> {
-                    final VerifiedEditorFileCommandOperations.VideoRenderStaging staging =
-                            operations.renderVideoFramesOnEdt(command);
+                    final var staging = operations.renderVideoFramesOnEdt(command);
                     yield staging.immediateResult() != null
                             ? staging.immediateResult()
                             : operations.encodeRenderedVideoOffEdt(command, staging);
