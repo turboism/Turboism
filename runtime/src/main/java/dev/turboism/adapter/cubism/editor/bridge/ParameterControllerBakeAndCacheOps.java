@@ -321,7 +321,7 @@ final class ParameterControllerBakeAndCacheOps {
             modelGuard.requireCurrent(identity, model);
             final ParameterControllerHostSupport.SceneAndTrack st =
                     support.requireModelSceneAndTrack(resolver, modelSource);
-            return refreshPreviewCacheOnEdt(modelGuard, identity, st.scene(), model);
+            return refreshPreviewCacheOnEdt(resolver, modelGuard, identity, st.scene(), model);
         });
     }
 
@@ -337,17 +337,20 @@ final class ParameterControllerBakeAndCacheOps {
                 "Parameter Controllers preview cache refresh requires Cubism Editor 5.2+ verified selectors.");
         return EditorHostThread.dispatch(PREVIEW_CACHE_REFRESH_LABEL, () -> {
             modelGuard.requireCurrent(identity, model);
-            return refreshPreviewCacheOnEdt(modelGuard, identity, scene, model);
+            return refreshPreviewCacheOnEdt(resolver, modelGuard, identity, scene, model);
         });
     }
 
     private boolean refreshPreviewCacheOnEdt(
-            final EditorModelGuard modelGuard, final String identity, final Object scene, final Object model) {
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final String identity,
+            final Object scene,
+            final Object model) {
         final Object bakeUtils = support.handles().paramCtrlBakeUtilsInstance().readStatic();
         if (bakeUtils == null) {
             throw new IllegalStateException("Editor ParamCtrlBakeUtils instance is unavailable.");
         }
-        requireActiveMainFrame("Parameter Controller preview cache refresh");
         final Object rawInstances =
                 support.handles().sceneSourceSceneInstances().invoke(scene);
         Object sceneInstance = null;
@@ -363,10 +366,40 @@ final class ParameterControllerBakeAndCacheOps {
             throw new IllegalStateException(
                     "No active CSceneInstance is available for Parameter Controller preview cache refresh.");
         }
-        final Object rawResult =
-                support.handles().paramCtrlBakeUtilsRefreshPreviewCache().invoke(bakeUtils, sceneInstance);
+        final Object movieInfo = support.handles().sceneSourceMovieInfo().invoke(scene);
+        if (movieInfo == null) {
+            modelGuard.requireCurrent(identity, model);
+            return true;
+        }
+        final Object rawStart = support.handles().movieInfoWorkspaceStart().invoke(movieInfo);
+        final Object rawEnd = support.handles().movieInfoWorkspaceEnd().invoke(movieInfo);
+        if (!(rawStart instanceof Number startNumber) || !(rawEnd instanceof Number endNumber)) {
+            throw new IllegalStateException("Editor CMvMovieInfo workspace bounds returned a non-integer value.");
+        }
+        final int workspaceStart = startNumber.intValue();
+        final int workspaceEnd = endNumber.intValue();
+        if (workspaceEnd < workspaceStart) {
+            modelGuard.requireCurrent(identity, model);
+            return true;
+        }
+        final long totalFrames = (long) workspaceEnd - (long) workspaceStart + 1L;
+        final Object intRange = createIntRange(resolver, bakeUtils, workspaceStart, workspaceEnd);
+        final Object rawCached =
+                support.handles().paramCtrlBakeUtilsPreviewCacheRange().invoke(bakeUtils, scene, intRange);
+        if (!(rawCached instanceof Number cachedNumber)) {
+            throw new IllegalStateException(
+                    "Editor ParamCtrlBakeUtils preview cache range count returned a non-integer value.");
+        }
+        if (totalFrames - cachedNumber.intValue() <= 0L) {
+            modelGuard.requireCurrent(identity, model);
+            return true;
+        }
+        for (long frame = workspaceStart; frame <= workspaceEnd; frame++) {
+            support.handles().paramCtrlBakeUtilsRefreshPreviewCacheFrame().invoke(bakeUtils, sceneInstance, (int)
+                    frame);
+        }
         modelGuard.requireCurrent(identity, model);
-        return Boolean.TRUE.equals(rawResult);
+        return true;
     }
 
     void readClearPreviewCache(
