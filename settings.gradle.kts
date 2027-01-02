@@ -56,6 +56,7 @@ include(
     "plugins:boundingbox-warp-mirror",
     "plugins:canvas-breadcrumb-bar",
     "plugins:viewport-solo-bar",
+    "plugins:viewport-temp-snapshot-bar",
     "plugins:frame-animation-import",
     "plugins:main-view-ime-lock",
     "plugins:mirror-relation",
