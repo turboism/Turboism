@@ -100,9 +100,10 @@
     "editor/history/snapshot": [ ],
     "editor/host": [ ],
     "editor/model": [ "editor/transaction" ],
-    "editor/object": [ "core", "editor/bridge", "editor/history", "editor/history/decoder", "editor/host", "editor/object/callsites", "editor/object/composition", "editor/transaction", "mesh", "model", "optimization" ],
+    "editor/object": [ "core", "editor/bridge", "editor/history", "editor/history/decoder", "editor/host", "editor/object/callsites", "editor/object/composition", "editor/object/read", "editor/transaction", "mesh", "model", "optimization" ],
     "editor/object/callsites": [ ],
     "editor/object/composition": [ ],
+    "editor/object/read": [ "core", "editor/object/composition", "editor/transaction" ],
     "editor/object/rename": [ "editor/host", "editor/object", "editor/transaction" ],
     "editor/object/selection": [ "editor/host", "model" ],
     "editor/ow": [ "editor/host", "editor/ow/texture", "editor/physics", "editor/transaction", "optimization/baking" ],
@@ -318,10 +319,39 @@
     "forbiddenPrefixes": [ "delivery/" ],
     "message": "delivery.schedule must stay a pure leaf without importing other delivery sub-packages",
     "allowedTargetPrefixes": [ "delivery/schedule/" ]
+  }, {
+    "sourcePrefix": "adapter/cubism/optimization/warpdeform/support/",
+    "forbiddenPrefixes": [ "adapter/cubism/optimization/warpdeform/" ],
+    "message": "warpdeform.support must stay a pure leaf without importing other warpdeform packages",
+    "allowedTargetPrefixes": [ "adapter/cubism/optimization/warpdeform/support/" ]
+  }, {
+    "sourcePrefix": "adapter/cubism/optimization/warpdeform/hostops/",
+    "forbiddenPrefixes": [ "adapter/cubism/optimization/warpdeform/" ],
+    "message": "warpdeform.hostops may only depend on warpdeform.support within warpdeform",
+    "allowedTargetPrefixes": [ "adapter/cubism/optimization/warpdeform/support/", "adapter/cubism/optimization/warpdeform/hostops/" ]
+  }, {
+    "sourcePrefix": "adapter/cubism/optimization/warpdeform/engine/",
+    "forbiddenPrefixes": [ "adapter/cubism/optimization/warpdeform/" ],
+    "message": "warpdeform.engine may only depend on warpdeform.support and warpdeform.hostops within warpdeform",
+    "allowedTargetPrefixes": [ "adapter/cubism/optimization/warpdeform/support/", "adapter/cubism/optimization/warpdeform/hostops/", "adapter/cubism/optimization/warpdeform/engine/" ]
+  }, {
+    "sourcePrefix": "adapter/cubism/optimization/warpdeform/weave/",
+    "forbiddenPrefixes": [ "adapter/cubism/optimization/warpdeform/" ],
+    "message": "warpdeform.weave may only depend on warpdeform.support within warpdeform",
+    "allowedTargetPrefixes": [ "adapter/cubism/optimization/warpdeform/support/", "adapter/cubism/optimization/warpdeform/weave/" ]
   } ],
   "subPackageWaivers": { },
   "bootstrapClassifiedSubPackages": [ "carrier", "contributor", "installer", "startup", "wiring" ],
   "kernelModules": [ {
+    "projectPath": ":core-io",
+    "ownerLabel": "Core-io",
+    "sourceDir": "core/io/src/main/java",
+    "importRejectionDescription": "the pure-JDK I/O kernel",
+    "allowedImportPrefixes": [ "dev.turboism.core.archive.", "dev.turboism.core.io.", "java.io.", "java.nio.", "java.security.", "java.text.Normalizer", "java.util." ],
+    "forbiddenBinaryPrefixes": [ "com/fasterxml/", "com/live2d/", "java/awt/", "java/lang/ClassLoader", "java/lang/reflect/", "java/net/", "javax/", "org/objectweb/asm/" ],
+    "allowedDevTurboismRoots": [ "core" ],
+    "allowedBinaryPrefixMembers": { }
+  }, {
     "projectPath": ":persistence-core",
     "ownerLabel": "Persistence-core",
     "sourceDir": "core/persistence/src/main/java",

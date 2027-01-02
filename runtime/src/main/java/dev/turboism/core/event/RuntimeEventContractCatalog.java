@@ -75,6 +75,7 @@ import dev.turboism.sdk.event.TurboismEvent;
 import dev.turboism.sdk.performance.PerformanceSampleEvent;
 import dev.turboism.sdk.runtime.CubismLogBatchEvent;
 import dev.turboism.sdk.runtime.PluginLifecycleEvent;
+import dev.turboism.sdk.ui.surface.HostInputActivityEvent;
 import dev.turboism.sdk.ui.surface.HostPanelSurfaceEvent;
 import dev.turboism.sdk.ui.table.HostTableEvent;
 import dev.turboism.sdk.ui.table.SceneTableHeaderClickEvent;
@@ -221,6 +222,7 @@ public final class RuntimeEventContractCatalog {
             ParameterStructureLifecycleEvent.class,
             OwViewerLifecycleEvent.class,
             CubismActivityChangedEvent.class,
+            HostInputActivityEvent.class,
             ProjectWorkTimeChangedEvent.class,
             EditorStartupEvent.class,
             EditorExitEvent.class,

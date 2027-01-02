@@ -1,8 +1,11 @@
 package dev.turboism.plugin.protectedexport.service;
 
+import dev.turboism.core.archive.ArchivePathPolicy;
+import dev.turboism.core.archive.ArchivePaths;
+import dev.turboism.core.archive.ArchiveStructureException;
+import dev.turboism.core.archive.StrictZipArchive;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -16,8 +19,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 import javax.imageio.ImageIO;
 
 /**
@@ -53,7 +54,28 @@ public final class ProtectedExportWatermarkInspector {
     private static final int MAX_ZIP_ENTRIES = 256;
     private static final int MAX_ZIP_ENTRY_BYTES = 64 * 1024 * 1024;
     private static final long MAX_ZIP_TOTAL_BYTES = 128L * 1024L * 1024L;
-    private static final int ZIP_BUFFER_BYTES = 8192;
+    private static final ArchivePathPolicy ZIP_PATH_POLICY = new ArchivePathPolicy() {
+        @Override
+        public void validateEntry(final String name, final boolean directory) throws ArchiveStructureException {
+            final String path = directory ? name.substring(0, name.length() - 1) : name;
+            if (!ArchivePaths.relativePath(path)) {
+                throw new ArchiveStructureException("ARCHIVE_PATH_INVALID", "Invalid archive path", name);
+            }
+        }
+
+        @Override
+        public void validateCollisions(final List<String> names) throws ArchiveStructureException {
+            final String collision = ArchivePaths.pathCollision(names);
+            if (collision != null) {
+                throw new ArchiveStructureException("ARCHIVE_PATH_COLLISION", "Duplicate archive path", collision);
+            }
+        }
+
+        @Override
+        public boolean permitsDefaultDirectoryMetadata() {
+            return true;
+        }
+    };
     private static final String MOC3_EXTENSION = ".moc3";
     private static final String PNG_EXTENSION = ".png";
     /** Reason code emitted when fewer than {@link #FRAME_BITS} bits received votes. */
@@ -243,30 +265,30 @@ public final class ProtectedExportWatermarkInspector {
         final List<NamedInspection> entries = new ArrayList<>();
         final Set<String> detectedTags = new LinkedHashSet<>();
         Inspection primary = null;
-        int scannedEntries = 0;
         long totalReadBytes = 0L;
-        try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(zipBytes))) {
-            ZipEntry entry;
-            while ((entry = zis.getNextEntry()) != null) {
-                scannedEntries++;
-                if (scannedEntries > MAX_ZIP_ENTRIES) {
-                    return new ArchiveInspection(
-                            List.copyOf(entries), primary, detectedTags.size() <= 1, "zip-entry-limit");
-                }
-                if (entry.isDirectory()) {
+        final StrictZipArchive.Limits limits = new StrictZipArchive.Limits(
+                Math.max((long) zipBytes.length, MAX_ZIP_TOTAL_BYTES),
+                MAX_ZIP_ENTRY_BYTES,
+                MAX_ZIP_TOTAL_BYTES,
+                MAX_ZIP_ENTRIES,
+                Double.POSITIVE_INFINITY);
+        try (StrictZipArchive archive = StrictZipArchive.open(zipBytes, limits, ZIP_PATH_POLICY)) {
+            for (StrictZipArchive.Entry entry : archive.entries()) {
+                if (entry.directory()) {
                     continue;
                 }
-                final String name = entry.getName();
+                final String name = entry.name();
                 final String lower = name.toLowerCase(Locale.ROOT);
                 if (!lower.endsWith(MOC3_EXTENSION) && !lower.endsWith(PNG_EXTENSION)) {
                     continue;
                 }
-                final byte[] payload =
-                        readBoundedZipEntry(zis, MAX_ZIP_ENTRY_BYTES, MAX_ZIP_TOTAL_BYTES - totalReadBytes);
-                if (payload == null) {
+                final long remaining = MAX_ZIP_TOTAL_BYTES - totalReadBytes;
+                final int effectiveLimit = (int) Math.min(MAX_ZIP_ENTRY_BYTES, remaining);
+                if (effectiveLimit <= 0) {
                     return new ArchiveInspection(
                             List.copyOf(entries), primary, detectedTags.size() <= 1, "zip-size-limit");
                 }
+                final byte[] payload = archive.readBytes(entry, effectiveLimit);
                 totalReadBytes += payload.length;
                 final Inspection result = lower.endsWith(MOC3_EXTENSION) ? inspectMoc3(payload) : inspectPng(payload);
                 entries.add(new NamedInspection(name, result));
@@ -277,33 +299,22 @@ public final class ProtectedExportWatermarkInspector {
                     }
                 }
             }
-        } catch (IOException failure) {
+        } catch (ArchiveStructureException failure) {
+            final String reason =
+                    switch (failure.code()) {
+                        case "ARCHIVE_ENTRY_LIMIT" -> "zip-entry-limit";
+                        case "ARCHIVE_ENTRY_TOO_LARGE", "ARCHIVE_TOTAL_TOO_LARGE", "ARCHIVE_COMPRESSION_RATIO" ->
+                            "zip-size-limit";
+                        default -> "unreadable-zip";
+                    };
+            return new ArchiveInspection(List.copyOf(entries), primary, detectedTags.size() <= 1, reason);
+        } catch (Exception failure) {
             return new ArchiveInspection(List.copyOf(entries), primary, detectedTags.size() <= 1, "unreadable-zip");
         }
         if (entries.isEmpty()) {
             return new ArchiveInspection(List.of(), null, true, "no-moc3-or-png-entries");
         }
         return new ArchiveInspection(List.copyOf(entries), primary, detectedTags.size() <= 1, null);
-    }
-
-    private static byte[] readBoundedZipEntry(final ZipInputStream zis, final int entryLimit, final long remainingTotal)
-            throws IOException {
-        final long effectiveLimit = Math.min(entryLimit, remainingTotal);
-        if (effectiveLimit <= 0L) {
-            return null;
-        }
-        final ByteArrayOutputStream out = new ByteArrayOutputStream();
-        final byte[] buf = new byte[ZIP_BUFFER_BYTES];
-        long total = 0L;
-        int read;
-        while ((read = zis.read(buf)) >= 0) {
-            total += read;
-            if (total > effectiveLimit) {
-                return null;
-            }
-            out.write(buf, 0, read);
-        }
-        return out.toByteArray();
     }
 
     /**
@@ -529,8 +540,7 @@ public final class ProtectedExportWatermarkInspector {
     public static String computeTagHex(final String payload, final String secret) {
         final String cleanPayload = payload == null ? "" : payload.strip();
         final String cleanSecret = secret == null ? "" : secret.strip();
-        final byte[] hash =
-                dev.turboism.plugin.digest.PluginSha256.bytes(TAG_DOMAIN + cleanSecret + ":" + cleanPayload);
+        final byte[] hash = dev.turboism.core.io.Sha256.bytes(TAG_DOMAIN + cleanSecret + ":" + cleanPayload);
         return HexFormat.of().formatHex(hash, 0, TAG_BYTES);
     }
 

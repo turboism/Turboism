@@ -1,6 +1,6 @@
 package dev.turboism.plugin.modelimport3d.model;
 
-import dev.turboism.plugin.digest.PluginSha256;
+import dev.turboism.core.io.Sha256;
 
 /** Computes lowercase hexadecimal SHA-256 digests for deterministic 3D model import artifacts. */
 public final class ModelImportDigests {
@@ -14,6 +14,6 @@ public final class ModelImportDigests {
      * @return the sha256 hex result
      */
     public static String sha256Hex(final byte[] bytes) {
-        return PluginSha256.hex(bytes);
+        return Sha256.hex(bytes);
     }
 }

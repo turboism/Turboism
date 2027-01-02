@@ -1,5 +1,6 @@
 package dev.turboism.plugin.mcp.support;
 
+import dev.turboism.core.archive.DeterministicZipWriter;
 import dev.turboism.plugin.mcp.support.moc.McpMocBoundedBuffer;
 import dev.turboism.plugin.mcp.support.moc.McpMocNizimaPackage;
 import dev.turboism.sdk.cubism.core.MocVersion;
@@ -16,7 +17,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.atomic.AtomicReferenceArray;
-import java.util.zip.*;
 
 /** Owned official bytes to a bounded deterministic archive. No host/file access or dynamic paths. */
 public final class McpMocPackage {
@@ -428,7 +428,7 @@ public final class McpMocPackage {
         var fileRefs = new LinkedHashMap<String, Object>();
         var omitted = new ArrayList<>(
                 List.of("physics", "motions", "expressions", "pose", "displayInfo", "eyeBlink/lipSyncGroups"));
-        try (var zip = new ZipOutputStream(out, StandardCharsets.UTF_8)) {
+        try (var zip = new DeterministicZipWriter(out)) {
             entry(zip, PATH_MOC, moc);
             entries.add(metadata(PATH_MOC, MIME_OCTET_STREAM, moc, null, null, null));
             List<CubismExportTexture> textures = export.textures();
@@ -855,27 +855,12 @@ public final class McpMocPackage {
         return true;
     }
 
-    private static void entry(ZipOutputStream zip, String path, byte[] bytes) throws IOException {
-        var entry = new ZipEntry(path);
-        entry.setMethod(ZipEntry.DEFLATED);
-        entry.setTime(0);
-        zip.putNextEntry(entry);
-        zip.write(bytes);
-        zip.closeEntry();
+    private static void entry(DeterministicZipWriter zip, String path, byte[] bytes) throws IOException {
+        zip.writeDeflated(path, bytes);
     }
 
-    private static void storedEntry(ZipOutputStream zip, String path, byte[] bytes) throws IOException {
-        var crc = new CRC32();
-        crc.update(bytes);
-        var entry = new ZipEntry(path);
-        entry.setTime(0);
-        entry.setMethod(ZipEntry.STORED);
-        entry.setSize(bytes.length);
-        entry.setCompressedSize(bytes.length);
-        entry.setCrc(crc.getValue());
-        zip.putNextEntry(entry);
-        zip.write(bytes);
-        zip.closeEntry();
+    private static void storedEntry(DeterministicZipWriter zip, String path, byte[] bytes) throws IOException {
+        zip.writeStored(path, bytes);
     }
 
     private static Map<String, Object> metadata(

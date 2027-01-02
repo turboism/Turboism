@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.plugin.ioutils.PluginRecursiveDeletes;
+import dev.turboism.core.io.RecursiveDeletes;
 import dev.turboism.plugin.physicsgifrecorder.encoder.PngSequenceExporterTest;
 import dev.turboism.plugin.physicsgifrecorder.service.FrameStagingDirectory;
 import dev.turboism.plugin.physicsgifrecorder.service.GifRecordingController;
@@ -502,7 +502,7 @@ class PhysicsGifRecorderPluginTest {
                 controller.close();
             }
         } finally {
-            PluginRecursiveDeletes.deleteQuietly(tempRoot);
+            RecursiveDeletes.deleteQuietly(tempRoot);
         }
     }
 
@@ -763,7 +763,7 @@ class PhysicsGifRecorderPluginTest {
                 controller.close();
             }
         } finally {
-            PluginRecursiveDeletes.deleteQuietly(tempRoot);
+            RecursiveDeletes.deleteQuietly(tempRoot);
         }
     }
 
@@ -859,7 +859,7 @@ class PhysicsGifRecorderPluginTest {
                 controller.close();
             }
         } finally {
-            PluginRecursiveDeletes.deleteQuietly(tempRoot);
+            RecursiveDeletes.deleteQuietly(tempRoot);
         }
     }
 

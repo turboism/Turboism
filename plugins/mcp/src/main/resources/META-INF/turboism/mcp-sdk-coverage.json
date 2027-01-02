@@ -19522,6 +19522,16 @@
     "supportedVersions": [ ],
     "reason": "Editor UI, plugin-extension, or interactive session SPI (WarpAltMirrorParticipation); intentionally excluded from stateless MCP authoring tools."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.warp.WarpAltMirrorParticipation#subscribeFallbackGestures(Ljava/util/function/Consumer;)Ldev/turboism/sdk/plugin/Registration;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Editor UI, plugin-extension, or interactive session SPI (WarpAltMirrorParticipation); intentionally excluded from stateless MCP authoring tools."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.warp.WarpAltMirrorParticipation#weightMirrorAppliedCount()I",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
