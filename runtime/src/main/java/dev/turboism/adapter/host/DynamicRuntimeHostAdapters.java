@@ -504,10 +504,6 @@ final class DynamicRuntimeHostAdapters {
         }
     }
 
-    int trackedRegistrationCountForTest() {
-        return registrations.size();
-    }
-
     int trackedRecentPreviewRegistrationCountForTest() {
         return recentPreviewRegistrations.size();
     }
