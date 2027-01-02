@@ -178,4 +178,25 @@ final class RuntimeEventRetainedStore {
             return () -> !captured.evicted();
         }
     }
+
+    /**
+     * One retained-key lifetime, shared by every snapshot retained for a key between two evictions.
+     *
+     * <p>An eviction flips {@link #evicted()} once, and every guard built from this epoch then
+     * rejects its snapshot. Because the token is referenced only by the live entry and by in-flight
+     * guards and deliveries, an evicted key leaves no per-key state once those deliveries settle; a
+     * retain after an eviction starts a fresh epoch.
+     */
+    static final class RetentionEpoch {
+
+        private volatile boolean evicted;
+
+        boolean evicted() {
+            return evicted;
+        }
+
+        void evict() {
+            evicted = true;
+        }
+    }
 }

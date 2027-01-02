@@ -12,7 +12,8 @@ import java.util.function.BooleanSupplier;
  *
  * <p>A retained delivery also carries the {@code stillRetained} guard it was admitted with, so the
  * pipeline can re-validate the snapshot immediately before the callback runs. The guard captures
- * only the {@link RetentionEpoch} of the key lifetime the snapshot was retained under, never the
+ * only the {@link RuntimeEventRetainedStore.RetentionEpoch} of the key lifetime the snapshot was
+ * retained under, never the
  * event, and an eviction flips that epoch. Without it a snapshot that waited in a mailbox or in a
  * UI hand-off would run after an eviction that already replaced it. Ordinary asynchronous events
  * carry no guard and keep their existing delivery semantics.

@@ -1153,11 +1153,8 @@ public final class RuntimeEventBroker {
      * publishes {@code event} without retention.
      *
      * <p>Active subscribers observe the live event, late subscribers receive no retained replay for
-     * the evicted key, and any concurrent or queued replay of an older retained snapshot for the
-     * same type and instance key is suppressed without retaining the evicted key in subscriber
-     * sequence tables. Suppression also covers a live retained publication that is still between
-     * retaining and enqueueing when the eviction lands, and a retained snapshot that was already
-     * handed to the UI thread but has not run yet.</p>
+     * the evicted key, and any concurrent, in-flight, queued, or UI-handed-off retained snapshot
+     * of the evicted key lifetime is suppressed without pinning subscriber sequence tables.</p>
      *
      * @param <T> event type
      * @param event Runtime-owned transition event to publish without retention, never {@code null}

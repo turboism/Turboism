@@ -7,7 +7,6 @@ import dev.turboism.plugin.mcp.domain.session.command.McpHistoryCommandDomain;
 import dev.turboism.plugin.mcp.domain.session.document.McpExternalAppLinkDomain;
 import dev.turboism.plugin.mcp.domain.session.modeling.McpModelingSoloDomain;
 import dev.turboism.plugin.mcp.domain.session.parameter.McpParameterDomain;
-import dev.turboism.plugin.mcp.support.McpRegistrationCleanup;
 import dev.turboism.plugin.mcp.transport.McpEventBroker;
 import dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent;
@@ -153,7 +152,7 @@ public final class McpEventBusBridge implements AutoCloseable {
                     event -> broker.publishResourceUpdated(MODELING_SOLO_RESOURCES)));
             return new McpEventBusBridge(registrations);
         } catch (Throwable failure) {
-            McpRegistrationCleanup.closeAfterFailure(registrations, failure);
+            closeAfterFailure(registrations, failure);
             throw failure;
         }
     }
@@ -161,6 +160,44 @@ public final class McpEventBusBridge implements AutoCloseable {
     @Override
     public void close() {
         if (!closed.compareAndSet(false, true)) return;
-        McpRegistrationCleanup.closeBestEffort(registrations);
+        closeBestEffort(registrations);
+    }
+
+    private static void closeAfterFailure(final List<? extends Registration> created, final Throwable failure) {
+        Throwable primary = failure;
+        for (int index = created.size() - 1; index >= 0; index--) {
+            try {
+                created.get(index).close();
+            } catch (RuntimeException | Error cleanup) {
+                // @containment-exempt: every remaining registration still closes below, and a fatal
+                // cleanup failure is thrown as the primary failure instead of being swallowed.
+                if (cleanup == primary) {
+                    continue;
+                }
+                if (isFatal(cleanup) && !isFatal(primary)) {
+                    cleanup.addSuppressed(primary);
+                    primary = cleanup;
+                } else {
+                    primary.addSuppressed(cleanup);
+                }
+            }
+        }
+        if (primary instanceof Error fatal && primary != failure) {
+            throw fatal;
+        }
+    }
+
+    private static void closeBestEffort(final List<? extends Registration> registrations) {
+        for (int index = registrations.size() - 1; index >= 0; index--) {
+            try {
+                registrations.get(index).close();
+            } catch (RuntimeException ignored) {
+                // Best-effort unsubscribe during transport shutdown.
+            }
+        }
+    }
+
+    private static boolean isFatal(final Throwable failure) {
+        return failure instanceof VirtualMachineError || failure instanceof ThreadDeath;
     }
 }

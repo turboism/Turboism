@@ -813,7 +813,7 @@
     },
     "core": {
       "legacyFileLimits": {
-        "event/RuntimeEventBroker.java": 1470
+        "event/RuntimeEventBroker.java": 1469
       }
     },
     "delivery": { },
