@@ -678,6 +678,21 @@
         ":testing:test-support"
       ]
     },
+    ":plugins:shape-paste-workbench": {
+      "annotationProcessor": [
+        ":event-processor"
+      ],
+      "compileOnly": [
+        ":sdk"
+      ],
+      "pluginShared": [
+        ":plugins:shared:swing-utils"
+      ],
+      "testImplementation": [
+        ":sdk",
+        ":testing:test-support"
+      ]
+    },
     ":plugins:shared:declarative-mesh": {
       "compileOnly": [
         ":sdk"
@@ -1176,6 +1191,14 @@
         "dev.turboism.plugin.rotationchainikfk.overlay",
         "dev.turboism.plugin.rotationchainikfk.storage",
         "dev.turboism.plugin.rotationchainikfk.ui"
+      ]
+    },
+    ":plugins:shape-paste-workbench": {
+      "packageCycles": [],
+      "packages": [
+        "dev.turboism.plugin.shapepasteworkbench",
+        "dev.turboism.plugin.shapepasteworkbench.domain",
+        "dev.turboism.plugin.shapepasteworkbench.ui"
       ]
     },
     ":plugins:skinning-weight-tools": {

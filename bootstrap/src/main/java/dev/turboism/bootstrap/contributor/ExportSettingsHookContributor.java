@@ -6,21 +6,26 @@ import dev.turboism.bootstrap.HostClassLocator;
 import dev.turboism.bootstrap.installer.VerifiedExportSettingsHookInstaller;
 import dev.turboism.bootstrap.installer.VerifiedProtectedExportHookInstaller;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.exportsettings.dialog.RuntimeExportSettingsAuthority;
 import dev.turboism.exportsettings.host.ExportSettingsHostProfile;
 import dev.turboism.exportsettings.host.ProtectedExportChooserProfile;
 import dev.turboism.kernel.KernelRuntime;
 import dev.turboism.mapping.verification.HostArtifactDigest;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Declarative contributor for the verified export-settings hook and its
  * protected-export chooser redirect seam.
  *
- * <p>The chooser redirect only exists while the dialog bridge is live, so the
- * seam installs inside this contributor right after the dialog hook succeeds;
- * the returned handle closes the seam first so transformed exporter bytecode
- * never outlives the callbacks it invokes.</p>
+ * <p>Both transformers install in {@link Phase#HOST_RESOLVED} with an unbound
+ * passthrough bridge; {@link #bind(HookEnvironment)} publishes the runtime
+ * authority in {@link Phase#RUNTIME_STARTED}. The returned handle closes the
+ * chooser redirect seam first so transformed exporter bytecode never outlives
+ * the callbacks it invokes.</p>
  */
 public final class ExportSettingsHookContributor implements HookContributor {
+
+    private final AtomicReference<InstalledState> activeState = new AtomicReference<>();
 
     @Override
     public String id() {
@@ -29,7 +34,12 @@ public final class ExportSettingsHookContributor implements HookContributor {
 
     @Override
     public Phase phase() {
-        return Phase.RUNTIME_STARTED;
+        return Phase.HOST_RESOLVED;
+    }
+
+    @Override
+    public boolean hasPrecaptureTargets() {
+        return false;
     }
 
     @Override
@@ -59,7 +69,6 @@ public final class ExportSettingsHookContributor implements HookContributor {
 
     @Override
     public AutoCloseable install(final HookEnvironment environment) throws Exception {
-        final KernelRuntime runtime = environment.runtime().orElseThrow();
         final var host = environment.host().orElseThrow();
         final var profile = environment
                 .hostProfile(
@@ -67,11 +76,9 @@ public final class ExportSettingsHookContributor implements HookContributor {
                         ExportSettingsHostProfile::forArtifact,
                         ExportSettingsHostProfile::forReviewedVersion)
                 .orElseThrow(() -> new IllegalStateException("Unsupported export-settings host artifact"));
-        final var authority = runtime.exportSettingsAuthority();
-        authority.hostGeneration(
-                runtime.hostAccess().editorUiLifecycle().snapshot().generation());
-        final VerifiedExportSettingsHookInstaller installer = VerifiedExportSettingsHookInstaller.fromHostProfile(
-                environment.instrumentation(), profile, authority, host.classLoader());
+        final VerifiedExportSettingsHookInstaller installer =
+                VerifiedExportSettingsHookInstaller.fromHostProfileForEarlyInstall(
+                        environment.instrumentation(), profile, host.classLoader(), environment.loadedClasses());
         try {
             installer.install();
         } catch (Throwable failure) {
@@ -79,45 +86,56 @@ public final class ExportSettingsHookContributor implements HookContributor {
             installer.close();
             throw failure;
         }
-        runtime.info("bootstrap", id() + " installation=COMPLETE");
-        final VerifiedProtectedExportHookInstaller protectedExportHook =
-                installProtectedExportChooserHook(environment, runtime, host);
+        final ProtectedExportOutcome protectedExport = installProtectedExportChooserHook(environment, host);
+        final InstalledState state = new InstalledState(installer, protectedExport);
+        activeState.set(state);
         return () -> {
-            try {
-                if (protectedExportHook != null) {
-                    protectedExportHook.close();
-                }
-            } finally {
-                try {
-                    installer.close();
-                } finally {
-                    authority.resetHost();
-                }
-            }
+            activeState.compareAndSet(state, null);
+            state.close();
         };
+    }
+
+    @Override
+    public void bind(final HookEnvironment environment) {
+        final InstalledState state = activeState.get();
+        if (state == null) {
+            return;
+        }
+        final KernelRuntime runtime = environment.runtime().orElseThrow();
+        final RuntimeExportSettingsAuthority authority = runtime.exportSettingsAuthority();
+        authority.hostGeneration(
+                runtime.hostAccess().editorUiLifecycle().snapshot().generation());
+        state.attachAuthority(authority);
+        state.installer.bind(authority);
+        runtime.info("bootstrap", id() + " installation=COMPLETE");
+        if (state.protectedExport.installer != null) {
+            authority.markProtectedExportRedirectSeamInstalled();
+            runtime.info("bootstrap", "TURBOISM_PROTECTED_EXPORT_HOOK installation=COMPLETE");
+        } else if (state.protectedExport.warningMessage != null) {
+            runtime.warn("bootstrap", state.protectedExport.warningMessage);
+        }
     }
 
     /**
      * Installs the protected-export chooser redirect on the exporter driver.
      *
-     * <p>The bridge is already live from the export-settings hook, so this transformer only adds
-     * the bytecode seam on {@code com/live2d/cubism/doc/model/exporter/b}. Failure degrades to
-     * checked-always-reject: the authority keeps serving the dialog hook and every armed attempt
-     * is refused because the staging redirect cannot be proven.</p>
+     * <p>The transformer adds the bytecode seam on {@code com/live2d/cubism/doc/model/exporter/b};
+     * until {@link #bind(HookEnvironment)} publishes the authority, the unbound bridge passes every
+     * pick through unchanged. Failure degrades to checked-always-reject: the authority keeps
+     * serving the dialog hook and every armed attempt is refused because the staging redirect
+     * cannot be proven.</p>
      *
      * <p>The seam is skipped unless the bound contract granted the orchestration capability: a
      * compatibility binding that did not reach its declared generation carries structural
      * evidence only, so the redirect would run without the contract it belongs to.</p>
      */
-    private static VerifiedProtectedExportHookInstaller installProtectedExportChooserHook(
-            final HookEnvironment environment, final KernelRuntime runtime, final HostClassLocator.LocatedHost host) {
+    private static ProtectedExportOutcome installProtectedExportChooserHook(
+            final HookEnvironment environment, final HostClassLocator.LocatedHost host) {
         if (!environment.capabilityAdmitted(
                 ProtectedExportChooserProfile.ADAPTER_SLICE_ID, ProtectedExportChooserProfile.CAPABILITY_ID)) {
-            runtime.warn(
-                    "bootstrap",
+            return ProtectedExportOutcome.skipped(
                     "Turboism protected-export chooser redirect unavailable; the bound contract withheld its "
                             + "orchestration capability");
-            return null;
         }
         VerifiedProtectedExportHookInstaller installer = null;
         try {
@@ -128,17 +146,13 @@ public final class ExportSettingsHookContributor implements HookContributor {
                             ProtectedExportChooserProfile::forReviewedVersion)
                     .orElseThrow(() -> new IllegalStateException("Unsupported protected-export chooser host artifact"));
             installer = VerifiedProtectedExportHookInstaller.fromHostProfile(
-                    environment.instrumentation(), profile, host.classLoader());
+                    environment.instrumentation(), profile, host.classLoader(), environment.loadedClasses());
             if (!installer.install()) {
                 installer.close();
-                runtime.warn(
-                        "bootstrap",
+                return ProtectedExportOutcome.skipped(
                         "Turboism protected-export chooser redirect unavailable; checked export stays rejected");
-                return null;
             }
-            runtime.exportSettingsAuthority().markProtectedExportRedirectSeamInstalled();
-            runtime.info("bootstrap", "TURBOISM_PROTECTED_EXPORT_HOOK installation=COMPLETE");
-            return installer;
+            return ProtectedExportOutcome.installed(installer);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             if (installer != null) {
@@ -149,11 +163,56 @@ public final class ExportSettingsHookContributor implements HookContributor {
                     failure.addSuppressed(suppressed);
                 }
             }
-            runtime.warn(
-                    "bootstrap",
-                    "Turboism protected-export chooser hook disabled safely: "
-                            + failure.getClass().getName());
-            return null;
+            return ProtectedExportOutcome.skipped("Turboism protected-export chooser hook disabled safely: "
+                    + failure.getClass().getName());
+        }
+    }
+
+    private record ProtectedExportOutcome(VerifiedProtectedExportHookInstaller installer, String warningMessage) {
+        private static ProtectedExportOutcome installed(final VerifiedProtectedExportHookInstaller installer) {
+            return new ProtectedExportOutcome(installer, null);
+        }
+
+        private static ProtectedExportOutcome skipped(final String warningMessage) {
+            return new ProtectedExportOutcome(null, warningMessage);
+        }
+    }
+
+    private static final class InstalledState {
+        private final VerifiedExportSettingsHookInstaller installer;
+        private final ProtectedExportOutcome protectedExport;
+        private RuntimeExportSettingsAuthority boundAuthority;
+        private boolean closed;
+
+        private InstalledState(
+                final VerifiedExportSettingsHookInstaller installer, final ProtectedExportOutcome protectedExport) {
+            this.installer = installer;
+            this.protectedExport = protectedExport;
+        }
+
+        private synchronized void attachAuthority(final RuntimeExportSettingsAuthority authority) {
+            this.boundAuthority = authority;
+        }
+
+        private synchronized void close() {
+            if (closed) {
+                return;
+            }
+            closed = true;
+            try {
+                if (protectedExport.installer != null) {
+                    protectedExport.installer.close();
+                }
+            } finally {
+                try {
+                    installer.close();
+                } finally {
+                    if (boundAuthority != null) {
+                        boundAuthority.resetHost();
+                        boundAuthority = null;
+                    }
+                }
+            }
         }
     }
 }

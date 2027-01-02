@@ -243,6 +243,8 @@ def self_test_affected_selector_part1():
         ":plugins:psd-clip-mask-import:test",
         ":plugins:scene-palette-enhancer:javadoc",
         ":plugins:scene-palette-enhancer:test",
+        ":plugins:shape-paste-workbench:javadoc",
+        ":plugins:shape-paste-workbench:test",
         ":plugins:shared:swing-utils:javadoc",
         ":plugins:shared:swing-utils:test",
         ":plugins:skinning-weight-tools:javadoc",

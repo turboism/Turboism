@@ -24,6 +24,12 @@ from turboism_dev.class_pins import (
     load,
     write,
 )
+from turboism_dev.family_records import (
+    expand_ranges,
+    ranges,
+    resolve_family_packs,
+    resolve_family_records,
+)
 from turboism_dev.hashing import (
     sha256_bytes,
     sha256_file,
@@ -64,6 +70,95 @@ class TestTurboismDevPaths(unittest.TestCase):
 
     def test_scripts_dir(self) -> None:
         self.assertEqual(scripts_dir(), REPO_ROOT / "scripts")
+
+    def test_repo_root_resolves_from_deeply_nested_temp_repo(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_root = Path(tmp).resolve()
+            (fake_root / "settings.gradle.kts").write_text("", encoding="utf-8")
+            deep = fake_root / "scripts" / "a" / "b" / "c" / "d" / "tool.py"
+            deep.parent.mkdir(parents=True, exist_ok=True)
+            deep.write_text("# stub\n", encoding="utf-8")
+            self.assertEqual(repo_root(deep), fake_root)
+            self.assertEqual(scripts_dir(deep), fake_root / "scripts")
+
+    def test_submodule_import_succeeds_without_repo_markers(self) -> None:
+        import subprocess
+
+        with tempfile.TemporaryDirectory() as tmp:
+            scripts_copy = Path(tmp) / "tool" / "scripts"
+            pkg_copy = scripts_copy / "turboism_dev"
+            pkg_copy.mkdir(parents=True)
+            for py_file in (SCRIPTS_DIR / "turboism_dev").glob("*.py"):
+                (pkg_copy / py_file.name).write_bytes(py_file.read_bytes())
+            code = (
+                "import sys\n"
+                "sys.path.insert(0, sys.argv[1])\n"
+                "from turboism_dev.hashing import sha256_json\n"
+                "from turboism_dev.json_io import dump_json\n"
+                "assert len(sha256_json({'ok': True})) == 64\n"
+                "assert dump_json({'ok': True}).strip()\n"
+                "import turboism_dev\n"
+                "try:\n"
+                "    _ = turboism_dev.REPO_ROOT\n"
+                "    raise SystemExit('expected ValueError')\n"
+                "except ValueError:\n"
+                "    pass\n"
+            )
+            subprocess.run(
+                [sys.executable, "-I", "-B", "-c", code, str(scripts_copy)],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+
+
+class TestTurboismDevFamilyRecords(unittest.TestCase):
+    VERSIONS = ["5.0.00", "5.1.00", "5.2.00", "5.3.00", "5.3.05"]
+
+    def test_expand_ranges_open_closed_and_single(self) -> None:
+        self.assertEqual(self.VERSIONS, expand_ranges("5.0.00-", self.VERSIONS))
+        self.assertEqual(["5.1.00", "5.2.00"], expand_ranges("5.1.00-5.2.00", self.VERSIONS))
+        self.assertEqual(
+            ["5.0.00", "5.3.00", "5.3.05"], expand_ranges("5.0.00,5.3.00-", self.VERSIONS)
+        )
+        self.assertEqual("5.1.00-", ranges(["5.1.00", "5.2.00", "5.3.00", "5.3.05"], self.VERSIONS))
+
+    def test_expand_ranges_rejects_invalid_specs(self) -> None:
+        with self.assertRaises(ValueError):
+            expand_ranges("5.9.99-", self.VERSIONS)
+        with self.assertRaises(ValueError):
+            expand_ranges("5.3.00-5.1.00", self.VERSIONS)
+        with self.assertRaises(ValueError):
+            expand_ranges("5.0.00-5.2.00,5.1.00-", self.VERSIONS)
+
+    def test_resolve_family_records_and_packs(self) -> None:
+        doc = {
+            "recordSpecs": [
+                {"slugs": ["alpha", "beta"], "versions": "5.0.00-"},
+                {"slug": "gamma", "versions": "5.3.00-"},
+            ],
+            "packSpecs": [{"slug": "alpha", "versions": "5.2.00-"}],
+        }
+        resolved = resolve_family_records(doc, self.VERSIONS)
+        self.assertEqual(len(resolved), 12)
+        self.assertIn("cubism-5.0.00-alpha.json", resolved)
+        self.assertIn("cubism-5.3.05-gamma.json", resolved)
+        self.assertNotIn("cubism-5.0.00-gamma.json", resolved)
+        self.assertEqual(resolved, sorted(resolved))
+
+        packs = resolve_family_packs(doc, self.VERSIONS)
+        self.assertEqual(
+            packs,
+            [
+                "cubism-5.2.00-alpha.json",
+                "cubism-5.3.00-alpha.json",
+                "cubism-5.3.05-alpha.json",
+            ],
+        )
+
+    def test_resolve_family_records_backward_compatible_with_legacy_records(self) -> None:
+        doc = {"records": ["cubism-5.0.00-legacy.json"]}
+        self.assertEqual(["cubism-5.0.00-legacy.json"], resolve_family_records(doc))
 
 
 class TestTurboismDevJsonIo(unittest.TestCase):
