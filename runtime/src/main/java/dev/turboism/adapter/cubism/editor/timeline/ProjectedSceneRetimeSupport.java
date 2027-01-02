@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor.timeline;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.timeline.EditorTimelinePointSupport.TimelineTransactionIndex;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
 import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetPlan;
 import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetPlanRequest;
@@ -216,12 +217,18 @@ final class ProjectedSceneRetimeSupport {
                         final Object sequence = mutableSequences.get(pa.guid());
                         if (sequence != null) {
                             for (final AnimationKeyframe kf : attrPlan.resultingKeyframes()) {
-                                if (kf.inHandle().isPresent() || kf.outHandle().isPresent()) {
-                                    trackAccessor.writeBezierHandles(
+                                final Boolean targetForceFix = kf.forceFixSmoothHandle()
+                                        .orElse(
+                                                kf.frame() >= plan.loopStartFrame() && kf.frame() <= plan.loopEndFrame()
+                                                        ? Boolean.FALSE
+                                                        : null);
+                                if (kf.inHandle().isPresent() || kf.outHandle().isPresent() || targetForceFix != null) {
+                                    trackAccessor.writeBezierState(
                                             sequence,
                                             kf.frame(),
                                             kf.inHandle().orElse(null),
-                                            kf.outHandle().orElse(null));
+                                            kf.outHandle().orElse(null),
+                                            targetForceFix);
                                 }
                             }
                             sequencesToUpdate.add(sequence);
@@ -291,6 +298,13 @@ final class ProjectedSceneRetimeSupport {
                                     kf.frame(),
                                     kf.inHandle().orElse(null),
                                     kf.outHandle().orElse(null))) {
+                        return false;
+                    }
+                    if (kf.forceFixSmoothHandle().isPresent()
+                            && !pa.matchesForceFixSmoothHandle(
+                                    sequence,
+                                    kf.frame(),
+                                    kf.forceFixSmoothHandle().get())) {
                         return false;
                     }
                 }
@@ -497,6 +511,7 @@ final class ProjectedSceneRetimeSupport {
                 undoFactories,
                 () -> {
                     final Set<Object> sequencesToUpdate = new LinkedHashSet<>();
+                    final TimelineTransactionIndex txIndex = new TimelineTransactionIndex(core);
                     for (final AnimationSelectionRetimePlan.AttributePlan attrPlan : plan.attributePlans()) {
                         final ProjectedAttribute pa = computed.attrByGuid().get(attrPlan.attributeGuid());
                         final Object nativeAttr = pa.nativeAttribute();
@@ -509,15 +524,20 @@ final class ProjectedSceneRetimeSupport {
                         final Object sequence = mutableSequences.get(pa.guid());
                         if (sequence != null) {
                             for (final AnimationKeyframe kf : attrPlan.resultingKeyframes()) {
-                                if (kf.inHandle().isPresent() || kf.outHandle().isPresent()) {
-                                    trackAccessor.writeBezierHandles(
+                                if (kf.inHandle().isPresent()
+                                        || kf.outHandle().isPresent()
+                                        || kf.forceFixSmoothHandle().isPresent()) {
+                                    trackAccessor.writeBezierState(
                                             sequence,
                                             kf.frame(),
                                             kf.inHandle().orElse(null),
-                                            kf.outHandle().orElse(null));
+                                            kf.outHandle().orElse(null),
+                                            kf.forceFixSmoothHandle().orElse(null));
                                 }
                             }
                             sequencesToUpdate.add(sequence);
+                        } else if (pa.kind() == AnimationAttributeKind.POINT) {
+                            trackAccessor.writePointCorners(nativeAttr, attrPlan.resultingKeyframes(), txIndex);
                         }
                     }
                     for (final Map.Entry<String, Map<Integer, String>> entry : updatedUserDataByTrack.entrySet()) {
@@ -558,6 +578,7 @@ final class ProjectedSceneRetimeSupport {
             final Map<String, Object> mutableSequences,
             final Map<String, Map<Integer, String>> updatedUserDataByTrack,
             final Map<Integer, String> updatedMarkers) {
+        final TimelineTransactionIndex verifyIndex = new TimelineTransactionIndex(core);
         for (final AnimationSelectionRetimePlan.AttributePlan attrPlan : plan.attributePlans()) {
             final ProjectedAttribute pa = computed.attrByGuid().get(attrPlan.attributeGuid());
             final List<Integer> actualFrames = core.keyframeFrames(pa.nativeAttribute());
@@ -570,6 +591,14 @@ final class ProjectedSceneRetimeSupport {
                 if (pa.kind() == AnimationAttributeKind.POINT) {
                     final Point2 pt = kf.pointValue().orElseThrow();
                     if (!pa.matchesPointKeyframe(actualFrameSet, kf.frame(), pt.x(), pt.y())) {
+                        return false;
+                    }
+                    if (kf.pointCorner().isPresent()
+                            && !trackAccessor.matchesPointCorner(
+                                    pa.nativeAttribute(),
+                                    kf.frame(),
+                                    kf.pointCorner().get(),
+                                    verifyIndex)) {
                         return false;
                     }
                 } else {
@@ -591,6 +620,13 @@ final class ProjectedSceneRetimeSupport {
                                         kf.frame(),
                                         kf.inHandle().orElse(null),
                                         kf.outHandle().orElse(null))) {
+                            return false;
+                        }
+                        if (kf.forceFixSmoothHandle().isPresent()
+                                && !pa.matchesForceFixSmoothHandle(
+                                        sequence,
+                                        kf.frame(),
+                                        kf.forceFixSmoothHandle().get())) {
                             return false;
                         }
                     }
