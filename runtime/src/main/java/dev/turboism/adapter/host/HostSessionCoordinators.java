@@ -225,6 +225,8 @@ final class HostSessionCoordinators {
             binding(
                     parameterControllerLifecycleEvents::attachEventBroker,
                     parameterControllerLifecycleEvents::detachEventBroker));
+    private final dev.turboism.ui.host.RuntimeHostInputActivityPublisher hostInputActivityPublisher =
+            new dev.turboism.ui.host.RuntimeHostInputActivityPublisher();
     private final RuntimeEditorUiHostLifecycle editorUiLifecycle = new RuntimeEditorUiHostLifecycle();
     private final EditorUiContributionAuthority editorUiContributions =
             new EditorUiContributionAuthority(editorUiLifecycle);
@@ -307,6 +309,7 @@ final class HostSessionCoordinators {
             textureAtlasLayouts.attachEventBroker(target);
             editorLifecycleEvents.attachEventBroker(target);
             editorUiLifecycle.attachEventBroker(target);
+            hostInputActivityPublisher.attachEventBroker(target);
             editorUiActionRouter.attachEventBroker(target);
             hostViewPanels.attachEventBroker(target);
             textureAtlasEditorUi.attachEventBroker(target);
@@ -900,6 +903,7 @@ final class HostSessionCoordinators {
             editorUiReadyIngressRetry = collectAndClear(toClose, editorUiReadyIngressRetry);
             parameterRowSelectionBrokerBinding = collectAndClear(toClose, parameterRowSelectionBrokerBinding);
             attachedEventBroker = null;
+            hostInputActivityPublisher.detachEventBroker();
             for (LifecyclePublisherBinding binding : lifecycleEventPublishers) {
                 binding.detach().run();
             }

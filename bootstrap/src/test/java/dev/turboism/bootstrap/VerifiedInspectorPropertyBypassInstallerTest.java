@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.inspector.InspectorPropertyBypassBridge;
-import dev.turboism.bootstrap.installer.VerifiedInspectorPropertyBypassInstaller;
+import dev.turboism.bootstrap.installer.ui.VerifiedInspectorPropertyBypassInstaller;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 

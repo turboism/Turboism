@@ -1,6 +1,6 @@
 package dev.turboism.plugin.physicsgifrecorder.service;
 
-import dev.turboism.plugin.ioutils.PluginAtomicFiles;
+import dev.turboism.core.io.AtomicFiles;
 import dev.turboism.plugin.physicsgifrecorder.encoder.ApngEncoder;
 import dev.turboism.plugin.physicsgifrecorder.encoder.ExportProgressListener;
 import dev.turboism.plugin.physicsgifrecorder.encoder.FrameImageProcessor;
@@ -579,7 +579,7 @@ public final class GifRecordingController implements AutoCloseable {
 
     /** Replaces the destination with the finished recording, preferring a single atomic rename. */
     private static void publish(final Path optimized, final Path destination) throws IOException {
-        PluginAtomicFiles.moveReplacing(optimized, destination, PluginAtomicFiles.Durability.NONE);
+        AtomicFiles.moveReplacing(optimized, destination, AtomicFiles.Durability.NONE);
     }
 
     /**

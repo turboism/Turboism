@@ -3,7 +3,7 @@ package dev.turboism.bootstrap;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.bootstrap.contributor.NativeEditBeginHookContributor;
+import dev.turboism.bootstrap.contributor.lifecycle.NativeEditBeginHookContributor;
 import org.junit.jupiter.api.Test;
 
 /**

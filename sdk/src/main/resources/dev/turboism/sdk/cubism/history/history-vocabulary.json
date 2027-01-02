@@ -1388,6 +1388,16 @@
     "operations": [ "SET" ],
     "i18nKey": "history.property.attr-value"
   }, {
+    "name": "attrFadeInMsec",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.attr-fade-in-msec"
+  }, {
+    "name": "attrFadeOutMsec",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.attr-fade-out-msec"
+  }, {
     "name": "frameRange",
     "category": "SWING_TIER2",
     "operations": [ "SET" ],

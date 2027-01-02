@@ -25,7 +25,7 @@ public final class JavaSourceScan {
     private static final String RUNTIME_JAVA = RUNTIME_MAIN + "java/dev/turboism/";
     private static final String RUNTIME_TOOLING = "runtime/src/tooling/";
     private static final String RUNTIME_ENV_PREFIX = RUNTIME_JAVA + "runtime/env/";
-    private static final String RUNTIME_CORE_IO_PREFIX = RUNTIME_JAVA + "core/io/";
+    private static final String CORE_IO_PREFIX = "core/io/src/main/java/dev/turboism/core/io/";
     private static final Pattern RAW_ATOMIC_MOVE = Pattern.compile("\\bStandardCopyOption\\s*\\.\\s*ATOMIC_MOVE\\b");
     private static final Pattern STATIC_IMPORT_ATOMIC_MOVE = Pattern.compile(
             "\\bimport\\s+static\\s+java\\s*\\.\\s*nio\\s*\\.\\s*file\\s*\\.\\s*StandardCopyOption\\s*\\.\\s*(?:ATOMIC_MOVE|\\*)\\s*;");
@@ -189,7 +189,8 @@ public final class JavaSourceScan {
      */
     private static final String RUNTIME_EXEC_FACTORY = RUNTIME_JAVA + "runtime/exec/RuntimeThreads.java";
     private static final String RUNTIME_JSON_FACTORY = RUNTIME_JAVA + "runtime/json/RuntimeJson.java";
-    private static final String RUNTIME_ZIP_OWNER = RUNTIME_JAVA + "core/archive/StrictZipArchive.java";
+    private static final String RUNTIME_ZIP_OWNER =
+            "core/io/src/main/java/dev/turboism/core/archive/StrictZipArchive.java";
     private static final Set<String> RUNTIME_ZIP_OWNERS = Set.of(
             RUNTIME_ZIP_OWNER,
             RUNTIME_JAVA + "adapter/cubism/optimization/modelopen/ArchiveReadBridge.java",
@@ -320,7 +321,7 @@ public final class JavaSourceScan {
     public static List<String> rawAtomicMoveCalls(SourceFile file) {
         String path = file.relativePath().replace('\\', '/');
         boolean inRuntimeSources = path.startsWith(RUNTIME_MAIN) || path.startsWith(RUNTIME_TOOLING);
-        if (!inRuntimeSources || path.startsWith(RUNTIME_CORE_IO_PREFIX)) {
+        if (!inRuntimeSources || path.startsWith(CORE_IO_PREFIX)) {
             return List.of();
         }
         String source = stripCommentsAndStrings(String.join("\n", file.lines()));
@@ -879,6 +880,19 @@ public final class JavaSourceScan {
      */
     public static List<String> rawPluginRecursiveDeletes(SourceFile file) {
         return PluginSharedUtilityScan.rawPluginRecursiveDeletes(file);
+    }
+
+    /**
+     * Rejects global {@code Toolkit.getDefaultToolkit().addAWTEventListener(...)} registrations in
+     * first-party plugin main sources so plugins consume SDK events or runtime-managed channels.
+     *
+     * <p>Comments and string literals are stripped first.
+     *
+     * @param file a source file already read from disk
+     * @return one message per forbidden {@code addAWTEventListener} call, in source order
+     */
+    public static List<String> rawPluginAwtEventListeners(SourceFile file) {
+        return PluginSharedUtilityScan.rawPluginAwtEventListeners(file);
     }
 
     /**

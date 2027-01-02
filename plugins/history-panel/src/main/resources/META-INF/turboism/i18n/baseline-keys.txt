@@ -155,6 +155,8 @@ history.property.art-path-binding
 history.property.atlas-index
 history.property.atlas-layout
 history.property.atlas-size
+history.property.attr-fade-in-msec
+history.property.attr-fade-out-msec
 history.property.attr-value
 history.property.attribute
 history.property.auto-yure-config

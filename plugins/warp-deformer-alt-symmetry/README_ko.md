@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.warp-deformer-alt-symmetry
-version: 0.68.8
+version: 0.68.9
 kind: feature
 status: preview
 delivery: store-candidate
@@ -21,7 +21,7 @@ ArtMesh 편집에는 별도의 [ArtMesh 미러](../artmesh-mirror/README_ko.md) 
 
 | 항목 | 값 |
 |---|---|
-| 버전 | `0.68.8` |
+| 버전 | `0.68.9` |
 | 플러그인 ID | `dev.turboism.plugin.warp-deformer-alt-symmetry` |
 | 카테고리 | `modeling` |
 | 태그 | deformer, warp, editing, symmetry |
@@ -110,6 +110,10 @@ ArtMesh 편집에는 별도의 [ArtMesh 미러](../artmesh-mirror/README_ko.md) 
 | 힌트가 표시되지 않음 | 캔버스 힌트 권한이 부여되어 있고 호스트가 네이티브 힌트 영역을 노출하는지 확인하세요. |
 
 ## 변경 이력
+
+### 0.68.9
+
+- 폴백 드래그 제스처 감지를 직접 전역 AWT 리스너에서 `WarpAltMirrorParticipation.subscribeFallbackGestures`로 전환하고, 폴백 워프 비교 및 미러 쓰기를 EDT 외부에서 실행하도록 변경했습니다.
 
 ### 0.68.8
 
