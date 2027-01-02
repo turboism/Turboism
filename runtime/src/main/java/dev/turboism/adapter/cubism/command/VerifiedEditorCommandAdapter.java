@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.command;
 
+import dev.turboism.adapter.cubism.command.export.EditorCommandRouting;
 import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
 import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents;
@@ -13,6 +14,7 @@ import dev.turboism.sdk.cubism.command.EditorFileCommand;
 import dev.turboism.sdk.cubism.command.EditorModelingStatisticsRequest;
 import dev.turboism.sdk.cubism.command.EditorModelingStatisticsResult;
 import dev.turboism.sdk.cubism.command.EditorParameterMappingValidationResult;
+import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
 import dev.turboism.sdk.cubism.command.EditorValidateDeformerDialogRequest;
 import dev.turboism.sdk.cubism.command.EditorValidateParameterMappingDialogRequest;
@@ -676,16 +678,12 @@ public final class VerifiedEditorCommandAdapter
         return state.isTypedFileCommandsInitialized();
     }
 
-    private GeneratedCommandCallSites requireCallSites() {
-        return state.requireCallSites();
+    private VerifiedMemberResolver fileResolver() {
+        return fileCommandResolver != null ? fileCommandResolver : resolver;
     }
 
-    private VerifiedTypedEditorCommandOperations typedOperations() {
-        return state.typedOperations();
-    }
-
-    private VerifiedTypedEditorCommandOperations typedFileCommandOperations() {
-        return state.typedFileCommandOperations();
+    private VerifiedTypedEditorCommandOperations fileOperations() {
+        return fileCommandResolver != null ? state.typedFileCommandOperations() : state.typedOperations();
     }
 
     /** Binds the session-owned {@link PsdTextureReplaceLifecycleEvents} publisher for PSD re-import.
@@ -803,8 +801,9 @@ public final class VerifiedEditorCommandAdapter
     @Override
     public EditorCommandResult execute(final ResolvedEditorFileCommand command) {
         Objects.requireNonNull(command, "command");
-        // File commands bind the dedicated file-command record, so save/open work without top-menu selectors.
-        final VerifiedMemberResolver fileResolver = fileCommandResolver != null ? fileCommandResolver : resolver;
+        // File commands bind the dedicated file-command record, so a host without the top-menu
+        // selectors still admits save and open.
+        final VerifiedMemberResolver fileResolver = fileResolver();
         if (fileResolver == null) {
             return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.commandId());
         }
@@ -812,26 +811,27 @@ public final class VerifiedEditorCommandAdapter
             return new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, command.commandId());
         }
         try {
-            final VerifiedTypedEditorCommandOperations operations =
-                    fileCommandResolver != null ? typedFileCommandOperations() : typedOperations();
+            final VerifiedTypedEditorCommandOperations operations = fileOperations();
             if (operations == null) {
                 return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.commandId());
             }
-            if (command.runsOffEdt()) {
+            if (EditorCommandRouting.isOffEdtFileCommand(command.command())) {
                 // These commands keep I/O, parsing, and encoding off-EDT, bracketing only host access via EdtDispatch.
                 return operations.execute(command);
             }
             if (command.command() == EditorFileCommand.EXPORT_VIDEO) {
-                final var staging = operations.renderVideoFramesOnEdt(command);
-                if (staging.immediateResult() != null) {
-                    return staging.immediateResult();
-                }
-                return operations.encodeRenderedVideoOffEdt(command, staging);
+                final VerifiedEditorFileCommandOperations.VideoRenderStaging staging =
+                        operations.renderVideoFramesOnEdt(command);
+                return staging.immediateResult() != null
+                        ? staging.immediateResult()
+                        : operations.encodeRenderedVideoOffEdt(command, staging);
             }
             if (command.command() == EditorFileCommand.EXPORT_COLLECTED_ANIMATION) {
-                return executeCollectedAnimation(
-                        () -> operations.prepareCollectedAnimationOnEdt(command),
-                        staging -> operations.exportCollectedAnimationOffEdt(command, staging));
+                final CollectedAnimationExporter.CollectedAnimationStaging staging =
+                        onEdt(() -> operations.prepareCollectedAnimationOnEdt(command));
+                return staging.immediateResult() != null
+                        ? staging.immediateResult()
+                        : operations.exportCollectedAnimationOffEdt(command, staging);
             }
             return onEdt(() -> operations.execute(command));
         } catch (RuntimeException exception) {
@@ -843,15 +843,14 @@ public final class VerifiedEditorCommandAdapter
     @Override
     public dev.turboism.sdk.cubism.model.PartPackageSummary inspectModelPartPackage(final Path sourceFile) {
         Objects.requireNonNull(sourceFile, "sourceFile");
-        final VerifiedMemberResolver fileResolver = fileCommandResolver != null ? fileCommandResolver : resolver;
+        final VerifiedMemberResolver fileResolver = fileResolver();
         if (fileResolver == null) {
             throw new UnsupportedOperationException("Part package inspection is not available");
         }
         if (!EditorFileCommand.IMPORT_MODEL_PART_PACKAGE.supports(fileResolver.cubismVersion())) {
             throw new UnsupportedOperationException("Part package inspection is not supported on this Cubism version");
         }
-        final VerifiedTypedEditorCommandOperations operations =
-                fileCommandResolver != null ? typedFileCommandOperations() : typedOperations();
+        final VerifiedTypedEditorCommandOperations operations = fileOperations();
         if (operations == null) {
             throw new UnsupportedOperationException("Part package inspection is not available");
         }
@@ -872,7 +871,11 @@ public final class VerifiedEditorCommandAdapter
             return new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, command.commandId());
         }
         try {
-            final VerifiedTypedEditorCommandOperations operations = typedOperations();
+            final VerifiedTypedEditorCommandOperations operations = state.typedOperations();
+            if (EditorCommandRouting.isOffEdtParameterizedCommand(command.command())) {
+                // Keep path admission and native PNG/PSD encoding off-EDT, bracketing only rendering via EdtDispatch.
+                return operations.execute(command, resolvedFile);
+            }
             return onEdt(() -> operations.execute(command, resolvedFile));
         } catch (VerifiedTypedEditorCommandOperations.InvalidState invalidState) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, command.commandId());
@@ -921,7 +924,7 @@ public final class VerifiedEditorCommandAdapter
                     new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, request.commandId()));
         }
         try {
-            final VerifiedTypedEditorCommandOperations operations = typedOperations();
+            final VerifiedTypedEditorCommandOperations operations = state.typedOperations();
             return onEdt(() -> action.apply(operations));
         } catch (VerifiedTypedEditorCommandOperations.InvalidState invalidState) {
             return fallbackFactory.apply(
@@ -938,19 +941,16 @@ public final class VerifiedEditorCommandAdapter
             final java.util.List<java.io.File> soundFiles, final java.util.Optional<String> targetModelName) {
         Objects.requireNonNull(soundFiles, "soundFiles");
         Objects.requireNonNull(targetModelName, "targetModelName");
-        final String commandId =
-                dev.turboism.sdk.cubism.command.EditorParameterizedCommand.CREATE_SCENE_FROM_SOUNDS.id();
-        final VerifiedMemberResolver fileResolver = fileCommandResolver != null ? fileCommandResolver : resolver;
+        final String commandId = EditorParameterizedCommand.CREATE_SCENE_FROM_SOUNDS.id();
+        final VerifiedMemberResolver fileResolver = fileResolver();
         if (fileResolver == null) {
             return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, commandId);
         }
-        if (!dev.turboism.sdk.cubism.command.EditorParameterizedCommand.CREATE_SCENE_FROM_SOUNDS.supports(
-                fileResolver.cubismVersion())) {
+        if (!EditorParameterizedCommand.CREATE_SCENE_FROM_SOUNDS.supports(fileResolver.cubismVersion())) {
             return new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, commandId);
         }
         try {
-            final VerifiedTypedEditorCommandOperations operations =
-                    fileCommandResolver != null ? typedFileCommandOperations() : typedOperations();
+            final VerifiedTypedEditorCommandOperations operations = fileOperations();
             if (operations == null) {
                 return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, commandId);
             }
@@ -964,11 +964,11 @@ public final class VerifiedEditorCommandAdapter
     private Set<EditorCommand> availableOnEdt() {
         return resolver == null
                 ? Set.of()
-                : VerifiedParameterizedCommandExecutor.MenuSupport.available(requireCallSites(), supported);
+                : VerifiedParameterizedCommandExecutor.MenuSupport.available(state.requireCallSites(), supported);
     }
 
     private EditorCommandResult invoke(final EditorCommand command) {
-        return VerifiedParameterizedCommandExecutor.MenuSupport.invoke(requireCallSites(), command);
+        return VerifiedParameterizedCommandExecutor.MenuSupport.invoke(state.requireCallSites(), command);
     }
 
     private static EditorCommandResult result(final EditorCommand command, final EditorCommandResult.Status status) {
@@ -980,21 +980,8 @@ public final class VerifiedEditorCommandAdapter
                 + exception.getClass().getName() + " message=" + exception.getMessage());
     }
 
-    EditorCommandResult executeCollectedAnimation(
-            final Operation<CollectedAnimationExporter.CollectedAnimationStaging> prepareOnEdt,
-            final java.util.function.Function<CollectedAnimationExporter.CollectedAnimationStaging, EditorCommandResult>
-                    exportOffEdt) {
-        final CollectedAnimationExporter.CollectedAnimationStaging staging = onEdt(prepareOnEdt);
-        return staging.immediateResult() != null ? staging.immediateResult() : exportOffEdt.apply(staging);
-    }
-
-    private static <T> T onEdt(final Operation<T> operation) {
-        return EdtDispatch.call("editor command EDT operation", operation::run);
-    }
-
-    @FunctionalInterface
-    interface Operation<T> {
-        T run();
+    private static <T> T onEdt(final Supplier<T> operation) {
+        return EdtDispatch.call("editor command EDT operation", operation::get);
     }
 
     @Override

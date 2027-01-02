@@ -5,12 +5,15 @@ import dev.turboism.adapter.cubism.lifecycle.NativeProjectLifecycleBridge;
 import dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator;
 import dev.turboism.adapter.cubism.lifecycle.ProjectLifecycleHostProfile;
 import dev.turboism.adapter.cubism.lifecycle.ProjectLifecycleNativeMethodTransformer;
-import dev.turboism.bootstrap.HookInstallSession;
+import dev.turboism.bootstrap.InstallContext;
 import dev.turboism.bootstrap.LoadedClassIndex;
 import dev.turboism.bootstrap.VerifiedHookInstallerSupport;
+import dev.turboism.bootstrap.VerifiedInstall;
+import dev.turboism.bootstrap.WeaveSpec;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.lang.instrument.Instrumentation;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -19,7 +22,9 @@ import java.util.stream.Collectors;
 public final class VerifiedProjectLifecycleHookInstaller implements AutoCloseable {
 
     private final ProjectLifecycleHostProfile profile;
-    private final HookInstallSession session;
+    private final WeaveSpec<String> spec;
+    private final InstallContext context;
+    private VerifiedInstall<String> handle;
     private NativeProjectLifecycleBridge bridge;
 
     /**
@@ -102,11 +107,14 @@ public final class VerifiedProjectLifecycleHookInstaller implements AutoCloseabl
         final Set<String> targetClassNames = reviewed.bindings().stream()
                 .map(binding -> VerifiedHookInstallerSupport.toBinaryName(binding.ownerInternalName()))
                 .collect(Collectors.toUnmodifiableSet());
-        this.session = HookInstallSession.builder(instrumentation, hostClassLoader, targetClassNames)
-                .loadedClasses(loadedClasses)
-                .transformer(transformer)
-                .bridge(bindOnInstall ? () -> bind(projectFiles, editor) : () -> {}, this::uninstallBridge)
-                .afterRetransform(retransformed -> {
+        this.spec = WeaveSpec.forLazyTargets(
+                "cubism.project-lifecycle",
+                "project lifecycle",
+                targetClassNames,
+                () -> List.of(transformer),
+                bindOnInstall ? () -> bind(projectFiles, editor) : () -> {},
+                this::uninstallBridge,
+                retransformed -> {
                     final Set<String> seenLoaded = new HashSet<>();
                     for (final Class<?> type : retransformed) {
                         seenLoaded.add(type.getName());
@@ -119,8 +127,15 @@ public final class VerifiedProjectLifecycleHookInstaller implements AutoCloseabl
                                     + targetClassNames.stream()
                                             .filter(name -> !seenLoaded.contains(name))
                                             .collect(Collectors.toUnmodifiableSet()));
-                })
-                .build();
+                },
+                WeaveSpec.Options.builder()
+                        .restorePolicy(WeaveSpec.RestorePolicy.NONE)
+                        .restoreObservedTargetsOnClose(true)
+                        .lenientRemoval(true)
+                        .checkModifiableOnRestore(false)
+                        .retransformUnavailableMessage("Class retransformation is unavailable.")
+                        .build());
+        this.context = InstallContext.withoutArtifact(instrumentation, hostClassLoader, loadedClasses);
     }
 
     /**
@@ -151,12 +166,22 @@ public final class VerifiedProjectLifecycleHookInstaller implements AutoCloseabl
      * Executes {@code install}.
      * @throws Exception if the operation fails
      */
-    public void install() throws Exception {
-        session.install();
+    public synchronized void install() throws Exception {
+        if (handle != null) {
+            return;
+        }
+        final var attempt = VerifiedInstall.install(spec, context);
+        if (attempt instanceof VerifiedInstall.Attempt.Installed<String> ok) {
+            handle = ok.hook();
+        }
     }
 
     @Override
-    public void close() {
-        session.close();
+    public synchronized void close() {
+        final VerifiedInstall<String> toClose = handle;
+        handle = null;
+        if (toClose != null) {
+            toClose.close();
+        }
     }
 }

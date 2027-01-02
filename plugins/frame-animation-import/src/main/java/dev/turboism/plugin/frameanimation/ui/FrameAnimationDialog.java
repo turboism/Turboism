@@ -11,10 +11,13 @@ import dev.turboism.plugin.frameanimation.service.FrameProgress;
 import dev.turboism.plugin.frameanimation.slice.FrameSequence;
 import dev.turboism.plugin.frameanimation.slice.SpriteSheetSlicer;
 import dev.turboism.plugin.frameanimation.ui.FramePreferences.Key;
+import dev.turboism.plugin.swingutils.SwingDialogShortcuts;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.ui.window.TurboismProgressDialog;
+import dev.turboism.sdk.ui.window.TurboismThemeTokens;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.awt.BorderLayout;
+import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Frame;
@@ -23,13 +26,15 @@ import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.awt.Window;
 import java.awt.image.BufferedImage;
+import java.beans.PropertyChangeListener;
 import java.io.File;
 import java.io.IOException;
+import java.text.ParseException;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.concurrent.ExecutionException;
-import java.util.function.BiConsumer;
+import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -42,14 +47,19 @@ import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JDialog;
 import javax.swing.JFileChooser;
+import javax.swing.JFormattedTextField;
 import javax.swing.JLabel;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JSpinner;
 import javax.swing.JTabbedPane;
 import javax.swing.JTextField;
 import javax.swing.SpinnerNumberModel;
+import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
+import javax.swing.UIManager;
+import javax.swing.WindowConstants;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import javax.swing.filechooser.FileNameExtensionFilter;
 
 /**
@@ -90,16 +100,56 @@ public final class FrameAnimationDialog extends JDialog {
     private static final String FLIP_HINT = "dialog.placement.flipHint";
     private static final String ANCHOR_PREFIX = "dialog.anchor.";
     private static final String ANCHOR_HINT = "dialog.placement.anchorHint";
+    private static final String STATUS_LOADING_SPRITE_SHEET = "dialog.status.loadingSpriteSheet";
+    private static final String VALIDATION_PARAM_NAME = "dialog.validation.paramNameRequired";
+    private static final String VALIDATION_PARAM_ID = "dialog.validation.paramIdRequired";
+    private static final String VALIDATION_PART_NAME = "dialog.validation.partNameRequired";
+    private static final String VALIDATION_DRAW_ORDER = "dialog.validation.drawOrderRange";
+    private static final String LOOK_AND_FEEL_PROPERTY = "lookAndFeel";
+    private static final int DRAW_ORDER_MIN = 0;
+    private static final int DRAW_ORDER_MAX = 1000;
+
+    private enum StatusSeverity {
+        NONE,
+        INFO,
+        WARNING,
+        ERROR
+    }
+
+    private record ValidationResult(boolean valid, String message, StatusSeverity severity, Component focusTarget) {
+        static ValidationResult ok() {
+            return new ValidationResult(true, "", StatusSeverity.NONE, null);
+        }
+
+        static ValidationResult invalid(
+                final String message, final StatusSeverity severity, final Component focusTarget) {
+            return new ValidationResult(false, message, severity, focusTarget);
+        }
+    }
+
+    @FunctionalInterface
+    interface SpriteSheetReader {
+        BufferedImage read(File file) throws IOException;
+    }
+
     /** Scan order. */
     private final JComboBox<ScanOrder> scanOrder = new JComboBox<>(ScanOrder.values());
     /** Preview panel. */
     private final SpriteSheetPreviewPanel previewPanel;
+    /** Browse button. */
+    private JButton btnBrowse;
     /** Current sprite sheet. */
     private BufferedImage currentSpriteSheet;
+    /** Current sprite sheet file. */
+    private File currentSpriteSheetFile;
+    /** Loading sprite sheet flag. */
+    private boolean loadingSpriteSheet;
     /** Sheet load generation. */
     private long sheetLoadGeneration;
     /** Active sheet loader. */
     private SwingWorker<BufferedImage, Void> activeSheetLoader;
+    /** Sprite sheet reader. */
+    private SpriteSheetReader spriteSheetReader = ImageIO::read;
 
     // Image sequence tab controls
     /** Image list panel. */
@@ -127,8 +177,30 @@ public final class FrameAnimationDialog extends JDialog {
 
     /** Tabbed pane. */
     private final JTabbedPane tabbedPane = new JTabbedPane();
+    /** Import button. */
+    private JButton btnImport;
+    /** Inline status banner container. */
+    private final JPanel statusBanner = new JPanel(new BorderLayout());
+    /** Inline status message label. */
+    private final JLabel statusLabel = new JLabel();
+    /** Current status severity. */
+    private StatusSeverity statusSeverity = StatusSeverity.NONE;
+    /** Most recent inline failure message from loading or import execution. */
+    private String inlineFailureMessage;
     /** Importer. */
-    private BiConsumer<FrameAnimationImportPlan, FrameProgress> importer;
+    private BiFunction<FrameAnimationImportPlan, FrameProgress, ImportOutcome> importer;
+    /** Look and feel listener. */
+    private final PropertyChangeListener lookAndFeelListener = event -> {
+        if (LOOK_AND_FEEL_PROPERTY.equals(event.getPropertyName())) {
+            if (SwingUtilities.isEventDispatchThread()) {
+                applyStatusBannerTheme();
+            } else {
+                SwingUtilities.invokeLater(this::applyStatusBannerTheme);
+            }
+        }
+    };
+    /** Look and feel listener registration flag. */
+    private boolean lookAndFeelListenerRegistered;
 
     /**
      * Creates a new {@code FrameAnimationDialog} instance.
@@ -163,19 +235,46 @@ public final class FrameAnimationDialog extends JDialog {
     public FrameAnimationDialog(
             final Window owner, final PluginLocalization localization, FramePreferences preferences) {
         super(resolveOwner(owner), localization.text("dialog.title"), ModalityType.APPLICATION_MODAL);
+        setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         TurboismWindowFactory.style(this);
         this.loc = Objects.requireNonNull(localization, "localization");
         this.previewPanel = new SpriteSheetPreviewPanel(localization);
 
         buildUi();
+        installKeyboardShortcuts();
+        installValidationListeners();
         if (preferences != null) bindPreferences(preferences);
+        refreshWizardState();
         pack();
-        setMinimumSize(new Dimension(680, 560));
+        setMinimumSize(new Dimension(680, 580));
         setLocationRelativeTo(getOwner());
     }
 
     private static Window resolveOwner(final Window owner) {
         return owner != null ? owner : TurboismWindowFactory.editorOwner();
+    }
+
+    @Override
+    public void addNotify() {
+        super.addNotify();
+        if (!lookAndFeelListenerRegistered) {
+            UIManager.addPropertyChangeListener(lookAndFeelListener);
+            lookAndFeelListenerRegistered = true;
+        }
+        applyStatusBannerTheme();
+    }
+
+    @Override
+    public void removeNotify() {
+        unregisterLookAndFeelListener();
+        super.removeNotify();
+    }
+
+    private void unregisterLookAndFeelListener() {
+        if (lookAndFeelListenerRegistered) {
+            lookAndFeelListenerRegistered = false;
+            UIManager.removePropertyChangeListener(lookAndFeelListener);
+        }
     }
 
     @Override
@@ -185,6 +284,10 @@ public final class FrameAnimationDialog extends JDialog {
             activeSheetLoader.cancel(true);
             activeSheetLoader = null;
         }
+        loadingSpriteSheet = false;
+        previewPanel.setLoading(false);
+        restoreSheetPathText();
+        unregisterLookAndFeelListener();
         super.dispose();
     }
 
@@ -213,11 +316,11 @@ public final class FrameAnimationDialog extends JDialog {
     }
 
     /**
-     * Keeps the wizard open until the import transaction ends.
+     * Keeps the wizard open until the import transaction commits or the user cancels.
      *
-     * @param importer the importer
+     * @param importer the importer returning a structured {@link ImportOutcome}
      */
-    public void showDialog(final BiConsumer<FrameAnimationImportPlan, FrameProgress> importer) {
+    public void showDialog(final BiFunction<FrameAnimationImportPlan, FrameProgress, ImportOutcome> importer) {
         this.importer = importer;
         setVisible(true);
     }
@@ -235,10 +338,64 @@ public final class FrameAnimationDialog extends JDialog {
         // Options Panel
         root.add(buildOptionsPanel(), BorderLayout.CENTER);
 
-        // Buttons
-        root.add(buildButtonPanel(), BorderLayout.SOUTH);
+        // Inline Status & Buttons Footer
+        final JPanel footer = new JPanel(new BorderLayout(0, 6));
+        footer.add(buildStatusBanner(), BorderLayout.CENTER);
+        footer.add(buildButtonPanel(), BorderLayout.SOUTH);
+        root.add(footer, BorderLayout.SOUTH);
 
         setContentPane(root);
+    }
+
+    private JPanel buildStatusBanner() {
+        statusBanner.setOpaque(false);
+        statusBanner.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
+        statusLabel.setOpaque(false);
+        statusBanner.add(statusLabel, BorderLayout.CENTER);
+        statusBanner.setPreferredSize(new Dimension(0, 28));
+        statusBanner.setMinimumSize(new Dimension(0, 28));
+        return statusBanner;
+    }
+
+    private void installKeyboardShortcuts() {
+        if (getRootPane() == null) {
+            return;
+        }
+        SwingDialogShortcuts.installEscapeToDispose(this);
+        getRootPane().setDefaultButton(btnImport);
+    }
+
+    private void installValidationListeners() {
+        final DocumentListener fieldChangeListener = new DocumentListener() {
+            @Override
+            public void insertUpdate(final DocumentEvent e) {
+                onFormInputChanged();
+            }
+
+            @Override
+            public void removeUpdate(final DocumentEvent e) {
+                onFormInputChanged();
+            }
+
+            @Override
+            public void changedUpdate(final DocumentEvent e) {
+                onFormInputChanged();
+            }
+        };
+        txtParamName.getDocument().addDocumentListener(fieldChangeListener);
+        txtParamId.getDocument().addDocumentListener(fieldChangeListener);
+        txtPartName.getDocument().addDocumentListener(fieldChangeListener);
+        if (spinDrawOrder.getEditor() instanceof JSpinner.DefaultEditor editor) {
+            editor.getTextField().getDocument().addDocumentListener(fieldChangeListener);
+        }
+        spinDrawOrder.addChangeListener(e -> onFormInputChanged());
+        tabbedPane.addChangeListener(e -> onFormInputChanged());
+        imageListPanel.addFilesChangeListener(this::onFormInputChanged);
+    }
+
+    private void onFormInputChanged() {
+        inlineFailureMessage = null;
+        refreshWizardState();
     }
 
     private JPanel buildSpriteSheetTab() {
@@ -260,7 +417,7 @@ public final class FrameAnimationDialog extends JDialog {
         form.add(txtSheetPath, gbc);
         gbc.gridx = 2;
         gbc.weightx = 0.0;
-        final JButton btnBrowse = new JButton(loc.text("dialog.file.choose"));
+        btnBrowse = new JButton(loc.text("dialog.file.choose"));
         btnBrowse.addActionListener(e -> chooseSpriteSheet());
         form.add(btnBrowse, gbc);
 
@@ -375,7 +532,7 @@ public final class FrameAnimationDialog extends JDialog {
 
     private JPanel buildButtonPanel() {
         final JPanel p = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 4));
-        final JButton btnImport = new JButton(loc.text("dialog.import"));
+        btnImport = new JButton(loc.text("dialog.import"));
         final JButton btnCancel = new JButton(loc.text("dialog.cancel"));
 
         btnImport.addActionListener(e -> onImportConfirmed());
@@ -401,30 +558,57 @@ public final class FrameAnimationDialog extends JDialog {
         }
     }
 
-    private void loadSpriteSheet(final File file) {
+    void loadSpriteSheet(final File file) {
         final long generation = ++sheetLoadGeneration;
         if (activeSheetLoader != null) {
             activeSheetLoader.cancel(true);
         }
+        inlineFailureMessage = null;
+        loadingSpriteSheet = true;
+        txtSheetPath.setText(loc.text(STATUS_LOADING_SPRITE_SHEET));
+        previewPanel.setLoading(true);
+        refreshWizardState();
         activeSheetLoader = loadSpriteSheetAsync(
                 file,
                 loc,
+                spriteSheetReader,
                 decoded -> {
                     if (generation != sheetLoadGeneration || !isDisplayable()) {
                         return;
                     }
                     activeSheetLoader = null;
+                    loadingSpriteSheet = false;
                     currentSpriteSheet = decoded;
+                    currentSpriteSheetFile = file;
                     txtSheetPath.setText(file.getAbsolutePath());
+                    previewPanel.setLoading(false);
                     refreshPreview();
+                    refreshWizardState();
                 },
                 errorMessage -> {
                     if (generation != sheetLoadGeneration || !isDisplayable()) {
                         return;
                     }
                     activeSheetLoader = null;
-                    showError(errorMessage);
+                    loadingSpriteSheet = false;
+                    restoreSheetPathText();
+                    previewPanel.setLoading(false);
+                    showInlineFailure(errorMessage);
+                },
+                () -> {
+                    if (generation != sheetLoadGeneration || !isDisplayable()) {
+                        return;
+                    }
+                    activeSheetLoader = null;
+                    loadingSpriteSheet = false;
+                    restoreSheetPathText();
+                    previewPanel.setLoading(false);
+                    refreshWizardState();
                 });
+    }
+
+    private void restoreSheetPathText() {
+        txtSheetPath.setText(currentSpriteSheetFile != null ? currentSpriteSheetFile.getAbsolutePath() : "");
     }
 
     /**
@@ -436,19 +620,32 @@ public final class FrameAnimationDialog extends JDialog {
             final PluginLocalization localization,
             final Consumer<BufferedImage> onSuccess,
             final Consumer<String> onError) {
+        return loadSpriteSheetAsync(file, localization, ImageIO::read, onSuccess, onError, () -> {});
+    }
+
+    static SwingWorker<BufferedImage, Void> loadSpriteSheetAsync(
+            final File file,
+            final PluginLocalization localization,
+            final SpriteSheetReader reader,
+            final Consumer<BufferedImage> onSuccess,
+            final Consumer<String> onError,
+            final Runnable onCancel) {
         Objects.requireNonNull(file, "file");
         Objects.requireNonNull(localization, "localization");
+        Objects.requireNonNull(reader, "reader");
         Objects.requireNonNull(onSuccess, "onSuccess");
         Objects.requireNonNull(onError, "onError");
+        Objects.requireNonNull(onCancel, "onCancel");
         final SwingWorker<BufferedImage, Void> worker = new SwingWorker<>() {
             @Override
             protected BufferedImage doInBackground() throws IOException {
-                return ImageIO.read(file);
+                return reader.read(file);
             }
 
             @Override
             protected void done() {
                 if (isCancelled()) {
+                    onCancel.run();
                     return;
                 }
                 try {
@@ -461,6 +658,7 @@ public final class FrameAnimationDialog extends JDialog {
                     onSuccess.accept(decoded);
                 } catch (InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
+                    onCancel.run();
                 } catch (ExecutionException failure) {
                     final Throwable cause = failure.getCause();
                     final String detail = cause != null
@@ -476,6 +674,122 @@ public final class FrameAnimationDialog extends JDialog {
         return worker;
     }
 
+    private ValidationResult validateForm() {
+        if (loadingSpriteSheet) {
+            return ValidationResult.invalid(loc.text(STATUS_LOADING_SPRITE_SHEET), StatusSeverity.INFO, null);
+        }
+        if (txtParamName.getText().trim().isEmpty()) {
+            return ValidationResult.invalid(loc.text(VALIDATION_PARAM_NAME), StatusSeverity.WARNING, txtParamName);
+        }
+        if (txtParamId.getText().trim().isEmpty()) {
+            return ValidationResult.invalid(loc.text(VALIDATION_PARAM_ID), StatusSeverity.WARNING, txtParamId);
+        }
+        if (txtPartName.getText().trim().isEmpty()) {
+            return ValidationResult.invalid(loc.text(VALIDATION_PART_NAME), StatusSeverity.WARNING, txtPartName);
+        }
+        if (!isDrawOrderValid()) {
+            return ValidationResult.invalid(
+                    loc.text(VALIDATION_DRAW_ORDER), StatusSeverity.WARNING, drawOrderFocusComponent());
+        }
+        if (tabbedPane.getSelectedIndex() == 0) {
+            if (currentSpriteSheet == null) {
+                return ValidationResult.invalid(loc.text("status.noFrames"), StatusSeverity.INFO, btnBrowse);
+            }
+        } else if (imageListPanel.getFiles().isEmpty()) {
+            return ValidationResult.invalid(loc.text("status.noFrames"), StatusSeverity.INFO, imageListPanel);
+        }
+        return ValidationResult.ok();
+    }
+
+    private boolean isDrawOrderValid() {
+        if (spinDrawOrder.getEditor() instanceof JSpinner.DefaultEditor editor) {
+            final JFormattedTextField textField = editor.getTextField();
+            final String text = textField.getText().trim();
+            if (text.isEmpty()) {
+                return false;
+            }
+            final JFormattedTextField.AbstractFormatter formatter = textField.getFormatter();
+            if (formatter != null) {
+                try {
+                    final Object parsed = formatter.stringToValue(text);
+                    if (!(parsed instanceof Number number)) {
+                        return false;
+                    }
+                    final int value = number.intValue();
+                    if (value < DRAW_ORDER_MIN || value > DRAW_ORDER_MAX) {
+                        return false;
+                    }
+                } catch (ParseException ex) {
+                    return false;
+                }
+            }
+        }
+        final Object raw = spinDrawOrder.getValue();
+        if (!(raw instanceof Number number)) {
+            return false;
+        }
+        final int value = number.intValue();
+        return value >= DRAW_ORDER_MIN && value <= DRAW_ORDER_MAX;
+    }
+
+    private Component drawOrderFocusComponent() {
+        if (spinDrawOrder.getEditor() instanceof JSpinner.DefaultEditor editor) {
+            return editor.getTextField();
+        }
+        return spinDrawOrder;
+    }
+
+    private void refreshWizardState() {
+        final ValidationResult validation = validateForm();
+        if (btnImport != null) {
+            btnImport.setEnabled(validation.valid());
+        }
+        if (loadingSpriteSheet) {
+            updateStatusBanner(loc.text(STATUS_LOADING_SPRITE_SHEET), StatusSeverity.INFO);
+        } else if (inlineFailureMessage != null && !inlineFailureMessage.isBlank()) {
+            updateStatusBanner(inlineFailureMessage, StatusSeverity.ERROR);
+        } else if (!validation.valid()) {
+            updateStatusBanner(validation.message(), validation.severity());
+        } else {
+            updateStatusBanner("", StatusSeverity.NONE);
+        }
+    }
+
+    private void updateStatusBanner(final String message, final StatusSeverity severity) {
+        statusSeverity = severity;
+        statusLabel.setText(message);
+        applyStatusBannerTheme();
+    }
+
+    private void applyStatusBannerTheme() {
+        final boolean dark = TurboismThemeTokens.isDark();
+        if (statusSeverity == StatusSeverity.NONE) {
+            statusBanner.setOpaque(false);
+            statusBanner.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
+            statusLabel.setForeground(TurboismThemeTokens.textMuted(dark));
+            statusBanner.repaint();
+            return;
+        }
+        final TurboismThemeTokens.BannerColors colors =
+                switch (statusSeverity) {
+                    case ERROR -> TurboismThemeTokens.errorBanner(dark);
+                    case WARNING -> TurboismThemeTokens.warningBanner(dark);
+                    case INFO -> TurboismThemeTokens.infoBanner(dark);
+                    case NONE -> TurboismThemeTokens.infoBanner(dark);
+                };
+        statusBanner.setOpaque(true);
+        statusBanner.setBackground(colors.background());
+        statusBanner.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(colors.border()), BorderFactory.createEmptyBorder(3, 7, 3, 7)));
+        statusLabel.setForeground(colors.foreground());
+        statusBanner.repaint();
+    }
+
+    private void showInlineFailure(final String message) {
+        inlineFailureMessage = message;
+        refreshWizardState();
+    }
+
     private void refreshPreview() {
         if (currentSpriteSheet == null) return;
         final int rows = ((Number) spinRows.getValue()).intValue();
@@ -487,13 +801,21 @@ public final class FrameAnimationDialog extends JDialog {
         previewPanel.update(currentSpriteSheet, cfg);
     }
 
-    private void onImportConfirmed() {
+    void onImportConfirmed() {
+        final ValidationResult validation = validateForm();
+        if (!validation.valid()) {
+            inlineFailureMessage = null;
+            refreshWizardState();
+            if (validation.focusTarget() != null) {
+                validation.focusTarget().requestFocusInWindow();
+            }
+            return;
+        }
+        inlineFailureMessage = null;
+        refreshWizardState();
+
         if (tabbedPane.getSelectedIndex() == 0) {
             // Sprite Sheet Mode
-            if (currentSpriteSheet == null) {
-                showWarning(loc.text("status.noFrames"));
-                return;
-            }
             final int rows = ((Number) spinRows.getValue()).intValue();
             final int cols = ((Number) spinCols.getValue()).intValue();
             final int fc = ((Number) spinFrameCount.getValue()).intValue();
@@ -505,10 +827,6 @@ public final class FrameAnimationDialog extends JDialog {
         } else {
             // Image Sequence Mode
             final List<File> files = imageListPanel.getFiles();
-            if (files.isEmpty()) {
-                showWarning(loc.text("status.noFrames"));
-                return;
-            }
             prepare(files.size(), (cancelled, count) -> FrameSequence.prepare(files, cancelled, count));
         }
     }
@@ -544,19 +862,32 @@ public final class FrameAnimationDialog extends JDialog {
 
             @Override
             protected void done() {
+                final ImportOutcome outcome;
                 try (progress) {
                     if (isCancelled() || !FrameAnimationDialog.this.isShowing()) return;
                     final var frames = get();
                     cancel.setEnabled(false);
-                    importer.accept(plan(frames), display);
+                    final FrameAnimationImportPlan importPlan = plan(frames);
+                    outcome = importer != null
+                            ? Objects.requireNonNull(
+                                    importer.apply(importPlan, display), "importer returned null outcome")
+                            : ImportOutcome.success();
                 } catch (InterruptedException failure) {
                     Thread.currentThread().interrupt();
                     return;
                 } catch (ExecutionException failure) {
-                    showFailure(failure.getCause());
+                    final Throwable cause = failure.getCause() != null ? failure.getCause() : failure;
+                    showFailure(cause);
                     return;
                 } catch (IllegalArgumentException failure) {
                     showFailure(failure);
+                    return;
+                } catch (RuntimeException failure) {
+                    showFailure(failure);
+                    return;
+                }
+                if (outcome instanceof ImportOutcome.Failure failure) {
+                    showInlineFailure(failure.message());
                     return;
                 }
                 dispose();
@@ -568,16 +899,65 @@ public final class FrameAnimationDialog extends JDialog {
         if (!worker.isDone()) worker.cancel(true);
     }
 
-    private void showFailure(Throwable failure) {
-        showError(loc.format(FAILED, failure.getMessage()));
+    private void showFailure(final Throwable failure) {
+        final String detail = failure != null
+                        && failure.getMessage() != null
+                        && !failure.getMessage().isBlank()
+                ? failure.getMessage()
+                : (failure != null ? failure.getClass().getSimpleName() : "");
+        showInlineFailure(loc.format(FAILED, detail));
     }
 
-    private void showWarning(final String message) {
-        JOptionPane.showMessageDialog(this, message, loc.text("dialog.title"), JOptionPane.WARNING_MESSAGE);
+    JButton importButtonForTest() {
+        return btnImport;
     }
 
-    private void showError(final String message) {
-        JOptionPane.showMessageDialog(this, message, loc.text("dialog.title"), JOptionPane.ERROR_MESSAGE);
+    JLabel statusLabelForTest() {
+        return statusLabel;
+    }
+
+    JTextField sheetPathFieldForTest() {
+        return txtSheetPath;
+    }
+
+    JTextField paramNameFieldForTest() {
+        return txtParamName;
+    }
+
+    JTextField paramIdFieldForTest() {
+        return txtParamId;
+    }
+
+    JTextField partNameFieldForTest() {
+        return txtPartName;
+    }
+
+    JSpinner drawOrderSpinnerForTest() {
+        return spinDrawOrder;
+    }
+
+    JTabbedPane tabbedPaneForTest() {
+        return tabbedPane;
+    }
+
+    SpriteSheetPreviewPanel previewPanelForTest() {
+        return previewPanel;
+    }
+
+    ImageSequenceListPanel imageListPanelForTest() {
+        return imageListPanel;
+    }
+
+    BufferedImage currentSpriteSheetForTest() {
+        return currentSpriteSheet;
+    }
+
+    SwingWorker<BufferedImage, Void> activeSheetLoaderForTest() {
+        return activeSheetLoader;
+    }
+
+    void setSpriteSheetReaderForTest(final SpriteSheetReader reader) {
+        this.spriteSheetReader = Objects.requireNonNull(reader, "reader");
     }
 
     private FrameAnimationImportPlan plan(final List<? extends FrameSource> frames) {
