@@ -142,7 +142,9 @@ public abstract class CheckModuleBoundariesTask extends AbstractBoundaryCheckTas
         RuntimeBoundaryScanner.checkCoreModulePackageGraph(rootPath, coreModules, ratchetsConfig, enforceExactEntries)
                 .forEach(state::reject);
         RuntimeBoundaryScanner.checkBootstrapSubPackageBoundaries(
-                        rootPath, runtimeRulesConfig.bootstrapClassifiedSubPackages())
+                        rootPath,
+                        runtimeRulesConfig.bootstrapClassifiedSubPackages(),
+                        runtimeRulesConfig.bootstrapSubPackageRules())
                 .forEach(state::reject);
         SubPackageRuleEvaluator.checkRuntimeSubPackageWaivers(
                         runtimeRulesConfig.subPackageWaivers(), state.waivers(), enforceExactEntries)

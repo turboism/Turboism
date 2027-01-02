@@ -511,10 +511,10 @@ public final class TaskSupport {
                         "dev/turboism/adapter/cubism/performance/NativePerformanceProbeBridge.class",
                         "dev/turboism/adapter/cubism/performance/PerformanceFpsHook.class",
                         "dev/turboism/adapter/cubism/performance/PerformanceFpsHookRegistry.class",
-                        "dev/turboism/bootstrap/installer/PerformanceFpsHookInstaller.class",
+                        "dev/turboism/bootstrap/installer/probe/PerformanceFpsHookInstaller.class",
                         "dev/turboism/bootstrap/carrier/PerformanceProbeCarrier.class",
                         "dev/turboism/bootstrap/carrier/PerformanceProbeCallback.class",
-                        "dev/turboism/bootstrap/installer/VerifiedPerformanceProbeInstaller.class");
+                        "dev/turboism/bootstrap/installer/probe/VerifiedPerformanceProbeInstaller.class");
                 List<String> missing = required.stream()
                         .filter(entry -> jar.getJarEntry(entry) == null)
                         .collect(Collectors.toList());
@@ -539,7 +539,7 @@ public final class TaskSupport {
                         "dev/turboism/adapter/cubism/performance/PerformanceProbeTargets.class",
                         "dev/turboism/adapter/cubism/performance/PerformanceProbeRollbackWriter.class",
                         "dev/turboism/adapter/cubism/performance/NativePerformanceProbeBridge.class",
-                        "dev/turboism/bootstrap/installer/VerifiedPerformanceProbeInstaller.class",
+                        "dev/turboism/bootstrap/installer/probe/VerifiedPerformanceProbeInstaller.class",
                         "dev/turboism/bootstrap/carrier/PerformanceProbeCarrier.class");
                 List<String> missing = required.stream()
                         .filter(entry -> jar.getJarEntry(entry) == null)

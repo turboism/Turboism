@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.adapter.cubism.optimization.BatchRetransform;
 import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
 import dev.turboism.mapping.verification.StaticSelector;
+import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import java.awt.Button;
@@ -27,6 +28,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
@@ -77,6 +79,7 @@ final class SwingUndoTransformerTest {
     void cleanupProperties() {
         System.getProperties().remove(TEST_CALLBACK_KEY);
         System.getProperties().remove(VerifiedSwingUndoHookInstaller.CALLBACK_KEY);
+        SwingUndoBridge.reset();
     }
 
     @Test
@@ -768,6 +771,170 @@ final class SwingUndoTransformerTest {
             assertTrue(snap.canUndo());
             assertTrue(snap.canRedo());
         }
+    }
+
+    @Test
+    void verifiedInstallerHooksAllFourMovieLazyPrimitiveUndoMethodsAndSkipsOnException() throws Exception {
+        final ByteArrayClassLoader loader = new ByteArrayClassLoader();
+        final VerifiedMemberResolver resolver =
+                EditorSwingHistorySliceLoader.loadForVersion("5.3.05", loader).orElseThrow();
+        assertTrue(resolver.authorizesFeature(
+                EditorSwingHistorySliceLoader.ADAPTER_SLICE_ID,
+                EditorSwingHistorySliceLoader.CAPABILITY_SWING_INGRESS,
+                EditorSwingHistorySliceLoader.LAZY_PRIMITIVE_AFTER_UNDO_HOOK_ALIASES));
+
+        final List<String> undoAliases = List.of(
+                EditorSwingHistorySliceLoader.MOVIE_START_EDIT_UNDO_ALIAS,
+                EditorSwingHistorySliceLoader.MOVIE_DURATION_EDIT_UNDO_ALIAS,
+                EditorSwingHistorySliceLoader.MOVIE_BOUNDS_EDIT_UNDO_ALIAS,
+                EditorSwingHistorySliceLoader.MOVIE_EDITOR_SCENE_BOUNDS_EDIT_UNDO_ALIAS);
+
+        final String primaryOwner = resolver.verifiedSelector(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS)
+                .ownerInternalName();
+        final Map<String, byte[]> originals = new LinkedHashMap<>();
+        originals.put(primaryOwner, generateSwingUndoManagerClass(primaryOwner));
+        for (final String alias : undoAliases) {
+            final StaticSelector sel = resolver.verifiedSelector(alias);
+            assertEquals("undo", sel.memberName());
+            assertEquals("()V", sel.descriptor());
+            originals.put(sel.ownerInternalName(), generateLazyPrimitiveMovieEditClass(sel.ownerInternalName()));
+        }
+        for (final Map.Entry<String, byte[]> entry : originals.entrySet()) {
+            loader.define(entry.getKey().replace('/', '.'), entry.getValue());
+        }
+
+        final Map<String, byte[]> transformed = new LinkedHashMap<>();
+        final Instrumentation inst = createMultiClassInstrumentation(loader, originals, transformed);
+        final VerifiedSwingUndoHookInstaller installer =
+                VerifiedSwingUndoHookInstaller.fromVerifiedResolver(inst, resolver, loader);
+
+        installer.install(SwingUndoBridge.ingress());
+        try {
+            assertEquals(5, installer.retransformedClassNames().size());
+            final ByteArrayClassLoader execLoader = new ByteArrayClassLoader();
+            for (final String alias : undoAliases) {
+                final String ownerInternal = resolver.verifiedSelector(alias).ownerInternalName();
+                final byte[] patchedBytes = transformed.get(ownerInternal);
+                assertNotNull(patchedBytes, "movie edit class must be transformed: " + ownerInternal);
+                final Class<?> editClass = execLoader.define(ownerInternal.replace('/', '.'), patchedBytes);
+
+                // 1) Normal return marks the edit synchronously without enqueueing into SwingUndoBridge
+                final UndoableEdit normalEdit =
+                        (UndoableEdit) editClass.getDeclaredConstructor().newInstance();
+                assertFalse(SwingUndoBridge.wasLazyPrimitiveAfterPopulated(normalEdit));
+                normalEdit.undo();
+                assertTrue(
+                        SwingUndoBridge.wasLazyPrimitiveAfterPopulated(normalEdit),
+                        "normal undo() return must mark " + ownerInternal);
+                assertEquals(0, SwingUndoBridge.pendingCount(), "OP_LAZY_PRIMITIVE_POPULATED must not enqueue");
+                assertEquals(0L, SwingUndoBridge.notificationCount(), "OP_LAZY_PRIMITIVE_POPULATED must not schedule");
+
+                // 2) CannotUndoException (undo after die()) must NOT fire normal-return hook
+                final UndoableEdit deadEdit =
+                        (UndoableEdit) editClass.getDeclaredConstructor().newInstance();
+                deadEdit.die();
+                assertThrows(CannotUndoException.class, deadEdit::undo);
+                assertFalse(
+                        SwingUndoBridge.wasLazyPrimitiveAfterPopulated(deadEdit),
+                        "CannotUndoException must not mark " + ownerInternal);
+
+                // 3) Internal exception (calls die() and rethrows) must NOT fire normal-return hook
+                final UndoableEdit failingEdit =
+                        (UndoableEdit) editClass.getDeclaredConstructor().newInstance();
+                final Field failField = editClass.getDeclaredField("failNextUndo");
+                failField.setBoolean(failingEdit, true);
+                assertThrows(IllegalStateException.class, failingEdit::undo);
+                assertFalse(
+                        SwingUndoBridge.wasLazyPrimitiveAfterPopulated(failingEdit),
+                        "throwing undo() must not mark " + ownerInternal);
+            }
+        } finally {
+            installer.close();
+        }
+    }
+
+    @Test
+    void verifiedInstallerDegradesGracefullyWhenLazyPrimitiveUndoHooksUnauthorized() throws Exception {
+        final ByteArrayClassLoader loader = new ByteArrayClassLoader();
+        final VerifiedMemberResolver fullResolver =
+                EditorSwingHistorySliceLoader.loadForVersion("5.3.05", loader).orElseThrow();
+        final List<StaticSelector> requiredOnlySelectors = EditorSwingHistorySliceLoader.REQUIRED_HOOK_ALIASES.stream()
+                .map(fullResolver::verifiedSelector)
+                .toList();
+        final VerifiedMemberResolver minimalResolver = TestVerifiedResolvers.create(
+                "5.3.05",
+                EditorSwingHistorySliceLoader.ADAPTER_SLICE_ID,
+                Set.of(EditorSwingHistorySliceLoader.CAPABILITY_SWING_INGRESS),
+                requiredOnlySelectors,
+                loader);
+        assertFalse(minimalResolver.authorizesFeature(
+                EditorSwingHistorySliceLoader.ADAPTER_SLICE_ID,
+                EditorSwingHistorySliceLoader.CAPABILITY_SWING_INGRESS,
+                EditorSwingHistorySliceLoader.LAZY_PRIMITIVE_AFTER_UNDO_HOOK_ALIASES));
+
+        final String primaryOwner = fullResolver
+                .verifiedSelector(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS)
+                .ownerInternalName();
+        final String movieEditOwner = fullResolver
+                .verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_BOUNDS_EDIT_UNDO_ALIAS)
+                .ownerInternalName();
+        final Map<String, byte[]> originals = new LinkedHashMap<>();
+        originals.put(primaryOwner, generateSwingUndoManagerClass(primaryOwner));
+        originals.put(movieEditOwner, generateLazyPrimitiveMovieEditClass(movieEditOwner));
+        for (final Map.Entry<String, byte[]> entry : originals.entrySet()) {
+            loader.define(entry.getKey().replace('/', '.'), entry.getValue());
+        }
+
+        final Map<String, byte[]> transformed = new LinkedHashMap<>();
+        final Instrumentation inst = createMultiClassInstrumentation(loader, originals, transformed);
+        final VerifiedSwingUndoHookInstaller installer =
+                VerifiedSwingUndoHookInstaller.fromVerifiedResolver(inst, minimalResolver, loader);
+        installer.install(SwingUndoBridge.ingress());
+        try {
+            assertEquals(List.of(primaryOwner.replace('/', '.')), installer.retransformedClassNames());
+            assertFalse(transformed.containsKey(movieEditOwner));
+        } finally {
+            installer.close();
+        }
+    }
+
+    private static byte[] generateLazyPrimitiveMovieEditClass(final String internalName) {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "javax/swing/undo/AbstractUndoableEdit", null);
+        cw.visitField(Opcodes.ACC_PUBLIC, "failNextUndo", "Z", null, null).visitEnd();
+
+        MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        mv.visitCode();
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitMethodInsn(Opcodes.INVOKESPECIAL, "javax/swing/undo/AbstractUndoableEdit", "<init>", "()V", false);
+        mv.visitInsn(Opcodes.RETURN);
+        mv.visitMaxs(1, 1);
+        mv.visitEnd();
+
+        // public void undo(): super.undo(); if (failNextUndo) { die(); throw new IllegalStateException("boom"); }
+        mv = cw.visitMethod(Opcodes.ACC_PUBLIC, "undo", "()V", null, null);
+        mv.visitCode();
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitMethodInsn(Opcodes.INVOKESPECIAL, "javax/swing/undo/AbstractUndoableEdit", "undo", "()V", false);
+        final Label normalReturn = new Label();
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitFieldInsn(Opcodes.GETFIELD, internalName, "failNextUndo", "Z");
+        mv.visitJumpInsn(Opcodes.IFEQ, normalReturn);
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, internalName, "die", "()V", false);
+        mv.visitTypeInsn(Opcodes.NEW, "java/lang/IllegalStateException");
+        mv.visitInsn(Opcodes.DUP);
+        mv.visitLdcInsn("simulated movie edit undo failure");
+        mv.visitMethodInsn(
+                Opcodes.INVOKESPECIAL, "java/lang/IllegalStateException", "<init>", "(Ljava/lang/String;)V", false);
+        mv.visitInsn(Opcodes.ATHROW);
+        mv.visitLabel(normalReturn);
+        mv.visitInsn(Opcodes.RETURN);
+        mv.visitMaxs(3, 1);
+        mv.visitEnd();
+
+        cw.visitEnd();
+        return cw.toByteArray();
     }
 
     private static Instrumentation createMultiClassInstrumentation(
