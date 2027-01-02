@@ -142,6 +142,53 @@ class ObjectContextMenuAppendNativeMethodTransformerTest {
         assertEquals(List.of("warp", builder), observed);
     }
 
+    @Test
+    void skipsMatchingStaticMethodAndFailsClosedOnNonFatalException() {
+        final FixtureLoader loader = new FixtureLoader();
+        final ObjectContextMenuAppendNativeMethodTransformer transformer =
+                new ObjectContextMenuAppendNativeMethodTransformer(
+                        "fixture/Builder",
+                        "build",
+                        "(Ljava/lang/Object;)V",
+                        loader,
+                        "fixture/Menu",
+                        "append",
+                        "(Ljava/lang/Object;Ljava/lang/Object;)V",
+                        Location.WORKSPACE_OBJECT,
+                        1,
+                        1,
+                        1);
+
+        assertNull(transformer.transform(null, loader, "fixture/Builder", null, null, null));
+        assertNull(transformer.transform(null, loader, "fixture/Builder", null, null, staticBuilderClass()));
+        assertNull(transformer.transform(null, loader, "fixture/Builder", null, null, new byte[] {1, 2, 3}));
+    }
+
+    private static byte[] staticBuilderClass() {
+        final ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "fixture/Builder", null, "java/lang/Object", null);
+        constructor(writer, "fixture/Builder");
+        final MethodVisitor build = writer.visitMethod(
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "build", "(Ljava/lang/Object;)V", null, null);
+        build.visitCode();
+        build.visitTypeInsn(Opcodes.NEW, "fixture/Menu");
+        build.visitInsn(Opcodes.DUP);
+        build.visitMethodInsn(Opcodes.INVOKESPECIAL, "fixture/Menu", "<init>", "()V", false);
+        build.visitTypeInsn(Opcodes.NEW, "java/lang/Object");
+        build.visitInsn(Opcodes.DUP);
+        build.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        build.visitTypeInsn(Opcodes.NEW, "java/lang/Object");
+        build.visitInsn(Opcodes.DUP);
+        build.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        build.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL, "fixture/Menu", "append", "(Ljava/lang/Object;Ljava/lang/Object;)V", false);
+        build.visitInsn(Opcodes.RETURN);
+        build.visitMaxs(0, 0);
+        build.visitEnd();
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
     private static byte[] singleBuilderClass() {
         final ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
         writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "fixture/SingleBuilder", null, "java/lang/Object", null);

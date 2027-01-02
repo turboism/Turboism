@@ -62,7 +62,9 @@ public sealed interface MeshEditLifecycleEvent extends TurboismEvent
         /** Resetting an ArtMesh mesh topology to its default state. */
         RESET_MESH,
         /** Auto-generating mesh topology for selected ArtMeshes. */
-        GENERATE_MESH
+        GENERATE_MESH,
+        /** Batch-rewriting keyform draw orders for selected or all ArtMeshes. */
+        CHANGE_DRAW_ORDER
     }
 
     /**
