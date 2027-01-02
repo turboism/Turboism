@@ -117,110 +117,226 @@ public final class HostSessionLifecycleEventPublishers {
                     parameterControllerLifecycleEvents::attachEventBroker,
                     parameterControllerLifecycleEvents::detachEventBroker));
 
+    /**
+     * Attaches the given event broker to every managed session-scoped lifecycle event publisher.
+     *
+     * @param target the runtime event broker to bind
+     */
     public void attachEventBroker(final RuntimeEventBroker target) {
         for (Binding binding : bindings) {
             binding.attach().accept(target);
         }
     }
 
+    /** Detaches the bound event broker from every managed session-scoped lifecycle event publisher. */
     public void detachEventBroker() {
         for (Binding binding : bindings) {
             binding.detach().run();
         }
     }
 
+    /**
+     * Returns the edit-session lifecycle event publisher.
+     *
+     * @return the edit-session lifecycle event publisher
+     */
     public dev.turboism.adapter.cubism.edit.EditSessionLifecycleEvents editSessionLifecycleEvents() {
         return editSessionLifecycleEvents;
     }
 
+    /**
+     * Returns the model-object lifecycle event publisher.
+     *
+     * @return the model-object lifecycle event publisher
+     */
     public dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents modelObjectLifecycleEvents() {
         return modelObjectLifecycleEvents;
     }
 
+    /**
+     * Returns the authoring-transaction lifecycle event publisher.
+     *
+     * @return the authoring-transaction lifecycle event publisher
+     */
     public dev.turboism.adapter.cubism.editor.transaction.AuthoringTransactionLifecycleEvents
             authoringTransactionLifecycleEvents() {
         return authoringTransactionLifecycleEvents;
     }
 
+    /**
+     * Returns the physics-settings lifecycle event publisher.
+     *
+     * @return the physics-settings lifecycle event publisher
+     */
     public dev.turboism.adapter.cubism.editor.physics.PhysicsSettingsLifecycleEvents physicsSettingsLifecycleEvents() {
         return physicsSettingsLifecycleEvents;
     }
 
+    /**
+     * Returns the physics-bake lifecycle event publisher.
+     *
+     * @return the physics-bake lifecycle event publisher
+     */
     public dev.turboism.adapter.cubism.editor.physics.PhysicsBakeLifecycleEvents physicsBakeLifecycleEvents() {
         return physicsBakeLifecycleEvents;
     }
 
+    /**
+     * Returns the model-template lifecycle event publisher.
+     *
+     * @return the model-template lifecycle event publisher
+     */
     public dev.turboism.adapter.cubism.editor.model.ModelTemplateLifecycleEvents modelTemplateLifecycleEvents() {
         return modelTemplateLifecycleEvents;
     }
 
+    /**
+     * Returns the mesh-edit lifecycle event publisher.
+     *
+     * @return the mesh-edit lifecycle event publisher
+     */
     public dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents meshEditLifecycleEvents() {
         return meshEditLifecycleEvents;
     }
 
+    /**
+     * Returns the mirror-relation lifecycle event publisher.
+     *
+     * @return the mirror-relation lifecycle event publisher
+     */
     public dev.turboism.adapter.cubism.mirror.MirrorRelationLifecycleEvents mirrorRelationLifecycleEvents() {
         return mirrorRelationLifecycleEvents;
     }
 
+    /**
+     * Returns the deform-brush lifecycle event publisher.
+     *
+     * @return the deform-brush lifecycle event publisher
+     */
     public dev.turboism.adapter.cubism.deformbrush.DeformBrushLifecycleEvents deformBrushLifecycleEvents() {
         return deformBrushLifecycleEvents;
     }
 
+    /**
+     * Returns the modeling-guide lifecycle event publisher.
+     *
+     * @return the modeling-guide lifecycle event publisher
+     */
     public dev.turboism.adapter.cubism.guide.ModelingGuideLifecycleEvents modelingGuideLifecycleEvents() {
         return modelingGuideLifecycleEvents;
     }
 
+    /**
+     * Returns the art-mesh-mirror lifecycle event publisher.
+     *
+     * @return the art-mesh-mirror lifecycle event publisher
+     */
     public dev.turboism.adapter.cubism.warpalt.ArtMeshMirrorLifecycleEvents artMeshMirrorLifecycleEvents() {
         return artMeshMirrorLifecycleEvents;
     }
 
+    /**
+     * Returns the modeling-temp-snapshot lifecycle event publisher.
+     *
+     * @return the modeling-temp-snapshot lifecycle event publisher
+     */
     public dev.turboism.adapter.cubism.tempsnapshot.ModelingTempSnapshotLifecycleEvents
             modelingTempSnapshotLifecycleEvents() {
         return modelingTempSnapshotLifecycleEvents;
     }
 
+    /**
+     * Returns the modeling-solo lifecycle event publisher.
+     *
+     * @return the modeling-solo lifecycle event publisher
+     */
     public dev.turboism.adapter.cubism.modeling.ModelingSoloLifecycleEvents modelingSoloLifecycleEvents() {
         return modelingSoloLifecycleEvents;
     }
 
+    /**
+     * Returns the modeling-command lifecycle event publisher.
+     *
+     * @return the modeling-command lifecycle event publisher
+     */
     public dev.turboism.adapter.cubism.modeling.ModelingCommandLifecycleEvents modelingCommandLifecycleEvents() {
         return modelingCommandLifecycleEvents;
     }
 
+    /**
+     * Returns the PSD-texture-replace lifecycle event publisher.
+     *
+     * @return the PSD-texture-replace lifecycle event publisher
+     */
     public dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents
             psdTextureReplaceLifecycleEvents() {
         return psdTextureReplaceLifecycleEvents;
     }
 
+    /**
+     * Returns the animation-resource lifecycle event publisher.
+     *
+     * @return the animation-resource lifecycle event publisher
+     */
     public dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEvents
             animationResourceLifecycleEvents() {
         return animationResourceLifecycleEvents;
     }
 
+    /**
+     * Returns the animation-parameter-bookmark lifecycle event publisher.
+     *
+     * @return the animation-parameter-bookmark lifecycle event publisher
+     */
     public dev.turboism.adapter.cubism.editor.timeline.AnimationParameterBookmarkLifecycleEvents
             animationParameterBookmarkLifecycleEvents() {
         return animationParameterBookmarkLifecycleEvents;
     }
 
+    /**
+     * Returns the animation-parameter-group lifecycle event publisher.
+     *
+     * @return the animation-parameter-group lifecycle event publisher
+     */
     public dev.turboism.adapter.cubism.editor.timeline.AnimationParameterGroupLifecycleEvents
             animationParameterGroupLifecycleEvents() {
         return animationParameterGroupLifecycleEvents;
     }
 
+    /**
+     * Returns the shape-copy-paste lifecycle event publisher.
+     *
+     * @return the shape-copy-paste lifecycle event publisher
+     */
     public dev.turboism.adapter.cubism.shapecopypaste.ShapeCopyPasteLifecycleEvents shapeCopyPasteLifecycleEvents() {
         return shapeCopyPasteLifecycleEvents;
     }
 
+    /**
+     * Returns the parameter-binding lifecycle event publisher.
+     *
+     * @return the parameter-binding lifecycle event publisher
+     */
     public dev.turboism.adapter.cubism.editor.parameter.ParameterBindingLifecycleEvents
             parameterBindingLifecycleEvents() {
         return parameterBindingLifecycleEvents;
     }
 
+    /**
+     * Returns the parameter-structure lifecycle event publisher.
+     *
+     * @return the parameter-structure lifecycle event publisher
+     */
     public dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents
             parameterStructureLifecycleEvents() {
         return parameterStructureLifecycleEvents;
     }
 
+    /**
+     * Returns the parameter-controller lifecycle event publisher.
+     *
+     * @return the parameter-controller lifecycle event publisher
+     */
     public dev.turboism.adapter.cubism.editor.bridge.ParameterControllerLifecycleEvents
             parameterControllerLifecycleEvents() {
         return parameterControllerLifecycleEvents;
