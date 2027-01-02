@@ -40,6 +40,7 @@ if _SCRIPTS_DIR not in sys.path:
 from turboism_dev.alias_vocabulary import RESERVED_NAMES, VocabularyError
 from turboism_dev.alias_vocabulary import constants as vocabulary_constants
 from turboism_dev.alias_vocabulary import declaration as vocabulary_declaration
+from turboism_dev.family_records import resolve_family_records
 from turboism_dev.json_io import read_json
 
 IMPLEMENTATION_ROOT = "runtime/src/main/java"
@@ -193,7 +194,7 @@ def family_vocabulary(root: Path) -> dict[str, FamilyVocabulary]:
         name = document.get("family")
         if not isinstance(name, str) or not name:
             raise ValueError(f"{path.name}: a vocabulary family needs a family name")
-        records = tuple(document.get("records") or ())
+        records = tuple(resolve_family_records(document, root=root))
         if not records:
             raise ValueError(f"{path.name}: a vocabulary family must bind records")
         for record in records:

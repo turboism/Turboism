@@ -881,6 +881,13 @@ final class McpPixelDiagnosticsTest {
             final ModelTextures textures = proxy(ModelTextures.class, (m, a) -> switch (m) {
                 case "textureAtlases" -> List.of();
                 case "textureInput" -> Optional.empty();
+                case "textureInputs" -> {
+                    final Map<ArtMeshId, Optional<ArtMeshTextureInput>> result = new LinkedHashMap<>();
+                    for (final Object target : (Collection<?>) a[0]) {
+                        result.putIfAbsent((ArtMeshId) target, Optional.empty());
+                    }
+                    yield result;
+                }
                 default -> throw new AssertionError("Unexpected ModelTextures call: " + m);
             });
             final CubismModel model = proxy(CubismModel.class, (m, a) -> switch (m) {

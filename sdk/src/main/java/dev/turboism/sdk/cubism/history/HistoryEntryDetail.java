@@ -253,20 +253,7 @@ public record HistoryEntryDetail(
         if (child.id().isEmpty() || child.displayName().isEmpty()) {
             throw new IllegalArgumentException("FULL relation changes require a named child target");
         }
-        final boolean legalChild =
-                switch (relation.kind()) {
-                    case PART_MEMBERSHIP ->
-                        switch (child.type()) {
-                            case "ART_MESH", "ART_PATH", "WARP_DEFORMER", "ROTATION_DEFORMER", "PART" -> true;
-                            default -> false;
-                        };
-                    case DEFORMER_PARENT ->
-                        switch (child.type()) {
-                            case "ART_MESH", "WARP_DEFORMER", "ROTATION_DEFORMER" -> true;
-                            default -> false;
-                        };
-                };
-        if (!legalChild) {
+        if (!relation.kind().isLegalChildType(child.type())) {
             throw new IllegalArgumentException("FULL relation change has an illegal child type: " + child.type());
         }
         validateFullEndpoint(relation.kind(), relation.before(), "before");
@@ -288,13 +275,7 @@ public record HistoryEntryDetail(
         if (target.id().isEmpty() || target.displayName().isEmpty()) {
             throw new IllegalArgumentException("FULL relation " + name + " target requires an ID and captured name");
         }
-        final boolean legalParent =
-                switch (kind) {
-                    case PART_MEMBERSHIP -> "PART".equals(target.type());
-                    case DEFORMER_PARENT ->
-                        "WARP_DEFORMER".equals(target.type()) || "ROTATION_DEFORMER".equals(target.type());
-                };
-        if (!legalParent) {
+        if (!kind.isLegalParentType(target.type())) {
             throw new IllegalArgumentException(
                     "FULL relation " + name + " endpoint has an illegal parent type: " + target.type());
         }

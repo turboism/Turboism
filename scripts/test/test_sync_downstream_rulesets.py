@@ -913,6 +913,19 @@ class MainRulesetGovernanceTest(unittest.TestCase):
         self.assertIn("No managed repositories", completely_empty_summary)
         self.assertIn("tooling/rulesets/downstream-rulesets.json", completely_empty_summary)
 
+    def test_missing_repo_root_marker_raises_value_error(self) -> None:
+        import importlib.util
+
+        source = ROOT / "scripts" / "sync_downstream_rulesets.py"
+        with tempfile.TemporaryDirectory() as tmpdir:
+            orphan = Path(tmpdir) / "sync_downstream_rulesets_orphan.py"
+            orphan.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+            spec = importlib.util.spec_from_file_location("_orphan_sdr", orphan)
+            assert spec is not None and spec.loader is not None
+            module = importlib.util.module_from_spec(spec)
+            with self.assertRaisesRegex(ValueError, "no Turboism repository root above"):
+                spec.loader.exec_module(module)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
