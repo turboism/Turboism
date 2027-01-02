@@ -1,0 +1,5 @@
+{
+  "format": "turboism.host-table/v2",
+  "schemaVersion": 2,
+  "default": [ "@cubism.doc.animation.CSceneDocument", "@cubism.doc.model.drawable.ACDrawable", "@cubism.doc.modeling.CModelingEditMode_MeshEditor", "@cubism.view.context.CEViewContext_MeshEditor", "@cubism.view.context.drawImpl.EditableMeshSelectionEntity", "@cubism.view.palette.parameter.ui.ParameterGroupRowWidget", "@graphics3d.entity.Entities", "@graphics3d.entity.GEntity", "@graphics3d.texture.GTexture", "@graphics3d.texture.GTexture2D", "@ui.m", "@ui.treeTable.CTreeTable" ]
+}

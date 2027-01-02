@@ -1,0 +1,89 @@
+{
+  "format": "turboism.host-table/v2",
+  "schemaVersion": 2,
+  "default": [ "@cubism.partPackageConstants", "@cubism.doc.model.exporter.b", "@cubism.doc.selection.clipboard.PartExportData", "@cubism.doc.selection.clipboard.PartExportData.a", "@cubism.doc.selection.clipboard.b", "@cubism.process.psd.CEPsdImport_Import.a" ],
+  "overrides": {
+    "5.0.00..5.3.00": [ "@cubism.partPackageConstants", "@cubism.doc.model.exporter.b", "@cubism.doc.selection.clipboard.PartExportData", "@cubism.doc.selection.clipboard.PartExportData.a", "@cubism.doc.selection.clipboard.b" ]
+  },
+  "values": {
+    "default": {
+      "archiveFormat.getTagMainXml": "getTAG_MAIN_XML",
+      "archiveFormat.instance": "INSTANCE",
+      "archiveReader.headerField": "header",
+      "archiveReader.inputField": "input",
+      "archiveReader.pathToFileInfoMapField": "pathToFileInfoMap",
+      "archiveWriter.addFileEntry": "addFileEntry",
+      "cModelExportSettingDialogData.getExportTextureScale": "getExportTextureScale",
+      "cModelExportSettingDialogData.toMocSetting": "toMocSetting",
+      "chooserImpl": "d",
+      "classSerializer.createInstance": "createInstance",
+      "classSerializer.getNameInParentToPropertySetMap": "getNameInParentToPropertySetMap",
+      "classSerializer.setupInstance": "setupInstance",
+      "compressOption.RAWField": "RAW",
+      "dialogSaveMethod": "c",
+      "dialogWindowField": "c",
+      "exportEntryMethod": "a",
+      "exporterContextClass": "@binary:cubism.doc.model.exporter.b",
+      "genericDialogMethod": "a",
+      "moc3ChooserMethod": "a",
+      "moc3ContinuationMethod": "b",
+      "mocExportSetting.getEnableExtendEdgeColor": "getEnableExtendEdgeColor",
+      "partPackageClipboardContextClass": "@binary:cubism.doc.selection.clipboard.b",
+      "partPackageCompanionClass": "@binary:cubism.doc.selection.clipboard.PartExportData.a",
+      "partPackageCompanionExportMethod": "a",
+      "partPackageCompanionImportMethod": "a",
+      "partPackageConstantsClass": "@binary:cubism.h",
+      "partPackageConstantsSingletonDescriptor": "L@{cubism.h};",
+      "partPackageConstantsSingletonField": "a",
+      "partPackageFileExtensionMethod": "s",
+      "partPackageFormatVersionMethod": "d",
+      "propertySet.getBackingFieldMethod": "getBackingField",
+      "propertySet.getProperty": "getProperty",
+      "psdImportFiveArgMethod": "a",
+      "psdImportFourArgMethod": "a",
+      "psdImportModeClass": "@binary:cubism.process.psd.CEPsdImport_Import.a",
+      "psdImportModeFollowTargetField": "a",
+      "psdImportModeForce52EarlierField": "b",
+      "psdImportSingletonField": "a",
+      "rawHistory": "b",
+      "serializeManager.findOrBuildObjectSerializer": "findOrBuildObjectSerializer",
+      "serializeManager.instance": "INSTANCE",
+      "swingShowSaveDialogOwner": "@ui.swingImpl.m",
+      "xmlPostProcess.onDeserialized": "onDeserialized",
+      "xmlReader.findSerializerCore": "findSerializer$core",
+      "xmlReader.getClassByTagName": "getClassByTagName",
+      "xmlReader.getVersion": "getVersion",
+      "xmlReader.parseImport": "parseImport",
+      "xmlReader.parseProcessingInstruction": "parse_ProcessingInstruction",
+      "xmlReader.postProcessTasks": "postProcessTasks",
+      "xmlReader.readObjectRefs": "readObjectRefs",
+      "xmlWriter.getFileWriter": "getFileWriter"
+    },
+    "overrides": {
+      "5.0.00..5.0.06": {
+        "partPackageConstantsClass": "@binary:cubism.g",
+        "partPackageConstantsSingletonDescriptor": "L@{cubism.g};",
+        "psdImportFiveArgMethod": null,
+        "psdImportModeClass": null,
+        "psdImportModeFollowTargetField": null,
+        "psdImportModeForce52EarlierField": null
+      },
+      "5.1.00..5.1.03": {
+        "partPackageFileExtensionMethod": "r",
+        "psdImportFiveArgMethod": null,
+        "psdImportModeClass": null,
+        "psdImportModeFollowTargetField": null,
+        "psdImportModeForce52EarlierField": null
+      },
+      "5.2.00..5.3.00": {
+        "psdImportFiveArgMethod": null,
+        "psdImportModeClass": null,
+        "psdImportModeFollowTargetField": null,
+        "psdImportModeForce52EarlierField": null
+      },
+      "5.3.01..5.3.05": {
+        "psdImportFourArgMethod": null
+      }
+    }
+  }
+}

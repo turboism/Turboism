@@ -14,6 +14,16 @@ import dev.turboism.plugin.animationcurvetools.ui.AnimationCurveWorkbenchDialog;
 import dev.turboism.plugin.animationcurvetools.ui.EasingRefinementPanel;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.cubism.CubismFacade;
+import dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService;
+import dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService.ParameterBookmarkCopyRequest;
+import dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService.ParameterBookmarkCopyResult;
+import dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService.ParameterBookmarkCopyTarget;
+import dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService.ParameterBookmarkCreateRequest;
+import dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService.ParameterBookmarkPosition;
+import dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService.ParameterBookmarkSceneSnapshot;
+import dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService.ParameterBookmarkSnapshot;
+import dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService.ParameterBookmarkTrackSnapshot;
+import dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
@@ -27,9 +37,11 @@ import dev.turboism.sdk.cubism.model.AnimationBezierKeyPasteResult;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
 import dev.turboism.sdk.cubism.model.AnimationDocument;
 import dev.turboism.sdk.cubism.model.AnimationEasingPreset;
+import dev.turboism.sdk.cubism.model.AnimationEyeBlinkEffect;
 import dev.turboism.sdk.cubism.model.AnimationKeyframe;
 import dev.turboism.sdk.cubism.model.AnimationKeyframeBatchOperation;
 import dev.turboism.sdk.cubism.model.AnimationKeyframeBatchResult;
+import dev.turboism.sdk.cubism.model.AnimationLipSyncEffect;
 import dev.turboism.sdk.cubism.model.AnimationPasteMissingParameterPolicy;
 import dev.turboism.sdk.cubism.model.AnimationRetimeAnchor;
 import dev.turboism.sdk.cubism.model.AnimationScene;
@@ -45,6 +57,7 @@ import dev.turboism.sdk.menu.MenuRegistry;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginServices;
 import dev.turboism.sdk.ui.UiScheduler;
+import dev.turboism.test.ui.SwingUiTest;
 import java.awt.Graphics2D;
 import java.awt.GraphicsEnvironment;
 import java.awt.image.BufferedImage;
@@ -77,6 +90,7 @@ import org.junit.jupiter.api.Test;
  * rejection, event-driven scene synchronization, all 3 workbench tabs (easing/tidy/step, curve
  * paste, multi-track retime), localization coverage, and strict zero-polling static checks.
  */
+@SwingUiTest
 final class AnimationCurveToolsPluginLifecycleTest {
 
     private static final List<String> ALL_LOCALES = List.of("en", "zh_Hans", "zh_Hant", "ja", "ko");
@@ -141,13 +155,21 @@ final class AnimationCurveToolsPluginLifecycleTest {
         final String captureDir =
                 System.getProperty("turboism.captureWorkbenchDir", System.getenv("TURBOISM_CAPTURE_WORKBENCH_DIR"));
 
+        final AnimationParameterBookmarkService bookmarkService = fakeBookmarkService();
+
         SwingUtilities.invokeAndWait(() -> {
             final FavoriteEasingPresetStore store = new FavoriteEasingPresetStore(null, null);
             store.toggle(AnimationEasingPreset.CUBIC_IN_OUT);
             store.toggle(AnimationEasingPreset.QUAD_OUT);
 
             final AnimationCurveWorkbenchDialog dialog = new AnimationCurveWorkbenchDialog(
-                    null, scene, key -> bundle.getProperty(key, key), store, () -> Optional.of(scene), () -> {});
+                    null,
+                    scene,
+                    key -> bundle.getProperty(key, key),
+                    store,
+                    () -> Optional.of(scene),
+                    () -> Optional.of(bookmarkService),
+                    () -> {});
             dialog.setVisible(true);
             dialog.validate();
 
@@ -239,7 +261,34 @@ final class AnimationCurveToolsPluginLifecycleTest {
             assertEquals(1, retimeCalls.get());
             assertFalse(dialog.retimePanel().isApplyEnabled());
 
+            // --- Tab 4: Effect Bake ---
+            dialog.selectTab(AnimationCurveWorkbenchDialog.TAB_EFFECT_BAKE);
+            dialog.validate();
+            assertEquals(AnimationCurveWorkbenchDialog.TAB_EFFECT_BAKE, dialog.selectedTabIndex());
+            assertTrue(dialog.effectBakePanel().isBakeLipSyncEnabled());
+            assertTrue(dialog.effectBakePanel().isBakeEyeBlinkEnabled());
+            final AnimationTrack.EffectParameterBakeResult bakeRes =
+                    dialog.effectBakePanel().bakeLipSyncNow();
+            assertNotNull(bakeRes);
+            assertEquals(12, bakeRes.totalKeyframesWritten());
+            assertTrue(dialog.effectBakePanel().resultText().contains("ParamMouthOpenY"));
+            captureIfRequested(dialog, captureDir, "workbench-effect-bake.png");
+
+            // --- Tab 5: Parameter Bookmarks ---
+            dialog.selectTab(AnimationCurveWorkbenchDialog.TAB_PARAMETER_BOOKMARKS);
+            dialog.validate();
+            assertEquals(AnimationCurveWorkbenchDialog.TAB_PARAMETER_BOOKMARKS, dialog.selectedTabIndex());
+            assertTrue(dialog.parameterBookmarkPanel().isWriteEnabled());
+            assertNull(dialog.parameterBookmarkPanel().copyBookmarksNow());
+            dialog.parameterBookmarkPanel().selectTargetTrackGuids(List.of("scene-1-track-2"));
+            final ParameterBookmarkCopyResult copyRes =
+                    dialog.parameterBookmarkPanel().copyBookmarksNow();
+            assertNotNull(copyRes);
+            assertEquals(1, copyRes.copiedCount());
+            captureIfRequested(dialog, captureDir, "workbench-bookmarks.png");
+
             // Graceful degradation on UnsupportedOperationException
+            dialog.selectTab(AnimationCurveWorkbenchDialog.TAB_SELECTION_RETIME);
             unsupportedWrites.set(true);
             dialog.retimePanel().previewNow();
             assertNull(dialog.retimePanel().applyNow());
@@ -316,8 +365,10 @@ final class AnimationCurveToolsPluginLifecycleTest {
         plugin.init(context);
         plugin.enable();
 
-        assertEquals(4, registeredActions.size());
-        assertEquals(3, registeredMenus.size());
+        assertEquals(6, registeredActions.size());
+        assertEquals(5, registeredMenus.size());
+        assertTrue(registeredActions.containsKey(AnimationCurveToolsPlugin.OPEN_EFFECT_BAKE_ACTION_ID));
+        assertTrue(registeredActions.containsKey(AnimationCurveToolsPlugin.OPEN_PARAMETER_BOOKMARKS_ACTION_ID));
 
         // Drain any favorites refresh queued during enable() before testing open queueing.
         queuedUiTasks.clear();
@@ -384,6 +435,32 @@ final class AnimationCurveToolsPluginLifecycleTest {
                 true));
         final Runnable resourceSync = queuedUiTasks.remove(queuedUiTasks.size() - 1);
         SwingUtilities.invokeAndWait(resourceSync);
+        assertTrue(firstDialog.isSceneStale());
+
+        // 5b. Direct actions focus Effect Bake and Parameter Bookmarks tabs
+        registeredActions
+                .get(AnimationCurveToolsPlugin.OPEN_EFFECT_BAKE_ACTION_ID)
+                .handler()
+                .accept(null);
+        SwingUtilities.invokeAndWait(queuedUiTasks.remove(queuedUiTasks.size() - 1));
+        assertSame(firstDialog, plugin.activeDialogForTest());
+        assertEquals(AnimationCurveWorkbenchDialog.TAB_EFFECT_BAKE, firstDialog.selectedTabIndex());
+
+        registeredActions
+                .get(AnimationCurveToolsPlugin.OPEN_PARAMETER_BOOKMARKS_ACTION_ID)
+                .handler()
+                .accept(null);
+        SwingUtilities.invokeAndWait(queuedUiTasks.remove(queuedUiTasks.size() - 1));
+        assertSame(firstDialog, plugin.activeDialogForTest());
+        assertEquals(AnimationCurveWorkbenchDialog.TAB_PARAMETER_BOOKMARKS, firstDialog.selectedTabIndex());
+
+        // 5c. AnimationParameterBookmarkLifecycleEvent.After marks stale without polling
+        SwingUtilities.invokeAndWait(firstDialog::refreshFromActiveScene);
+        assertFalse(firstDialog.isSceneStale());
+        plugin.onAnimationParameterBookmarkAfter(new AnimationParameterBookmarkLifecycleEvent.After(
+                AnimationParameterBookmarkLifecycleEvent.Operation.COPY_LABELS, Optional.of("scene-B-track-1"), true));
+        final Runnable bookmarkSync = queuedUiTasks.remove(queuedUiTasks.size() - 1);
+        SwingUtilities.invokeAndWait(bookmarkSync);
         assertTrue(firstDialog.isSceneStale());
 
         // 6. Disable from worker thread tears down dialog via cached UiScheduler.runUiTeardown
@@ -543,7 +620,105 @@ final class AnimationCurveToolsPluginLifecycleTest {
         return (CubismFacade) Proxy.newProxyInstance(
                 CubismFacade.class.getClassLoader(),
                 new Class<?>[] {CubismFacade.class},
-                (p, m, a) -> "model".equals(m.getName()) ? access : null);
+                (p, m, a) -> switch (m.getName()) {
+                    case "model" -> access;
+                    case "animationParameterBookmarks" -> AnimationParameterBookmarkService.unavailable();
+                    default -> null;
+                });
+    }
+
+    private static AnimationParameterBookmarkService fakeBookmarkService() {
+        final ParameterBookmarkSnapshot label1 = new ParameterBookmarkSnapshot(
+                0,
+                "Head & Eyes",
+                List.of(new ParameterId("ParamAngleX"), new ParameterId("ParamEyeLOpen")),
+                new ParameterBookmarkPosition(null, null, null, 0, 0));
+        final ParameterBookmarkSnapshot label2 = new ParameterBookmarkSnapshot(
+                1,
+                "Mouth LipSync",
+                List.of(new ParameterId("ParamMouthOpenY")),
+                new ParameterBookmarkPosition(null, null, null, 0, 0));
+        final ParameterBookmarkTrackSnapshot track1 =
+                new ParameterBookmarkTrackSnapshot("scene-1-track-1", "HeroModel", List.of(label1, label2));
+        final ParameterBookmarkTrackSnapshot track2 =
+                new ParameterBookmarkTrackSnapshot("scene-1-track-2", "OutfitVariant", List.of());
+        final ParameterBookmarkSceneSnapshot snapshot = new ParameterBookmarkSceneSnapshot(
+                "IdleLoop_60f", "scene-1", List.of("scene-1-track-1", "scene-1-track-2"), List.of(track1, track2));
+        return new AnimationParameterBookmarkService() {
+            @Override
+            public ParameterBookmarkSceneSnapshot scene() {
+                return snapshot;
+            }
+
+            @Override
+            public ParameterBookmarkSceneSnapshot scene(final String sceneName) {
+                return snapshot;
+            }
+
+            @Override
+            public List<ParameterBookmarkSceneSnapshot> scenes() {
+                return List.of(snapshot);
+            }
+
+            @Override
+            public ParameterBookmarkSnapshot createLabel(final ParameterBookmarkCreateRequest request) {
+                return new ParameterBookmarkSnapshot(2, request.title(), request.paramIds(), request.position());
+            }
+
+            @Override
+            public ParameterBookmarkSceneSnapshot renameLabel(
+                    final String sceneName, final String trackGuid, final int labelIndex, final String title) {
+                return snapshot;
+            }
+
+            @Override
+            public ParameterBookmarkSceneSnapshot updateLabelParameters(
+                    final String sceneName,
+                    final String trackGuid,
+                    final int labelIndex,
+                    final List<ParameterId> paramIds) {
+                return snapshot;
+            }
+
+            @Override
+            public ParameterBookmarkSceneSnapshot updateLabelPosition(
+                    final String sceneName,
+                    final String trackGuid,
+                    final int labelIndex,
+                    final ParameterBookmarkPosition position) {
+                return snapshot;
+            }
+
+            @Override
+            public ParameterBookmarkSceneSnapshot deleteLabel(
+                    final String sceneName, final String trackGuid, final int labelIndex) {
+                return snapshot;
+            }
+
+            @Override
+            public ParameterBookmarkSceneSnapshot moveLabel(
+                    final String sceneName, final String trackGuid, final int fromIndex, final int toIndex) {
+                return snapshot;
+            }
+
+            @Override
+            public ParameterBookmarkSceneSnapshot moveCarrierTrack(
+                    final String sceneName, final String trackGuid, final int toIndex) {
+                return snapshot;
+            }
+
+            @Override
+            public ParameterBookmarkCopyResult copyLabels(final ParameterBookmarkCopyRequest request) {
+                return new ParameterBookmarkCopyResult(
+                        1,
+                        1,
+                        List.of(new ParameterBookmarkCopyTarget(
+                                "scene-1-track-2",
+                                List.of("Head & Eyes"),
+                                List.of("Mouth LipSync: duplicate parameters"),
+                                List.of(new ParameterId("ParamEyeLOpen")))));
+            }
+        };
     }
 
     private static AnimationScene fakeScene(
@@ -603,6 +778,39 @@ final class AnimationCurveToolsPluginLifecycleTest {
                     case "attributes" -> List.of(attr1);
                     case "linkedModelGuid", "linkedSceneGuid" -> Optional.empty();
                     case "userDataEvents" -> Map.of(15, "footstep_left", 45, "footstep_right");
+                    case "lipSyncEffect" ->
+                        Optional.of(new AnimationLipSyncEffect(
+                                true,
+                                "VoiceLipSync",
+                                List.of(new ParameterId("ParamMouthOpenY")),
+                                Optional.empty(),
+                                false,
+                                false));
+                    case "eyeBlinkEffect" ->
+                        Optional.of(new AnimationEyeBlinkEffect(
+                                true,
+                                "AutoBlink",
+                                List.of(new ParameterId("ParamEyeLOpen"), new ParameterId("ParamEyeROpen")),
+                                false,
+                                false));
+                    case "bakeLipSyncToParameters" -> {
+                        if (unsupportedWrites.get()) {
+                            throw new UnsupportedOperationException("No host bake contract");
+                        }
+                        yield new AnimationTrack.EffectParameterBakeResult(
+                                List.of(new ParameterId("ParamMouthOpenY")),
+                                Map.of(new ParameterId("ParamMouthOpenY"), 12),
+                                (Boolean) a[0]);
+                    }
+                    case "bakeEyeBlinkToParameters" -> {
+                        if (unsupportedWrites.get()) {
+                            throw new UnsupportedOperationException("No host bake contract");
+                        }
+                        yield new AnimationTrack.EffectParameterBakeResult(
+                                List.of(new ParameterId("ParamEyeLOpen"), new ParameterId("ParamEyeROpen")),
+                                Map.of(new ParameterId("ParamEyeLOpen"), 8, new ParameterId("ParamEyeROpen"), 8),
+                                (Boolean) a[0]);
+                    }
                     default -> null;
                 });
 
