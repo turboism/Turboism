@@ -85,6 +85,7 @@ class SdkEventStratificationContractTest {
             "dev.turboism.sdk.cubism.event.PartOpacityEvent",
             "dev.turboism.sdk.cubism.event.PhysicsBakeLifecycleEvent",
             "dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent",
+            "dev.turboism.sdk.cubism.modeling.PhysicsSimulatorLifecycleEvent",
             "dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent",
             "dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent",
             "dev.turboism.sdk.cubism.event.PsdTextureReplaceLifecycleEvent",

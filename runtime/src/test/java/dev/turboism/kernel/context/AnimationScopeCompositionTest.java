@@ -60,7 +60,7 @@ class AnimationScopeCompositionTest {
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 4);
         try {
             final List<String> calls = new ArrayList<>();
-            final DefaultCubismServicesFactory factory = DefaultCubismServicesFactoryTestSupport.withModelAccess(
+            final CubismServicesFactory factory = DefaultCubismServicesFactoryTestSupport.withModelAccess(
                     RuntimeHostAdapters.safeMode(), () -> animationGraphModel(calls));
             final CorePluginContext.Dependencies dependencies = CorePluginContext.Dependencies.builder(
                             descriptor("turboism.cubism.model.read", "turboism.cubism.model.write"),
@@ -112,7 +112,7 @@ class AnimationScopeCompositionTest {
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 4);
         try {
             final List<String> calls = new ArrayList<>();
-            final DefaultCubismServicesFactory factory = DefaultCubismServicesFactoryTestSupport.withModelAccess(
+            final CubismServicesFactory factory = DefaultCubismServicesFactoryTestSupport.withModelAccess(
                     RuntimeHostAdapters.safeMode(), () -> animationGraphModel(calls));
             final CorePluginContext.Dependencies dependencies = CorePluginContext.Dependencies.builder(
                             descriptor("turboism.cubism.model.read"),
@@ -157,7 +157,7 @@ class AnimationScopeCompositionTest {
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 4);
         try {
             final List<String> calls = new ArrayList<>();
-            final DefaultCubismServicesFactory factory = DefaultCubismServicesFactoryTestSupport.withModelAccess(
+            final CubismServicesFactory factory = DefaultCubismServicesFactoryTestSupport.withModelAccess(
                     RuntimeHostAdapters.safeMode(), () -> animationGraphModel(calls));
             final CorePluginContext.Dependencies dependencies = CorePluginContext.Dependencies.builder(
                             descriptor("turboism.cubism.model.read", "turboism.cubism.model.write"),
