@@ -655,6 +655,16 @@ final class RecentPreviewPluginLifecycleTest {
                     Optional.of("One"),
                     Optional.of(dev.turboism.sdk.cubism.DocumentKind.MODEL)));
             awaitCondition(() -> !plugin.hasPendingDeferredCapture());
+            // Drain the single-threaded capture worker before marking the document dirty so the
+            // in-flight unedited-save task cannot observe the subsequent history edit.
+            plugin.onPluginLifecycle(new dev.turboism.sdk.runtime.PluginLifecycleEvent(
+                    "test.fence",
+                    1L,
+                    dev.turboism.sdk.runtime.PluginLifecycleEvent.Phase.LOAD,
+                    dev.turboism.sdk.runtime.PluginLifecycleEvent.Outcome.SUCCEEDED));
+            awaitCondition(() -> !events.published.isEmpty());
+            events.published.clear();
+            assertEquals(1, captures[0]);
 
             // A committed history edit marks the active document dirty so the next save refreshes once.
             plugin.onHistoryLifecycle(new dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After(
