@@ -14,6 +14,7 @@ import dev.turboism.sdk.cubism.model.Drawable;
 import dev.turboism.sdk.cubism.model.TexturePixels;
 import dev.turboism.sdk.ui.*;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
+import dev.turboism.test.ui.SwingUiTest;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Window;
@@ -33,6 +34,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.*;
 import org.junit.jupiter.api.Test;
 
+@SwingUiTest
 final class PsdSourceDialogTest {
 
     @Test

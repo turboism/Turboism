@@ -44,6 +44,7 @@ import dev.turboism.sdk.task.TaskProgress;
 import dev.turboism.sdk.task.TaskSubmission;
 import dev.turboism.sdk.task.TaskSubmissionStatus;
 import dev.turboism.test.ui.FakeDirectUiScheduler;
+import dev.turboism.test.ui.SwingUiTest;
 import java.lang.reflect.Proxy;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -55,6 +56,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
+@SwingUiTest
 final class RecentPreviewPluginLifecycleTest {
 
     @Test

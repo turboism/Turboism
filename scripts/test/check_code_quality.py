@@ -183,6 +183,9 @@ from code_quality.source_rules import (  # noqa: F401
     check_validation_catalog,
     python_runtime_and_plugin_sources,
 )
+from code_quality.swing_ui_test_guard import (  # noqa: F401
+    check_swing_ui_test_guard,
+)
 from turboism_dev.java_source import (  # noqa: F401
     strip_java_comments as _strip_java_comments,
 )
@@ -236,6 +239,7 @@ CHECKS = {
     "python-runtime-docstrings": check_python_runtime_docstrings,
     "validation-catalog": check_validation_catalog,
     "edt-affinity-guard": check_edt_affinity_guard,
+    "swing-ui-test-guard": check_swing_ui_test_guard,
 }
 
 

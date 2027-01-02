@@ -12,6 +12,7 @@ import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.modeling.ModelingBrush;
 import dev.turboism.sdk.cubism.modeling.ModelingTool;
 import dev.turboism.sdk.cubism.modeling.ModelingToolContext;
+import dev.turboism.test.ui.SwingUiTest;
 import java.awt.AWTEvent;
 import java.awt.Toolkit;
 import java.awt.event.FocusEvent;
@@ -33,6 +34,7 @@ import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 
 /** Exercises the verified native adapter with independently stored point selectors and current forms. */
+@SwingUiTest
 class ModelingBrushTest {
     @Test
     void currentCanvasPointsIncludeParentDeformationAndCameraAndKeepOwners() {

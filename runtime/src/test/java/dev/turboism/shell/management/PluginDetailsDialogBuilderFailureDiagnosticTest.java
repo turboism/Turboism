@@ -10,6 +10,7 @@ import dev.turboism.internal.core.CorePluginManagement;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.ui.window.TurboismCardPageView;
 import dev.turboism.test.plugin.FakePluginContext;
+import dev.turboism.test.ui.SwingUiTest;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.GraphicsEnvironment;
@@ -32,6 +33,7 @@ import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
+@SwingUiTest
 class PluginDetailsDialogBuilderFailureDiagnosticTest {
 
     private static final PluginLocalization I18N = FakePluginContext.passThroughLocalization(Locale.ENGLISH);

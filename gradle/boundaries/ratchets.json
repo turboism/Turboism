@@ -836,7 +836,7 @@
     "script": { },
     "shell": {
       "legacyFileLimits": {
-        "FrameworkUpdatesWindow.java": 1454,
+        "FrameworkUpdatesWindow.java": 1403,
         "KeybindingsWindow.java": 1453,
         "PluginManagementWindows.java": 1146,
         "PluginMarketWindow.java": 1177,

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 import dev.turboism.sdk.cubism.model.Point2;
+import dev.turboism.test.ui.SwingUiTest;
 import java.awt.GraphicsEnvironment;
 import java.awt.Window;
 import javax.swing.JDialog;
@@ -19,6 +20,7 @@ import org.junit.jupiter.api.Test;
  * a headless JVM refuses to create. The suite skips on a headless runner and executes on a desktop
  * host, which is where the window-ordering defect was observed.</p>
  */
+@SwingUiTest
 class GeometricMeshLayoutDialogDisplayTest {
 
     @Test

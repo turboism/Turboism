@@ -22,8 +22,10 @@ import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.JDialog;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+@Tag("swing-ui")
 final class TurboismCardWindowTest {
 
     private static final int BARRIER_WIDTH = 100;

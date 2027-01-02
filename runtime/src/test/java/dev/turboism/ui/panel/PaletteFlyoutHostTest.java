@@ -10,6 +10,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.PaletteTabInfo;
+import dev.turboism.test.ui.SwingSync;
+import dev.turboism.test.ui.SwingUiTest;
 import dev.turboism.ui.host.SharedViewStateAdapter;
 import dev.turboism.ui.toolbar.VerifiedVerticalToolbarHostOperations.FlyoutAnchor;
 import java.awt.BorderLayout;
@@ -18,7 +20,6 @@ import java.awt.Dimension;
 import java.awt.Graphics2D;
 import java.awt.GraphicsEnvironment;
 import java.awt.Point;
-import java.awt.Toolkit;
 import java.awt.image.BufferedImage;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -35,24 +36,37 @@ import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
+@SwingUiTest
 final class PaletteFlyoutHostTest {
 
     private static final int OWNER_X = 20;
     private static final int OWNER_Y = 20;
     private static final int EXPANDED_OWNER_WIDTH = 600;
     private static final int EXPANDED_OWNER_HEIGHT = 700;
-    private static final int MIN_RIGHT_DOCK_HEIGHT = 500;
-    private static final long GEOMETRY_SETTLE_TIMEOUT_MILLIS = 2_000L;
-    private static final long GEOMETRY_POLL_INTERVAL_MILLIS = 20L;
 
     @Test
     void sharedFlyoutSupportsConcurrentFloatingWindowsAndSinglePaneExpandedDock() throws Exception {
         Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "requires Swing windowing");
 
         final JFrame[] ownerHolder = new JFrame[1];
-        final dev.turboism.ui.toolbar.RightDockPanel[] rightDockHolder = new dev.turboism.ui.toolbar.RightDockPanel[1];
-        final JPanel[] dockedAnchorAHolder = new JPanel[1];
-        final JPanel[] dockedAnchorBHolder = new JPanel[1];
+        final AtomicReference<JPanel> rootRef = new AtomicReference<>();
+        final AtomicReference<JButton> anchorARef = new AtomicReference<>();
+        final AtomicReference<JButton> anchorBRef = new AtomicReference<>();
+        final AtomicReference<JPanel> dockBoxARef = new AtomicReference<>();
+        final AtomicReference<JPanel> dockBoxBRef = new AtomicReference<>();
+        final AtomicReference<JPanel> deformerContentRef = new AtomicReference<>();
+        final AtomicReference<JTextField> filterBoxRef = new AtomicReference<>();
+        final AtomicReference<JPanel> partsContentRef = new AtomicReference<>();
+        final AtomicReference<dev.turboism.ui.toolbar.RightDockPanel> rightDockRef = new AtomicReference<>();
+        final AtomicReference<JPanel> dockedAnchorARef = new AtomicReference<>();
+        final AtomicReference<JPanel> dockedAnchorBRef = new AtomicReference<>();
+        final AtomicReference<VerticalToolbarFlyout.SharedHost> dockHostRef = new AtomicReference<>();
+        final AtomicReference<JDialog> dockDialogARef = new AtomicReference<>();
+        final AtomicReference<JDialog> dockDialogBRef = new AtomicReference<>();
+        final AtomicReference<Object> floatingTokenBRef = new AtomicReference<>();
+        final AtomicInteger dockReleasedA = new AtomicInteger();
+        final AtomicInteger dockReleasedB = new AtomicInteger();
+        final AtomicInteger dockReleasedC = new AtomicInteger();
         try {
             SwingUtilities.invokeAndWait(() -> {
                 final JFrame owner = new JFrame("Test Owner");
@@ -80,6 +94,28 @@ final class PaletteFlyoutHostTest {
                 root.add(dockBoxB, BorderLayout.EAST);
                 owner.setContentPane(root);
                 owner.setVisible(true);
+
+                rootRef.set(root);
+                anchorARef.set(anchorA);
+                anchorBRef.set(anchorB);
+                dockBoxARef.set(dockBoxA);
+                dockBoxBRef.set(dockBoxB);
+                deformerContentRef.set(deformerContent);
+                filterBoxRef.set(filterBox);
+                partsContentRef.set(partsContent);
+            });
+            SwingSync.awaitWindowReady(ownerHolder[0], SwingSync.DEFAULT_TIMEOUT);
+
+            SwingUtilities.invokeAndWait(() -> {
+                final JFrame owner = ownerHolder[0];
+                final JPanel root = rootRef.get();
+                final JButton anchorA = anchorARef.get();
+                final JButton anchorB = anchorBRef.get();
+                final JPanel dockBoxA = dockBoxARef.get();
+                final JPanel dockBoxB = dockBoxBRef.get();
+                final JPanel deformerContent = deformerContentRef.get();
+                final JTextField filterBox = filterBoxRef.get();
+                final JPanel partsContent = partsContentRef.get();
 
                 final VerticalToolbarFlyout.SharedHost sharedHost = new VerticalToolbarFlyout.SharedHost();
                 try {
@@ -205,207 +241,198 @@ final class PaletteFlyoutHostTest {
                 root.add(rightDock, BorderLayout.EAST);
                 owner.validate();
                 rightDock.layoutIconStripNow();
-                rightDockHolder[0] = rightDock;
-                dockedAnchorAHolder[0] = dockedAnchorA;
-                dockedAnchorBHolder[0] = dockedAnchorB;
+                rightDockRef.set(rightDock);
+                dockedAnchorARef.set(dockedAnchorA);
+                dockedAnchorBRef.set(dockedAnchorB);
+            });
+            SwingSync.awaitWindowManagerRoundTrip();
+
+            SwingUtilities.invokeAndWait(() -> {
+                final JFrame owner = ownerHolder[0];
+                final dev.turboism.ui.toolbar.RightDockPanel rightDock = rightDockRef.get();
+                final JPanel dockedAnchorA = dockedAnchorARef.get();
+                final JPanel dockedAnchorB = dockedAnchorBRef.get();
+                owner.validate();
+                rightDock.layoutIconStripNow();
+
+                final VerticalToolbarFlyout.SharedHost dockHost = new VerticalToolbarFlyout.SharedHost();
+                dockHostRef.set(dockHost);
+                final JPanel inlineA = new JPanel();
+                final Object floatingTokenA = dockHost.show(
+                        new FlyoutAnchor(dockedAnchorA, true),
+                        "Deformer",
+                        inlineA,
+                        VerticalToolbarFlyout.PALETTE_SIZE,
+                        dockReleasedA::incrementAndGet);
+                dockDialogARef.set(dockHost.dialogForTest(floatingTokenA));
             });
 
-            awaitRightDockGeometry(ownerHolder[0], rightDockHolder[0]);
+            SwingSync.awaitShowing(dockDialogARef.get(), SwingSync.DEFAULT_TIMEOUT);
+            SwingSync.awaitWindowManagerRoundTrip();
 
-            final VerticalToolbarFlyout.SharedHost[] dockHostHolder = new VerticalToolbarFlyout.SharedHost[1];
-            final Object[] floatingTokenAHolder = new Object[1];
-            final Object[] floatingTokenBHolder = new Object[1];
-            final JDialog[] dockDialogAHolder = new JDialog[1];
-            final JDialog[] dockDialogBHolder = new JDialog[1];
-            final AtomicInteger dockReleasedA = new AtomicInteger();
-            final AtomicInteger dockReleasedB = new AtomicInteger();
-            final AtomicInteger dockReleasedC = new AtomicInteger();
-            try {
-                SwingUtilities.invokeAndWait(() -> {
-                    final dev.turboism.ui.toolbar.RightDockPanel rightDock = rightDockHolder[0];
-                    final JPanel dockedAnchorA = dockedAnchorAHolder[0];
-                    final JPanel dockedAnchorB = dockedAnchorBHolder[0];
-                    rightDock.layoutIconStripNow();
+            SwingUtilities.invokeAndWait(() -> {
+                final dev.turboism.ui.toolbar.RightDockPanel rightDock = rightDockRef.get();
+                final JPanel dockedAnchorB = dockedAnchorBRef.get();
+                final VerticalToolbarFlyout.SharedHost dockHost = dockHostRef.get();
+                final JPanel inlineB = new JPanel();
+                final Object floatingTokenB = dockHost.show(
+                        new FlyoutAnchor(dockedAnchorB, true),
+                        "Parts",
+                        inlineB,
+                        VerticalToolbarFlyout.PALETTE_SIZE,
+                        dockReleasedB::incrementAndGet);
+                floatingTokenBRef.set(floatingTokenB);
+                assertFalse(rightDock.isExpanded());
+                assertEquals(2, dockHost.openFloatingCountForTest());
+                dockDialogBRef.set(dockHost.dialogForTest(floatingTokenB));
+            });
 
-                    final VerticalToolbarFlyout.SharedHost dockHost = new VerticalToolbarFlyout.SharedHost();
-                    dockHostHolder[0] = dockHost;
-                    final JPanel inlineA = new JPanel();
-                    final Object floatingTokenA = dockHost.show(
-                            new FlyoutAnchor(dockedAnchorA, true),
-                            "Deformer",
-                            inlineA,
-                            VerticalToolbarFlyout.PALETTE_SIZE,
-                            dockReleasedA::incrementAndGet);
-                    floatingTokenAHolder[0] = floatingTokenA;
-                    dockDialogAHolder[0] = dockHost.dialogForTest(floatingTokenA);
-                });
+            SwingSync.awaitShowing(dockDialogBRef.get(), SwingSync.DEFAULT_TIMEOUT);
+            SwingSync.awaitWindowManagerRoundTrip();
 
-                // Flushes X11 MapNotify for dialogA before dialogB resizes it during relayout.
-                Toolkit.getDefaultToolkit().sync();
-                SwingUtilities.invokeAndWait(() -> {});
+            SwingUtilities.invokeAndWait(() -> {
+                final JFrame owner = ownerHolder[0];
+                final dev.turboism.ui.toolbar.RightDockPanel rightDock = rightDockRef.get();
+                final JPanel dockedAnchorA = dockedAnchorARef.get();
+                final JPanel dockedAnchorB = dockedAnchorBRef.get();
+                final VerticalToolbarFlyout.SharedHost dockHost = dockHostRef.get();
+                final JDialog dockDialogA = dockDialogARef.get();
+                final JDialog dockDialogB = dockDialogBRef.get();
+                final Object floatingTokenB = floatingTokenBRef.get();
+                final JPanel inlineC = new JPanel();
+                assertTrue(dockDialogA.isVisible());
+                assertTrue(dockDialogB.isVisible());
+                assertTrue(
+                        dockDialogB.getY() >= dockDialogA.getY() + dockDialogA.getHeight(),
+                        () -> "stacked floating flyouts must not overlap vertically: A="
+                                + dockDialogA.getBounds()
+                                + ", B="
+                                + dockDialogB.getBounds()
+                                + ", owner="
+                                + owner.getBounds()
+                                + ", dock="
+                                + rightDock.getBounds());
+                assertTrue(
+                        dockedAnchorB.getLocationOnScreen().y >= dockDialogA.getY() + dockDialogA.getHeight(),
+                        () -> "lower icon button must shift below the upper open flyout: anchorB="
+                                + dockedAnchorB.getLocationOnScreen()
+                                + ", A="
+                                + dockDialogA.getBounds()
+                                + ", dockHeight="
+                                + rightDock.getHeight());
 
-                SwingUtilities.invokeAndWait(() -> {
-                    final JPanel dockedAnchorB = dockedAnchorBHolder[0];
-                    final VerticalToolbarFlyout.SharedHost dockHost = dockHostHolder[0];
-                    final JPanel inlineB = new JPanel();
-                    final Object floatingTokenB = dockHost.show(
-                            new FlyoutAnchor(dockedAnchorB, true),
-                            "Parts",
-                            inlineB,
-                            VerticalToolbarFlyout.PALETTE_SIZE,
-                            dockReleasedB::incrementAndGet);
-                    floatingTokenBHolder[0] = floatingTokenB;
-                    dockDialogBHolder[0] = dockHost.dialogForTest(floatingTokenB);
-                });
+                // Expanding promotes the most recent floating panel into the dock and closes others.
+                rightDock.expand();
+                assertTrue(rightDock.isExpanded());
+                assertTrue(rightDock.hasMountedContent());
+                assertEquals(0, dockHost.openFloatingCountForTest());
+                assertEquals(1, dockReleasedA.get(), "expanding must release non-promoted floating panels");
+                assertEquals(0, dockReleasedB.get(), "expanding must preserve promoted panel without releasing");
+                assertTrue(dockHost.isActive(floatingTokenB));
 
-                awaitStackedFlyoutGeometry(dockDialogAHolder[0], dockDialogBHolder[0], dockedAnchorBHolder[0]);
+                // Switching while expanded replaces docked content without opening a floating dialog.
+                final Object expandedTokenC = dockHost.show(
+                        new FlyoutAnchor(dockedAnchorA, true),
+                        "Deformer",
+                        inlineC,
+                        VerticalToolbarFlyout.PALETTE_SIZE,
+                        dockReleasedC::incrementAndGet);
+                assertEquals(1, dockReleasedB.get(), "switching while expanded must release previous panel");
+                assertTrue(dockHost.isActive(expandedTokenC));
+                assertTrue(rightDock.hasMountedContent());
+                assertEquals(0, dockHost.openFloatingCountForTest());
 
-                SwingUtilities.invokeAndWait(() -> {
-                    final dev.turboism.ui.toolbar.RightDockPanel rightDock = rightDockHolder[0];
-                    final JPanel dockedAnchorA = dockedAnchorAHolder[0];
-                    final JPanel dockedAnchorB = dockedAnchorBHolder[0];
-                    final VerticalToolbarFlyout.SharedHost dockHost = dockHostHolder[0];
-                    final Object floatingTokenB = floatingTokenBHolder[0];
-                    final JDialog dockDialogA = dockDialogAHolder[0];
-                    final JDialog dockDialogB = dockDialogBHolder[0];
-                    final JPanel inlineC = new JPanel();
-                    assertFalse(rightDock.isExpanded());
-                    assertEquals(2, dockHost.openFloatingCountForTest());
-                    assertTrue(dockDialogA.isVisible());
-                    assertTrue(dockDialogB.isVisible());
-                    assertTrue(
-                            dockDialogB.getY() >= dockDialogA.getY() + dockDialogA.getHeight(),
-                            () -> "stacked floating flyouts must not overlap vertically: A="
-                                    + dockDialogA.getBounds()
-                                    + ", B="
-                                    + dockDialogB.getBounds()
-                                    + ", dockHeight="
-                                    + rightDock.getHeight()
-                                    + ", owner="
-                                    + ownerHolder[0].getBounds());
-                    assertTrue(
-                            dockedAnchorB.getLocationOnScreen().y >= dockDialogA.getY() + dockDialogA.getHeight(),
-                            () -> "lower icon button must shift below the upper open flyout: anchorB="
-                                    + dockedAnchorB.getLocationOnScreen()
-                                    + ", A="
-                                    + dockDialogA.getBounds()
-                                    + ", dockHeight="
-                                    + rightDock.getHeight());
+                // Collapsing releases the docked panel and restores icon-strip mode.
+                rightDock.collapse();
+                assertFalse(rightDock.isExpanded());
+                assertFalse(rightDock.hasMountedContent());
+                assertEquals(1, dockReleasedC.get(), "collapsing must release docked panel");
 
-                    // Expanding promotes the most recent floating panel into the dock and closes others.
-                    rightDock.expand();
-                    assertTrue(rightDock.isExpanded());
-                    assertTrue(rightDock.hasMountedContent());
-                    assertEquals(0, dockHost.openFloatingCountForTest());
-                    assertEquals(1, dockReleasedA.get(), "expanding must release non-promoted floating panels");
-                    assertEquals(0, dockReleasedB.get(), "expanding must preserve promoted panel without releasing");
-                    assertTrue(dockHost.isActive(floatingTokenB));
+                // Dismissing when no project is open closes all floating flyouts and collapses expanded dock.
+                final AtomicInteger dismissReleasedA = new AtomicInteger();
+                final AtomicInteger dismissReleasedB = new AtomicInteger();
+                dockHost.show(
+                        new FlyoutAnchor(dockedAnchorA, true),
+                        "Deformer",
+                        new JPanel(),
+                        VerticalToolbarFlyout.PALETTE_SIZE,
+                        dismissReleasedA::incrementAndGet);
+                dockHost.show(
+                        new FlyoutAnchor(dockedAnchorB, true),
+                        "Parts",
+                        new JPanel(),
+                        VerticalToolbarFlyout.PALETTE_SIZE,
+                        dismissReleasedB::incrementAndGet);
+                assertEquals(2, dockHost.openFloatingCountForTest());
+                rightDock.dismissAndCollapse();
+                assertEquals(0, dockHost.openFloatingCountForTest());
+                assertEquals(1, dismissReleasedA.get());
+                assertEquals(1, dismissReleasedB.get());
 
-                    // Switching while expanded replaces docked content without opening a floating dialog.
-                    final Object expandedTokenC = dockHost.show(
-                            new FlyoutAnchor(dockedAnchorA, true),
-                            "Deformer",
-                            inlineC,
-                            VerticalToolbarFlyout.PALETTE_SIZE,
-                            dockReleasedC::incrementAndGet);
-                    assertEquals(1, dockReleasedB.get(), "switching while expanded must release previous panel");
-                    assertTrue(dockHost.isActive(expandedTokenC));
-                    assertTrue(rightDock.hasMountedContent());
-                    assertEquals(0, dockHost.openFloatingCountForTest());
+                final AtomicInteger dismissExpandedReleased = new AtomicInteger();
+                rightDock.expand();
+                dockHost.show(
+                        new FlyoutAnchor(dockedAnchorA, true),
+                        "Deformer",
+                        new JPanel(),
+                        VerticalToolbarFlyout.PALETTE_SIZE,
+                        dismissExpandedReleased::incrementAndGet);
+                assertTrue(rightDock.isExpanded());
+                assertTrue(rightDock.hasMountedContent());
+                rightDock.dismissAndCollapse();
+                assertFalse(rightDock.isExpanded());
+                assertFalse(rightDock.hasMountedContent());
+                assertEquals(1, dismissExpandedReleased.get());
 
-                    // Collapsing releases the docked panel and restores icon-strip mode.
-                    rightDock.collapse();
-                    assertFalse(rightDock.isExpanded());
-                    assertFalse(rightDock.hasMountedContent());
-                    assertEquals(1, dockReleasedC.get(), "collapsing must release docked panel");
+                // Multi-group expanded mode stacks each group independently so two groups stay open simultaneously.
+                final String groupTwo = "palette.flyout.group.2";
+                final JPanel dockedAnchorGroupTwo = new JPanel();
+                rightDock.stripSlots().add(dockedAnchorGroupTwo);
+                rightDock.registerTab(new dev.turboism.ui.toolbar.RightDockPanel.TabEntry(
+                        "tab.g2", "Parameter", dockedAnchorGroupTwo, () -> {}, groupTwo));
+                assertEquals(2, rightDock.groupCount());
+                rightDock.expand();
+                final AtomicInteger groupOneReleased = new AtomicInteger();
+                final AtomicInteger groupTwoReleased = new AtomicInteger();
+                final Object groupOneToken = dockHost.show(
+                        new FlyoutAnchor(dockedAnchorA, true),
+                        "Deformer",
+                        new JPanel(),
+                        VerticalToolbarFlyout.PALETTE_SIZE,
+                        groupOneReleased::incrementAndGet);
+                final Object groupTwoToken = dockHost.show(
+                        new FlyoutAnchor(dockedAnchorGroupTwo, true),
+                        "Parameter",
+                        new JPanel(),
+                        VerticalToolbarFlyout.PALETTE_SIZE,
+                        groupTwoReleased::incrementAndGet);
+                assertTrue(rightDock.hasMountedContent(dev.turboism.ui.toolbar.RightDockPanel.DEFAULT_GROUP_ID));
+                assertTrue(rightDock.hasMountedContent(groupTwo));
+                assertTrue(dockHost.isActive(groupOneToken));
+                assertTrue(dockHost.isActive(groupTwoToken));
+                assertEquals(0, groupOneReleased.get(), "mounting Group 2 must not release Group 1");
+                assertEquals(0, groupTwoReleased.get());
 
-                    // Dismissing when no project is open closes all floating flyouts and collapses expanded dock.
-                    final AtomicInteger dismissReleasedA = new AtomicInteger();
-                    final AtomicInteger dismissReleasedB = new AtomicInteger();
-                    dockHost.show(
-                            new FlyoutAnchor(dockedAnchorA, true),
-                            "Deformer",
-                            new JPanel(),
-                            VerticalToolbarFlyout.PALETTE_SIZE,
-                            dismissReleasedA::incrementAndGet);
-                    dockHost.show(
-                            new FlyoutAnchor(dockedAnchorB, true),
-                            "Parts",
-                            new JPanel(),
-                            VerticalToolbarFlyout.PALETTE_SIZE,
-                            dismissReleasedB::incrementAndGet);
-                    assertEquals(2, dockHost.openFloatingCountForTest());
-                    rightDock.dismissAndCollapse();
-                    assertEquals(0, dockHost.openFloatingCountForTest());
-                    assertEquals(1, dismissReleasedA.get());
-                    assertEquals(1, dismissReleasedB.get());
+                // Switching within Group 1 replaces only Group 1 and keeps Group 2 mounted.
+                dockHost.show(
+                        new FlyoutAnchor(dockedAnchorB, true),
+                        "Parts",
+                        new JPanel(),
+                        VerticalToolbarFlyout.PALETTE_SIZE,
+                        null);
+                assertEquals(1, groupOneReleased.get());
+                assertEquals(0, groupTwoReleased.get(), "switching Group 1 must not release Group 2");
+                assertTrue(rightDock.hasMountedContent(groupTwo));
 
-                    final AtomicInteger dismissExpandedReleased = new AtomicInteger();
-                    rightDock.expand();
-                    dockHost.show(
-                            new FlyoutAnchor(dockedAnchorA, true),
-                            "Deformer",
-                            new JPanel(),
-                            VerticalToolbarFlyout.PALETTE_SIZE,
-                            dismissExpandedReleased::incrementAndGet);
-                    assertTrue(rightDock.isExpanded());
-                    assertTrue(rightDock.hasMountedContent());
-                    rightDock.dismissAndCollapse();
-                    assertFalse(rightDock.isExpanded());
-                    assertFalse(rightDock.hasMountedContent());
-                    assertEquals(1, dismissExpandedReleased.get());
-
-                    // Multi-group expanded mode stacks each group independently so two groups stay open simultaneously.
-                    final String groupTwo = "palette.flyout.group.2";
-                    final JPanel dockedAnchorGroupTwo = new JPanel();
-                    rightDock.stripSlots().add(dockedAnchorGroupTwo);
-                    rightDock.registerTab(new dev.turboism.ui.toolbar.RightDockPanel.TabEntry(
-                            "tab.g2", "Parameter", dockedAnchorGroupTwo, () -> {}, groupTwo));
-                    assertEquals(2, rightDock.groupCount());
-                    rightDock.expand();
-                    final AtomicInteger groupOneReleased = new AtomicInteger();
-                    final AtomicInteger groupTwoReleased = new AtomicInteger();
-                    final Object groupOneToken = dockHost.show(
-                            new FlyoutAnchor(dockedAnchorA, true),
-                            "Deformer",
-                            new JPanel(),
-                            VerticalToolbarFlyout.PALETTE_SIZE,
-                            groupOneReleased::incrementAndGet);
-                    final Object groupTwoToken = dockHost.show(
-                            new FlyoutAnchor(dockedAnchorGroupTwo, true),
-                            "Parameter",
-                            new JPanel(),
-                            VerticalToolbarFlyout.PALETTE_SIZE,
-                            groupTwoReleased::incrementAndGet);
-                    assertTrue(rightDock.hasMountedContent(dev.turboism.ui.toolbar.RightDockPanel.DEFAULT_GROUP_ID));
-                    assertTrue(rightDock.hasMountedContent(groupTwo));
-                    assertTrue(dockHost.isActive(groupOneToken));
-                    assertTrue(dockHost.isActive(groupTwoToken));
-                    assertEquals(0, groupOneReleased.get(), "mounting Group 2 must not release Group 1");
-                    assertEquals(0, groupTwoReleased.get());
-
-                    // Switching within Group 1 replaces only Group 1 and keeps Group 2 mounted.
-                    dockHost.show(
-                            new FlyoutAnchor(dockedAnchorB, true),
-                            "Parts",
-                            new JPanel(),
-                            VerticalToolbarFlyout.PALETTE_SIZE,
-                            null);
-                    assertEquals(1, groupOneReleased.get());
-                    assertEquals(0, groupTwoReleased.get(), "switching Group 1 must not release Group 2");
-                    assertTrue(rightDock.hasMountedContent(groupTwo));
-
-                    rightDock.dismissAndCollapse();
-                    assertFalse(rightDock.isExpanded());
-                    assertFalse(rightDock.hasMountedContent());
-                    assertEquals(1, groupTwoReleased.get());
-                });
-            } finally {
-                if (dockHostHolder[0] != null) {
-                    SwingUtilities.invokeAndWait(() -> dockHostHolder[0].dispose());
-                }
-            }
+                rightDock.dismissAndCollapse();
+                assertFalse(rightDock.isExpanded());
+                assertFalse(rightDock.hasMountedContent());
+                assertEquals(1, groupTwoReleased.get());
+            });
         } finally {
+            if (dockHostRef.get() != null) {
+                SwingUtilities.invokeAndWait(() -> dockHostRef.get().dispose());
+            }
             if (ownerHolder[0] != null) {
                 SwingUtilities.invokeAndWait(() -> ownerHolder[0].dispose());
             }
@@ -1240,44 +1267,6 @@ final class PaletteFlyoutHostTest {
             if (ownerHolder[0] != null) {
                 SwingUtilities.invokeAndWait(() -> ownerHolder[0].dispose());
             }
-        }
-    }
-
-    private static void awaitRightDockGeometry(
-            final JFrame owner, final dev.turboism.ui.toolbar.RightDockPanel rightDock) throws Exception {
-        final long deadlineNanos = System.nanoTime() + GEOMETRY_SETTLE_TIMEOUT_MILLIS * 1_000_000L;
-        while (System.nanoTime() < deadlineNanos) {
-            Toolkit.getDefaultToolkit().sync();
-            final boolean[] settled = new boolean[1];
-            SwingUtilities.invokeAndWait(() -> {
-                owner.validate();
-                settled[0] = rightDock.isShowing() && rightDock.getHeight() >= MIN_RIGHT_DOCK_HEIGHT;
-            });
-            if (settled[0]) {
-                return;
-            }
-            Thread.sleep(GEOMETRY_POLL_INTERVAL_MILLIS);
-        }
-    }
-
-    private static void awaitStackedFlyoutGeometry(
-            final JDialog upperDialog, final JDialog lowerDialog, final JComponent lowerAnchor) throws Exception {
-        final long deadlineNanos = System.nanoTime() + GEOMETRY_SETTLE_TIMEOUT_MILLIS * 1_000_000L;
-        while (System.nanoTime() < deadlineNanos) {
-            Toolkit.getDefaultToolkit().sync();
-            final boolean[] settled = new boolean[1];
-            SwingUtilities.invokeAndWait(() -> {
-                final int upperBottom = upperDialog.getY() + upperDialog.getHeight();
-                settled[0] = upperDialog.isVisible()
-                        && lowerDialog.isVisible()
-                        && lowerDialog.getY() >= upperBottom
-                        && lowerAnchor.isShowing()
-                        && lowerAnchor.getLocationOnScreen().y >= upperBottom;
-            });
-            if (settled[0]) {
-                return;
-            }
-            Thread.sleep(GEOMETRY_POLL_INTERVAL_MILLIS);
         }
     }
 

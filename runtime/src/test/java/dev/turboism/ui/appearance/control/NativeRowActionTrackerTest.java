@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import dev.turboism.sdk.ui.appearance.PaletteRowAction;
 import dev.turboism.sdk.ui.resource.CubismIcon;
 import dev.turboism.sdk.ui.resource.UiIconRef;
+import dev.turboism.test.ui.SwingSync;
+import dev.turboism.test.ui.SwingUiTest;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Graphics;
@@ -12,11 +14,13 @@ import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.Icon;
 import javax.swing.JLabel;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 
+@SwingUiTest
 class NativeRowActionTrackerTest {
     private static final String PARAMETER_NAME = "Parameter";
 
@@ -188,33 +192,56 @@ class NativeRowActionTrackerTest {
 
     @Test
     void clickingUnlockedParameterNameForwardsToOuterRowLayoutWhileLockClickDoesNotSelectRow() throws Exception {
-        SwingUtilities.invokeAndWait(() -> {
-            var tracker = new NativeRowActionTracker();
-            var coordinator = coordinator();
-            var rowLayout = new javax.swing.JPanel(null);
-            var layeredWrapper = new javax.swing.JLayeredPane();
-            var hbox = new javax.swing.JPanel(null);
-            var nameVBox = new javax.swing.JPanel(null);
-            var label = new JLabel(PARAMETER_NAME);
+        final AtomicReference<NativeRowActionTracker> trackerRef = new AtomicReference<>();
+        final AtomicReference<PaletteAppearanceCoordinator> coordinatorRef = new AtomicReference<>();
+        final AtomicReference<javax.swing.JFrame> windowRef = new AtomicReference<>();
+        final AtomicReference<javax.swing.JPanel> rowLayoutRef = new AtomicReference<>();
+        final AtomicReference<JLabel> labelRef = new AtomicReference<>();
 
-            rowLayout.setBounds(0, 0, 240, 40);
-            layeredWrapper.setBounds(0, 8, 240, 26);
-            hbox.setBounds(0, 0, 240, 26);
-            nameVBox.setBounds(20, 0, 160, 26);
-            label.setBounds(0, 3, 160, 20);
+        try {
+            SwingSync.runOnEdt(() -> {
+                var tracker = new NativeRowActionTracker();
+                var coordinator = coordinator();
+                var rowLayout = new javax.swing.JPanel(null);
+                var layeredWrapper = new javax.swing.JLayeredPane();
+                var hbox = new javax.swing.JPanel(null);
+                var nameVBox = new javax.swing.JPanel(null);
+                var label = new JLabel(PARAMETER_NAME);
 
-            nameVBox.add(label);
-            hbox.add(nameVBox);
-            layeredWrapper.add(hbox);
-            rowLayout.add(layeredWrapper);
+                rowLayout.setBounds(0, 0, 240, 40);
+                layeredWrapper.setBounds(0, 8, 240, 26);
+                hbox.setBounds(0, 0, 240, 26);
+                nameVBox.setBounds(20, 0, 160, 26);
+                label.setBounds(0, 3, 160, 20);
 
-            // A real window satisfies AWT screen-coordinate checks after other tests register global listeners.
-            var window = new javax.swing.JFrame();
-            try {
+                nameVBox.add(label);
+                hbox.add(nameVBox);
+                layeredWrapper.add(hbox);
+                rowLayout.add(layeredWrapper);
+
+                // A real window satisfies AWT screen-coordinate checks after other tests register global listeners.
+                var window = new javax.swing.JFrame();
                 window.setUndecorated(true);
                 window.setContentPane(rowLayout);
                 window.setSize(rowLayout.getSize());
                 window.setVisible(true);
+
+                trackerRef.set(tracker);
+                coordinatorRef.set(coordinator);
+                windowRef.set(window);
+                rowLayoutRef.set(rowLayout);
+                labelRef.set(label);
+            });
+
+            SwingSync.awaitWindowOpened(windowRef.get(), SwingSync.DEFAULT_TIMEOUT);
+            SwingSync.awaitShowing(labelRef.get(), SwingSync.DEFAULT_TIMEOUT);
+            SwingSync.awaitWindowManagerRoundTrip();
+
+            SwingSync.runOnEdt(() -> {
+                var tracker = trackerRef.get();
+                var coordinator = coordinatorRef.get();
+                var rowLayout = rowLayoutRef.get();
+                var label = labelRef.get();
 
                 var lockClicks = new AtomicInteger();
                 var selectedOnRelease = new AtomicInteger();
@@ -321,12 +348,17 @@ class NativeRowActionTrackerTest {
                 assertEquals(1, pressedOnRowLayout.get());
                 assertEquals(1, selectedOnRelease.get());
                 assertEquals(1, draggedOnRowLayout.get());
-
-            } finally {
-                tracker.restoreAll();
-                window.dispose();
-            }
-        });
+            });
+        } finally {
+            SwingSync.runOnEdt(() -> {
+                if (trackerRef.get() != null) {
+                    trackerRef.get().restoreAll();
+                }
+                if (windowRef.get() != null) {
+                    windowRef.get().dispose();
+                }
+            });
+        }
     }
 
     private static void dispatchFullClick(JLabel label, int x, int y) {

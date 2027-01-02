@@ -82,13 +82,61 @@ class FrameworkUpdatesWindowTest {
         return result.get();
     }
 
-    private static void await(Callable<Boolean> condition) throws Exception {
-        long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (System.nanoTime() < until) {
-            if (edt(condition)) return;
-            Thread.sleep(10);
+    private final CopyOnWriteArrayList<Runnable> stateObservers = new CopyOnWriteArrayList<>();
+
+    private void notifyStateChanged() {
+        for (final Runnable observer : stateObservers) {
+            observer.run();
         }
-        fail("Timed out waiting for UI state");
+    }
+
+    private void await(final Callable<Boolean> condition) throws Exception {
+        if (edt(condition)) {
+            return;
+        }
+        final CompletableFuture<Void> satisfied = new CompletableFuture<>();
+        final Runnable evaluateOnEdt = () -> {
+            if (satisfied.isDone()) {
+                return;
+            }
+            try {
+                if (condition.call()) {
+                    satisfied.complete(null);
+                }
+            } catch (Throwable failure) {
+                satisfied.completeExceptionally(failure);
+            }
+        };
+        final Runnable probe = () -> {
+            if (satisfied.isDone()) {
+                return;
+            }
+            if (SwingUtilities.isEventDispatchThread()) {
+                evaluateOnEdt.run();
+            } else {
+                SwingUtilities.invokeLater(evaluateOnEdt);
+            }
+        };
+        stateObservers.add(probe);
+        try {
+            SwingSync.runOnEdt(evaluateOnEdt);
+            try {
+                satisfied.get(10, TimeUnit.SECONDS);
+            } catch (TimeoutException timeout) {
+                fail("Timed out waiting for UI state");
+            } catch (ExecutionException execution) {
+                final Throwable cause = execution.getCause();
+                if (cause instanceof AssertionError error) {
+                    throw error;
+                }
+                if (cause instanceof Exception exception) {
+                    throw exception;
+                }
+                throw new AssertionError(cause);
+            }
+        } finally {
+            stateObservers.remove(probe);
+        }
     }
 
     private final class Fixture implements AutoCloseable {
@@ -138,6 +186,8 @@ class FrameworkUpdatesWindowTest {
                 BiConsumer<String, String> messageDialog)
                 throws Exception {
             if (versions != null) discovery.versions = versions;
+            framework.stateChangeNotifier = FrameworkUpdatesWindowTest.this::notifyStateChanged;
+            discovery.stateChangeNotifier = FrameworkUpdatesWindowTest.this::notifyStateChanged;
             window = edt(() -> new FrameworkUpdatesWindow(
                     I18N,
                     discovery,
@@ -149,6 +199,7 @@ class FrameworkUpdatesWindowTest {
                     frameworkNotes,
                     linkOpener,
                     messageDialog));
+            window.setStateObserverForTest(FrameworkUpdatesWindowTest.this::notifyStateChanged);
             edt(() -> {
                 window.show();
                 return null;
@@ -196,7 +247,10 @@ class FrameworkUpdatesWindowTest {
             if (shownWindow != null) {
                 SwingSync.awaitWindowClosed(shownWindow, SwingSync.DEFAULT_TIMEOUT);
             }
-            await(() -> !PluginUpdateGate.isHeld(home));
+            assertTrue(
+                    window.awaitWorkerTerminationForTest(Duration.ofSeconds(10)),
+                    "FrameworkUpdatesWindow worker did not terminate after close");
+            assertFalse(PluginUpdateGate.isHeld(home), "update gate lease must be released after close");
         }
     }
 
@@ -983,12 +1037,34 @@ class FrameworkUpdatesWindowTest {
                 return laid;
             });
             final java.awt.Dimension minSize = edt(frame::getMinimumSize);
-            final boolean needsResize = edt(() -> !frame.getSize().equals(minSize));
+            final java.awt.Insets initialInsets = edt(frame::getInsets);
+            final java.awt.Dimension initialInsetAdjusted = new java.awt.Dimension(
+                    minSize.width + initialInsets.left + initialInsets.right,
+                    minSize.height + initialInsets.top + initialInsets.bottom);
+            final boolean needsResize = edt(() -> {
+                final java.awt.Dimension current = frame.getSize();
+                return !current.equals(minSize) && !current.equals(initialInsetAdjusted);
+            });
             if (needsResize) {
                 SwingSync.awaitComponentResized(
                         frame.getContentPane(), () -> frame.setSize(minSize), SwingSync.DEFAULT_TIMEOUT);
-                // Waits for X11 window manager ConfigureNotify round-trip before snapshotting bounds.
-                await(() -> edt(() -> frame.getSize().equals(minSize)));
+                SwingSync.awaitWindowManagerRoundTrip();
+                final java.awt.Dimension settledSize = edt(frame::getSize);
+                final java.awt.Insets settledInsets = edt(frame::getInsets);
+                final java.awt.Dimension settledInsetAdjusted = new java.awt.Dimension(
+                        minSize.width + settledInsets.left + settledInsets.right,
+                        minSize.height + settledInsets.top + settledInsets.bottom);
+                assertTrue(
+                        settledSize.equals(minSize) || settledSize.equals(settledInsetAdjusted),
+                        () -> "expected frame size "
+                                + minSize
+                                + " or WM-inset-clamped "
+                                + settledInsetAdjusted
+                                + " but was "
+                                + settledSize
+                                + " (insets="
+                                + settledInsets
+                                + ")");
             }
             // Locks WM_NORMAL_HINTS so delayed Openbox ConfigureNotify events cannot restore initial width.
             edt(() -> {
@@ -1161,6 +1237,7 @@ class FrameworkUpdatesWindowTest {
                 Consumer<PluginCatalogClient.DownloadProgress> progress) {
             assertFalse(SwingUtilities.isEventDispatchThread());
             downloads.incrementAndGet();
+            notifyStateChanged();
             progress.accept(reportedProgress);
             downloadHook.accept(control);
             if (control.isCancelled()) return DownloadResult.cancelled();
@@ -1224,6 +1301,7 @@ class FrameworkUpdatesWindowTest {
         volatile java.util.List<VersionOption> versions;
         volatile java.util.Map<String, String> notes = java.util.Map.of();
         volatile Preferences stored = new Preferences(false, CoreUpdateService.CHANNEL_STABLE);
+        volatile Runnable stateChangeNotifier = () -> {};
 
         public List<VersionOption> installableVersions() {
             if (target == null) return List.of();
@@ -1267,6 +1345,7 @@ class FrameworkUpdatesWindowTest {
 
         public PreferenceSaveResult savePreferences(Preferences p) {
             stored = p;
+            stateChangeNotifier.run();
             return PreferenceSaveResult.success();
         }
 
@@ -1290,6 +1369,7 @@ class FrameworkUpdatesWindowTest {
         volatile boolean failQueue;
         volatile CompletableFuture<Snapshot> pendingDownload;
         volatile Snapshot downloadingState;
+        volatile Runnable stateChangeNotifier = () -> {};
 
         public Snapshot snapshot() {
             return state;
@@ -1310,15 +1390,18 @@ class FrameworkUpdatesWindowTest {
             downloads.incrementAndGet();
             if (failDownload) {
                 state = new Snapshot(Phase.FAILED, downloadVersion, 0, 0, "Installation receipt is missing");
+                stateChangeNotifier.run();
                 return CompletableFuture.completedFuture(state);
             }
             if (pendingDownload != null) {
                 state = downloadingState != null
                         ? downloadingState
                         : new Snapshot(Phase.DOWNLOADING, downloadVersion, 1_250_000, 10_000_000, "");
+                stateChangeNotifier.run();
                 return pendingDownload;
             }
             state = new Snapshot(Phase.STAGED, downloadVersion, 100, 100, "");
+            stateChangeNotifier.run();
             return CompletableFuture.completedFuture(state);
         }
 

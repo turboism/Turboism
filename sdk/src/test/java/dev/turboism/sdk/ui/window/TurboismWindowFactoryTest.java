@@ -21,6 +21,7 @@ import javax.imageio.ImageIO;
 import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -29,6 +30,7 @@ import org.junit.jupiter.api.io.TempDir;
  * API. No AWT window is ever constructed here; the headless guard test is
  * skipped on JVMs that are not headless.
  */
+@Tag("swing-ui")
 class TurboismWindowFactoryTest {
 
     private static final String ICON_RESOURCE = "dev/turboism/sdk/ui/window/turboism-window-icon.png";
