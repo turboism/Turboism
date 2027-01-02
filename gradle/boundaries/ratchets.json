@@ -415,12 +415,19 @@
     "maxFiles": 21,
     "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   }, {
+    "id": "runtimeHighDensityShellSettings",
+    "label": "Runtime high-density package",
+    "directory": "runtime/src/main/java/dev/turboism/shell/settings",
+    "scope": "directOnly",
+    "maxFiles": 21,
+    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+  }, {
     "id": "shellRoot",
     "label": "Shell root package",
     "directory": "runtime/src/main/java/dev/turboism/shell",
     "scope": "directOnly",
-    "maxFiles": 40,
-    "classifiedSubPackages": [ "management", "market", "service", "settings", "shared", "updates" ],
+    "maxFiles": 6,
+    "classifiedSubPackages": [ "keybindings", "management", "market", "service", "settings", "shared", "updates" ],
     "fileCountGuidance": "place new collaborators in a classified shell sub-package"
   }, {
     "id": "exportSettingsRoot",
@@ -665,7 +672,7 @@
         "cubism/command/VerifiedEditorCommandAdapter.java": 1011,
         "cubism/command/VerifiedEditorFileCommandOperations.java": 1047,
         "cubism/command/VerifiedMediaExportCommandExecutor.java": 1091,
-        "cubism/command/VerifiedSnapshotCommandExecutor.java": 1241,
+        "cubism/command/VerifiedSnapshotCommandExecutor.java": 1228,
         "cubism/command/VerifiedTypedEditorCommandOperations.java": 1364,
         "cubism/customtree/CustomTreeAdapterCore.java": 1465,
         "cubism/edit/SessionPartObjectOps.java": 1262,
@@ -839,18 +846,7 @@
     "runtime": { },
     "screenshot": { },
     "script": { },
-    "shell": {
-      "legacyFileLimits": {
-        "FrameworkUpdatesWindow.java": 1403,
-        "KeybindingsWindow.java": 1419,
-        "PluginManagementWindows.java": 1146,
-        "PluginMarketWindow.java": 1177,
-        "PluginSettingsWindow.java": 1152,
-        "ProfileTransferController.java": 1002,
-        "market/MarketDetailPresenter.java": 1238,
-        "market/MarketOperationCoordinator.java": 1015
-      }
-    },
+    "shell": { },
     "storage": { },
     "task": { },
     "ui": {
@@ -947,10 +943,10 @@
       },
       "dev.turboism.pluginmanagement": {
         "maxOutgoing": 17,
-        "maxIncoming": 5
+        "maxIncoming": 8
       },
       "dev.turboism.shell": {
-        "maxOutgoing": 21,
+        "maxOutgoing": 13,
         "maxIncoming": 0
       },
       "dev.turboism.ui": {
@@ -959,7 +955,7 @@
       },
       "dev.turboism.ui.panel": {
         "maxOutgoing": 18,
-        "maxIncoming": 18
+        "maxIncoming": 17
       }
     },
     ":sdk": {
