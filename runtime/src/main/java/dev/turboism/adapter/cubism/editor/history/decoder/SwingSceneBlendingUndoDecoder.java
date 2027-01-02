@@ -65,34 +65,22 @@ final class SwingSceneBlendingUndoDecoder {
             EditorSwingHistorySliceLoader.SCENE_BLENDING_SOURCE_PLAYLISTS_ALIAS,
             EditorSwingHistorySliceLoader.SCENE_BLENDING_SOURCE_SCENE_GROUPS_ALIAS);
 
-    private static final Set<String> SELECTED_PLAYLIST_ALIAS =
-            Set.of(EditorSwingHistorySliceLoader.SCENE_BLENDING_SOURCE_SELECTED_PLAYLIST_ALIAS);
-    private static final Set<String> SELECTED_SCENE_GROUP_ALIAS =
-            Set.of(EditorSwingHistorySliceLoader.SCENE_BLENDING_SOURCE_SELECTED_SCENE_GROUP_ALIAS);
-    private static final Set<String> PLAYLIST_GUID_ALIAS =
-            Set.of(EditorSwingHistorySliceLoader.SCENE_BLENDING_PLAYLIST_DATA_GUID_ALIAS);
-    private static final Set<String> PLAYLIST_NAME_ALIAS =
-            Set.of(EditorSwingHistorySliceLoader.SCENE_BLENDING_PLAYLIST_DATA_NAME_ALIAS);
-    private static final Set<String> PLAYLIST_LIST_ALIAS =
-            Set.of(EditorSwingHistorySliceLoader.SCENE_BLENDING_PLAYLIST_DATA_LIST_ALIAS);
-    private static final Set<String> PLAYLIST_ITEM_GUID_ALIAS =
-            Set.of(EditorSwingHistorySliceLoader.SCENE_BLENDING_PLAYLIST_ITEM_DATA_GUID_ALIAS);
-    private static final Set<String> SCENE_GROUP_GUID_ALIAS =
-            Set.of(EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_DATA_GUID_ALIAS);
-    private static final Set<String> SCENE_GROUP_NAME_ALIAS =
-            Set.of(EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_DATA_NAME_ALIAS);
-    private static final Set<String> SCENE_GROUP_LIST_ALIAS =
-            Set.of(EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_DATA_LIST_ALIAS);
-    private static final Set<String> SCENE_GROUP_ITEM_SCENE_GUID_ALIAS =
-            Set.of(EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_ITEM_DATA_SCENE_GUID_ALIAS);
-    private static final Set<String> SCENE_GROUP_ITEM_TYPE_ALIAS =
-            Set.of(EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_ITEM_DATA_TYPE_ALIAS);
-    private static final Set<String> SCENE_GROUP_ITEM_WEIGHT_ALIAS =
-            Set.of(EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_ITEM_DATA_WEIGHT_ALIAS);
-    private static final Set<String> BLEND_TYPE_OVERWRITE_ALIAS =
-            Set.of(EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_ITEM_TYPE_OVERWRITE_ALIAS);
-    private static final Set<String> BLEND_TYPE_ADDITIVE_ALIAS =
-            Set.of(EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_ITEM_TYPE_ADDITIVE_ALIAS);
+    private interface NamedEntry {
+        Optional<String> guid();
+
+        Optional<String> displayName();
+
+        int totalItemCount();
+
+        default String label(final int index) {
+            return displayName().or(this::guid).orElseGet(() -> "#" + Integer.toString(index + 1));
+        }
+    }
+
+    @FunctionalInterface
+    private interface MatchedEntryDiffer<T extends NamedEntry> {
+        void diff(T before, T after, int index, String unset, List<HistoryChange> changes);
+    }
 
     private record PlaylistSnapshot(
             Optional<String> guid,
@@ -100,12 +88,8 @@ final class SwingSceneBlendingUndoDecoder {
             int totalItemCount,
             List<String> itemGuids,
             boolean itemsStructured,
-            int skippedItems) {
-
-        String label(final int index) {
-            return displayName.or(() -> guid).orElseGet(() -> "#" + Integer.toString(index + 1));
-        }
-    }
+            int skippedItems)
+            implements NamedEntry {}
 
     private record SceneGroupItemSnapshot(
             Optional<String> sceneGuid, String blendTypeToken, Optional<String> weightText) {}
@@ -116,12 +100,8 @@ final class SwingSceneBlendingUndoDecoder {
             int totalItemCount,
             List<SceneGroupItemSnapshot> items,
             boolean itemsStructured,
-            int skippedItems) {
-
-        String label(final int index) {
-            return displayName.or(() -> guid).orElseGet(() -> "#" + Integer.toString(index + 1));
-        }
-    }
+            int skippedItems)
+            implements NamedEntry {}
 
     private record SettingsSnapshot(
             Optional<Integer> playlistTotalCount,
@@ -213,26 +193,12 @@ final class SwingSceneBlendingUndoDecoder {
         final HistoryTarget target = new HistoryTarget("SCENE_BLENDING_SETTINGS", guid, Optional.empty());
 
         if (afterField.isEmpty() || beforeObj.isEmpty()) {
-            final Optional<String> beforeSummary = settingsSummary(resolver, beforeObj);
-            final Optional<String> afterSummary = settingsSummary(resolver, afterField);
-            final HistoryChange partialChange = new HistoryChange(
-                    HistoryChange.Operation.SET,
-                    Optional.of(0),
-                    Optional.of("sceneBlendingSettings"),
-                    beforeSummary,
-                    afterSummary,
-                    OBJECT_CONTEXT);
-            final boolean lazyPending = afterField.isEmpty();
-            return Optional.of(new SwingUndoDecoderRegistry.Tier2Decode(
-                    new HistoryEntryDetail(
-                            summary(label),
-                            HistoryAction.DetailLevel.PARTIAL,
-                            HistoryOrigin.hostUnattributed(),
-                            List.of(target),
-                            List.of(partialChange),
-                            Optional.empty(),
-                            Optional.of(DIAGNOSTIC_PARTIAL)),
-                    lazyPending));
+            return partialDecode(
+                    label,
+                    target,
+                    settingsSummary(resolver, beforeObj),
+                    settingsSummary(resolver, afterField),
+                    afterField.isEmpty());
         }
 
         final BlendTypeConstants blendTypes = resolveBlendTypes(resolver);
@@ -247,6 +213,15 @@ final class SwingSceneBlendingUndoDecoder {
             return Optional.of(SwingUndoDecoderRegistry.Tier2Decode.of(fullDetail(label, target, changes)));
         }
 
+        return partialDecode(label, target, beforeSummary, afterSummary, false);
+    }
+
+    private static Optional<SwingUndoDecoderRegistry.Tier2Decode> partialDecode(
+            final String label,
+            final HistoryTarget target,
+            final Optional<String> beforeSummary,
+            final Optional<String> afterSummary,
+            final boolean lazyPending) {
         final HistoryChange partialChange = new HistoryChange(
                 HistoryChange.Operation.SET,
                 Optional.of(0),
@@ -263,17 +238,19 @@ final class SwingSceneBlendingUndoDecoder {
                         List.of(partialChange),
                         Optional.empty(),
                         Optional.of(DIAGNOSTIC_PARTIAL)),
-                false));
+                lazyPending));
     }
 
     private static BlendTypeConstants resolveBlendTypes(final VerifiedMemberResolver resolver) {
-        final Object overwrite = authorized(resolver, BLEND_TYPE_OVERWRITE_ALIAS)
+        final Object overwrite = authorizedAlias(
+                        resolver, EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_ITEM_TYPE_OVERWRITE_ALIAS)
                 ? readStaticField(
                                 resolver,
                                 EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_ITEM_TYPE_OVERWRITE_ALIAS)
                         .orElse(null)
                 : null;
-        final Object additive = authorized(resolver, BLEND_TYPE_ADDITIVE_ALIAS)
+        final Object additive = authorizedAlias(
+                        resolver, EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_ITEM_TYPE_ADDITIVE_ALIAS)
                 ? readStaticField(
                                 resolver,
                                 EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_ITEM_TYPE_ADDITIVE_ALIAS)
@@ -293,11 +270,13 @@ final class SwingSceneBlendingUndoDecoder {
                 .filter(Collection.class::isInstance)
                 .map(c -> (Collection<?>) c);
 
-        final Optional<String> selectedPlaylist = authorized(resolver, SELECTED_PLAYLIST_ALIAS)
+        final Optional<String> selectedPlaylist = authorizedAlias(
+                        resolver, EditorSwingHistorySliceLoader.SCENE_BLENDING_SOURCE_SELECTED_PLAYLIST_ALIAS)
                 ? invoke(resolver, EditorSwingHistorySliceLoader.SCENE_BLENDING_SOURCE_SELECTED_PLAYLIST_ALIAS, source)
                         .flatMap(v -> optionalHostGuid(resolver, v, MAX_ID_LENGTH))
                 : Optional.empty();
-        final Optional<String> selectedSceneGroup = authorized(resolver, SELECTED_SCENE_GROUP_ALIAS)
+        final Optional<String> selectedSceneGroup = authorizedAlias(
+                        resolver, EditorSwingHistorySliceLoader.SCENE_BLENDING_SOURCE_SELECTED_SCENE_GROUP_ALIAS)
                 ? invoke(
                                 resolver,
                                 EditorSwingHistorySliceLoader.SCENE_BLENDING_SOURCE_SELECTED_SCENE_GROUP_ALIAS,
@@ -305,12 +284,14 @@ final class SwingSceneBlendingUndoDecoder {
                         .flatMap(v -> optionalHostGuid(resolver, v, MAX_ID_LENGTH))
                 : Optional.empty();
 
-        final boolean canReadPlaylistFields = authorized(resolver, PLAYLIST_GUID_ALIAS)
-                || authorized(resolver, PLAYLIST_NAME_ALIAS)
-                || authorized(resolver, PLAYLIST_LIST_ALIAS);
-        final boolean canReadSceneGroupFields = authorized(resolver, SCENE_GROUP_GUID_ALIAS)
-                || authorized(resolver, SCENE_GROUP_NAME_ALIAS)
-                || authorized(resolver, SCENE_GROUP_LIST_ALIAS);
+        final boolean canReadPlaylistFields = authorizedAlias(
+                        resolver, EditorSwingHistorySliceLoader.SCENE_BLENDING_PLAYLIST_DATA_GUID_ALIAS)
+                || authorizedAlias(resolver, EditorSwingHistorySliceLoader.SCENE_BLENDING_PLAYLIST_DATA_NAME_ALIAS)
+                || authorizedAlias(resolver, EditorSwingHistorySliceLoader.SCENE_BLENDING_PLAYLIST_DATA_LIST_ALIAS);
+        final boolean canReadSceneGroupFields = authorizedAlias(
+                        resolver, EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_DATA_GUID_ALIAS)
+                || authorizedAlias(resolver, EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_DATA_NAME_ALIAS)
+                || authorizedAlias(resolver, EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_DATA_LIST_ALIAS);
 
         final List<PlaylistSnapshot> playlists = new ArrayList<>();
         boolean playlistsStructured = rawPlaylists.isPresent() && canReadPlaylistFields;
@@ -374,15 +355,18 @@ final class SwingSceneBlendingUndoDecoder {
         if (playlistObj == null) {
             return Optional.empty();
         }
-        final Optional<String> guid = authorized(resolver, PLAYLIST_GUID_ALIAS)
+        final Optional<String> guid = authorizedAlias(
+                        resolver, EditorSwingHistorySliceLoader.SCENE_BLENDING_PLAYLIST_DATA_GUID_ALIAS)
                 ? invoke(resolver, EditorSwingHistorySliceLoader.SCENE_BLENDING_PLAYLIST_DATA_GUID_ALIAS, playlistObj)
                         .flatMap(v -> optionalHostGuid(resolver, v, MAX_ID_LENGTH))
                 : Optional.empty();
-        final Optional<String> displayName = authorized(resolver, PLAYLIST_NAME_ALIAS)
+        final Optional<String> displayName = authorizedAlias(
+                        resolver, EditorSwingHistorySliceLoader.SCENE_BLENDING_PLAYLIST_DATA_NAME_ALIAS)
                 ? invoke(resolver, EditorSwingHistorySliceLoader.SCENE_BLENDING_PLAYLIST_DATA_NAME_ALIAS, playlistObj)
                         .flatMap(v -> optionalText(v, MAX_VALUE_LENGTH))
                 : Optional.empty();
-        final Optional<Collection<?>> rawItems = authorized(resolver, PLAYLIST_LIST_ALIAS)
+        final Optional<Collection<?>> rawItems = authorizedAlias(
+                        resolver, EditorSwingHistorySliceLoader.SCENE_BLENDING_PLAYLIST_DATA_LIST_ALIAS)
                 ? invoke(resolver, EditorSwingHistorySliceLoader.SCENE_BLENDING_PLAYLIST_DATA_LIST_ALIAS, playlistObj)
                         .filter(Collection.class::isInstance)
                         .map(c -> (Collection<?>) c)
@@ -393,7 +377,8 @@ final class SwingSceneBlendingUndoDecoder {
         }
 
         final List<String> itemGuids = new ArrayList<>();
-        final boolean canReadItemGuid = authorized(resolver, PLAYLIST_ITEM_GUID_ALIAS);
+        final boolean canReadItemGuid =
+                authorizedAlias(resolver, EditorSwingHistorySliceLoader.SCENE_BLENDING_PLAYLIST_ITEM_DATA_GUID_ALIAS);
         boolean itemsStructured = rawItems.isPresent() && canReadItemGuid;
         int totalItemCount = rawItems.map(Collection::size).orElse(0);
         int skippedItems = 0;
@@ -430,15 +415,18 @@ final class SwingSceneBlendingUndoDecoder {
         if (groupObj == null) {
             return Optional.empty();
         }
-        final Optional<String> guid = authorized(resolver, SCENE_GROUP_GUID_ALIAS)
+        final Optional<String> guid = authorizedAlias(
+                        resolver, EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_DATA_GUID_ALIAS)
                 ? invoke(resolver, EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_DATA_GUID_ALIAS, groupObj)
                         .flatMap(v -> optionalHostGuid(resolver, v, MAX_ID_LENGTH))
                 : Optional.empty();
-        final Optional<String> displayName = authorized(resolver, SCENE_GROUP_NAME_ALIAS)
+        final Optional<String> displayName = authorizedAlias(
+                        resolver, EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_DATA_NAME_ALIAS)
                 ? invoke(resolver, EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_DATA_NAME_ALIAS, groupObj)
                         .flatMap(v -> optionalText(v, MAX_VALUE_LENGTH))
                 : Optional.empty();
-        final Optional<Collection<?>> rawItems = authorized(resolver, SCENE_GROUP_LIST_ALIAS)
+        final Optional<Collection<?>> rawItems = authorizedAlias(
+                        resolver, EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_DATA_LIST_ALIAS)
                 ? invoke(resolver, EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_DATA_LIST_ALIAS, groupObj)
                         .filter(Collection.class::isInstance)
                         .map(c -> (Collection<?>) c)
@@ -448,9 +436,12 @@ final class SwingSceneBlendingUndoDecoder {
             return Optional.empty();
         }
 
-        final boolean canReadItemFields = authorized(resolver, SCENE_GROUP_ITEM_SCENE_GUID_ALIAS)
-                || authorized(resolver, SCENE_GROUP_ITEM_TYPE_ALIAS)
-                || authorized(resolver, SCENE_GROUP_ITEM_WEIGHT_ALIAS);
+        final boolean canReadItemFields = authorizedAlias(
+                        resolver, EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_ITEM_DATA_SCENE_GUID_ALIAS)
+                || authorizedAlias(
+                        resolver, EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_ITEM_DATA_TYPE_ALIAS)
+                || authorizedAlias(
+                        resolver, EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_ITEM_DATA_WEIGHT_ALIAS);
         final List<SceneGroupItemSnapshot> items = new ArrayList<>();
         boolean itemsStructured = rawItems.isPresent() && canReadItemFields;
         int totalItemCount = rawItems.map(Collection::size).orElse(0);
@@ -482,20 +473,23 @@ final class SwingSceneBlendingUndoDecoder {
         if (itemObj == null) {
             return Optional.empty();
         }
-        final Optional<String> sceneGuid = authorized(resolver, SCENE_GROUP_ITEM_SCENE_GUID_ALIAS)
+        final Optional<String> sceneGuid = authorizedAlias(
+                        resolver, EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_ITEM_DATA_SCENE_GUID_ALIAS)
                 ? invoke(
                                 resolver,
                                 EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_ITEM_DATA_SCENE_GUID_ALIAS,
                                 itemObj)
                         .flatMap(v -> optionalHostGuid(resolver, v, MAX_ID_LENGTH))
                 : Optional.empty();
-        final Optional<Object> rawType = authorized(resolver, SCENE_GROUP_ITEM_TYPE_ALIAS)
-                ? invoke(
-                        resolver,
-                        EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_ITEM_DATA_TYPE_ALIAS,
-                        itemObj)
-                : Optional.empty();
-        final Optional<String> weightText = authorized(resolver, SCENE_GROUP_ITEM_WEIGHT_ALIAS)
+        final Optional<Object> rawType =
+                authorizedAlias(resolver, EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_ITEM_DATA_TYPE_ALIAS)
+                        ? invoke(
+                                resolver,
+                                EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_ITEM_DATA_TYPE_ALIAS,
+                                itemObj)
+                        : Optional.empty();
+        final Optional<String> weightText = authorizedAlias(
+                        resolver, EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_ITEM_DATA_WEIGHT_ALIAS)
                 ? invoke(
                                 resolver,
                                 EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_ITEM_DATA_WEIGHT_ALIAS,
@@ -586,34 +580,65 @@ final class SwingSceneBlendingUndoDecoder {
             final List<PlaylistSnapshot> afterList,
             final String unset,
             final List<HistoryChange> changes) {
-        final Map<String, Integer> beforeByGuid = indexByGuid(beforeList, PlaylistSnapshot::guid);
-        final Map<String, Integer> afterByGuid = indexByGuid(afterList, PlaylistSnapshot::guid);
-        final boolean useGuids = beforeByGuid != null && afterByGuid != null;
+        diffNamedEntries(
+                beforeList,
+                afterList,
+                "sceneBlendingPlaylists",
+                "SCENE_BLENDING_PLAYLIST_SUMMARY",
+                SwingSceneBlendingUndoDecoder::diffMatchedPlaylist,
+                unset,
+                changes);
+    }
 
-        if (useGuids) {
+    private static void diffSceneGroups(
+            final List<SceneGroupSnapshot> beforeList,
+            final List<SceneGroupSnapshot> afterList,
+            final String unset,
+            final List<HistoryChange> changes) {
+        diffNamedEntries(
+                beforeList,
+                afterList,
+                "sceneBlendingSceneGroups",
+                "SCENE_BLENDING_SCENE_GROUP_SUMMARY",
+                SwingSceneBlendingUndoDecoder::diffMatchedSceneGroup,
+                unset,
+                changes);
+    }
+
+    private static <T extends NamedEntry> void diffNamedEntries(
+            final List<T> beforeList,
+            final List<T> afterList,
+            final String property,
+            final String summaryToken,
+            final MatchedEntryDiffer<T> matchedDiffer,
+            final String unset,
+            final List<HistoryChange> changes) {
+        final Map<String, Integer> beforeByGuid = indexByGuid(beforeList);
+        final Map<String, Integer> afterByGuid = indexByGuid(afterList);
+        if (beforeByGuid != null && afterByGuid != null) {
             final Set<String> matchedGuids = new LinkedHashSet<>();
             final boolean sameMembership = beforeByGuid.size() == afterByGuid.size()
                     && beforeByGuid.keySet().equals(afterByGuid.keySet());
             for (int afterIdx = 0; afterIdx < afterList.size(); afterIdx++) {
-                final PlaylistSnapshot afterItem = afterList.get(afterIdx);
+                final T afterItem = afterList.get(afterIdx);
                 final String guid = afterItem.guid().orElseThrow();
                 final Integer beforeIdx = beforeByGuid.get(guid);
                 if (beforeIdx == null) {
                     changes.add(HistoryChange.set(
                             0,
-                            "sceneBlendingPlaylists",
+                            property,
                             unset,
                             encodeBoundedToken(
-                                    "SCENE_BLENDING_PLAYLIST_SUMMARY",
+                                    summaryToken,
                                     afterItem.label(afterIdx),
                                     Integer.toString(afterItem.totalItemCount()))));
                 } else {
                     matchedGuids.add(guid);
-                    final PlaylistSnapshot beforeItem = beforeList.get(beforeIdx);
+                    final T beforeItem = beforeList.get(beforeIdx);
                     if (sameMembership && beforeIdx != afterIdx) {
                         changes.add(HistoryChange.set(
                                 0,
-                                "sceneBlendingPlaylists",
+                                property,
                                 encodeBoundedToken(
                                         "SCENE_BLENDING_ORDER_POSITION",
                                         Integer.toString(beforeIdx + 1),
@@ -623,18 +648,18 @@ final class SwingSceneBlendingUndoDecoder {
                                         Integer.toString(afterIdx + 1),
                                         afterItem.label(afterIdx))));
                     }
-                    diffMatchedPlaylist(beforeItem, afterItem, afterIdx, unset, changes);
+                    matchedDiffer.diff(beforeItem, afterItem, afterIdx, unset, changes);
                 }
             }
             for (int beforeIdx = 0; beforeIdx < beforeList.size(); beforeIdx++) {
-                final PlaylistSnapshot beforeItem = beforeList.get(beforeIdx);
+                final T beforeItem = beforeList.get(beforeIdx);
                 final String guid = beforeItem.guid().orElseThrow();
                 if (!matchedGuids.contains(guid)) {
                     changes.add(HistoryChange.set(
                             0,
-                            "sceneBlendingPlaylists",
+                            property,
                             encodeBoundedToken(
-                                    "SCENE_BLENDING_PLAYLIST_SUMMARY",
+                                    summaryToken,
                                     beforeItem.label(beforeIdx),
                                     Integer.toString(beforeItem.totalItemCount())),
                             unset));
@@ -645,28 +670,22 @@ final class SwingSceneBlendingUndoDecoder {
 
         final int common = Math.min(beforeList.size(), afterList.size());
         for (int i = 0; i < common; i++) {
-            diffMatchedPlaylist(beforeList.get(i), afterList.get(i), i, unset, changes);
+            matchedDiffer.diff(beforeList.get(i), afterList.get(i), i, unset, changes);
         }
         for (int i = common; i < afterList.size(); i++) {
-            final PlaylistSnapshot added = afterList.get(i);
+            final T added = afterList.get(i);
             changes.add(HistoryChange.set(
                     0,
-                    "sceneBlendingPlaylists",
+                    property,
                     unset,
-                    encodeBoundedToken(
-                            "SCENE_BLENDING_PLAYLIST_SUMMARY",
-                            added.label(i),
-                            Integer.toString(added.totalItemCount()))));
+                    encodeBoundedToken(summaryToken, added.label(i), Integer.toString(added.totalItemCount()))));
         }
         for (int i = common; i < beforeList.size(); i++) {
-            final PlaylistSnapshot removed = beforeList.get(i);
+            final T removed = beforeList.get(i);
             changes.add(HistoryChange.set(
                     0,
-                    "sceneBlendingPlaylists",
-                    encodeBoundedToken(
-                            "SCENE_BLENDING_PLAYLIST_SUMMARY",
-                            removed.label(i),
-                            Integer.toString(removed.totalItemCount())),
+                    property,
+                    encodeBoundedToken(summaryToken, removed.label(i), Integer.toString(removed.totalItemCount())),
                     unset));
         }
     }
@@ -714,96 +733,6 @@ final class SwingSceneBlendingUndoDecoder {
                             label,
                             HistoryVocabulary.encodeValueToken(
                                     "ITEM_COUNT", Integer.toString(after.totalItemCount())))));
-        }
-    }
-
-    private static void diffSceneGroups(
-            final List<SceneGroupSnapshot> beforeList,
-            final List<SceneGroupSnapshot> afterList,
-            final String unset,
-            final List<HistoryChange> changes) {
-        final Map<String, Integer> beforeByGuid = indexByGuid(beforeList, SceneGroupSnapshot::guid);
-        final Map<String, Integer> afterByGuid = indexByGuid(afterList, SceneGroupSnapshot::guid);
-        final boolean useGuids = beforeByGuid != null && afterByGuid != null;
-
-        if (useGuids) {
-            final Set<String> matchedGuids = new LinkedHashSet<>();
-            final boolean sameMembership = beforeByGuid.size() == afterByGuid.size()
-                    && beforeByGuid.keySet().equals(afterByGuid.keySet());
-            for (int afterIdx = 0; afterIdx < afterList.size(); afterIdx++) {
-                final SceneGroupSnapshot afterItem = afterList.get(afterIdx);
-                final String guid = afterItem.guid().orElseThrow();
-                final Integer beforeIdx = beforeByGuid.get(guid);
-                if (beforeIdx == null) {
-                    changes.add(HistoryChange.set(
-                            0,
-                            "sceneBlendingSceneGroups",
-                            unset,
-                            encodeBoundedToken(
-                                    "SCENE_BLENDING_SCENE_GROUP_SUMMARY",
-                                    afterItem.label(afterIdx),
-                                    Integer.toString(afterItem.totalItemCount()))));
-                } else {
-                    matchedGuids.add(guid);
-                    final SceneGroupSnapshot beforeItem = beforeList.get(beforeIdx);
-                    if (sameMembership && beforeIdx != afterIdx) {
-                        changes.add(HistoryChange.set(
-                                0,
-                                "sceneBlendingSceneGroups",
-                                encodeBoundedToken(
-                                        "SCENE_BLENDING_ORDER_POSITION",
-                                        Integer.toString(beforeIdx + 1),
-                                        beforeItem.label(beforeIdx)),
-                                encodeBoundedToken(
-                                        "SCENE_BLENDING_ORDER_POSITION",
-                                        Integer.toString(afterIdx + 1),
-                                        afterItem.label(afterIdx))));
-                    }
-                    diffMatchedSceneGroup(beforeItem, afterItem, afterIdx, unset, changes);
-                }
-            }
-            for (int beforeIdx = 0; beforeIdx < beforeList.size(); beforeIdx++) {
-                final SceneGroupSnapshot beforeItem = beforeList.get(beforeIdx);
-                final String guid = beforeItem.guid().orElseThrow();
-                if (!matchedGuids.contains(guid)) {
-                    changes.add(HistoryChange.set(
-                            0,
-                            "sceneBlendingSceneGroups",
-                            encodeBoundedToken(
-                                    "SCENE_BLENDING_SCENE_GROUP_SUMMARY",
-                                    beforeItem.label(beforeIdx),
-                                    Integer.toString(beforeItem.totalItemCount())),
-                            unset));
-                }
-            }
-            return;
-        }
-
-        final int common = Math.min(beforeList.size(), afterList.size());
-        for (int i = 0; i < common; i++) {
-            diffMatchedSceneGroup(beforeList.get(i), afterList.get(i), i, unset, changes);
-        }
-        for (int i = common; i < afterList.size(); i++) {
-            final SceneGroupSnapshot added = afterList.get(i);
-            changes.add(HistoryChange.set(
-                    0,
-                    "sceneBlendingSceneGroups",
-                    unset,
-                    encodeBoundedToken(
-                            "SCENE_BLENDING_SCENE_GROUP_SUMMARY",
-                            added.label(i),
-                            Integer.toString(added.totalItemCount()))));
-        }
-        for (int i = common; i < beforeList.size(); i++) {
-            final SceneGroupSnapshot removed = beforeList.get(i);
-            changes.add(HistoryChange.set(
-                    0,
-                    "sceneBlendingSceneGroups",
-                    encodeBoundedToken(
-                            "SCENE_BLENDING_SCENE_GROUP_SUMMARY",
-                            removed.label(i),
-                            Integer.toString(removed.totalItemCount())),
-                    unset));
         }
     }
 
@@ -927,11 +856,10 @@ final class SwingSceneBlendingUndoDecoder {
         return guids;
     }
 
-    private static <T> Map<String, Integer> indexByGuid(
-            final List<T> entries, final java.util.function.Function<T, Optional<String>> guidExtractor) {
+    private static <T extends NamedEntry> Map<String, Integer> indexByGuid(final List<T> entries) {
         final Map<String, Integer> index = new LinkedHashMap<>(entries.size());
         for (int i = 0; i < entries.size(); i++) {
-            final Optional<String> guid = guidExtractor.apply(entries.get(i));
+            final Optional<String> guid = entries.get(i).guid();
             if (guid.isEmpty()) {
                 return null;
             }
@@ -940,6 +868,10 @@ final class SwingSceneBlendingUndoDecoder {
             }
         }
         return index;
+    }
+
+    private static boolean authorizedAlias(final VerifiedMemberResolver resolver, final String alias) {
+        return authorized(resolver, Set.of(alias));
     }
 
     private static int firstDiffIndex(final List<String> left, final List<String> right) {
