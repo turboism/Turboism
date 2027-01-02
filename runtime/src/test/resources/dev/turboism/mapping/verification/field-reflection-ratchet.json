@@ -18,7 +18,6 @@
       "dev/turboism/adapter/cubism/editor/ow/NativeOwPreviewBridge": 1,
       "dev/turboism/adapter/cubism/editor/ow/NativeOwWindowController": 1,
       "dev/turboism/adapter/cubism/editor/physics/NativePhysicsParameterSurfaceSupport": 3,
-      "dev/turboism/adapter/cubism/editor/physics/NativePhysicsSimulatorBridge": 3,
       "dev/turboism/adapter/cubism/editor/texture/EditorTextureAtlasAppendAccess": 3,
       "dev/turboism/adapter/cubism/editor/timeline/loopassist/TimelineLoopEditAssistHook": 1,
       "dev/turboism/adapter/cubism/filechooser/FileChooserHistoryHostAdapter": 2,

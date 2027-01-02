@@ -1,4 +1,4 @@
-package dev.turboism.update;
+package dev.turboism.update.state;
 
 import dev.turboism.runtime.env.HostOperatingSystem;
 import java.nio.file.Path;
@@ -15,7 +15,7 @@ import java.nio.file.Path;
  * {@code ~/.cache} on Windows and as the fallback (keeping the cache outside the default
  * {@code %LOCALAPPDATA%\Turboism} Windows installation root).</p>
  */
-final class FrameworkUpdatePaths {
+public final class FrameworkUpdatePaths {
 
     /** System property naming the running user's home directory. */
     private static final String HOME_PROPERTY = "user.home";
@@ -74,9 +74,11 @@ final class FrameworkUpdatePaths {
     private FrameworkUpdatePaths() {}
 
     /**
+     * Returns the absolute cache area the self-update download, stage and resource trees live under.
+     *
      * @return the absolute cache area the self-update download, stage and resource trees live under
      */
-    static Path selfUpdateArea() {
+    public static Path selfUpdateArea() {
         return selfUpdateArea(
                 HostOperatingSystem.osName(),
                 System.getProperty(HOME_PROPERTY, ABSENT),
@@ -84,12 +86,14 @@ final class FrameworkUpdatePaths {
     }
 
     /**
+     * Resolves the absolute cache area of the self-update trees.
+     *
      * @param osName the {@code os.name} value
      * @param userHome the {@code user.home} value
      * @param xdgCacheHome the {@code XDG_CACHE_HOME} value, or {@code null} when unset
      * @return the absolute cache area of the self-update trees
      */
-    static Path selfUpdateArea(final String osName, final String userHome, final String xdgCacheHome) {
+    public static Path selfUpdateArea(final String osName, final String userHome, final String xdgCacheHome) {
         return cacheRoot(osName, userHome, xdgCacheHome)
                 .resolve(PRODUCT_DIRECTORY)
                 .resolve(SELF_UPDATE_DIRECTORY)
@@ -98,12 +102,14 @@ final class FrameworkUpdatePaths {
     }
 
     /**
+     * Resolves the platform cache root the product keeps its own directory under.
+     *
      * @param osName the {@code os.name} value
      * @param userHome the {@code user.home} value
      * @param xdgCacheHome the {@code XDG_CACHE_HOME} value, or {@code null} when unset
      * @return the platform cache root the product keeps its own directory under
      */
-    static Path cacheRoot(final String osName, final String userHome, final String xdgCacheHome) {
+    public static Path cacheRoot(final String osName, final String userHome, final String xdgCacheHome) {
         if (isWindows(osName)) {
             return Path.of(userHome, HOME_CACHE_DIRECTORY);
         }
@@ -116,34 +122,36 @@ final class FrameworkUpdatePaths {
         return Path.of(userHome, HOME_CACHE_DIRECTORY);
     }
 
-    /** @return the launcher of the running JVM installation */
-    static Path launcher() {
+    /**
+     * Returns the launcher of the running JVM installation.
+     *
+     * @return the launcher of the running JVM installation
+     */
+    public static Path launcher() {
         return launcher(HostOperatingSystem.osName(), System.getProperty(JAVA_HOME_PROPERTY, ABSENT));
     }
 
     /**
+     * Returns the launcher path inside the JVM installation.
+     *
      * @param osName the {@code os.name} value
      * @param javaHome the {@code java.home} value
      * @return the launcher path inside the JVM installation
      */
-    static Path launcher(final String osName, final String javaHome) {
+    public static Path launcher(final String osName, final String javaHome) {
         return Path.of(javaHome, BIN_DIRECTORY, launcherName(osName));
     }
 
     /**
+     * Returns the launcher file name of the platform.
+     *
      * @param osName the {@code os.name} value
      * @return the launcher file name of the platform
      */
-    static String launcherName(final String osName) {
+    public static String launcherName(final String osName) {
         return isWindows(osName) ? WINDOWS_LAUNCHER : POSIX_LAUNCHER;
     }
 
-    /**
-     * Returns whether a directory variable states an absolute path.
-     *
-     * <p>A rooted value and a Windows drive value both count, so the answer does not depend on the
-     * host that resolves it; a blank or relative value falls back to the home cache root.</p>
-     */
     private static boolean declaredAbsolute(final String candidate) {
         if (candidate == null || candidate.isBlank()) {
             return false;
