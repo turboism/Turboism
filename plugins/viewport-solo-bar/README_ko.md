@@ -73,7 +73,8 @@ Live2D Cubism 모델링 캔버스 바로 위에 순수 이벤트 기반 솔로 �
 - `turboism.ui.toolbar.main.contribute`(`application`): 모델링 캔버스 상단에 선언형 뷰포트 솔로 바를 마운트합니다.
 - `turboism.ui.status.notify`(`application`): 선택된 객체 없이 솔로 동작을 호출하거나 실패했을 때 상태 표시줄 피드백을 표시합니다.
 - `turboism.cubism.model.read`(`application`): 활성 모델링 뷰의 솔로 상태와 표시 제어 사용 가능 여부를 읽습니다.
-- `turboism.cubism.model.write`(`application`): 모델링 뷰의 솔로 활성화, 대상 객체 집합, 마스크 색상 및 표시 제어를 업데이트합니다.
+- `turboism.cubism.model.write`(`application`): 모델링 뷰의 솔로 활성화, 대상 객체 집합, 마스크 색상 및 표시 제어를 업데이트하고 일시적 Rest Pose 미리보기 값을 적용합니다.
+- `turboism.cubism.model.observe`(`application`): 파라미터 값 및 구조 변경을 관찰하여 사용자 편집을 덮어쓰지 않고 일시적 Rest Pose 미리보기를 자동으로 종료합니다.
 - `turboism.cubism.selection.observe`(`application`): 선택 변경을 관찰하고 솔로 모드 진입 또는 갱신 시 선택된 모델 객체 ID를 읽습니다.
 - `turboism.cubism.project.read`(`application`): 문서 전환 및 닫기를 관찰하여 뷰포트 솔로 바를 새로 고치거나 숨깁니다.
 - `turboism.event.subscribe`(`application`): 솔로 상태, 선택 및 문서 수명 주기 이벤트를 구독하여 순수 이벤트 기반으로 갱신합니다.

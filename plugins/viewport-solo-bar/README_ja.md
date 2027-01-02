@@ -73,7 +73,8 @@ Live2D Cubism モデリングキャンバスの直上に純粋なイベント駆
 - `turboism.ui.toolbar.main.contribute`（`application`）：モデリングキャンバス上部に宣言的なビューポートソロバーを配置します。
 - `turboism.ui.status.notify`（`application`）：未選択状態でソロ操作を実行した場合や失敗時にステータスバー通知を表示します。
 - `turboism.cubism.model.read`（`application`）：アクティブなモデリングビューのソロ状態と表示制御の利用可否を読み取ります。
-- `turboism.cubism.model.write`（`application`）：モデリングビューのソロ有効化、対象オブジェクト集合、マスク色、および表示制御を更新します。
+- `turboism.cubism.model.write`（`application`）：モデリングビューのソロ有効化、対象オブジェクト集合、マスク色、および表示制御を更新し、一時的な Rest Pose プレビュー値を適用します。
+- `turboism.cubism.model.observe`（`application`）：パラメーター値と構造の変更を監視し、ユーザーの編集を上書きせずに一時的な Rest Pose プレビューを自動終了します。
 - `turboism.cubism.selection.observe`（`application`）：選択変更を監視し、ソロモードの開始または更新時に選択中モデルオブジェクト ID を読み取ります。
 - `turboism.cubism.project.read`（`application`）：ドキュメントの切り替えや終了を監視し、ビューポートソロバーを更新または非表示にします。
 - `turboism.event.subscribe`（`application`）：ソロ状態・選択・ドキュメントライフサイクルイベントを購読し、純粋なイベント駆動更新を行います。

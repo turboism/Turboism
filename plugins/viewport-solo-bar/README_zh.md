@@ -73,7 +73,8 @@ interface: none
 - `turboism.ui.toolbar.main.contribute`（`application`）：在建模画布上方挂载声明式视口独显快捷条。
 - `turboism.ui.status.notify`（`application`）：在未选中对象触发独显或操作失败时展示状态栏反馈。
 - `turboism.cubism.model.read`（`application`）：读取当前建模视图的独显状态与显示控制可用性。
-- `turboism.cubism.model.write`（`application`）：更新建模视图的独显开关、目标对象集合、遮罩颜色与显示控制项。
+- `turboism.cubism.model.write`（`application`）：更新建模视图的独显开关、目标对象集合、遮罩颜色与显示控制项，并应用临时 Rest Pose 预览值。
+- `turboism.cubism.model.observe`（`application`）：监听参数值与结构变更，在不覆盖用户编辑的情况下自动退出临时 Rest Pose 预览。
 - `turboism.cubism.selection.observe`（`application`）：监听选区变更并在进入或更新独显模式时读取选中模型对象 ID。
 - `turboism.cubism.project.read`（`application`）：监听文档切换与关闭事件以刷新或隐藏视口独显快捷条。
 - `turboism.event.subscribe`（`application`）：订阅独显状态、选区与文档生命周期事件以实现纯事件驱动刷新。
