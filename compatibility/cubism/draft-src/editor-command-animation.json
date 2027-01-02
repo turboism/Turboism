@@ -1,28 +1,6 @@
 {
   "family": "editor-command-animation",
-  "releases": [
-    "5.0.00",
-    "5.0.01",
-    "5.0.02",
-    "5.0.03",
-    "5.0.04",
-    "5.0.05",
-    "5.0.06",
-    "5.1.00",
-    "5.1.01",
-    "5.1.02",
-    "5.1.03",
-    "5.2.00",
-    "5.2.01",
-    "5.2.02",
-    "5.2.03",
-    "5.3.00",
-    "5.3.01",
-    "5.3.02",
-    "5.3.03",
-    "5.3.04",
-    "5.3.05"
-  ],
+  "releases": "5.0.00-",
   "templates": [
     {
       "annotations": {
@@ -37,668 +15,668 @@
   "entries": {
     "cubism.editor-command.animation.animation-content.scene-docs": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.attr-f.get-key-frames": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.attr-f.get-value-data": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.attr.get-id": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.attr.get-option-param": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.attr.get-value": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.attr.is-editable": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.attr.option-key-fade-in-msec": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.attr.option-key-fade-out-msec": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.attr.set-option-param": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.attr.set-value-auto": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.bezier-ctrl-point.corner": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.bezier-ctrl-point.pos": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.bezier-ctrl-point.set-corner": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.bezier-ctrl-point.set-pos": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.bezier-ctrl-point.set-value": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.bezier-ctrl-point.value": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.bezier-point.next": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.bezier-point.pos": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.bezier-point.prev": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.bezier-point.value": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.carray-list.create": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.companion": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.create": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.effect.companion": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.effect.companion.key-attr-fade-in": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.effect.companion.key-attr-fade-out": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.effect.get-attr": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.effect.get-attr-list": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.group-undo.add-edit": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.id.value": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.java-sound-track.class": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.java-sound-track.get-sound-level": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.lipsync.attr-base": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.lipsync.attr-effect-level": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.lipsync.attr-scale": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.lipsync.attr-sound-level": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.lipsync.companion": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.lipsync.get-effect-parameter-attr-ids": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.lipsync.is-invert": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.lipsync.is-relative": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.lipsync.set-effect-parameter-attr-ids": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.lipsync.set-invert": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.lipsync.set-relative": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.lipsync.sync-track-guid": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.lipsync.volume-type-sound-source": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.lipsync.volume-type-track-output": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.live2d-model-track.class": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.live2d-model-track.model-source-file": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.model-track.class": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.model-track.get-key-param": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.model-track.get-lipsync": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.model-track.set-lipsync": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.movie-info.get-fade-in": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.movie-info.get-fade-out": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.movie-info.get-fps": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.movie-info.set-fade-in": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.movie-info.set-fade-out": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.movie-sound-level.get-level01": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.mutable-sequence.class": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.mutable-sequence.clear": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.mutable-sequence.companion": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.mutable-sequence.create": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.mutable-sequence.curve-type": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.mutable-sequence.force-update": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.mutable-sequence.get-double-value": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.mutable-sequence.optimize-curve": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.mutable-sequence.point": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.mutable-sequence.points": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.mutable-sequence.remove-double-value-auto": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.mutable-sequence.set-curve-type": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.mutable-sequence.set-double-value-auto": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.open-content": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.opener-instance": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.progress.class": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.scene-doc.animation-content": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.scene-doc.edit-mode": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.scene-doc.mark-dirty": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.scene-doc.movie-info": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.scene-doc.scene-source": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.scene-edit-mode.begin-edit": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.scene-edit-mode.end-edit": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.scene-edit-mode.is-editing": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.scene-edit-mode.selector": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.scene-source.all-tracks": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.scene-source.get-track-source": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.scene-source.guid": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.scene-source.movie-info": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.scene-source.scene-name": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.scene-source.timeline-info": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.scene-track.class": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.scene-track.get-sound-level": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.setup": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.simple-undo.create": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.sound-effect.attr-volume": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.sound-track.class": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.sound-track.get-start-frame": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.timeline-info.active-track": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.timeline-info.selected-attrs": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.track-guid.class": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.track-selector.selected-guids": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.track.get-end": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.track.get-guid": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.track.get-mute": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.track.get-name": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.track.get-sound-effect": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.track.get-start": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.undo-factory.create": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.undo-factory.instance": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.animation.verify": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ]
   },
   "envelopes": [
     {
-      "versions": "5.0.00-5.3.05",
+      "versions": "5.0.00-",
       "value": {
         "cubismVersion": "${version}",
         "format": "turboism.mapping.pack",
