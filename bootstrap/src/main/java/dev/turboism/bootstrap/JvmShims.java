@@ -38,6 +38,15 @@ final class JvmShims {
             final Instrumentation instrumentation,
             final AgentOptions options,
             final LoadedClassSnapshot loadedClasses) {
+        install(attachmentMode, instrumentation, options, loadedClasses, null);
+    }
+
+    static void install(
+            final StartupSuppressionInstaller.AttachmentMode attachmentMode,
+            final Instrumentation instrumentation,
+            final AgentOptions options,
+            final LoadedClassSnapshot loadedClasses,
+            final StartupSuppressionInstaller.HostArtifactContext hostArtifactContext) {
         SESSION_SAFE_MODE.set(options.safeMode());
         final Instrumentation startupInstrumentation =
                 HookInstrumentation.wrap(instrumentation, "startup-suppression", loadedClasses, null);
@@ -48,6 +57,7 @@ final class JvmShims {
                 System.getProperty("java.class.path", ""),
                 Path.of(System.getProperty("user.dir", ".")),
                 options.safeMode(),
+                hostArtifactContext,
                 code -> RuntimeDiagnostics.debug("bootstrap", "Startup suppression: " + code));
         if (!STARTUP_SUPPRESSION.compareAndSet(null, startupSuppression)) {
             startupSuppression.close();
