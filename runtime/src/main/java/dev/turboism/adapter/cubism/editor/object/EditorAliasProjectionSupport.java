@@ -36,11 +36,8 @@ import java.util.stream.Collectors;
 abstract class EditorAliasProjectionSupport {
 
     static final String ALIAS_KEYFORMS_ALIAS = "cubism.editor-model.alias-source.keyforms";
-
     static final String ALIAS_NULL_COLOR_MESSAGE = "Alias form color object is unavailable.";
-
     static final String ALIAS_DEFAULT_EDIT_DENIED = "default ordinary Alias keyform cannot be modified directly";
-
     static final int MAX_BATCH_TARGETS = 4096;
 
     VerifiedMemberResolver resolver;
@@ -72,13 +69,9 @@ abstract class EditorAliasProjectionSupport {
     }
 
     EditorModelGuard modelGuard;
-
     EditorObjectBindingReadAccess bindingReads;
-
     EditorAuthoringWriter authoringWriter;
-
     volatile ModelObjectLifecycleEvents modelObjectLifecycleEvents;
-
     volatile AliasLifecycleEvents aliasLifecycleEvents = new AliasLifecycleEvents();
 
     final class EditorAlias
@@ -205,26 +198,31 @@ abstract class EditorAliasProjectionSupport {
         @Override
         public void setId(final AliasId newId) {
             final AliasId checked = Objects.requireNonNull(newId, "id");
-            EditorHostThread.dispatch("Cubism Alias ID write", () -> {
-                requireWriteAuthorized();
-                final AliasBinding cur = current();
-                if (cur.id().equals(checked)) {
-                    return null;
-                }
-                if (bindings(source, model).stream().anyMatch(b -> b.id().equals(checked))) {
-                    throw new IllegalArgumentException("Alias ID is already present: " + checked.value());
-                }
-                final String prevIdText = cur.id().value();
-                writeAlias(
-                        source,
-                        cur,
-                        "Turboism: Set Alias ID",
-                        () -> applyHostId(cur, checked.value()),
-                        () -> current().id().equals(checked),
-                        () -> applyHostId(cur, prevIdText),
-                        () -> current().id().value().equals(prevIdText));
-                return null;
-            });
+            EditorModelObjectLifecycleSupport.runSetId(
+                    modelObjectLifecycleEvents,
+                    ModelObjectKind.ALIAS,
+                    new ModelObjectReference(ModelObjectKind.ALIAS, id.value()),
+                    checked.value(),
+                    () -> EditorHostThread.dispatch("Cubism Alias ID write", () -> {
+                        requireWriteAuthorized();
+                        final AliasBinding cur = current();
+                        if (cur.id().equals(checked)) {
+                            return null;
+                        }
+                        if (bindings(source, model).stream().anyMatch(b -> b.id().equals(checked))) {
+                            throw new IllegalArgumentException("Alias ID is already present: " + checked.value());
+                        }
+                        final String prevIdText = cur.id().value();
+                        writeAlias(
+                                source,
+                                cur,
+                                "Turboism: Set Alias ID",
+                                () -> applyHostId(cur, checked.value()),
+                                () -> current().id().equals(checked),
+                                () -> applyHostId(cur, prevIdText),
+                                () -> current().id().value().equals(prevIdText));
+                        return null;
+                    }));
         }
 
         private void applyHostId(final AliasBinding cur, final String idText) {

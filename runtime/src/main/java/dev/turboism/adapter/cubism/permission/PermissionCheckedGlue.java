@@ -85,8 +85,8 @@ final class PermissionCheckedGlue implements dev.turboism.sdk.cubism.model.Glue 
     @Override
     public void setId(final dev.turboism.sdk.cubism.model.GlueId id) {
         facade.requireModelWrite("glue.setId");
-        facade.runSemanticConfirmed(
-                CubismOperation.UPDATE_GLUE_PROPERTIES, delegate.id().value(), () -> delegate.setId(id));
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate, CubismOperation.UPDATE_GLUE_PROPERTIES, delegate.id().value(), () -> delegate.setId(id));
     }
 
     @Override

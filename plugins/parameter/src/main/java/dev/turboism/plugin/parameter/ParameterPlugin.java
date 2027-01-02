@@ -141,6 +141,9 @@ public final class ParameterPlugin implements CubismPlugin {
 
     @Override
     public void disable() {
+        if (csvService != null) {
+            csvService.closeActiveImportHandles();
+        }
         logger.info("ParameterPlugin disabled");
     }
 

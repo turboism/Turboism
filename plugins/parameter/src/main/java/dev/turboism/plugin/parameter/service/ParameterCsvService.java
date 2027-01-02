@@ -13,17 +13,12 @@ import dev.turboism.sdk.cubism.core.CoreRuntimeInfo;
 import dev.turboism.sdk.cubism.core.CoreVersion;
 import dev.turboism.sdk.cubism.deformbrush.DeformBrushCapabilities;
 import dev.turboism.sdk.cubism.deformbrush.DeformBrushService;
-import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.CubismModel;
-import dev.turboism.sdk.cubism.model.Parameter;
-import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
-import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome;
-import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
+import dev.turboism.sdk.ui.ChoiceDialogRequest;
 import dev.turboism.sdk.ui.DialogRequest;
-import dev.turboism.sdk.ui.FileChooserRequest;
 import dev.turboism.sdk.ui.FormDialogField;
 import dev.turboism.sdk.ui.FormDialogRequest;
 import dev.turboism.sdk.ui.FormFieldKind;
@@ -38,11 +33,12 @@ import dev.turboism.sdk.ui.UserFileRequest;
 import dev.turboism.sdk.ui.UserFileRequestStatus;
 import java.text.MessageFormat;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 
 /**
@@ -87,6 +83,10 @@ public final class ParameterCsvService {
     static final String EXPORT_OPTIONS_DIALOG_ID = "parameter.csv.export.options";
     static final String IMPORT_OPTIONS_DIALOG_ID = "parameter.csv.import.options";
     static final String IMPORT_CONFIRM_DIALOG_ID = "parameter.csv.import.confirm";
+    static final String IMPORT_ENCODING_MISMATCH_DIALOG_ID = "parameter.csv.import.encoding-mismatch";
+    static final String IMPORT_CONFIRM_OPTION_ID = "confirm";
+    static final String IMPORT_ENCODING_MISMATCH_OPTION_ID = "switch-encoding";
+    static final String ACTION_BACK_TO_OPTIONS = "back-to-options";
     static final String FIELD_ENCODING = "encoding";
     static final String FIELD_EXPORT_MODE = "exportMode";
     static final String FIELD_IMPORT_MODE = "importMode";
@@ -103,9 +103,11 @@ public final class ParameterCsvService {
     private final UserFileAccessService userFiles;
     private final EditorCommandService editorCommands;
     private final PluginLocalization localization;
+    private final ParameterCsvErrorFormatter errorFormatter;
     private final Supplier<Optional<String>> cubismVersionSupplier;
     private final boolean nativeWorkflowDefault;
     private final PluginLogger logger;
+    private final Set<UserFileHandle> activeImportHandles = ConcurrentHashMap.newKeySet();
 
     private String lastExportCsv = "";
 
@@ -215,9 +217,20 @@ public final class ParameterCsvService {
         this.userFiles = Objects.requireNonNull(userFiles, "userFiles");
         this.editorCommands = Objects.requireNonNull(editorCommands, "editorCommands");
         this.localization = Objects.requireNonNull(localization, "localization");
+        this.errorFormatter = new ParameterCsvErrorFormatter(this.localization);
         this.cubismVersionSupplier = Objects.requireNonNull(cubismVersionSupplier, "cubismVersionSupplier");
         this.nativeWorkflowDefault = nativeWorkflowDefault;
         this.logger = Objects.requireNonNull(pluginContext.logger(), "pluginContext.logger()");
+    }
+
+    /**
+     * Closes any active session-scoped native CSV import file handles held open across option and
+     * confirmation dialogs. Intended for plugin disable/teardown cleanup.
+     */
+    public void closeActiveImportHandles() {
+        for (final UserFileHandle handle : List.copyOf(activeImportHandles)) {
+            closeQuietly(handle);
+        }
     }
 
     /**
@@ -327,7 +340,9 @@ public final class ParameterCsvService {
             if (error != null) {
                 logger.warn("Parameter CSV export file request failed: " + safeMessage(error));
                 uiHost.notifyStatus(new StatusNotification(
-                        EXPORT_FAILED, "WARNING", format("parameter.csv.export.failed", safeMessage(error))));
+                        EXPORT_FAILED,
+                        "WARNING",
+                        format("parameter.csv.export.failed", errorFormatter.formatUnexpectedError())));
                 return;
             }
             if (result == null || result.status() == UserFileRequestStatus.CANCELED) {
@@ -338,8 +353,8 @@ public final class ParameterCsvService {
             if (result.status() != UserFileRequestStatus.GRANTED
                     || result.handle().isEmpty()) {
                 final String detail = result.error()
-                        .map(err -> err.code().name())
-                        .orElse(result.status().name());
+                        .map(err -> errorFormatter.formatUserFileError(err.code()))
+                        .orElseGet(() -> errorFormatter.formatUserFileRequestStatus(result.status()));
                 uiHost.notifyStatus(new StatusNotification(
                         EXPORT_UNAVAILABLE, "WARNING", format("parameter.csv.export.failed", detail)));
                 return;
@@ -373,12 +388,14 @@ public final class ParameterCsvService {
                             "WARNING",
                             format(
                                     "parameter.csv.export.failed",
-                                    cmdResult.status().name())));
+                                    errorFormatter.formatCommandStatus(cmdResult.status()))));
                 }
             } catch (RuntimeException failure) {
                 logger.warn("Parameter CSV export command failed: " + safeMessage(failure));
                 uiHost.notifyStatus(new StatusNotification(
-                        EXPORT_FAILED, "WARNING", format("parameter.csv.export.failed", safeMessage(failure))));
+                        EXPORT_FAILED,
+                        "WARNING",
+                        format("parameter.csv.export.failed", errorFormatter.formatUnexpectedError())));
             }
         });
     }
@@ -415,7 +432,9 @@ public final class ParameterCsvService {
             if (error != null) {
                 logger.warn("Parameter CSV import file request failed: " + safeMessage(error));
                 uiHost.notifyStatus(new StatusNotification(
-                        IMPORT_FAILED, "WARNING", format("parameter.csv.import.failed", safeMessage(error))));
+                        IMPORT_FAILED,
+                        "WARNING",
+                        format("parameter.csv.import.failed", errorFormatter.formatUnexpectedError())));
                 return;
             }
             if (result == null || result.status() == UserFileRequestStatus.CANCELED) {
@@ -426,22 +445,28 @@ public final class ParameterCsvService {
             if (result.status() != UserFileRequestStatus.GRANTED
                     || result.handle().isEmpty()) {
                 final String detail = result.error()
-                        .map(err -> err.code().name())
-                        .orElse(result.status().name());
+                        .map(err -> errorFormatter.formatUserFileError(err.code()))
+                        .orElseGet(() -> errorFormatter.formatUserFileRequestStatus(result.status()));
                 uiHost.notifyStatus(new StatusNotification(
                         IMPORT_UNAVAILABLE, "WARNING", format("parameter.csv.import.failed", detail)));
                 return;
             }
 
             final UserFileHandle handle = result.handle().orElseThrow();
-            openImportOptionsDialog(handle);
+            activeImportHandles.add(handle);
+            openImportOptionsDialog(new ImportSession(handle), EditorCsvEncoding.UTF_8, false);
         });
     }
 
-    private void openImportOptionsDialog(final UserFileHandle handle) {
+    private void openImportOptionsDialog(
+            final ImportSession session,
+            final EditorCsvEncoding initialEncoding,
+            final boolean initialReplaceExisting) {
         final List<EditorCsvEncoding> supportedEncodings = supportedEncodings();
         final List<String> encodingChoices =
                 supportedEncodings.stream().map(EditorCsvEncoding::charsetName).toList();
+        final EditorCsvEncoding selectedEncoding =
+                supportedEncodings.contains(initialEncoding) ? initialEncoding : EditorCsvEncoding.UTF_8;
         final String incrementalLabel = text("parameter.csv.import.mode.incremental");
         final String replaceLabel = text("parameter.csv.import.mode.replace");
 
@@ -452,13 +477,13 @@ public final class ParameterCsvService {
                         new FormDialogField(
                                 FIELD_ENCODING,
                                 text("parameter.csv.encoding.label"),
-                                EditorCsvEncoding.UTF_8.charsetName(),
+                                selectedEncoding.charsetName(),
                                 FormFieldKind.SELECT,
                                 encodingChoices),
                         new FormDialogField(
                                 FIELD_IMPORT_MODE,
                                 text("parameter.csv.import.mode.label"),
-                                incrementalLabel,
+                                initialReplaceExisting ? replaceLabel : incrementalLabel,
                                 FormFieldKind.SELECT,
                                 List.of(incrementalLabel, replaceLabel))),
                 text("parameter.csv.import.accept"),
@@ -467,7 +492,7 @@ public final class ParameterCsvService {
         try {
             uiHost.openFormDialog(optionsRequest, (accepted, actionId, values) -> {
                 if (!accepted) {
-                    closeQuietly(handle);
+                    closeQuietly(session.handle());
                     uiHost.notifyStatus(new StatusNotification(
                             IMPORT_CANCELLED, "WARNING", text("parameter.csv.import.cancelled")));
                     return;
@@ -476,10 +501,10 @@ public final class ParameterCsvService {
                         resolveChosenEncoding(values == null ? null : values.get(FIELD_ENCODING), supportedEncodings);
                 final boolean replaceExisting =
                         replaceLabel.equals(values == null ? null : values.get(FIELD_IMPORT_MODE));
-                readPreviewAndConfirmImport(handle, encoding, replaceExisting);
+                readPreviewAndConfirmImport(session, encoding, replaceExisting);
             });
         } catch (RuntimeException dialogFailure) {
-            closeQuietly(handle);
+            closeQuietly(session.handle());
             logger.warn("Parameter CSV import options dialog failed: " + safeMessage(dialogFailure));
             uiHost.notifyStatus(
                     new StatusNotification(IMPORT_UNAVAILABLE, "WARNING", text("parameter.csv.import.unavailable")));
@@ -487,134 +512,125 @@ public final class ParameterCsvService {
     }
 
     private void readPreviewAndConfirmImport(
-            final UserFileHandle handle, final EditorCsvEncoding encoding, final boolean replaceExisting) {
+            final ImportSession session, final EditorCsvEncoding encoding, final boolean replaceExisting) {
+        final byte[] cachedBytes = session.previewBytes();
+        if (cachedBytes != null) {
+            preflightAndConfirmImport(session, cachedBytes, encoding, replaceExisting);
+            return;
+        }
         userFiles
-                .readBytes(handle, NativeParameterCsvPreflight.MAX_PREVIEW_BYTES)
+                .readBytes(session.handle(), NativeParameterCsvPreflight.MAX_PREVIEW_BYTES)
                 .whenComplete((readResult, error) -> {
                     if (error != null) {
-                        closeQuietly(handle);
+                        closeQuietly(session.handle());
                         logger.warn("Parameter CSV preview read failed: " + safeMessage(error));
                         uiHost.notifyStatus(new StatusNotification(
-                                IMPORT_FAILED, "WARNING", format("parameter.csv.import.failed", safeMessage(error))));
+                                IMPORT_FAILED,
+                                "WARNING",
+                                format("parameter.csv.import.failed", errorFormatter.formatUnexpectedError())));
                         return;
                     }
-                    if (readResult == null
-                            || readResult.error().isPresent()
-                            || readResult.value().isEmpty()) {
-                        closeQuietly(handle);
-                        final String detail = readResult == null
-                                ? "unreadable file"
-                                : readResult
-                                        .error()
-                                        .map(err -> err.code().name())
-                                        .orElse("empty file");
+                    if (readResult == null) {
+                        closeQuietly(session.handle());
+                        uiHost.notifyStatus(new StatusNotification(
+                                IMPORT_FAILED,
+                                "WARNING",
+                                format("parameter.csv.import.failed", errorFormatter.formatUnreadableFile())));
+                        return;
+                    }
+                    if (readResult.error().isPresent()) {
+                        closeQuietly(session.handle());
+                        uiHost.notifyStatus(new StatusNotification(
+                                IMPORT_FAILED,
+                                "WARNING",
+                                format(
+                                        "parameter.csv.import.failed",
+                                        errorFormatter.formatUserFileError(
+                                                readResult.error().orElseThrow().code()))));
+                        return;
+                    }
+                    if (readResult.truncated()) {
+                        closeQuietly(session.handle());
+                        final String detail = errorFormatter.formatPreflightIssue(
+                                NativeParameterCsvPreflight.PreflightIssue.previewSizeExceeded(
+                                        NativeParameterCsvPreflight.MAX_PREVIEW_BYTES));
                         uiHost.notifyStatus(new StatusNotification(
                                 IMPORT_FAILED, "WARNING", format("parameter.csv.import.failed", detail)));
                         return;
                     }
-                    if (readResult.truncated()) {
-                        closeQuietly(handle);
+                    if (readResult.value().isEmpty() || readResult.value().orElseThrow().length == 0) {
+                        closeQuietly(session.handle());
                         uiHost.notifyStatus(new StatusNotification(
                                 IMPORT_FAILED,
                                 "WARNING",
-                                format(
-                                        "parameter.csv.import.failed",
-                                        "CSV exceeds maximum preview size of "
-                                                + NativeParameterCsvPreflight.MAX_PREVIEW_BYTES + " bytes")));
+                                format("parameter.csv.import.failed", errorFormatter.formatEmptyFile())));
                         return;
                     }
 
-                    final NativeParameterCsvPreflight.ParseResult parsed =
-                            NativeParameterCsvPreflight.parse(readResult.value().orElseThrow(), encoding.charset());
-                    if (!parsed.errors().isEmpty()) {
-                        closeQuietly(handle);
-                        uiHost.notifyStatus(new StatusNotification(
-                                IMPORT_FAILED,
-                                "WARNING",
-                                format(
-                                        "parameter.csv.import.failed",
-                                        parsed.errors().get(0))));
-                        return;
-                    }
-                    if (parsed.isEmpty()) {
-                        closeQuietly(handle);
-                        uiHost.notifyStatus(new StatusNotification(
-                                IMPORT_UNAVAILABLE,
-                                "WARNING",
-                                format("parameter.csv.import.failed", "no parameter rows")));
-                        return;
-                    }
-
-                    final NativeParameterCsvPreflight.ImportImpactSummary summary;
-                    try {
-                        summary = analyzePreflightOnUiThread(parsed, replaceExisting);
-                    } catch (RuntimeException preflightFailure) {
-                        closeQuietly(handle);
-                        logger.warn("Parameter CSV preflight analysis failed: " + safeMessage(preflightFailure));
-                        uiHost.notifyStatus(new StatusNotification(
-                                IMPORT_FAILED,
-                                "WARNING",
-                                format("parameter.csv.import.failed", safeMessage(preflightFailure))));
-                        return;
-                    }
-                    if (summary == null) {
-                        closeQuietly(handle);
-                        uiHost.notifyStatus(new StatusNotification(
-                                IMPORT_UNAVAILABLE, "WARNING", text("parameter.csv.import.no-model")));
-                        return;
-                    }
-                    final String confirmBody = buildImportConfirmationBody(summary, replaceExisting);
-                    final boolean confirmed;
-                    try {
-                        confirmed = uiHost.confirmDialog(new DialogRequest(
-                                IMPORT_CONFIRM_DIALOG_ID, text("parameter.csv.import.confirm.title"), confirmBody));
-                    } catch (RuntimeException confirmFailure) {
-                        closeQuietly(handle);
-                        logger.warn("Parameter CSV import confirmation dialog failed: " + safeMessage(confirmFailure));
-                        uiHost.notifyStatus(new StatusNotification(
-                                IMPORT_FAILED,
-                                "WARNING",
-                                format("parameter.csv.import.failed", safeMessage(confirmFailure))));
-                        return;
-                    }
-
-                    if (!confirmed) {
-                        closeQuietly(handle);
-                        uiHost.notifyStatus(new StatusNotification(
-                                IMPORT_CANCELLED, "WARNING", text("parameter.csv.import.cancelled")));
-                        return;
-                    }
-
-                    try (handle) {
-                        final EditorCsvParameterImportOptions options =
-                                new EditorCsvParameterImportOptions(encoding, replaceExisting);
-                        final EditorCommandResult cmdResult = editorCommands.execute(new EditorFileCommandRequest(
-                                EditorFileCommand.CSV_IMPORT_MODEL_IDS_PARAMETER,
-                                handle,
-                                EditorOverwritePolicy.REJECT_EXISTING,
-                                Optional.of(options)));
-                        if (cmdResult.executed()) {
-                            uiHost.notifyStatus(new StatusNotification(
-                                    IMPORT_COMPLETED,
-                                    "INFO",
-                                    format(
-                                            "parameter.csv.import.completed",
-                                            summary.incomingParameterCount(),
-                                            summary.incomingGroupCount())));
-                        } else {
-                            uiHost.notifyStatus(new StatusNotification(
-                                    IMPORT_FAILED,
-                                    "WARNING",
-                                    format(
-                                            "parameter.csv.import.failed",
-                                            cmdResult.status().name())));
-                        }
-                    } catch (RuntimeException failure) {
-                        logger.warn("Parameter CSV import command failed: " + safeMessage(failure));
-                        uiHost.notifyStatus(new StatusNotification(
-                                IMPORT_FAILED, "WARNING", format("parameter.csv.import.failed", safeMessage(failure))));
-                    }
+                    final byte[] previewBytes = readResult.value().orElseThrow();
+                    session.setPreviewBytes(previewBytes);
+                    preflightAndConfirmImport(session, previewBytes, encoding, replaceExisting);
                 });
+    }
+
+    private void preflightAndConfirmImport(
+            final ImportSession session,
+            final byte[] previewBytes,
+            final EditorCsvEncoding encoding,
+            final boolean replaceExisting) {
+        final NativeParameterCsvPreflight.ParseResult parsed =
+                NativeParameterCsvPreflight.parse(previewBytes, encoding, supportedEncodings());
+        if (parsed.hasIssues()) {
+            final Optional<NativeParameterCsvPreflight.PreflightIssue> mismatch = parsed.encodingMismatchIssue();
+            if (mismatch.isPresent()
+                    && mismatch.orElseThrow().suggestedEncoding().isPresent()) {
+                final NativeParameterCsvPreflight.PreflightIssue issue = mismatch.orElseThrow();
+                final EditorCsvEncoding suggested = issue.suggestedEncoding().orElseThrow();
+                uiHost.notifyStatus(new StatusNotification(
+                        IMPORT_FAILED,
+                        "WARNING",
+                        format("parameter.csv.import.failed", errorFormatter.formatPreflightIssue(issue))));
+                promptEncodingMismatchRetry(session, issue, suggested, replaceExisting);
+                return;
+            }
+            closeQuietly(session.handle());
+            uiHost.notifyStatus(new StatusNotification(
+                    IMPORT_FAILED,
+                    "WARNING",
+                    format(
+                            "parameter.csv.import.failed",
+                            errorFormatter.formatPreflightIssue(parsed.issues().get(0)))));
+            return;
+        }
+        if (parsed.isEmpty()) {
+            closeQuietly(session.handle());
+            uiHost.notifyStatus(new StatusNotification(
+                    IMPORT_UNAVAILABLE,
+                    "WARNING",
+                    format("parameter.csv.import.failed", errorFormatter.formatNoParameterRows())));
+            return;
+        }
+
+        final NativeParameterCsvPreflight.ImportImpactSummary summary;
+        try {
+            summary = analyzePreflightOnUiThread(parsed, replaceExisting);
+        } catch (RuntimeException preflightFailure) {
+            closeQuietly(session.handle());
+            logger.warn("Parameter CSV preflight analysis failed: " + safeMessage(preflightFailure));
+            uiHost.notifyStatus(new StatusNotification(
+                    IMPORT_FAILED,
+                    "WARNING",
+                    format("parameter.csv.import.failed", errorFormatter.formatUnexpectedError())));
+            return;
+        }
+        if (summary == null) {
+            closeQuietly(session.handle());
+            uiHost.notifyStatus(
+                    new StatusNotification(IMPORT_UNAVAILABLE, "WARNING", text("parameter.csv.import.no-model")));
+            return;
+        }
+
+        openImportConfirmationDialog(session, summary, encoding, replaceExisting);
     }
 
     private NativeParameterCsvPreflight.ImportImpactSummary analyzePreflightOnUiThread(
@@ -629,29 +645,142 @@ public final class ParameterCsvService {
         return uiScheduler != null ? uiScheduler.callOnUiThread(work, PREFLIGHT_UI_TIMEOUT) : work.get();
     }
 
-    private String buildImportConfirmationBody(
-            final NativeParameterCsvPreflight.ImportImpactSummary summary, final boolean replaceExisting) {
-        if (replaceExisting) {
-            return format(
-                    "parameter.csv.import.confirm.body.replace",
-                    summary.removedParameterCount(),
-                    summary.removedNonRootGroupCount(),
-                    summary.incomingParameterCount(),
-                    summary.incomingGroupCount(),
-                    summary.affectedBindingCount(),
-                    summary.affectedBoundParameterCount(),
-                    summary.conflictCount());
+    private void promptEncodingMismatchRetry(
+            final ImportSession session,
+            final NativeParameterCsvPreflight.PreflightIssue issue,
+            final EditorCsvEncoding suggestedEncoding,
+            final boolean replaceExisting) {
+        final ChoiceDialogRequest dialogRequest =
+                errorFormatter.buildEncodingMismatchChoiceDialog(issue, suggestedEncoding);
+        try {
+            uiHost.openChoiceDialog(dialogRequest, (optionId, actionId) -> {
+                if (optionId != null) {
+                    openImportOptionsDialog(session, suggestedEncoding, replaceExisting);
+                } else {
+                    closeQuietly(session.handle());
+                    uiHost.notifyStatus(new StatusNotification(
+                            IMPORT_CANCELLED, "WARNING", text("parameter.csv.import.cancelled")));
+                }
+            });
+        } catch (UnsupportedOperationException unsupported) {
+            final boolean retry;
+            try {
+                retry = uiHost.confirmDialog(new DialogRequest(
+                        IMPORT_ENCODING_MISMATCH_DIALOG_ID, dialogRequest.title(), dialogRequest.notice()));
+            } catch (RuntimeException confirmFailure) {
+                closeQuietly(session.handle());
+                logger.warn("Parameter CSV encoding mismatch dialog failed: " + safeMessage(confirmFailure));
+                uiHost.notifyStatus(new StatusNotification(
+                        IMPORT_FAILED,
+                        "WARNING",
+                        format("parameter.csv.import.failed", errorFormatter.formatUnexpectedError())));
+                return;
+            }
+            if (retry) {
+                openImportOptionsDialog(session, suggestedEncoding, replaceExisting);
+            } else {
+                closeQuietly(session.handle());
+                uiHost.notifyStatus(
+                        new StatusNotification(IMPORT_CANCELLED, "WARNING", text("parameter.csv.import.cancelled")));
+            }
+        } catch (RuntimeException dialogFailure) {
+            closeQuietly(session.handle());
+            logger.warn("Parameter CSV encoding mismatch dialog failed: " + safeMessage(dialogFailure));
+            uiHost.notifyStatus(new StatusNotification(
+                    IMPORT_FAILED,
+                    "WARNING",
+                    format("parameter.csv.import.failed", errorFormatter.formatUnexpectedError())));
         }
-        return format(
-                "parameter.csv.import.confirm.body.incremental",
-                summary.incomingParameterCount(),
-                summary.incomingGroupCount(),
-                summary.existingParameterCount(),
-                summary.addedParameterCount(),
-                summary.updatedParameterCount(),
-                summary.conflictCount(),
-                summary.affectedBindingCount(),
-                summary.affectedBoundParameterCount());
+    }
+
+    private void openImportConfirmationDialog(
+            final ImportSession session,
+            final NativeParameterCsvPreflight.ImportImpactSummary summary,
+            final EditorCsvEncoding encoding,
+            final boolean replaceExisting) {
+        final ChoiceDialogRequest choiceRequest =
+                errorFormatter.buildImportConfirmChoiceDialog(summary, encoding, replaceExisting);
+        try {
+            uiHost.openChoiceDialog(choiceRequest, (optionId, actionId) -> {
+                if (ACTION_BACK_TO_OPTIONS.equals(actionId)) {
+                    openImportOptionsDialog(session, encoding, replaceExisting);
+                    return;
+                }
+                if (optionId != null && actionId == null) {
+                    executeNativeImport(session.handle(), summary, encoding, replaceExisting);
+                    return;
+                }
+                closeQuietly(session.handle());
+                uiHost.notifyStatus(
+                        new StatusNotification(IMPORT_CANCELLED, "WARNING", text("parameter.csv.import.cancelled")));
+            });
+        } catch (UnsupportedOperationException unsupported) {
+            final String confirmBody = errorFormatter.buildImportConfirmationBody(summary, replaceExisting);
+            final boolean confirmed;
+            try {
+                confirmed = uiHost.confirmDialog(new DialogRequest(
+                        IMPORT_CONFIRM_DIALOG_ID, text("parameter.csv.import.confirm.title"), confirmBody));
+            } catch (RuntimeException confirmFailure) {
+                closeQuietly(session.handle());
+                logger.warn("Parameter CSV import confirmation dialog failed: " + safeMessage(confirmFailure));
+                uiHost.notifyStatus(new StatusNotification(
+                        IMPORT_FAILED,
+                        "WARNING",
+                        format("parameter.csv.import.failed", errorFormatter.formatUnexpectedError())));
+                return;
+            }
+            if (!confirmed) {
+                closeQuietly(session.handle());
+                uiHost.notifyStatus(
+                        new StatusNotification(IMPORT_CANCELLED, "WARNING", text("parameter.csv.import.cancelled")));
+                return;
+            }
+            executeNativeImport(session.handle(), summary, encoding, replaceExisting);
+        } catch (RuntimeException confirmFailure) {
+            closeQuietly(session.handle());
+            logger.warn("Parameter CSV import confirmation dialog failed: " + safeMessage(confirmFailure));
+            uiHost.notifyStatus(new StatusNotification(
+                    IMPORT_FAILED,
+                    "WARNING",
+                    format("parameter.csv.import.failed", errorFormatter.formatUnexpectedError())));
+        }
+    }
+
+    private void executeNativeImport(
+            final UserFileHandle handle,
+            final NativeParameterCsvPreflight.ImportImpactSummary summary,
+            final EditorCsvEncoding encoding,
+            final boolean replaceExisting) {
+        activeImportHandles.remove(handle);
+        try (handle) {
+            final EditorCsvParameterImportOptions options =
+                    new EditorCsvParameterImportOptions(encoding, replaceExisting);
+            final EditorCommandResult cmdResult = editorCommands.execute(new EditorFileCommandRequest(
+                    EditorFileCommand.CSV_IMPORT_MODEL_IDS_PARAMETER,
+                    handle,
+                    EditorOverwritePolicy.REJECT_EXISTING,
+                    Optional.of(options)));
+            if (cmdResult.executed()) {
+                uiHost.notifyStatus(new StatusNotification(
+                        IMPORT_COMPLETED,
+                        "INFO",
+                        format(
+                                "parameter.csv.import.completed",
+                                summary.incomingParameterCount(),
+                                summary.incomingGroupCount())));
+            } else {
+                uiHost.notifyStatus(new StatusNotification(
+                        IMPORT_FAILED,
+                        "WARNING",
+                        format("parameter.csv.import.failed", errorFormatter.formatCommandStatus(cmdResult.status()))));
+            }
+        } catch (RuntimeException failure) {
+            logger.warn("Parameter CSV import command failed: " + safeMessage(failure));
+            uiHost.notifyStatus(new StatusNotification(
+                    IMPORT_FAILED,
+                    "WARNING",
+                    format("parameter.csv.import.failed", errorFormatter.formatUnexpectedError())));
+        }
     }
 
     List<EditorCsvEncoding> supportedEncodings() {
@@ -688,10 +817,32 @@ public final class ParameterCsvService {
         if (handle == null) {
             return;
         }
+        activeImportHandles.remove(handle);
         try {
             handle.close();
         } catch (RuntimeException closeFailure) {
             logger.warn("Failed to close parameter CSV file handle: " + safeMessage(closeFailure));
+        }
+    }
+
+    private static final class ImportSession {
+        private final UserFileHandle handle;
+        private byte[] previewBytes;
+
+        private ImportSession(final UserFileHandle handle) {
+            this.handle = Objects.requireNonNull(handle, "handle");
+        }
+
+        private UserFileHandle handle() {
+            return handle;
+        }
+
+        private byte[] previewBytes() {
+            return previewBytes;
+        }
+
+        private void setPreviewBytes(final byte[] bytes) {
+            this.previewBytes = bytes;
         }
     }
 
@@ -732,24 +883,7 @@ public final class ParameterCsvService {
      * and callers.</p>
      */
     public void exportValueCsv() {
-        final List<Parameter> parameters;
-        try {
-            parameters = cubism.model().active().parameters().all();
-        } catch (IllegalStateException | UnsupportedOperationException unavailable) {
-            lastExportCsv = "";
-            uiHost.notifyStatus(new StatusNotification(
-                    EXPORT_UNAVAILABLE, "WARNING", "No parameters are available for CSV export."));
-            return;
-        }
-        if (parameters.isEmpty()) {
-            lastExportCsv = "";
-            uiHost.notifyStatus(new StatusNotification(
-                    EXPORT_UNAVAILABLE, "WARNING", "No parameters are available for CSV export."));
-            return;
-        }
-        lastExportCsv = ParameterValueCsvCodec.toModelCsv(parameters);
-        uiHost.notifyStatus(new StatusNotification(
-                EXPORT_COMPLETED, "INFO", "Exported " + parameters.size() + " parameter(s) to CSV."));
+        lastExportCsv = LegacyParameterValueCsv.exportValueCsv(cubism, uiHost);
     }
 
     /**
@@ -758,96 +892,11 @@ public final class ParameterCsvService {
      * {@link CsvContentProvider}.
      */
     public void importValueCsv() {
-        final Optional<String> chosen = uiHost.requestFile(
-                new FileChooserRequest("parameter.csv.import.file", "Import parameter CSV", List.of("csv")));
-        if (chosen.isEmpty()) {
-            uiHost.notifyStatus(
-                    new StatusNotification(IMPORT_CANCELLED, "WARNING", "Parameter CSV import was cancelled."));
-            return;
-        }
-        final Optional<String> content = csvContentProvider.read(chosen.orElseThrow());
-        if (content.isEmpty() || content.orElseThrow().isBlank()) {
-            uiHost.notifyStatus(
-                    new StatusNotification(IMPORT_UNAVAILABLE, "WARNING", "Parameter CSV content is unavailable."));
-            return;
-        }
-        applyCsv(content.orElseThrow());
+        LegacyParameterValueCsv.importValueCsv(cubism, uiHost, csvContentProvider, logger);
     }
 
     void applyCsv(final String csvText) {
-        final ParseResult parsed = parseCsvStrict(csvText);
-        if (!parsed.errors().isEmpty()) {
-            uiHost.notifyStatus(new StatusNotification(
-                    IMPORT_FAILED,
-                    "WARNING",
-                    "Parameter CSV import failed: " + parsed.errors().get(0)));
-            return;
-        }
-        if (parsed.rows().isEmpty()) {
-            uiHost.notifyStatus(
-                    new StatusNotification(IMPORT_UNAVAILABLE, "WARNING", "Parameter CSV content is unavailable."));
-            return;
-        }
-
-        final CubismModel model;
-        try {
-            model = cubism.model().active();
-        } catch (IllegalStateException | UnsupportedOperationException unavailable) {
-            uiHost.notifyStatus(new StatusNotification(
-                    IMPORT_UNAVAILABLE, "WARNING", "Active model is unavailable for parameter CSV import."));
-            return;
-        }
-
-        final List<ResolvedWrite> writes = new ArrayList<>();
-        try {
-            for (final CsvRow row : parsed.rows()) {
-                final Parameter parameter = model.parameters().find(new ParameterId(row.id()));
-                if (row.value() < parameter.getMinimumValue() || row.value() > parameter.getMaximumValue()) {
-                    throw new IllegalArgumentException("parameter " + row.id() + " is outside ["
-                            + parameter.getMinimumValue() + "," + parameter.getMaximumValue() + "]");
-                }
-                writes.add(new ResolvedWrite(parameter, row.value()));
-            }
-        } catch (RuntimeException validationFailure) {
-            uiHost.notifyStatus(new StatusNotification(
-                    IMPORT_FAILED, "WARNING", "Parameter CSV import failed: " + safeMessage(validationFailure)));
-            return;
-        }
-
-        try {
-            // One ambient transaction coalesces the per-write native palette
-            // refresh into a single structure rebuild and makes the import
-            // atomic (all rows or rolled back).
-            final AuthoringTransactionResult<Void> transactionResult = cubism.authoringTransactions()
-                    .execute(AuthoringTransactionOptions.of("Parameter CSV import"), () -> {
-                        writeAll(writes);
-                        return null;
-                    });
-            if (transactionResult.outcome() == AuthoringTransactionOutcome.UNAVAILABLE
-                    || transactionResult.outcome() == AuthoringTransactionOutcome.REJECTED_SCOPE) {
-                // No backend or already inside an ambient transaction — sequential
-                // writes still join the ambient scope and coalesce the same way.
-                writeAll(writes);
-            } else if (!transactionResult.successful()) {
-                logger.warn("Parameter CSV import transaction did not commit: " + transactionResult.outcome());
-                uiHost.notifyStatus(new StatusNotification(
-                        IMPORT_FAILED, "WARNING", "Parameter CSV import failed. The transaction did not commit."));
-                return;
-            }
-            uiHost.notifyStatus(new StatusNotification(
-                    IMPORT_COMPLETED, "INFO", "Imported " + parsed.rows().size() + " parameter value(s) from CSV."));
-        } catch (RuntimeException failure) {
-            logger.warn(
-                    "Parameter CSV import failed safely: " + failure.getClass().getSimpleName());
-            uiHost.notifyStatus(new StatusNotification(
-                    IMPORT_FAILED, "WARNING", "Parameter CSV import failed. Some values may require Undo in Cubism."));
-        }
-    }
-
-    private static void writeAll(final List<ResolvedWrite> writes) {
-        for (final ResolvedWrite write : writes) {
-            write.parameter().setValue(write.value());
-        }
+        LegacyParameterValueCsv.applyCsv(csvText, cubism, uiHost, logger);
     }
 
     private String text(final String key) {
@@ -886,7 +935,7 @@ public final class ParameterCsvService {
         };
     }
 
-    private static String safeMessage(final Throwable failure) {
+    static String safeMessage(final Throwable failure) {
         if (failure == null) {
             return "unknown error";
         }
@@ -927,8 +976,6 @@ public final class ParameterCsvService {
     }
 
     record CsvRow(String id, float value) {}
-
-    private record ResolvedWrite(Parameter parameter, float value) {}
 
     record ParseResult(List<CsvRow> rows, List<String> errors) {}
 }
