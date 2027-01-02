@@ -19165,6 +19165,396 @@
           "id": "cubism.mapping.v5_0_00.editor_swing_history.method.legacy_ui_point_shape_fill_get_stroke_color"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-swing-history.physics.setting.enable",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSource",
+        "memberName": "getEnable",
+        "descriptor": "()Z",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_swing_history.method.physics_setting_enable"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-swing-history.physics.setting.inputs",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSource",
+        "memberName": "getInputs",
+        "descriptor": "()Lcom/live2d/type/CArrayList;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_swing_history.method.physics_setting_inputs"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-swing-history.physics.setting.outputs",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSource",
+        "memberName": "getOutputs",
+        "descriptor": "()Lcom/live2d/type/CArrayList;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_swing_history.method.physics_setting_outputs"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-swing-history.physics.setting.vertices",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSource",
+        "memberName": "getVertices",
+        "descriptor": "()Lcom/live2d/type/CArrayList;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_swing_history.method.physics_setting_vertices"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-swing-history.physics.setting.total-angle",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSource",
+        "memberName": "getTotalAngle",
+        "descriptor": "()F",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_swing_history.method.physics_setting_total_angle"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-swing-history.physics.setting.normalized-position-min",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSource",
+        "memberName": "getNormalizedPositionValueMin",
+        "descriptor": "()F",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_swing_history.method.physics_setting_normalized_position_min"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-swing-history.physics.setting.normalized-position-default",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSource",
+        "memberName": "getNormalizedPositionDefaultValue",
+        "descriptor": "()F",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_swing_history.method.physics_setting_normalized_position_default"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-swing-history.physics.setting.normalized-position-max",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSource",
+        "memberName": "getNormalizedPositionValueMax",
+        "descriptor": "()F",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_swing_history.method.physics_setting_normalized_position_max"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-swing-history.physics.setting.normalized-angle-min",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSource",
+        "memberName": "getNormalizedAngleValueMin",
+        "descriptor": "()F",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_swing_history.method.physics_setting_normalized_angle_min"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-swing-history.physics.setting.normalized-angle-default",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSource",
+        "memberName": "getNormalizedAngleDefaultValue",
+        "descriptor": "()F",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_swing_history.method.physics_setting_normalized_angle_default"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-swing-history.physics.setting.normalized-angle-max",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSource",
+        "memberName": "getNormalizedAngleValueMax",
+        "descriptor": "()F",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_swing_history.method.physics_setting_normalized_angle_max"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-swing-history.movie-editor.effect.name",
+        "kind": "method",
+        "ownerInternalName": "jp/noids/movie/effect/IMvEffect",
+        "memberName": "getName",
+        "descriptor": "()Ljava/lang/String;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_swing_history.method.movie_editor_effect_name"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-swing-history.movie-editor.effect.id",
+        "kind": "method",
+        "ownerInternalName": "jp/noids/movie/effect/IMvEffect",
+        "memberName": "getID",
+        "descriptor": "()Ljp/noids/movie/effect/EffectID;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_swing_history.method.movie_editor_effect_id"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -19747,7 +20137,20 @@
         634,
         635,
         636,
-        637
+        637,
+        638,
+        639,
+        640,
+        641,
+        642,
+        643,
+        644,
+        645,
+        646,
+        647,
+        648,
+        649,
+        650
       ]
     },
     {
@@ -20329,7 +20732,20 @@
         634,
         635,
         636,
-        637
+        637,
+        638,
+        639,
+        640,
+        641,
+        642,
+        643,
+        644,
+        645,
+        646,
+        647,
+        648,
+        649,
+        650
       ]
     },
     {
@@ -20912,7 +21328,20 @@
         634,
         635,
         636,
-        637
+        637,
+        638,
+        639,
+        640,
+        641,
+        642,
+        643,
+        644,
+        645,
+        646,
+        647,
+        648,
+        649,
+        650
       ]
     },
     {
@@ -21495,7 +21924,20 @@
         634,
         635,
         636,
-        637
+        637,
+        638,
+        639,
+        640,
+        641,
+        642,
+        643,
+        644,
+        645,
+        646,
+        647,
+        648,
+        649,
+        650
       ]
     },
     {
@@ -22078,7 +22520,20 @@
         634,
         635,
         636,
-        637
+        637,
+        638,
+        639,
+        640,
+        641,
+        642,
+        643,
+        644,
+        645,
+        646,
+        647,
+        648,
+        649,
+        650
       ]
     },
     {
@@ -22661,7 +23116,20 @@
         634,
         635,
         636,
-        637
+        637,
+        638,
+        639,
+        640,
+        641,
+        642,
+        643,
+        644,
+        645,
+        646,
+        647,
+        648,
+        649,
+        650
       ]
     },
     {
@@ -23248,7 +23716,20 @@
         634,
         635,
         636,
-        637
+        637,
+        638,
+        639,
+        640,
+        641,
+        642,
+        643,
+        644,
+        645,
+        646,
+        647,
+        648,
+        649,
+        650
       ]
     }
   ],

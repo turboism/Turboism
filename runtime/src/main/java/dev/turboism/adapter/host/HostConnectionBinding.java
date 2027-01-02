@@ -367,6 +367,7 @@ final class HostConnectionBinding {
             editorAccess.bindAnimationParameterGroupLifecycleEvents(
                     coordinators.animationParameterGroupLifecycleEvents());
             editorAccess.bindParameterStructureLifecycleEvents(coordinators.parameterStructureLifecycleEvents());
+            editorAccess.bindParameterControllerLifecycleEvents(coordinators.parameterControllerLifecycleEvents());
             editorAccess.bindModelingSoloService(coordinators.modelingSoloCoordinator());
             editorAccess.bindEventBrokerSupplier(coordinators::currentEventBroker);
             final var resolver = candidate.editorModelResolver();
@@ -383,7 +384,9 @@ final class HostConnectionBinding {
             dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.connectAuthoringRuntime(
                     editorAccess.physicsAuthoringRuntime());
             dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.connectLifecycleEvents(
-                    coordinators.physicsSettingsLifecycleEvents(), editorAccess::currentModelIdentity);
+                    coordinators.physicsSettingsLifecycleEvents(),
+                    coordinators.physicsSimulatorLifecycleEvents(),
+                    editorAccess::currentModelIdentity);
             coordinators.mirrorRelations().bindAuthoringWriter(editorAccess.authoringWriter());
         } else {
             coordinators.modelingSoloCoordinator().disconnect();

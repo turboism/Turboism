@@ -397,10 +397,13 @@ public final class McpDocumentFileDomain {
             String operationName,
             String reason) {
         final List<String> versions = McpVersionMatrix.capability(EXPORT_CAPABILITY);
+        McpExecutionAffinity affinity = McpDocumentImageExportHelper.isOffEdtParameterizedCommand(command)
+                ? McpExecutionAffinity.DIRECT
+                : McpExecutionAffinity.UI_THREAD;
         return McpRegisteredTool.typed(
                         McpDocumentFileSchemas.definition(toolName),
                         McpOperationEffect.EXTERNAL_SIDE_EFFECT,
-                        McpExecutionAffinity.UI_THREAD,
+                        affinity,
                         false,
                         McpVersionSupport.exact(
                                 EXPORT_CAPABILITY,
@@ -470,7 +473,15 @@ public final class McpDocumentFileDomain {
                 // Keep file staging and parsing off the Swing EDT; bracket only state admission and
                 // readback on the UI thread while VerifiedEditorCommandAdapter bounds native writes.
                 return execution.direct(() -> {
-                    runOffEdtFileCommand(job);
+                    runFileCommand(job, execution);
+                    return output(job);
+                });
+            }
+            if (McpDocumentImageExportHelper.isOffEdtParameterizedCommand(job.parameterizedCommand)) {
+                // Keep PNG/PSD export admission, grant handling, and off-EDT encoding off the Swing EDT;
+                // bracket only state checks and readback on the UI thread while the adapter bounds rendering.
+                return execution.direct(() -> {
+                    runParameterizedFileExport(job, execution);
                     return output(job);
                 });
             }
@@ -579,6 +590,8 @@ public final class McpDocumentFileDomain {
     private static boolean isOffEdtFileCommand(EditorFileCommand command) {
         return command == EditorFileCommand.OPEN
                 || command == EditorFileCommand.REIMPORT_PSD
+                || command == EditorFileCommand.IMPORT_MOTION
+                || command == EditorFileCommand.EXPORT_MOTION
                 || command == EditorFileCommand.EXPORT_MODEL_PART_PACKAGE
                 || command == EditorFileCommand.IMPORT_MODEL_PART_PACKAGE
                 || command == EditorFileCommand.EXPORT_EMBEDDED_MODEL;
@@ -611,85 +624,37 @@ public final class McpDocumentFileDomain {
     }
 
     private void run(Job job) {
-        synchronized (jobs) {
-            if (!job.outcome.equals("QUEUED")) return;
-            job.outcome = "RUNNING";
+        if (!claimRunning(job)) return;
+        if (job.parameterizedCommand != null) {
+            runParameterizedFileExport(job, null);
+            return;
         }
-        boolean nativeStarted = false;
-        try {
-            if (job.parameterizedCommand != null) {
-                runParameterizedFileExport(job);
-                return;
-            }
-            if (job.command == null) {
-                runInPlaceSave(job);
-                return;
-            }
-            boolean useSnapshot = job.useDocumentSnapshot;
-            if (useSnapshot && documents == null) {
-                finish(job, "NOT_APPLIED", "UNAVAILABLE", null, null);
-                return;
-            }
-            var expected = useSnapshot
-                    ? documents.expectedSnapshot((String) job.args.get("documentSnapshotId"))
-                    : expected(job.args);
-            var before = useSnapshot ? documents.capture() : state.get();
-            // Snapshot hostObserved means an observed project/document, not command-service
-            // availability. OPEN must also work when the last task document has been closed.
-            if (!before.equals(expected)) {
-                finish(job, "NOT_APPLIED", "STALE_STATE", null, null);
-                return;
-            }
-            if (job.command == EditorFileCommand.OPEN) McpDocumentLifecycleDomain.checkCapacity(before);
-            if (!commands.isAvailable()) {
-                finish(job, "NOT_APPLIED", "UNAVAILABLE", null, null);
-                return;
-            }
-            boolean requireBundle = job.command == EditorFileCommand.EXPORT_EMBEDDED_MODEL;
-            UserFileMode mode = job.command.mode();
-            try (var grant = grants.consume(
-                    job.key.session, (String) job.args.get("grantId"), mode, job.allowedExtensions, requireBundle)) {
-                EditorOverwritePolicy policy = mode == UserFileMode.READ
-                        ? EditorOverwritePolicy.REJECT_EXISTING
-                        : EditorOverwritePolicy.valueOf((String) job.args.get("overwritePolicy"));
-                var request = new EditorFileCommandRequest(job.command, grant.handle(), policy, job.options);
-                if (useSnapshot) documents.expectedSnapshot((String) job.args.get("documentSnapshotId"));
-                if (!(useSnapshot ? documents.capture() : state.get()).equals(expected)) {
-                    finish(job, "NOT_APPLIED", "STALE_STATE", null, null);
-                    return;
-                }
-                McpRequestRegistry.throwIfCancelled();
-                nativeStarted = true;
-                var result = commands.execute(request);
-                if (result == null || !result.commandId().equals(job.command.id())) {
-                    finish(job, "OUTCOME_UNKNOWN", "RESULT_COMMAND_MISMATCH", null, null);
-                    return;
-                }
-                Map<String, Object> after = null;
-                try {
-                    after = Map.copyOf(state.get());
-                } catch (RuntimeException ignored) {
-                }
-                finishFileCommandResult(job, result, expected, useSnapshot, after);
-            }
-        } catch (CancellationException canceled) {
-            finish(job, nativeStarted ? "OUTCOME_UNKNOWN" : "NOT_APPLIED", "CANCELED", null, null);
-        } catch (RuntimeException failure) {
-            finish(
-                    job,
-                    nativeStarted ? "OUTCOME_UNKNOWN" : "NOT_APPLIED",
-                    nativeStarted ? "NATIVE_EXCEPTION" : "ADMISSION_REJECTED",
-                    null,
-                    null);
+        if (job.command == null) {
+            runInPlaceSave(job);
+            return;
         }
+        executeFileCommand(job, null);
     }
 
     /** Executes an off-EDT-capable file command with short UI-thread state admission and readback. */
-    private void runOffEdtFileCommand(Job job) {
+    private void runFileCommand(Job job, McpExecutionBridge bridge) {
+        if (!claimRunning(job)) return;
+        executeFileCommand(job, bridge);
+    }
+
+    private boolean claimRunning(Job job) {
         synchronized (jobs) {
-            if (!job.outcome.equals("QUEUED")) return;
+            if (!job.outcome.equals("QUEUED")) return false;
             job.outcome = "RUNNING";
+            return true;
         }
+    }
+
+    private static <T> T runOnUiIfPresent(McpExecutionBridge bridge, Supplier<T> action) {
+        return bridge == null ? action.get() : bridge.ui(action);
+    }
+
+    private void executeFileCommand(Job job, McpExecutionBridge bridge) {
         boolean nativeStarted = false;
         try {
             boolean useSnapshot = job.useDocumentSnapshot;
@@ -700,8 +665,10 @@ public final class McpDocumentFileDomain {
             var expected = useSnapshot
                     ? documents.expectedSnapshot((String) job.args.get("documentSnapshotId"))
                     : expected(job.args);
-            String preCheckError = execution.ui(() -> {
+            String preCheckError = runOnUiIfPresent(bridge, () -> {
                 var before = useSnapshot ? documents.capture() : state.get();
+                // Snapshot hostObserved means an observed project/document, not command-service
+                // availability. OPEN must also work when the last task document has been closed.
                 if (!before.equals(expected)) {
                     return "STALE_STATE";
                 }
@@ -720,7 +687,7 @@ public final class McpDocumentFileDomain {
                         ? EditorOverwritePolicy.REJECT_EXISTING
                         : EditorOverwritePolicy.valueOf((String) job.args.get("overwritePolicy"));
                 var request = new EditorFileCommandRequest(job.command, grant.handle(), policy, job.options);
-                boolean stateStillMatches = execution.ui(() -> {
+                boolean stateStillMatches = runOnUiIfPresent(bridge, () -> {
                     if (useSnapshot) documents.expectedSnapshot((String) job.args.get("documentSnapshotId"));
                     return (useSnapshot ? documents.capture() : state.get()).equals(expected);
                 });
@@ -737,7 +704,7 @@ public final class McpDocumentFileDomain {
                 }
                 Map<String, Object> after = null;
                 try {
-                    after = execution.ui(() -> Map.copyOf(state.get()));
+                    after = runOnUiIfPresent(bridge, () -> Map.copyOf(state.get()));
                 } catch (RuntimeException ignored) {
                 }
                 finishFileCommandResult(job, result, expected, useSnapshot, after);
@@ -782,7 +749,8 @@ public final class McpDocumentFileDomain {
         }
     }
 
-    private void runParameterizedFileExport(Job job) {
+    private void runParameterizedFileExport(Job job, McpExecutionBridge bridge) {
+        if (bridge != null && !claimRunning(job)) return;
         McpDocumentImageExportHelper.runExport(
                 job.key.session,
                 job.args,
@@ -792,6 +760,7 @@ public final class McpDocumentFileDomain {
                 job.backgroundColor,
                 commands,
                 grants,
+                bridge,
                 state,
                 (outcome, code, nativeStatus, after) -> finish(job, outcome, code, nativeStatus, after),
                 (result, expected, after) -> finishFileCommandResult(job, result, expected, false, after));

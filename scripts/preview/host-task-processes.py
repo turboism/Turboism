@@ -173,10 +173,11 @@ def digest(path: Path) -> str:
 def reviewed_host_artifacts():
     """Load the single reviewed-digest reader staged next to this file, else the repository's."""
     here = Path(__file__).resolve()
-    for candidate in (
+    candidates = [
         here.with_name("reviewed_host_artifacts.py"),
-        here.parents[1] / "preview" / "reviewed_host_artifacts.py",
-    ):
+        *(parent / "preview" / "reviewed_host_artifacts.py" for parent in here.parents),
+    ]
+    for candidate in candidates:
         if candidate.is_file():
             spec = importlib.util.spec_from_file_location("reviewed_host_artifacts", candidate)
             module = importlib.util.module_from_spec(spec)

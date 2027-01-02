@@ -35,6 +35,7 @@ import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
 import dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ParameterControllerLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ParameterValueEvent;
 import dev.turboism.sdk.cubism.event.PartNameEvent;
@@ -63,6 +64,7 @@ import dev.turboism.sdk.cubism.modeling.ModelingGuideLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingSoloStateChangedEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.PhysicsSimulatorLifecycleEvent;
 import dev.turboism.sdk.cubism.preview.PreviewFocusEvent;
 import dev.turboism.sdk.cubism.worktime.ProjectWorkTimeChangedEvent;
 import dev.turboism.sdk.event.CancellableEvent;
@@ -120,6 +122,7 @@ public final class RuntimeEventContractCatalog {
             AuthoringTransactionLifecycleEvent.class,
             ExternalAppLinkLifecycleEvent.class,
             PhysicsSettingsLifecycleEvent.class,
+            PhysicsSimulatorLifecycleEvent.class,
             PhysicsBakeLifecycleEvent.class,
             ModelTemplateLifecycleEvent.class,
             MeshEditLifecycleEvent.class,
@@ -138,6 +141,7 @@ public final class RuntimeEventContractCatalog {
             AnimationParameterBookmarkLifecycleEvent.class,
             AnimationParameterGroupLifecycleEvent.class,
             ShapeCopyPasteLifecycleEvent.class,
+            ParameterControllerLifecycleEvent.class,
             ParameterStructureLifecycleEvent.class,
             OwViewerLifecycleEvent.class,
             DocumentArchiveLifecycleEvent.class,
@@ -201,6 +205,7 @@ public final class RuntimeEventContractCatalog {
             ModelObjectLifecycleEvent.class,
             AuthoringTransactionLifecycleEvent.class,
             PhysicsSettingsLifecycleEvent.class,
+            PhysicsSimulatorLifecycleEvent.class,
             PhysicsBakeLifecycleEvent.class,
             ModelTemplateLifecycleEvent.class,
             MeshEditLifecycleEvent.class,
@@ -210,6 +215,7 @@ public final class RuntimeEventContractCatalog {
             AnimationParameterBookmarkLifecycleEvent.class,
             AnimationParameterGroupLifecycleEvent.class,
             ShapeCopyPasteLifecycleEvent.class,
+            ParameterControllerLifecycleEvent.class,
             ParameterStructureLifecycleEvent.class,
             OwViewerLifecycleEvent.class,
             CubismActivityChangedEvent.class,

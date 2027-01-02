@@ -1,5 +1,6 @@
 package dev.turboism.bootstrap.contributor;
 
+import dev.turboism.adapter.bytecode.RuntimeTransformerLifecycle;
 import dev.turboism.adapter.cubism.optimization.triangulation.TriangulationSpatialIndexTransformer;
 import dev.turboism.bootstrap.HookEnvironment;
 import dev.turboism.bootstrap.ReportedHookContributor;
@@ -35,6 +36,11 @@ public final class TriangulationSpatialIndexHookContributor implements ReportedH
     }
 
     @Override
+    public boolean hasPrecaptureTargets() {
+        return false;
+    }
+
+    @Override
     public boolean closesOnProcessExit() {
         return true;
     }
@@ -59,7 +65,7 @@ public final class TriangulationSpatialIndexHookContributor implements ReportedH
     public AutoCloseable install(final HookEnvironment environment) {
         final var instrumentation = environment.instrumentation();
         final var transformer = new TriangulationSpatialIndexTransformer();
-        instrumentation.addTransformer(transformer);
+        RuntimeTransformerLifecycle.register(instrumentation, transformer);
         NativeOptimizationDiagnostics.installed(ID, INSTALLED, INSTALLED);
         return () -> {
             try {

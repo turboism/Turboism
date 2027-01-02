@@ -11,6 +11,7 @@ import dev.turboism.sdk.cubism.id.RawImageId;
 import dev.turboism.sdk.cubism.model.ModelObjectDeletePolicy;
 import dev.turboism.sdk.cubism.model.ModelObjectKind;
 import dev.turboism.sdk.cubism.model.ModelObjectReference;
+import dev.turboism.sdk.cubism.modeling.PhysicsSimulatorLifecycleEvent;
 import dev.turboism.sdk.event.CancellableEvent;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -248,6 +249,21 @@ final class HookFamilyBeforeVetoContractTest {
         }
         assertThrows(IllegalStateException.class, () -> physicsEscaped.cancel("late"));
 
+        final PhysicsSimulatorLifecycleEvent.BeforeVeto physicsSimEscaped;
+        try (PhysicsSimulatorLifecycleEvent.BeforeVeto.Callback callback =
+                PhysicsSimulatorLifecycleEvent.BeforeVeto.openCallback(
+                        PhysicsSimulatorLifecycleEvent.Operation.CREATE_PRESET, Optional.of("PresetA"))) {
+            final PhysicsSimulatorLifecycleEvent.BeforeVeto event = callback.event();
+            physicsSimEscaped = event;
+            assertTrue(event instanceof CancellableEvent);
+            assertEquals(PhysicsSimulatorLifecycleEvent.Operation.CREATE_PRESET, event.operation());
+            assertEquals(Optional.of("PresetA"), event.subjectId());
+            event.cancel("locked-sim");
+            event.cancel("ignored-second");
+            assertEquals(Optional.of("locked-sim"), event.cancellationReason());
+        }
+        assertThrows(IllegalStateException.class, () -> physicsSimEscaped.cancel("late"));
+
         final PhysicsBakeLifecycleEvent.BeforeVeto bakeEscaped;
         try (PhysicsBakeLifecycleEvent.BeforeVeto.Callback callback = PhysicsBakeLifecycleEvent.BeforeVeto.openCallback(
                 PhysicsBakeLifecycleEvent.Mode.ASYNC, "model-1", Optional.of("Scene1"))) {
@@ -354,5 +370,30 @@ final class HookFamilyBeforeVetoContractTest {
             assertEquals(Optional.of("locked-ow"), event.cancellationReason());
         }
         assertThrows(IllegalStateException.class, () -> owViewerEscaped.cancel("late"));
+
+        final ParameterControllerLifecycleEvent.BeforeVeto paramControllerEscaped;
+        try (ParameterControllerLifecycleEvent.BeforeVeto.Callback callback =
+                ParameterControllerLifecycleEvent.BeforeVeto.openCallback(
+                        ParameterControllerLifecycleEvent.Operation.SET_CALCULATION_ORDER,
+                        "model-1",
+                        ParameterControllerLifecycleEvent.ScopeKind.ANIMATION_SCENE,
+                        "scene-guid-1",
+                        java.util.List.of("ctrl-1", "ctrl-2"),
+                        Optional.empty(),
+                        Optional.of(2))) {
+            final ParameterControllerLifecycleEvent.BeforeVeto event = callback.event();
+            paramControllerEscaped = event;
+            assertTrue(event instanceof CancellableEvent);
+            assertEquals(ParameterControllerLifecycleEvent.Operation.SET_CALCULATION_ORDER, event.operation());
+            assertEquals("model-1", event.modelIdentity());
+            assertEquals(ParameterControllerLifecycleEvent.ScopeKind.ANIMATION_SCENE, event.scopeKind());
+            assertEquals("scene-guid-1", event.subjectId());
+            assertEquals(java.util.List.of("ctrl-1", "ctrl-2"), event.controllerGuids());
+            assertEquals(Optional.of(2), event.calculationOrderCount());
+            event.cancel("locked-controllers");
+            event.cancel("ignored-second");
+            assertEquals(Optional.of("locked-controllers"), event.cancellationReason());
+        }
+        assertThrows(IllegalStateException.class, () -> paramControllerEscaped.cancel("late"));
     }
 }

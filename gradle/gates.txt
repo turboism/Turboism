@@ -25,7 +25,9 @@
 # routed, so a gate cannot shrink without a diff.
 
 # --- devCheck: the daily slice gate -------------------------------------------------------------
-aggregate devCheck group="verification" owner=".github/workflows/ci.yml:105" description="Fast production compilation, permanent structural boundaries, and the focused admission unit-test suites for an implementation slice." harm="a boundary, boundary-scan or code-quality regression reaches main through a daily slice because the fast gate never ran, and is found only at release time"
+# devCheck stays a local CLI aggregate; CI shards execute the exact devCheck plus
+# checkCompletedCommit closure on merge queue and main pushes.
+aggregate devCheck group="verification" owner="via:checkIntegration" description="Fast production compilation, permanent structural boundaries, and the focused admission unit-test suites for an implementation slice." harm="a boundary, boundary-scan or code-quality regression reaches main through a daily slice because the fast gate never ran, and is found only at release time"
 member devCheck @matching:checkGeneratedSubscriberCatalogs
 member devCheck checkPluginBoundaries
 member devCheck checkPluginPermissionAudit
@@ -138,7 +140,7 @@ member checkIntegration :bootstrap:checkBootstrapLaunchLeasePremain
 member checkIntegration :testing:integration-tests:previewPluginRuntimeTest
 
 # --- checkCompletedCommit: everything a coherent change must survive ---------------------------
-aggregate checkCompletedCommit group="verification" owner=".github/workflows/ci.yml:105" description="Runs the complete automated repository gate for a coherent completed change." harm="a change lands with a failing module suite, unformatted sources, a stale SDK API baseline or an unexecuted test corpus, so a green main stops meaning the repository is releasable"
+aggregate checkCompletedCommit group="verification" owner="via:checkRelease" description="Runs the complete automated repository gate for a coherent completed change." harm="a change lands with a failing module suite, unformatted sources, a stale SDK API baseline or an unexecuted test corpus, so a green main stops meaning the repository is releasable"
 member checkCompletedCommit checkIntegration
 member checkCompletedCommit @all-module-tests
 member checkCompletedCommit :sdk:javadoc
@@ -181,8 +183,131 @@ member checkCompletedCommit checkGoldenSnapshotManifest
 member checkCompletedCommit checkNativeHookHandles
 member checkCompletedCommit checkNativeTextureFactorySelection
 
+# --- devCheckRuntimeIntegration: runtime and integration CI shard ------------------------------
+aggregate devCheckRuntimeIntegration group="verification" owner=".github/workflows/ci.yml:198" description="Runs runtime, bootstrap, core-module, and integration verification on merge queue and main pushes." harm="a runtime, bootstrap, core-module or packaged-integration regression reaches main because the parallel runtime shard dropped coverage"
+member devCheckRuntimeIntegration @non-plugin-module-classes
+member devCheckRuntimeIntegration @non-plugin-module-tests
+member devCheckRuntimeIntegration :runtime:swingUiTest
+member devCheckRuntimeIntegration :runtime:updateUiRegressionTest
+member devCheckRuntimeIntegration :runtime:persistenceGoldenSnapshotsTest
+member devCheckRuntimeIntegration :runtime:admissionPreflightTest
+member devCheckRuntimeIntegration :runtime:admissionUnitTests
+member devCheckRuntimeIntegration :runtime:checkHeadlessRuntimeClasspath
+member devCheckRuntimeIntegration :runtime:corePublicApiProviderTest
+member devCheckRuntimeIntegration :bootstrap:test
+member devCheckRuntimeIntegration :bootstrap:checkBootstrapJarDependencyIsolation
+member devCheckRuntimeIntegration :bootstrap:checkBootstrapLaunchLeasePremain
+member devCheckRuntimeIntegration :persistence-core:test
+member devCheckRuntimeIntegration :compatibility-policy:test
+member devCheckRuntimeIntegration :sdk:test
+member devCheckRuntimeIntegration :testing:integration-tests:admissionUnitTests
+member devCheckRuntimeIntegration :testing:integration-tests:hostValidationScriptContractTest
+member devCheckRuntimeIntegration :testing:integration-tests:previewPluginRuntimeTest
+member devCheckRuntimeIntegration checkAsyncHostReadFoundation
+member devCheckRuntimeIntegration checkCubismCoreApiInventory
+member devCheckRuntimeIntegration checkCubismCoreMemberPolicy
+member devCheckRuntimeIntegration checkCubismCoreSelectorPolicy
+member devCheckRuntimeIntegration checkExternalPluginTemplate
+member devCheckRuntimeIntegration checkExternalPythonPluginTemplate
+member devCheckRuntimeIntegration checkDistributionProtocolContract
+member devCheckRuntimeIntegration checkPluginInspectionRuntime
+member devCheckRuntimeIntegration verifyFirstPartyPluginMetadata
+member devCheckRuntimeIntegration checkPreviewBundleLayout
+member devCheckRuntimeIntegration checkPsdClipMaskHostValidationBundle
+member devCheckRuntimeIntegration checkHistoryValidationProbePackaging
+member devCheckRuntimeIntegration checkCubismHostValidationLocalTransport
+member devCheckRuntimeIntegration previewBootstrapBridgeTest
+
+# --- devCheckPluginsGates: plugin, javadoc, and static-gate CI shard ---------------------------
+aggregate devCheckPluginsGates group="verification" owner=".github/workflows/ci.yml:289" description="Runs plugin suites, javadocs, host-tooling contracts, and static repository gates on merge queue and main pushes." harm="a plugin, javadoc, static-boundary or tooling-contract regression reaches main because the parallel plugins-and-gates shard dropped coverage"
+member devCheckPluginsGates @plugin-module-classes
+member devCheckPluginsGates @plugin-module-tests
+member devCheckPluginsGates @all-module-spotless
+member devCheckPluginsGates @all-plugin-javadoc
+member devCheckPluginsGates @shared-plugin-javadoc
+member devCheckPluginsGates @matching:checkGeneratedSubscriberCatalogs
+member devCheckPluginsGates :sdk:javadoc
+member devCheckPluginsGates :core-contract:javadoc
+member devCheckPluginsGates :persistence-core:javadoc
+member devCheckPluginsGates :compatibility-policy:javadoc
+member devCheckPluginsGates :event-processor:javadoc
+member devCheckPluginsGates :bootstrap:javadoc
+member devCheckPluginsGates :runtime:javadoc
+member devCheckPluginsGates :runtime:checkToolingJavadoc
+member devCheckPluginsGates checkBuildSrcJavadoc
+member devCheckPluginsGates :testing:test-support:javadoc
+member devCheckPluginsGates checkInstallerListenerJavadoc
+member devCheckPluginsGates checkPluginBoundaries
+member devCheckPluginsGates checkPluginPermissionAudit
+member devCheckPluginsGates checkDraftContractDiagnostics
+member devCheckPluginsGates checkDependencyInventory
+member devCheckPluginsGates checkAxiomaticDesignMatrix
+member devCheckPluginsGates checkArchitectureRules
+member devCheckPluginsGates checkGoldenSnapshotManifest
+member devCheckPluginsGates checkDuplicateJavaImports
+member devCheckPluginsGates checkPackageLayout
+member devCheckPluginsGates checkModuleBoundaries
+member devCheckPluginsGates checkCodeQuality
+member devCheckPluginsGates checkThrowableContainment
+member devCheckPluginsGates checkSuppressWarnings
+member devCheckPluginsGates checkPluginSourceDiscoveryCoverage
+member devCheckPluginsGates checkValidationToolsSync
+member devCheckPluginsGates checkPythonLint
+member devCheckPluginsGates checkPythonTypecheck
+member devCheckPluginsGates checkPythonTestTypecheck
+member devCheckPluginsGates checkScriptRatchets
+member devCheckPluginsGates checkFormattingCoverage
+member devCheckPluginsGates checkCompatibilityMatrix
+member devCheckPluginsGates checkCommandTables
+member devCheckPluginsGates checkCommandTablesSelfTest
+member devCheckPluginsGates checkCallSiteBundlesSelfTest
+member devCheckPluginsGates checkShellLint
+member devCheckPluginsGates checkAsmDependencyModel
+member devCheckPluginsGates checkResolvedBytecodeDependencyGraph
+member devCheckPluginsGates checkInstallerPluginSections
+member devCheckPluginsGates checkProbeTerminalSelftest
+member devCheckPluginsGates checkSessionGateSelftest
+member devCheckPluginsGates checkHostProbeResultContract
+member devCheckPluginsGates checkCleanWorktreeSafety
+member devCheckPluginsGates checkHostCleanupEnvMerge
+member devCheckPluginsGates checkCleanupFailurePropagation
+member devCheckPluginsGates checkTestExecutionGuard
+member devCheckPluginsGates checkRepositoryHygiene
+member devCheckPluginsGates checkEditorModelAliases
+member devCheckPluginsGates checkMaterializedRecords
+member devCheckPluginsGates checkReviewedReleases
+member devCheckPluginsGates checkCubismVersionCoverage
+member devCheckPluginsGates checkReviewedArtifactTestWiring
+member devCheckPluginsGates checkReviewedArtifactTestWiringSelfTest
+member devCheckPluginsGates checkSdkCubismEditorAnnotations
+member devCheckPluginsGates validatePluginMeta
+member devCheckPluginsGates checkToolbarIconScaleVariants
+member devCheckPluginsGates checkPluginApiRanges
+member devCheckPluginsGates checkPluginApiFloors
+member devCheckPluginsGates checkSdkApiCompatibility
+member devCheckPluginsGates checkSdkApiCurrent
+member devCheckPluginsGates checkPythonSdkApiCurrent
+member devCheckPluginsGates verifyFirstPartyPluginReadmes
+member devCheckPluginsGates checkOfficialPluginI18nCompleteness
+member devCheckPluginsGates checkOfficialPluginReadmes
+member devCheckPluginsGates checkMarkdownLinks
+member devCheckPluginsGates checkDraftPackMetadata
+member devCheckPluginsGates checkLocalizedChangelogs
+member devCheckPluginsGates checkStructuredChangelog
+member devCheckPluginsGates checkVerificationSources
+member devCheckPluginsGates checkSdkApiBaselineTool
+member devCheckPluginsGates checkPluginEventReference
+member devCheckPluginsGates checkPerformanceProbeReports
+member devCheckPluginsGates checkHostToolingSelfTest
+member devCheckPluginsGates checkLocalizedChangelogsSelfTest
+member devCheckPluginsGates checkStructuredChangelogSelfTest
+member devCheckPluginsGates checkFrameworkUpdateTooling
+member devCheckPluginsGates checkBootstrapReceipt
+member devCheckPluginsGates checkNativeHookHandles
+member devCheckPluginsGates checkNativeTextureFactorySelection
+
 # --- checkReleasePackaging: the release delta, once, without the completed-commit closure ------
-aggregate checkReleasePackaging group="release verification" owner=".github/workflows/unified-channel-checks.yml:155" description="Runs the release-only gates (supply chain, release tooling, market metadata, installer contracts) without the public completed-commit closure." harm="an unsigned, unversioned or wrongly localized installer reaches a user because the release delta never ran against the release build identity" release-flags
+aggregate checkReleasePackaging group="release verification" owner=".github/workflows/unified-channel-checks.yml:157" description="Runs the release-only gates (supply chain, release tooling, market metadata, installer contracts) without the public completed-commit closure." harm="an unsigned, unversioned or wrongly localized installer reaches a user because the release delta never ran against the release build identity" release-flags
 member checkReleasePackaging checkReleaseTooling
 member checkReleasePackaging checkInstallerVersion
 member checkReleasePackaging checkMarketReleaseMetadata

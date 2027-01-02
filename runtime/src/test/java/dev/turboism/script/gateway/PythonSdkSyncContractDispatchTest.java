@@ -41,6 +41,7 @@ import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
 import dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ParameterControllerLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ParameterValueEvent;
 import dev.turboism.sdk.cubism.event.PartNameEvent;
@@ -79,6 +80,7 @@ import dev.turboism.sdk.cubism.model.RotationDeformerForm;
 import dev.turboism.sdk.cubism.model.WarpDeformer;
 import dev.turboism.sdk.cubism.model.WarpGrid;
 import dev.turboism.sdk.cubism.modeling.ImportLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.PhysicsSimulatorLifecycleEvent;
 import dev.turboism.sdk.cubism.service.query.SelectionSummary;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.event.PluginCustomEvent;
@@ -583,6 +585,18 @@ final class PythonSdkSyncContractDispatchTest {
             }
             assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
 
+            // 14b. PhysicsSimulatorLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(PhysicsSimulatorLifecycleEvent.BeforeVeto.class);
+            cancelReasonToApply.set("physics-simulator-vetoed");
+            try (var cb = PhysicsSimulatorLifecycleEvent.BeforeVeto.openCallback(
+                    PhysicsSimulatorLifecycleEvent.Operation.CREATE_PRESET, Optional.of("PresetA"))) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("physics-simulator-vetoed"), cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
             // 15. PhysicsBakeLifecycleEvent.BeforeVeto
             testedVetoTypes.add(PhysicsBakeLifecycleEvent.BeforeVeto.class);
             cancelReasonToApply.set("physics-bake-vetoed");
@@ -664,6 +678,25 @@ final class PythonSdkSyncContractDispatchTest {
                 assertTrue(cb.event().isCancelled());
                 assertEquals(
                         Optional.of("parameter-structure-vetoed"), cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
+            // ParameterControllerLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(ParameterControllerLifecycleEvent.BeforeVeto.class);
+            cancelReasonToApply.set("parameter-controller-vetoed");
+            try (var cb = ParameterControllerLifecycleEvent.BeforeVeto.openCallback(
+                    ParameterControllerLifecycleEvent.Operation.UPSERT_CONTROLLER,
+                    "model-1",
+                    ParameterControllerLifecycleEvent.ScopeKind.MODEL,
+                    "model-1",
+                    List.of("ctrl-1"),
+                    Optional.empty(),
+                    Optional.empty())) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(
+                        Optional.of("parameter-controller-vetoed"), cb.event().cancellationReason());
             }
             assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
 
@@ -873,6 +906,103 @@ final class PythonSdkSyncContractDispatchTest {
             assertEquals(RuntimeEventContractCatalog.beforeVetoEventTypes(), testedVetoTypes);
             assertEquals(testedVetoTypes.size(), syncCalls.get(), "All BeforeVeto events must dispatch synchronously");
             assertEquals(0, asyncCalls.size(), "BeforeVeto events must never dispatch asynchronously");
+        } finally {
+            scope.close();
+        }
+    }
+
+    @Test
+    void newModelObjectAndParameterRenameBeforeVetoOperationsDispatchSynchronously() throws Exception {
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final List<AsyncCall> asyncCalls = new CopyOnWriteArrayList<>();
+            final AtomicInteger syncCalls = new AtomicInteger();
+            final AtomicReference<String> cancelReasonToApply = new AtomicReference<>("vetoed");
+            final AtomicReference<dev.turboism.sdk.event.CancellableEvent> capturedEvent = new AtomicReference<>();
+            final AtomicReference<Thread> callbackThread = new AtomicReference<>();
+            final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+            handles.openBucket("owner-new-veto-ops", scope);
+            final PythonSdkGatewaySession.CallbackSender sender = new PythonSdkGatewaySession.CallbackSender() {
+                @Override
+                public void sendAsyncCallback(
+                        final int callbackId, final long rootContextHandleId, final List<Object> wireArgs) {
+                    asyncCalls.add(new AsyncCall(callbackId, null, null, 0L));
+                }
+
+                @Override
+                public Object sendSyncCallback(
+                        final int callbackId,
+                        final String methodName,
+                        final long rootContextHandleId,
+                        final List<Object> wireArgs,
+                        final Duration timeout) {
+                    syncCalls.incrementAndGet();
+                    callbackThread.set(Thread.currentThread());
+                    final Map<?, ?> ref = (Map<?, ?>) wireArgs.get(0);
+                    final long handleId = ((Number) ref.get("$h")).longValue();
+                    final dev.turboism.sdk.event.CancellableEvent event =
+                            (dev.turboism.sdk.event.CancellableEvent) handles.resolve("owner-new-veto-ops", handleId);
+                    capturedEvent.set(event);
+                    event.cancel(cancelReasonToApply.get());
+                    return null;
+                }
+            };
+            final PluginContext context = FakePluginContext.builder()
+                    .disposableScope(scope)
+                    .permissions(List.of())
+                    .build();
+            final PythonSdkGatewaySession session = new PythonSdkGatewaySession(
+                    "owner-new-veto-ops",
+                    context,
+                    Set.of(),
+                    handles,
+                    GeneratedSdkDispatcher.INSTANCE,
+                    null,
+                    sender,
+                    Duration.ofSeconds(3),
+                    Duration.ofMillis(250));
+
+            @SuppressWarnings("unchecked")
+            final Consumer<EventBus.TurboismEvent> consumer = session.fromWire(Map.of("$cb", 902), Consumer.class);
+            final Thread callerThread = Thread.currentThread();
+
+            for (final ModelObjectLifecycleEvent.Operation op : List.of(
+                    ModelObjectLifecycleEvent.Operation.SET_ID,
+                    ModelObjectLifecycleEvent.Operation.REPLACE_CLIP_MASKS,
+                    ModelObjectLifecycleEvent.Operation.SHIFT_DRAW_ORDERS)) {
+                cancelReasonToApply.set("vetoed-" + op);
+                try (var cb = ModelObjectLifecycleEvent.BeforeVeto.openCallback(
+                        op,
+                        ModelObjectKind.ART_MESH,
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty())) {
+                    consumer.accept(cb.event());
+                    assertEquals(callerThread, callbackThread.get());
+                    assertTrue(cb.event().isCancelled());
+                    assertEquals(Optional.of("vetoed-" + op), cb.event().cancellationReason());
+                }
+                assertThrows(
+                        IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+            }
+
+            cancelReasonToApply.set("vetoed-RENAME_PARAMETER");
+            try (var cb = ParameterStructureLifecycleEvent.BeforeVeto.openCallback(
+                    ParameterStructureLifecycleEvent.Operation.RENAME_PARAMETER,
+                    "model-1",
+                    List.of(new dev.turboism.sdk.cubism.id.ParameterId("ParamAngleX")),
+                    Optional.empty(),
+                    Optional.of("Angle X_R"))) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("vetoed-RENAME_PARAMETER"), cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
+            assertEquals(4, syncCalls.get());
+            assertEquals(0, asyncCalls.size());
         } finally {
             scope.close();
         }
@@ -1303,6 +1433,8 @@ final class PythonSdkSyncContractDispatchTest {
                         AuthoringTransactionLifecycleEvent.Kind.EXECUTE, "test.plugin", "tx-1", "tx-id-1"),
                 new PhysicsSettingsLifecycleEvent.Before(
                         PhysicsSettingsLifecycleEvent.Operation.REPLACE, "model-1", 1, 60),
+                new PhysicsSimulatorLifecycleEvent.Before(
+                        PhysicsSimulatorLifecycleEvent.Operation.CREATE_PRESET, Optional.of("PresetA")),
                 new PhysicsBakeLifecycleEvent.Before(PhysicsBakeLifecycleEvent.Mode.SYNC, "model-1", Optional.empty()),
                 new ModelTemplateLifecycleEvent.Before(ModelTemplateLifecycleEvent.Operation.APPLY, "tpl-1"),
                 new MeshEditLifecycleEvent.Before(MeshEditLifecycleEvent.Operation.ADD_POINTS, 2),
@@ -1316,6 +1448,14 @@ final class PythonSdkSyncContractDispatchTest {
                         Optional.of("res-guid-1"),
                         Optional.empty(),
                         Optional.of("Hero.cmo3")),
+                new ParameterControllerLifecycleEvent.Before(
+                        ParameterControllerLifecycleEvent.Operation.UPSERT_CONTROLLER,
+                        "model-1",
+                        ParameterControllerLifecycleEvent.ScopeKind.MODEL,
+                        "model-1",
+                        List.of("ctrl-1"),
+                        Optional.empty(),
+                        Optional.empty()),
                 new ParameterStructureLifecycleEvent.Before(
                         ParameterStructureLifecycleEvent.Operation.CREATE_PARAMETER,
                         "model-1",
@@ -1506,15 +1646,33 @@ final class PythonSdkSyncContractDispatchTest {
 
             final PhysicsSettingsLifecycleEvent.Operation[] operations =
                     PhysicsSettingsLifecycleEvent.Operation.values();
-            assertEquals(7, operations.length);
+            assertEquals(8, operations.length);
             for (final PhysicsSettingsLifecycleEvent.Operation op : operations) {
                 try (var cb = PhysicsSettingsLifecycleEvent.BeforeVeto.openCallback(op, "model-py", 2, 60)) {
                     consumer.accept(cb.event());
                 }
                 consumer.accept(new PhysicsSettingsLifecycleEvent.Before(op, "model-py", 2, 60));
             }
-            assertEquals(7, syncCalls.get(), "All 7 BeforeVeto physics operations must dispatch synchronously");
-            assertEquals(7, asyncCalls.size(), "All 7 Before physics operations must dispatch asynchronously");
+            assertEquals(8, syncCalls.get(), "All 8 BeforeVeto physics operations must dispatch synchronously");
+            assertEquals(8, asyncCalls.size(), "All 8 Before physics operations must dispatch asynchronously");
+
+            final PhysicsSimulatorLifecycleEvent.Operation[] simOperations =
+                    PhysicsSimulatorLifecycleEvent.Operation.values();
+            assertEquals(14, simOperations.length);
+            for (final PhysicsSimulatorLifecycleEvent.Operation op : simOperations) {
+                try (var cb = PhysicsSimulatorLifecycleEvent.BeforeVeto.openCallback(op, Optional.of("subject"))) {
+                    consumer.accept(cb.event());
+                }
+                consumer.accept(new PhysicsSimulatorLifecycleEvent.Before(op, Optional.of("subject")));
+            }
+            assertEquals(
+                    8 + 14,
+                    syncCalls.get(),
+                    "All 14 BeforeVeto physics simulator operations must dispatch synchronously");
+            assertEquals(
+                    8 + 14,
+                    asyncCalls.size(),
+                    "All 14 Before physics simulator operations must dispatch asynchronously");
         } finally {
             scope.close();
             scheduler.shutdown();

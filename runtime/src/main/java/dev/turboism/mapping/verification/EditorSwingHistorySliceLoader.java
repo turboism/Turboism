@@ -149,6 +149,35 @@ public final class EditorSwingHistorySliceLoader {
             "cubism.editor-swing-history.physics.setting-edit.after";
     /** Verified editor-swing-history constant {@code PHYSICS_SETTING_NAME_ALIAS}. */
     public static final String PHYSICS_SETTING_NAME_ALIAS = "cubism.editor-swing-history.physics.setting.name";
+    /** Verified editor-swing-history constant {@code PHYSICS_SETTING_ENABLE_ALIAS}. */
+    public static final String PHYSICS_SETTING_ENABLE_ALIAS = "cubism.editor-swing-history.physics.setting.enable";
+    /** Verified editor-swing-history constant {@code PHYSICS_SETTING_INPUTS_ALIAS}. */
+    public static final String PHYSICS_SETTING_INPUTS_ALIAS = "cubism.editor-swing-history.physics.setting.inputs";
+    /** Verified editor-swing-history constant {@code PHYSICS_SETTING_OUTPUTS_ALIAS}. */
+    public static final String PHYSICS_SETTING_OUTPUTS_ALIAS = "cubism.editor-swing-history.physics.setting.outputs";
+    /** Verified editor-swing-history constant {@code PHYSICS_SETTING_VERTICES_ALIAS}. */
+    public static final String PHYSICS_SETTING_VERTICES_ALIAS = "cubism.editor-swing-history.physics.setting.vertices";
+    /** Verified editor-swing-history constant {@code PHYSICS_SETTING_TOTAL_ANGLE_ALIAS}. */
+    public static final String PHYSICS_SETTING_TOTAL_ANGLE_ALIAS =
+            "cubism.editor-swing-history.physics.setting.total-angle";
+    /** Verified editor-swing-history constant {@code PHYSICS_SETTING_NORMALIZED_POSITION_MIN_ALIAS}. */
+    public static final String PHYSICS_SETTING_NORMALIZED_POSITION_MIN_ALIAS =
+            "cubism.editor-swing-history.physics.setting.normalized-position-min";
+    /** Verified editor-swing-history constant {@code PHYSICS_SETTING_NORMALIZED_POSITION_DEFAULT_ALIAS}. */
+    public static final String PHYSICS_SETTING_NORMALIZED_POSITION_DEFAULT_ALIAS =
+            "cubism.editor-swing-history.physics.setting.normalized-position-default";
+    /** Verified editor-swing-history constant {@code PHYSICS_SETTING_NORMALIZED_POSITION_MAX_ALIAS}. */
+    public static final String PHYSICS_SETTING_NORMALIZED_POSITION_MAX_ALIAS =
+            "cubism.editor-swing-history.physics.setting.normalized-position-max";
+    /** Verified editor-swing-history constant {@code PHYSICS_SETTING_NORMALIZED_ANGLE_MIN_ALIAS}. */
+    public static final String PHYSICS_SETTING_NORMALIZED_ANGLE_MIN_ALIAS =
+            "cubism.editor-swing-history.physics.setting.normalized-angle-min";
+    /** Verified editor-swing-history constant {@code PHYSICS_SETTING_NORMALIZED_ANGLE_DEFAULT_ALIAS}. */
+    public static final String PHYSICS_SETTING_NORMALIZED_ANGLE_DEFAULT_ALIAS =
+            "cubism.editor-swing-history.physics.setting.normalized-angle-default";
+    /** Verified editor-swing-history constant {@code PHYSICS_SETTING_NORMALIZED_ANGLE_MAX_ALIAS}. */
+    public static final String PHYSICS_SETTING_NORMALIZED_ANGLE_MAX_ALIAS =
+            "cubism.editor-swing-history.physics.setting.normalized-angle-max";
 
     /** Verified editor-swing-history constant {@code PHYSICS_PRESET_EDIT_CLASS_ALIAS}. */
     public static final String PHYSICS_PRESET_EDIT_CLASS_ALIAS =
@@ -241,6 +270,48 @@ public final class EditorSwingHistorySliceLoader {
     /** Verified editor-swing-history constant {@code SCENE_BLENDING_SOURCE_SCENE_GROUPS_ALIAS}. */
     public static final String SCENE_BLENDING_SOURCE_SCENE_GROUPS_ALIAS =
             "cubism.editor-swing-history.scene-blending.source.scene-groups";
+    /** Verified editor-swing-history constant {@code SCENE_BLENDING_SOURCE_SELECTED_PLAYLIST_ALIAS}. */
+    public static final String SCENE_BLENDING_SOURCE_SELECTED_PLAYLIST_ALIAS =
+            "cubism.editor-swing-history.scene-blending.source.selected-playlist";
+    /** Verified editor-swing-history constant {@code SCENE_BLENDING_SOURCE_SELECTED_SCENE_GROUP_ALIAS}. */
+    public static final String SCENE_BLENDING_SOURCE_SELECTED_SCENE_GROUP_ALIAS =
+            "cubism.editor-swing-history.scene-blending.source.selected-scene-group";
+    /** Verified editor-swing-history constant {@code SCENE_BLENDING_PLAYLIST_DATA_GUID_ALIAS}. */
+    public static final String SCENE_BLENDING_PLAYLIST_DATA_GUID_ALIAS =
+            "cubism.editor-swing-history.scene-blending.playlist-data.guid";
+    /** Verified editor-swing-history constant {@code SCENE_BLENDING_PLAYLIST_DATA_NAME_ALIAS}. */
+    public static final String SCENE_BLENDING_PLAYLIST_DATA_NAME_ALIAS =
+            "cubism.editor-swing-history.scene-blending.playlist-data.name";
+    /** Verified editor-swing-history constant {@code SCENE_BLENDING_PLAYLIST_DATA_LIST_ALIAS}. */
+    public static final String SCENE_BLENDING_PLAYLIST_DATA_LIST_ALIAS =
+            "cubism.editor-swing-history.scene-blending.playlist-data.list";
+    /** Verified editor-swing-history constant {@code SCENE_BLENDING_PLAYLIST_ITEM_DATA_GUID_ALIAS}. */
+    public static final String SCENE_BLENDING_PLAYLIST_ITEM_DATA_GUID_ALIAS =
+            "cubism.editor-swing-history.scene-blending.playlist-item-data.guid";
+    /** Verified editor-swing-history constant {@code SCENE_BLENDING_SCENE_GROUP_DATA_GUID_ALIAS}. */
+    public static final String SCENE_BLENDING_SCENE_GROUP_DATA_GUID_ALIAS =
+            "cubism.editor-swing-history.scene-blending.scene-group-data.guid";
+    /** Verified editor-swing-history constant {@code SCENE_BLENDING_SCENE_GROUP_DATA_NAME_ALIAS}. */
+    public static final String SCENE_BLENDING_SCENE_GROUP_DATA_NAME_ALIAS =
+            "cubism.editor-swing-history.scene-blending.scene-group-data.name";
+    /** Verified editor-swing-history constant {@code SCENE_BLENDING_SCENE_GROUP_DATA_LIST_ALIAS}. */
+    public static final String SCENE_BLENDING_SCENE_GROUP_DATA_LIST_ALIAS =
+            "cubism.editor-swing-history.scene-blending.scene-group-data.list";
+    /** Verified editor-swing-history constant {@code SCENE_BLENDING_SCENE_GROUP_ITEM_DATA_SCENE_GUID_ALIAS}. */
+    public static final String SCENE_BLENDING_SCENE_GROUP_ITEM_DATA_SCENE_GUID_ALIAS =
+            "cubism.editor-swing-history.scene-blending.scene-group-item-data.scene-guid";
+    /** Verified editor-swing-history constant {@code SCENE_BLENDING_SCENE_GROUP_ITEM_DATA_TYPE_ALIAS}. */
+    public static final String SCENE_BLENDING_SCENE_GROUP_ITEM_DATA_TYPE_ALIAS =
+            "cubism.editor-swing-history.scene-blending.scene-group-item-data.type";
+    /** Verified editor-swing-history constant {@code SCENE_BLENDING_SCENE_GROUP_ITEM_DATA_WEIGHT_ALIAS}. */
+    public static final String SCENE_BLENDING_SCENE_GROUP_ITEM_DATA_WEIGHT_ALIAS =
+            "cubism.editor-swing-history.scene-blending.scene-group-item-data.weight";
+    /** Verified editor-swing-history constant {@code SCENE_BLENDING_SCENE_GROUP_ITEM_TYPE_OVERWRITE_ALIAS}. */
+    public static final String SCENE_BLENDING_SCENE_GROUP_ITEM_TYPE_OVERWRITE_ALIAS =
+            "cubism.editor-swing-history.scene-blending.scene-group-item-type.overwrite";
+    /** Verified editor-swing-history constant {@code SCENE_BLENDING_SCENE_GROUP_ITEM_TYPE_ADDITIVE_ALIAS}. */
+    public static final String SCENE_BLENDING_SCENE_GROUP_ITEM_TYPE_ADDITIVE_ALIAS =
+            "cubism.editor-swing-history.scene-blending.scene-group-item-type.additive";
 
     // Tier-2 Texture Atlas editor aliases
     /** Verified editor-swing-history constant {@code ATLAS_ADD_ITEM_EDIT_CLASS_ALIAS}. */
@@ -397,6 +468,10 @@ public final class EditorSwingHistorySliceLoader {
     public static final String MOVIE_TRACK_ID_ALIAS = "cubism.editor-swing-history.movie-track.track.id";
     /** Verified editor-swing-history constant {@code MOVIE_TRACK_NAME_ALIAS}. */
     public static final String MOVIE_TRACK_NAME_ALIAS = "cubism.editor-swing-history.movie-track.track.name";
+    /** Verified editor-swing-history constant {@code MOVIE_EFFECT_ID_ALIAS}. */
+    public static final String MOVIE_EFFECT_ID_ALIAS = "cubism.editor-swing-history.movie-editor.effect.id";
+    /** Verified editor-swing-history constant {@code MOVIE_EFFECT_NAME_ALIAS}. */
+    public static final String MOVIE_EFFECT_NAME_ALIAS = "cubism.editor-swing-history.movie-editor.effect.name";
 
     /** Verified editor-swing-history constant {@code MOVIE_EDITOR_SCENE_MOVIE_INFO_ALIAS}. */
     public static final String MOVIE_EDITOR_SCENE_MOVIE_INFO_ALIAS =

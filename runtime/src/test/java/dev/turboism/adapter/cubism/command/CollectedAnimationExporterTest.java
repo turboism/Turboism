@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.command;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.adapter.cubism.command.export.AnimationDeserializeContextSupport;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -904,6 +905,114 @@ class CollectedAnimationExporterTest {
         assertEquals(EditorCommandResult.Status.FAILED, deniedResult.status());
     }
 
+    @Test
+    void deserializesAllSixLinkedResourceTypesOffEdtWithNonInteractiveFileResolverAndSetup() throws Exception {
+        final Path workDir = tempDir.resolve("all-six-resources");
+        Files.createDirectories(workDir);
+
+        final Path cmo3 = workDir.resolve("hero.cmo3");
+        Files.writeString(cmo3, "CMO3-DATA", StandardCharsets.UTF_8);
+        final Path sound = workDir.resolve("voice.wav");
+        Files.writeString(sound, "WAV-DATA", StandardCharsets.UTF_8);
+        final Path image = workDir.resolve("bg.png");
+        Files.writeString(image, "PNG-DATA", StandardCharsets.UTF_8);
+        final Path video = workDir.resolve("clip.mp4");
+        Files.writeString(video, "MP4-DATA", StandardCharsets.UTF_8);
+        final Path guideDir = workDir.resolve("guides");
+        Files.createDirectories(guideDir);
+        Files.writeString(guideDir.resolve("g01.png"), "GUIDE-1", StandardCharsets.UTF_8);
+        final Path moc3 = workDir.resolve("char.moc3");
+        Files.writeString(moc3, "MOC3-DATA", StandardCharsets.UTF_8);
+        final Path sourceCan3 = workDir.resolve("AllSix.can3");
+
+        final FakeResourceFile resModel = new FakeModelResource(cmo3.toFile());
+        final FakeResourceFile resSound = new FakeSoundResource(sound.toFile());
+        final FakeResourceFile resImage = new FakeImageResource(image.toFile());
+        final FakeResourceFile resVideo = new FakeVideoResource(video.toFile());
+        final FakeGuideImagesResource resGuide = new FakeGuideImagesResource(guideDir.toFile());
+        final FakeMoc3Resource resMoc3 = new FakeMoc3Resource(moc3.toFile());
+
+        final FakeAnimation liveAnimation = new FakeAnimation(
+                "AllSix",
+                sourceCan3.toFile(),
+                List.of(
+                        new FakeResourceData(resModel),
+                        new FakeResourceData(resSound),
+                        new FakeResourceData(resImage),
+                        new FakeResourceData(resVideo),
+                        new FakeResourceData(resGuide),
+                        new FakeResourceData(resMoc3)));
+        FakeApp.current = new FakeApp(new FakeSceneViewContext(new FakeSceneDocument(liveAnimation)));
+        FakeFileResolver.reset();
+        FakeAnimation.resetCounts();
+
+        final CollectedAnimationExporter exporter = new CollectedAnimationExporter(buildResolver(), APP_INSTANCE_ALIAS);
+        final Path outDir = tempDir.resolve("all-six-out");
+        Files.createDirectories(outDir);
+        final Path targetCan3 = outDir.resolve("AllSixCollected.can3");
+
+        final EditorCommandResult result = exporter.export(new ResolvedEditorFileCommand(
+                EditorFileCommand.EXPORT_COLLECTED_ANIMATION,
+                targetCan3,
+                EditorOverwritePolicy.REPLACE_EXISTING,
+                true,
+                Optional.of(new EditorCollectedAnimationExportOptions(false, true, true))));
+
+        assertEquals(EditorCommandResult.Status.EXECUTED, result.status());
+        assertNotNull(FakeFileResolver.lastCreated, "Expected file-resolver to be constructed for readXml");
+        assertTrue(FakeFileResolver.lastCreated.skipAll, "Expected skipAll=true (non-interactive)");
+        assertFalse(FakeFileResolver.lastCreated.interactive, "Expected interactive=false (non-interactive)");
+        assertEquals(sourceCan3.toFile(), FakeFileResolver.lastCreated.savedFile);
+        assertEquals(sourceCan3.toFile(), FakeFileResolver.lastCreated.currentFile);
+        assertEquals(0, FakeFileResolver.mainFrameCtrlLookups.get(), "Off-EDT export must never touch mainFrameCtrl");
+        assertEquals(1, FakeAnimation.setupCalls.get(), "Expected CAnimation.setup() on deserialized clone");
+
+        assertTrue(Files.exists(outDir.resolve("src/hero.cmo3")));
+        assertTrue(Files.exists(outDir.resolve("src/voice.wav")));
+        assertTrue(Files.exists(outDir.resolve("src/bg.png")));
+        assertTrue(Files.exists(outDir.resolve("src/clip.mp4")));
+        assertTrue(Files.exists(outDir.resolve("src/guides/g01.png")));
+        assertTrue(Files.exists(outDir.resolve("src/char/char.moc3")));
+
+        // Verify live animation resources were never mutated.
+        assertEquals(cmo3.toFile(), resModel.getSrcFile());
+        assertEquals(sound.toFile(), resSound.getSrcFile());
+        assertEquals(image.toFile(), resImage.getSrcFile());
+        assertEquals(video.toFile(), resVideo.getSrcFile());
+        assertEquals(guideDir.toFile(), resGuide.getSrcFile());
+        assertEquals(moc3.toFile(), resMoc3.getSrcFile());
+    }
+
+    @Test
+    void returnsUnavailableWhenFileResolverAliasesAreMissing() throws Exception {
+        final Path workDir = tempDir.resolve("missing-resolver");
+        Files.createDirectories(workDir);
+        final Path cmo3 = workDir.resolve("hero.cmo3");
+        Files.writeString(cmo3, "CMO3-DATA", StandardCharsets.UTF_8);
+
+        final FakeAnimation liveAnimation = new FakeAnimation(
+                "MissingResolver",
+                workDir.resolve("MissingResolver.can3").toFile(),
+                List.of(new FakeResourceData(new FakeResourceFile(cmo3.toFile()))));
+        FakeApp.current = new FakeApp(new FakeSceneViewContext(new FakeSceneDocument(liveAnimation)));
+        FakeSerializer.resetCounts();
+
+        final CollectedAnimationExporter exporter =
+                new CollectedAnimationExporter(buildResolver(false), APP_INSTANCE_ALIAS);
+
+        final Path targetZip = tempDir.resolve("missing-resolver.zip");
+        final EditorCommandResult result = exporter.export(new ResolvedEditorFileCommand(
+                EditorFileCommand.EXPORT_COLLECTED_ANIMATION,
+                targetZip,
+                EditorOverwritePolicy.REPLACE_EXISTING,
+                false,
+                Optional.of(new EditorCollectedAnimationExportOptions(true, true, true))));
+
+        assertEquals(EditorCommandResult.Status.UNAVAILABLE, result.status());
+        assertEquals(0, FakeSerializer.readXmlCalls.get());
+        assertFalse(Files.exists(targetZip));
+    }
+
     private static void createSymbolicLinkOrSkip(final Path link, final Path target) {
         try {
             Files.createSymbolicLink(link, target);
@@ -932,7 +1041,11 @@ class CollectedAnimationExporterTest {
     }
 
     private static VerifiedMemberResolver buildResolver() {
-        final List<StaticSelector> selectors = List.of(
+        return buildResolver(true);
+    }
+
+    private static VerifiedMemberResolver buildResolver(final boolean includeFileResolver) {
+        final List<StaticSelector> selectors = new ArrayList<>(List.of(
                 StaticSelector.staticMethod(
                         APP_INSTANCE_ALIAS,
                         internal(FakeApp.class),
@@ -1022,7 +1135,47 @@ class CollectedAnimationExporterTest {
                         CollectedAnimationExporter.SERIALIZE_READ_XML,
                         internal(FakeSerializer.class),
                         "readXml",
-                        "(Ljava/lang/Object;Ljava/util/Map;)Ljava/lang/Object;"));
+                        "(Ljava/lang/Object;Ljava/util/Map;)Ljava/lang/Object;")));
+        if (includeFileResolver) {
+            selectors.add(StaticSelector.constructor(
+                    AnimationDeserializeContextSupport.ANIMATION_FILE_RESOLVER_CREATE,
+                    internal(FakeFileResolver.class),
+                    "()V",
+                    StaticSelector.ACCESS_PUBLIC));
+            selectors.add(StaticSelector.field(
+                    AnimationDeserializeContextSupport.ANIMATION_FILE_RESOLVER_COMPANION,
+                    internal(FakeFileResolver.class),
+                    "COMPANION",
+                    desc(FakeFileResolver.Companion.class),
+                    StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC));
+            selectors.add(StaticSelector.method(
+                    AnimationDeserializeContextSupport.ANIMATION_FILE_RESOLVER_KEY,
+                    internal(FakeFileResolver.Companion.class),
+                    "key",
+                    "()Ljava/lang/String;"));
+            selectors.add(StaticSelector.method(
+                    AnimationDeserializeContextSupport.ANIMATION_FILE_RESOLVER_SET_SAVED_FILE,
+                    internal(FakeFileResolver.class),
+                    "setSavedFile",
+                    "(Ljava/io/File;)V"));
+            selectors.add(StaticSelector.method(
+                    AnimationDeserializeContextSupport.ANIMATION_FILE_RESOLVER_SET_CURRENT_FILE,
+                    internal(FakeFileResolver.class),
+                    "setCurrentFile",
+                    "(Ljava/io/File;)V"));
+            selectors.add(StaticSelector.method(
+                    AnimationDeserializeContextSupport.ANIMATION_FILE_RESOLVER_SET_SKIP_ALL,
+                    internal(FakeFileResolver.class),
+                    "setSkipAll",
+                    "(Z)V"));
+            selectors.add(StaticSelector.method(
+                    AnimationDeserializeContextSupport.ANIMATION_FILE_RESOLVER_SET_INTERACTIVE,
+                    internal(FakeFileResolver.class),
+                    "setInteractive",
+                    "(Z)V"));
+            selectors.add(StaticSelector.method(
+                    AnimationDeserializeContextSupport.ANIMATION_SETUP, internal(FakeAnimation.class), "setup", "()V"));
+        }
         return TestVerifiedResolvers.create(
                 "5.3.05",
                 "cubism.editor-file-commands",
@@ -1074,12 +1227,14 @@ class CollectedAnimationExporterTest {
 
     public static final class FakeAnimation {
         static final AtomicInteger resourceManagerCalls = new AtomicInteger();
+        static final AtomicInteger setupCalls = new AtomicInteger();
         private final String name;
         private final File file;
         private final FakeResourceManager resourceManager;
 
         static void resetCounts() {
             resourceManagerCalls.set(0);
+            setupCalls.set(0);
         }
 
         FakeAnimation(final String name, final File file, final List<FakeResourceData> refs) {
@@ -1094,6 +1249,10 @@ class CollectedAnimationExporterTest {
 
         public File getFile() {
             return file;
+        }
+
+        public void setup() {
+            setupCalls.incrementAndGet();
         }
 
         public FakeResourceManager getResourceManager() {
@@ -1189,6 +1348,99 @@ class CollectedAnimationExporterTest {
         }
     }
 
+    public static final class FakeModelResource extends FakeResourceFile {
+        FakeModelResource(final File srcFile) {
+            super(srcFile);
+        }
+
+        @Override
+        FakeResourceFile copy() {
+            return new FakeModelResource(getSrcFile());
+        }
+    }
+
+    public static final class FakeSoundResource extends FakeResourceFile {
+        FakeSoundResource(final File srcFile) {
+            super(srcFile);
+        }
+
+        @Override
+        FakeResourceFile copy() {
+            return new FakeSoundResource(getSrcFile());
+        }
+    }
+
+    public static final class FakeImageResource extends FakeResourceFile {
+        FakeImageResource(final File srcFile) {
+            super(srcFile);
+        }
+
+        @Override
+        FakeResourceFile copy() {
+            return new FakeImageResource(getSrcFile());
+        }
+    }
+
+    public static final class FakeVideoResource extends FakeResourceFile {
+        FakeVideoResource(final File srcFile) {
+            super(srcFile);
+        }
+
+        @Override
+        FakeResourceFile copy() {
+            return new FakeVideoResource(getSrcFile());
+        }
+    }
+
+    public static final class FakeFileResolver {
+        public static final Companion COMPANION = new Companion();
+        static final AtomicInteger mainFrameCtrlLookups = new AtomicInteger();
+        static volatile FakeFileResolver lastCreated;
+        boolean skipAll;
+        boolean interactive = true;
+        File savedFile;
+        File currentFile;
+
+        public FakeFileResolver() {
+            lastCreated = this;
+        }
+
+        static void reset() {
+            lastCreated = null;
+            mainFrameCtrlLookups.set(0);
+        }
+
+        public void setSavedFile(final File file) {
+            this.savedFile = file;
+        }
+
+        public void setCurrentFile(final File file) {
+            this.currentFile = file;
+        }
+
+        public void setSkipAll(final boolean value) {
+            this.skipAll = value;
+        }
+
+        public void setInteractive(final boolean value) {
+            this.interactive = value;
+        }
+
+        File resolve(final File srcFile) {
+            if (!skipAll) {
+                mainFrameCtrlLookups.incrementAndGet();
+                throw new AssertionError("Interactive file resolver dialog must not be triggered off-EDT");
+            }
+            return srcFile;
+        }
+
+        public static final class Companion {
+            public String key() {
+                return "FAKE_FILE_RESOLVER_KEY";
+            }
+        }
+    }
+
     public static final class FakeSerializer {
         public static final FakeSerializer INSTANCE = new FakeSerializer();
         static final AtomicInteger writeXmlCalls = new AtomicInteger();
@@ -1206,6 +1458,16 @@ class CollectedAnimationExporterTest {
 
         public Object readXml(final Object xmlDoc, final Map<Object, Object> options) {
             readXmlCalls.incrementAndGet();
+            if (xmlDoc instanceof FakeAnimation anim
+                    && !anim.resourceManager.getRefList().isEmpty()) {
+                final Object resolver = options == null ? null : options.get(FakeFileResolver.COMPANION.key());
+                if (!(resolver instanceof FakeFileResolver fileResolver)) {
+                    throw new RuntimeException("Illegal state :_");
+                }
+                for (FakeResourceData data : anim.resourceManager.getRefList()) {
+                    fileResolver.resolve(data.getResourceRef().getSrcFile());
+                }
+            }
             return xmlDoc;
         }
     }

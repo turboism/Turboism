@@ -8,6 +8,7 @@ import dev.turboism.sdk.cubism.history.HistoryEditContext;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.awt.Color;
 import java.util.List;
 import java.util.Locale;
@@ -31,6 +32,7 @@ final class PropertyUndoDecoder implements NativeHistoryDecoder {
     private static final String PARAMETER_NAME = "cubism.editor-model.parameter-source.name";
     private static final String PARAMETER_GROUP_CLASS = "object-context-menu.parameter-group.class";
     private static final String PARAMETER_GROUP_ID = "object-context-menu.parameter-group-id";
+    private static final String PARAMETER_GROUP_NAME = "cubism.editor-model.parameter-group.name";
     private static final String ID_VALUE = "cubism.editor-model.id.value";
 
     private static final Set<String> MODEL_TARGET_ALIASES = Set.of(
@@ -317,8 +319,15 @@ final class PropertyUndoDecoder implements NativeHistoryDecoder {
                             ? ModelTargetProjection.semanticString(
                                     handles.core().idValue().invoke(rawId))
                             : "");
-            if (!id.isEmpty()) {
-                return Optional.of(new HistoryTarget("PARAMETER_GROUP", Optional.of(id), Optional.empty()));
+            final String name = resolver.hasAlias(PARAMETER_GROUP_NAME)
+                    ? ModelTargetProjection.semanticString(
+                            handles.core().parameterGroupName().invoke(targetObject))
+                    : "";
+            if (!id.isEmpty() || !name.isEmpty()) {
+                return Optional.of(new HistoryTarget(
+                        "PARAMETER_GROUP",
+                        id.isEmpty() ? Optional.empty() : Optional.of(id),
+                        name.isEmpty() ? Optional.empty() : Optional.of(name)));
             }
         }
         return Optional.empty();
@@ -348,7 +357,8 @@ final class PropertyUndoDecoder implements NativeHistoryDecoder {
                 final String text = ModelTargetProjection.semanticString(value);
                 yield text.isEmpty() ? Optional.empty() : Optional.of(text);
             }
-            case BOOLEAN -> value instanceof Boolean flag ? Optional.of(Boolean.toString(flag)) : Optional.empty();
+            case BOOLEAN ->
+                value instanceof Boolean flag ? Optional.of(HistoryVocabulary.encodeBoolean(flag)) : Optional.empty();
             case INTEGER ->
                 value instanceof Byte || value instanceof Short || value instanceof Integer || value instanceof Long
                         ? Optional.of(Long.toString(((Number) value).longValue()))

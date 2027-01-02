@@ -2578,6 +2578,93 @@ final class SessionOpsContractTest {
     }
 
     // ------------------------------------------------------------------
+    // shared EditSessionOpsAccess default helpers
+    // ------------------------------------------------------------------
+
+    @Test
+    void writeFloatColorParsesSixAndEightDigitHexAndRejectsInvalidInput() {
+        final Fixture fixture = new Fixture();
+        final FloatColor color = new FloatColor("#000000");
+
+        fixture.access.writeFloatColor(color, "#336699");
+        assertEquals(0x33 / 255.0f, color.r, 1.0e-6f);
+        assertEquals(0x66 / 255.0f, color.g, 1.0e-6f);
+        assertEquals(0x99 / 255.0f, color.b, 1.0e-6f);
+        assertEquals(1.0f, color.a, 1.0e-6f);
+
+        fixture.access.writeFloatColor(color, "FF8040");
+        assertEquals(1.0f, color.r, 1.0e-6f);
+        assertEquals(0x80 / 255.0f, color.g, 1.0e-6f);
+        assertEquals(0x40 / 255.0f, color.b, 1.0e-6f);
+        assertEquals(1.0f, color.a, 1.0e-6f);
+
+        fixture.access.writeFloatColor(color, "#11223380");
+        assertEquals(0x11 / 255.0f, color.r, 1.0e-6f);
+        assertEquals(0x22 / 255.0f, color.g, 1.0e-6f);
+        assertEquals(0x33 / 255.0f, color.b, 1.0e-6f);
+        assertEquals(0x80 / 255.0f, color.a, 1.0e-6f);
+
+        final IllegalArgumentException invalid =
+                assertThrows(IllegalArgumentException.class, () -> fixture.access.writeFloatColor(color, "#ZZZZZZ"));
+        assertEquals("color must be #RRGGBB or #RRGGBBAA", invalid.getMessage());
+        final IllegalArgumentException wrongLength =
+                assertThrows(IllegalArgumentException.class, () -> fixture.access.writeFloatColor(color, "#12345"));
+        assertEquals("color must be #RRGGBB or #RRGGBBAA", wrongLength.getMessage());
+    }
+
+    @Test
+    void nextObjectIdNormalizesNamesAppendsNumericSuffixAndReportsKindOnExhaustion() {
+        final Fixture fixture = new Fixture();
+
+        assertEquals(
+                "PartFace_Left_",
+                fixture.access.nextObjectId(List.of(), Object::toString, "Part", "Face Left!", "Part"));
+        assertEquals(
+                "PartFace_Left__2",
+                fixture.access.nextObjectId(List.of("PartFace_Left_"), Object::toString, "Part", "Face Left!", "Part"));
+        assertEquals(
+                "D_Hair_3",
+                fixture.access.nextObjectId(List.of("D_Hair", "D_Hair_2"), Object::toString, "D_", "Hair", "deformer"));
+
+        final Iterable<Object> exhausted = () -> new java.util.Iterator<>() {
+            private int next = 1;
+
+            @Override
+            public boolean hasNext() {
+                return next < 1_000_000;
+            }
+
+            @Override
+            public Object next() {
+                final int current = next++;
+                return current == 1 ? "BaseName" : "BaseName_" + current;
+            }
+        };
+        final IllegalStateException deformerExhausted = assertThrows(
+                IllegalStateException.class,
+                () -> fixture.access.nextObjectId(exhausted, Object::toString, "Base", "Name", "deformer"));
+        assertEquals("Could not allocate a unique Cubism deformer ID.", deformerExhausted.getMessage());
+
+        final IllegalStateException partExhausted = assertThrows(
+                IllegalStateException.class,
+                () -> fixture.access.nextObjectId(exhausted, Object::toString, "Base", "Name", "Part"));
+        assertEquals("Could not allocate a unique Cubism Part ID.", partExhausted.getMessage());
+    }
+
+    @Test
+    void verifyModelInvokesStaticModelSourceVerifyWithExpectedArguments() {
+        final Fixture fixture = new Fixture();
+
+        fixture.access.verifyModel();
+
+        final List<FakeOpsAccess.Call> calls = fixture.access.callsOf("cubism.editor-model.model-source.verify");
+        assertEquals(1, calls.size());
+        assertEquals(
+                java.util.Arrays.asList(fixture.access.modelSource(), Boolean.TRUE, null, Integer.valueOf(2), null),
+                calls.get(0).arguments());
+    }
+
+    // ------------------------------------------------------------------
     // request builders
     // ------------------------------------------------------------------
 

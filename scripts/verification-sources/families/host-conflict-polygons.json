@@ -1,7 +1,10 @@
 {
   "format": "turboism.verification-source-family/v1",
   "family": "host-conflict-polygons",
-  "records": [ "cubism-5.3.00-host-conflict-polygons.json", "cubism-5.3.01-host-conflict-polygons.json", "cubism-5.3.02-host-conflict-polygons.json", "cubism-5.3.03-host-conflict-polygons.json", "cubism-5.3.04-host-conflict-polygons.json", "cubism-5.3.05-host-conflict-polygons.json" ],
+  "recordSpecs": [ {
+    "slug": "host-conflict-polygons",
+    "versions": "5.3.00-"
+  } ],
   "files": [ "dev/turboism/mapping/verification/HostConflictPolygonsVerificationManifest.java" ],
   "coverage": true,
   "packs": [ ],

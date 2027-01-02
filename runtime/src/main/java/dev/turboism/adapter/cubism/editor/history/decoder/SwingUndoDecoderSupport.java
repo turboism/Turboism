@@ -156,11 +156,16 @@ final class SwingUndoDecoderSupport {
 
     static HistoryEntryDetail fullDetail(
             final String label, final HistoryTarget target, final List<HistoryChange> changes) {
+        return fullDetail(label, List.of(target), changes);
+    }
+
+    static HistoryEntryDetail fullDetail(
+            final String label, final List<HistoryTarget> targets, final List<HistoryChange> changes) {
         return new HistoryEntryDetail(
                 summary(label),
                 HistoryAction.DetailLevel.FULL,
                 HistoryOrigin.hostUnattributed(),
-                List.of(target),
+                targets,
                 changes,
                 Optional.empty(),
                 Optional.empty());
@@ -171,11 +176,19 @@ final class SwingUndoDecoderSupport {
             final HistoryTarget target,
             final String placeholderProperty,
             final String degradationCode) {
+        return partialDetail(label, List.of(target), placeholderProperty, degradationCode);
+    }
+
+    static HistoryEntryDetail partialDetail(
+            final String label,
+            final List<HistoryTarget> targets,
+            final String placeholderProperty,
+            final String degradationCode) {
         return new HistoryEntryDetail(
                 summary(label),
                 HistoryAction.DetailLevel.PARTIAL,
                 HistoryOrigin.hostUnattributed(),
-                List.of(target),
+                targets,
                 List.of(new HistoryChange(
                         HistoryChange.Operation.SET,
                         Optional.of(0),
@@ -617,11 +630,11 @@ final class SwingUndoDecoderSupport {
         final Optional<String> visible = readSummaryMember(resolver, group, "visible", value)
                 .filter(Boolean.class::isInstance)
                 .map(Boolean.class::cast)
-                .map(Object::toString);
+                .map(HistoryVocabulary::encodeBoolean);
         final Optional<String> editable = readSummaryMember(resolver, group, "editable", value)
                 .filter(Boolean.class::isInstance)
                 .map(Boolean.class::cast)
-                .map(Object::toString);
+                .map(HistoryVocabulary::encodeBoolean);
         final Optional<String> transform = readSummaryMember(resolver, group, "transform", value)
                 .flatMap(rawTransform ->
                         formatValue(resolver, rawTransform, depth + 1).or(() -> formatAffineTransform(rawTransform)));

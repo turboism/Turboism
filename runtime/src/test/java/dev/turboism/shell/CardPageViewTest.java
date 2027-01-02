@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.internal.TurboismEndpoints;
 import dev.turboism.internal.core.UpdateNotesService.ReleaseNotes;
 import dev.turboism.sdk.ui.window.TurboismCardPageView;
+import dev.turboism.shell.updates.UpdateNotesWindow;
 import dev.turboism.test.plugin.FakePluginContext;
 import java.awt.BorderLayout;
 import java.awt.Component;
