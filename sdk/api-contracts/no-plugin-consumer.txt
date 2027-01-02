@@ -188,8 +188,6 @@ dev.turboism.sdk.task.TaskRunOutcome
 dev.turboism.sdk.task.TaskRunOutcomeStatus
 dev.turboism.sdk.task.TaskSubmissionStatus
 dev.turboism.sdk.ui.CanvasHintPosition
-dev.turboism.sdk.ui.ChoiceDialogAction
-dev.turboism.sdk.ui.ChoiceDialogDetailRow
 dev.turboism.sdk.ui.ChoiceDialogRefresher
 dev.turboism.sdk.ui.ChoiceDialogResultListener
 dev.turboism.sdk.ui.ColorPickerResultListener
