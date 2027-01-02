@@ -2,8 +2,12 @@ package dev.turboism.adapter.host;
 
 import dev.turboism.adapter.HostVerificationEvidence;
 import dev.turboism.adapter.RuntimeHostAdapters;
+import dev.turboism.adapter.cubism.command.VerifiedEditorCommandAdapter;
+import dev.turboism.adapter.cubism.editor.EditorBackedCubismModelAccess;
+import dev.turboism.adapter.host.connect.HostEditorCommandLifecycleBinding;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.ui.contribution.EditorUiContributionProvider;
 import dev.turboism.ui.contribution.EditorUiProviderAdmission;
 import dev.turboism.ui.filter.PaletteFilterContributionProvider;
@@ -110,30 +114,26 @@ final class HostConnectionBinding {
         candidate.textureAtlasLayoutProvider().ifPresent(coordinators.textureAtlasLayouts()::connect);
         final var externalAppLinkService = bindExternalAppLink(candidate);
         final var editorCommands = candidate.editorCommands();
-        if (editorCommands
-                instanceof dev.turboism.adapter.cubism.command.VerifiedEditorCommandAdapter verifiedCommands) {
-            final java.util.function.Supplier<String> modelIdentitySupplier = candidate.modelAccess()
-                            instanceof dev.turboism.adapter.cubism.editor.EditorBackedCubismModelAccess editorAccess
-                    ? editorAccess::currentModelIdentity
-                    : null;
-            verifiedCommands.bindPsdTextureReplaceLifecycleEvents(
-                    coordinators.psdTextureReplaceLifecycleEvents(), modelIdentitySupplier);
-            verifiedCommands.bindParameterStructureLifecycleEvents(
-                    coordinators.parameterStructureLifecycleEvents(), modelIdentitySupplier);
-            verifiedCommands.bindTextureAtlasLifecycleEvents(
+        if (editorCommands instanceof VerifiedEditorCommandAdapter vc) {
+            final java.util.function.Supplier<String> modelId =
+                    candidate.modelAccess() instanceof EditorBackedCubismModelAccess a ? a::currentModelIdentity : null;
+            vc.bindPsdTextureReplaceLifecycleEvents(coordinators.psdTextureReplaceLifecycleEvents(), modelId);
+            vc.bindParameterStructureLifecycleEvents(coordinators.parameterStructureLifecycleEvents(), modelId);
+            vc.bindCommandLifecycleHooks(HostEditorCommandLifecycleBinding.hooks(
+                    coordinators.modelObjectLifecycleEvents(),
+                    coordinators.shapeCopyPasteLifecycleEvents(),
+                    coordinators.modelingCommandLifecycleEvents()));
+            vc.bindTextureAtlasLifecycleEvents(
                     coordinators.textureAtlasLayouts().lifecycleEvents());
-            verifiedCommands.bindAnimationBakeLifecycleEvents(coordinators.animationBakeLifecycleEvents());
-            final var meshEvents = coordinators.meshEditLifecycleEvents();
-            verifiedCommands.bindMeshEditCommandLifecycle((operation, commandId, action) -> meshEvents.runLifecycle(
-                    operation,
+            vc.bindAnimationBakeLifecycleEvents(coordinators.animationBakeLifecycleEvents());
+            final var mesh = coordinators.meshEditLifecycleEvents();
+            vc.bindMeshEditCommandLifecycle((op, id, act) -> mesh.runLifecycle(
+                    op,
                     1,
-                    () -> new dev.turboism.sdk.cubism.command.EditorCommandResult(
-                            dev.turboism.sdk.cubism.command.EditorCommandResult.Status.REJECTED, commandId),
-                    action,
-                    result -> result != null && result.executed()));
-            if (externalAppLinkService != null) {
-                verifiedCommands.bindExternalAppStartDelegate(externalAppLinkService::start);
-            }
+                    () -> new EditorCommandResult(EditorCommandResult.Status.REJECTED, id),
+                    act,
+                    r -> r != null && r.executed()));
+            if (externalAppLinkService != null) vc.bindExternalAppStartDelegate(externalAppLinkService::start);
         }
         coordinators.dynamicEditorCommands().connect(editorCommands);
         coordinators.editorObjectLifecycle().clipboardEvents().connect(editorCommands.available());

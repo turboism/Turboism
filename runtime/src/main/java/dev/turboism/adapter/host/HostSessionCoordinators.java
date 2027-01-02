@@ -116,6 +116,8 @@ final class HostSessionCoordinators {
             new dev.turboism.adapter.cubism.modeling.ModelingToolCoordinator();
     private final dev.turboism.adapter.cubism.modeling.ModelingSoloLifecycleEvents modelingSoloLifecycleEvents =
             new dev.turboism.adapter.cubism.modeling.ModelingSoloLifecycleEvents();
+    private final dev.turboism.adapter.cubism.modeling.ModelingCommandLifecycleEvents modelingCommandLifecycleEvents =
+            new dev.turboism.adapter.cubism.modeling.ModelingCommandLifecycleEvents();
     private final dev.turboism.adapter.cubism.modeling.ModelingSoloCoordinator modelingSoloCoordinator =
             new dev.turboism.adapter.cubism.modeling.ModelingSoloCoordinator(modelingSoloLifecycleEvents);
     private final dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformCoordinator temporaryDeformCoordinator =
@@ -201,6 +203,9 @@ final class HostSessionCoordinators {
                     modelingTempSnapshotLifecycleEvents::detachEventBroker),
             new LifecyclePublisherBinding(
                     modelingSoloLifecycleEvents::attachEventBroker, modelingSoloLifecycleEvents::detachEventBroker),
+            new LifecyclePublisherBinding(
+                    modelingCommandLifecycleEvents::attachEventBroker,
+                    modelingCommandLifecycleEvents::detachEventBroker),
             new LifecyclePublisherBinding(
                     psdTextureReplaceLifecycleEvents::attachEventBroker,
                     psdTextureReplaceLifecycleEvents::detachEventBroker),
@@ -450,6 +455,10 @@ final class HostSessionCoordinators {
 
     dev.turboism.adapter.cubism.modeling.ModelingSoloLifecycleEvents modelingSoloLifecycleEvents() {
         return modelingSoloLifecycleEvents;
+    }
+
+    dev.turboism.adapter.cubism.modeling.ModelingCommandLifecycleEvents modelingCommandLifecycleEvents() {
+        return modelingCommandLifecycleEvents;
     }
 
     dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents psdTextureReplaceLifecycleEvents() {
@@ -869,9 +878,9 @@ final class HostSessionCoordinators {
      */
     private dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasLayoutService runtimeTextureAtlasLayouts() {
         final List<dev.turboism.sdk.permission.PluginPermission> grants = List.of(
-                runtimeAtlasPermission(
+                new RuntimeAtlasPermission(
                         dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasLayoutService.READ_PERMISSION),
-                runtimeAtlasPermission(
+                new RuntimeAtlasPermission(
                         dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasLayoutService.WRITE_PERMISSION));
         return new dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasLayoutService(
                 textureAtlasLayouts,
@@ -880,23 +889,16 @@ final class HostSessionCoordinators {
                 textureAtlasNativeInvocations);
     }
 
-    private static dev.turboism.sdk.permission.PluginPermission runtimeAtlasPermission(final String id) {
-        return new dev.turboism.sdk.permission.PluginPermission() {
-            @Override
-            public String id() {
-                return id;
-            }
+    private record RuntimeAtlasPermission(String id) implements dev.turboism.sdk.permission.PluginPermission {
+        @Override
+        public String scope() {
+            return RUNTIME_GRANT_SCOPE;
+        }
 
-            @Override
-            public String scope() {
-                return RUNTIME_GRANT_SCOPE;
-            }
-
-            @Override
-            public String reason() {
-                return RUNTIME_GRANT_REASON;
-            }
-        };
+        @Override
+        public String reason() {
+            return RUNTIME_GRANT_REASON;
+        }
     }
 
     private void closeEventBrokerBindings() {

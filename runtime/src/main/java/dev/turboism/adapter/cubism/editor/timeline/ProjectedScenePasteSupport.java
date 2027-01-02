@@ -232,6 +232,7 @@ final class ProjectedScenePasteSupport {
                 undoFactories,
                 () -> {
                     final Set<Object> sequencesToUpdate = new LinkedHashSet<>();
+                    final TimelineTransactionIndex txIndex = new TimelineTransactionIndex(core);
                     for (final AnimationBezierKeyPastePlan.AttributePastePlan attrPlan : plan.attributePlans()) {
                         final Object nativeAttr;
                         if (attrPlan.requiresAttributeCreation()) {
@@ -300,16 +301,20 @@ final class ProjectedScenePasteSupport {
                                 }
                                 for (final AnimationKeyframe kf : attrPlan.keyframesToWrite()) {
                                     if (kf.inHandle().isPresent()
-                                            || kf.outHandle().isPresent()) {
-                                        trackAccessor.writeBezierHandles(
+                                            || kf.outHandle().isPresent()
+                                            || kf.forceFixSmoothHandle().isPresent()) {
+                                        trackAccessor.writeBezierState(
                                                 sequence,
                                                 kf.frame(),
                                                 kf.inHandle().orElse(null),
-                                                kf.outHandle().orElse(null));
+                                                kf.outHandle().orElse(null),
+                                                kf.forceFixSmoothHandle().orElse(null));
                                     }
                                 }
                                 sequencesToUpdate.add(sequence);
                             }
+                        } else if (attrPlan.kind() == AnimationAttributeKind.POINT) {
+                            trackAccessor.writePointCorners(nativeAttr, attrPlan.keyframesToWrite(), txIndex);
                         }
                     }
                     for (final Object seq : sequencesToUpdate) {
@@ -355,6 +360,11 @@ final class ProjectedScenePasteSupport {
                     if (Float.compare(actual[0], pt.x()) != 0 || Float.compare(actual[1], pt.y()) != 0) {
                         return false;
                     }
+                    if (kf.pointCorner().isPresent()
+                            && !trackAccessor.matchesPointCorner(
+                                    nativeAttr, kf.frame(), kf.pointCorner().get(), verifyIndex)) {
+                        return false;
+                    }
                 } else {
                     final double actual = core.scalarValue(nativeAttr, kf.frame());
                     final double expected = kf.value().orElseThrow();
@@ -380,7 +390,8 @@ final class ProjectedScenePasteSupport {
                                 sequence,
                                 kf.frame(),
                                 kf.inHandle().orElse(null),
-                                kf.outHandle().orElse(null))) {
+                                kf.outHandle().orElse(null),
+                                kf.forceFixSmoothHandle().orElse(null))) {
                             return false;
                         }
                     }
@@ -400,7 +411,7 @@ final class ProjectedScenePasteSupport {
                     }
                     if (adj.outHandle().isPresent()
                             && !matchesHandles(
-                                    sequence, adj.frame(), null, adj.outHandle().get())) {
+                                    sequence, adj.frame(), null, adj.outHandle().get(), null)) {
                         return false;
                     }
                 }
@@ -413,8 +424,9 @@ final class ProjectedScenePasteSupport {
             final Object sequence,
             final int frame,
             final AnimationBezierHandle expectedIn,
-            final AnimationBezierHandle expectedOut) {
-        if (expectedIn == null && expectedOut == null) {
+            final AnimationBezierHandle expectedOut,
+            final Boolean expectedForceFixSmoothHandle) {
+        if (expectedIn == null && expectedOut == null && expectedForceFixSmoothHandle == null) {
             return true;
         }
         final Object point = core.handles().trackCurve().mutableSequencePoint().invoke(sequence, frame);
@@ -434,6 +446,10 @@ final class ProjectedScenePasteSupport {
             if (!matchesHandle(actualOut, expectedOut)) {
                 return false;
             }
+        }
+        if (expectedForceFixSmoothHandle != null
+                && !trackAccessor.matchesForceFixSmoothHandlePoint(point, expectedForceFixSmoothHandle)) {
+            return false;
         }
         return true;
     }
@@ -575,6 +591,18 @@ final class ProjectedScenePasteSupport {
                 final int frame,
                 final AnimationBezierHandle inHandle,
                 final AnimationBezierHandle outHandle) {
+            writeBezierState(sequence, frame, inHandle, outHandle, null);
+        }
+
+        void writeBezierState(
+                final Object sequence,
+                final int frame,
+                final AnimationBezierHandle inHandle,
+                final AnimationBezierHandle outHandle,
+                final Boolean forceFixSmoothHandle) {
+            if (inHandle == null && outHandle == null && forceFixSmoothHandle == null) {
+                return;
+            }
             final Object point =
                     core.handles().trackCurve().mutableSequencePoint().invoke(sequence, frame);
             if (point == null) {
@@ -588,6 +616,66 @@ final class ProjectedScenePasteSupport {
             if (outHandle != null) {
                 writeControlPoint(core.handles().trackCurve().bezierPointNext().invoke(point), outHandle);
             }
+            if (forceFixSmoothHandle != null) {
+                core.handles().trackCurve().bezierPointSetForceFixSmoothHandle().invoke(point, forceFixSmoothHandle);
+            }
+        }
+
+        void writePointCorners(
+                final Object nativeAttr,
+                final List<AnimationKeyframe> keyframes,
+                final TimelineTransactionIndex txIndex) {
+            Object pointSequence = null;
+            boolean dirty = false;
+            for (final AnimationKeyframe kf : keyframes) {
+                if (kf.pointCorner().isEmpty()) {
+                    continue;
+                }
+                if (pointSequence == null) {
+                    pointSequence = EditorTimelinePointSupport.pointSequence(core, nativeAttr);
+                    if (pointSequence == null) {
+                        throw new IllegalStateException("Editor animation point attribute sequence is not mutable.");
+                    }
+                }
+                final Object point = txIndex.findPointTns(pointSequence, kf.frame());
+                if (point == null) {
+                    throw new IllegalStateException(
+                            "Keyframe disappeared before point corner write at frame " + kf.frame());
+                }
+                core.handles()
+                        .pointCurve()
+                        .ptTnsSetCorner()
+                        .invoke(point, kf.pointCorner().get());
+                dirty = true;
+            }
+            if (dirty) {
+                core.handles().pointCurve().xyTnsSequenceSetDirty().invoke(pointSequence);
+            }
+        }
+
+        boolean matchesForceFixSmoothHandlePoint(final Object bezierPoint, final boolean expected) {
+            core.requireInstance(
+                    "cubism.editor-model.bezier-point.class", bezierPoint, "Editor animation bezier point is invalid.");
+            return core.flag(
+                            core.handles()
+                                    .trackCurve()
+                                    .bezierPointForceFixSmoothHandle()
+                                    .invoke(bezierPoint),
+                            "Editor animation bezier force-fix smooth handle")
+                    == expected;
+        }
+
+        boolean matchesPointCorner(
+                final Object nativeAttr,
+                final int frame,
+                final boolean expected,
+                final TimelineTransactionIndex verifyIndex) {
+            final Object pointSequence = EditorTimelinePointSupport.pointSequence(core, nativeAttr);
+            if (pointSequence == null) {
+                return false;
+            }
+            return EditorTimelinePointSupport.matchesPointCorner(
+                    core, verifyIndex.pointTnsByFrame(pointSequence), frame, expected);
         }
 
         private void writeControlPoint(final Object controlPoint, final AnimationBezierHandle handle) {
@@ -608,7 +696,8 @@ final class ProjectedScenePasteSupport {
             final List<AnimationKeyframe> result = new ArrayList<>(keys.size());
             for (final KeyData key : keys) {
                 if (pa.kind() == AnimationAttributeKind.POINT) {
-                    result.add(AnimationKeyframe.point(key.frame(), key.pointX(), key.pointY()));
+                    result.add(AnimationKeyframe.point(
+                            key.frame(), key.pointX(), key.pointY(), Optional.ofNullable(key.pointCorner())));
                 } else {
                     final AnimationBezierHandle inH = key.inHandle() == null
                             ? null
@@ -628,7 +717,12 @@ final class ProjectedScenePasteSupport {
                                     ? AnimationCurveType.STEP
                                     : AnimationCurveType.LINEAR);
                     result.add(AnimationKeyframe.scalar(
-                            key.frame(), key.value(), curve, Optional.ofNullable(inH), Optional.ofNullable(outH)));
+                            key.frame(),
+                            key.value(),
+                            curve,
+                            Optional.ofNullable(inH),
+                            Optional.ofNullable(outH),
+                            Optional.ofNullable(key.forceFixSmoothHandle())));
                 }
             }
             return result;

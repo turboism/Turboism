@@ -1000,16 +1000,12 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
         this.appInstanceAlias = Objects.requireNonNull(appInstanceAlias, "appInstanceAlias");
         this.authoringWriter = authoringWriter;
         this.animationResourceLifecycleEventsSupplier = animationResourceLifecycleEventsSupplier;
-        this.templateApplier = templateApplier == null
-                ? file -> {
-                    throw new UnsupportedOperationException("Native Model Template service is unavailable");
-                }
-                : templateApplier;
-        this.templateExporter = templateExporter == null
-                ? target -> {
-                    throw new UnsupportedOperationException("Native Model Template service is unavailable");
-                }
-                : templateExporter;
+        this.templateApplier = Objects.requireNonNullElse(templateApplier, file -> {
+            throw new UnsupportedOperationException("Native Model Template service is unavailable");
+        });
+        this.templateExporter = Objects.requireNonNullElse(templateExporter, target -> {
+            throw new UnsupportedOperationException("Native Model Template service is unavailable");
+        });
         this.state = new VerifiedParameterizedCommandExecutor.LazyOperationsState(
                 this.resolver,
                 this.editorModelResolver,
@@ -1031,10 +1027,6 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
 
     VerifiedCommandSupport requireSupport() {
         return state.requireSupport();
-    }
-
-    void bindPsdTextureReplaceLifecycleEvents(final PsdTextureReplaceLifecycleEvents events) {
-        bindPsdTextureReplaceLifecycleEvents(events, null);
     }
 
     void bindPsdTextureReplaceLifecycleEvents(
@@ -1068,6 +1060,11 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
 
     void bindAnimationBakeLifecycleEvents(final AnimationBakeLifecycleEvents events) {
         this.animationBakeLifecycleEvents = Objects.requireNonNull(events, "events");
+    }
+
+    void bindCommandLifecycleHooks(
+            final dev.turboism.adapter.cubism.command.modeling.EditorCommandLifecycleHooks hooks) {
+        state.bindCommandLifecycleHooks(hooks);
     }
 
     EditorCommandResult execute(final EditorParameterizedRequest request) {

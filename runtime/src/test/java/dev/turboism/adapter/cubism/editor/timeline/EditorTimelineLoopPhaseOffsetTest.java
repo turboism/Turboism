@@ -255,6 +255,105 @@ class EditorTimelineLoopPhaseOffsetTest {
         assertEquals(unclosed.scalarValues.get(0), unclosed.scalarValues.get(60), 1e-4);
     }
 
+    @Test
+    void applyCyclicPhaseOffsetPreservesForceFixSmoothHandleOnOuterAndInteriorKeysWithoutLockingSplitBoundaries() {
+        final FakeHost host = new FakeHost();
+        final EditorTimelineAccessCore core = core(host);
+
+        final FakeAttr attr = host.createAttr("attr-loop-lock", host.track1, true, true, true, -30.0, 30.0);
+        attr.setValueAuto(0, 0.0);
+        attr.setValueAuto(20, 10.0);
+        attr.setValueAuto(60, 0.0);
+        attr.setValueAuto(90, 5.0);
+        attr.sequence.point(0).setForceFixSmoothHandle(true);
+        attr.sequence.point(20).setForceFixSmoothHandle(true);
+        attr.sequence.point(60).setForceFixSmoothHandle(false);
+        attr.sequence.point(90).setForceFixSmoothHandle(true);
+
+        final ProjectedScene scene = scene(
+                core,
+                host,
+                List.of(projectedTrack(
+                        core,
+                        host,
+                        host.track1,
+                        "track-1",
+                        List.of(projectedAttr(
+                                core,
+                                host,
+                                attr,
+                                host.track1,
+                                Optional.of(new ParameterId("ParamHairFront")),
+                                AnimationAttributeKind.FLOAT,
+                                true,
+                                true)))));
+
+        final AnimationCyclicPhaseOffsetResult result =
+                scene.applyCyclicPhaseOffset(new AnimationCyclicPhaseOffsetRequest(
+                        0,
+                        60,
+                        List.of("attr-loop-lock"),
+                        10,
+                        0,
+                        AnimationLoopUnclosedPolicy.FAIL,
+                        AnimationCurveTools.LoopAnchor.MATCH_START));
+        assertEquals(1, result.affectedAttributes());
+        assertEquals(1, host.events.stream().filter("end:false"::equals).count());
+
+        // Shifted original keys (0 -> 10, 20 -> 30) and outer key (90) preserve forceFixSmoothHandle=true
+        assertTrue(attr.sequence.point(10).forceFixSmoothHandle());
+        assertTrue(attr.sequence.point(30).forceFixSmoothHandle());
+        assertTrue(attr.sequence.point(90).forceFixSmoothHandle());
+        // Newly split boundary keyframes at 0 and 60 are not falsely locked
+        assertFalse(attr.sequence.point(0).forceFixSmoothHandle());
+        assertFalse(attr.sequence.point(60).forceFixSmoothHandle());
+    }
+
+    @Test
+    void applyCyclicPhaseOffsetRollsBackWhenForceFixSmoothHandleVerificationFails() {
+        final FakeHost host = new FakeHost();
+        final EditorTimelineAccessCore core = core(host);
+
+        final FakeAttr attr = host.createAttr("attr-loop-lock-fail", host.track1, true, true, true, -30.0, 30.0);
+        attr.setValueAuto(0, 0.0);
+        attr.setValueAuto(20, 10.0);
+        attr.setValueAuto(60, 0.0);
+        attr.sequence.point(20).setForceFixSmoothHandle(true);
+        attr.sequence.ignoreForceFixSmoothHandleWrites = true;
+
+        final ProjectedScene scene = scene(
+                core,
+                host,
+                List.of(projectedTrack(
+                        core,
+                        host,
+                        host.track1,
+                        "track-1",
+                        List.of(projectedAttr(
+                                core,
+                                host,
+                                attr,
+                                host.track1,
+                                Optional.of(new ParameterId("ParamHairFront")),
+                                AnimationAttributeKind.FLOAT,
+                                true,
+                                true)))));
+
+        final IllegalStateException ex = assertThrows(
+                IllegalStateException.class,
+                () -> scene.applyCyclicPhaseOffset(new AnimationCyclicPhaseOffsetRequest(
+                        0,
+                        60,
+                        List.of("attr-loop-lock-fail"),
+                        10,
+                        0,
+                        AnimationLoopUnclosedPolicy.FAIL,
+                        AnimationCurveTools.LoopAnchor.MATCH_START)));
+        assertTrue(ex.getMessage().contains("postcondition failed"));
+        assertTrue(host.events.contains("end:true"));
+        assertFalse(host.events.contains("end:false"));
+    }
+
     private static void populateSmoothLoop(final FakeAttr attr) {
         attr.setValueAuto(0, 0.0);
         attr.setValueAuto(30, 20.0);
