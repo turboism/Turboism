@@ -938,7 +938,7 @@
         "maxIncoming": 0
       },
       "dev.turboism.kernel": {
-        "maxOutgoing": 50,
+        "maxOutgoing": 49,
         "maxIncoming": 0
       },
       "dev.turboism.kernel.context": {
@@ -958,7 +958,7 @@
         "maxIncoming": 3
       },
       "dev.turboism.kernel.wiring": {
-        "maxOutgoing": 50,
+        "maxOutgoing": 49,
         "maxIncoming": 1
       },
       "dev.turboism.pluginmanagement": {

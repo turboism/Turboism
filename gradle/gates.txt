@@ -200,6 +200,7 @@ member devCheckRuntimeIntegration :runtime:corePublicApiProviderTest
 member devCheckRuntimeIntegration :bootstrap:test
 member devCheckRuntimeIntegration :bootstrap:checkBootstrapJarDependencyIsolation
 member devCheckRuntimeIntegration :bootstrap:checkBootstrapLaunchLeasePremain
+member devCheckRuntimeIntegration :core-io:test
 member devCheckRuntimeIntegration :persistence-core:test
 member devCheckRuntimeIntegration :compatibility-policy:test
 member devCheckRuntimeIntegration :sdk:test
@@ -231,6 +232,7 @@ member devCheckPluginsGates @shared-plugin-javadoc
 member devCheckPluginsGates @matching:checkGeneratedSubscriberCatalogs
 member devCheckPluginsGates :sdk:javadoc
 member devCheckPluginsGates :core-contract:javadoc
+member devCheckPluginsGates :core-io:javadoc
 member devCheckPluginsGates :persistence-core:javadoc
 member devCheckPluginsGates :compatibility-policy:javadoc
 member devCheckPluginsGates :event-processor:javadoc
