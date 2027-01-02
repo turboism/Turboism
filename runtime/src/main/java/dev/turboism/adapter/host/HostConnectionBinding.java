@@ -360,10 +360,7 @@ final class HostConnectionBinding {
             editorAccess.bindModelTemplateLifecycleEvents(coordinators.modelTemplateLifecycleEvents());
             editorAccess.bindPsdTextureReplaceLifecycleEvents(coordinators.psdTextureReplaceLifecycleEvents());
             editorAccess.bindModelObjectLifecycleEvents(coordinators.modelObjectLifecycleEvents());
-            editorAccess.bindArtPathAliasGlueLifecycleEvents(
-                    coordinators.artPathLifecycleEvents(),
-                    coordinators.aliasLifecycleEvents(),
-                    coordinators.glueLifecycleEvents());
+            coordinators.bindArtPathAliasGlueLifecycleEvents(editorAccess);
             editorAccess.bindMeshEditLifecycleEvents(coordinators.meshEditLifecycleEvents());
             editorAccess.bindTextureAtlasLifecycleEvents(
                     coordinators.textureAtlasLayouts().lifecycleEvents());
@@ -371,6 +368,7 @@ final class HostConnectionBinding {
             editorAccess.bindAnimationParameterGroupLifecycleEvents(
                     coordinators.animationParameterGroupLifecycleEvents());
             editorAccess.bindParameterStructureLifecycleEvents(coordinators.parameterStructureLifecycleEvents());
+            editorAccess.bindParameterControllerLifecycleEvents(coordinators.parameterControllerLifecycleEvents());
             editorAccess.bindModelingSoloService(coordinators.modelingSoloCoordinator());
             editorAccess.bindEventBrokerSupplier(coordinators::currentEventBroker);
             final var resolver = candidate.editorModelResolver();

@@ -89,11 +89,8 @@ final class HostSessionCoordinators {
     private final AliasLifecycleEvents aliasLifecycleEvents = new AliasLifecycleEvents();
     private final GlueLifecycleEvents glueLifecycleEvents = new GlueLifecycleEvents();
     /**
-     * Observes edits the Cubism user interface performed, which never enter the Turboism facade.
-     * The listener itself only signals this session; every host read and publication is posted to
-     * the editor event thread, so nothing runs inside the host's undo admission. A native edit
-     * start observed at the {@code beginEdit} hook is published on the same drain, so one native
-     * action reports its start before its confirmed operation.
+     * Observes native Cubism UI edits (which bypass the Turboism facade) on the EDT after host undo admission,
+     * preserving beginEdit-before-confirmed ordering on the same drain.
      */
     private final dev.turboism.adapter.cubism.editor.history.NativeEditIngressSession nativeEditIngress =
             new dev.turboism.adapter.cubism.editor.history.NativeEditIngressSession(
@@ -178,6 +175,9 @@ final class HostSessionCoordinators {
     private final dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents
             parameterStructureLifecycleEvents =
                     new dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents();
+    private final dev.turboism.adapter.cubism.editor.bridge.ParameterControllerLifecycleEvents
+            parameterControllerLifecycleEvents =
+                    new dev.turboism.adapter.cubism.editor.bridge.ParameterControllerLifecycleEvents();
     private final List<LifecyclePublisherBinding> lifecycleEventPublishers = List.of(
             bind(editSessionLifecycleEvents::attachEventBroker, editSessionLifecycleEvents::detachEventBroker),
             bind(modelObjectLifecycleEvents::attachEventBroker, modelObjectLifecycleEvents::detachEventBroker),
@@ -215,7 +215,10 @@ final class HostSessionCoordinators {
             bind(shapeCopyPasteLifecycleEvents::attachEventBroker, shapeCopyPasteLifecycleEvents::detachEventBroker),
             bind(
                     parameterStructureLifecycleEvents::attachEventBroker,
-                    parameterStructureLifecycleEvents::detachEventBroker));
+                    parameterStructureLifecycleEvents::detachEventBroker),
+            new LifecyclePublisherBinding(
+                    parameterControllerLifecycleEvents::attachEventBroker,
+                    parameterControllerLifecycleEvents::detachEventBroker));
     private final RuntimeEditorUiHostLifecycle editorUiLifecycle = new RuntimeEditorUiHostLifecycle();
     private final EditorUiContributionAuthority editorUiContributions =
             new EditorUiContributionAuthority(editorUiLifecycle);
@@ -400,16 +403,10 @@ final class HostSessionCoordinators {
         return modelObjectLifecycleEvents;
     }
 
-    ArtPathLifecycleEvents artPathLifecycleEvents() {
-        return artPathLifecycleEvents;
-    }
-
-    AliasLifecycleEvents aliasLifecycleEvents() {
-        return aliasLifecycleEvents;
-    }
-
-    GlueLifecycleEvents glueLifecycleEvents() {
-        return glueLifecycleEvents;
+    void bindArtPathAliasGlueLifecycleEvents(
+            final dev.turboism.adapter.cubism.editor.EditorBackedCubismModelAccess editorAccess) {
+        editorAccess.bindArtPathAliasGlueLifecycleEvents(
+                artPathLifecycleEvents, aliasLifecycleEvents, glueLifecycleEvents);
     }
 
     dev.turboism.adapter.cubism.editor.transaction.AuthoringTransactionLifecycleEvents
@@ -485,6 +482,10 @@ final class HostSessionCoordinators {
 
     dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents parameterStructureLifecycleEvents() {
         return parameterStructureLifecycleEvents;
+    }
+
+    dev.turboism.adapter.cubism.editor.bridge.ParameterControllerLifecycleEvents parameterControllerLifecycleEvents() {
+        return parameterControllerLifecycleEvents;
     }
 
     private static boolean isSuccessfulModelClose(final ProjectFileLifecycleEvent.After event) {
