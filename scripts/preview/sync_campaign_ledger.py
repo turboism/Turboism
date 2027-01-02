@@ -26,12 +26,19 @@ from typing import Any
 import host_validation_queue as queue
 import host_validation_triage as triage
 
-LEDGER = (
-    Path(__file__).resolve().parents[2]
-    / "validation"
-    / "cubism-version-matrix"
-    / "campaign-jobs.json"
+_ROOT_CANDIDATE = next(
+    (
+        p
+        for p in Path(__file__).resolve().parents
+        if (p / "gradle/common-java.gradle.kts").is_file()
+        or ((p / "settings.gradle.kts").is_file() and (p / "scripts").is_dir())
+    ),
+    None,
 )
+if _ROOT_CANDIDATE is None:
+    raise ValueError(f"no Turboism repository root above {Path(__file__).resolve()}")
+_REPO_ROOT: Path = _ROOT_CANDIDATE
+LEDGER = _REPO_ROOT / "validation" / "cubism-version-matrix" / "campaign-jobs.json"
 SCOPE = "cov3 queue-synced terminal evidence"
 FINAL_STATES = frozenset({"succeeded", "failed", "timed_out", "blocked"})
 

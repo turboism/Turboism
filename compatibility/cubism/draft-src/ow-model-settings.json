@@ -1,28 +1,6 @@
 {
   "family": "ow-model-settings",
-  "releases": [
-    "5.0.00",
-    "5.0.01",
-    "5.0.02",
-    "5.0.03",
-    "5.0.04",
-    "5.0.05",
-    "5.0.06",
-    "5.1.00",
-    "5.1.01",
-    "5.1.02",
-    "5.1.03",
-    "5.2.00",
-    "5.2.01",
-    "5.2.02",
-    "5.2.03",
-    "5.3.00",
-    "5.3.01",
-    "5.3.02",
-    "5.3.03",
-    "5.3.04",
-    "5.3.05"
-  ],
+  "releases": "5.0.00-",
   "templates": [
     {
       "annotations": {
@@ -52,79 +30,79 @@
   "entries": {
     "ow.model-settings.edge-color.extend": [
       {
-        "versions": "5.0.03-5.3.05",
+        "versions": "5.0.03-",
         "template": 1
       }
     ],
     "ow.model-settings.edge-color.helper.instance": [
       {
-        "versions": "5.0.03-5.3.05",
+        "versions": "5.0.03-",
         "template": 1
       }
     ],
     "ow.model-settings.gpu-texture.load-texture": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "ow.model-settings.gpu-texture.reinit-texture": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "ow.model-settings.image-resource.init": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "ow.model-settings.model.class": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "ow.model-settings.model.reset-parts-opacity": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "ow.model-settings.part-widget.class": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "ow.model-settings.project.class": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "ow.model-settings.project.get-base-dir": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "ow.model-settings.setting.class": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "ow.model-settings.texture-widget.class": [
       {
-        "versions": "5.0.03-5.3.05",
+        "versions": "5.0.03-",
         "template": 0
       }
     ],
     "ow.model-settings.texture.get-texture": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
@@ -178,38 +156,38 @@
     ],
     "ow.model-settings.v2.physics.apply": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "ow.model-settings.v2.physics.class": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 0
       }
     ],
     "ow.model-settings.v2.physics.get-fps": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "ow.model-settings.writable-image.companion": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "ow.model-settings.writable-image.load-file": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ]
   },
   "envelopes": [
     {
-      "versions": "5.0.00-5.3.05",
+      "versions": "5.0.00-",
       "value": {
         "cubismVersion": "${version}",
         "format": "turboism.mapping.pack",

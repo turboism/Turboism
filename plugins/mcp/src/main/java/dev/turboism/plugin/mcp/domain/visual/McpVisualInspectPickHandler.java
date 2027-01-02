@@ -273,7 +273,7 @@ final class McpVisualInspectPickHandler {
 
             final List<McpRasterPickTypes.PickMesh> pickMeshes = new ArrayList<>();
             final Map<String, McpRasterPickTypes.PickMesh> extraMaskMeshes = new LinkedHashMap<>();
-            final McpTexturePixelBatch textureBatch = new McpTexturePixelBatch(model);
+            final McpTexturePixelBatch textureBatch = new McpTexturePixelBatch(model, allDrawables);
             final List<McpRasterPickTypes.PickQueryPoint> queryPoints = request.points();
             final List<McpRasterPickTypes.PickQueryRect> queryRects = request.rects();
             final McpMeshRasterizer.ViewTransform transform = request.transform();

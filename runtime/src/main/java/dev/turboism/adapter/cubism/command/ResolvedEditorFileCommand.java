@@ -83,6 +83,7 @@ public record ResolvedEditorFileCommand(
             case OPEN,
                     REIMPORT_PSD,
                     IMPORT_MOTION,
+                    EXPORT_MOTION,
                     IMPORT_SCENE_FROM_ANIMATION,
                     EXPORT_MODEL_PART_PACKAGE,
                     IMPORT_MODEL_PART_PACKAGE,

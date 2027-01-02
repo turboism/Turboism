@@ -57,7 +57,7 @@ public final class EditorDeformerAndGlueReadViews {
     final EditorObjectReadCore core;
     private final EditorObjectWriteAccess writes;
     private final EditorObjectBindingReadAccess bindingReads;
-    private final EditorObjectInspectorAccess inspector;
+    final EditorObjectInspectorAccess inspector;
     private final EditorObjectHierarchyEditAccess hierarchyEditAccess;
     private final EditorAuthoringTransactionCoordinator authoringCoordinator;
     private final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding;
@@ -242,14 +242,15 @@ public final class EditorDeformerAndGlueReadViews {
 
         @Override
         public void setId(final DeformerId id) {
-            final DeformerRef value = current();
-            inspector.setDeformerId(identity, modelSource, model, value, id);
+            EditorDeformerAndGlueCollections.setDeformerId(
+                    EditorDeformerAndGlueReadViews.this, identity, modelSource, model, current(), id);
         }
 
         @Override
         public void setTargetDeformer(final Optional<DeformerId> target) {
-            final DeformerRef value = current();
-            inspector.setDeformerTarget(identity, modelSource, model, value, target);
+            final Optional<DeformerId> checked = Objects.requireNonNull(target, "target");
+            EditorDeformerAndGlueCollections.setDeformerTarget(
+                    EditorDeformerAndGlueReadViews.this, identity, modelSource, model, current(), checked);
         }
 
         @Override
@@ -1056,8 +1057,8 @@ public final class EditorDeformerAndGlueReadViews {
 
         @Override
         public void setId(final GlueId id) {
-            final GlueRef value = current();
-            inspector.setGlueId(identity, modelSource, model, value, id);
+            EditorDeformerAndGlueCollections.setGlueId(
+                    EditorDeformerAndGlueReadViews.this, identity, modelSource, model, current(), id);
         }
 
         @Override
@@ -1387,16 +1388,8 @@ public final class EditorDeformerAndGlueReadViews {
 
         @Override
         public void applyToChildren(final Deformer deformer) {
-            Objects.requireNonNull(deformer, "deformer");
-            final Object nodeSource = EditorNativeSources.nativeSourceOf(deformer, "Deformer");
-            core.requireCurrentDeformerSource(identity, source, model, nodeSource);
-            requireHierarchyEditAccess();
-            hierarchyEditAccess.applyToChildren(
-                    identity,
-                    source,
-                    model,
-                    nodeSource,
-                    () -> core.requireCurrentDeformerSource(identity, source, model, nodeSource));
+            EditorDeformerAndGlueCollections.applyDeformerToChildren(
+                    EditorDeformerAndGlueReadViews.this, identity, source, model, deformer);
         }
 
         @Override

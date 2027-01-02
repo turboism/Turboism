@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from .json_io import read_json, write_json
+from .paths import repo_root
 
 FORMAT_KEY = "format"
 EXPECTED_FORMAT = "turboism.host-table/v2"
@@ -231,7 +232,7 @@ def _resolve_value_symbol_ref(
 
 
 def _default_mapping_root() -> Path:
-    return Path(__file__).resolve().parents[2] / MAPPING_DIR_REL
+    return repo_root(__file__) / MAPPING_DIR_REL
 
 
 def _collect_local_value_keys(document: Mapping[str, Any]) -> set[str]:
@@ -405,11 +406,7 @@ def load_catalog(
     versions: Sequence[str], catalog_path: Path | str | None = None
 ) -> dict[str, dict[str, str | None]]:
     """Load and expand ``host-class-catalog.json`` into symbolId -> (version -> className | None)."""
-    path = (
-        Path(catalog_path)
-        if catalog_path is not None
-        else Path(__file__).resolve().parents[2] / CATALOG_REL
-    )
+    path = Path(catalog_path) if catalog_path is not None else repo_root(__file__) / CATALOG_REL
     if not path.is_file():
         raise ClassPinError(f"host class catalog not found: {path}")
     document = read_json(path)
