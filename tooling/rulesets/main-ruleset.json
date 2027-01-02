@@ -52,7 +52,7 @@
         "max_entries_to_merge": 5,
         "merge_method": "SQUASH",
         "min_entries_to_merge": 1,
-        "min_entries_to_merge_wait_minutes": 5
+        "min_entries_to_merge_wait_minutes": 1
       }
     } ]
   },
