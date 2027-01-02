@@ -56,22 +56,27 @@ public final class PhysicsStepResponseDiagnosticsPlugin extends AbstractTurboism
     private static final String KEY_TITLE = "diagnostics.title";
     private static final String KEY_TOOLTIP = "diagnostics.tooltip";
     private static final String KEY_RECALCULATE = "diagnostics.recalculate";
+    private static final String KEY_RECALCULATING = "diagnostics.recalculating";
     private static final String KEY_RECALCULATE_TOOLTIP = "diagnostics.recalculate-tooltip";
     private static final String KEY_UNSELECTED = "diagnostics.unselected";
     private static final String KEY_SIMULATING = "diagnostics.simulating";
     private static final String KEY_NO_OUTPUTS = "diagnostics.no-outputs";
+    private static final String KEY_FAILED = "diagnostics.failed";
     private static final String KEY_UNAVAILABLE = "diagnostics.unavailable";
     private static final String KEY_GRAPH_TOOLTIP = "diagnostics.graph-tooltip";
+    private static final String KEY_SERIES_TOOLTIP = "diagnostics.series-tooltip";
 
     private static final String FALLBACK_TITLE = "Step Response";
     private static final String FALLBACK_TOOLTIP =
             "Click to collapse or expand deterministic step-response diagnostics";
     private static final String FALLBACK_RECALCULATE = "↻ Recalculate Step Response";
+    private static final String FALLBACK_RECALCULATING = "↻ Recalculating step response…";
     private static final String FALLBACK_RECALCULATE_TOOLTIP =
             "Re-run 60Hz deterministic hold-and-release step-response simulation";
     private static final String FALLBACK_UNSELECTED = "No physics group selected";
     private static final String FALLBACK_SIMULATING = "Simulating step response…";
     private static final String FALLBACK_NO_OUTPUTS = "No output parameters in selected group";
+    private static final String FALLBACK_FAILED = "Step-response simulation failed. Click Recalculate to retry";
     private static final String FALLBACK_UNAVAILABLE = "Physics simulator service unavailable";
     private static final String FALLBACK_GRAPH_TOOLTIP =
             "60Hz step-hold (1.0s) and release (3.5s) response; dashed lines mark ±1.0 bounds and release time";
@@ -238,14 +243,10 @@ public final class PhysicsStepResponseDiagnosticsPlugin extends AbstractTurboism
         binding.status = Status.SIMULATING;
         binding.lastRequestedGroupId = groupId;
         binding.lastRequestedRevision = revision;
-        final boolean keepingCurrentGroupGraph =
-                binding.latestGraph != null && groupId.equals(binding.lastSimulatedGroupId);
         if (!groupId.equals(binding.lastSimulatedGroupId)) {
             binding.latestGraph = null;
         }
-        if (!keepingCurrentGroupGraph) {
-            renderBindingLocked(binding);
-        }
+        renderBindingLocked(binding);
 
         final PhysicsSimulatorService.TransientSimulationRequest request =
                 PhysicsSimulatorService.TransientSimulationRequest.stepHold(List.of(groupId), TRACE_SAMPLE_INTERVAL);
@@ -253,12 +254,16 @@ public final class PhysicsStepResponseDiagnosticsPlugin extends AbstractTurboism
         try {
             stage = simulatorService.simulateTransientAsync(request);
         } catch (RuntimeException failure) {
-            binding.clearGraph(Status.UNAVAILABLE);
+            context().logger().error("Step-response simulation failed for physics group " + groupId, failure);
+            binding.clearGraph(Status.FAILED);
             renderBindingLocked(binding);
             return;
         }
         if (stage == null) {
-            binding.clearGraph(Status.UNAVAILABLE);
+            context()
+                    .logger()
+                    .warn("Step-response simulation returned a null CompletionStage for physics group " + groupId);
+            binding.clearGraph(Status.FAILED);
             renderBindingLocked(binding);
             return;
         }
@@ -287,11 +292,20 @@ public final class PhysicsStepResponseDiagnosticsPlugin extends AbstractTurboism
             if (isCancellation(error)) {
                 return;
             }
-            binding.clearGraph(Status.UNAVAILABLE);
+            context().logger().error("Step-response simulation failed for physics group " + groupId, error);
+            binding.clearGraph(Status.FAILED);
             renderBindingLocked(binding);
             return;
         }
-        if (result == null || !result.available()) {
+        if (result == null) {
+            context()
+                    .logger()
+                    .warn("Step-response simulation completed with a null result for physics group " + groupId);
+            binding.clearGraph(Status.FAILED);
+            renderBindingLocked(binding);
+            return;
+        }
+        if (!result.available()) {
             binding.clearGraph(Status.UNAVAILABLE);
             renderBindingLocked(binding);
             return;
@@ -325,12 +339,12 @@ public final class PhysicsStepResponseDiagnosticsPlugin extends AbstractTurboism
             final List<Float> samples = !channel.normalizedSampledTrace().isEmpty()
                     ? channel.normalizedSampledTrace()
                     : channel.sampledTrace();
-            final String tooltip = String.format(
-                    Locale.ROOT,
-                    "%s: peak %.0f%% (reach %.0f%%), settle %s",
+            final float reachPercent = Math.max(0.0F, channel.reach() * PERCENT_SCALE);
+            final String tooltip = formatSeriesTooltip(
+                    i18n,
                     channel.parameterId(),
-                    peakPercent,
-                    Math.max(0.0F, channel.reach() * PERCENT_SCALE),
+                    String.format(Locale.ROOT, "%.0f", peakPercent),
+                    String.format(Locale.ROOT, "%.0f", reachPercent),
                     settleText);
             series.add(new HostPanelItem.ResponseSeries(
                     channel.parameterId(), samples, peakPercent, clipping, settleText, tooltip));
@@ -389,9 +403,12 @@ public final class PhysicsStepResponseDiagnosticsPlugin extends AbstractTurboism
                 true,
                 items));
         if (!resolveGroupId(binding.latestState).isBlank() && simulatorService != null) {
+            final String recalculateTitle = binding.status == Status.SIMULATING
+                    ? i18n.text(KEY_RECALCULATING, FALLBACK_RECALCULATING)
+                    : i18n.text(KEY_RECALCULATE, FALLBACK_RECALCULATE);
             sections.add(new HostPanelSection(
                     SECTION_RECALCULATE,
-                    i18n.text(KEY_RECALCULATE, FALLBACK_RECALCULATE),
+                    recalculateTitle,
                     i18n.text(KEY_RECALCULATE_TOOLTIP, FALLBACK_RECALCULATE_TOOLTIP),
                     SectionTone.NEUTRAL,
                     true,
@@ -400,11 +417,34 @@ public final class PhysicsStepResponseDiagnosticsPlugin extends AbstractTurboism
         return sections;
     }
 
+    private static String formatSeriesTooltip(
+            final PluginLocalization i18n,
+            final String parameterId,
+            final String peakPercentText,
+            final String reachPercentText,
+            final String settleText) {
+        if (i18n != null && i18n.isAvailable() && i18n.contains(KEY_SERIES_TOOLTIP)) {
+            final String formatted =
+                    i18n.format(KEY_SERIES_TOOLTIP, parameterId, peakPercentText, reachPercentText, settleText);
+            if (formatted != null && !formatted.isBlank()) {
+                return formatted;
+            }
+        }
+        return String.format(
+                Locale.ROOT,
+                "%s: peak %s%% (reach %s%%), settle %s",
+                parameterId,
+                peakPercentText,
+                reachPercentText,
+                settleText);
+    }
+
     private static String statusText(final Status status, final PluginLocalization i18n) {
         return switch (status) {
             case UNSELECTED -> i18n.text(KEY_UNSELECTED, FALLBACK_UNSELECTED);
             case SIMULATING -> i18n.text(KEY_SIMULATING, FALLBACK_SIMULATING);
             case NO_OUTPUTS -> i18n.text(KEY_NO_OUTPUTS, FALLBACK_NO_OUTPUTS);
+            case FAILED -> i18n.text(KEY_FAILED, FALLBACK_FAILED);
             case UNAVAILABLE -> i18n.text(KEY_UNAVAILABLE, FALLBACK_UNAVAILABLE);
             case READY -> i18n.text(KEY_SIMULATING, FALLBACK_SIMULATING);
         };
@@ -445,6 +485,7 @@ public final class PhysicsStepResponseDiagnosticsPlugin extends AbstractTurboism
         SIMULATING,
         READY,
         NO_OUTPUTS,
+        FAILED,
         UNAVAILABLE
     }
 

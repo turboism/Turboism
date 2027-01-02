@@ -30,6 +30,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.JFrame;
+import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
@@ -144,6 +145,105 @@ final class NativePhysicsParameterPanelSurfaceTest {
                     fixture.findGraphCanvas(slotRoot),
                     "graph-only update must preserve the mounted PhysicsResponseGraphCanvas instance");
             assertEquals("G1:rev-2", initialCanvas.graph().revisionKey());
+
+            handle.close();
+        } finally {
+            surface.close();
+            flushEdt();
+        }
+    }
+
+    @Test
+    void updateSectionedContentUpdatesHeaderTitleAndTooltipInPlaceWithoutRebuildingGraphCanvas() throws Exception {
+        final SurfaceFixture fixture = SurfaceFixture.create();
+        final NativePhysicsParameterPanelSurface surface =
+                onEdt(() -> NativePhysicsParameterPanelSurface.tryCreate(fixture.parameterPanel, () -> {}));
+        assertNotNull(surface);
+        try {
+            final HostPanelItem.ResponseGraph graphRev1 = sampleGraph("G1:rev-1", 0.75F);
+            final HostPanelItem.ResponseGraph graphRev2 = sampleGraph("G1:rev-2", 0.95F);
+            final List<HostPanelSection> initialSections = List.of(
+                    new HostPanelSection(
+                            "step-response-diagnostics",
+                            "▾ Step Response: Hair",
+                            "collapse tooltip",
+                            SectionTone.ACCENT_COOL,
+                            true,
+                            List.of(graphRev1)),
+                    new HostPanelSection(
+                            "step-response-recalculate",
+                            "↻ Recalculate Step Response",
+                            "recalc tooltip",
+                            SectionTone.NEUTRAL,
+                            true,
+                            List.of()));
+
+            final var handle = surface.attachSectionedContent(SlotPosition.TOP, initialSections, id -> {});
+            flushEdt();
+
+            final Object slotRoot = fixture.borderPaneTop();
+            assertNotNull(slotRoot);
+            final PhysicsResponseGraphCanvas initialCanvas = fixture.findGraphCanvas(slotRoot);
+            assertNotNull(initialCanvas);
+            final List<JLabel> labels = fixture.findLabels(slotRoot);
+            assertEquals(2, labels.size());
+            assertEquals("↻ Recalculate Step Response", labels.get(1).getText());
+            assertEquals("recalc tooltip", labels.get(1).getToolTipText());
+
+            // Switching recalculate section header to in-progress text must update JLabel in-place without removeAll.
+            final List<HostPanelSection> recalculatingSections = List.of(
+                    new HostPanelSection(
+                            "step-response-diagnostics",
+                            "▾ Step Response: Hair",
+                            "collapse tooltip",
+                            SectionTone.ACCENT_COOL,
+                            true,
+                            List.of(graphRev1)),
+                    new HostPanelSection(
+                            "step-response-recalculate",
+                            "↻ Recalculating step response…",
+                            "recalc tooltip updated",
+                            SectionTone.NEUTRAL,
+                            true,
+                            List.of()));
+            surface.updateSectionedContent(handle, recalculatingSections);
+            flushEdt();
+
+            assertEquals(
+                    1,
+                    fixture.removeAllCount(slotRoot),
+                    "header title/tooltip change must update in-place without calling removeAll");
+            assertSame(
+                    initialCanvas,
+                    fixture.findGraphCanvas(slotRoot),
+                    "header title/tooltip change must preserve mounted PhysicsResponseGraphCanvas");
+            assertEquals("↻ Recalculating step response…", labels.get(1).getText());
+            assertEquals("recalc tooltip updated", labels.get(1).getToolTipText());
+
+            // Completing recalculation restores title and updates graph in-place together.
+            final List<HostPanelSection> completedSections = List.of(
+                    new HostPanelSection(
+                            "step-response-diagnostics",
+                            "▾ Step Response: Hair",
+                            "collapse tooltip",
+                            SectionTone.ACCENT_COOL,
+                            true,
+                            List.of(graphRev2)),
+                    new HostPanelSection(
+                            "step-response-recalculate",
+                            "↻ Recalculate Step Response",
+                            "recalc tooltip",
+                            SectionTone.NEUTRAL,
+                            true,
+                            List.of()));
+            surface.updateSectionedContent(handle, completedSections);
+            flushEdt();
+
+            assertEquals(1, fixture.removeAllCount(slotRoot));
+            assertSame(initialCanvas, fixture.findGraphCanvas(slotRoot));
+            assertEquals("G1:rev-2", initialCanvas.graph().revisionKey());
+            assertEquals("↻ Recalculate Step Response", labels.get(1).getText());
+            assertEquals("recalc tooltip", labels.get(1).getToolTipText());
 
             handle.close();
         } finally {
@@ -515,6 +615,30 @@ final class NativePhysicsParameterPanelSurfaceTest {
                 }
             }
             return null;
+        }
+
+        List<JLabel> findLabels(final Object box) throws Exception {
+            final List<JLabel> found = new ArrayList<>();
+            collectLabels(box, found);
+            return found;
+        }
+
+        @SuppressWarnings("unchecked")
+        private void collectLabels(final Object node, final List<JLabel> found) throws Exception {
+            if ("com.live2d.ui.control.CLabel".equals(node.getClass().getName())) {
+                final Object label = node.getClass().getMethod("getJLabel").invoke(node);
+                if (label instanceof JLabel jLabel) {
+                    found.add(jLabel);
+                }
+                return;
+            }
+            if ("com.live2d.ui.container.CVBox".equals(node.getClass().getName())) {
+                final List<Object> children =
+                        (List<Object>) node.getClass().getField("children").get(node);
+                for (final Object child : children) {
+                    collectLabels(child, found);
+                }
+            }
         }
 
         private static String buildOwnerSource(final String fqn) {
