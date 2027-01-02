@@ -299,7 +299,28 @@ class TurboismAgentBootstrapTest {
         assertTrue(removed.containsAll(added), "installed transformers must be removed again");
         assertTrue(diagnostics.contains("Turboism agent start failed safely"), diagnostics);
         assertTrue(diagnostics.contains("IllegalStateException"), diagnostics);
+        assertTrue(
+                dev.turboism.mapping.verification.jar.ArtifactJarSession.capture() == null,
+                "failed bootstrap thread start must not leak an active ArtifactJarSession");
         assertNoBootstrapThread();
+    }
+
+    @Test
+    void sharedHostArtifactContextReusesLocatedPathAcrossHookViewsAndClearsOnEndPhase() {
+        final StartupSuppressionInstaller.HostArtifactContext context =
+                StartupSuppressionInstaller.HostArtifactContext.of("", tempDir);
+        final HookEnvironment environment = HookEnvironment.builder()
+                .classPath("")
+                .workingDirectory(tempDir)
+                .hostArtifactContext(context)
+                .build();
+        final HookEnvironment hookView = environment.forHook("test-hook");
+
+        assertEquals(context.locateHostArtifact(), environment.locateHostArtifact());
+        assertEquals(context.locateHostArtifact(), hookView.locateHostArtifact());
+
+        environment.endPhase();
+        assertTrue(context.locateHostArtifact().isEmpty());
     }
 
     private static String captureErr(final Runnable action) {

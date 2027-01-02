@@ -156,6 +156,7 @@ public final class TurboismAgent {
             RuntimeDiagnostics.debug("bootstrap", "Agent start ignored because the runtime was already requested");
             return;
         }
+        ArtifactJarSession.Handoff archiveHandoff = null;
         try {
             final AgentOptions options;
             try {
@@ -182,21 +183,28 @@ public final class TurboismAgent {
                                     .forPremain(instrumentation, TurboismAgent.class.getName())
                                     .instrumentation()
                             : instrumentation;
+            final String classPath = System.getProperty("java.class.path", "");
+            final Path workingDirectory = Path.of(System.getProperty("user.dir", "."));
+            final StartupSuppressionInstaller.HostArtifactContext premainHostContext =
+                    StartupSuppressionInstaller.HostArtifactContext.of(classPath, workingDirectory);
             final List<HookContributor> premainInstalled = new ArrayList<>();
-            final List<HookContributor> contributors;
+            final HookManifest.Parsed parsedManifest;
+            final List<HookContributor> premainContributors;
             final OptimizationPlan launchPlan;
-            try (ArtifactJarSession ignoredArchiveSession = ArtifactJarSession.open()) {
+            final ArtifactJarSession premainArchiveSession = ArtifactJarSession.open();
+            try {
                 final LoadedClassSnapshot premainSnapshot = new LoadedClassSnapshot(hookInstrumentation);
                 HookEnvironment premainEnvironment = null;
                 try {
-                    JvmShims.install(attachmentMode, hookInstrumentation, options, premainSnapshot);
+                    JvmShims.install(attachmentMode, hookInstrumentation, options, premainSnapshot, premainHostContext);
                     final dev.turboism.config.RuntimeStartupConfig loadedStartupPolicy = JvmShims.startupPolicy();
                     premainEnvironment = HookEnvironment.builder()
                             .instrumentation(hookInstrumentation)
                             .attachmentMode(attachmentMode)
                             .options(options)
-                            .classPath(System.getProperty("java.class.path", ""))
-                            .workingDirectory(Path.of(System.getProperty("user.dir", ".")))
+                            .classPath(classPath)
+                            .workingDirectory(workingDirectory)
+                            .hostArtifactContext(premainHostContext)
                             .startupPolicy(
                                     loadedStartupPolicy != null
                                             ? loadedStartupPolicy.withSafeModeOverride(options.safeMode())
@@ -207,33 +215,46 @@ public final class TurboismAgent {
                     launchPlan = premainEnvironment.plan();
                     final boolean premain = attachmentMode == StartupSuppressionInstaller.AttachmentMode.PREMAIN;
                     final HookInstallPipeline pipeline = hookPipeline();
-                    contributors = loadHookManifest();
-                    for (HookContributor contributor : contributors) {
-                        if (contributor.phase() == HookContributor.Phase.PREMAIN) {
-                            if (premain && pipeline.installPhaseHook(contributor, premainEnvironment)) {
-                                premainInstalled.add(contributor);
-                            }
+                    final HookManifest.Parsed parsed = parseHookManifest();
+                    final List<HookContributor> loadedPremain = parsed != null ? loadPremainHooks(parsed) : null;
+                    parsedManifest = loadedPremain != null ? parsed : null;
+                    premainContributors = loadedPremain != null ? loadedPremain : List.of();
+                    for (HookContributor contributor : premainContributors) {
+                        if (premain && pipeline.installPhaseHook(contributor, premainEnvironment)) {
+                            premainInstalled.add(contributor);
                         }
                     }
                 } finally {
                     if (premainEnvironment != null) {
                         premainEnvironment.endPhase();
                     } else {
+                        premainHostContext.clear();
                         premainSnapshot.endPhase();
                     }
                 }
+                archiveHandoff = premainArchiveSession.detachForHandoff();
+            } finally {
+                premainArchiveSession.close();
             }
+            final ArtifactJarSession.Handoff handoff = archiveHandoff;
             bootstrapThreadStarter.accept(() -> start(
                     options,
                     hookInstrumentation,
                     attachmentMode,
                     List.copyOf(premainInstalled),
-                    contributors,
+                    parsedManifest,
+                    premainContributors,
+                    handoff,
                     launchPlan,
                     timelineStartNanos));
+            archiveHandoff = null;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
+            closeHandoffSafely(archiveHandoff);
+            archiveHandoff = null;
             failStartSafely(failure);
+        } finally {
+            closeHandoffSafely(archiveHandoff);
         }
     }
 
@@ -278,30 +299,34 @@ public final class TurboismAgent {
             final Instrumentation instrumentation,
             final StartupSuppressionInstaller.AttachmentMode attachmentMode,
             final List<HookContributor> premainInstalled,
-            final List<HookContributor> contributors,
+            final HookManifest.Parsed parsedManifest,
+            final List<HookContributor> premainContributors,
+            final ArtifactJarSession.Handoff archiveHandoff,
             final OptimizationPlan launchPlan,
             final long timelineStartNanos) {
-        final HookInstallPipeline pipeline = hookPipeline();
-        final List<HookContributor> bound = new ArrayList<>(premainInstalled);
-        final AutoCloseable meshMirrorHook = PremainMirrorHookSlots.MESH_MIRROR.get();
-        final AutoCloseable warpAltMirrorHook = PremainMirrorHookSlots.WARP_ALT_MIRROR.get();
-        boolean published = false;
-        final PerformanceProbeStartupTimeline startupTimeline =
-                options.performanceProbeInstall() ? new PerformanceProbeStartupTimeline(timelineStartNanos) : null;
-        final StartupLoadingWindow loading = StartupLoadingWindow.open();
-        try {
-            // Everything before this line installs the premain hooks, so the runtime's own phase
-            // timer cannot see it; the window lifetime starts here.
-            final long preRuntimeMs = startupTimeline != null
-                    ? startupTimeline.recordPreRuntime()
-                    : TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - timelineStartNanos);
-            runtimeInfo("Turboism startup timeline: preRuntimeMs=" + preRuntimeMs);
-            RuntimeDiagnostics.debug("bootstrap", "Agent active; waiting for the Cubism host");
-            final ResolvedHost resolved;
-            final KernelRuntime runtime;
-            // Share one open archive session across host resolution, host-bind attestation, and
-            // runtime-started hooks so Cubism's JAR central directory and parsed metadata are reused.
-            try (ArtifactJarSession ignoredArchiveSession = ArtifactJarSession.open()) {
+        // Claim the archive session opened in premain so Cubism's open JarFile and ZIP central
+        // directory persist across host resolution, host-bind attestation, and runtime-started
+        // hooks, and always close deterministically on completion, timeout, or failure.
+        try (ArtifactJarSession ignoredArchiveSession =
+                archiveHandoff != null ? archiveHandoff.claim() : ArtifactJarSession.open()) {
+            final HookInstallPipeline pipeline = hookPipeline();
+            final List<HookContributor> bound = new ArrayList<>(premainInstalled);
+            final AutoCloseable meshMirrorHook = PremainMirrorHookSlots.MESH_MIRROR.get();
+            final AutoCloseable warpAltMirrorHook = PremainMirrorHookSlots.WARP_ALT_MIRROR.get();
+            boolean published = false;
+            final PerformanceProbeStartupTimeline startupTimeline =
+                    options.performanceProbeInstall() ? new PerformanceProbeStartupTimeline(timelineStartNanos) : null;
+            final StartupLoadingWindow loading = StartupLoadingWindow.open();
+            try {
+                // Everything before this line installs the premain hooks, so the runtime's own phase
+                // timer cannot see it; the window lifetime starts here.
+                final long preRuntimeMs = startupTimeline != null
+                        ? startupTimeline.recordPreRuntime()
+                        : TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - timelineStartNanos);
+                runtimeInfo("Turboism startup timeline: preRuntimeMs=" + preRuntimeMs);
+                RuntimeDiagnostics.debug("bootstrap", "Agent active; waiting for the Cubism host");
+                final ResolvedHost resolved;
+                final KernelRuntime runtime;
                 final Optional<ResolvedHost> located = KernelRuntimeLauncher.resolveHost(instrumentation, options);
                 if (located.isEmpty()) {
                     loading.phase(StartupLoadingWindow.Phase.TIMED_OUT);
@@ -314,6 +339,8 @@ public final class TurboismAgent {
                         ? startupTimeline.recordHostObserved()
                         : TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - timelineStartNanos);
                 runtimeInfo("Turboism startup timeline: hostObservedMs=" + hostObservedMs);
+                final List<HookContributor> contributors =
+                        loadRemainingHooks(parsedManifest, premainContributors, bound);
                 bound.addAll(pipeline.installPhase(
                         contributors,
                         HookContributor.Phase.HOST_RESOLVED,
@@ -356,63 +383,67 @@ public final class TurboismAgent {
                                                     launchPlan,
                                                     startupTimeline));
                                 }));
-            }
-            if (!RUNTIME.compareAndSet(null, runtime)) {
-                loading.close();
-                KernelRuntimeLauncher.closeDuplicateRuntimeAndHooks(runtime::close, meshMirrorHook, warpAltMirrorHook);
-                return;
-            }
-            published = true;
-            runtimeInfo("Turboism Developer Preview started: host=" + runtime.hostState()
-                    + ", plugins=" + runtime.loadReport().loaded().size()
-                    + ", failures=" + runtime.loadReport().failures().size());
-        } catch (InterruptedException exception) {
-            loading.phase(StartupLoadingWindow.Phase.FAILED);
-            Thread.currentThread().interrupt();
-            runtimeWarn("Turboism bootstrap interrupted");
-        } catch (Throwable failure) {
-            // @containment-exempt: loading phase set to failed before rethrowing fatal
-            loading.phase(StartupLoadingWindow.Phase.FAILED);
-            FatalErrors.rethrowIfFatal(failure);
-            final KernelRuntime runtime = RUNTIME.get();
-            if (runtime == null) {
-                System.err.println("Turboism bootstrap failed safely: "
-                        + failure.getClass().getName() + ": " + failure.getMessage());
-                // Early failures have no runtime log owner, yet only the frames identify the fault.
-                failure.printStackTrace(System.err);
-                RuntimeDiagnostics.error("bootstrap", "Turboism bootstrap failed safely", failure);
-            } else {
-                runtime.error("bootstrap", "Turboism bootstrap failed safely", failure);
-            }
-        } finally {
-            if (published) {
-                final long loadingWindowClosedMs = startupTimeline != null
-                        ? startupTimeline.recordLoadingWindowClosed()
-                        : TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - timelineStartNanos);
-                runtimeInfo("Turboism startup timeline: loadingWindowClosedMs=" + loadingWindowClosedMs);
-                loading.close();
-            }
-            if (!published) {
-                // Also covers host lookup timeout, identity/base-capability rejection,
-                // and interruption before startKernelRuntime owns the later cleanup.
-                HOOKS.get()
-                        .closePhase(
-                                HookContributor.Phase.RUNTIME_STARTED,
-                                TurboismAgent::runtimeWarn,
-                                TurboismAgent::runtimeInfo);
-                HOOKS.get()
-                        .closePhase(
-                                HookContributor.Phase.HOST_RESOLVED,
-                                TurboismAgent::runtimeWarn,
-                                TurboismAgent::runtimeInfo);
-                try {
-                    KernelRuntimeLauncher.closePremainRuntimeHooks(meshMirrorHook, warpAltMirrorHook);
-                } catch (Throwable cleanupFailure) {
-                    FatalErrors.rethrowIfFatal(cleanupFailure);
-                    runtimeWarn("Turboism premain runtime-hook cleanup failed safely: "
-                            + cleanupFailure.getClass().getName());
+                if (!RUNTIME.compareAndSet(null, runtime)) {
+                    loading.close();
+                    KernelRuntimeLauncher.closeDuplicateRuntimeAndHooks(
+                            runtime::close, meshMirrorHook, warpAltMirrorHook);
+                    return;
+                }
+                published = true;
+                runtimeInfo("Turboism Developer Preview started: host=" + runtime.hostState()
+                        + ", plugins=" + runtime.loadReport().loaded().size()
+                        + ", failures=" + runtime.loadReport().failures().size());
+            } catch (InterruptedException exception) {
+                loading.phase(StartupLoadingWindow.Phase.FAILED);
+                Thread.currentThread().interrupt();
+                runtimeWarn("Turboism bootstrap interrupted");
+            } catch (Throwable failure) {
+                // @containment-exempt: loading phase set to failed before rethrowing fatal
+                loading.phase(StartupLoadingWindow.Phase.FAILED);
+                FatalErrors.rethrowIfFatal(failure);
+                final KernelRuntime runtime = RUNTIME.get();
+                if (runtime == null) {
+                    System.err.println("Turboism bootstrap failed safely: "
+                            + failure.getClass().getName() + ": " + failure.getMessage());
+                    // Early failures have no runtime log owner, yet only the frames identify the fault.
+                    failure.printStackTrace(System.err);
+                    RuntimeDiagnostics.error("bootstrap", "Turboism bootstrap failed safely", failure);
+                } else {
+                    runtime.error("bootstrap", "Turboism bootstrap failed safely", failure);
+                }
+            } finally {
+                if (published) {
+                    final long loadingWindowClosedMs = startupTimeline != null
+                            ? startupTimeline.recordLoadingWindowClosed()
+                            : TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - timelineStartNanos);
+                    runtimeInfo("Turboism startup timeline: loadingWindowClosedMs=" + loadingWindowClosedMs);
+                    loading.close();
+                }
+                if (!published) {
+                    // Also covers host lookup timeout, identity/base-capability rejection,
+                    // and interruption before startKernelRuntime owns the later cleanup.
+                    HOOKS.get()
+                            .closePhase(
+                                    HookContributor.Phase.RUNTIME_STARTED,
+                                    TurboismAgent::runtimeWarn,
+                                    TurboismAgent::runtimeInfo);
+                    HOOKS.get()
+                            .closePhase(
+                                    HookContributor.Phase.HOST_RESOLVED,
+                                    TurboismAgent::runtimeWarn,
+                                    TurboismAgent::runtimeInfo);
+                    try {
+                        KernelRuntimeLauncher.closePremainRuntimeHooks(meshMirrorHook, warpAltMirrorHook);
+                    } catch (Throwable cleanupFailure) {
+                        FatalErrors.rethrowIfFatal(cleanupFailure);
+                        runtimeWarn("Turboism premain runtime-hook cleanup failed safely: "
+                                + cleanupFailure.getClass().getName());
+                    }
                 }
             }
+        } catch (java.io.IOException closeFailure) {
+            runtimeWarn("Turboism archive session cleanup failed safely: "
+                    + closeFailure.getClass().getName());
         }
     }
 
@@ -442,11 +473,50 @@ public final class TurboismAgent {
                 .build();
     }
 
-    private static List<HookContributor> loadHookManifest() {
+    private static void closeHandoffSafely(final ArtifactJarSession.Handoff handoff) {
+        if (handoff == null) {
+            return;
+        }
         try {
-            return HookManifest.load(TurboismAgent.class.getClassLoader());
+            handoff.close();
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            RuntimeDiagnostics.warn("bootstrap", "Turboism archive session handoff cleanup failed safely");
+        }
+    }
+
+    private static HookManifest.Parsed parseHookManifest() {
+        try {
+            return HookManifest.parse(TurboismAgent.class.getClassLoader());
         } catch (HookManifest.HookManifestException failure) {
             RuntimeDiagnostics.warn("bootstrap", "Turboism hooks disabled safely: " + failure.getMessage());
+            return null;
+        }
+    }
+
+    private static List<HookContributor> loadPremainHooks(final HookManifest.Parsed parsedManifest) {
+        try {
+            return parsedManifest.loadPremain(TurboismAgent.class.getClassLoader());
+        } catch (HookManifest.HookManifestException failure) {
+            RuntimeDiagnostics.warn("bootstrap", "Turboism hooks disabled safely: " + failure.getMessage());
+            return null;
+        }
+    }
+
+    private static List<HookContributor> loadRemainingHooks(
+            final HookManifest.Parsed parsedManifest,
+            final List<HookContributor> premainContributors,
+            final List<HookContributor> bound) {
+        if (parsedManifest == null) {
+            return List.of();
+        }
+        try {
+            return parsedManifest.loadAll(TurboismAgent.class.getClassLoader(), premainContributors);
+        } catch (HookManifest.HookManifestException failure) {
+            runtimeWarn("Turboism hooks disabled safely: " + failure.getMessage());
+            HOOKS.get()
+                    .closePhase(HookContributor.Phase.PREMAIN, TurboismAgent::runtimeWarn, TurboismAgent::runtimeInfo);
+            bound.clear();
             return List.of();
         }
     }

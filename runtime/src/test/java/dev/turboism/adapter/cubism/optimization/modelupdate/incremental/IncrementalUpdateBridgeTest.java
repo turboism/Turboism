@@ -198,6 +198,8 @@ class IncrementalUpdateBridgeTest {
         w.visitField(ACC_PUBLIC, "source", "L" + M + "CModelSource;", null, null)
                 .visitEnd();
         w.visitField(ACC_PUBLIC, "getAllDeformersCalls", "I", null, null).visitEnd();
+        w.visitField(ACC_PUBLIC, "getAllArtPathsCalls", "I", null, null).visitEnd();
+        w.visitField(ACC_PUBLIC, "getAllAffectersCalls", "I", null, null).visitEnd();
         w.visitField(ACC_PUBLIC, "getDeformerCalls", "I", null, null).visitEnd();
         MethodVisitor m = w.visitMethod(ACC_PUBLIC, "<init>", "()V", null, null);
         m.visitCode();
@@ -217,13 +219,14 @@ class IncrementalUpdateBridgeTest {
             String ret = g[1].substring(g[1].indexOf(')') + 1);
             m = w.visitMethod(ACC_PUBLIC | ACC_FINAL, g[0], g[1], null, null);
             m.visitCode();
-            if ("getAllDeformers".equals(g[0])) {
+            if ("getAllDeformers".equals(g[0]) || "getAllArtPaths".equals(g[0]) || "getAllAffecters".equals(g[0])) {
+                String counter = g[0] + "Calls";
                 m.visitVarInsn(ALOAD, 0);
                 m.visitVarInsn(ALOAD, 0);
-                m.visitFieldInsn(GETFIELD, name, "getAllDeformersCalls", "I");
+                m.visitFieldInsn(GETFIELD, name, counter, "I");
                 m.visitInsn(ICONST_1);
                 m.visitInsn(IADD);
-                m.visitFieldInsn(PUTFIELD, name, "getAllDeformersCalls", "I");
+                m.visitFieldInsn(PUTFIELD, name, counter, "I");
             }
             m.visitVarInsn(ALOAD, 0);
             m.visitFieldInsn(GETFIELD, name, g[2], ret);
@@ -1032,9 +1035,11 @@ class IncrementalUpdateBridgeTest {
                 end().accept(world.epoch());
             }
             System.setProperty(IncrementalUpdateBridge.ENABLE_PROPERTY, "false");
+            IncrementalUpdateBridge.refreshFlags();
             begin().accept(a.epoch());
             end().accept(a.epoch());
             System.setProperty(IncrementalUpdateBridge.ENABLE_PROPERTY, "true");
+            IncrementalUpdateBridge.refreshFlags();
             begin().accept(a.epoch());
             assertFalse((boolean) field(loader.of(N + "view/ay"), "e"));
         }
@@ -1111,6 +1116,7 @@ class IncrementalUpdateBridgeTest {
 
             // Explicit opt-out still forces full native update.
             System.setProperty(IncrementalUpdateBridge.AFFECTER_PROPERTY, "false");
+            IncrementalUpdateBridge.refreshFlags();
             begin().accept(world.epoch());
             assertFalse((boolean) field(loader.of(N + "view/ay"), "e"));
             end().accept(world.epoch());
@@ -2119,6 +2125,205 @@ class IncrementalUpdateBridgeTest {
             assertEquals(1L, stats.get("meshSkipped"));
             assertEquals(1L, stats.get("probePairs"));
             assertEquals(0L, stats.get("probeMismatch"));
+        }
+    }
+
+    @Test
+    void cachedFlagsIgnoreUnrefreshedPropertyChangesAndRefreshOnEvent() throws Exception {
+        Loader loader = host();
+        World world = new World(loader);
+        set(world.model, "affecters", List.of(make(loader, N + "doc/model/affecter/glue/CGlue")));
+        System.setProperty(IncrementalUpdateBridge.ENABLE_PROPERTY, "false");
+        try (IncrementalUpdateBridge bridge = installed(loader)) {
+            // Mutating ENABLE_PROPERTY without refreshFlags keeps cached disabled state.
+            System.setProperty(IncrementalUpdateBridge.ENABLE_PROPERTY, "true");
+            assertFalse(IncrementalUpdateBridge.flagEnabled());
+            begin().accept(world.epoch());
+            end().accept(world.epoch());
+            begin().accept(world.epoch());
+            assertFalse((boolean) field(loader.of(N + "view/ay"), "e"));
+            end().accept(world.epoch());
+
+            // Refreshing flags activates incremental updates immediately.
+            IncrementalUpdateBridge.refreshFlags();
+            assertTrue(IncrementalUpdateBridge.flagEnabled());
+            begin().accept(world.epoch());
+            end().accept(world.epoch());
+            begin().accept(world.epoch());
+            assertTrue((boolean) field(loader.of(N + "view/ay"), "e"));
+            end().accept(world.epoch());
+
+            // Mutating AFFECTER_PROPERTY without refreshFlags keeps cached glue admission.
+            System.setProperty(IncrementalUpdateBridge.AFFECTER_PROPERTY, "false");
+            assertNull(bridge.affecterReuseRefusal());
+            begin().accept(world.epoch());
+            assertTrue((boolean) field(loader.of(N + "view/ay"), "e"));
+            end().accept(world.epoch());
+
+            // Refreshing flags applies the opt-out immediately.
+            IncrementalUpdateBridge.refreshFlags();
+            assertEquals("preference-disabled", bridge.affecterReuseRefusal());
+            begin().accept(world.epoch());
+            assertFalse((boolean) field(loader.of(N + "view/ay"), "e"));
+            end().accept(world.epoch());
+
+            // Mutating PROBE_PROPERTY without refreshFlags does not activate probe digests.
+            System.setProperty(IncrementalUpdateBridge.AFFECTER_PROPERTY, "true");
+            IncrementalUpdateBridge.refreshFlags();
+            System.setProperty(IncrementalUpdateBridge.PROBE_PROPERTY, "true");
+            begin().accept(world.epoch());
+            end().accept(world.epoch());
+            begin().accept(world.epoch());
+            end().accept(world.epoch());
+            assertEquals(0L, bridge.snapshot().get("probePairs"));
+
+            // Refreshing flags activates probe digests on subsequent alternating epochs.
+            IncrementalUpdateBridge.refreshFlags();
+            begin().accept(world.epoch());
+            end().accept(world.epoch());
+            begin().accept(world.epoch());
+            end().accept(world.epoch());
+            begin().accept(world.epoch());
+            end().accept(world.epoch());
+            assertTrue(bridge.snapshot().get("probePairs") >= 1L);
+            assertEquals(0L, bridge.snapshot().get("probeMismatch"));
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void unsafeAffecterScanReusesTopologyCacheAndInvalidatesDeterministically() throws Exception {
+        Loader loader = host();
+        World world = new World(loader);
+        set(world.model, "affecters", List.of(make(loader, N + "doc/model/affecter/glue/CGlue")));
+        System.setProperty(IncrementalUpdateBridge.ENABLE_PROPERTY, "true");
+        try (IncrementalUpdateBridge bridge = installed(loader)) {
+            // Frame 1: full baseline does not scan topology/affecters.
+            begin().accept(world.epoch());
+            end().accept(world.epoch());
+            assertEquals(0, (int) field(world.model, "getAllArtPathsCalls"));
+            assertEquals(0, (int) field(world.model, "getAllAffectersCalls"));
+
+            // Frames 2..6: steady-state incremental frames reuse cached affecter classification.
+            for (int frame = 0; frame < 5; frame++) {
+                begin().accept(world.epoch());
+                assertTrue((boolean) field(loader.of(N + "view/ay"), "e"));
+                mark().accept(world.parent, world.model);
+                mark().accept(world.child, world.model);
+                end().accept(world.epoch());
+            }
+            assertEquals(1, (int) field(world.model, "getAllArtPathsCalls"), "static frames scan artPaths once");
+            assertEquals(1, (int) field(world.model, "getAllAffectersCalls"), "static frames scan affecters once");
+            assertEquals(1L, bridge.snapshot().get("topologyBuilds"));
+
+            // Toggling affecter default reacts immediately without rescanning affecters.
+            IncrementalUpdateBridge.setAffecterConfiguredDefault(false);
+            begin().accept(world.epoch());
+            assertFalse((boolean) field(loader.of(N + "view/ay"), "e"));
+            end().accept(world.epoch());
+            IncrementalUpdateBridge.setAffecterConfiguredDefault(true);
+            begin().accept(world.epoch());
+            assertTrue((boolean) field(loader.of(N + "view/ay"), "e"));
+            end().accept(world.epoch());
+            assertEquals(1, (int) field(world.model, "getAllAffectersCalls"), "flag toggle reuses cached scan");
+
+            // Document timestamp change invalidates cached affecter safety and detects newly added unknown affecter.
+            set(world.model, "affecters", List.of(new Object()));
+            set(world.doc, "lastModified", 9L);
+            begin().accept(world.epoch());
+            end().accept(world.epoch());
+            begin().accept(world.epoch());
+            assertFalse((boolean) field(loader.of(N + "view/ay"), "e"), "unknown affecter after doc change");
+            end().accept(world.epoch());
+            assertEquals(2, (int) field(world.model, "getAllAffectersCalls"));
+
+            // Restore CGlue and bump externalMutationVersion -> invalidates and re-admits.
+            set(world.model, "affecters", List.of(make(loader, N + "doc/model/affecter/glue/CGlue")));
+            ExternalMutationVersion.bump();
+            begin().accept(world.epoch());
+            end().accept(world.epoch());
+            begin().accept(world.epoch());
+            assertTrue((boolean) field(loader.of(N + "view/ay"), "e"), "CGlue re-admitted after mutation version");
+            end().accept(world.epoch());
+            assertEquals(3, (int) field(world.model, "getAllAffectersCalls"));
+
+            // sourceReinitialized invalidates cached affecter safety.
+            ((Consumer<Object>) props().get(IncrementalUpdateBridge.REINIT_PROPERTY)).accept(world.parent);
+            begin().accept(world.epoch());
+            end().accept(world.epoch());
+            begin().accept(world.epoch());
+            assertTrue((boolean) field(loader.of(N + "view/ay"), "e"));
+            end().accept(world.epoch());
+            assertEquals(4, (int) field(world.model, "getAllAffectersCalls"));
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void concurrentInvalidateAndSourceReinitFailClosedWithoutCorruptingFastPath() throws Exception {
+        Loader loader = host();
+        World world = new World(loader);
+        System.setProperty(IncrementalUpdateBridge.ENABLE_PROPERTY, "true");
+        try (IncrementalUpdateBridge bridge = installed(loader)) {
+            // Deterministic mid-epoch invalidation prevents stale baseline promotion.
+            begin().accept(world.epoch());
+            bridge.invalidate();
+            end().accept(world.epoch());
+            begin().accept(world.epoch());
+            assertFalse((boolean) field(loader.of(N + "view/ay"), "e"), "mid-epoch invalidate must not promote");
+            end().accept(world.epoch());
+
+            // Next steady-state frame resumes incremental updates cleanly.
+            begin().accept(world.epoch());
+            assertTrue((boolean) field(loader.of(N + "view/ay"), "e"));
+            end().accept(world.epoch());
+
+            // Concurrent background invalidate() + sourceReinitialized() stress loop.
+            final var running = new java.util.concurrent.atomic.AtomicBoolean(true);
+            final var workerError = new java.util.concurrent.atomic.AtomicReference<Throwable>();
+            final Consumer<Object> reinit = (Consumer<Object>) props().get(IncrementalUpdateBridge.REINIT_PROPERTY);
+            final Thread invalidator = new Thread(() -> {
+                try {
+                    int n = 0;
+                    while (running.get()) {
+                        if ((n++ & 1) == 0) {
+                            bridge.invalidate();
+                        } else {
+                            reinit.accept(world.parent);
+                        }
+                        Thread.onSpinWait();
+                    }
+                } catch (Throwable failure) {
+                    workerError.compareAndSet(null, failure);
+                }
+            });
+            invalidator.start();
+            try {
+                for (int i = 0; i < 400; i++) {
+                    begin().accept(world.epoch());
+                    if ((i & 3) == 0) {
+                        form().accept(world.parentForm);
+                    }
+                    mark().accept(world.parent, world.model);
+                    mark().accept(world.child, world.model);
+                    deform().apply(new Object[] {world.meshForm, world.child, world.deformedOut, world.mesh});
+                    set(world.parent, "dirty", false);
+                    set(world.child, "dirty", false);
+                    end().accept(world.epoch());
+                }
+            } finally {
+                running.set(false);
+                invalidator.join(5_000L);
+            }
+            assertNull(workerError.get(), () -> "worker failed: " + workerError.get());
+            assertEquals(0L, bridge.snapshot().get("failures"), "concurrent invalidation must not record failures");
+
+            // After background invalidation stops, steady-state incremental path recovers cleanly.
+            begin().accept(world.epoch());
+            end().accept(world.epoch());
+            begin().accept(world.epoch());
+            assertTrue((boolean) field(loader.of(N + "view/ay"), "e"));
+            end().accept(world.epoch());
         }
     }
 }

@@ -44,8 +44,10 @@ $script:CubismRejectedCacheRelativePath = "state\runtime\discovery-rejected-cach
 $script:CubismRejectedCacheMaxBytes = 32768
 $script:UnversionedOptimizationDefaultsVersion = 0
 $script:V1OptimizationDefaultsVersion = 1
-$script:CurrentOptimizationDefaultsVersion = 2
+$script:V2OptimizationDefaultsVersion = 2
+$script:CurrentOptimizationDefaultsVersion = 3
 $script:MesaGlThreadField = "mesaGlThread"
+$script:V2PromotedDefaultOffFields = @("incrementalUpdate", "incrementalUpdateAffecters")
 $script:CubismRootOptimizationFields = @(
     "meshTriangulationHashFix", "atlasTileBbox", "atlasCacheReuse", "meshTriangulationEdgeIndex",
     "atlasLoading", "atlasInteractiveRender", "triangulationSpatialIndex",
@@ -63,6 +65,7 @@ $script:CubismLauncherOptimizationFields = @(
     "cursorValidationElision", "parameterRowRepaint", "warpDeformEditAcceleration"
 )
 $script:CubismLegacyPromotedDefaultOffFields = @(
+    "incrementalUpdate", "incrementalUpdateAffecters",
     "mesaGlThread", "meshInterpolation", "shaderUniform", "matrixScratch",
     "modelInstanceCoalesce", "extendedInterpolationSiblingElision", "warpGridInterpolation",
     "warpNormalPointElision", "cameraMatrixCache", "renderPassTraversal",
@@ -2941,8 +2944,6 @@ function Read-CubismOptimizationPreference {
     # inputPathElision defaults on only under Wine/Proton, which
     # the Linux launcher resolves — this script never runs there.
     $defaultValue = @(
-        "incrementalUpdate",
-        "incrementalUpdateAffecters",
         "uniformLocationCache",
         "inputPathElision",
         "asyncReadback",
@@ -2980,7 +2981,13 @@ function Read-CubismOptimizationPreference {
         return $(if ($null -eq $setting) { $false } else { [bool]$setting.Value })
     }
     if ($defaultsVersion -eq $script:V1OptimizationDefaultsVersion) {
-        if ($Name -ceq $script:MesaGlThreadField -and $null -ne $setting -and -not [bool]$setting.Value) {
+        if (($Name -ceq $script:MesaGlThreadField -or ($script:V2PromotedDefaultOffFields -ccontains $Name)) -and $null -ne $setting -and -not [bool]$setting.Value) {
+            return $true
+        }
+        return $persistedValue
+    }
+    if ($defaultsVersion -eq $script:V2OptimizationDefaultsVersion) {
+        if (($script:V2PromotedDefaultOffFields -ccontains $Name) -and $null -ne $setting -and -not [bool]$setting.Value) {
             return $true
         }
         return $persistedValue

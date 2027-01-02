@@ -20,6 +20,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
@@ -364,6 +365,41 @@ public final class ArtifactJarSession implements AutoCloseable {
         cached.attestedOwners(hostClassLoader).add(ownerInternalName);
     }
 
+    /**
+     * Detaches this session from the calling thread and transfers ownership to a {@link Handoff}
+     * token that another thread can claim via {@link Handoff#claim()}, or that can be closed on a
+     * rollback path via {@link Handoff#close()}.
+     *
+     * <p>After this call returns, the calling thread's thread-local binding is restored to its
+     * previous state and {@link #close()} on this handle becomes a no-op.</p>
+     *
+     * @return an unclaimed handoff token carrying this session's state
+     * @throws IllegalStateException when this session handle is already closed
+     */
+    public Handoff detachForHandoff() {
+        if (closed) {
+            throw new IllegalStateException("ArtifactJarSession is already closed");
+        }
+        closed = true;
+        if (!ownsState) {
+            final Binding current = CURRENT.get();
+            if (current != null && current.state == state && previousBinding == null && current.depth > 1) {
+                current.depth--;
+            } else if (previousBinding == null) {
+                CURRENT.remove();
+            } else {
+                CURRENT.set(previousBinding);
+            }
+            return new Handoff(state, false);
+        }
+        if (previousBinding == null) {
+            CURRENT.remove();
+        } else {
+            CURRENT.set(previousBinding);
+        }
+        return new Handoff(state, true);
+    }
+
     @Override
     public void close() throws IOException {
         if (closed) {
@@ -383,8 +419,69 @@ public final class ArtifactJarSession implements AutoCloseable {
             }
             return;
         }
-        CURRENT.remove();
+        if (previousBinding == null) {
+            CURRENT.remove();
+        } else {
+            CURRENT.set(previousBinding);
+        }
         state.closeAll();
+    }
+
+    /**
+     * Single-owner handoff token transferring an open {@link ArtifactJarSession} across threads
+     * (for example from synchronous {@code premain} to the asynchronous bootstrap thread).
+     *
+     * <p>Call {@link #claim()} on the receiving thread to take ownership and bind the session to
+     * that thread's thread-local, or {@link #close()} on rollback paths if the receiving thread
+     * never started. Both operations are atomic and race-safe: closing a handoff after it has been
+     * claimed is a no-op so the receiving thread retains exclusive ownership.</p>
+     */
+    public static final class Handoff implements AutoCloseable {
+        private final SessionState state;
+        private final boolean ownsState;
+        private final AtomicBoolean transferred = new AtomicBoolean(false);
+
+        private Handoff(final SessionState state, final boolean ownsState) {
+            this.state = state;
+            this.ownsState = ownsState;
+        }
+
+        /**
+         * Claims this handed-off session on the calling thread.
+         *
+         * @return an {@link ArtifactJarSession} bound to the calling thread that owns and closes
+         *     all cached archives when closed
+         * @throws IllegalStateException when this handoff was already claimed or closed
+         */
+        public ArtifactJarSession claim() {
+            if (!transferred.compareAndSet(false, true)) {
+                throw new IllegalStateException("ArtifactJarSession handoff has already been claimed or closed");
+            }
+            final Binding previous = CURRENT.get();
+            CURRENT.set(new Binding(state));
+            return new ArtifactJarSession(state, previous, ownsState);
+        }
+
+        /**
+         * Reports whether the underlying session state has been closed.
+         *
+         * @return {@code true} when all cached archives owned by this session have been closed
+         */
+        public boolean isClosed() {
+            return state.isClosed();
+        }
+
+        /**
+         * Closes the handed-off session if it has not yet been claimed. Idempotent.
+         *
+         * @throws IOException when closing a cached archive fails
+         */
+        @Override
+        public void close() throws IOException {
+            if (transferred.compareAndSet(false, true) && ownsState) {
+                state.closeAll();
+            }
+        }
     }
 
     /** Opaque handle representing a parent thread's active archive session. */
@@ -466,6 +563,12 @@ public final class ArtifactJarSession implements AutoCloseable {
 
         private CachedArchive findByJar(final JarFile jar) {
             return archivesByJar.get(jar);
+        }
+
+        private boolean isClosed() {
+            synchronized (lifecycleLock) {
+                return closed;
+            }
         }
 
         private ExecutorService verificationLane() {

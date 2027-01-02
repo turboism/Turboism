@@ -327,9 +327,9 @@ def _verify_normalization_and_fail_closed_cases(a: str, c: str, existing: str, l
 
 def _verify_optimization_migration_cases(a: str, c: str) -> tuple[str, list[str]]:
     """Verify optimizationDefaultsVersion migration cases (TM1-TM6)."""
-    # TM1: Real v0.70.2 Settings-saved config (14 promoted keys persisted false alongside enabled
-    # pre-existing optimizations) promotes the 14 keys, preserves default-off/unrelated opt-outs,
-    # records optimizationDefaultsVersion=2, and creates no corrupt backup.
+    # TM1: Real v0.70.2 Settings-saved config (16 promoted keys persisted false alongside enabled
+    # pre-existing optimizations) promotes the 16 keys, preserves default-off/unrelated opt-outs,
+    # records optimizationDefaultsVersion=3, and creates no corrupt backup.
     v0702_launcher = {
         "cubismJvm": "graalvm",
         "modelUpdateSkip": True,
@@ -337,7 +337,7 @@ def _verify_optimization_migration_cases(a: str, c: str) -> tuple[str, list[str]
         "meshSetupElision": True,
         "uniformLocationCache": False,
         "warpPositionProjection": False,
-        "incrementalUpdate": False,
+        "asyncReadback": False,
     }
     for key in LEGACY_PROMOTED_DEFAULT_OFF_FIELDS:
         v0702_launcher[key] = False
@@ -359,7 +359,7 @@ def _verify_optimization_migration_cases(a: str, c: str) -> tuple[str, list[str]
         doc.get(OPTIMIZATION_DEFAULTS_VERSION_FIELD) == CURRENT_OPTIMIZATION_DEFAULTS_VERSION,
     )
     check(
-        "TM1 all 14 promoted keys become True",
+        "TM1 all 16 promoted keys become True",
         all(doc["launcher"].get(key) is True for key in LEGACY_PROMOTED_DEFAULT_OFF_FIELDS),
     )
     check(
@@ -367,7 +367,7 @@ def _verify_optimization_migration_cases(a: str, c: str) -> tuple[str, list[str]
         doc["launcher"]["uploadElision"] is False
         and doc["launcher"]["uniformLocationCache"] is False
         and doc["launcher"]["warpPositionProjection"] is False
-        and doc["launcher"]["incrementalUpdate"] is False,
+        and doc["launcher"]["asyncReadback"] is False,
     )
 
     # TM2: Explicit OFF preset (modelUpdateSkip=False, atlasLoading=False, zero True flags)
@@ -483,12 +483,43 @@ def _verify_optimization_migration_cases(a: str, c: str) -> tuple[str, list[str]
     doc_v1_off = json.loads(out_v1_off)
     check("TM6 v1 OFF preset migration creates no corrupt backup", backup_v1_off is None)
     check(
-        "TM6 v1 OFF preset keeps mesaGlThread=False and stamps version 2",
+        "TM6 v1 OFF preset keeps mesaGlThread=False and stamps version 3",
         doc_v1_off.get(OPTIMIZATION_DEFAULTS_VERSION_FIELD) == CURRENT_OPTIMIZATION_DEFAULTS_VERSION
         and doc_v1_off["launcher"].get("mesaGlThread") is False
         and doc_v1_off["launcher"].get("shaderUniform") is False
         and doc_v1_off["launcher"].get("warpDeformEditAcceleration") is False
         and doc_v1_off.get("atlasInteractiveRender") is False,
+    )
+
+    # TM7: v2 config promotes ONLY incrementalUpdate + incrementalUpdateAffecters and preserves other opt-outs.
+    v2_saved = json.dumps(
+        {
+            "format": "turboism.runtime.config",
+            "schemaVersion": 1,
+            OPTIMIZATION_DEFAULTS_VERSION_FIELD: 2,
+            "worktreeId": "turboism-runtime",
+            "pluginDirs": ["plugins"],
+            "atlasLoading": True,
+            "launcher": {
+                "cubismJvm": "graalvm",
+                "modelUpdateSkip": True,
+                "incrementalUpdate": False,
+                "incrementalUpdateAffecters": False,
+                "mesaGlThread": False,
+                "uploadElision": False,
+            },
+        }
+    )
+    out_v2, backup_v2 = installer_write_config_with_backup("full", [], v2_saved)
+    doc_v2 = json.loads(out_v2)
+    check("TM7 v2 migration creates no corrupt backup", backup_v2 is None)
+    check(
+        "TM7 v2 migration promotes incrementalUpdate + incrementalUpdateAffecters and stamps version 3",
+        doc_v2.get(OPTIMIZATION_DEFAULTS_VERSION_FIELD) == CURRENT_OPTIMIZATION_DEFAULTS_VERSION
+        and doc_v2["launcher"].get("incrementalUpdate") is True
+        and doc_v2["launcher"].get("incrementalUpdateAffecters") is True
+        and doc_v2["launcher"].get("mesaGlThread") is False
+        and doc_v2["launcher"].get("uploadElision") is False,
     )
 
     # ---- Plugin payload inventory simulation of the hidden payload section and the checkbox semantics ----

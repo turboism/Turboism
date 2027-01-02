@@ -2,6 +2,8 @@ package dev.turboism.adapter.cubism.command;
 
 import static dev.turboism.adapter.cubism.command.VerifiedEditorFileCommandOperations.*;
 
+import dev.turboism.adapter.cubism.command.export.VerifiedPartPackageImportOperations;
+import dev.turboism.adapter.cubism.command.export.VerifiedPartPackageImportOrchestrator;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorModelPartPackageExportOptions;
 import dev.turboism.sdk.cubism.command.EditorModelPartPackageImportOptions;
@@ -13,7 +15,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -26,19 +27,15 @@ import javax.xml.stream.XMLStreamConstants;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
 
-/**
- * Headless runtime operations for the typed {@link dev.turboism.sdk.cubism.command.EditorFileCommand}
- * entries. Every entry enforces {@link EditorFileUsePointGuard}, matches {@code UserFileMode},
- * validates active document state, and resolves verified native selectors before mutating or writing.
- * import static dev.turboism.adapter.cubism.command.VerifiedEditorFileCommandOperations.*;
- *
- * /** Package-private executor for model part-package export, import, and inspection commands. */
+/** Package-private executor for model part-package export, import, and inspection commands. */
 final class VerifiedPartPackageCommandExecutor {
 
     private final VerifiedEditorFileCommandOperations ops;
+    private final VerifiedPartPackageImportOrchestrator importOrchestrator;
 
     VerifiedPartPackageCommandExecutor(final VerifiedEditorFileCommandOperations ops) {
         this.ops = ops;
+        this.importOrchestrator = new VerifiedPartPackageImportOrchestrator();
     }
 
     EditorCommandResult exportModelPartPackage(final ResolvedEditorFileCommand command) {
@@ -228,7 +225,10 @@ final class VerifiedPartPackageCommandExecutor {
             final Object modelSource = ops.activeModelSource();
             if (modelSource == null) return invalidState(command);
             if (options.conflictPolicy() == EditorModelPartPackageImportOptions.ConflictPolicy.FAIL_ON_ID_CONFLICT
-                    && hasPartPackageIdConflict(modelSource, deserialized)) {
+                    && importOrchestrator.hasPartPackageIdConflict(ops.resolver, modelSource, deserialized)) {
+                return rejected(command);
+            }
+            if (importOrchestrator.hasMissingArtMeshImageBinding(ops.resolver, modelSource, deserialized)) {
                 return rejected(command);
             }
             Object targetParentPart = null;
@@ -260,7 +260,7 @@ final class VerifiedPartPackageCommandExecutor {
                 final Object selected = ops.callSites(ops.resolver)
                         .filePartPackageSelectorSelectedObjects()
                         .invoke(selector);
-                priorSelection = snapshotSelection(selected);
+                priorSelection = VerifiedPartPackageImportOrchestrator.snapshotSelection(selected);
                 if (priorSelection == null) {
                     return failed(command);
                 }
@@ -268,15 +268,27 @@ final class VerifiedPartPackageCommandExecutor {
                 ops.callSites(ops.resolver).filePartPackageSelectorAdd().invoke(selector, targetParentPart, 0);
             }
             try {
-                // PartExportData$a.a(...) natively wraps all merged parts, deformers, parameters,
-                // textures, and brushes inside one GroupUndo transaction via editMode.beginEdit(...).
-                ops.callSites(ops.resolver)
-                        .filePartPackageCompanionImport()
-                        .invoke(companion, editMode, modelSource, deserialized, clipboardContext);
-                ops.callSites(ops.resolver)
-                        .filePartPackageAppResetTextureInput()
-                        .invoke(app);
-                return executed(command);
+                final VerifiedPartPackageImportOrchestrator.ImportOutcome outcome =
+                        importOrchestrator.executeModalFreeImport(
+                                ops.resolver,
+                                app,
+                                editMode,
+                                modelSource,
+                                deserialized,
+                                clipboardContext,
+                                companion,
+                                targetParentPart,
+                                PART_PACKAGE_IMPORT_LABEL,
+                                hasPartPackageSelectionSelectors(),
+                                VerifiedPartPackageImportOperations.hasAliasSelectors(ops.resolver::hasAlias),
+                                options.conflictPolicy()
+                                        == EditorModelPartPackageImportOptions.ConflictPolicy.FAIL_ON_ID_CONFLICT);
+                return switch (outcome) {
+                    case EXECUTED -> executed(command);
+                    case REJECTED -> rejected(command);
+                    case INVALID_STATE -> invalidState(command);
+                    case FAILED -> failed(command);
+                };
             } finally {
                 if (selector != null && priorSelection != null) {
                     try {
@@ -402,52 +414,6 @@ final class VerifiedPartPackageCommandExecutor {
         }
     }
 
-    private boolean hasPartPackageIdConflict(final Object modelSource, final Object exportData) {
-        final java.util.HashSet<String> existingPartIds = new java.util.HashSet<>();
-        final Object rawParts = ops.callSites(ops.resolver).fileModelAllParts().invoke(modelSource);
-        if (rawParts instanceof List<?> parts) {
-            for (Object part : parts) {
-                final Object id = ops.callSites(ops.resolver).fileObjectGetId().invoke(part);
-                if (id != null) existingPartIds.add(id.toString());
-            }
-        }
-        for (Object obj : asList(
-                ops.callSites(ops.resolver).filePartPackageDataCopyObjects().invoke(exportData))) {
-            if (ops.callSites(ops.resolver).filePartPackagePartSourceClass().isInstance(obj)) {
-                final Object id = ops.callSites(ops.resolver).fileObjectGetId().invoke(obj);
-                if (id != null && existingPartIds.contains(id.toString())) {
-                    return true;
-                }
-            }
-        }
-        final java.util.HashSet<String> existingParamIds = new java.util.HashSet<>();
-        final Object rawParams =
-                ops.callSites(ops.resolver).fileModelAllParameters().invoke(modelSource);
-        if (rawParams instanceof List<?> params) {
-            for (Object param : params) {
-                final Object id = ops.callSites(ops.resolver).fileParamGetId().invoke(param);
-                if (id != null) existingParamIds.add(id.toString());
-            }
-        }
-        final java.util.LinkedHashSet<String> incomingParams = new java.util.LinkedHashSet<>();
-        collectParameterIds(
-                asList(ops.callSites(ops.resolver)
-                        .filePartPackageDataParamsCopied()
-                        .invoke(exportData)),
-                incomingParams);
-        collectParameterIds(
-                asList(ops.callSites(ops.resolver)
-                        .filePartPackageDataParamsDeformers()
-                        .invoke(exportData)),
-                incomingParams);
-        for (String paramId : incomingParams) {
-            if (existingParamIds.contains(paramId)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     private Object findPartById(final Object modelSource, final String partId) {
         final Object rawParts = ops.callSites(ops.resolver).fileModelAllParts().invoke(modelSource);
         if (!(rawParts instanceof List<?> parts)) {
@@ -569,36 +535,57 @@ final class VerifiedPartPackageCommandExecutor {
         }
     }
 
-    private static List<Object> snapshotSelection(final Object selected) {
-        if (selected == null) {
-            return List.of();
-        }
-        if (selected instanceof Collection<?> collection) {
-            return new ArrayList<>(collection);
-        }
-        if (selected instanceof Iterable<?> iterable) {
-            final List<Object> copy = new ArrayList<>();
-            for (Object item : iterable) {
-                copy.add(item);
-            }
-            return copy;
-        }
-        if (selected instanceof Object[] array) {
-            final List<Object> copy = new ArrayList<>(array.length);
-            for (Object item : array) {
-                copy.add(item);
-            }
-            return copy;
-        }
-        return null;
-    }
-
     private boolean hasPartPackageSelectionSelectors() {
         return ops.hasAll(
                 PART_PACKAGE_EDIT_MODE_SELECTOR,
                 PART_PACKAGE_SELECTOR_SELECTED_OBJECTS,
                 PART_PACKAGE_SELECTOR_CLEAR,
                 PART_PACKAGE_SELECTOR_ADD);
+    }
+
+    private boolean hasPartPackageImportSelectors() {
+        return ops.hasAll(
+                        ops.appInstanceAlias,
+                        VerifiedTypedEditorCommandOperations.Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
+                        VerifiedTypedEditorCommandOperations.Aliases.CANVAS_MODELING_VIEW,
+                        VerifiedTypedEditorCommandOperations.Aliases.CANVAS_MODELING_DOC,
+                        VerifiedTypedEditorCommandOperations.Aliases.CANVAS_MODEL_SOURCE,
+                        MODEL_ALL_OBJECTS,
+                        MODEL_ALL_PARTS,
+                        MODEL_ALL_PARAMETERS,
+                        MODEL_ROOT_PART,
+                        MODEL_HANDLER,
+                        MODEL_HANDLER_ID_TABLE,
+                        OBJECT_GET_ID,
+                        OBJECT_GET_GUID,
+                        PARAM_GET_ID,
+                        PART_PACKAGE_CONSTANTS_INSTANCE,
+                        PART_PACKAGE_FILE_EXTENSION,
+                        PART_PACKAGE_FORMAT_VERSION,
+                        PART_PACKAGE_APP_CURRENT_EDIT_MODE,
+                        PART_PACKAGE_APP_RESET_TEXTURE_INPUT,
+                        PART_PACKAGE_EDIT_MODE_MAIN,
+                        PART_PACKAGE_PART_SOURCE,
+                        PART_PACKAGE_DATA_CLASS,
+                        PART_PACKAGE_DATA_COMPANION,
+                        PART_PACKAGE_DATA_COPY_OBJECTS,
+                        PART_PACKAGE_DATA_PARAMS_COPIED,
+                        PART_PACKAGE_DATA_TARGET_DEFORMERS,
+                        PART_PACKAGE_DATA_PARAMS_DEFORMERS,
+                        PART_PACKAGE_DATA_MODEL_IMAGES,
+                        PART_PACKAGE_DATA_TEXTURE_ATLASES,
+                        PART_PACKAGE_DATA_BRUSHES,
+                        PART_PACKAGE_CLIPBOARD_CONTEXT_CREATE,
+                        PART_PACKAGE_SERIALIZER_INSTANCE,
+                        PART_PACKAGE_SERIALIZER_READ_FILE,
+                        PART_PACKAGE_ARCHIVE_READER_CREATE,
+                        PART_PACKAGE_ARCHIVE_READER_FIRST_BY_TAG,
+                        PART_PACKAGE_ARCHIVE_READER_CLOSE,
+                        PART_PACKAGE_ARCHIVE_FORMAT_INSTANCE,
+                        PART_PACKAGE_ARCHIVE_FORMAT_TAG_MAIN_XML,
+                        PART_PACKAGE_SERIALIZE_DEF_INSTANCE,
+                        PART_PACKAGE_SERIALIZE_DEF_VERSION_KEY)
+                && VerifiedPartPackageImportOperations.hasDecomposedImportSelectors(ops.resolver::hasAlias);
     }
 
     private boolean hasPartPackageExportSelectors() {
@@ -622,42 +609,6 @@ final class VerifiedPartPackageCommandExecutor {
                 PART_PACKAGE_SERIALIZER_INSTANCE,
                 PART_PACKAGE_SERIALIZER_COMPRESS_FAST,
                 PART_PACKAGE_SERIALIZER_WRITE_FILE);
-    }
-
-    private boolean hasPartPackageImportSelectors() {
-        return ops.hasAll(
-                ops.appInstanceAlias,
-                VerifiedTypedEditorCommandOperations.Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
-                VerifiedTypedEditorCommandOperations.Aliases.CANVAS_MODELING_VIEW,
-                VerifiedTypedEditorCommandOperations.Aliases.CANVAS_MODELING_DOC,
-                VerifiedTypedEditorCommandOperations.Aliases.CANVAS_MODEL_SOURCE,
-                MODEL_ALL_PARTS,
-                MODEL_ALL_PARAMETERS,
-                OBJECT_GET_ID,
-                PARAM_GET_ID,
-                PART_PACKAGE_CONSTANTS_INSTANCE,
-                PART_PACKAGE_FILE_EXTENSION,
-                PART_PACKAGE_FORMAT_VERSION,
-                PART_PACKAGE_APP_CURRENT_EDIT_MODE,
-                PART_PACKAGE_APP_RESET_TEXTURE_INPUT,
-                PART_PACKAGE_EDIT_MODE_MAIN,
-                PART_PACKAGE_PART_SOURCE,
-                PART_PACKAGE_DATA_CLASS,
-                PART_PACKAGE_DATA_COMPANION,
-                PART_PACKAGE_DATA_COPY_OBJECTS,
-                PART_PACKAGE_DATA_PARAMS_COPIED,
-                PART_PACKAGE_DATA_PARAMS_DEFORMERS,
-                PART_PACKAGE_COMPANION_IMPORT,
-                PART_PACKAGE_CLIPBOARD_CONTEXT_CREATE,
-                PART_PACKAGE_SERIALIZER_INSTANCE,
-                PART_PACKAGE_SERIALIZER_READ_FILE,
-                PART_PACKAGE_ARCHIVE_READER_CREATE,
-                PART_PACKAGE_ARCHIVE_READER_FIRST_BY_TAG,
-                PART_PACKAGE_ARCHIVE_READER_CLOSE,
-                PART_PACKAGE_ARCHIVE_FORMAT_INSTANCE,
-                PART_PACKAGE_ARCHIVE_FORMAT_TAG_MAIN_XML,
-                PART_PACKAGE_SERIALIZE_DEF_INSTANCE,
-                PART_PACKAGE_SERIALIZE_DEF_VERSION_KEY);
     }
 
     private boolean hasPartPackageInspectSelectors() {

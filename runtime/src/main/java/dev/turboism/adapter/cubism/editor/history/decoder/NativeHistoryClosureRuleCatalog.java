@@ -14,6 +14,7 @@ import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -97,6 +98,11 @@ final class NativeHistoryClosureRuleCatalog {
             if (variants.isEmpty()) {
                 throw new IllegalArgumentException("Closure rule has empty variants");
             }
+            final Optional<String> captureField = optionalText(node, "captureField");
+            final Set<String> allowedTargetTypes = optionalStringSet(node, "allowedTargetTypes");
+            if (!allowedTargetTypes.isEmpty() && captureField.isEmpty()) {
+                throw new IllegalArgumentException("Closure rule allowedTargetTypes declared without captureField");
+            }
             rules.add(new ClosureRule(
                     text(node, "id"),
                     EntryKind.valueOf(text(node, "entryKind")),
@@ -104,7 +110,8 @@ final class NativeHistoryClosureRuleCatalog {
                     text(node, "fallbackId"),
                     text(node, "property"),
                     CubismOperation.valueOf(text(node, "operation")),
-                    optionalText(node, "captureField"),
+                    captureField,
+                    allowedTargetTypes,
                     List.copyOf(variants)));
         }
         return new NativeHistoryClosureRuleCatalog(true, rules);
@@ -221,7 +228,7 @@ final class NativeHistoryClosureRuleCatalog {
                         projected = ModelTargetProjection.resolve(resolver, captured);
                     }
                     if (projected.isPresent()
-                            && rule.targetType().equals(projected.orElseThrow().type())) {
+                            && rule.allowsTargetType(projected.orElseThrow().type())) {
                         return projected.orElseThrow();
                     }
                 } catch (RuntimeException unavailable) {
@@ -268,6 +275,30 @@ final class NativeHistoryClosureRuleCatalog {
         return RuntimeJsonFields.optionalNonBlankText(node, field);
     }
 
+    private static Set<String> optionalStringSet(final JsonNode node, final String field) {
+        final JsonNode value = node.path(field);
+        if (value.isMissingNode() || value.isNull()) {
+            return Set.of();
+        }
+        if (!value.isArray()) {
+            throw new IllegalArgumentException("Closure rule " + field + " must be a JSON array");
+        }
+        final Set<String> entries = new LinkedHashSet<>();
+        for (final JsonNode entry : value) {
+            if (!entry.isTextual() || entry.asText().isBlank()) {
+                throw new IllegalArgumentException("Closure rule " + field + " contains blank or non-text entry");
+            }
+            if (!entries.add(entry.asText())) {
+                throw new IllegalArgumentException(
+                        "Closure rule " + field + " contains duplicate entry: " + entry.asText());
+            }
+        }
+        if (entries.isEmpty()) {
+            throw new IllegalArgumentException("Closure rule " + field + " must not be empty");
+        }
+        return Set.copyOf(entries);
+    }
+
     enum EntryKind {
         LAMBDA_UNDO,
         LOCAL_SIMPLE_UNDO
@@ -283,7 +314,34 @@ final class NativeHistoryClosureRuleCatalog {
             String property,
             CubismOperation operation,
             Optional<String> captureField,
-            List<VersionVariant> variants) {}
+            Set<String> allowedTargetTypes,
+            List<VersionVariant> variants) {
+        ClosureRule {
+            allowedTargetTypes = allowedTargetTypes == null ? Set.of() : Set.copyOf(allowedTargetTypes);
+        }
+
+        ClosureRule(
+                final String id,
+                final EntryKind entryKind,
+                final String targetType,
+                final String fallbackId,
+                final String property,
+                final CubismOperation operation,
+                final Optional<String> captureField,
+                final List<VersionVariant> variants) {
+            this(id, entryKind, targetType, fallbackId, property, operation, captureField, Set.of(), variants);
+        }
+
+        boolean allowsTargetType(final String projectedType) {
+            if (projectedType == null) {
+                return false;
+            }
+            if (!allowedTargetTypes.isEmpty()) {
+                return allowedTargetTypes.contains(projectedType);
+            }
+            return targetType.equals(projectedType);
+        }
+    }
 
     record VersionVariant(VersionRange versions, Set<String> closureClasses) {}
 

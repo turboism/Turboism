@@ -476,16 +476,44 @@ public final class ReviewedHostContract {
      * @param <T> the element or value type
      */
     public static <T> Resolution<T> resolve(final Path artifact, final List<Candidate<T>> candidates) {
+        return resolve(artifact, candidates, (HostIdentityProbe) null);
+    }
+
+    /**
+     * Binds the actual artifact to a reviewed contract or refuses with a reason, optionally reusing
+     * an already-verified {@link HostIdentityProbe} for the same artifact to avoid redundant
+     * identity probing and digest lookups within one startup phase.
+     *
+     * <p>Integrity protection is never weakened: the bound contract is still verified against the
+     * current archive via {@link HostArtifactDigestCache#verifyCached(Path)} before returning.</p>
+     *
+     * @param artifact the located host artifact (never re-digested into a reviewed one)
+     * @param candidates the hook's reviewed contract generations
+     * @param verifiedProbe optional previously verified identity probe for {@code artifact}, or {@code null}
+     * @return the resolution verdict
+     * @param <T> the element or value type
+     */
+    public static <T> Resolution<T> resolve(
+            final Path artifact, final List<Candidate<T>> candidates, final HostIdentityProbe verifiedProbe) {
         Objects.requireNonNull(artifact, "artifact");
         Objects.requireNonNull(candidates, "candidates");
-        final ResolutionKey key = resolutionKey(artifact, candidates);
+        final HostIdentityProbe reusableProbe = verifiedProbe != null
+                        && verifiedProbe.declared()
+                        && verifiedProbe.identity().isPresent()
+                ? verifiedProbe
+                : null;
+        final ResolutionKey key = reusableProbe != null
+                ? resolutionKey(artifact, reusableProbe.identity().orElseThrow().artifact(), candidates)
+                : resolutionKey(artifact, candidates);
         if (key != null) {
             final Resolution<T> cached = cachedResolution(key);
             if (cached != null) {
                 return cached;
             }
         }
-        final Resolution<T> resolution = resolve(artifact, candidates, CubismEditorReleaseDetector::probe);
+        final Function<Path, HostIdentityProbe> probeFunction =
+                reusableProbe != null ? ignored -> reusableProbe : CubismEditorReleaseDetector::probe;
+        final Resolution<T> resolution = resolve(artifact, candidates, probeFunction);
         if (key != null) {
             storeResolution(key, resolution);
         }
@@ -500,6 +528,15 @@ public final class ReviewedHostContract {
         try {
             return new ResolutionKey(
                     artifact.toRealPath(), HostArtifactDigestCache.cached(artifact), List.copyOf(candidates));
+        } catch (IOException | RuntimeException unreadable) {
+            return null;
+        }
+    }
+
+    private static ResolutionKey resolutionKey(
+            final Path artifact, final HostArtifactDigest digest, final List<?> candidates) {
+        try {
+            return new ResolutionKey(artifact.toRealPath(), digest, List.copyOf(candidates));
         } catch (IOException | RuntimeException unreadable) {
             return null;
         }

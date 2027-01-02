@@ -86,7 +86,7 @@ public final class OptimizationCatalog {
             List.of("turboism.optimization.incrementalUpdate"),
             List.of("TURBOISM_INCREMENTAL_UPDATE"),
             Set.of("cubism.model-update.incremental"),
-            Optional.of(new Optimization.Placement(SECTION_LEGACY, 121)),
+            Optional.of(new Optimization.Placement(SECTION_EDITING, 65)),
             "settings.optimization.incremental-update",
             "settings.optimization.incremental-update.tooltip",
             List.of());
@@ -102,7 +102,7 @@ public final class OptimizationCatalog {
             List.of("turboism.optimization.incrementalUpdateAffecters"),
             List.of(PROTOCOL_INCREMENTAL_UPDATE_AFFECTERS),
             Set.of("cubism.model-update.incremental"),
-            Optional.of(new Optimization.Placement(SECTION_LEGACY, 122)),
+            Optional.of(new Optimization.Placement(SECTION_EDITING, 66)),
             "settings.optimization.incremental-update-affecters",
             "settings.optimization.incremental-update-affecters.tooltip",
             List.of(new Optimization.Relation(
@@ -974,6 +974,8 @@ public final class OptimizationCatalog {
                     Optional.empty()),
             singleRow(CLIP_MASK_PICKER, 54),
             singleRow(ANIMATION_BAKING, 55),
+            singleRow(INCREMENTAL_UPDATE, 56),
+            singleRow(INCREMENTAL_UPDATE_AFFECTERS, 57),
             bundledRow(
                     "rendering-pipeline-cache",
                     SECTION_RENDERING,
@@ -1017,8 +1019,6 @@ public final class OptimizationCatalog {
                     Optional.empty()),
             singleRow(MEMORY_LEAK_MITIGATION, 94),
             singleRow(PSD_PASS_THROUGH_BLEND, 95),
-            singleRow(INCREMENTAL_UPDATE, 121),
-            singleRow(INCREMENTAL_UPDATE_AFFECTERS, 122),
             singleRow(ASYNC_READBACK, 123),
             singleRow(UNIFORM_LOCATION_CACHE, 124),
             singleRow(INPUT_PATH_ELISION, 125),
@@ -1031,8 +1031,6 @@ public final class OptimizationCatalog {
 
     /** Switches that stay off by default unless enabled explicitly or via Heavy Editing. */
     private static final Set<Optimization> DEFAULT_OFF_OPTIMIZATIONS = Set.of(
-            INCREMENTAL_UPDATE,
-            INCREMENTAL_UPDATE_AFFECTERS,
             UNIFORM_LOCATION_CACHE,
             INPUT_PATH_ELISION,
             ASYNC_READBACK,
@@ -1053,6 +1051,8 @@ public final class OptimizationCatalog {
      * unversioned configs promote only keys from this set that remain default-enabled today.
      */
     private static final Set<String> LEGACY_PROMOTED_DEFAULT_OFF_KEYS = Set.of(
+            INCREMENTAL_UPDATE.key(),
+            INCREMENTAL_UPDATE_AFFECTERS.key(),
             MESA_GL_THREAD.key(),
             MESH_INTERPOLATION.key(),
             SHADER_UNIFORM.key(),

@@ -396,7 +396,9 @@ final class VerifiedMeshMirrorHookInstallerTest {
                     Instrumentation.class,
                     dev.turboism.adapter.cubism.optimization.startup.StartupSuppressionInstaller.AttachmentMode.class,
                     List.class,
+                    HookManifest.Parsed.class,
                     List.class,
+                    dev.turboism.mapping.verification.jar.ArtifactJarSession.Handoff.class,
                     OptimizationPlan.class,
                     long.class);
             start.setAccessible(true);
@@ -406,7 +408,9 @@ final class VerifiedMeshMirrorHookInstallerTest {
                     instrumentation(new ArrayList<>(), getClass()),
                     dev.turboism.adapter.cubism.optimization.startup.StartupSuppressionInstaller.AttachmentMode.PREMAIN,
                     List.of(),
+                    null,
                     List.of(),
+                    null,
                     null,
                     System.nanoTime());
 

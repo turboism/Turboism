@@ -9,7 +9,6 @@ import dev.turboism.adapter.cubism.weaving.ReviewedHostContract;
 import dev.turboism.adapter.cubism.weaving.ReviewedMethodShape;
 import dev.turboism.bootstrap.Admission;
 import dev.turboism.bootstrap.BridgeLayer;
-import dev.turboism.bootstrap.HookEnvironment;
 import dev.turboism.bootstrap.InstallContext;
 import dev.turboism.bootstrap.JvmCheck;
 import dev.turboism.bootstrap.PolicyCheck;
@@ -27,7 +26,6 @@ import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.config.optimization.OptimizationCatalog;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -120,30 +118,6 @@ public final class VerifiedIncrementalUpdateInstaller implements VerifiedHookIns
                 : Optional.empty();
     }
 
-    /**
-     * Declares every dependency owner verified during installation so the phase pass can
-     * pre-capture their loaded bytes in a single batch.
-     * @param environment the environment
-     * @return the result
-     */
-    public static Collection<Class<?>> precaptureTargets(final HookEnvironment environment) {
-        final InstallContext context = InstallContext.of(environment);
-        if (!VerifiedInstall.admits(ADMISSION, context.policy(), true, context.jvmFeature(), () -> true)) {
-            return List.of();
-        }
-        final Optional<ReviewedHostContract.Bound<IncrementalUpdateTarget>> resolved = resolve(context);
-        if (resolved.isEmpty()) {
-            return List.of();
-        }
-        final IncrementalUpdateTarget target = resolved.get().contract();
-        return ModelUpdateDependencyVerifier.collectPrecaptureTargets(
-                target.dependencies(),
-                IncrementalUpdateTarget.Dep::owner,
-                owner -> VerifiedHookInstallerSupport.loadClassForPrecapture(context.hostLoader(), owner),
-                (targets, type) ->
-                        VerifiedHookInstallerSupport.addPrecaptureClass(targets, context.instrumentation(), type));
-    }
-
     static final WeavePlan<ReviewedHostContract.Bound<IncrementalUpdateTarget>> PLAN = WeavePlan.parallelPrepare(
             VerifiedIncrementalUpdateInstaller::targets, VerifiedIncrementalUpdateInstaller::everyClassTouched);
 
@@ -181,41 +155,38 @@ public final class VerifiedIncrementalUpdateInstaller implements VerifiedHookIns
             final ReviewedHostContract.Bound<IncrementalUpdateTarget> contract, final WeaveSource source)
             throws Exception {
         final IncrementalUpdateTarget target = contract.contract();
-        final Class<?>[] entries = {
-            source.load(target.updater()),
-            source.load(IncrementalUpdateTarget.ROTATION_FORM),
-            source.load(IncrementalUpdateTarget.WARP_FORM),
-            source.load(IncrementalUpdateTarget.MESH_FORM),
-            source.load(IncrementalUpdateTarget.REINIT_SOURCE),
+        final String[] entryOwners = {
+            target.updater(),
+            IncrementalUpdateTarget.ROTATION_FORM,
+            IncrementalUpdateTarget.WARP_FORM,
+            IncrementalUpdateTarget.MESH_FORM,
+            IncrementalUpdateTarget.REINIT_SOURCE,
         };
-        final Map<Class<?>, byte[]> referenceBytesByType = new HashMap<>();
-        final List<byte[]> references = new ArrayList<>(entries.length);
-        for (final Class<?> entry : entries) {
-            final byte[] referenceBytes = source.referenceBytes(entry);
+        final Map<String, byte[]> referenceBytesByOwner = new HashMap<>();
+        final List<byte[]> references = new ArrayList<>(entryOwners.length);
+        for (final String owner : entryOwners) {
+            final byte[] referenceBytes = source.referenceBytes(owner);
             references.add(referenceBytes);
-            referenceBytesByType.put(entry, referenceBytes);
+            referenceBytesByOwner.put(owner, referenceBytes);
         }
         final IncrementalUpdateTransformer transformer =
                 new IncrementalUpdateTransformer(source.loader(), source.artifact(), references, target);
-        DEPENDENCY_VERIFIER.captureAndVerifyDependencies(
-                ModelUpdateDependencyVerifier.VerificationSource.of(
-                        source::load,
-                        source::referenceBytes,
-                        (types, unmodifiable, absent) -> VerifiedHookInstallerSupport.captureLoadedBytes(
-                                source.instrumentation(), types, unmodifiable, absent, null),
-                        (type, unmodifiable, absent) -> VerifiedHookInstallerSupport.captureLoadedBytes(
-                                source.instrumentation(), type, unmodifiable, absent)),
+        DEPENDENCY_VERIFIER.verifyDependencies(
+                source::loadedOrNull,
+                source::referenceBytes,
+                (types, unmodifiable, absent) -> VerifiedHookInstallerSupport.captureLoadedBytes(
+                        source.instrumentation(), types, unmodifiable, absent, null),
+                source::verifyMethod,
                 target.dependencies(),
                 IncrementalUpdateTarget.Dep::owner,
                 IncrementalUpdateTarget.Dep::name,
                 IncrementalUpdateTarget.Dep::descriptor,
-                referenceBytesByType);
+                referenceBytesByOwner);
         contract.requireUnchanged(source.artifact());
-        final List<String> owners = transformer.classNames();
-        final List<WeaveTarget> targets = new ArrayList<>(entries.length);
-        for (int i = 0; i < entries.length; i++) {
-            targets.add(new WeaveTarget(
-                    entries[i], transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));
+        final List<WeaveTarget> targets = new ArrayList<>(entryOwners.length);
+        for (final String owner : entryOwners) {
+            targets.add(
+                    source.target(owner, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));
         }
         return targets;
     }

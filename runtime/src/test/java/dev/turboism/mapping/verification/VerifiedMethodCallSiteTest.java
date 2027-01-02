@@ -327,8 +327,101 @@ class VerifiedMethodCallSiteTest {
         assertEquals(0L, bytes, "0..4-arg VerifiedMethodCallSite invocations must allocate zero bytes after warmup");
     }
 
+    @Test
+    void unboxedIntDoubleVoidAndDoubleToDoubleInvocationsValidateAndSanitize() {
+        final VerifiedMemberResolver resolver = resolver();
+        final PrimitiveHost host = new PrimitiveHost();
+        final VerifiedMethodCallSite setPair = resolver.bind("fixture.primitive.set-pair");
+        final VerifiedMethodCallSite scale = resolver.bind("fixture.primitive.scale");
+        final VerifiedMethodCallSite failVoid = resolver.bind("fixture.primitive.fail-void");
+        final VerifiedMethodCallSite failDouble = resolver.bind("fixture.primitive.fail-double");
+        final VerifiedMethodCallSite wrongSig = resolver.bind("fixture.host.value");
+
+        setPair.invokeVoid(host, 42, 0.75);
+        assertEquals(42, host.lastFrame);
+        assertEquals(0.75, host.lastValue);
+        assertEquals(1.5, scale.invokeDouble(host, 0.75));
+
+        assertEquals(
+                VerifiedAccessException.FailureKind.RESOLUTION,
+                assertThrows(VerifiedAccessException.class, () -> wrongSig.invokeVoid(new FixtureHost("x"), 1, 2.0))
+                        .failureKind());
+        assertEquals(
+                VerifiedAccessException.FailureKind.RESOLUTION,
+                assertThrows(VerifiedAccessException.class, () -> wrongSig.invokeDouble(new FixtureHost("x"), 2.0))
+                        .failureKind());
+        assertEquals(
+                VerifiedAccessException.FailureKind.RESOLUTION,
+                assertThrows(VerifiedAccessException.class, () -> setPair.invokeVoid("wrong-target", 1, 2.0))
+                        .failureKind());
+        assertEquals(
+                VerifiedAccessException.FailureKind.RESOLUTION,
+                assertThrows(VerifiedAccessException.class, () -> scale.invokeDouble("wrong-target", 2.0))
+                        .failureKind());
+
+        final var voidFailure = assertThrows(VerifiedAccessException.class, () -> failVoid.invokeVoid(host, 1, 2.0));
+        assertEquals(VerifiedAccessException.FailureKind.INVOCATION, voidFailure.failureKind());
+        assertEquals(VerifiedAccessException.HostFailureCategory.ILLEGAL_STATE, voidFailure.hostFailureCategory());
+        assertNull(voidFailure.getCause());
+
+        final var doubleFailure = assertThrows(VerifiedAccessException.class, () -> failDouble.invokeDouble(host, 2.0));
+        assertEquals(VerifiedAccessException.FailureKind.INVOCATION, doubleFailure.failureKind());
+        assertEquals(VerifiedAccessException.HostFailureCategory.ILLEGAL_STATE, doubleFailure.hostFailureCategory());
+        assertNull(doubleFailure.getCause());
+
+        setPair.close();
+        scale.close();
+        assertEquals(
+                VerifiedAccessException.FailureKind.RESOLUTION,
+                assertThrows(VerifiedAccessException.class, () -> setPair.invokeVoid(host, 1, 2.0))
+                        .failureKind());
+        assertEquals(
+                VerifiedAccessException.FailureKind.RESOLUTION,
+                assertThrows(VerifiedAccessException.class, () -> scale.invokeDouble(host, 2.0))
+                        .failureKind());
+    }
+
+    @Test
+    void unboxedPrimitiveInvocationsAllocateZeroBytesAfterWarmup() {
+        final var bean = java.lang.management.ManagementFactory.getThreadMXBean();
+        org.junit.jupiter.api.Assumptions.assumeTrue(bean instanceof com.sun.management.ThreadMXBean);
+        final var allocations = (com.sun.management.ThreadMXBean) bean;
+        org.junit.jupiter.api.Assumptions.assumeTrue(allocations.isThreadAllocatedMemorySupported());
+        allocations.setThreadAllocatedMemoryEnabled(true);
+
+        final VerifiedMemberResolver resolver = resolver();
+        final PrimitiveHost host = new PrimitiveHost();
+        final VerifiedMethodCallSite setPair = resolver.bind("fixture.primitive.set-pair");
+        final VerifiedMethodCallSite scale = resolver.bind("fixture.primitive.scale");
+
+        double acc = 0.0;
+        for (int i = 0; i < ALLOCATION_WARMUP_ITERATIONS; i++) {
+            final double level = scale.invokeDouble(host, i * 0.01);
+            setPair.invokeVoid(host, i, level);
+            acc += level;
+        }
+        assertTrue(acc > 0.0);
+
+        final long threadId = Thread.currentThread().getId();
+        allocations.getThreadAllocatedBytes(threadId);
+        long minBytes = Long.MAX_VALUE;
+        for (int round = 0; round < ALLOCATION_MEASUREMENT_ROUNDS; round++) {
+            final long before = allocations.getThreadAllocatedBytes(threadId);
+            for (int i = 0; i < ALLOCATION_MEASURE_ITERATIONS; i++) {
+                final double level = scale.invokeDouble(host, i * 0.01);
+                setPair.invokeVoid(host, i, level);
+            }
+            minBytes = Math.min(minBytes, allocations.getThreadAllocatedBytes(threadId) - before);
+            if (minBytes == 0L) {
+                break;
+            }
+        }
+        assertEquals(0L, minBytes, "Unboxed primitive VerifiedMethodCallSite invocations must allocate zero bytes");
+    }
+
     private static VerifiedMemberResolver resolver() {
         final String owner = FixtureHost.class.getName().replace('.', '/');
+        final String primitiveOwner = PrimitiveHost.class.getName().replace('.', '/');
         final String packagePrivateOwner =
                 PackagePrivateMethodHost.type().getName().replace('.', '/');
         final String packagePrivateMethodOwner =
@@ -539,6 +632,30 @@ class VerifiedMethodCallSiteTest {
                                 owner,
                                 "sconst4",
                                 "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.method(
+                                "fixture.primitive.set-pair",
+                                primitiveOwner,
+                                "setPair",
+                                "(ID)V",
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.method(
+                                "fixture.primitive.scale",
+                                primitiveOwner,
+                                "scale",
+                                "(D)D",
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.method(
+                                "fixture.primitive.fail-void",
+                                primitiveOwner,
+                                "failVoid",
+                                "(ID)V",
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.method(
+                                "fixture.primitive.fail-double",
+                                primitiveOwner,
+                                "failDouble",
+                                "(D)D",
                                 StaticSelector.ACCESS_PUBLIC)),
                 FixtureHost.class.getClassLoader());
     }
@@ -665,6 +782,28 @@ class VerifiedMethodCallSiteTest {
 
         public void failOom() {
             throw FATAL;
+        }
+    }
+
+    public static final class PrimitiveHost {
+        int lastFrame;
+        double lastValue;
+
+        public void setPair(final int frame, final double value) {
+            this.lastFrame = frame;
+            this.lastValue = value;
+        }
+
+        public double scale(final double value) {
+            return value * 2.0;
+        }
+
+        public void failVoid(final int frame, final double value) {
+            throw new IllegalStateException("primitive void failure");
+        }
+
+        public double failDouble(final double value) {
+            throw new IllegalStateException("primitive double failure");
         }
     }
 }

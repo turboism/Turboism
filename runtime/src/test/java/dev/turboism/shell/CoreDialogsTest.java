@@ -24,6 +24,7 @@ final class CoreDialogsTest {
     private static final int DIALOG_DRAG_OFFSET_Y = 52;
     private static final int FRAME_DRAG_OFFSET_X = 64;
     private static final int FRAME_DRAG_OFFSET_Y = 72;
+    private static final int WM_REPARENT_TOLERANCE_PX = 24;
     private static final int OFFSCREEN_OFFSET = 500;
     private static final int BARRIER_WIDTH = 100;
     private static final int BARRIER_HEIGHT = 50;
@@ -180,7 +181,13 @@ final class CoreDialogsTest {
             SwingSync.runOnEdt(() -> {
                 final JFrame frame = frameRef.get();
                 assertTrue(frame.isVisible());
-                assertEquals(beforeRefocus.get(), frame.getLocation());
+                final Point expected = beforeRefocus.get();
+                final Point actual = frame.getLocation();
+                // Tolerates X11 window-manager frame reparenting insets when an unmapped frame remaps.
+                assertTrue(
+                        Math.abs(expected.x - actual.x) <= WM_REPARENT_TOLERANCE_PX
+                                && Math.abs(expected.y - actual.y) <= WM_REPARENT_TOLERANCE_PX,
+                        () -> "expected frame near " + expected + " after uniconify, got " + actual);
                 assertEquals(0, frame.getExtendedState() & Frame.ICONIFIED);
             });
         } finally {

@@ -2,13 +2,16 @@ package dev.turboism.bootstrap;
 
 import dev.turboism.adapter.cubism.optimization.startup.StartupSuppressionInstaller;
 import dev.turboism.adapter.cubism.performance.PerformanceProbeStartupTimeline;
+import dev.turboism.adapter.cubism.weaving.ReviewedHostContract;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.kernel.KernelRuntime;
 import dev.turboism.mapping.verification.compat.CompatibilityResolution;
+import dev.turboism.mapping.verification.compat.HostIdentityProbe;
 import dev.turboism.mapping.verification.contract.HostArtifactDigest;
 import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -41,6 +44,7 @@ public final class HookEnvironment {
     private final LoadedClassSnapshot loadedClasses;
     private final LoadedBytesCache captureCache;
     private final PerformanceProbeStartupTimeline startupTimeline;
+    private final StartupSuppressionInstaller.HostArtifactContext hostArtifactContext;
 
     private HookEnvironment(final Builder builder) {
         this.instrumentation = builder.instrumentation;
@@ -61,6 +65,9 @@ public final class HookEnvironment {
                 builder.loadedClasses != null ? builder.loadedClasses : new LoadedClassSnapshot(this.instrumentation);
         this.captureCache = builder.captureCache != null ? builder.captureCache : new LoadedBytesCache();
         this.startupTimeline = builder.startupTimeline;
+        this.hostArtifactContext = builder.hostArtifactContext != null
+                ? builder.hostArtifactContext
+                : StartupSuppressionInstaller.HostArtifactContext.of(this.classPath, this.workingDirectory);
     }
 
     HookEnvironment forHook(final String hookId) {
@@ -82,13 +89,15 @@ public final class HookEnvironment {
                 .loadedClasses(loadedClasses)
                 .captureCache(captureCache)
                 .startupTimeline(startupTimeline)
+                .hostArtifactContext(hostArtifactContext)
                 .build();
     }
 
-    /** Ends this install phase, releasing shared loaded-class and captured-byte caches. */
+    /** Ends this install phase, releasing shared loaded-class, captured-byte, and host-artifact caches. */
     void endPhase() {
         loadedClasses.endPhase();
         captureCache.endPhase();
+        hostArtifactContext.clear();
     }
 
     /**
@@ -492,7 +501,30 @@ public final class HookEnvironment {
      * @return the host JAR when it can be resolved without loading host classes
      */
     public Optional<Path> locateHostArtifact() {
-        return StartupSuppressionInstaller.locateHostArtifact(classPath, workingDirectory);
+        return hostArtifactContext.locateHostArtifact();
+    }
+
+    /**
+     * Resolves a reviewed host contract against {@code hostArtifact}, reusing any phase-scoped
+     * verified host identity probe while preserving fail-closed digest attestation.
+     *
+     * @param hostArtifact the located host JAR
+     * @param candidates reviewed candidate contracts for this hook
+     * @param <T> contract profile type
+     * @return bound or refused contract resolution
+     */
+    public <T> ReviewedHostContract.Resolution<T> resolveHostContract(
+            final Path hostArtifact, final List<ReviewedHostContract.Candidate<T>> candidates) {
+        Objects.requireNonNull(hostArtifact, "hostArtifact");
+        Objects.requireNonNull(candidates, "candidates");
+        final HostIdentityProbe verifiedProbe =
+                hostArtifactContext.verifiedProbe(hostArtifact).orElse(null);
+        final ReviewedHostContract.Resolution<T> resolution =
+                ReviewedHostContract.resolve(hostArtifact, candidates, verifiedProbe);
+        if (resolution instanceof ReviewedHostContract.Bound<T> bound) {
+            hostArtifactContext.recordVerifiedProbe(hostArtifact, bound.probe());
+        }
+        return resolution;
     }
 
     static Builder builder() {
@@ -518,6 +550,7 @@ public final class HookEnvironment {
         private LoadedClassSnapshot loadedClasses;
         private LoadedBytesCache captureCache;
         private PerformanceProbeStartupTimeline startupTimeline;
+        private StartupSuppressionInstaller.HostArtifactContext hostArtifactContext;
 
         Builder plan(final OptimizationPlan value) {
             this.plan = value;
@@ -601,6 +634,11 @@ public final class HookEnvironment {
 
         Builder startupTimeline(final PerformanceProbeStartupTimeline value) {
             this.startupTimeline = value;
+            return this;
+        }
+
+        Builder hostArtifactContext(final StartupSuppressionInstaller.HostArtifactContext value) {
+            this.hostArtifactContext = value;
             return this;
         }
 

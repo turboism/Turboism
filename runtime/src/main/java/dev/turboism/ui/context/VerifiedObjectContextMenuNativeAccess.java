@@ -36,27 +36,7 @@ public final class VerifiedObjectContextMenuNativeAccess
             GeneratedObjectContextMenuCallSites::isClosed,
             GeneratedObjectContextMenuCallSites::close);
 
-    private static final String PARAMETER_GROUP_ROW = "object-context-menu.parameter.group-row.class";
-    private static final String PARAMETER_GROUP_SOURCE = "object-context-menu.parameter.group-row.source";
-    private static final String PARAMETER_ROW_PARAMETERS = "object-context-menu.parameter.row-parameters";
-    private static final String WORKSPACE_SELECTOR = "object-context-menu.workspace.selector";
-    private static final String WORKSPACE_SELECTED = "object-context-menu.workspace.selected";
-    private static final String WORKSPACE_SELECTION = "object-context-menu.workspace.selection.class";
-    private static final String WORKSPACE_SELECTION_SOURCE = "object-context-menu.workspace.selection-source";
-    private static final String OBJECT_ID = "object-context-menu.object-id";
-    private static final String PARAMETER_ID = "object-context-menu.parameter-id";
-    private static final String PARAMETER_GROUP_ID = "object-context-menu.parameter-group-id";
-    private static final String ID_VALUE = "object-context-menu.id-value";
     private static final String MENU_ITEM_CREATE = "object-context-menu.menu-item.create";
-    private static final String MENU_APPEND = "object-context-menu.menu.append";
-    private static final String WORKSPACE_MENU_APPEND = "object-context-menu.workspace.menu.append";
-    private static final String SUBMENU_APPEND = "object-context-menu.submenu.append";
-    private static final String MENU_SEPARATOR_CREATE = "object-context-menu.menu-separator.create";
-    private static final String SUBMENU_CREATE = "object-context-menu.submenu.create";
-    private static final String MENU_ITEMS = "object-context-menu.menu.items";
-    private static final String MENU_ITEM_LABEL = "object-context-menu.menu-item.label";
-    private static final String PARAMETER_POINT_GUID_VALUE = "object-context-menu.parameter-point.guid-value";
-    private static final String MENU_COMPONENT = "object-context-menu.menu.component";
     // The native header spans six grid cells.
     private static final int WORKSPACE_PLUGIN_COLUMN = 6;
     private static final int WORKSPACE_PLUGIN_COLUMN_GAP = 8;

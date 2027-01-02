@@ -95,7 +95,7 @@ PRIVATE_STATIC_FINAL_STRING_STMT_RE = re.compile(
     r"\bprivate\s+(?:static\s+final|final\s+static)\s+String\s+([^;{}]+);"
 )
 DEAD_ALIAS_CONSTANT_INIT_RE = re.compile(
-    r'^(?:"cubism\.[^"]*"'
+    r'^(?:"(?:cubism|object-context-menu)\.[^"]*"'
     r"|(?:[A-Za-z_][A-Za-z0-9_]*\.)*[A-Za-z_][A-Za-z0-9_]*SelectorContract\.[A-Za-z0-9_]+_ALIAS"
     r"|(?:[A-Za-z_][A-Za-z0-9_]*\.)*hostSymbol\s*\([^)]*\))$"
 )
@@ -852,7 +852,7 @@ def _iter_private_string_constant_decls(no_comments: str) -> list[tuple[int, str
 
 
 def check_dead_alias_constants(root: Path = ROOT) -> list[str]:
-    """Fail when migrated adapter or atlas files retain unused host-alias or hostSymbol constants."""
+    """Fail when migrated adapter, atlas, or CallSiteScope files retain unused host-alias or hostSymbol constants."""
     migrated_files, errors = _load_migrated_adapter_files(root)
     if errors:
         return errors
@@ -862,6 +862,14 @@ def check_dead_alias_constants(root: Path = ROOT) -> list[str]:
     if atlas_root.is_dir():
         for java_file in sorted(atlas_root.rglob("*.java")):
             candidate_paths.add(java_file.relative_to(root).as_posix())
+    runtime_root = root / RUNTIME_MAIN_JAVA_ROOT
+    if runtime_root.is_dir():
+        for java_file in sorted(runtime_root.rglob("*.java")):
+            rel = java_file.relative_to(root).as_posix()
+            if rel in candidate_paths:
+                continue
+            if "CallSiteScope" in java_file.read_text(encoding="utf-8"):
+                candidate_paths.add(rel)
 
     for rel in sorted(candidate_paths):
         java_file = root / rel
