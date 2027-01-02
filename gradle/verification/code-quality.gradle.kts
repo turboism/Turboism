@@ -23,7 +23,8 @@ val DEFAULT_CODE_QUALITY_RULES =
     "javadoc,javadoc-constructors,javadoc-members,javadoc-tags,javadoc-packages,kdoc," +
         "naming,assets,edt-dispatch,controlchars,startup-dialogs,no-timers,shared-utils," +
         "host-mapping-externalization,adapter-reflection-guardrail," +
-        "python-runtime-docstrings,validation-catalog,edt-affinity-guard,script-path-depth"
+        "python-runtime-docstrings,validation-catalog,edt-affinity-guard," +
+        "swing-ui-test-guard,script-path-depth"
 
 /*
  * Every catch (Throwable) site must classify through FatalErrors.rethrowIfFatal, a preceding
@@ -167,6 +168,7 @@ tasks.register<Exec>("checkCodeQuality") {
         fileTree("core/compatibility-policy/src/main/java") { include("**/*.java") },
         fileTree("core/event-processor/src/main/java") { include("**/*.java") },
         fileTree("plugins") { include("**/src/main/**/*.java") },
+        fileTree("plugins") { include("**/src/test/**/*.java") },
         fileTree("packaging/java-installer/listener-src") { include("**/*.java") },
         fileTree("testing/test-support/src/main/java") { include("**/*.java") },
         fileTree("scripts/verification-sources/templates") { include("**/*.java") },

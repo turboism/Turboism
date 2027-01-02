@@ -174,7 +174,7 @@
     ],
     "shape.copypaste.v52.controllable-source.get-all-parent-deformers": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],

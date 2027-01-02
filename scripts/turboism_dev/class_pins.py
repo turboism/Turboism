@@ -31,8 +31,11 @@ from .paths import repo_root
 
 FORMAT_KEY = "format"
 EXPECTED_FORMAT = "turboism.host-table/v2"
+EXPECTED_V3_FORMAT = "turboism.host-table/v3"
 SCHEMA_VERSION_KEY = "schemaVersion"
 EXPECTED_SCHEMA_VERSION = 2
+EXPECTED_V3_SCHEMA_VERSION = 3
+INCLUDES_KEY = "includes"
 SUPPORTED_SINCE_KEY = "supportedSince"
 DEFAULT_KEY = "default"
 OVERRIDES_KEY = "overrides"
@@ -40,7 +43,8 @@ VALUES_KEY = "values"
 SYMBOLS_KEY = "symbols"
 CATALOG_FORMAT = "turboism.host-class-catalog/v1"
 CATALOG_SCHEMA_VERSION = 1
-CATALOG_REL = Path("runtime/src/main/resources/dev/turboism/mapping/host-class-catalog.json")
+MAPPING_DIR_REL = Path("runtime/src/main/resources/dev/turboism/mapping")
+CATALOG_REL = MAPPING_DIR_REL / "host-class-catalog.json"
 SYMBOL_REF_PREFIX = "@"
 BINARY_SYMBOL_REF_PREFIX = "@binary:"
 EMBEDDED_SYMBOL_REF_RE = re.compile(r"@\{([^}]+)\}")
@@ -49,6 +53,7 @@ COMPACT_KEYS = frozenset(
     {
         FORMAT_KEY,
         SCHEMA_VERSION_KEY,
+        INCLUDES_KEY,
         SUPPORTED_SINCE_KEY,
         DEFAULT_KEY,
         OVERRIDES_KEY,
@@ -65,31 +70,70 @@ class ClassPinError(ValueError):
 
 
 def is_compact(document: Mapping[str, Any]) -> bool:
-    """Return whether ``document`` uses the compact/v2 default/overrides shape."""
+    """Return whether ``document`` uses the compact/v2/v3 default/overrides/includes shape."""
     return any(
         key in document
-        for key in (FORMAT_KEY, SCHEMA_VERSION_KEY, SUPPORTED_SINCE_KEY, DEFAULT_KEY, OVERRIDES_KEY)
+        for key in (
+            FORMAT_KEY,
+            SCHEMA_VERSION_KEY,
+            INCLUDES_KEY,
+            SUPPORTED_SINCE_KEY,
+            DEFAULT_KEY,
+            OVERRIDES_KEY,
+        )
     )
 
 
+def _validate_includes_list(raw: Any) -> list[str]:
+    """Validate and return a v3 ``includes`` list of safe relative .json paths."""
+    if not isinstance(raw, list) or not raw:
+        raise ClassPinError(f"'{INCLUDES_KEY}' must be a non-empty list of relative .json paths")
+    seen: set[str] = set()
+    result: list[str] = []
+    for item in raw:
+        if (
+            not isinstance(item, str)
+            or not item.strip()
+            or not item.endswith(".json")
+            or item.startswith("/")
+            or "\\" in item
+            or ".." in item
+        ):
+            raise ClassPinError(f"invalid include path {item!r}")
+        if item in seen:
+            raise ClassPinError(f"duplicate include path '{item}'")
+        seen.add(item)
+        result.append(item)
+    return result
+
+
 def _validate_v2_header(document: Mapping[str, Any], *, require_v2: bool = False) -> None:
-    """Validate optional (or required) schema v2 header fields."""
+    """Validate optional (or required) schema v2/v3 header fields."""
     has_header = FORMAT_KEY in document or SCHEMA_VERSION_KEY in document
     if require_v2 and not has_header:
-        raise ClassPinError(f"v2 table requires '{FORMAT_KEY}' and '{SCHEMA_VERSION_KEY}'")
+        raise ClassPinError(f"v2/v3 table requires '{FORMAT_KEY}' and '{SCHEMA_VERSION_KEY}'")
     if not has_header:
+        if INCLUDES_KEY in document:
+            raise ClassPinError(f"'{INCLUDES_KEY}' requires format '{EXPECTED_V3_FORMAT}'")
         return
-    if document.get(FORMAT_KEY) != EXPECTED_FORMAT:
+    fmt = document.get(FORMAT_KEY)
+    is_v3 = fmt == EXPECTED_V3_FORMAT
+    if fmt not in (EXPECTED_FORMAT, EXPECTED_V3_FORMAT):
         raise ClassPinError(
-            f"unsupported or missing '{FORMAT_KEY}': expected '{EXPECTED_FORMAT}', "
-            f"got {document.get(FORMAT_KEY)!r}"
+            f"unsupported or missing '{FORMAT_KEY}': expected '{EXPECTED_FORMAT}' or "
+            f"'{EXPECTED_V3_FORMAT}', got {fmt!r}"
         )
+    expected_ver = EXPECTED_V3_SCHEMA_VERSION if is_v3 else EXPECTED_SCHEMA_VERSION
     schema_version = document.get(SCHEMA_VERSION_KEY)
-    if type(schema_version) is not int or schema_version != EXPECTED_SCHEMA_VERSION:
+    if type(schema_version) is not int or schema_version != expected_ver:
         raise ClassPinError(
-            f"missing or unsupported '{SCHEMA_VERSION_KEY}': expected {EXPECTED_SCHEMA_VERSION}, "
+            f"missing or unsupported '{SCHEMA_VERSION_KEY}': expected {expected_ver}, "
             f"got {schema_version!r}"
         )
+    if not is_v3 and INCLUDES_KEY in document:
+        raise ClassPinError(f"'{INCLUDES_KEY}' requires format '{EXPECTED_V3_FORMAT}'")
+    if INCLUDES_KEY in document:
+        _validate_includes_list(document[INCLUDES_KEY])
 
 
 def _expand_selector(selector: str, admitted: list[str], label: str) -> list[str]:
@@ -111,11 +155,11 @@ def _expand_selector(selector: str, admitted: list[str], label: str) -> list[str
     return [selector]
 
 
-def _class_list(value: Any, label: str) -> list[str]:
+def _class_list(value: Any, label: str, *, allow_empty: bool = False) -> list[str]:
     """Return a validated copy of one class list."""
     if not isinstance(value, list):
         raise ClassPinError(f"{label} must be a list of target classes")
-    if not value:
+    if not value and not allow_empty:
         raise ClassPinError(f"{label} must list at least one target class")
     seen: set[str] = set()
     result: list[str] = []
@@ -187,77 +231,175 @@ def _resolve_value_symbol_ref(
     return None if missing else result
 
 
+def _default_mapping_root() -> Path:
+    return repo_root(__file__) / MAPPING_DIR_REL
+
+
+def _collect_local_value_keys(document: Mapping[str, Any]) -> set[str]:
+    block = document.get(VALUES_KEY)
+    if not isinstance(block, dict):
+        return set()
+    keys: set[str] = set()
+    default_map = block.get(DEFAULT_KEY)
+    if isinstance(default_map, dict):
+        keys.update(str(k) for k in default_map)
+    overrides = block.get(OVERRIDES_KEY)
+    if isinstance(overrides, dict):
+        for patch in overrides.values():
+            if isinstance(patch, dict):
+                keys.update(str(k) for k in patch)
+    return keys
+
+
+def _expand_values_with_owners(
+    document: Any,
+    versions: Sequence[str] | None = None,
+    *,
+    catalog: Mapping[str, Mapping[str, str | None]] | None = None,
+    mapping_root: Path | None = None,
+    source_label: str = "<root>",
+    visiting: set[str] | None = None,
+) -> tuple[dict[str, dict[str, str]], dict[str, str]]:
+    if not isinstance(document, dict):
+        raise ClassPinError("top-level object expected")
+    if not is_compact(document):
+        return {}, {}
+    has_includes = INCLUDES_KEY in document
+    if not has_includes and VALUES_KEY not in document:
+        return {}, {}
+    if versions is None:
+        raise ClassPinError("a compact values block needs the admitted version list")
+    admitted = [str(version) for version in versions]
+    resolved_mapping_root = mapping_root if mapping_root is not None else _default_mapping_root()
+    active_visiting = set() if visiting is None else visiting
+
+    included_values_list: list[dict[str, dict[str, str]]] = []
+    value_owners: dict[str, str] = {}
+    if has_includes:
+        for inc_path in _validate_includes_list(document[INCLUDES_KEY]):
+            if inc_path in active_visiting:
+                raise ClassPinError(f"circular host table include '{inc_path}'")
+            full_path = resolved_mapping_root / inc_path
+            if not full_path.is_file():
+                raise ClassPinError(f"unknown included host table '{inc_path}'")
+            inc_doc = read_json(full_path)
+            if not isinstance(inc_doc, dict):
+                raise ClassPinError(f"included host table '{inc_path}' must be a JSON object")
+            _validate_v2_header(inc_doc, require_v2=True)
+            active_visiting.add(inc_path)
+            try:
+                inc_vals, inc_owners = _expand_values_with_owners(
+                    inc_doc,
+                    admitted,
+                    catalog=catalog,
+                    mapping_root=resolved_mapping_root,
+                    source_label=inc_path,
+                    visiting=active_visiting,
+                )
+            finally:
+                active_visiting.remove(inc_path)
+            for key, owner in inc_owners.items():
+                prev = value_owners.get(key)
+                if prev is not None and prev != owner:
+                    raise ClassPinError(
+                        f"conflicting values key '{key}' declared by both '{prev}' and '{owner}'"
+                    )
+                value_owners[key] = owner
+            if inc_vals:
+                included_values_list.append(inc_vals)
+
+    local_resolved: dict[str, dict[str, str]] = {}
+    local_removed: dict[str, set[str]] = {}
+    if VALUES_KEY in document:
+        for key in _collect_local_value_keys(document):
+            value_owners[key] = source_label
+        block = document[VALUES_KEY]
+        if not isinstance(block, dict):
+            raise ClassPinError(f"'{VALUES_KEY}' must be an object")
+        unknown = sorted(set(block) - {DEFAULT_KEY, OVERRIDES_KEY})
+        if unknown:
+            raise ClassPinError(f"unknown field(s) {unknown} in '{VALUES_KEY}'")
+        if DEFAULT_KEY not in block:
+            raise ClassPinError(f"'{VALUES_KEY}' requires a 'default' block")
+        defaults = {
+            k: v
+            for k, v in _value_map(block[DEFAULT_KEY], f"'{VALUES_KEY}.{DEFAULT_KEY}'").items()
+            if v is not None
+        }
+        overrides = block.get(OVERRIDES_KEY, {})
+        if not isinstance(overrides, dict):
+            raise ClassPinError(f"'{VALUES_KEY}.{OVERRIDES_KEY}' must be an object")
+        resolved: dict[str, dict[str, str]] = {}
+        for selector, entry in overrides.items():
+            patch = _value_map(entry, f"{VALUES_KEY} override '{selector}'", allow_null=True)
+            merged = dict(defaults)
+            nulls: set[str] = set()
+            for key, value in patch.items():
+                if value is None:
+                    merged.pop(key, None)
+                    nulls.add(key)
+                else:
+                    merged[key] = value
+            if merged == defaults and not nulls:
+                raise ClassPinError(
+                    f"{VALUES_KEY} override '{selector}' repeats 'default' and must be removed"
+                )
+            for version in _expand_selector(selector, admitted, f"{VALUES_KEY} override"):
+                if version in resolved:
+                    raise ClassPinError(f"{VALUES_KEY} override overlaps on version '{version}'")
+                resolved[version] = merged
+                if nulls:
+                    local_removed[version] = nulls
+        loaded_catalog = catalog
+        for version in admitted:
+            raw_map = resolved.get(version, defaults)
+            if any(SYMBOL_REF_PREFIX in val for val in raw_map.values()):
+                if loaded_catalog is None:
+                    loaded_catalog = load_catalog(admitted)
+                expanded_map: dict[str, str] = {}
+                for key, val in raw_map.items():
+                    if SYMBOL_REF_PREFIX in val:
+                        resolved_val = _resolve_value_symbol_ref(val, version, loaded_catalog)
+                        if resolved_val is not None:
+                            expanded_map[key] = resolved_val
+                    else:
+                        expanded_map[key] = val
+                local_resolved[version] = expanded_map
+            else:
+                local_resolved[version] = raw_map
+
+    if not included_values_list:
+        return local_resolved, value_owners
+
+    final_merged: dict[str, dict[str, str]] = {}
+    for version in admitted:
+        merged_map: dict[str, str] = {}
+        for inc_vals in included_values_list:
+            merged_map.update(inc_vals.get(version, {}))
+        for removed_key in local_removed.get(version, ()):
+            merged_map.pop(removed_key, None)
+        merged_map.update(local_resolved.get(version, {}))
+        final_merged[version] = merged_map
+    return final_merged, value_owners
+
+
 def expand_values(
     document: Any,
     versions: Sequence[str] | None = None,
     *,
     catalog: Mapping[str, Mapping[str, str | None]] | None = None,
+    mapping_root: Path | None = None,
 ) -> dict[str, dict[str, str]]:
-    """Return version -> named values for a compact/v2 table that carries a ``values`` block.
+    """Return version -> named values for a compact/v2/v3 table that carries a ``values`` block.
 
     Overrides are sparse patches merged onto ``values.default``; a ``null`` value
     removes an inherited key. Override keys may be exact versions or inclusive
     ranges (``start..end``). A table without a ``values`` block yields ``{}``.
     """
-    if not isinstance(document, dict):
-        raise ClassPinError("top-level object expected")
-    if not is_compact(document) or VALUES_KEY not in document:
-        return {}
-    if versions is None:
-        raise ClassPinError("a compact values block needs the admitted version list")
-    block = document[VALUES_KEY]
-    if not isinstance(block, dict):
-        raise ClassPinError(f"'{VALUES_KEY}' must be an object")
-    unknown = sorted(set(block) - {DEFAULT_KEY, OVERRIDES_KEY})
-    if unknown:
-        raise ClassPinError(f"unknown field(s) {unknown} in '{VALUES_KEY}'")
-    if DEFAULT_KEY not in block:
-        raise ClassPinError(f"'{VALUES_KEY}' requires a 'default' block")
-    defaults = {
-        k: v
-        for k, v in _value_map(block[DEFAULT_KEY], f"'{VALUES_KEY}.{DEFAULT_KEY}'").items()
-        if v is not None
-    }
-    overrides = block.get(OVERRIDES_KEY, {})
-    if not isinstance(overrides, dict):
-        raise ClassPinError(f"'{VALUES_KEY}.{OVERRIDES_KEY}' must be an object")
-    admitted = [str(version) for version in versions]
-    resolved: dict[str, dict[str, str]] = {}
-    for selector, entry in overrides.items():
-        patch = _value_map(entry, f"{VALUES_KEY} override '{selector}'", allow_null=True)
-        merged = dict(defaults)
-        for key, value in patch.items():
-            if value is None:
-                merged.pop(key, None)
-            else:
-                merged[key] = value
-        if merged == defaults:
-            raise ClassPinError(
-                f"{VALUES_KEY} override '{selector}' repeats 'default' and must be removed"
-            )
-        for version in _expand_selector(selector, admitted, f"{VALUES_KEY} override"):
-            if version in resolved:
-                raise ClassPinError(f"{VALUES_KEY} override overlaps on version '{version}'")
-            resolved[version] = merged
-    loaded_catalog = catalog
-    final_resolved: dict[str, dict[str, str]] = {}
-    for version in admitted:
-        raw_map = resolved.get(version, defaults)
-        if any(SYMBOL_REF_PREFIX in val for val in raw_map.values()):
-            if loaded_catalog is None:
-                loaded_catalog = load_catalog(admitted)
-            expanded_map: dict[str, str] = {}
-            for key, val in raw_map.items():
-                if SYMBOL_REF_PREFIX in val:
-                    resolved_val = _resolve_value_symbol_ref(val, version, loaded_catalog)
-                    if resolved_val is not None:
-                        expanded_map[key] = resolved_val
-                else:
-                    expanded_map[key] = val
-            final_resolved[version] = expanded_map
-        else:
-            final_resolved[version] = raw_map
-    return final_resolved
+    resolved, _ = _expand_values_with_owners(
+        document, versions, catalog=catalog, mapping_root=mapping_root
+    )
+    return resolved
 
 
 def load_catalog(
@@ -355,10 +497,12 @@ def expand(
     *,
     require_v2: bool = False,
     catalog: Mapping[str, Mapping[str, str | None]] | None = None,
+    mapping_root: Path | None = None,
+    _visiting: set[str] | None = None,
 ) -> dict[str, list[str]]:
-    """Return version -> target classes for a compact/v2 or legacy flat document.
+    """Return version -> target classes for a compact/v2/v3 or legacy flat document.
 
-    ``versions`` is the admitted version universe. A compact/v2 document needs it to
+    ``versions`` is the admitted version universe. A compact/v2/v3 document needs it to
     resolve which versions inherit ``default``; a legacy flat document is
     self-describing and ignores it. A ``values`` block is validated here so one
     reader decides what a table may declare; use :func:`expand_values` to read it.
@@ -374,7 +518,8 @@ def expand(
     unknown = sorted(set(document) - COMPACT_KEYS)
     if unknown:
         raise ClassPinError(f"unknown top-level field(s) {unknown} in a compact table")
-    if DEFAULT_KEY not in document:
+    has_includes = INCLUDES_KEY in document
+    if DEFAULT_KEY not in document and not has_includes:
         raise ClassPinError("a compact table requires a 'default' block")
     if versions is None:
         raise ClassPinError("a compact table needs the admitted version list")
@@ -383,30 +528,79 @@ def expand(
         since = document[SUPPORTED_SINCE_KEY]
         if not isinstance(since, str) or since not in admitted:
             raise ClassPinError(f"'{SUPPORTED_SINCE_KEY}' names unadmitted version {since!r}")
-    defaults = _class_list(document[DEFAULT_KEY], f"'{DEFAULT_KEY}'")
+
+    resolved_mapping_root = mapping_root if mapping_root is not None else _default_mapping_root()
+    active_visiting = set() if _visiting is None else _visiting
+    loaded_catalog = catalog
+
+    included_classes_list: list[dict[str, list[str]]] = []
+    if has_includes:
+        for inc_path in _validate_includes_list(document[INCLUDES_KEY]):
+            if inc_path in active_visiting:
+                raise ClassPinError(f"circular host table include '{inc_path}'")
+            full_path = resolved_mapping_root / inc_path
+            if not full_path.is_file():
+                raise ClassPinError(f"unknown included host table '{inc_path}'")
+            inc_doc = read_json(full_path)
+            active_visiting.add(inc_path)
+            try:
+                if loaded_catalog is None:
+                    loaded_catalog = load_catalog(admitted)
+                inc_expanded = expand(
+                    inc_doc,
+                    admitted,
+                    require_v2=True,
+                    catalog=loaded_catalog,
+                    mapping_root=resolved_mapping_root,
+                    _visiting=active_visiting,
+                )
+            finally:
+                active_visiting.remove(inc_path)
+            included_classes_list.append(inc_expanded)
+
+    allow_empty_classes = bool(included_classes_list) or (VALUES_KEY in document)
+    defaults = (
+        _class_list(document[DEFAULT_KEY], f"'{DEFAULT_KEY}'", allow_empty=allow_empty_classes)
+        if DEFAULT_KEY in document
+        else []
+    )
     overrides = document.get(OVERRIDES_KEY, {})
     if not isinstance(overrides, dict):
         raise ClassPinError(f"'{OVERRIDES_KEY}' must be an object")
     resolved: dict[str, list[str]] = {}
     for selector, block in overrides.items():
-        classes = _class_list(block, f"override '{selector}'")
-        if classes == defaults:
+        classes = _class_list(block, f"override '{selector}'", allow_empty=True)
+        if defaults and classes == defaults:
             raise ClassPinError(f"override '{selector}' repeats 'default' and must be removed")
         for version in _expand_selector(selector, admitted, "override"):
             if version in resolved:
                 raise ClassPinError(f"override overlaps on version '{version}'")
             resolved[version] = classes
-    expand_values(document, versions)
+    expand_values(document, admitted, catalog=loaded_catalog, mapping_root=resolved_mapping_root)
     result: dict[str, list[str]] = {}
-    loaded_catalog = catalog
     for version in admitted:
         raw_list = resolved.get(version, defaults)
         if any(item.startswith(SYMBOL_REF_PREFIX) for item in raw_list):
             if loaded_catalog is None:
                 loaded_catalog = load_catalog(admitted)
-            result[version] = _resolve_symbol_refs(raw_list, version, loaded_catalog)
+            local_resolved = _resolve_symbol_refs(raw_list, version, loaded_catalog)
         else:
-            result[version] = raw_list
+            local_resolved = raw_list
+        if included_classes_list:
+            merged: list[str] = []
+            seen_merged: set[str] = set()
+            for inc_classes in included_classes_list:
+                for cls in inc_classes.get(version, ()):
+                    if cls not in seen_merged:
+                        seen_merged.add(cls)
+                        merged.append(cls)
+            for cls in local_resolved:
+                if cls not in seen_merged:
+                    seen_merged.add(cls)
+                    merged.append(cls)
+            result[version] = merged
+        else:
+            result[version] = local_resolved
     return result
 
 
@@ -476,9 +670,12 @@ def canonical(document: Mapping[str, Any]) -> dict[str, Any]:
         ordered[FORMAT_KEY] = document[FORMAT_KEY]
     if SCHEMA_VERSION_KEY in document:
         ordered[SCHEMA_VERSION_KEY] = document[SCHEMA_VERSION_KEY]
+    if INCLUDES_KEY in document:
+        ordered[INCLUDES_KEY] = list(document[INCLUDES_KEY])
     if SUPPORTED_SINCE_KEY in document:
         ordered[SUPPORTED_SINCE_KEY] = document[SUPPORTED_SINCE_KEY]
-    ordered[DEFAULT_KEY] = list(document[DEFAULT_KEY])
+    if DEFAULT_KEY in document:
+        ordered[DEFAULT_KEY] = list(document[DEFAULT_KEY])
     overrides = document.get(OVERRIDES_KEY) or {}
     if overrides:
         ordered[OVERRIDES_KEY] = {

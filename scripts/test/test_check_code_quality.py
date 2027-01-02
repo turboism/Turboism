@@ -10,6 +10,9 @@ from pathlib import Path
 _TEST_DIR = str(Path(__file__).resolve().parent)
 if _TEST_DIR not in sys.path:
     sys.path.insert(0, _TEST_DIR)
+_SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
 
 from check_code_quality_tests.common import DOCUMENTED_TYPE, write
 from check_code_quality_tests.docstrings_and_host_mapping_cases import (
@@ -105,6 +108,85 @@ from check_code_quality_tests.reflection_guardrail_cases import (
 from check_code_quality_tests.shared_utils_and_ratchet_cases import (
     case_validation_guardrail_ratchet_enforces_host_mapping_reflection_and_timers,
 )
+from code_quality.swing_ui_test_guard import check_swing_ui_test_guard
+
+
+def case_swing_ui_test_guard_rejects_unannotated_window_tests(root: Path) -> None:
+    """Verify swing-ui-test-guard rejects unannotated Swing window tests and allows @SwingUiTest."""
+    write(
+        root,
+        "runtime/src/test/java/dev/turboism/sample/UnannotatedWindowTest.java",
+        "package dev.turboism.sample;\n"
+        "import javax.swing.JFrame;\n"
+        "import org.junit.jupiter.api.Test;\n"
+        "class UnannotatedWindowTest {\n"
+        "    @Test void opensFrame() { new JFrame().dispose(); }\n"
+        "}\n",
+    )
+    write(
+        root,
+        "runtime/src/test/java/dev/turboism/sample/AnnotatedWindowTest.java",
+        "package dev.turboism.sample;\n"
+        "import dev.turboism.test.ui.SwingUiTest;\n"
+        "import javax.swing.JDialog;\n"
+        "import org.junit.jupiter.api.Test;\n"
+        "@SwingUiTest\n"
+        "class AnnotatedWindowTest {\n"
+        "    @Test void opensDialog() { new JDialog().dispose(); }\n"
+        "}\n",
+    )
+    write(
+        root,
+        "runtime/src/test/java/dev/turboism/sample/CommentOnlyTest.java",
+        "package dev.turboism.sample;\n"
+        "import org.junit.jupiter.api.Test;\n"
+        "class CommentOnlyTest {\n"
+        '    // new JFrame() in a comment and "new JDialog()" in a string must be ignored\n'
+        '    @Test void pureUnit() { String s = "new JWindow()"; }\n'
+        "}\n",
+    )
+    write(
+        root,
+        "sdk/src/test/java/dev/turboism/sdk/UnannotatedSdkWindowTest.java",
+        "package dev.turboism.sdk;\n"
+        "import javax.swing.JWindow;\n"
+        "import org.junit.jupiter.api.Test;\n"
+        "class UnannotatedSdkWindowTest {\n"
+        "    @Test void opensWindow() { new JWindow().dispose(); }\n"
+        "}\n",
+    )
+    write(
+        root,
+        "sdk/src/test/java/dev/turboism/sdk/TaggedSdkWindowTest.java",
+        "package dev.turboism.sdk;\n"
+        "import javax.swing.JWindow;\n"
+        "import org.junit.jupiter.api.Tag;\n"
+        "import org.junit.jupiter.api.Test;\n"
+        '@Tag("swing-ui")\n'
+        "class TaggedSdkWindowTest {\n"
+        "    @Test void opensWindow() { new JWindow().dispose(); }\n"
+        "}\n",
+    )
+    write(
+        root,
+        "plugins/demo/src/test/java/dev/turboism/plugin/demo/PluginWindowTest.java",
+        "package dev.turboism.plugin.demo;\n"
+        "import javax.swing.JDialog;\n"
+        "import org.junit.jupiter.api.Test;\n"
+        "class PluginWindowTest {\n"
+        "    @Test void opensDialog() { new JDialog().dispose(); }\n"
+        "}\n",
+    )
+    findings = check_swing_ui_test_guard(root)
+    assert len(findings) == 3, f"expected 3 findings, got {findings}"
+    joined = "\n".join(findings)
+    assert "UnannotatedWindowTest.java" in joined, joined
+    assert "UnannotatedSdkWindowTest.java" in joined, joined
+    assert "PluginWindowTest.java" in joined, joined
+    assert "AnnotatedWindowTest.java" not in joined, joined
+    assert "CommentOnlyTest.java" not in joined, joined
+    assert "TaggedSdkWindowTest.java" not in joined, joined
+
 
 CASES = (
     case_clean_baseline,
@@ -190,6 +272,7 @@ CASES = (
     case_python_docstrings_covers_packaging_plugins_testing,
     case_shared_utils_rejects_python_duplicate_helpers,
     case_validation_guardrail_ratchet_enforces_host_mapping_reflection_and_timers,
+    case_swing_ui_test_guard_rejects_unannotated_window_tests,
 )
 
 

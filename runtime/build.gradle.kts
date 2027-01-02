@@ -316,6 +316,16 @@ val generateHostTableBindings by
             rootProject.file("compatibility/cubism/reviewed-releases.json"),
             rootProject.file("runtime/src/main/resources/dev/turboism/mapping/host-symbols.json"),
             fileTree(
+                rootProject.file("runtime/src/main/resources/dev/turboism/mapping/base-tables")
+            ) {
+                include("*.json")
+            },
+            fileTree(
+                rootProject.file("runtime/src/main/resources/dev/turboism/mapping/host-symbols")
+            ) {
+                include("*.json")
+            },
+            fileTree(
                 rootProject.file(
                     "runtime/src/main/resources/dev/turboism/adapter/cubism/target-classes"
                 )
@@ -856,6 +866,7 @@ val runtimeTestDefaultMethodTimeout = "90s"
 val bootstrapClassesDir = project(":bootstrap").layout.buildDirectory.dir("classes/java/main")
 
 tasks.named<Test>("test") {
+    useJUnitPlatform { excludeTags("swing-ui") }
     dependsOn(":bootstrap:compileJava")
     inputs.dir(bootstrapClassesDir).withPathSensitivity(PathSensitivity.RELATIVE)
     jvmArgumentProviders.add(
@@ -907,6 +918,67 @@ tasks.named<Test>("test") {
     }
 }
 
+val swingUiTest by
+    tasks.registering(Test::class) {
+        group = "verification"
+        description = "Runs serial X11/Swing top-level window UI tests tagged with swing-ui."
+        dependsOn(":bootstrap:compileJava")
+        inputs.dir(bootstrapClassesDir).withPathSensitivity(PathSensitivity.RELATIVE)
+        jvmArgumentProviders.add(
+            TaskSupport.DirectorySystemPropertyArgProvider(
+                "turboism.bootstrapClassesDir",
+                bootstrapClassesDir,
+            )
+        )
+        inputs.files(frameworkUpdateToolingFiles)
+        @Suppress("UNCHECKED_CAST")
+        val buildMetadata = rootProject.extra["turboismBuildMetadata"] as Map<String, String>
+        testClassesDirs = sourceSets.test.get().output.classesDirs
+        classpath = sourceSets.test.get().runtimeClasspath
+        useJUnitPlatform { includeTags("swing-ui") }
+        testLogging {
+            events("failed")
+            exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        }
+        systemProperty("turboism.expectedFrameworkVersion", buildMetadata.getValue("version"))
+        systemProperty("junit.jupiter.execution.timeout.default", runtimeTestDefaultMethodTimeout)
+        maxParallelForks = 1
+        maxHeapSize = "2g"
+        listOf(
+                "turboism.test.cubismEditorJar",
+                "turboism.test.cubismCoreJar",
+                "turboism.test.cubism5302Jar",
+                "turboism.test.cubism5304Jar",
+                "turboism.test.cubism5305Jar",
+                "turboism.test.cubismRefDir",
+            )
+            .forEach { name ->
+                providers.systemProperty(name).orNull?.let { systemProperty(name, it) }
+            }
+        filter {
+            legacyEvidenceTests.forEach { excludeTestsMatching(it) }
+            excludeTestsMatching(
+                "dev.turboism.adapter.cubism.warpalt.WarpAltMirrorReviewedArtifactsTest"
+            )
+            excludeTestsMatching(
+                "dev.turboism.mapping.verification.ParameterLockReviewedArtifactsTest"
+            )
+            excludeTestsMatching("dev.turboism.mapping.verification.HostTableReviewedArtifactsTest")
+            excludeTestsMatching(
+                "dev.turboism.mapping.verification.GeneratedCallSiteBundleReviewedArtifactsTest"
+            )
+            excludeTestsMatching("dev.turboism.ui.table.SceneTableHostProfileReviewedArtifactsTest")
+            excludeTestsMatching(
+                "dev.turboism.exportsettings.ExportSettingsHostProfileReviewedArtifactsTest"
+            )
+            excludeTestsMatching(
+                "dev.turboism.exportsettings.ProtectedExportChooserProfileReviewedArtifactsTest"
+            )
+        }
+    }
+
+tasks.named("check") { dependsOn(swingUiTest) }
+
 /*
  * Offline admission guard for devCheck: the mapping/verification, Cubism
  * adapter, and plugin-context suites that pin reviewed records, alias
@@ -939,7 +1011,7 @@ val admissionUnitTests by
             rootProject.file("docs/ja/README.md"),
             rootProject.file("docs/ko/README.md"),
         )
-        useJUnitPlatform()
+        useJUnitPlatform { excludeTags("swing-ui") }
         maxParallelForks = runtimeTestParallelForks
         // Host-structure AST inspection and CanonicalRgbaImage large-image tests exceed Gradle's
         // 512 MiB default heap.
