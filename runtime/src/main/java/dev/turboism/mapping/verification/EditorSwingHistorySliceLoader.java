@@ -508,6 +508,10 @@ public final class EditorSwingHistorySliceLoader {
     public static final String LEGACY_UI_POINT_SHAPE_FILL_GET_PAINT_ALIAS =
             "cubism.editor-swing-history.legacy-ui.point-shape-fill.get-paint";
 
+    /** Verified editor-swing-history constant {@code LEGACY_UI_POINT_SHAPE_FILL_GET_STROKE_COLOR_ALIAS}. */
+    public static final String LEGACY_UI_POINT_SHAPE_FILL_GET_STROKE_COLOR_ALIAS =
+            "cubism.editor-swing-history.legacy-ui.point-shape-fill.get-stroke-color";
+
     /** Verified editor-swing-history constant {@code LEGACY_UI_TEXTURE_EDITOR_CONTROLLER_ALIAS}. */
     public static final String LEGACY_UI_TEXTURE_EDITOR_CONTROLLER_ALIAS =
             "cubism.editor-swing-history.legacy-ui.texture-editor.controller";
