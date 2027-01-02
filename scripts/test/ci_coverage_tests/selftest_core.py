@@ -218,6 +218,35 @@ def self_test() -> None:
         "checkCompletedCommit",
         allow_event_partition=True,
     ) == [["--no-daemon", "devCheck", "checkCompletedCommit"]]
+    try:
+        gate_commands(
+            {
+                "jobs": {
+                    "ci": {
+                        "if": "github.ref == 'refs/heads/other'",
+                        "steps": [{"run": "./gradlew --no-daemon devCheck"}],
+                    }
+                }
+            },
+            PR_FAST_GATE,
+            allow_event_partition=True,
+        )
+    except AssertionError as err:
+        assert "conditional CI job" in str(err), str(err)
+    else:
+        raise AssertionError("arbitrary job condition accepted")
+    assert gate_commands(
+        {
+            "jobs": {
+                "ci": {
+                    "if": COMPLETED_COMMIT_EVENT_CONDITION,
+                    "steps": [{"run": "./gradlew --no-daemon devCheck"}],
+                }
+            }
+        },
+        PR_FAST_GATE,
+        allow_event_partition=True,
+    ) == [["--no-daemon", PR_FAST_GATE]]
     packaging = {
         "run": "./gradlew --no-daemon checkReleasePackaging " + identity + " --console=plain"
     }

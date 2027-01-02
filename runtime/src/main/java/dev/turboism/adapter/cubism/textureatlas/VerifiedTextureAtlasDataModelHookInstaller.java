@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.textureatlas;
 
+import dev.turboism.adapter.bytecode.RuntimeTransformerLifecycle;
 import dev.turboism.adapter.cubism.optimization.BatchRetransform;
 import dev.turboism.adapter.cubism.optimization.LoadedClassIndex;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -142,7 +143,7 @@ public final class VerifiedTextureAtlasDataModelHookInstaller implements AutoClo
         if (installed) {
             return List.of();
         }
-        instrumentation.addTransformer(transformer, true);
+        RuntimeTransformerLifecycle.register(instrumentation, transformer, true);
         installed = true;
         transformerRemoved = false;
         for (Class<?> loaded : LoadedClassIndex.snapshot(instrumentation).named(targetClassName)) {

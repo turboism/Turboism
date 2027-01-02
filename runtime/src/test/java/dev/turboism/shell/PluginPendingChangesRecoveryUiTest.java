@@ -15,6 +15,13 @@ import dev.turboism.internal.core.CoreUpdateService;
 import dev.turboism.pluginmanagement.RuntimePluginManagementService;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.shell.management.PendingChangesBanner;
+import dev.turboism.shell.management.PluginManagementWindows;
+import dev.turboism.shell.market.PluginMarketWindow;
+import dev.turboism.shell.shared.ActionFeedback;
+import dev.turboism.shell.shared.ShellWindowHost;
+import dev.turboism.shell.shared.UpdateFailureFormatter;
+import dev.turboism.shell.updates.FrameworkUpdatesWindow;
 import java.awt.Component;
 import java.awt.Graphics2D;
 import java.awt.GraphicsEnvironment;
@@ -123,8 +130,7 @@ class PluginPendingChangesRecoveryUiTest {
         final ControllablePluginManagement management =
                 new ControllablePluginManagement(new PendingChanges("", "PLUGIN_PENDING_EMPTY", List.of()));
         try (ShellWindowHost host = new ShellWindowHost()) {
-            final PluginManagementWindows windows = new PluginManagementWindows(
-                    host, i18n, List::of, management, (owner, panel, row, control) -> () -> true);
+            final PluginManagementWindows windows = new PluginManagementWindows(host, i18n, List::of, management);
             final JDialog dialog = edt(windows::createPluginsDialog);
             try {
                 edtRun(() -> windows.refreshPlugins());
@@ -161,8 +167,7 @@ class PluginPendingChangesRecoveryUiTest {
         });
 
         try (ShellWindowHost host = new ShellWindowHost()) {
-            final PluginManagementWindows windows = new PluginManagementWindows(
-                    host, i18n, List::of, management, (owner, panel, row, control) -> () -> true);
+            final PluginManagementWindows windows = new PluginManagementWindows(host, i18n, List::of, management);
             final AtomicReference<PendingChanges> confirmedPending = new AtomicReference<>();
             windows.setPendingDiscardConfirmer(pending -> {
                 confirmedPending.set(pending);
@@ -221,8 +226,7 @@ class PluginPendingChangesRecoveryUiTest {
         });
 
         try (ShellWindowHost host = new ShellWindowHost()) {
-            final PluginManagementWindows windows = new PluginManagementWindows(
-                    host, i18n, List::of, management, (owner, panel, row, control) -> () -> true);
+            final PluginManagementWindows windows = new PluginManagementWindows(host, i18n, List::of, management);
             windows.setPendingDiscardConfirmer(pending -> true);
             final JDialog dialog = edt(windows::createPluginsDialog);
             try {
@@ -251,8 +255,7 @@ class PluginPendingChangesRecoveryUiTest {
                 List.of(new PendingChange("dev.turboism.alpha", "UPDATE", "2.0.0"))));
 
         try (ShellWindowHost host = new ShellWindowHost()) {
-            final PluginManagementWindows windows = new PluginManagementWindows(
-                    host, i18n, List::of, management, (owner, panel, row, control) -> () -> true);
+            final PluginManagementWindows windows = new PluginManagementWindows(host, i18n, List::of, management);
             final JDialog dialog = edt(windows::createPluginsDialog);
             try {
                 edtRun(() -> windows.refreshPlugins());
@@ -294,8 +297,7 @@ class PluginPendingChangesRecoveryUiTest {
         });
 
         try (ShellWindowHost host = new ShellWindowHost()) {
-            final PluginManagementWindows windows = new PluginManagementWindows(
-                    host, i18n, List::of, management, (owner, panel, row, control) -> () -> true);
+            final PluginManagementWindows windows = new PluginManagementWindows(host, i18n, List::of, management);
             windows.setPendingDiscardConfirmer(pending -> true);
             final JDialog dialog = edt(windows::createPluginsDialog);
             try {
@@ -331,8 +333,7 @@ class PluginPendingChangesRecoveryUiTest {
                 "PLUGIN_PENDING_FAILED",
                 List.of(new PendingChange("dev.turboism.broken", "UPDATE", "3.0.0"))));
         try (ShellWindowHost host = new ShellWindowHost()) {
-            final PluginManagementWindows windows = new PluginManagementWindows(
-                    host, i18n, List::of, management, (owner, panel, row, control) -> () -> true);
+            final PluginManagementWindows windows = new PluginManagementWindows(host, i18n, List::of, management);
             final JDialog dialog = edt(windows::createPluginsDialog);
             try {
                 final int readsBefore = management.pendingReads.get();
@@ -457,12 +458,12 @@ class PluginPendingChangesRecoveryUiTest {
     void noPollingTimersOrSleepLoopsIntroducedInModifiedShellFiles() throws Exception {
         final Path shellDir = Path.of("src/main/java/dev/turboism/shell");
         final List<String> files = List.of(
-                "PendingChangesBanner.java",
-                "PluginManagementWindows.java",
-                "FrameworkUpdatesWindow.java",
-                "PluginMarketWindow.java",
-                "ActionFeedback.java",
-                "UpdateFailureFormatter.java");
+                "management/PendingChangesBanner.java",
+                "management/PluginManagementWindows.java",
+                "updates/FrameworkUpdatesWindow.java",
+                "market/PluginMarketWindow.java",
+                "shared/ActionFeedback.java",
+                "shared/UpdateFailureFormatter.java");
         for (String file : files) {
             final String content = Files.readString(shellDir.resolve(file), StandardCharsets.UTF_8);
             assertFalse(content.contains("javax.swing.Timer"), file + " must not use javax.swing.Timer");

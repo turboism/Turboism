@@ -7,6 +7,8 @@ import dev.turboism.adapter.cubism.lifecycle.ProjectLifecycleHookRegistry;
 import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.core.runtime.UncheckedThrowableException;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.kernel.lifecycle.AdmittedGeneration;
+import dev.turboism.kernel.lifecycle.PluginLifecycleLease;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;

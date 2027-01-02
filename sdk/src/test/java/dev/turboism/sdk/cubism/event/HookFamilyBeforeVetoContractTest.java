@@ -14,6 +14,7 @@ import dev.turboism.sdk.cubism.model.ModelObjectReference;
 import dev.turboism.sdk.cubism.modeling.BlendShapeLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.DeformPathLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelExtensionLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.PhysicsSimulatorLifecycleEvent;
 import dev.turboism.sdk.event.CancellableEvent;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -250,6 +251,21 @@ final class HookFamilyBeforeVetoContractTest {
             assertEquals(Optional.of("locked"), event.cancellationReason());
         }
         assertThrows(IllegalStateException.class, () -> physicsEscaped.cancel("late"));
+
+        final PhysicsSimulatorLifecycleEvent.BeforeVeto physicsSimEscaped;
+        try (PhysicsSimulatorLifecycleEvent.BeforeVeto.Callback callback =
+                PhysicsSimulatorLifecycleEvent.BeforeVeto.openCallback(
+                        PhysicsSimulatorLifecycleEvent.Operation.CREATE_PRESET, Optional.of("PresetA"))) {
+            final PhysicsSimulatorLifecycleEvent.BeforeVeto event = callback.event();
+            physicsSimEscaped = event;
+            assertTrue(event instanceof CancellableEvent);
+            assertEquals(PhysicsSimulatorLifecycleEvent.Operation.CREATE_PRESET, event.operation());
+            assertEquals(Optional.of("PresetA"), event.subjectId());
+            event.cancel("locked-sim");
+            event.cancel("ignored-second");
+            assertEquals(Optional.of("locked-sim"), event.cancellationReason());
+        }
+        assertThrows(IllegalStateException.class, () -> physicsSimEscaped.cancel("late"));
 
         final PhysicsBakeLifecycleEvent.BeforeVeto bakeEscaped;
         try (PhysicsBakeLifecycleEvent.BeforeVeto.Callback callback = PhysicsBakeLifecycleEvent.BeforeVeto.openCallback(

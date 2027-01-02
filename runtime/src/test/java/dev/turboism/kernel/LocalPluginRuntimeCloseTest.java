@@ -22,7 +22,10 @@ import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
 import dev.turboism.hostread.SharedAsyncHostReadLane;
 import dev.turboism.i18n.RuntimePluginLocalization;
 import dev.turboism.internal.core.CoreFrameworkUpdates;
+import dev.turboism.kernel.lifecycle.PluginGenerationGuard;
 import dev.turboism.kernel.report.KernelReportType;
+import dev.turboism.kernel.wiring.KernelPluginContextFactory;
+import dev.turboism.kernel.wiring.KernelPluginServicesFactory;
 import dev.turboism.pluginmanagement.PluginMarketService;
 import dev.turboism.pluginmanagement.RuntimePluginAutoUpdater;
 import dev.turboism.pluginmanagement.RuntimePluginManagementService;
@@ -806,7 +809,8 @@ class LocalPluginRuntimeCloseTest {
                     log,
                     (dev.turboism.internal.core.ShellAdmission) null);
             try {
-                final RuntimeUpdateService updateService = (RuntimeUpdateService) fieldValue(runtime, "updateService");
+                final RuntimeUpdateService updateService =
+                        (RuntimeUpdateService) resourcesOf(runtime).updateService();
                 final Field frameworkUpdatesField = RuntimeUpdateService.class.getDeclaredField("frameworkUpdates");
                 frameworkUpdatesField.setAccessible(true);
                 final CoreFrameworkUpdates originalFrameworkUpdates =
@@ -998,10 +1002,14 @@ class LocalPluginRuntimeCloseTest {
         ((List<Object>) field.get(runtime)).add(value);
     }
 
+    private static KernelPluginRuntimeResources resourcesOf(final LocalPluginRuntime runtime) throws Exception {
+        final Field resourcesField = LocalPluginRuntime.class.getDeclaredField("resources");
+        resourcesField.setAccessible(true);
+        return (KernelPluginRuntimeResources) resourcesField.get(runtime);
+    }
+
     private static KernelPluginServicesFactory servicesFactory(final LocalPluginRuntime runtime) throws Exception {
-        final Field contextFactoryField = LocalPluginRuntime.class.getDeclaredField("contextFactory");
-        contextFactoryField.setAccessible(true);
-        final Object contextFactory = contextFactoryField.get(runtime);
+        final KernelPluginContextFactory contextFactory = resourcesOf(runtime).contextFactory();
         final Field servicesFactoryField = KernelPluginContextFactory.class.getDeclaredField("servicesFactory");
         servicesFactoryField.setAccessible(true);
         return (KernelPluginServicesFactory) servicesFactoryField.get(contextFactory);
@@ -1016,9 +1024,7 @@ class LocalPluginRuntimeCloseTest {
     }
 
     private static SharedAsyncHostReadLane hostReadLane(final LocalPluginRuntime runtime) throws Exception {
-        final Field field = LocalPluginRuntime.class.getDeclaredField("hostReadLane");
-        field.setAccessible(true);
-        return (SharedAsyncHostReadLane) field.get(runtime);
+        return resourcesOf(runtime).hostReadLane();
     }
 
     private static Object fieldValue(final Object target, final String fieldName) throws Exception {

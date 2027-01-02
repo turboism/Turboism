@@ -11,6 +11,7 @@ import dev.turboism.adapter.cubism.editor.parameter.BlendShapeLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsBakeLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsSettingsLifecycleEvents;
+import dev.turboism.adapter.cubism.editor.physics.simulator.PhysicsSimulatorLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.timeline.AnimationParameterBookmarkLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.timeline.AnimationParameterGroupLifecycleEvents;
@@ -150,6 +151,8 @@ final class HostSessionCoordinators {
     private final AuthoringTransactionLifecycleEvents authoringTransactionLifecycleEvents =
             new AuthoringTransactionLifecycleEvents();
     private final PhysicsSettingsLifecycleEvents physicsSettingsLifecycleEvents = new PhysicsSettingsLifecycleEvents();
+    private final PhysicsSimulatorLifecycleEvents physicsSimulatorLifecycleEvents =
+            new PhysicsSimulatorLifecycleEvents();
     private final PhysicsBakeLifecycleEvents physicsBakeLifecycleEvents = new PhysicsBakeLifecycleEvents();
     private final ModelTemplateLifecycleEvents modelTemplateLifecycleEvents = new ModelTemplateLifecycleEvents();
     private final MeshEditLifecycleEvents meshEditLifecycleEvents = new MeshEditLifecycleEvents();
@@ -180,6 +183,7 @@ final class HostSessionCoordinators {
                     authoringTransactionLifecycleEvents::attachEventBroker,
                     authoringTransactionLifecycleEvents::detachEventBroker),
             pub(physicsSettingsLifecycleEvents::attachEventBroker, physicsSettingsLifecycleEvents::detachEventBroker),
+            pub(physicsSimulatorLifecycleEvents::attachEventBroker, physicsSimulatorLifecycleEvents::detachEventBroker),
             pub(physicsBakeLifecycleEvents::attachEventBroker, physicsBakeLifecycleEvents::detachEventBroker),
             pub(modelTemplateLifecycleEvents::attachEventBroker, modelTemplateLifecycleEvents::detachEventBroker),
             pub(meshEditLifecycleEvents::attachEventBroker, meshEditLifecycleEvents::detachEventBroker),
@@ -390,13 +394,16 @@ final class HostSessionCoordinators {
         return modelObjectLifecycleEvents;
     }
 
-    dev.turboism.adapter.cubism.editor.transaction.AuthoringTransactionLifecycleEvents
-            authoringTransactionLifecycleEvents() {
+    AuthoringTransactionLifecycleEvents authoringTransactionLifecycleEvents() {
         return authoringTransactionLifecycleEvents;
     }
 
-    dev.turboism.adapter.cubism.editor.physics.PhysicsSettingsLifecycleEvents physicsSettingsLifecycleEvents() {
+    PhysicsSettingsLifecycleEvents physicsSettingsLifecycleEvents() {
         return physicsSettingsLifecycleEvents;
+    }
+
+    PhysicsSimulatorLifecycleEvents physicsSimulatorLifecycleEvents() {
+        return physicsSimulatorLifecycleEvents;
     }
 
     dev.turboism.adapter.cubism.editor.physics.PhysicsBakeLifecycleEvents physicsBakeLifecycleEvents() {
@@ -427,7 +434,7 @@ final class HostSessionCoordinators {
         return artMeshMirrorLifecycleEvents;
     }
 
-    dev.turboism.adapter.cubism.tempsnapshot.ModelingTempSnapshotLifecycleEvents modelingTempSnapshotLifecycleEvents() {
+    ModelingTempSnapshotLifecycleEvents modelingTempSnapshotLifecycleEvents() {
         return modelingTempSnapshotLifecycleEvents;
     }
 
@@ -439,11 +446,11 @@ final class HostSessionCoordinators {
         return modelingCommandLifecycleEvents;
     }
 
-    dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents psdTextureReplaceLifecycleEvents() {
+    PsdTextureReplaceLifecycleEvents psdTextureReplaceLifecycleEvents() {
         return psdTextureReplaceLifecycleEvents;
     }
 
-    dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEvents animationResourceLifecycleEvents() {
+    AnimationResourceLifecycleEvents animationResourceLifecycleEvents() {
         return animationResourceLifecycleEvents;
     }
 
