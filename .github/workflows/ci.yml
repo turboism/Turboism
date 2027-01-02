@@ -46,18 +46,18 @@ jobs:
       - name: Prepare display, lint and architecture tools in parallel
         run: |
           set -euo pipefail
-          npm install --global '@ast-grep/cli@0.51.4' --no-audit --no-fund &
-          npm_pid=$!
           (
             python3 -m venv "$RUNNER_TEMP/ci-tools-venv"
-            "$RUNNER_TEMP/ci-tools-venv/bin/python" -m pip install 'PyYAML==6.0.3' 'ruff==0.16.9' 'mypy==2.4.1'
+            # Installs ast-grep-cli via pip so runners without npm stay self-contained.
+            pip_pkgs=('PyYAML==6.0.3' 'ruff==0.16.9' 'mypy==2.4.1')
+            command -v ast-grep >/dev/null || pip_pkgs+=('ast-grep-cli==0.51.4')
+            "$RUNNER_TEMP/ci-tools-venv/bin/python" -m pip install "${pip_pkgs[@]}"
           ) &
           python_pid=$!
           if ! command -v xvfb-run >/dev/null || ! command -v openbox >/dev/null || ! command -v shellcheck >/dev/null || ! command -v shfmt >/dev/null; then
             sudo apt-get update
             sudo apt-get install --yes --no-install-recommends xvfb openbox shellcheck shfmt
           fi
-          wait "$npm_pid"
           wait "$python_pid"
           printf '%s\n' "$RUNNER_TEMP/ci-tools-venv/bin" >> "$GITHUB_PATH"
 
@@ -152,13 +152,13 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # Host table 21-JAR verification runs on merge queue and main (plus release.yml),
-  # keeping pull requests on one runner while devCheck enforces offline sidecar integrity.
+  # Host table 21-JAR verification runs on main pushes (plus release.yml),
+  # keeping PRs and merge_group off the 2-slot tw-ci pool while devCheck enforces sidecar integrity.
   host-table-jar-verification:
     name: Host table JAR verification
     if: >-
       github.repository == 'turboism/Turboism' &&
-      (github.event_name == 'push' || github.event_name == 'merge_group')
+      github.event_name == 'push'
     uses: ./.github/workflows/host-table-jar-verification.yml
     secrets: inherit
     with:
