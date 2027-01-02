@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.texture-atlas-nesting
-version: 0.68.7
+version: 0.68.8
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: none
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.7` |
+| 버전 | `0.68.8` |
 | 플러그인 ID | `dev.turboism.plugin.texture-atlas-nesting` |
 | 카테고리 | `modeling` |
 | 태그 | texture-atlas, packing, polygon, auto-layout |
@@ -71,6 +71,10 @@ Java 17+, Turboism API `[0.67.4,)`, 그리고 아래 자동 생성 목록의 검
 선택기가 보이지 않으면 플러그인 활성화 여부, 호스트 호환성, 런타임 로그를 확인하십시오. 고정 스케일 넘침은 런타임 현재 페이지 계약이 처리합니다. 충돌 및 지오메트리 회귀 테스트는 `./gradlew :plugins:atlas-bitmask-nesting:test`로 실행할 수 있습니다.
 
 ## 변경 이력
+
+### 0.68.8
+
+- 자동 스케일 탐색 루프 밖으로 고정 항목 전처리를 끌어올리고, 지연 CSG 간격 검증과 단일 링 윤곽선 빠른 경로를 추가했습니다.
 
 ### 0.68.7
 
