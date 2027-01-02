@@ -3398,6 +3398,149 @@ final class SwingUndoDecoderRegistryTest {
     }
 
     @Test
+    void movieTrackStateEditSplitsVisibleAndEditableAndHandlesEdgeCases() throws Exception {
+        final DynamicClassLoader loader = new DynamicClassLoader();
+        final VerifiedMemberResolver resolver =
+                EditorSwingHistorySliceLoader.loadForVersion("5.3.05", loader).orElseThrow();
+
+        final StaticSelector movieTrackNameSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_TRACK_NAME_ALIAS);
+        final StaticSelector movieTrackIdSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_TRACK_ID_ALIAS);
+        final StaticSelector snapVisibleSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_TRACK_STATE_SNAPSHOT_VISIBLE_ALIAS);
+        final StaticSelector snapEditableSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_TRACK_STATE_SNAPSHOT_EDITABLE_ALIAS);
+
+        final String trackIdRet = returnDescriptor(movieTrackIdSel.descriptor());
+        final Class<?> trackIdType =
+                defineThrowingToStringHostIdSubclass(loader, resolver, internalFromDescriptor(trackIdRet));
+        final Class<?> movieTrackType = defineSimpleBean(
+                loader,
+                "jp/noids/movie/track/IMvTrack",
+                Map.of(movieTrackNameSel.memberName(), "Ljava/lang/String;", movieTrackIdSel.memberName(), trackIdRet));
+        final Object trackObj = instantiateBean(
+                movieTrackType,
+                Map.of(
+                        movieTrackNameSel.memberName(),
+                        "Voice Track",
+                        movieTrackIdSel.memberName(),
+                        instantiateHostId(trackIdType, resolver, "Track_42")));
+
+        final Class<?> snapshotClass = defineClassWithFields(
+                loader,
+                "jp/noids/movie/ui/track/edit/a/f$a",
+                "java/lang/Object",
+                List.of(snapVisibleSel, snapEditableSel));
+        final Class<?> markerEditClass = defineLiteralUndoEdit(
+                loader,
+                "jp/noids/movie/ui/track/edit/a/f",
+                "Track State",
+                Map.of(
+                        "a", "Ljp/noids/movie/track/IMvTrack;",
+                        "b", "Ljp/noids/movie/ui/track/edit/a/f$a;",
+                        "c", "Ljp/noids/movie/ui/track/edit/a/f$a;"));
+
+        final String boolTrue = HistoryVocabulary.encodeBoolean(true);
+        final String boolFalse = HistoryVocabulary.encodeBoolean(false);
+
+        // 1) Visible-only toggle -> single structured "visible" change
+        final Object visEdit = markerEditClass.getDeclaredConstructor().newInstance();
+        final Object visBefore = snapshotClass.getDeclaredConstructor().newInstance();
+        setField(visBefore, "a", true);
+        setField(visBefore, "b", true);
+        final Object visAfter = snapshotClass.getDeclaredConstructor().newInstance();
+        setField(visAfter, "a", false);
+        setField(visAfter, "b", true);
+        setField(visEdit, "a", trackObj);
+        setField(visEdit, "b", visBefore);
+        setField(visEdit, "c", visAfter);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult visRes = registry.decode(resolver, visEdit);
+        assertTrue(visRes.tier2());
+        assertEquals(HistoryAction.DetailLevel.FULL, visRes.detail().detailLevel());
+        assertTrue(visRes.detail().degradationCode().isEmpty());
+        assertEquals("MOVIE_TRACK", visRes.detail().targets().get(0).type());
+        assertEquals(1, visRes.detail().changes().size());
+        assertEquals(
+                HistoryChange.Operation.SET, visRes.detail().changes().get(0).operation());
+        assertEquals(Optional.of("visible"), visRes.detail().changes().get(0).property());
+        assertEquals(Optional.of(boolTrue), visRes.detail().changes().get(0).before());
+        assertEquals(Optional.of(boolFalse), visRes.detail().changes().get(0).after());
+
+        // 2) Editable-only toggle -> single structured "editable" change
+        final Object editOnly = markerEditClass.getDeclaredConstructor().newInstance();
+        final Object edBefore = snapshotClass.getDeclaredConstructor().newInstance();
+        setField(edBefore, "a", true);
+        setField(edBefore, "b", false);
+        final Object edAfter = snapshotClass.getDeclaredConstructor().newInstance();
+        setField(edAfter, "a", true);
+        setField(edAfter, "b", true);
+        setField(editOnly, "a", trackObj);
+        setField(editOnly, "b", edBefore);
+        setField(editOnly, "c", edAfter);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult edRes = registry.decode(resolver, editOnly);
+        assertTrue(edRes.tier2());
+        assertEquals(HistoryAction.DetailLevel.FULL, edRes.detail().detailLevel());
+        assertEquals(1, edRes.detail().changes().size());
+        assertEquals(Optional.of("editable"), edRes.detail().changes().get(0).property());
+        assertEquals(Optional.of(boolFalse), edRes.detail().changes().get(0).before());
+        assertEquals(Optional.of(boolTrue), edRes.detail().changes().get(0).after());
+
+        // 3) Both visible and editable changed -> two structured changes
+        final Object bothEdit = markerEditClass.getDeclaredConstructor().newInstance();
+        final Object bothAfter = snapshotClass.getDeclaredConstructor().newInstance();
+        setField(bothAfter, "a", false);
+        setField(bothAfter, "b", false);
+        setField(bothEdit, "a", trackObj);
+        setField(bothEdit, "b", visBefore);
+        setField(bothEdit, "c", bothAfter);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult bothRes = registry.decode(resolver, bothEdit);
+        assertEquals(HistoryAction.DetailLevel.FULL, bothRes.detail().detailLevel());
+        assertEquals(2, bothRes.detail().changes().size());
+        assertEquals(Optional.of("visible"), bothRes.detail().changes().get(0).property());
+        assertEquals(Optional.of(boolTrue), bothRes.detail().changes().get(0).before());
+        assertEquals(Optional.of(boolFalse), bothRes.detail().changes().get(0).after());
+        assertEquals(Optional.of("editable"), bothRes.detail().changes().get(1).property());
+        assertEquals(Optional.of(boolTrue), bothRes.detail().changes().get(1).before());
+        assertEquals(Optional.of(boolFalse), bothRes.detail().changes().get(1).after());
+
+        // 4) Unchanged snapshot -> fallback to both visible and editable to avoid empty changes
+        final Object sameEdit = markerEditClass.getDeclaredConstructor().newInstance();
+        setField(sameEdit, "a", trackObj);
+        setField(sameEdit, "b", visBefore);
+        setField(sameEdit, "c", visBefore);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult sameRes = registry.decode(resolver, sameEdit);
+        assertEquals(HistoryAction.DetailLevel.FULL, sameRes.detail().detailLevel());
+        assertEquals(2, sameRes.detail().changes().size());
+        assertEquals(Optional.of("visible"), sameRes.detail().changes().get(0).property());
+        assertEquals(Optional.of("editable"), sameRes.detail().changes().get(1).property());
+
+        // 5) Missing after snapshot -> PARTIAL with diagnostic code and before-only changes
+        final Object partialEdit = markerEditClass.getDeclaredConstructor().newInstance();
+        setField(partialEdit, "a", trackObj);
+        setField(partialEdit, "b", visBefore);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult partialRes = registry.decode(resolver, partialEdit);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, partialRes.detail().detailLevel());
+        assertEquals(
+                Optional.of("history.swing.movie.marker-partial"),
+                partialRes.detail().degradationCode());
+        assertEquals(2, partialRes.detail().changes().size());
+        assertEquals(
+                Optional.of("visible"), partialRes.detail().changes().get(0).property());
+        assertEquals(Optional.of(boolTrue), partialRes.detail().changes().get(0).before());
+        assertTrue(partialRes.detail().changes().get(0).after().isEmpty());
+        assertEquals(
+                Optional.of("editable"), partialRes.detail().changes().get(1).property());
+        assertEquals(Optional.of(boolTrue), partialRes.detail().changes().get(1).before());
+        assertTrue(partialRes.detail().changes().get(1).after().isEmpty());
+    }
+
+    @Test
     void swingReorderDecodersMatchLiteralHostBytecodeLayout() throws Exception {
         final DynamicClassLoader loader = new DynamicClassLoader();
         final VerifiedMemberResolver resolver =

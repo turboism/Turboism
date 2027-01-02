@@ -164,6 +164,118 @@ final class SwingUndoLazyPostStateDecoderTest {
     }
 
     @Test
+    void movieTrackStateEditHandlesLazyPostStateAndLiveFallback() throws Exception {
+        final DynamicClassLoader loader = new DynamicClassLoader();
+        final VerifiedMemberResolver resolver =
+                EditorSwingHistorySliceLoader.loadForVersion(VERSION, loader).orElseThrow();
+
+        final StaticSelector classSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_MARKER_EDIT_CLASS_ALIAS);
+        final StaticSelector trackFieldSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_MARKER_EDIT_TRACK_ALIAS);
+        final StaticSelector beforeFieldSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_MARKER_EDIT_BEFORE_ALIAS);
+        final StaticSelector afterFieldSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_MARKER_EDIT_AFTER_ALIAS);
+        final StaticSelector snapVisibleSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_TRACK_STATE_SNAPSHOT_VISIBLE_ALIAS);
+        final StaticSelector snapEditableSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_TRACK_STATE_SNAPSHOT_EDITABLE_ALIAS);
+        final StaticSelector visibleMethodSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_TRACK_VISIBLE_METHOD_ALIAS);
+        final StaticSelector editableMethodSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_TRACK_EDITABLE_METHOD_ALIAS);
+
+        final Class<?> trackType = defineBeanWithMethods(
+                loader,
+                visibleMethodSel.ownerInternalName(),
+                Map.of(
+                        visibleMethodSel.memberName(), "()Z",
+                        editableMethodSel.memberName(), "()Z"));
+        final Object track = trackType.getDeclaredConstructor().newInstance();
+        setField(track, visibleMethodSel.memberName() + "_val", false);
+        setField(track, editableMethodSel.memberName() + "_val", true);
+
+        final Class<?> snapshotType = defineBeanWithFields(
+                loader, snapVisibleSel.ownerInternalName(), List.of(snapVisibleSel, snapEditableSel));
+        final Object beforeSnap = snapshotType.getDeclaredConstructor().newInstance();
+        setField(beforeSnap, snapVisibleSel.memberName(), true);
+        setField(beforeSnap, snapEditableSel.memberName(), true);
+
+        final Class<?> editClass = defineUndoEditWithFields(
+                loader,
+                classSel.ownerInternalName(),
+                "Track State",
+                List.of(trackFieldSel, beforeFieldSel, afterFieldSel));
+        final Object edit = editClass.getDeclaredConstructor().newInstance();
+        setField(edit, trackFieldSel.memberName(), track);
+        setField(edit, beforeFieldSel.memberName(), beforeSnap);
+        // afterField remains null prior to undo()
+
+        // 1) ADD_EDIT_TIP reads live IMvTrack.isVisible()/isEditable() -> FULL with only changed visible property
+        final SwingUndoDecoderRegistry.SwingDecodeResult tipResult =
+                registry.decode(resolver, edit, SwingUndoDecodeContext.ADD_EDIT_TIP);
+        assertEquals(HistoryAction.DetailLevel.FULL, tipResult.detail().detailLevel());
+        assertFalse(tipResult.lazyPostStatePending());
+        assertTrue(tipResult.detail().degradationCode().isEmpty());
+        assertEquals(1, tipResult.detail().changes().size());
+        assertEquals(Optional.of("visible"), tipResult.detail().changes().get(0).property());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeBoolean(true)),
+                tipResult.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeBoolean(false)),
+                tipResult.detail().changes().get(0).after());
+
+        // 2) SNAPSHOT_PROJECTION with null afterField -> PARTIAL, lazyPostStatePending=true, before-only changes
+        final SwingUndoDecoderRegistry.SwingDecodeResult preUndoSnapshot =
+                registry.decode(resolver, edit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, preUndoSnapshot.detail().detailLevel());
+        assertTrue(preUndoSnapshot.lazyPostStatePending());
+        assertEquals(
+                Optional.of("history.swing.movie.marker-partial"),
+                preUndoSnapshot.detail().degradationCode());
+        assertEquals(2, preUndoSnapshot.detail().changes().size());
+        assertEquals(
+                Optional.of("visible"),
+                preUndoSnapshot.detail().changes().get(0).property());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeBoolean(true)),
+                preUndoSnapshot.detail().changes().get(0).before());
+        assertTrue(preUndoSnapshot.detail().changes().get(0).after().isEmpty());
+        assertEquals(
+                Optional.of("editable"),
+                preUndoSnapshot.detail().changes().get(1).property());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeBoolean(true)),
+                preUndoSnapshot.detail().changes().get(1).before());
+        assertTrue(preUndoSnapshot.detail().changes().get(1).after().isEmpty());
+
+        // 3) After undo() populates afterField with editable-only change -> FULL in SNAPSHOT_PROJECTION
+        final Object afterSnap = snapshotType.getDeclaredConstructor().newInstance();
+        setField(afterSnap, snapVisibleSel.memberName(), true);
+        setField(afterSnap, snapEditableSel.memberName(), false);
+        setField(edit, afterFieldSel.memberName(), afterSnap);
+        ((UndoableEdit) edit).undo();
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult postUndoSnapshot =
+                registry.decode(resolver, edit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.FULL, postUndoSnapshot.detail().detailLevel());
+        assertFalse(postUndoSnapshot.lazyPostStatePending());
+        assertTrue(postUndoSnapshot.detail().degradationCode().isEmpty());
+        assertEquals(1, postUndoSnapshot.detail().changes().size());
+        assertEquals(
+                Optional.of("editable"),
+                postUndoSnapshot.detail().changes().get(0).property());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeBoolean(true)),
+                postUndoSnapshot.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeBoolean(false)),
+                postUndoSnapshot.detail().changes().get(0).after());
+    }
+
+    @Test
     void movieDurationStartAndRangeEditsHandleLazyPrimitiveContexts() throws Exception {
         final DynamicClassLoader loader = new DynamicClassLoader();
         final VerifiedMemberResolver resolver =
