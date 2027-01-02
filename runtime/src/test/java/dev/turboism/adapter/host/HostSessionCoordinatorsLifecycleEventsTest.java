@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.editor.texture.lifecycle.ModelImageLifecycleEvents;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.sdk.cubism.EditorLifecycleSnapshot;
@@ -32,6 +33,7 @@ import dev.turboism.sdk.cubism.id.RawImageId;
 import dev.turboism.sdk.cubism.model.ModelObjectKind;
 import dev.turboism.sdk.cubism.modeling.ArtMeshMirrorLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.DeformBrushLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingGuideLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotLifecycleEvent;
@@ -60,7 +62,7 @@ class HostSessionCoordinatorsLifecycleEventsTest {
             final HostSessionCoordinators coordinators =
                     new HostSessionCoordinators(null, () -> Locale.ROOT, ignored -> {});
             final List<PublisherProbe> probes = probesFor(coordinators);
-            assertEquals(24, probes.size(), "Expected all 24 lifecycle event publishers to be covered");
+            assertEquals(25, probes.size(), "Expected all 25 lifecycle event publishers to be covered");
 
             final RuntimeEventBroker brokerA = new RuntimeEventBroker(scheduler, 128, ignored -> {}, ignored -> {});
             final RuntimeEventBroker brokerB = new RuntimeEventBroker(scheduler, 128, ignored -> {}, ignored -> {});
@@ -198,6 +200,12 @@ class HostSessionCoordinatorsLifecycleEventsTest {
                     "PSD-replace lifecycle events already belong to another broker.",
                     coordinators.psdTextureReplaceLifecycleEvents()::attachEventBroker,
                     coordinators.psdTextureReplaceLifecycleEvents()::detachEventBroker);
+            assertRejectsSecondBrokerUntilDetached(
+                    brokerA,
+                    brokerB,
+                    "Model-image lifecycle events already belong to another broker.",
+                    coordinators.modelImageLifecycleEvents()::attachEventBroker,
+                    coordinators.modelImageLifecycleEvents()::detachEventBroker);
             assertRejectsSecondBrokerUntilDetached(
                     brokerA,
                     brokerB,
@@ -625,6 +633,36 @@ class HostSessionCoordinatorsLifecycleEventsTest {
                                         true,
                                         "OK")),
                 new PublisherProbe(
+                        "modelImage",
+                        coordinators.modelImageLifecycleEvents()::attachEventBroker,
+                        ModelImageLifecycleEvent.BeforeVeto.class,
+                        ModelImageLifecycleEvent.Before.class,
+                        ModelImageLifecycleEvent.On.class,
+                        ModelImageLifecycleEvent.After.class,
+                        () -> coordinators
+                                .modelImageLifecycleEvents()
+                                .veto(ModelImageLifecycleEvents.Context.of(
+                                                ModelImageLifecycleEvent.Operation.ADD_MODEL_IMAGE_GROUP, "model-1")
+                                        .withGroupName("Head")),
+                        () -> coordinators
+                                .modelImageLifecycleEvents()
+                                .before(ModelImageLifecycleEvents.Context.of(
+                                                ModelImageLifecycleEvent.Operation.ADD_MODEL_IMAGE_GROUP, "model-1")
+                                        .withGroupName("Head")),
+                        () -> coordinators
+                                .modelImageLifecycleEvents()
+                                .on(ModelImageLifecycleEvents.Context.of(
+                                                ModelImageLifecycleEvent.Operation.ADD_MODEL_IMAGE_GROUP, "model-1")
+                                        .withGroupName("Head")),
+                        () -> coordinators
+                                .modelImageLifecycleEvents()
+                                .after(
+                                        ModelImageLifecycleEvents.Context.of(
+                                                        ModelImageLifecycleEvent.Operation.ADD_MODEL_IMAGE_GROUP,
+                                                        "model-1")
+                                                .withGroupName("Head"),
+                                        true)),
+                new PublisherProbe(
                         "animationResource",
                         coordinators.animationResourceLifecycleEvents()::attachEventBroker,
                         AnimationResourceLifecycleEvent.BeforeVeto.class,
@@ -876,14 +914,14 @@ class HostSessionCoordinatorsLifecycleEventsTest {
                 new PublisherProbe(
                         "deformPath",
                         coordinators.deformPathLifecycleEvents()::attachEventBroker,
-                        dev.turboism.sdk.cubism.modeling.DeformPathLifecycleEvent.BeforeVeto.class,
-                        dev.turboism.sdk.cubism.modeling.DeformPathLifecycleEvent.Before.class,
-                        dev.turboism.sdk.cubism.modeling.DeformPathLifecycleEvent.On.class,
-                        dev.turboism.sdk.cubism.modeling.DeformPathLifecycleEvent.After.class,
+                        dev.turboism.sdk.cubism.deformpath.DeformPathLifecycleEvent.BeforeVeto.class,
+                        dev.turboism.sdk.cubism.deformpath.DeformPathLifecycleEvent.Before.class,
+                        dev.turboism.sdk.cubism.deformpath.DeformPathLifecycleEvent.On.class,
+                        dev.turboism.sdk.cubism.deformpath.DeformPathLifecycleEvent.After.class,
                         () -> coordinators
                                 .deformPathLifecycleEvents()
                                 .veto(
-                                        dev.turboism.sdk.cubism.modeling.DeformPathLifecycleEvent.Operation
+                                        dev.turboism.sdk.cubism.deformpath.DeformPathLifecycleEvent.Operation
                                                 .UPDATE_POINTS,
                                         dev.turboism.sdk.cubism.deformpath.DeformPathService.TargetType.ART_MESH,
                                         "ArtMeshHair",
@@ -894,7 +932,7 @@ class HostSessionCoordinatorsLifecycleEventsTest {
                         () -> coordinators
                                 .deformPathLifecycleEvents()
                                 .before(
-                                        dev.turboism.sdk.cubism.modeling.DeformPathLifecycleEvent.Operation
+                                        dev.turboism.sdk.cubism.deformpath.DeformPathLifecycleEvent.Operation
                                                 .UPDATE_POINTS,
                                         dev.turboism.sdk.cubism.deformpath.DeformPathService.TargetType.ART_MESH,
                                         "ArtMeshHair",
@@ -905,7 +943,7 @@ class HostSessionCoordinatorsLifecycleEventsTest {
                         () -> coordinators
                                 .deformPathLifecycleEvents()
                                 .on(
-                                        dev.turboism.sdk.cubism.modeling.DeformPathLifecycleEvent.Operation
+                                        dev.turboism.sdk.cubism.deformpath.DeformPathLifecycleEvent.Operation
                                                 .UPDATE_POINTS,
                                         dev.turboism.sdk.cubism.deformpath.DeformPathService.TargetType.ART_MESH,
                                         "ArtMeshHair",
@@ -916,7 +954,7 @@ class HostSessionCoordinatorsLifecycleEventsTest {
                         () -> coordinators
                                 .deformPathLifecycleEvents()
                                 .after(
-                                        dev.turboism.sdk.cubism.modeling.DeformPathLifecycleEvent.Operation
+                                        dev.turboism.sdk.cubism.deformpath.DeformPathLifecycleEvent.Operation
                                                 .UPDATE_POINTS,
                                         dev.turboism.sdk.cubism.deformpath.DeformPathService.TargetType.ART_MESH,
                                         "ArtMeshHair",

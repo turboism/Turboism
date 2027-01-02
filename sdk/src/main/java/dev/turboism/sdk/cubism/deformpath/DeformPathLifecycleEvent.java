@@ -1,7 +1,6 @@
-package dev.turboism.sdk.cubism.modeling;
+package dev.turboism.sdk.cubism.deformpath;
 
 import dev.turboism.sdk.CubismEditor;
-import dev.turboism.sdk.cubism.deformpath.DeformPathService;
 import dev.turboism.sdk.event.CancellableEvent;
 import dev.turboism.sdk.event.TurboismEvent;
 import java.util.Objects;

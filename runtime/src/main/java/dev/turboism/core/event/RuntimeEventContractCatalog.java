@@ -9,6 +9,7 @@ import dev.turboism.sdk.cubism.archive.DocumentArchiveLifecycleEvent;
 import dev.turboism.sdk.cubism.archive.DocumentArchiveSettingsChangedEvent;
 import dev.turboism.sdk.cubism.backup.BackupCompletedEvent;
 import dev.turboism.sdk.cubism.backup.BackupLifecycleEvent;
+import dev.turboism.sdk.cubism.deformpath.DeformPathLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AnimationParameterGroupLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent;
@@ -59,9 +60,9 @@ import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent;
 import dev.turboism.sdk.cubism.modeling.ArtMeshMirrorLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.BlendShapeLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.DeformBrushLifecycleEvent;
-import dev.turboism.sdk.cubism.modeling.DeformPathLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ImportLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelExtensionLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingGuideLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent;
@@ -141,6 +142,7 @@ public final class RuntimeEventContractCatalog {
             ModelingSoloLifecycleEvent.class,
             ModelingCommandLifecycleEvent.class,
             PsdTextureReplaceLifecycleEvent.class,
+            ModelImageLifecycleEvent.class,
             HistoryLifecycleEvent.class,
             EditorClipboardLifecycleEvent.class,
             TextureAtlasLifecycleEvent.class,
@@ -218,6 +220,7 @@ public final class RuntimeEventContractCatalog {
             MeshEditLifecycleEvent.class,
             MirrorRelationLifecycleEvent.class,
             PsdTextureReplaceLifecycleEvent.class,
+            ModelImageLifecycleEvent.class,
             AnimationResourceLifecycleEvent.class,
             AnimationParameterBookmarkLifecycleEvent.class,
             AnimationParameterGroupLifecycleEvent.class,

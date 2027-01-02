@@ -99,6 +99,8 @@ public final class PermissionIds {
     public static final String TURBOISM_CUBISM_CLIPBOARD_INTERCEPT = "turboism.cubism.clipboard.intercept";
     /** Constant for turboism cubism texture-atlas intercept. */
     public static final String TURBOISM_CUBISM_TEXTURE_ATLAS_INTERCEPT = "turboism.cubism.texture-atlas.intercept";
+    /** Constant for turboism cubism model-image intercept. */
+    public static final String TURBOISM_CUBISM_MODEL_IMAGE_INTERCEPT = "turboism.cubism.model-image.intercept";
     /** Constant for turboism cubism edit-session intercept. */
     public static final String TURBOISM_CUBISM_EDIT_SESSION_INTERCEPT = "turboism.cubism.edit-session.intercept";
     /** Constant for turboism cubism temporary-deform intercept. */

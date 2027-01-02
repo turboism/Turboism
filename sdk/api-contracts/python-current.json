@@ -21859,6 +21859,508 @@
     },
     "turboism.cubism.deformpath": {
       "classes": {
+        "DeformPathLifecycleEvent": {
+          "bases": [
+            "TurboismEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "curve_id": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "detail": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "DeformPathLifecycleEvent.Operation"
+              }
+            ],
+            "point_count": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "int"
+              }
+            ],
+            "propagate_deformation": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "target_id": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
+            "target_type": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "DeformPathService.TargetType"
+              }
+            ]
+          }
+        },
+        "DeformPathLifecycleEvent.After": {
+          "bases": [
+            "SdkRecord",
+            "DeformPathLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "curve_id": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "detail": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "operation": {
+              "annotation": "DeformPathLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "point_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "propagate_deformation": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "succeeded": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "target_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "target_type": {
+              "annotation": "DeformPathService.TargetType",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "DeformPathLifecycleEvent.Before": {
+          "bases": [
+            "SdkRecord",
+            "DeformPathLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "curve_id": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "detail": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "operation": {
+              "annotation": "DeformPathLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "point_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "propagate_deformation": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "target_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "target_type": {
+              "annotation": "DeformPathService.TargetType",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "DeformPathLifecycleEvent.BeforeVeto": {
+          "bases": [
+            "DeformPathLifecycleEvent",
+            "CancellableEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "__init__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "DeformPathLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  },
+                  {
+                    "annotation": "DeformPathService.TargetType",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_type"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_id"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "curve_id"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "point_count"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "propagate_deformation"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "detail"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancel": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reason"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancellation_reason": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "curve_id": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "detail": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "is_cancelled": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "open_callback": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "DeformPathLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  },
+                  {
+                    "annotation": "DeformPathService.TargetType",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_type"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_id"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "curve_id"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "point_count"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "propagate_deformation"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "detail"
+                  }
+                ],
+                "return_annotation": "DeformPathLifecycleEvent.BeforeVeto.Callback"
+              }
+            ],
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "DeformPathLifecycleEvent.Operation"
+              }
+            ],
+            "point_count": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "int"
+              }
+            ],
+            "propagate_deformation": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "target_id": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
+            "target_type": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "DeformPathService.TargetType"
+              }
+            ]
+          }
+        },
+        "DeformPathLifecycleEvent.BeforeVeto.Callback": {
+          "bases": [
+            "ClosableSdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "close": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "event": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "DeformPathLifecycleEvent.BeforeVeto"
+              }
+            ]
+          }
+        },
+        "DeformPathLifecycleEvent.On": {
+          "bases": [
+            "SdkRecord",
+            "DeformPathLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "curve_id": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "detail": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "operation": {
+              "annotation": "DeformPathLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "point_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "propagate_deformation": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "target_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "target_type": {
+              "annotation": "DeformPathService.TargetType",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "DeformPathLifecycleEvent.Operation": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "UPDATE_POINTS": {
+              "annotation": "DeformPathLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.deformpath.DeformPathLifecycleEvent$Operation",
+                "UPDATE_POINTS"
+              ]
+            },
+            "UPDATE_TARGET_POINTS": {
+              "annotation": "DeformPathLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.deformpath.DeformPathLifecycleEvent$Operation",
+                "UPDATE_TARGET_POINTS"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
         "DeformPathService": {
           "bases": [
             "SdkObject"
@@ -22820,6 +23322,12 @@
         }
       },
       "constants": {
+        "BeforeVeto": {
+          "annotation": null
+        },
+        "Callback": {
+          "annotation": null
+        },
         "ControlPoint": {
           "annotation": null
         },
@@ -22839,6 +23347,9 @@
           "annotation": null
         },
         "KeyformCoordinate": {
+          "annotation": null
+        },
+        "Operation": {
           "annotation": null
         },
         "PathSet": {
@@ -22882,15 +23393,20 @@
         }
       },
       "exports": [
+        "BeforeVeto",
+        "Callback",
+        "CancellableEvent",
         "ClosableSdkObject",
         "ControlPoint",
         "CreateRequest",
         "CreatedCurve",
         "Curve",
+        "DeformPathLifecycleEvent",
         "DeformPathService",
         "InspectRequest",
         "Inspection",
         "KeyformCoordinate",
+        "Operation",
         "PathSet",
         "RemoveResult",
         "SdkEnum",
@@ -22906,6 +23422,7 @@
         "TargetType",
         "TargetUpdatePointsRequest",
         "TargetUpdatedCurve",
+        "TurboismEvent",
         "UpdatePointsRequest",
         "UpdatedCurve"
       ],
@@ -94731,508 +95248,6 @@
           "is_dataclass": false,
           "methods": {}
         },
-        "DeformPathLifecycleEvent": {
-          "bases": [
-            "TurboismEvent"
-          ],
-          "fields": {},
-          "is_dataclass": false,
-          "methods": {
-            "curve_id": [
-              {
-                "is_async": false,
-                "kind": "property",
-                "params": [],
-                "return_annotation": "str | None"
-              }
-            ],
-            "detail": [
-              {
-                "is_async": false,
-                "kind": "property",
-                "params": [],
-                "return_annotation": "str | None"
-              }
-            ],
-            "operation": [
-              {
-                "is_async": false,
-                "kind": "property",
-                "params": [],
-                "return_annotation": "DeformPathLifecycleEvent.Operation"
-              }
-            ],
-            "point_count": [
-              {
-                "is_async": false,
-                "kind": "property",
-                "params": [],
-                "return_annotation": "int"
-              }
-            ],
-            "propagate_deformation": [
-              {
-                "is_async": false,
-                "kind": "property",
-                "params": [],
-                "return_annotation": "bool"
-              }
-            ],
-            "target_id": [
-              {
-                "is_async": false,
-                "kind": "property",
-                "params": [],
-                "return_annotation": "str"
-              }
-            ],
-            "target_type": [
-              {
-                "is_async": false,
-                "kind": "property",
-                "params": [],
-                "return_annotation": "_sdk_cubism_deformpath.DeformPathService.TargetType"
-              }
-            ]
-          }
-        },
-        "DeformPathLifecycleEvent.After": {
-          "bases": [
-            "SdkRecord",
-            "DeformPathLifecycleEvent"
-          ],
-          "dataclass_options": {
-            "eq": true,
-            "frozen": true,
-            "init": true,
-            "kw_only": false,
-            "order": false,
-            "slots": false
-          },
-          "fields": {
-            "curve_id": {
-              "annotation": "str | None",
-              "has_default": true,
-              "order": 3,
-              "value": null
-            },
-            "detail": {
-              "annotation": "str | None",
-              "has_default": true,
-              "order": 6,
-              "value": null
-            },
-            "operation": {
-              "annotation": "DeformPathLifecycleEvent.Operation",
-              "has_default": true,
-              "order": 0,
-              "value": null
-            },
-            "point_count": {
-              "annotation": "int",
-              "has_default": true,
-              "order": 4,
-              "value": null
-            },
-            "propagate_deformation": {
-              "annotation": "bool",
-              "has_default": true,
-              "order": 5,
-              "value": null
-            },
-            "succeeded": {
-              "annotation": "bool",
-              "has_default": true,
-              "order": 7,
-              "value": null
-            },
-            "target_id": {
-              "annotation": "str",
-              "has_default": true,
-              "order": 2,
-              "value": null
-            },
-            "target_type": {
-              "annotation": "_sdk_cubism_deformpath.DeformPathService.TargetType",
-              "has_default": true,
-              "order": 1,
-              "value": null
-            }
-          },
-          "is_dataclass": true,
-          "methods": {}
-        },
-        "DeformPathLifecycleEvent.Before": {
-          "bases": [
-            "SdkRecord",
-            "DeformPathLifecycleEvent"
-          ],
-          "dataclass_options": {
-            "eq": true,
-            "frozen": true,
-            "init": true,
-            "kw_only": false,
-            "order": false,
-            "slots": false
-          },
-          "fields": {
-            "curve_id": {
-              "annotation": "str | None",
-              "has_default": true,
-              "order": 3,
-              "value": null
-            },
-            "detail": {
-              "annotation": "str | None",
-              "has_default": true,
-              "order": 6,
-              "value": null
-            },
-            "operation": {
-              "annotation": "DeformPathLifecycleEvent.Operation",
-              "has_default": true,
-              "order": 0,
-              "value": null
-            },
-            "point_count": {
-              "annotation": "int",
-              "has_default": true,
-              "order": 4,
-              "value": null
-            },
-            "propagate_deformation": {
-              "annotation": "bool",
-              "has_default": true,
-              "order": 5,
-              "value": null
-            },
-            "target_id": {
-              "annotation": "str",
-              "has_default": true,
-              "order": 2,
-              "value": null
-            },
-            "target_type": {
-              "annotation": "_sdk_cubism_deformpath.DeformPathService.TargetType",
-              "has_default": true,
-              "order": 1,
-              "value": null
-            }
-          },
-          "is_dataclass": true,
-          "methods": {}
-        },
-        "DeformPathLifecycleEvent.BeforeVeto": {
-          "bases": [
-            "DeformPathLifecycleEvent",
-            "CancellableEvent"
-          ],
-          "fields": {},
-          "is_dataclass": false,
-          "methods": {
-            "__init__": [
-              {
-                "is_async": false,
-                "kind": "method",
-                "params": [
-                  {
-                    "annotation": "DeformPathLifecycleEvent.Operation",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "operation"
-                  },
-                  {
-                    "annotation": "_sdk_cubism_deformpath.DeformPathService.TargetType",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "target_type"
-                  },
-                  {
-                    "annotation": "str",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "target_id"
-                  },
-                  {
-                    "annotation": "str | None",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "curve_id"
-                  },
-                  {
-                    "annotation": "int",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "point_count"
-                  },
-                  {
-                    "annotation": "bool",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "propagate_deformation"
-                  },
-                  {
-                    "annotation": "str | None",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "detail"
-                  }
-                ],
-                "return_annotation": "None"
-              }
-            ],
-            "cancel": [
-              {
-                "is_async": false,
-                "kind": "method",
-                "params": [
-                  {
-                    "annotation": "str",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "reason"
-                  }
-                ],
-                "return_annotation": "None"
-              }
-            ],
-            "cancellation_reason": [
-              {
-                "is_async": false,
-                "kind": "method",
-                "params": [],
-                "return_annotation": "str | None"
-              }
-            ],
-            "curve_id": [
-              {
-                "is_async": false,
-                "kind": "property",
-                "params": [],
-                "return_annotation": "str | None"
-              }
-            ],
-            "detail": [
-              {
-                "is_async": false,
-                "kind": "property",
-                "params": [],
-                "return_annotation": "str | None"
-              }
-            ],
-            "is_cancelled": [
-              {
-                "is_async": false,
-                "kind": "method",
-                "params": [],
-                "return_annotation": "bool"
-              }
-            ],
-            "open_callback": [
-              {
-                "is_async": false,
-                "kind": "staticmethod",
-                "params": [
-                  {
-                    "annotation": "DeformPathLifecycleEvent.Operation",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "operation"
-                  },
-                  {
-                    "annotation": "_sdk_cubism_deformpath.DeformPathService.TargetType",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "target_type"
-                  },
-                  {
-                    "annotation": "str",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "target_id"
-                  },
-                  {
-                    "annotation": "str | None",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "curve_id"
-                  },
-                  {
-                    "annotation": "int",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "point_count"
-                  },
-                  {
-                    "annotation": "bool",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "propagate_deformation"
-                  },
-                  {
-                    "annotation": "str | None",
-                    "has_default": false,
-                    "kind": "pos_or_kw",
-                    "name": "detail"
-                  }
-                ],
-                "return_annotation": "DeformPathLifecycleEvent.BeforeVeto.Callback"
-              }
-            ],
-            "operation": [
-              {
-                "is_async": false,
-                "kind": "property",
-                "params": [],
-                "return_annotation": "DeformPathLifecycleEvent.Operation"
-              }
-            ],
-            "point_count": [
-              {
-                "is_async": false,
-                "kind": "property",
-                "params": [],
-                "return_annotation": "int"
-              }
-            ],
-            "propagate_deformation": [
-              {
-                "is_async": false,
-                "kind": "property",
-                "params": [],
-                "return_annotation": "bool"
-              }
-            ],
-            "target_id": [
-              {
-                "is_async": false,
-                "kind": "property",
-                "params": [],
-                "return_annotation": "str"
-              }
-            ],
-            "target_type": [
-              {
-                "is_async": false,
-                "kind": "property",
-                "params": [],
-                "return_annotation": "_sdk_cubism_deformpath.DeformPathService.TargetType"
-              }
-            ]
-          }
-        },
-        "DeformPathLifecycleEvent.BeforeVeto.Callback": {
-          "bases": [
-            "ClosableSdkObject"
-          ],
-          "fields": {},
-          "is_dataclass": false,
-          "methods": {
-            "close": [
-              {
-                "is_async": false,
-                "kind": "method",
-                "params": [],
-                "return_annotation": "None"
-              }
-            ],
-            "event": [
-              {
-                "is_async": false,
-                "kind": "method",
-                "params": [],
-                "return_annotation": "DeformPathLifecycleEvent.BeforeVeto"
-              }
-            ]
-          }
-        },
-        "DeformPathLifecycleEvent.On": {
-          "bases": [
-            "SdkRecord",
-            "DeformPathLifecycleEvent"
-          ],
-          "dataclass_options": {
-            "eq": true,
-            "frozen": true,
-            "init": true,
-            "kw_only": false,
-            "order": false,
-            "slots": false
-          },
-          "fields": {
-            "curve_id": {
-              "annotation": "str | None",
-              "has_default": true,
-              "order": 3,
-              "value": null
-            },
-            "detail": {
-              "annotation": "str | None",
-              "has_default": true,
-              "order": 6,
-              "value": null
-            },
-            "operation": {
-              "annotation": "DeformPathLifecycleEvent.Operation",
-              "has_default": true,
-              "order": 0,
-              "value": null
-            },
-            "point_count": {
-              "annotation": "int",
-              "has_default": true,
-              "order": 4,
-              "value": null
-            },
-            "propagate_deformation": {
-              "annotation": "bool",
-              "has_default": true,
-              "order": 5,
-              "value": null
-            },
-            "target_id": {
-              "annotation": "str",
-              "has_default": true,
-              "order": 2,
-              "value": null
-            },
-            "target_type": {
-              "annotation": "_sdk_cubism_deformpath.DeformPathService.TargetType",
-              "has_default": true,
-              "order": 1,
-              "value": null
-            }
-          },
-          "is_dataclass": true,
-          "methods": {}
-        },
-        "DeformPathLifecycleEvent.Operation": {
-          "bases": [
-            "SdkEnum"
-          ],
-          "fields": {
-            "UPDATE_POINTS": {
-              "annotation": "DeformPathLifecycleEvent.Operation",
-              "has_default": false,
-              "order": 0,
-              "value": [
-                "dev.turboism.sdk.cubism.modeling.DeformPathLifecycleEvent$Operation",
-                "UPDATE_POINTS"
-              ]
-            },
-            "UPDATE_TARGET_POINTS": {
-              "annotation": "DeformPathLifecycleEvent.Operation",
-              "has_default": false,
-              "order": 1,
-              "value": [
-                "dev.turboism.sdk.cubism.modeling.DeformPathLifecycleEvent$Operation",
-                "UPDATE_TARGET_POINTS"
-              ]
-            }
-          },
-          "is_dataclass": false,
-          "methods": {}
-        },
         "ImportLifecycleEvent": {
           "bases": [
             "TurboismEvent"
@@ -96063,6 +96078,635 @@
               "value": [
                 "dev.turboism.sdk.cubism.modeling.ModelExtensionLifecycleEvent$Operation",
                 "REMOVE_ROTATE3D_BINDING"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "ModelImageLifecycleEvent": {
+          "bases": [
+            "TurboismEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "art_mesh_id": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "_sdk_cubism_id.ArtMeshId | None"
+              }
+            ],
+            "group_name": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "model_identity": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
+            "model_image_id": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "_sdk_cubism_id.ModelImageId | None"
+              }
+            ],
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "ModelImageLifecycleEvent.Operation"
+              }
+            ],
+            "raw_image_id": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "_sdk_cubism_id.RawImageId | None"
+              }
+            ],
+            "remove_previous_inputs": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "bool | None"
+              }
+            ],
+            "sync_source_uvs": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "bool | None"
+              }
+            ]
+          }
+        },
+        "ModelImageLifecycleEvent.After": {
+          "bases": [
+            "SdkRecord",
+            "ModelImageLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "art_mesh_id": {
+              "annotation": "_sdk_cubism_id.ArtMeshId | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "group_name": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "model_identity": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "model_image_id": {
+              "annotation": "_sdk_cubism_id.ModelImageId | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "operation": {
+              "annotation": "ModelImageLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "raw_image_id": {
+              "annotation": "_sdk_cubism_id.RawImageId | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "remove_previous_inputs": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "succeeded": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 8,
+              "value": null
+            },
+            "sync_source_uvs": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ModelImageLifecycleEvent.Before": {
+          "bases": [
+            "SdkRecord",
+            "ModelImageLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "art_mesh_id": {
+              "annotation": "_sdk_cubism_id.ArtMeshId | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "group_name": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "model_identity": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "model_image_id": {
+              "annotation": "_sdk_cubism_id.ModelImageId | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "operation": {
+              "annotation": "ModelImageLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "raw_image_id": {
+              "annotation": "_sdk_cubism_id.RawImageId | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "remove_previous_inputs": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "sync_source_uvs": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ModelImageLifecycleEvent.BeforeVeto": {
+          "bases": [
+            "ModelImageLifecycleEvent",
+            "CancellableEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "__init__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ModelImageLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model_identity"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_id.ModelImageId | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model_image_id"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_id.RawImageId | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "raw_image_id"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_id.ArtMeshId | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "art_mesh_id"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "group_name"
+                  },
+                  {
+                    "annotation": "bool | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "sync_source_uvs"
+                  },
+                  {
+                    "annotation": "bool | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "remove_previous_inputs"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "art_mesh_id": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "_sdk_cubism_id.ArtMeshId | None"
+              }
+            ],
+            "cancel": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reason"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancellation_reason": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "group_name": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "is_cancelled": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "model_identity": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
+            "model_image_id": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "_sdk_cubism_id.ModelImageId | None"
+              }
+            ],
+            "open_callback": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "ModelImageLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model_identity"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_id.ModelImageId | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model_image_id"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_id.RawImageId | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "raw_image_id"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_id.ArtMeshId | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "art_mesh_id"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "group_name"
+                  },
+                  {
+                    "annotation": "bool | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "sync_source_uvs"
+                  },
+                  {
+                    "annotation": "bool | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "remove_previous_inputs"
+                  }
+                ],
+                "return_annotation": "ModelImageLifecycleEvent.BeforeVeto.Callback"
+              }
+            ],
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "ModelImageLifecycleEvent.Operation"
+              }
+            ],
+            "raw_image_id": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "_sdk_cubism_id.RawImageId | None"
+              }
+            ],
+            "remove_previous_inputs": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "bool | None"
+              }
+            ],
+            "sync_source_uvs": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "bool | None"
+              }
+            ]
+          }
+        },
+        "ModelImageLifecycleEvent.BeforeVeto.Callback": {
+          "bases": [
+            "ClosableSdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "close": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "event": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ModelImageLifecycleEvent.BeforeVeto"
+              }
+            ]
+          }
+        },
+        "ModelImageLifecycleEvent.On": {
+          "bases": [
+            "SdkRecord",
+            "ModelImageLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "art_mesh_id": {
+              "annotation": "_sdk_cubism_id.ArtMeshId | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "group_name": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "model_identity": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "model_image_id": {
+              "annotation": "_sdk_cubism_id.ModelImageId | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "operation": {
+              "annotation": "ModelImageLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "raw_image_id": {
+              "annotation": "_sdk_cubism_id.RawImageId | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "remove_previous_inputs": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "sync_source_uvs": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ModelImageLifecycleEvent.Operation": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ADD_MODEL_IMAGE_GROUP": {
+              "annotation": "ModelImageLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent$Operation",
+                "ADD_MODEL_IMAGE_GROUP"
+              ]
+            },
+            "BIND_MODEL_IMAGE": {
+              "annotation": "ModelImageLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 6,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent$Operation",
+                "BIND_MODEL_IMAGE"
+              ]
+            },
+            "REBIND_MODEL_IMAGE": {
+              "annotation": "ModelImageLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 7,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent$Operation",
+                "REBIND_MODEL_IMAGE"
+              ]
+            },
+            "REGISTER_IMAGE_AND_BIND": {
+              "annotation": "ModelImageLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 4,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent$Operation",
+                "REGISTER_IMAGE_AND_BIND"
+              ]
+            },
+            "REGISTER_IMAGE_AND_REBIND": {
+              "annotation": "ModelImageLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 5,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent$Operation",
+                "REGISTER_IMAGE_AND_REBIND"
+              ]
+            },
+            "REMOVE_MODEL_IMAGE": {
+              "annotation": "ModelImageLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent$Operation",
+                "REMOVE_MODEL_IMAGE"
+              ]
+            },
+            "REMOVE_RAW_IMAGE": {
+              "annotation": "ModelImageLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent$Operation",
+                "REMOVE_RAW_IMAGE"
+              ]
+            },
+            "SET_MODEL_IMAGE_MEMO": {
+              "annotation": "ModelImageLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 10,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent$Operation",
+                "SET_MODEL_IMAGE_MEMO"
+              ]
+            },
+            "SWITCH_MODEL_IMAGE_RAW_SOURCE": {
+              "annotation": "ModelImageLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 8,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent$Operation",
+                "SWITCH_MODEL_IMAGE_RAW_SOURCE"
+              ]
+            },
+            "UPDATE_MODEL_IMAGE_LAYER_INPUTS": {
+              "annotation": "ModelImageLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 9,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent$Operation",
+                "UPDATE_MODEL_IMAGE_LAYER_INPUTS"
+              ]
+            },
+            "WITH_IMAGE_GROUP": {
+              "annotation": "ModelImageLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent$Operation",
+                "WITH_IMAGE_GROUP"
               ]
             }
           },
@@ -98486,12 +99130,12 @@
         "CancellableEvent",
         "ClosableSdkObject",
         "DeformBrushLifecycleEvent",
-        "DeformPathLifecycleEvent",
         "Descriptor",
         "ExtensionKind",
         "ImportLifecycleEvent",
         "Kind",
         "ModelExtensionLifecycleEvent",
+        "ModelImageLifecycleEvent",
         "ModelingBrush",
         "ModelingCommandLifecycleEvent",
         "ModelingGuideLifecycleEvent",
@@ -123722,18 +124366,18 @@
             "KNOWN_IDS": {
               "annotation": "Final[set[str] | list[str]]",
               "has_default": false,
-              "order": 98
+              "order": 99
             },
             "TURBOISM_ACTION_INVOCATION_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 64,
+              "order": 65,
               "value": "turboism.action.invocation.intercept"
             },
             "TURBOISM_ACTION_INVOCATION_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 63,
+              "order": 64,
               "value": "turboism.action.invocation.observe"
             },
             "TURBOISM_ACTION_INVOKE": {
@@ -123763,61 +124407,61 @@
             "TURBOISM_CUBISM_ANIMATION_PARAMETER_BOOKMARK_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 81,
+              "order": 82,
               "value": "turboism.cubism.animation-parameter-bookmark.intercept"
             },
             "TURBOISM_CUBISM_ANIMATION_RESOURCE_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 49,
+              "order": 50,
               "value": "turboism.cubism.animation-resource.intercept"
             },
             "TURBOISM_CUBISM_ARCHIVE_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 94,
+              "order": 95,
               "value": "turboism.cubism.archive.intercept"
             },
             "TURBOISM_CUBISM_ARCHIVE_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 92,
+              "order": 93,
               "value": "turboism.cubism.archive.read"
             },
             "TURBOISM_CUBISM_ARCHIVE_WRITE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 93,
+              "order": 94,
               "value": "turboism.cubism.archive.write"
             },
             "TURBOISM_CUBISM_ART_MESH_MIRROR_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 85,
+              "order": 86,
               "value": "turboism.cubism.art-mesh-mirror.intercept"
             },
             "TURBOISM_CUBISM_AUTHORING_TRANSACTION_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 42,
+              "order": 43,
               "value": "turboism.cubism.authoring-transaction.intercept"
             },
             "TURBOISM_CUBISM_BACKUP_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 54,
+              "order": 55,
               "value": "turboism.cubism.backup.intercept"
             },
             "TURBOISM_CUBISM_BACKUP_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 53,
+              "order": 54,
               "value": "turboism.cubism.backup.observe"
             },
             "TURBOISM_CUBISM_BLEND_SHAPE_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 97,
+              "order": 98,
               "value": "turboism.cubism.blend-shape.intercept"
             },
             "TURBOISM_CUBISM_CLIPBOARD_INTERCEPT": {
@@ -123829,13 +124473,13 @@
             "TURBOISM_CUBISM_DEFORM_BRUSH_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 83,
+              "order": 84,
               "value": "turboism.cubism.deform-brush.intercept"
             },
             "TURBOISM_CUBISM_DEFORM_PATH_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 95,
+              "order": 96,
               "value": "turboism.cubism.deform-path.intercept"
             },
             "TURBOISM_CUBISM_EDIT": {
@@ -123853,25 +124497,25 @@
             "TURBOISM_CUBISM_EDIT_SESSION_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 39,
+              "order": 40,
               "value": "turboism.cubism.edit-session.intercept"
             },
             "TURBOISM_CUBISM_EXPORT_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 56,
+              "order": 57,
               "value": "turboism.cubism.export.intercept"
             },
             "TURBOISM_CUBISM_EXPORT_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 55,
+              "order": 56,
               "value": "turboism.cubism.export.observe"
             },
             "TURBOISM_CUBISM_EXTERNAL_APP_LINK_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 79,
+              "order": 80,
               "value": "turboism.cubism.external-app-link.intercept"
             },
             "TURBOISM_CUBISM_HISTORY_INTERCEPT": {
@@ -123883,19 +124527,19 @@
             "TURBOISM_CUBISM_IMPORT_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 58,
+              "order": 59,
               "value": "turboism.cubism.import.intercept"
             },
             "TURBOISM_CUBISM_IMPORT_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 57,
+              "order": 58,
               "value": "turboism.cubism.import.observe"
             },
             "TURBOISM_CUBISM_LOG_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 61,
+              "order": 62,
               "value": "turboism.cubism.log.observe"
             },
             "TURBOISM_CUBISM_MESH_AUTOMESH_CONTRIBUTE": {
@@ -123907,7 +124551,7 @@
             "TURBOISM_CUBISM_MESH_EDIT_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 47,
+              "order": 48,
               "value": "turboism.cubism.mesh-edit.intercept"
             },
             "TURBOISM_CUBISM_MESH_READ": {
@@ -123919,32 +124563,38 @@
             "TURBOISM_CUBISM_MIRROR_RELATION_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 82,
+              "order": 83,
               "value": "turboism.cubism.mirror-relation.intercept"
             },
             "TURBOISM_CUBISM_MODELING_COMMAND_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 88,
+              "order": 89,
               "value": "turboism.cubism.modeling-command.intercept"
             },
             "TURBOISM_CUBISM_MODELING_GUIDE_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 84,
+              "order": 85,
               "value": "turboism.cubism.modeling-guide.intercept"
             },
             "TURBOISM_CUBISM_MODELING_SOLO_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 87,
+              "order": 88,
               "value": "turboism.cubism.modeling-solo.intercept"
             },
             "TURBOISM_CUBISM_MODEL_EXTENSION_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 96,
+              "order": 97,
               "value": "turboism.cubism.model-extension.intercept"
+            },
+            "TURBOISM_CUBISM_MODEL_IMAGE_INTERCEPT": {
+              "annotation": "Final[str]",
+              "has_default": false,
+              "order": 39,
+              "value": "turboism.cubism.model-image.intercept"
             },
             "TURBOISM_CUBISM_MODEL_INTERCEPT": {
               "annotation": "Final[str]",
@@ -123955,7 +124605,7 @@
             "TURBOISM_CUBISM_MODEL_OBJECT_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 41,
+              "order": 42,
               "value": "turboism.cubism.model-object.intercept"
             },
             "TURBOISM_CUBISM_MODEL_OBSERVE": {
@@ -123973,7 +124623,7 @@
             "TURBOISM_CUBISM_MODEL_TEMPLATE_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 46,
+              "order": 47,
               "value": "turboism.cubism.model-template.intercept"
             },
             "TURBOISM_CUBISM_MODEL_WRITE": {
@@ -123985,13 +124635,13 @@
             "TURBOISM_CUBISM_OW_VIEWER_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 52,
+              "order": 53,
               "value": "turboism.cubism.ow-viewer.intercept"
             },
             "TURBOISM_CUBISM_PARAMETER_CONTROLLER_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 51,
+              "order": 52,
               "value": "turboism.cubism.parameter-controller.intercept"
             },
             "TURBOISM_CUBISM_PARAMETER_READ": {
@@ -124003,25 +124653,25 @@
             "TURBOISM_CUBISM_PARAMETER_STRUCTURE_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 50,
+              "order": 51,
               "value": "turboism.cubism.parameter-structure.intercept"
             },
             "TURBOISM_CUBISM_PHYSICS_BAKE_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 45,
+              "order": 46,
               "value": "turboism.cubism.physics-bake.intercept"
             },
             "TURBOISM_CUBISM_PHYSICS_SETTINGS_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 43,
+              "order": 44,
               "value": "turboism.cubism.physics-settings.intercept"
             },
             "TURBOISM_CUBISM_PHYSICS_SIMULATOR_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 44,
+              "order": 45,
               "value": "turboism.cubism.physics-simulator.intercept"
             },
             "TURBOISM_CUBISM_PROJECT_INTERCEPT": {
@@ -124039,37 +124689,37 @@
             "TURBOISM_CUBISM_PSD_REPLACE_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 48,
+              "order": 49,
               "value": "turboism.cubism.psd-replace.intercept"
             },
             "TURBOISM_CUBISM_RECENT_FILE_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 69,
+              "order": 70,
               "value": "turboism.cubism.recent-file.read"
             },
             "TURBOISM_CUBISM_SELECTION_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 59,
+              "order": 60,
               "value": "turboism.cubism.selection.observe"
             },
             "TURBOISM_CUBISM_SHAPE_COPY_PASTE_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 80,
+              "order": 81,
               "value": "turboism.cubism.shape-copy-paste.intercept"
             },
             "TURBOISM_CUBISM_TEMPORARY_DEFORM_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 40,
+              "order": 41,
               "value": "turboism.cubism.temporary-deform.intercept"
             },
             "TURBOISM_CUBISM_TEMP_SNAPSHOT_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 86,
+              "order": 87,
               "value": "turboism.cubism.temp-snapshot.intercept"
             },
             "TURBOISM_CUBISM_TEXTURE_ATLAS_INTERCEPT": {
@@ -124081,91 +124731,91 @@
             "TURBOISM_EVENT_PUBLISH": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 72,
+              "order": 73,
               "value": "turboism.event.publish"
             },
             "TURBOISM_EVENT_SUBSCRIBE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 73,
+              "order": 74,
               "value": "turboism.event.subscribe"
             },
             "TURBOISM_FILE_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 74,
+              "order": 75,
               "value": "turboism.file.read"
             },
             "TURBOISM_FILE_WRITE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 75,
+              "order": 76,
               "value": "turboism.file.write"
             },
             "TURBOISM_HOST_UNSAFE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 77,
+              "order": 78,
               "value": "turboism.host.unsafe"
             },
             "TURBOISM_MCP_CONNECTION_PUBLISH": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 91,
+              "order": 92,
               "value": "turboism.mcp.connection.publish"
             },
             "TURBOISM_MCP_CONNECTION_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 90,
+              "order": 91,
               "value": "turboism.mcp.connection.read"
             },
             "TURBOISM_NETWORK": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 78,
+              "order": 79,
               "value": "turboism.network.fetch"
             },
             "TURBOISM_PERFORMANCE_SAMPLE_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 62,
+              "order": 63,
               "value": "turboism.performance.sample.observe"
             },
             "TURBOISM_PERFORMANCE_STATS_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 76,
+              "order": 77,
               "value": "turboism.performance.stats.read"
             },
             "TURBOISM_PLUGIN_CATALOG_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 66,
+              "order": 67,
               "value": "turboism.plugin.catalog.read"
             },
             "TURBOISM_PLUGIN_DEV_RELOAD": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 68,
+              "order": 69,
               "value": "turboism.plugin.dev.reload"
             },
             "TURBOISM_PLUGIN_LIFECYCLE_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 65,
+              "order": 66,
               "value": "turboism.plugin.lifecycle.observe"
             },
             "TURBOISM_PLUGIN_PACKAGE_INSPECT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 67,
+              "order": 68,
               "value": "turboism.plugin.package.inspect"
             },
             "TURBOISM_PROCESS": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 89,
+              "order": 90,
               "value": "turboism.process.run"
             },
             "TURBOISM_UI_APPEARANCE_MODIFY": {
@@ -124237,19 +124887,19 @@
             "TURBOISM_UI_RECENT_PREVIEW_CONTRIBUTE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 70,
+              "order": 71,
               "value": "turboism.ui.recent-preview.contribute"
             },
             "TURBOISM_UI_RECENT_PREVIEW_MANAGE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 71,
+              "order": 72,
               "value": "turboism.ui.recent-preview.manage"
             },
             "TURBOISM_UI_SCENE_TABLE_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 60,
+              "order": 61,
               "value": "turboism.ui.scene-table.observe"
             },
             "TURBOISM_UI_SETTINGS_CONTRIBUTE": {

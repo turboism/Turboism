@@ -80,6 +80,7 @@ import dev.turboism.sdk.cubism.model.RotationDeformerForm;
 import dev.turboism.sdk.cubism.model.WarpDeformer;
 import dev.turboism.sdk.cubism.model.WarpGrid;
 import dev.turboism.sdk.cubism.modeling.ImportLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.PhysicsSimulatorLifecycleEvent;
 import dev.turboism.sdk.cubism.service.query.SelectionSummary;
 import dev.turboism.sdk.event.EventBus;
@@ -648,6 +649,25 @@ final class PythonSdkSyncContractDispatchTest {
             }
             assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
 
+            // 18b. ModelImageLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(ModelImageLifecycleEvent.BeforeVeto.class);
+            cancelReasonToApply.set("model-image-vetoed");
+            try (var cb = ModelImageLifecycleEvent.BeforeVeto.openCallback(
+                    ModelImageLifecycleEvent.Operation.ADD_MODEL_IMAGE_GROUP,
+                    "model-1",
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.of("Head"),
+                    Optional.empty(),
+                    Optional.empty())) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("model-image-vetoed"), cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
             // 19. AnimationResourceLifecycleEvent.BeforeVeto
             testedVetoTypes.add(AnimationResourceLifecycleEvent.BeforeVeto.class);
             cancelReasonToApply.set("animation-resource-vetoed");
@@ -886,10 +906,10 @@ final class PythonSdkSyncContractDispatchTest {
             assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
 
             // 32. DeformPathLifecycleEvent.BeforeVeto
-            testedVetoTypes.add(dev.turboism.sdk.cubism.modeling.DeformPathLifecycleEvent.BeforeVeto.class);
+            testedVetoTypes.add(dev.turboism.sdk.cubism.deformpath.DeformPathLifecycleEvent.BeforeVeto.class);
             cancelReasonToApply.set("deform-path-vetoed");
-            try (var cb = dev.turboism.sdk.cubism.modeling.DeformPathLifecycleEvent.BeforeVeto.openCallback(
-                    dev.turboism.sdk.cubism.modeling.DeformPathLifecycleEvent.Operation.UPDATE_POINTS,
+            try (var cb = dev.turboism.sdk.cubism.deformpath.DeformPathLifecycleEvent.BeforeVeto.openCallback(
+                    dev.turboism.sdk.cubism.deformpath.DeformPathLifecycleEvent.Operation.UPDATE_POINTS,
                     dev.turboism.sdk.cubism.deformpath.DeformPathService.TargetType.ART_MESH,
                     "ArtMeshHair",
                     Optional.of("curve-1"),
@@ -1494,6 +1514,15 @@ final class PythonSdkSyncContractDispatchTest {
                         "model-1",
                         new RawImageId("raw-1"),
                         "source.psd"),
+                new ModelImageLifecycleEvent.Before(
+                        ModelImageLifecycleEvent.Operation.ADD_MODEL_IMAGE_GROUP,
+                        "model-1",
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of("Head"),
+                        Optional.empty(),
+                        Optional.empty()),
                 new AnimationResourceLifecycleEvent.Before(
                         AnimationResourceLifecycleEvent.Operation.RENAME_RESOURCE,
                         Optional.of("res-guid-1"),
@@ -1569,8 +1598,8 @@ final class PythonSdkSyncContractDispatchTest {
                 new dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent.Before(
                         dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent.Operation.SET_ACTIVE,
                         Optional.of("active=true")),
-                new dev.turboism.sdk.cubism.modeling.DeformPathLifecycleEvent.Before(
-                        dev.turboism.sdk.cubism.modeling.DeformPathLifecycleEvent.Operation.UPDATE_POINTS,
+                new dev.turboism.sdk.cubism.deformpath.DeformPathLifecycleEvent.Before(
+                        dev.turboism.sdk.cubism.deformpath.DeformPathLifecycleEvent.Operation.UPDATE_POINTS,
                         dev.turboism.sdk.cubism.deformpath.DeformPathService.TargetType.ART_MESH,
                         "ArtMeshHair",
                         Optional.of("curve-1"),

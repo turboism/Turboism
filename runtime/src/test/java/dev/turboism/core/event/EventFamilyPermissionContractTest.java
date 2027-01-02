@@ -46,6 +46,7 @@ import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthStatus;
 import dev.turboism.sdk.cubism.model.ModelObjectKind;
 import dev.turboism.sdk.cubism.modeling.ImportLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.PhysicsSimulatorLifecycleEvent;
 import dev.turboism.sdk.cubism.preview.PreviewFocusEvent;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome;
@@ -177,6 +178,9 @@ class EventFamilyPermissionContractTest {
                 Set.of(PermissionIds.PSD_REPLACE_INTERCEPT),
                 requiredPermissions(PsdTextureReplaceLifecycleEvent.BeforeVeto.class));
         assertEquals(
+                Set.of(PermissionIds.MODEL_IMAGE_INTERCEPT),
+                requiredPermissions(ModelImageLifecycleEvent.BeforeVeto.class));
+        assertEquals(
                 Set.of(PermissionIds.ANIMATION_RESOURCE_INTERCEPT),
                 requiredPermissions(dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent.BeforeVeto.class));
         assertEquals(
@@ -257,6 +261,10 @@ class EventFamilyPermissionContractTest {
                 PsdTextureReplaceLifecycleEvent.Before.class,
                 PsdTextureReplaceLifecycleEvent.On.class,
                 PsdTextureReplaceLifecycleEvent.After.class,
+                ModelImageLifecycleEvent.class,
+                ModelImageLifecycleEvent.Before.class,
+                ModelImageLifecycleEvent.On.class,
+                ModelImageLifecycleEvent.After.class,
                 dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent.class,
                 dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent.On.class,
@@ -358,6 +366,7 @@ class EventFamilyPermissionContractTest {
                 ModelTemplateLifecycleEvent.BeforeVeto.class,
                 MeshEditLifecycleEvent.BeforeVeto.class,
                 PsdTextureReplaceLifecycleEvent.BeforeVeto.class,
+                ModelImageLifecycleEvent.BeforeVeto.class,
                 dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent.BeforeVeto.class,
                 dev.turboism.sdk.cubism.event.ParameterControllerLifecycleEvent.BeforeVeto.class,
                 dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.BeforeVeto.class,
@@ -442,6 +451,15 @@ class EventFamilyPermissionContractTest {
                             new RawImageId("raw-1"),
                             "source.psd",
                             Optional.of(new RawImageId("raw-1"))),
+                    new ModelImageLifecycleEvent.On(
+                            ModelImageLifecycleEvent.Operation.ADD_MODEL_IMAGE_GROUP,
+                            "model-1",
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.of("Head"),
+                            Optional.empty(),
+                            Optional.empty()),
                     new dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent.On(
                             dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent.Operation.RENAME_RESOURCE,
                             Optional.of("res-guid-1"),
@@ -478,8 +496,8 @@ class EventFamilyPermissionContractTest {
                             dev.turboism.sdk.cubism.modeling.ArtMeshMirrorLifecycleEvent.Operation.SET_ENABLED,
                             Optional.of(true),
                             Optional.empty()),
-                    new dev.turboism.sdk.cubism.modeling.DeformPathLifecycleEvent.On(
-                            dev.turboism.sdk.cubism.modeling.DeformPathLifecycleEvent.Operation.UPDATE_POINTS,
+                    new dev.turboism.sdk.cubism.deformpath.DeformPathLifecycleEvent.On(
+                            dev.turboism.sdk.cubism.deformpath.DeformPathLifecycleEvent.Operation.UPDATE_POINTS,
                             dev.turboism.sdk.cubism.deformpath.DeformPathService.TargetType.ART_MESH,
                             "ArtMeshHair",
                             Optional.of("curve-1"),
@@ -913,6 +931,8 @@ class EventFamilyPermissionContractTest {
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_MESH_EDIT_INTERCEPT;
         private static final String PSD_REPLACE_INTERCEPT =
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_PSD_REPLACE_INTERCEPT;
+        private static final String MODEL_IMAGE_INTERCEPT =
+                dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_MODEL_IMAGE_INTERCEPT;
         private static final String ANIMATION_RESOURCE_INTERCEPT =
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_ANIMATION_RESOURCE_INTERCEPT;
         private static final String PARAMETER_CONTROLLER_INTERCEPT =
