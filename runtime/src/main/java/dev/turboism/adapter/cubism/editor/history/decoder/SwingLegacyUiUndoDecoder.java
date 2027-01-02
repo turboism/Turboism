@@ -71,8 +71,9 @@ final class SwingLegacyUiUndoDecoder {
             EditorSwingHistorySliceLoader.LEGACY_UI_APP_REGISTRY_ALIAS,
             EditorSwingHistorySliceLoader.LEGACY_UI_REGISTRY_LOOKUP_ALIAS,
             EditorSwingHistorySliceLoader.LEGACY_UI_COLOR_PARAM_GET_COLOR_ALIAS);
-    private static final Set<String> POINT_SHAPE_FILL_LIVE_ALIASES =
-            Set.of(EditorSwingHistorySliceLoader.LEGACY_UI_POINT_SHAPE_FILL_GET_PAINT_ALIAS);
+    private static final Set<String> POINT_SHAPE_FILL_LIVE_ALIASES = Set.of(
+            EditorSwingHistorySliceLoader.LEGACY_UI_POINT_SHAPE_FILL_GET_PAINT_ALIAS,
+            EditorSwingHistorySliceLoader.LEGACY_UI_POINT_SHAPE_FILL_GET_STROKE_COLOR_ALIAS);
     private static final Set<String> TEXTURE_IMAGE_LIVE_ALIASES = Set.of(
             EditorSwingHistorySliceLoader.LEGACY_UI_TEXTURE_EDITOR_CONTROLLER_ALIAS,
             EditorSwingHistorySliceLoader.LEGACY_UI_TEXTURE_CONTROLLER_MANAGER_ALIAS,
@@ -379,17 +380,27 @@ final class SwingLegacyUiUndoDecoder {
         final boolean lazyRefSlug = LAZY_REF_SLUGS.contains(descriptor.slug());
         if (lazyRefSlug
                 && sawNullAfterSlot
-                && declaredAfter == 1
                 && afterValues.isEmpty()
                 && context == SwingUndoDecodeContext.ADD_EDIT_TIP) {
-            final Optional<Object> liveAfter =
-                    resolveLiveAfter(resolver, descriptor.slug(), firstRawTarget, rawSlotsByOrder);
-            if (liveAfter.isPresent()) {
-                final Optional<String> formatted = formatValue(resolver, liveAfter.orElseThrow());
-                if (formatted.isPresent()) {
-                    afterValues.add(formatted.orElseThrow());
-                } else {
-                    sawOpaqueValue = true;
+            if (SLUG_POINT_SHAPE_FILL_EDIT.equals(descriptor.slug()) && declaredAfter == 2) {
+                for (final Object liveValue : resolvePointShapeFillLiveAfter(resolver, firstRawTarget)) {
+                    final Optional<String> formatted = formatValue(resolver, liveValue);
+                    if (formatted.isPresent()) {
+                        afterValues.add(formatted.orElseThrow());
+                    } else {
+                        sawOpaqueValue = true;
+                    }
+                }
+            } else if (declaredAfter == 1) {
+                final Optional<Object> liveAfter =
+                        resolveLiveAfter(resolver, descriptor.slug(), firstRawTarget, rawSlotsByOrder);
+                if (liveAfter.isPresent()) {
+                    final Optional<String> formatted = formatValue(resolver, liveAfter.orElseThrow());
+                    if (formatted.isPresent()) {
+                        afterValues.add(formatted.orElseThrow());
+                    } else {
+                        sawOpaqueValue = true;
+                    }
                 }
             }
         }
@@ -556,6 +567,25 @@ final class SwingLegacyUiUndoDecoder {
                 lazyPending);
     }
 
+    private static List<Object> resolvePointShapeFillLiveAfter(
+            final VerifiedMemberResolver resolver, final Optional<Object> firstRawTarget) {
+        if (!authorized(resolver, POINT_SHAPE_FILL_LIVE_ALIASES) || firstRawTarget.isEmpty()) {
+            return List.of();
+        }
+        final Object target = firstRawTarget.orElseThrow();
+        final Optional<Object> livePaint =
+                invoke(resolver, EditorSwingHistorySliceLoader.LEGACY_UI_POINT_SHAPE_FILL_GET_PAINT_ALIAS, target);
+        final Optional<Object> liveStrokeColor = invoke(
+                resolver, EditorSwingHistorySliceLoader.LEGACY_UI_POINT_SHAPE_FILL_GET_STROKE_COLOR_ALIAS, target);
+        if (livePaint.isEmpty() && liveStrokeColor.isEmpty()) {
+            return List.of();
+        }
+        final List<Object> liveValues = new ArrayList<>(2);
+        livePaint.ifPresent(liveValues::add);
+        liveStrokeColor.ifPresent(liveValues::add);
+        return liveValues;
+    }
+
     private static Optional<Object> resolveLiveAfter(
             final VerifiedMemberResolver resolver,
             final String slug,
@@ -563,13 +593,6 @@ final class SwingLegacyUiUndoDecoder {
             final Map<Integer, Object> rawSlotsByOrder) {
         if (DIRECT_TARGET_LAZY_SLUGS.contains(slug)) {
             return firstRawTarget;
-        }
-        if (SLUG_POINT_SHAPE_FILL_EDIT.equals(slug)) {
-            if (!authorized(resolver, POINT_SHAPE_FILL_LIVE_ALIASES)) {
-                return Optional.empty();
-            }
-            return firstRawTarget.flatMap(target ->
-                    invoke(resolver, EditorSwingHistorySliceLoader.LEGACY_UI_POINT_SHAPE_FILL_GET_PAINT_ALIAS, target));
         }
         if (SLUG_COLOR_PARAM_EDIT.equals(slug)) {
             if (!authorized(resolver, COLOR_PARAM_LIVE_ALIASES) || firstRawTarget.isEmpty()) {
