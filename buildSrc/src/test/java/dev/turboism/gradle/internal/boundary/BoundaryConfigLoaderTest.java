@@ -58,6 +58,7 @@ class BoundaryConfigLoaderTest {
                 "ratchets.runtimeTopPackages must stay aligned with runtime-rules classifiedTopPackages");
         assertTrue(runtimeRules.packageWaivers().isEmpty());
         assertTrue(runtimeRules.subPackageWaivers().isEmpty());
+        assertFalse(runtimeRules.bootstrapSubPackageRules().isEmpty());
         assertFalse(runtimeRules.kernelModules().isEmpty());
 
         BoundaryConfigLoader.PluginRulesConfig pluginRules =
@@ -202,6 +203,7 @@ class BoundaryConfigLoaderTest {
                   "subPackageRules": [ ],
                   "subPackageWaivers": { },
                   "bootstrapClassifiedSubPackages": [ "startup" ],
+                  "bootstrapSubPackageRules": [ ],
                   "kernelModules": [
                     {
                       "projectPath": ":persistence-core",

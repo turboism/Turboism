@@ -72,21 +72,55 @@ class RuntimeDeprecationWarningPart2Test(_RuntimeDeprecationWarningBase):
                 e
                 for e in missing_manifest["entries"]
                 if not (
-                    e["owner"] == "dev/turboism/sdk/cubism/model/AnimationDocument"
-                    and e["method"] == "relinkResource"
+                    e["owner"] == "dev/turboism/sdk/cubism/motionsync/MotionSyncService"
+                    and e["method"] == "controlOwAudio"
                 )
             ]
             missing_path = Path(tmp) / "missing.json"
             missing_path.write_text(json.dumps(missing_manifest), encoding="utf-8")
             with self.assertRaisesRegex(
                 ValueError,
-                r"(?s)Unclassified non-void dev\.turboism\.sdk\.cubism\.\* methods.*AnimationDocument#relinkResource",
+                r"(?s)Unclassified non-void dev\.turboism\.sdk\.cubism\.\* methods.*MotionSyncService#controlOwAudio",
             ):
                 gen.collect_sdk_model(
                     sdk_dir,
                     read_only_manifest=missing_path,
                     validate_manifest=True,
                 )
+
+            # 3b. Overlap with sdk-permission-policy.json fails closed
+            overlap_manifest = json.loads(json.dumps(raw_manifest))
+            overlap_manifest["entries"].append(
+                {
+                    "owner": "dev/turboism/sdk/cubism/model/AnimationDocument",
+                    "method": "relinkResource",
+                    "readOnly": False,
+                }
+            )
+            overlap_path = Path(tmp) / "overlap.json"
+            overlap_path.write_text(json.dumps(overlap_manifest), encoding="utf-8")
+            with self.assertRaisesRegex(
+                ValueError,
+                r"(?s)already governed by permission policy.*AnimationDocument#relinkResource",
+            ):
+                gen.collect_sdk_model(
+                    sdk_dir,
+                    read_only_manifest=overlap_path,
+                    validate_manifest=True,
+                )
+
+            # 3c. Permission policy rejects access=READ with write-only *.write permission
+            raw_policy = json.loads(gen.DEFAULT_PERMISSION_POLICY_PATH.read_text(encoding="utf-8"))
+            bad_policy = json.loads(json.dumps(raw_policy))
+            bad_policy["services"][0]["methods"][0]["access"] = "READ"
+            bad_policy["services"][0]["methods"][0]["permissionId"] = "turboism.cubism.model.write"
+            bad_policy_path = Path(tmp) / "bad-policy.json"
+            bad_policy_path.write_text(json.dumps(bad_policy), encoding="utf-8")
+            with self.assertRaisesRegex(
+                ValueError,
+                r"declares access=READ with write-only permissionId",
+            ):
+                gen.load_permission_policy_manifests(bad_policy_path)
 
             # 4. Simulated newly added non-void Cubism method compiled into a fixture fails validation
             src_dir = Path(tmp) / "src" / "dev" / "turboism" / "sdk" / "cubism" / "fixture"

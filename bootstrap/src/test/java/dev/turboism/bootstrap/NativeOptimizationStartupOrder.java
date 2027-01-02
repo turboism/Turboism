@@ -2,6 +2,7 @@ package dev.turboism.bootstrap;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.bootstrap.pipeline.HookInstallPipeline;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.file.Path;

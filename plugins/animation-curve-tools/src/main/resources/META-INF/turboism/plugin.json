@@ -4,7 +4,7 @@
   "id": "dev.turboism.plugin.animation-curve-tools",
   "name": "Animation Curve Tools",
   "version": "0.1.0",
-  "description": "Interactive animation curve easing presets, favorites, handle tidying, frame-step baking, curve-preserving cross-track paste, and multi-track selection retiming workbench.",
+  "description": "Interactive animation curve easing presets, favorites, handle tidying, frame-step baking, curve-preserving cross-track paste, multi-track selection retiming, LipSync/EyeBlink effect baking, and parameter bookmark management workbench.",
   "entrypoints": [ "dev.turboism.plugin.animationcurvetools.AnimationCurveToolsPlugin" ],
   "turboismApi": "[0.70.20,)",
   "authors": [ {
@@ -21,7 +21,7 @@
   "permissions": [ {
     "id": "turboism.event.subscribe",
     "scope": "application",
-    "reason": "Subscribes to history, project document, and animation resource lifecycle events to keep the workbench synchronized without polling."
+    "reason": "Subscribes to history, project document, animation resource, and parameter bookmark lifecycle events to keep the workbench synchronized without polling."
   }, {
     "id": "turboism.action.register",
     "scope": "application",
@@ -33,11 +33,11 @@
   }, {
     "id": "turboism.cubism.model.read",
     "scope": "application",
-    "reason": "Reads active animation scenes, tracks, keyframes, markers, and runs side-effect-free paste and retime dry-run plans."
+    "reason": "Reads active animation scenes, tracks, keyframes, markers, LipSync/EyeBlink effects, parameter bookmarks, and runs side-effect-free paste and retime dry-run plans."
   }, {
     "id": "turboism.cubism.model.write",
     "scope": "application",
-    "reason": "Commits easing presets, handle tidying, frame-step baking, curve-preserving paste, and multi-track selection retiming in single native Undo steps."
+    "reason": "Commits easing presets, handle tidying, frame-step baking, curve-preserving paste, multi-track selection retiming, LipSync/EyeBlink effect baking, and parameter bookmark mutations in single native Undo steps."
   }, {
     "id": "turboism.file.read",
     "scope": "application",

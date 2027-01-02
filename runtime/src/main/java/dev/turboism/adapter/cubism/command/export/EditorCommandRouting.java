@@ -193,10 +193,13 @@ public final class EditorCommandRouting {
                     REIMPORT_PSD,
                     IMPORT_MOTION,
                     EXPORT_MOTION,
+                    IMPORT_SCENE_FROM_ANIMATION,
                     EXPORT_MODEL_PART_PACKAGE,
                     IMPORT_MODEL_PART_PACKAGE,
                     EXPORT_PNG_SEQUENCE,
-                    EXPORT_EMBEDDED_MODEL -> true;
+                    EXPORT_EMBEDDED_MODEL,
+                    EXPORT_AS_TEMPLATE,
+                    MODELING_TEMPLATE -> true;
             default -> false;
         };
     }

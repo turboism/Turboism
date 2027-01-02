@@ -523,6 +523,67 @@ class VerifiedEditorCommandAdapterTest {
     }
 
     @Test
+    void templateExportAndApplyExecuteOffEdtWithoutGlobalOnEdtWrapper() throws Exception {
+        VerifiedEditorFileCommandOperationsTest.FakeHost fileHost =
+                new VerifiedEditorFileCommandOperationsTest.FakeHost();
+        Thread callerThread = Thread.currentThread();
+        assertFalse(SwingUtilities.isEventDispatchThread(), "test must invoke adapter from a non-EDT thread");
+
+        AtomicReference<Boolean> exporterOnEdt = new AtomicReference<>();
+        AtomicReference<Thread> exporterThread = new AtomicReference<>();
+        AtomicReference<Boolean> applierOnEdt = new AtomicReference<>();
+        AtomicReference<Thread> applierThread = new AtomicReference<>();
+
+        Path exportOut = tempDir.resolve("off-edt-export.cmo3");
+        Path applyIn = tempDir.resolve("off-edt-apply.cmo3");
+        Files.writeString(applyIn, "TEMPLATE-CMO3", StandardCharsets.UTF_8);
+
+        VerifiedEditorCommandAdapter adapter = new VerifiedEditorCommandAdapter(
+                null,
+                fileHost.fileModelResolver("5.3.05"),
+                fileHost.fileResolver("5.3.05"),
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                file -> {
+                    applierOnEdt.set(SwingUtilities.isEventDispatchThread());
+                    applierThread.set(Thread.currentThread());
+                },
+                target -> {
+                    exporterOnEdt.set(SwingUtilities.isEventDispatchThread());
+                    exporterThread.set(Thread.currentThread());
+                    try {
+                        Files.writeString(target.modelFile(), "EXPORTED-CMO3", StandardCharsets.UTF_8);
+                    } catch (IOException e) {
+                        throw new java.io.UncheckedIOException(e);
+                    }
+                },
+                null,
+                null,
+                null);
+
+        Map<String, long[]> baseline = EdtDispatch.labelSnapshot();
+        EditorCommandResult exportResult = adapter.execute(new ResolvedEditorFileCommand(
+                EditorFileCommand.EXPORT_AS_TEMPLATE, exportOut, EditorOverwritePolicy.REPLACE_EXISTING, false));
+        EditorCommandResult applyResult = adapter.execute(new ResolvedEditorFileCommand(
+                EditorFileCommand.MODELING_TEMPLATE, applyIn, EditorOverwritePolicy.REJECT_EXISTING, false));
+
+        assertEquals(EditorCommandResult.Status.EXECUTED, exportResult.status());
+        assertEquals(EditorCommandResult.Status.EXECUTED, applyResult.status());
+        assertEquals(
+                0L,
+                dispatchedSince(baseline, "editor command EDT operation"),
+                "EXPORT_AS_TEMPLATE and MODELING_TEMPLATE must bypass global onEdt wrapper");
+        assertEquals(Boolean.FALSE, exporterOnEdt.get(), "EXPORT_AS_TEMPLATE must invoke exporter off-EDT");
+        assertEquals(callerThread, exporterThread.get());
+        assertEquals(Boolean.FALSE, applierOnEdt.get(), "MODELING_TEMPLATE must invoke applier off-EDT");
+        assertEquals(callerThread, applierThread.get());
+    }
+
+    @Test
     void exportEmbeddedModelNizimaSnapshotsAndExportsMocOnEdtAndPackagesZipsOffEdt() throws Exception {
         VerifiedEditorFileCommandOperationsTest.FakeHost fileHost =
                 new VerifiedEditorFileCommandOperationsTest.FakeHost();

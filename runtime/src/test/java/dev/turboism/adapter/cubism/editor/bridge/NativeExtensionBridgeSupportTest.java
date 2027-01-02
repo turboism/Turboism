@@ -10,9 +10,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.editor.EditorTestFixtures;
+import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedClassCheck;
+import dev.turboism.mapping.verification.VerifiedConstructorCallSite;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
@@ -29,6 +31,9 @@ final class NativeExtensionBridgeSupportTest {
 
     private static final String TEST_CAPABILITY = "cubism.editor-model.extension-bridge-support.test";
     private static final String ALIAS_TEST_EXTENSION_CLASS = "cubism.editor-model.test-extension.class";
+    private static final String ALIAS_TEST_EXTENSION_CREATE = "cubism.editor-model.test-extension.create";
+    private static final String ALIAS_INVALID_EXTENSION_CREATE = "cubism.editor-model.invalid-extension.create";
+    private static final String ALIAS_SIMPLE_UNDO_CREATE = "cubism.editor-model.simple-undo.create";
     private static final String ALIAS_TEST_WARP_CLASS = "cubism.editor-model.warp.class";
 
     @Test
@@ -288,6 +293,141 @@ final class NativeExtensionBridgeSupportTest {
         assertEquals(1, modelSource.updateCount);
     }
 
+    @Test
+    void requireAuthoringRuntimeRejectsNullAndAcceptsNonNull() {
+        final UnsupportedOperationException thrown = assertThrows(
+                UnsupportedOperationException.class,
+                () -> NativeExtensionBridgeSupport.requireAuthoringRuntime(null, "runtime unavailable"));
+        assertEquals("runtime unavailable", thrown.getMessage());
+
+        final TestHost host = new TestHost();
+        final PhysicsAuthoringRuntime runtime =
+                new PhysicsAuthoringRuntime(write -> {}, host.resolver(), (subject, label) -> {});
+        NativeExtensionBridgeSupport.requireAuthoringRuntime(runtime, "runtime unavailable");
+    }
+
+    @Test
+    void admitExtensionApplyUndoHandlesNewValidInvalidAndExistingExtensions() {
+        final TestHost host = new TestHost();
+        final VerifiedMemberResolver resolver = host.resolver();
+        final PhysicsAuthoringRuntime runtime =
+                new PhysicsAuthoringRuntime(write -> {}, resolver, (subject, label) -> {});
+        final FakeModelSource modelSource = new FakeModelSource();
+        final FakeSource targetSource = new FakeSource("Warp1", new ArrayList<>(), new FakeHandler());
+
+        try (VerifiedConstructorCallSite validCreate = resolver.bindConstructor(ALIAS_TEST_EXTENSION_CREATE);
+                VerifiedConstructorCallSite invalidCreate = resolver.bindConstructor(ALIAS_INVALID_EXTENSION_CREATE);
+                VerifiedClassCheck extensionCheck = resolver.bindClass(ALIAS_TEST_EXTENSION_CLASS)) {
+            // 1. New extension created, type-checked, and admitted with index = -1, isAdd = true.
+            final FakeEdit createEdit = new FakeEdit(true);
+            final Object created = NativeExtensionBridgeSupport.admitExtensionApplyUndo(
+                    resolver,
+                    runtime,
+                    createEdit,
+                    "Apply New",
+                    modelSource,
+                    targetSource,
+                    null,
+                    "handler missing",
+                    h -> validCreate,
+                    h -> extensionCheck,
+                    "invalid extension");
+            assertTrue(created instanceof FakeExtension);
+            assertSame(targetSource, ((FakeExtension) created).owner);
+            assertEquals(2, createEdit.undos.size());
+            assertEquals("keyform-undo:Apply New", createEdit.undos.get(0));
+            final FakeExtensionUndo addUndo = (FakeExtensionUndo) createEdit.undos.get(1);
+            assertSame(targetSource, addUndo.targetSource);
+            assertSame(created, addUndo.extension);
+            assertEquals(-1, addUndo.index);
+            assertTrue(addUndo.isAdd);
+            assertEquals(1, addUndo.listeners.size());
+            addUndo.listeners.get(0).executed(null);
+            assertEquals(1, modelSource.updateCount);
+
+            // 2. Invalid extension instance throws IllegalStateException and does not admit extension undo.
+            final FakeEdit invalidEdit = new FakeEdit(true);
+            final IllegalStateException invalid = assertThrows(
+                    IllegalStateException.class,
+                    () -> NativeExtensionBridgeSupport.admitExtensionApplyUndo(
+                            resolver,
+                            runtime,
+                            invalidEdit,
+                            "Apply Invalid",
+                            modelSource,
+                            targetSource,
+                            null,
+                            "handler missing",
+                            h -> invalidCreate,
+                            h -> extensionCheck,
+                            "invalid extension"));
+            assertEquals("invalid extension", invalid.getMessage());
+            assertEquals(1, invalidEdit.undos.size());
+
+            // 3. Existing extension skips constructor and admits SimpleUndo via PhysicsAuthoringRuntime.
+            final FakeEdit updateEdit = new FakeEdit(true);
+            final FakeExtension existingExtension = new FakeExtension(targetSource);
+            final NativeExtensionBridgeSupport.ExtensionMatch existingMatch =
+                    new NativeExtensionBridgeSupport.ExtensionMatch(existingExtension, 1);
+            final Object updatedResult = NativeExtensionBridgeSupport.admitExtensionApplyUndo(
+                    resolver,
+                    runtime,
+                    updateEdit,
+                    "Apply Existing",
+                    modelSource,
+                    targetSource,
+                    existingMatch,
+                    "handler missing",
+                    h -> invalidCreate,
+                    h -> extensionCheck,
+                    "invalid extension");
+            assertNull(updatedResult);
+            assertEquals(2, updateEdit.undos.size());
+            assertEquals("keyform-undo:Apply Existing", updateEdit.undos.get(0));
+            final FakeExtensionUndo simpleUndo = (FakeExtensionUndo) updateEdit.undos.get(1);
+            assertEquals("Apply Existing", simpleUndo.simpleLabel);
+            assertSame(existingExtension, simpleUndo.extension);
+            assertEquals(1, simpleUndo.listeners.size());
+            simpleUndo.listeners.get(0).executed(null);
+            assertEquals(2, modelSource.updateCount);
+        }
+    }
+
+    @Test
+    void attachExtensionIfCreatedAdmitExtensionRemovalUndoAndDetachExtensionRouteThroughHandles() {
+        final TestHost host = new TestHost();
+        final VerifiedMemberResolver resolver = host.resolver();
+        final FakeModelSource modelSource = new FakeModelSource();
+        final List<Object> backingExtensions = new ArrayList<>();
+        final FakeSource targetSource =
+                new FakeSource("Warp1", backingExtensions, backingExtensions, new FakeHandler());
+        final FakeExtension extension = new FakeExtension(targetSource);
+
+        NativeExtensionBridgeSupport.attachExtensionIfCreated(resolver, targetSource, null);
+        assertTrue(backingExtensions.isEmpty());
+
+        NativeExtensionBridgeSupport.attachExtensionIfCreated(resolver, targetSource, extension);
+        assertEquals(List.of(extension), backingExtensions);
+
+        final FakeEdit removeEdit = new FakeEdit(true);
+        final NativeExtensionBridgeSupport.ExtensionMatch match =
+                new NativeExtensionBridgeSupport.ExtensionMatch(extension, 0);
+        NativeExtensionBridgeSupport.admitExtensionRemovalUndo(
+                resolver, removeEdit, "Remove Ext", modelSource, targetSource, match);
+        assertEquals(1, removeEdit.undos.size());
+        final FakeExtensionUndo removeUndo = (FakeExtensionUndo) removeEdit.undos.get(0);
+        assertSame(targetSource, removeUndo.targetSource);
+        assertSame(extension, removeUndo.extension);
+        assertEquals(0, removeUndo.index);
+        assertEquals(false, removeUndo.isAdd);
+        assertEquals(1, removeUndo.listeners.size());
+        removeUndo.listeners.get(0).executed(null);
+        assertEquals(1, modelSource.updateCount);
+
+        NativeExtensionBridgeSupport.detachExtension(resolver, targetSource, extension);
+        assertTrue(backingExtensions.isEmpty());
+    }
+
     private static final class TestHost {
         VerifiedMemberResolver resolver() {
             final List<StaticSelector> selectors = List.of(
@@ -386,6 +526,16 @@ final class NativeExtensionBridgeSupportTest {
                             "extensions",
                             "()Ljava/lang/Object;"),
                     method(
+                            NativeExtensionBridgeSelectors.ALIAS_ADD_EXTENSION,
+                            FakeSource.class,
+                            "addExtension",
+                            "(Ljava/lang/Object;)V"),
+                    method(
+                            NativeExtensionBridgeSelectors.ALIAS_REMOVE_EXTENSION,
+                            FakeSource.class,
+                            "removeExtension",
+                            "(Ljava/lang/Object;)V"),
+                    method(
                             NativeExtensionBridgeSelectors.ALIAS_HANDLER,
                             FakeSource.class,
                             "handler",
@@ -400,6 +550,11 @@ final class NativeExtensionBridgeSupportTest {
                             internal(FakeExtensionUndo.class),
                             "(Ljava/lang/Object;Ljava/lang/Object;IZ)V",
                             StaticSelector.ACCESS_PUBLIC),
+                    StaticSelector.constructor(
+                            ALIAS_SIMPLE_UNDO_CREATE,
+                            internal(FakeExtensionUndo.class),
+                            "(Ljava/lang/String;Ljava/lang/Object;Ljava/lang/Object;)V",
+                            StaticSelector.ACCESS_PUBLIC),
                     method(
                             NativeExtensionBridgeSelectors.ALIAS_UNDO_ADD,
                             FakeEdit.class,
@@ -413,7 +568,17 @@ final class NativeExtensionBridgeSupportTest {
                     StaticSelector.classSelector(
                             NativeExtensionBridgeSelectors.ALIAS_UNDO_LISTENER_CLASS,
                             internal(EditorTestFixtures.UndoListener.class)),
-                    StaticSelector.classSelector(ALIAS_TEST_EXTENSION_CLASS, internal(FakeExtension.class)));
+                    StaticSelector.classSelector(ALIAS_TEST_EXTENSION_CLASS, internal(FakeExtension.class)),
+                    StaticSelector.constructor(
+                            ALIAS_TEST_EXTENSION_CREATE,
+                            internal(FakeExtension.class),
+                            "(Ljava/lang/Object;)V",
+                            StaticSelector.ACCESS_PUBLIC),
+                    StaticSelector.constructor(
+                            ALIAS_INVALID_EXTENSION_CREATE,
+                            internal(FakeInvalidExtension.class),
+                            "(Ljava/lang/Object;)V",
+                            StaticSelector.ACCESS_PUBLIC));
             final List<String> aliases =
                     selectors.stream().map(StaticSelector::alias).toList();
             return TestVerifiedResolvers.create(
@@ -562,11 +727,18 @@ final class NativeExtensionBridgeSupportTest {
     public static class FakeSource {
         private final FakeId id;
         private final Object extensions;
+        private final List<Object> mutableExtensions;
         private final Object handler;
 
         FakeSource(final String id, final Object extensions, final Object handler) {
+            this(id, extensions, null, handler);
+        }
+
+        FakeSource(
+                final String id, final Object extensions, final List<Object> mutableExtensions, final Object handler) {
             this.id = new FakeId(id);
             this.extensions = extensions;
+            this.mutableExtensions = mutableExtensions;
             this.handler = handler;
         }
 
@@ -580,6 +752,18 @@ final class NativeExtensionBridgeSupportTest {
 
         public Object handler() {
             return handler;
+        }
+
+        public void addExtension(final Object extension) {
+            if (mutableExtensions != null) {
+                mutableExtensions.add(extension);
+            }
+        }
+
+        public void removeExtension(final Object extension) {
+            if (mutableExtensions != null) {
+                mutableExtensions.remove(extension);
+            }
         }
     }
 
@@ -635,9 +819,24 @@ final class NativeExtensionBridgeSupportTest {
         }
     }
 
-    public static final class FakeExtension {}
+    public static final class FakeExtension {
+        final Object owner;
+
+        FakeExtension() {
+            this(null);
+        }
+
+        public FakeExtension(final Object owner) {
+            this.owner = owner;
+        }
+    }
+
+    public static final class FakeInvalidExtension {
+        public FakeInvalidExtension(final Object ignoredOwner) {}
+    }
 
     public static final class FakeExtensionUndo {
+        final String simpleLabel;
         final Object targetSource;
         final Object extension;
         final int index;
@@ -646,10 +845,19 @@ final class NativeExtensionBridgeSupportTest {
 
         public FakeExtensionUndo(
                 final Object targetSource, final Object extension, final int index, final boolean isAdd) {
+            this.simpleLabel = null;
             this.targetSource = targetSource;
             this.extension = extension;
             this.index = index;
             this.isAdd = isAdd;
+        }
+
+        public FakeExtensionUndo(final String simpleLabel, final Object extension, final Object ignoredUnused) {
+            this.simpleLabel = simpleLabel;
+            this.targetSource = null;
+            this.extension = extension;
+            this.index = -1;
+            this.isAdd = false;
         }
 
         public void addListener(final EditorTestFixtures.UndoListener listener) {

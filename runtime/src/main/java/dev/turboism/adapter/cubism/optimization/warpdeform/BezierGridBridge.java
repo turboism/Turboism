@@ -1,5 +1,9 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform;
 
+import dev.turboism.adapter.cubism.optimization.warpdeform.hostops.ExtensionBezierSupport;
+import dev.turboism.adapter.cubism.optimization.warpdeform.support.WarpDeformBridgeLifecycle;
+import dev.turboism.adapter.cubism.optimization.warpdeform.support.WarpDeformBridgePreference;
+import dev.turboism.adapter.cubism.optimization.warpdeform.support.WarpDeformMath;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostTableHandleBinder;

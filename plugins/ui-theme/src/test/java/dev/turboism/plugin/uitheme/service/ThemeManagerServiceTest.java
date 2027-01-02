@@ -127,8 +127,8 @@ final class ThemeManagerServiceTest {
         final StatusNotification invalidNote = invalid.uiHost.notifications().get(0);
         assertEquals("ui-theme.package.import.invalid", invalidNote.id());
         assertEquals("WARNING", invalidNote.severity());
-        assertEquals("Invalid theme package: Theme metadata or color definitions are invalid.", invalidNote.message());
-        assertFalse(invalidNote.message().contains("PACKAGE_INVALID"));
+        assertEquals("Invalid theme package: File is not a valid ZIP archive.", invalidNote.message());
+        assertFalse(invalidNote.message().contains("ARCHIVE_INVALID"));
         assertFalse(invalidNote.message().contains("{0}"));
 
         // UNAVAILABLE

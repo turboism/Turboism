@@ -218,9 +218,19 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   atlas-layout, atlas-page, mode/preview-ratio, atlas-restore, and atlas-region
   rebind mutations; model-image/raw-image membership and model-image binding/input
   writes (`addModelImageGroup`, `removeModelImage`, `removeRawImage`,
-  `registerImageAndBind`, `bindModelImage`, `rebindModelImage`, and model-image
-  input writes such as `EditorTextureModelImageInputAccess`) are intentionally
-  outside atlas-layout scope and do not emit `TextureAtlasLifecycleEvent`.
+  `withImageGroup`, `registerImageAndBind`, `registerImageAndRebind`,
+  `bindModelImage`, `rebindModelImage`, and model-image input writes such as
+  `EditorTextureModelImageInputAccess`) are intentionally outside atlas-layout
+  scope and are covered by `ModelImageLifecycleEvent`.
+- `sdk.cubism.modeling.ModelImageLifecycleEvent` — model-image and raw-image
+  library membership, image-group scoping, ArtMesh binding/rebind, and
+  model-image input/memo mutations (`ADD_MODEL_IMAGE_GROUP`,
+  `REMOVE_MODEL_IMAGE`, `REMOVE_RAW_IMAGE`, `WITH_IMAGE_GROUP`,
+  `REGISTER_IMAGE_AND_BIND`, `REGISTER_IMAGE_AND_REBIND`, `BIND_MODEL_IMAGE`,
+  `REBIND_MODEL_IMAGE`, `SWITCH_MODEL_IMAGE_RAW_SOURCE`,
+  `UPDATE_MODEL_IMAGE_LAYER_INPUTS`, `SET_MODEL_IMAGE_MEMO`); the observation
+  phases require `turboism.cubism.model.observe` and the synchronous
+  `BeforeVeto` state requires `turboism.cubism.model-image.intercept`.
 - `sdk.cubism.event.ExternalAppLinkLifecycleEvent` — write operations on the
   Cubism Editor external-application WebSocket link service (`BeforeVeto`,
   `Before`, `On`, `After`, with redacted-only descriptors); the observation
@@ -276,6 +286,10 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
 - `sdk.action.ActionInvocationEvent` — action invocation lifecycle.
 - `sdk.config.PluginConfigChangedEvent` — plugin configuration writes; the
   `Before` state is a synchronous veto scope, `On`/`After` are observations.
+- `sdk.ui.surface.HostInputActivityEvent` — asynchronous host interactive input
+  activity transitions (`active=true` while any mouse button or key is held in
+  the host Editor, `active=false` once all held inputs are released or window
+  focus is lost); requires `turboism.ui.viewport.read`.
 - `sdk.ui.surface.HostPanelSurfaceEvent` — retained host panel surface lifecycle
   observations; requires `turboism.cubism.model.observe`.
 - `sdk.ui.table.HostTableEvent` — retained host table lifecycle observations;
@@ -320,6 +334,7 @@ synchronous subtypes.
   `HistoryLifecycleEvent.BeforeVeto`,
   `EditorClipboardLifecycleEvent.BeforeVeto`,
   `TextureAtlasLifecycleEvent.BeforeVeto`,
+  `ModelImageLifecycleEvent.BeforeVeto`,
   `EditSessionLifecycleEvent.BeforeVeto`,
   `TemporaryDeformLifecycleEvent.BeforeVeto`,
   `ModelObjectLifecycleEvent.BeforeVeto`,
@@ -369,6 +384,7 @@ synchronous subtypes.
   `ExternalAppLinkLifecycleEvent.Before`, `HistoryLifecycleEvent.Before`,
   `ImportLifecycleEvent.Before`,
   `MeshEditLifecycleEvent.Before`, `MirrorRelationLifecycleEvent.Before`,
+  `ModelImageLifecycleEvent.Before`,
   `ModelObjectLifecycleEvent.Before`,
   `ModelTemplateLifecycleEvent.Before`, `ModelUpdateEvent.Before`,
   `ModelingCommandLifecycleEvent.Before`,
@@ -413,6 +429,13 @@ synchronous subtypes.
   texture atlas library/append/rebind mutations (`ADD_TEXTURE_ATLAS`,
   `REMOVE_TEXTURE_ATLAS`, `RESIZE_TEXTURE_ATLAS`, `APPEND_TEXTURE_ATLAS_PAGES`,
   `REBIND_TEXTURE_ATLAS_REGION`);
+  `ModelImageLifecycleEvent.BeforeVeto` covers model-image and raw-image
+  membership, image-group scoping, ArtMesh binding/rebind, and model-image
+  input/memo mutations (`ADD_MODEL_IMAGE_GROUP`, `REMOVE_MODEL_IMAGE`,
+  `REMOVE_RAW_IMAGE`, `WITH_IMAGE_GROUP`, `REGISTER_IMAGE_AND_BIND`,
+  `REGISTER_IMAGE_AND_REBIND`, `BIND_MODEL_IMAGE`, `REBIND_MODEL_IMAGE`,
+  `SWITCH_MODEL_IMAGE_RAW_SOURCE`, `UPDATE_MODEL_IMAGE_LAYER_INPUTS`,
+  `SET_MODEL_IMAGE_MEMO`);
   `EditSessionLifecycleEvent.BeforeVeto` covers `OPEN` and
   plugin-initiated `COMMIT` and `CANCEL` transitions (while `FORCE_CANCEL` and
   user/host teardown are never vetoable);

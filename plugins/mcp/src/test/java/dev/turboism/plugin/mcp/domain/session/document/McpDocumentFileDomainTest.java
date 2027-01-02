@@ -1120,6 +1120,11 @@ class McpDocumentFileDomainTest {
                         f.snapshotId()));
         assertEquals("EXECUTED", defaultOut.get("outcome"), defaultOut.toString());
         assertEquals(Optional.empty(), f.lastRequest.options());
+        assertEquals(
+                McpExecutionAffinity.DIRECT,
+                f.tools
+                        .registration(McpDocumentFileDomain.IMPORT_SCENE_FROM_ANIMATION)
+                        .affinity());
 
         // Explicit options call forwards EditorSceneImportOptions
         var optionsOut = f.call(
@@ -1175,6 +1180,76 @@ class McpDocumentFileDomainTest {
                                 "sceneGuids",
                                 List.of("guid-1", "guid-1"))));
         assertEquals(savesBefore, f.saves);
+    }
+
+    @Test
+    void importSceneFromAnimationRunsCommandOffUiThreadWithUiAdmissionAndReadback() {
+        var f = new Fixture();
+        f.command = EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION;
+        f.commandId = EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION.id();
+
+        var onUiThread = new java.util.concurrent.atomic.AtomicBoolean(false);
+        var stateReadsOnUi = new java.util.ArrayList<Boolean>();
+        var isAvailableOnUi = new java.util.concurrent.atomic.AtomicReference<Boolean>();
+        var executeOnUi = new java.util.concurrent.atomic.AtomicReference<Boolean>();
+        var uiRuns = new java.util.concurrent.atomic.AtomicInteger();
+
+        var trackingExecution = new McpExecutionBridge(new UiScheduler() {
+            @Override
+            public Registration runOnUiThread(Runnable work) {
+                uiRuns.incrementAndGet();
+                boolean prev = onUiThread.getAndSet(true);
+                try {
+                    work.run();
+                } finally {
+                    onUiThread.set(prev);
+                }
+                return () -> {};
+            }
+
+            @Override
+            public Registration runOnUiThreadLater(Runnable work, Duration delay) {
+                throw new AssertionError();
+            }
+        });
+
+        f.onAvailable = () -> isAvailableOnUi.set(onUiThread.get());
+        f.onNative = () -> executeOnUi.set(onUiThread.get());
+
+        var trackingDomain = new McpDocumentFileDomain(
+                f.commands,
+                f.grants.domain,
+                trackingExecution,
+                () -> {
+                    stateReadsOnUi.add(onUiThread.get());
+                    return f.state;
+                },
+                f.documents);
+        var trackingTools = trackingDomain.tools();
+        assertEquals(
+                McpExecutionAffinity.DIRECT,
+                trackingTools
+                        .registration(McpDocumentFileDomain.IMPORT_SCENE_FROM_ANIMATION)
+                        .affinity());
+
+        var args = Map.<String, Object>of(
+                "operationId",
+                "import-scene-off-ui",
+                "grantId",
+                f.grant(UserFileMode.READ, List.of("can3")),
+                "documentSnapshotId",
+                f.snapshotId());
+        @SuppressWarnings("unchecked")
+        var out = (Map<String, Object>) McpRequestRegistry.inSession(
+                        f.session, () -> trackingTools.call(McpDocumentFileDomain.IMPORT_SCENE_FROM_ANIMATION, args))
+                .get("structuredContent");
+
+        assertEquals("EXECUTED", out.get("outcome"), out.toString());
+        assertEquals(1, f.saves);
+        assertEquals(Boolean.TRUE, isAvailableOnUi.get(), "availability check must run on UI thread");
+        assertEquals(Boolean.FALSE, executeOnUi.get(), "commands.execute(request) must run off UI thread");
+        assertEquals(List.of(Boolean.TRUE), stateReadsOnUi, "post-execute state readback must run on UI thread");
+        assertEquals(3, uiRuns.get(), "expected exactly 3 short UI-thread hops (pre-check, re-check, readback)");
     }
 
     @Test
@@ -1579,6 +1654,109 @@ class McpDocumentFileDomainTest {
         assertEquals("EXECUTED", out.get("outcome"), out.toString());
         assertFalse(nativeSawUiThread.get(), "REIMPORT_PSD must invoke commands.execute off the UI thread");
         assertEquals(3, uiRuns.get(), "pre-check, second state check, and post-readback must still run on UI thread");
+    }
+
+    @Test
+    void templateExportAndApplyDispatchOffUiThreadAndPreserveAdmissionAndReadbackSemantics() {
+        for (var spec : List.of(
+                Map.entry(McpDocumentFileDomain.EXPORT_AS_TEMPLATE, EditorFileCommand.EXPORT_AS_TEMPLATE),
+                Map.entry(McpDocumentFileDomain.APPLY_MODELING_TEMPLATE, EditorFileCommand.MODELING_TEMPLATE))) {
+            var toolName = spec.getKey();
+            var cmd = spec.getValue();
+            var f = new Fixture();
+            f.command = cmd;
+            f.commandId = cmd.id();
+            var uiRuns = new java.util.concurrent.atomic.AtomicInteger();
+            var onUiThread = new java.util.concurrent.atomic.AtomicBoolean();
+            var nativeSawUiThread = new java.util.concurrent.atomic.AtomicBoolean(true);
+            var execution = new McpExecutionBridge(new UiScheduler() {
+                public Registration runOnUiThread(Runnable work) {
+                    uiRuns.incrementAndGet();
+                    onUiThread.set(true);
+                    try {
+                        work.run();
+                    } finally {
+                        onUiThread.set(false);
+                    }
+                    return () -> {};
+                }
+
+                public Registration runOnUiThreadLater(Runnable work, Duration delay) {
+                    throw new AssertionError();
+                }
+            });
+            f.onNative = () -> nativeSawUiThread.set(onUiThread.get());
+            var tools = new McpDocumentFileDomain(
+                            f.commands,
+                            f.grants.domain,
+                            execution,
+                            () -> {
+                                if (f.failState) throw new IllegalStateException("secret");
+                                return f.state;
+                            },
+                            f.documents)
+                    .tools();
+            assertEquals(
+                    McpExecutionAffinity.DIRECT,
+                    tools.registration(toolName).affinity(),
+                    toolName + " must register with DIRECT affinity");
+
+            boolean isWrite = cmd.mode() == UserFileMode.WRITE;
+            var args = new java.util.LinkedHashMap<String, Object>();
+            args.put("operationId", "tpl-off-edt-" + cmd.name());
+            args.put("grantId", f.grant(cmd.mode(), List.of("cmo3")));
+            args.put("expectedState", fstate());
+            if (isWrite) {
+                args.put("overwritePolicy", "REJECT_EXISTING");
+            }
+            @SuppressWarnings("unchecked")
+            var out = (Map<String, Object>) McpRequestRegistry.inSession(f.session, () -> tools.call(toolName, args))
+                    .get("structuredContent");
+            assertEquals("EXECUTED", out.get("outcome"), toolName + ": " + out);
+            assertFalse(nativeSawUiThread.get(), toolName + " must invoke commands.execute off the UI thread");
+            assertEquals(3, uiRuns.get(), toolName + " must run pre-check, second check, and readback on UI thread");
+
+            // STALE_STATE check
+            var staleArgs = new java.util.LinkedHashMap<String, Object>(args);
+            staleArgs.put("operationId", "tpl-stale-" + cmd.name());
+            staleArgs.put("grantId", f.grant(cmd.mode(), List.of("cmo3")));
+            var staleState = new java.util.LinkedHashMap<String, Object>(fstate());
+            staleState.put("historyRevision", 99L);
+            staleArgs.put("expectedState", staleState);
+            @SuppressWarnings("unchecked")
+            var staleOut =
+                    (Map<String, Object>) McpRequestRegistry.inSession(f.session, () -> tools.call(toolName, staleArgs))
+                            .get("structuredContent");
+            assertEquals("NOT_APPLIED", staleOut.get("outcome"));
+            assertEquals("STALE_STATE", staleOut.get("code"));
+
+            // UNAVAILABLE check
+            f.available = false;
+            var unavailArgs = new java.util.LinkedHashMap<String, Object>(args);
+            unavailArgs.put("operationId", "tpl-unavail-" + cmd.name());
+            unavailArgs.put("grantId", f.grant(cmd.mode(), List.of("cmo3")));
+            @SuppressWarnings("unchecked")
+            var unavailOut = (Map<String, Object>)
+                    McpRequestRegistry.inSession(f.session, () -> tools.call(toolName, unavailArgs))
+                            .get("structuredContent");
+            assertEquals("NOT_APPLIED", unavailOut.get("outcome"));
+            assertEquals("UNAVAILABLE", unavailOut.get("code"));
+            f.available = true;
+
+            // Post-readback failure semantics: EXPORT_AS_TEMPLATE expects unchanged state -> STATE_READBACK_WARNING;
+            // MODELING_TEMPLATE mutates the model -> NATIVE_FILE_COMMAND_REPORTED.
+            f.onNative = () -> f.failState = true;
+            var warnArgs = new java.util.LinkedHashMap<String, Object>(args);
+            warnArgs.put("operationId", "tpl-warn-" + cmd.name());
+            warnArgs.put("grantId", f.grant(cmd.mode(), List.of("cmo3")));
+            @SuppressWarnings("unchecked")
+            var warnOut =
+                    (Map<String, Object>) McpRequestRegistry.inSession(f.session, () -> tools.call(toolName, warnArgs))
+                            .get("structuredContent");
+            assertEquals("EXECUTED", warnOut.get("outcome"));
+            assertEquals(isWrite ? "STATE_READBACK_WARNING" : "NATIVE_FILE_COMMAND_REPORTED", warnOut.get("code"));
+            f.failState = false;
+        }
     }
 
     @Test

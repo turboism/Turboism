@@ -19,6 +19,7 @@ final class PluginSharedUtilityScan {
     private static final Pattern FILES_WALK_CALL = Pattern.compile("\\bFiles\\s*\\.\\s*walk\\s*\\(");
     private static final Pattern FILES_DELETE_CALL =
             Pattern.compile("\\bFiles\\s*(?:\\.|::)\\s*(?:delete|deleteIfExists)\\b");
+    private static final Pattern ADD_AWT_EVENT_LISTENER_CALL = Pattern.compile("(?:\\.|::)\\s*addAWTEventListener\\b");
     private static final Pattern TYPE_DECLARATION_KEYWORD = Pattern.compile("\\b(?:class|interface|enum|record)\\b");
 
     private PluginSharedUtilityScan() {}
@@ -52,8 +53,24 @@ final class PluginSharedUtilityScan {
             if (FILES_DELETE_CALL.matcher(scope).find()) {
                 long line = lineNumberAt(source, walkMatch.start());
                 violations.add("Forbidden raw Files.walk recursive delete in " + path + ":" + line
-                        + ": use dev.turboism.plugin.ioutils.PluginRecursiveDeletes");
+                        + ": use dev.turboism.core.io.RecursiveDeletes");
             }
+        }
+        return violations;
+    }
+
+    static List<String> rawPluginAwtEventListeners(JavaSourceScan.SourceFile file) {
+        String path = file.relativePath().replace('\\', '/');
+        if (!path.startsWith(PLUGINS_PREFIX)) {
+            return List.of();
+        }
+        String source = JavaSourceScan.stripCommentsAndStrings(String.join("\n", file.lines()));
+        List<String> violations = new ArrayList<>();
+        Matcher match = ADD_AWT_EVENT_LISTENER_CALL.matcher(source);
+        while (match.find()) {
+            long line = lineNumberAt(source, match.start());
+            violations.add("Forbidden global AWTEventListener registration in " + path + ":" + line
+                    + ": use SDK events or runtime-managed capability services instead of Toolkit.addAWTEventListener");
         }
         return violations;
     }
