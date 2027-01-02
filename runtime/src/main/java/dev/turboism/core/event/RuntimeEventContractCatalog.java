@@ -58,7 +58,9 @@ import dev.turboism.sdk.cubism.mirror.MirrorParametersAutoMappedEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent;
 import dev.turboism.sdk.cubism.modeling.ArtMeshMirrorLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.DeformBrushLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.DeformerShapeLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ImportLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.KeyformEditLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingGuideLifecycleEvent;
@@ -146,6 +148,8 @@ public final class RuntimeEventContractCatalog {
             ShapeCopyPasteLifecycleEvent.class,
             ParameterControllerLifecycleEvent.class,
             ParameterStructureLifecycleEvent.class,
+            DeformerShapeLifecycleEvent.class,
+            KeyformEditLifecycleEvent.class,
             OwViewerLifecycleEvent.class,
             DocumentArchiveLifecycleEvent.class,
             WorkspaceLifecycleEvent.class,
@@ -221,6 +225,8 @@ public final class RuntimeEventContractCatalog {
             ShapeCopyPasteLifecycleEvent.class,
             ParameterControllerLifecycleEvent.class,
             ParameterStructureLifecycleEvent.class,
+            DeformerShapeLifecycleEvent.class,
+            KeyformEditLifecycleEvent.class,
             OwViewerLifecycleEvent.class,
             CubismActivityChangedEvent.class,
             HostInputActivityEvent.class,

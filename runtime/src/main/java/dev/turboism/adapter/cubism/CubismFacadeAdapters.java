@@ -560,6 +560,17 @@ final class CubismFacadeAdapters {
             }
 
             @Override
+            public <T> void runVetoGuardedSemantic(
+                    final Object delegate,
+                    final dev.turboism.sdk.cubism.event.CubismOperation operation,
+                    final String subjectId,
+                    final Supplier<T> state,
+                    final Runnable invocation) {
+                CubismFacadeLifecycleSupport.runVetoGuardedSemantic(
+                        facade, delegate, operation, subjectId, state, invocation);
+            }
+
+            @Override
             public void runVetoGuardedSemanticConfirmed(
                     final Object delegate,
                     final dev.turboism.sdk.cubism.event.CubismOperation operation,

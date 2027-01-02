@@ -243,7 +243,11 @@ def _render_method(
         hook_class = (
             "PermissionCheckedKeyformHooks"
             if hook_kind == "keyform"
-            else "PermissionCheckedEntityHooks"
+            else (
+                "PermissionCheckedWrappers"
+                if hook_kind == "wrappers"
+                else "PermissionCheckedEntityHooks"
+            )
         )
         call_args = ["facade"]
         if hook_kind == "entity" and method_info.name == "setParent":

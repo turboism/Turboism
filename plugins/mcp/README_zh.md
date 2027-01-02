@@ -688,6 +688,7 @@ PNG 帧保留透明通道；联系表与 GIF 使用深色背景；GIF 每 120 ms
 ### 0.68.61
 
 - 针对 `ModelingCommandLifecycleEvent` 生命周期事件家族及其拦截权限（93 个规范 `PermissionIds`）更新内置插件开发指南、MCP 帮助目录与 SDK 覆盖台账。
+- 针对 `DeformerShapeLifecycleEvent` 与 `KeyformEditLifecycleEvent` 生命周期事件家族更新 MCP SDK 覆盖台账。
 
 ### 0.68.60
 

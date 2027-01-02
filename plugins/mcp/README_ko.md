@@ -651,6 +651,7 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 ### 0.68.61
 
 - `ModelingCommandLifecycleEvent` 수명 주기 이벤트 패밀리와 인터셉트 권한(정규 `PermissionIds` 93개)에 맞춰 번들 플러그인 개발 가이드, MCP 도움말 카탈로그 및 SDK 커버리지 대장을 업데이트했습니다.
+- `DeformerShapeLifecycleEvent` 및 `KeyformEditLifecycleEvent` 수명 주기 이벤트 패밀리에 맞춰 MCP SDK 커버리지 대장을 업데이트했습니다.
 
 ### 0.68.60
 

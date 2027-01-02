@@ -119,6 +119,19 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   observation phases require `turboism.cubism.model.observe` and the
   synchronous `BeforeVeto` state requires
   `turboism.cubism.animation-resource.intercept`.
+- `sdk.cubism.modeling.DeformerShapeLifecycleEvent` — deformer original-shape, Bezier
+  grid, smart-expand, and reshape mutations (`SET_ORIGINAL_SHAPE_AUTO_REFRESH`,
+  `LOCK_ORIGINAL_SHAPE_AUTO_REFRESH`, `RESTORE_ORIGINAL_SHAPE`,
+  `UPDATE_ORIGINAL_SHAPE`, `DELETE_ORIGINAL_SHAPE`, `REPLACE_BEZIER_GRID`,
+  `SMART_EXPAND`, `RESHAPE`); the observation phases require
+  `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state requires
+  `turboism.cubism.model.intercept`.
+- `sdk.cubism.modeling.KeyformEditLifecycleEvent` — ordinary keyform single-entry and
+  batch edits across Warp Deformers, Rotation Deformers, ArtMeshes, and Parts
+  (`SET_POSITIONS`, `SET_CANVAS_POSITIONS`, `SET_DRAW_ORDER`, `SET_OPACITY`,
+  `SET_MULTIPLY_COLOR`, `SET_SCREEN_COLOR`, `SET_FORMS`, `SET_KEYFORMS`,
+  `SET_VALUES`); the observation phases require `turboism.cubism.model.observe`
+  and the synchronous `BeforeVeto` state requires `turboism.cubism.model.intercept`.
 - `sdk.cubism.event.AnimationParameterGroupLifecycleEvent` — animation parameter
   group property edits (`SET_SHY_MODE`, `SET_FREEZE_MODE`, `SET_EXPANDED`),
   parameter-group native non-destructive frame-step edits
@@ -348,6 +361,8 @@ synchronous subtypes.
   `AnimationResourceLifecycleEvent.BeforeVeto`,
   `ParameterControllerLifecycleEvent.BeforeVeto`,
   `ParameterStructureLifecycleEvent.BeforeVeto`,
+  `DeformerShapeLifecycleEvent.BeforeVeto`,
+  `KeyformEditLifecycleEvent.BeforeVeto`,
   `ShapeCopyPasteLifecycleEvent.BeforeVeto`,
   `AnimationParameterBookmarkLifecycleEvent.BeforeVeto`,
   `AnimationParameterGroupLifecycleEvent.BeforeVeto`,

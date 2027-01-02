@@ -109,6 +109,12 @@
     "symbol": "dev.turboism.sdk.cubism.modeling.ImportLifecycleEvent",
     "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
   }, {
+    "symbol": "dev.turboism.sdk.cubism.modeling.DeformerShapeLifecycleEvent",
+    "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
+  }, {
+    "symbol": "dev.turboism.sdk.cubism.modeling.KeyformEditLifecycleEvent",
+    "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
+  }, {
     "symbol": "dev.turboism.sdk.cubism.export.ExportLifecycleEvent",
     "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
   }, {

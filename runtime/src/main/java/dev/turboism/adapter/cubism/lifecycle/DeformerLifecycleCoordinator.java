@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.lifecycle;
 
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
@@ -11,6 +12,7 @@ import dev.turboism.sdk.cubism.event.RotationDeformerFormEvent;
 import dev.turboism.sdk.cubism.event.WarpDeformerGridEvent;
 import dev.turboism.sdk.cubism.hook.DeformerHooks;
 import dev.turboism.sdk.cubism.model.Deformer;
+import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.model.RotationDeformer;
 import dev.turboism.sdk.cubism.model.RotationDeformerForm;
 import dev.turboism.sdk.cubism.model.WarpDeformer;
@@ -22,7 +24,7 @@ import java.util.Objects;
 import java.util.function.Consumer;
 
 /** Runtime-owned lifecycle coordinator for Warp and Rotation Deformer authoring writes. */
-public final class DeformerLifecycleCoordinator implements AutoCloseable {
+public final class DeformerLifecycleCoordinator implements AutoCloseable, DeferredSemanticLifecycleScope.VetoGuarded {
     /** Opacity operation id. */
     public static final String OPACITY_OPERATION_ID = "cubism.model.deformer.set-opacity";
     /** Visibility operation id. */
@@ -432,6 +434,79 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
                 if (!oldValue.equals(newValue)) hook.onWarpDeformerGridChanged(deformer, oldValue, newValue);
                 hook.afterReplaceWarpDeformerGrid(deformer, newValue);
             });
+        });
+    }
+
+    /**
+     * Runs the Warp Deformer current-keyform canvas-positions write pipeline through
+     * {@link WarpDeformerGridEvent}. Interceptors may cancel or substitute the candidate grid; when
+     * cancelled, this method returns cleanly without entering {@link DeferredSemanticLifecycleScope}
+     * or invoking {@code nativeOperation}.
+     *
+     * @param deformer the Warp Deformer being written
+     * @param requested canvas positions requested by the caller, before interception
+     * @param nativeOperation performs the actual Editor-side write with the effective canvas positions
+     * @throws NullPointerException when {@code deformer}, {@code requested}, or {@code nativeOperation} is null
+     * @throws IllegalStateException when invoked from within another Deformer lifecycle operation
+     */
+    public void setCurrentKeyformCanvasPositions(
+            final WarpDeformer deformer, final List<Point2> requested, final Consumer<List<Point2>> nativeOperation) {
+        Objects.requireNonNull(deformer, "deformer");
+        Objects.requireNonNull(requested, "canvasPositions");
+        Objects.requireNonNull(nativeOperation, "nativeOperation");
+        reentrancyGuard.runGuarded(WARP_GRID_OPERATION_ID, () -> {
+            List<Point2> effective = List.copyOf(requested);
+            final RuntimeEventBroker broker = registrations.eventBroker();
+            if (LifecycleRegistrationSupport.isObserved(broker, WarpDeformerGridEvent.Before.class)) {
+                final WarpGrid current = deformer.grid();
+                final WarpGrid requestedGrid =
+                        new WarpGrid(current.rows(), current.columns(), current.quadTransform(), effective);
+                final WarpDeformer detached = DetachedWarpDeformer.capture(deformer, deformer.getOpacity(), current);
+                final RuntimeEventBroker.TransformResult<WarpGrid> result = broker.publishRuntimeCancellableTransform(
+                        WarpDeformerGridEvent.Before.class,
+                        requestedGrid,
+                        candidate -> {
+                            final WarpDeformerGridEvent.Before.Callback callback =
+                                    WarpDeformerGridEvent.Before.openCallback(detached, requestedGrid, candidate);
+                            return LifecycleRegistrationSupport.transformCallback(callback::event, callback::close);
+                        },
+                        event -> ((WarpDeformerGridEvent.Before) event).grid(),
+                        Objects::nonNull);
+                if (result.isCancelled()) {
+                    return;
+                }
+                effective = result.value().controlPoints();
+            }
+            final List<Point2> finalEffective = effective;
+            DeferredSemanticLifecycleScope.enterIfPresent(
+                    () -> {
+                        final boolean hasOn =
+                                LifecycleRegistrationSupport.isObserved(broker, WarpDeformerGridEvent.On.class);
+                        final boolean hasAfter =
+                                LifecycleRegistrationSupport.isObserved(broker, WarpDeformerGridEvent.After.class);
+                        final WarpGrid oldValue = hasOn ? deformer.grid() : null;
+                        nativeOperation.accept(finalEffective);
+                        if (!hasOn && !hasAfter) {
+                            return Boolean.TRUE;
+                        }
+                        final WarpGrid newValue = deformer.grid();
+                        if (broker != null) {
+                            final boolean emitOn = hasOn && !oldValue.equals(newValue);
+                            if (!emitOn && !hasAfter) {
+                                return Boolean.TRUE;
+                            }
+                            final WarpDeformer detached =
+                                    DetachedWarpDeformer.capture(deformer, deformer.getOpacity(), newValue);
+                            if (emitOn) {
+                                broker.publishRuntime(new WarpDeformerGridEvent.On(detached, oldValue, newValue));
+                            }
+                            if (hasAfter) {
+                                broker.publishRuntime(new WarpDeformerGridEvent.After(detached, newValue));
+                            }
+                        }
+                        return Boolean.TRUE;
+                    },
+                    Boolean::booleanValue);
         });
     }
 

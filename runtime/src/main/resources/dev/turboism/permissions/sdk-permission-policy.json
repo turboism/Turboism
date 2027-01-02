@@ -1919,6 +1919,12 @@
       "eventType": "dev.turboism.sdk.cubism.event.AnimationParameterGroupLifecycleEvent$BeforeVeto",
       "permissions": [ "turboism.cubism.model.intercept" ]
     }, {
+      "eventType": "dev.turboism.sdk.cubism.modeling.DeformerShapeLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.model.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.modeling.KeyformEditLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.model.intercept" ]
+    }, {
       "eventType": "dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent$BeforeVeto",
       "permissions": [ "turboism.cubism.ow-viewer.intercept" ]
     }, {
@@ -2285,6 +2291,12 @@
       "permissions": [ "turboism.cubism.model.observe" ]
     }, {
       "eventType": "dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.modeling.DeformerShapeLifecycleEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.modeling.KeyformEditLifecycleEvent",
       "permissions": [ "turboism.cubism.model.observe" ]
     }, {
       "eventType": "dev.turboism.sdk.cubism.event.ParameterControllerLifecycleEvent",
@@ -5800,51 +5812,31 @@
       "operationId": "deformer.setOriginalShapeAutoRefresh",
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
-      "semantic": {
-        "kind": "runSemanticConfirmed",
-        "operation": "UPDATE_DEFORMER_PROPERTIES",
-        "subject": "delegate.id().value()"
-      }
+      "hook": "wrappers"
     }, {
       "method": "lockOriginalShapeAutoRefresh",
       "operationId": "deformer.lockOriginalShapeAutoRefresh",
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
-      "semantic": {
-        "kind": "runSemanticConfirmed",
-        "operation": "UPDATE_DEFORMER_PROPERTIES",
-        "subject": "delegate.id().value()"
-      }
+      "hook": "wrappers"
     }, {
       "method": "restoreOriginalShape",
       "operationId": "deformer.restoreOriginalShape",
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
-      "semantic": {
-        "kind": "runSemanticConfirmed",
-        "operation": "UPDATE_DEFORMER_PROPERTIES",
-        "subject": "delegate.id().value()"
-      }
+      "hook": "wrappers"
     }, {
       "method": "updateOriginalShape",
       "operationId": "deformer.updateOriginalShape",
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
-      "semantic": {
-        "kind": "runSemanticConfirmed",
-        "operation": "UPDATE_DEFORMER_PROPERTIES",
-        "subject": "delegate.id().value()"
-      }
+      "hook": "wrappers"
     }, {
       "method": "deleteOriginalShape",
       "operationId": "deformer.deleteOriginalShape",
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
-      "semantic": {
-        "kind": "runSemanticConfirmed",
-        "operation": "UPDATE_DEFORMER_PROPERTIES",
-        "subject": "delegate.id().value()"
-      }
+      "hook": "wrappers"
     }, {
       "method": "deleteAndReflectToChildren",
       "operationId": "deformer.deleteAndReflectToChildren",
@@ -7576,11 +7568,7 @@
       "operationId": "rotationDeformer.addRotationParameter",
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
-      "semantic": {
-        "kind": "runSemanticWithOutcome",
-        "operation": "MANAGE_DEFORMERS",
-        "subject": "rotation.id().value()"
-      }
+      "hook": "wrappers"
     } ]
   }, {
     "api": "dev.turboism.sdk.cubism.model.WarpDeformer",
@@ -7611,11 +7599,7 @@
       "operationId": "warpDeformer.replaceBezierGrid",
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
-      "semantic": {
-        "kind": "runSemanticConfirmed",
-        "operation": "REPLACE_WARP_DEFORMER_GRID",
-        "subject": "warp.id().value()"
-      }
+      "hook": "wrappers"
     }, {
       "method": "grid",
       "operationId": "warpDeformer.grid",
@@ -7692,21 +7676,13 @@
       "operationId": "warpDeformer.smartExpand",
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
-      "semantic": {
-        "kind": "runSemanticConfirmed",
-        "operation": "REPLACE_WARP_DEFORMER_GRID",
-        "subject": "warp.id().value()"
-      }
+      "hook": "wrappers"
     }, {
       "method": "reshape",
       "operationId": "warpDeformer.reshape",
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
-      "semantic": {
-        "kind": "runSemanticConfirmed",
-        "operation": "REPLACE_WARP_DEFORMER_GRID",
-        "subject": "warp.id().value()"
-      }
+      "hook": "wrappers"
     }, {
       "method": "validateContainment",
       "operationId": "warpDeformer.validateContainment",

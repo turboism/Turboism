@@ -38,8 +38,10 @@ import dev.turboism.sdk.cubism.model.WarpDeformer;
 import dev.turboism.sdk.cubism.model.WarpEvaluationSnapshot;
 import dev.turboism.sdk.cubism.model.WarpKeyformPositions;
 import dev.turboism.sdk.cubism.model.WarpKeyformValues;
+import dev.turboism.sdk.cubism.modeling.KeyformEditLifecycleEvent;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /** Custom keyform wrapper hooks invoked by generated permission-checked Cubism entity wrappers. */
 final class PermissionCheckedKeyformHooks {
@@ -51,85 +53,8 @@ final class PermissionCheckedKeyformHooks {
             final Drawable delegate,
             final List<ArtMeshAuthoringSnapshot.Coordinate> coordinates) {
         facade.requireModelRead("artMesh.ordinaryKeyform");
-        final var target = delegate.ordinaryKeyform(coordinates);
-        return new ArtMeshKeyform() {
-            @Override
-            public List<ArtMeshAuthoringSnapshot.Coordinate> coordinates() {
-                facade.requireModelRead("artMesh.keyform.coordinates");
-                return target.coordinates();
-            }
-
-            @Override
-            public ArtMeshAuthoringSnapshot.Form snapshot() {
-                facade.requireModelRead("artMesh.keyform.snapshot");
-                return target.snapshot();
-            }
-
-            @Override
-            public boolean defaultKeyform() {
-                facade.requireModelRead("artMesh.keyform.defaultKeyform");
-                return target.defaultKeyform();
-            }
-
-            @Override
-            public void setPositions(final List<Point2> positions) {
-                facade.requireModelWrite("artMesh.keyform.setPositions");
-                final var input = List.copyOf(positions);
-                facade.runSemantic(
-                        CubismOperation.SET_DRAWABLE_KEYFORM_POSITIONS,
-                        delegate.id().value() + ":" + target.snapshot().formGuid(),
-                        target::snapshot,
-                        () -> target.setPositions(input));
-            }
-
-            @Override
-            public void setDrawOrder(final int drawOrder) {
-                facade.requireModelWrite("artMesh.keyform.setDrawOrder");
-                if (drawOrder < 0 || drawOrder > 1000) {
-                    throw new IllegalArgumentException("keyform draw order must be between 0 and 1000");
-                }
-                facade.runSemantic(
-                        CubismOperation.SET_DRAWABLE_KEYFORM_DRAW_ORDER,
-                        delegate.id().value() + ":" + target.snapshot().formGuid(),
-                        target::snapshot,
-                        () -> target.setDrawOrder(drawOrder));
-            }
-
-            @Override
-            public void setOpacity(final float opacity) {
-                facade.requireModelWrite("artMesh.keyform.setOpacity");
-                if (!Float.isFinite(opacity) || opacity < 0f || opacity > 1f) {
-                    throw new IllegalArgumentException("ordinary opacity outside 0..1");
-                }
-                facade.runSemantic(
-                        CubismOperation.SET_DRAWABLE_KEYFORMS_BATCH,
-                        delegate.id().value() + ":" + target.snapshot().formGuid(),
-                        target::snapshot,
-                        () -> target.setOpacity(opacity));
-            }
-
-            @Override
-            public void setMultiplyColor(final Color color) {
-                facade.requireModelWrite("artMesh.keyform.setMultiplyColor");
-                Objects.requireNonNull(color, "color");
-                facade.runSemantic(
-                        CubismOperation.SET_DRAWABLE_KEYFORMS_BATCH,
-                        delegate.id().value() + ":" + target.snapshot().formGuid(),
-                        target::snapshot,
-                        () -> target.setMultiplyColor(color));
-            }
-
-            @Override
-            public void setScreenColor(final Color color) {
-                facade.requireModelWrite("artMesh.keyform.setScreenColor");
-                Objects.requireNonNull(color, "color");
-                facade.runSemantic(
-                        CubismOperation.SET_DRAWABLE_KEYFORMS_BATCH,
-                        delegate.id().value() + ":" + target.snapshot().formGuid(),
-                        target::snapshot,
-                        () -> target.setScreenColor(color));
-            }
-        };
+        return PermissionCheckedWrappers.wrapArtMeshKeyform(
+                facade, delegate, coordinates, delegate.ordinaryKeyform(coordinates));
     }
 
     static ArtMeshMorphKeyform morphKeyform(
@@ -205,68 +130,8 @@ final class PermissionCheckedKeyformHooks {
             final Part delegate,
             final List<PartAuthoringSnapshot.Coordinate> coordinates) {
         facade.requireModelRead("part.ordinaryKeyform");
-        final PartKeyform target = delegate.ordinaryKeyform(coordinates);
-        return new PartKeyform() {
-            @Override
-            public List<PartAuthoringSnapshot.Coordinate> coordinates() {
-                facade.requireModelRead("part.ordinaryKeyform.coordinates");
-                return target.coordinates();
-            }
-
-            @Override
-            public PartAuthoringSnapshot.Form snapshot() {
-                facade.requireModelRead("part.ordinaryKeyform.snapshot");
-                return target.snapshot();
-            }
-
-            @Override
-            public boolean defaultKeyform() {
-                facade.requireModelRead("part.ordinaryKeyform.defaultKeyform");
-                return target.defaultKeyform();
-            }
-
-            @Override
-            public void setOpacity(final float opacity) {
-                facade.requireModelWrite("part.ordinaryKeyform.setOpacity");
-                facade.runSemantic(
-                        CubismOperation.UPDATE_PART_COMPOSITING,
-                        delegate.id().value(),
-                        delegate::authoringSnapshot,
-                        () -> target.setOpacity(opacity));
-            }
-
-            @Override
-            public void setDrawOrder(final int drawOrder) {
-                facade.requireModelWrite("part.ordinaryKeyform.setDrawOrder");
-                facade.runSemantic(
-                        CubismOperation.UPDATE_PART_COMPOSITING,
-                        delegate.id().value(),
-                        delegate::authoringSnapshot,
-                        () -> target.setDrawOrder(drawOrder));
-            }
-
-            @Override
-            public void setMultiplyColor(final Color color) {
-                facade.requireModelWrite("part.ordinaryKeyform.setMultiplyColor");
-                final Color checked = Objects.requireNonNull(color, "color");
-                facade.runSemantic(
-                        CubismOperation.UPDATE_PART_COMPOSITING,
-                        delegate.id().value(),
-                        delegate::authoringSnapshot,
-                        () -> target.setMultiplyColor(checked));
-            }
-
-            @Override
-            public void setScreenColor(final Color color) {
-                facade.requireModelWrite("part.ordinaryKeyform.setScreenColor");
-                final Color checked = Objects.requireNonNull(color, "color");
-                facade.runSemantic(
-                        CubismOperation.UPDATE_PART_COMPOSITING,
-                        delegate.id().value(),
-                        delegate::authoringSnapshot,
-                        () -> target.setScreenColor(checked));
-            }
-        };
+        return PermissionCheckedWrappers.wrapPartKeyform(
+                facade, delegate, coordinates, delegate.ordinaryKeyform(coordinates));
     }
 
     static AliasKeyform ordinaryKeyform(
@@ -506,11 +371,21 @@ final class PermissionCheckedKeyformHooks {
             final List<ArtMeshKeyformPositions> edits) {
         facade.requireModelWrite("artMesh.setOrdinaryKeyformPositions");
         final var input = List.copyOf(edits);
-        facade.runSemantic(
+        final var events = facade.editorObjectLifecycle().keyformEditEvents();
+        final String entityId = delegate.id().value();
+        facade.runVetoGuardedSemantic(
+                events,
                 CubismOperation.SET_DRAWABLE_KEYFORM_POSITIONS_BATCH,
-                delegate.id().value(),
+                entityId,
                 delegate::authoringSnapshot,
-                () -> delegate.setOrdinaryKeyformPositions(expected, input));
+                () -> events.runVoidLifecycle(
+                        KeyformEditLifecycleEvent.EntityKind.ART_MESH,
+                        entityId,
+                        KeyformEditLifecycleEvent.Operation.SET_POSITIONS,
+                        Optional.empty(),
+                        input.size(),
+                        delegate::authoringSnapshot,
+                        () -> delegate.setOrdinaryKeyformPositions(expected, input)));
     }
 
     static void setOrdinaryKeyformDrawOrders(
@@ -520,11 +395,21 @@ final class PermissionCheckedKeyformHooks {
             final List<ArtMeshKeyformDrawOrder> edits) {
         facade.requireModelWrite("artMesh.setOrdinaryKeyformDrawOrders");
         final var input = List.copyOf(edits);
-        facade.runSemantic(
+        final var events = facade.editorObjectLifecycle().keyformEditEvents();
+        final String entityId = delegate.id().value();
+        facade.runVetoGuardedSemantic(
+                events,
                 CubismOperation.SET_DRAWABLE_KEYFORM_DRAW_ORDERS_BATCH,
-                delegate.id().value(),
+                entityId,
                 delegate::authoringSnapshot,
-                () -> delegate.setOrdinaryKeyformDrawOrders(expected, input));
+                () -> events.runVoidLifecycle(
+                        KeyformEditLifecycleEvent.EntityKind.ART_MESH,
+                        entityId,
+                        KeyformEditLifecycleEvent.Operation.SET_DRAW_ORDER,
+                        Optional.empty(),
+                        input.size(),
+                        delegate::authoringSnapshot,
+                        () -> delegate.setOrdinaryKeyformDrawOrders(expected, input)));
     }
 
     static void setOrdinaryKeyforms(
@@ -536,11 +421,21 @@ final class PermissionCheckedKeyformHooks {
         facade.requireModelWrite("artMesh.setOrdinaryKeyforms");
         final var input = List.copyOf(positions);
         final var orders = List.copyOf(drawOrders);
-        facade.runSemantic(
+        final var events = facade.editorObjectLifecycle().keyformEditEvents();
+        final String entityId = delegate.id().value();
+        facade.runVetoGuardedSemantic(
+                events,
                 CubismOperation.SET_DRAWABLE_KEYFORMS_BATCH,
-                delegate.id().value(),
+                entityId,
                 delegate::authoringSnapshot,
-                () -> delegate.setOrdinaryKeyforms(expected, input, orders));
+                () -> events.runVoidLifecycle(
+                        KeyformEditLifecycleEvent.EntityKind.ART_MESH,
+                        entityId,
+                        KeyformEditLifecycleEvent.Operation.SET_KEYFORMS,
+                        Optional.empty(),
+                        input.size() + orders.size(),
+                        delegate::authoringSnapshot,
+                        () -> delegate.setOrdinaryKeyforms(expected, input, orders)));
     }
 
     static void setOrdinaryKeyformValues(
@@ -550,11 +445,21 @@ final class PermissionCheckedKeyformHooks {
             final List<ArtMeshKeyformValues> edits) {
         facade.requireModelWrite("artMesh.setOrdinaryKeyformValues");
         final var input = List.copyOf(edits);
-        facade.runSemantic(
+        final var events = facade.editorObjectLifecycle().keyformEditEvents();
+        final String entityId = delegate.id().value();
+        facade.runVetoGuardedSemantic(
+                events,
                 CubismOperation.SET_DRAWABLE_KEYFORMS_BATCH,
-                delegate.id().value(),
+                entityId,
                 delegate::authoringSnapshot,
-                () -> delegate.setOrdinaryKeyformValues(expected, input));
+                () -> events.runVoidLifecycle(
+                        KeyformEditLifecycleEvent.EntityKind.ART_MESH,
+                        entityId,
+                        KeyformEditLifecycleEvent.Operation.SET_VALUES,
+                        Optional.empty(),
+                        input.size(),
+                        delegate::authoringSnapshot,
+                        () -> delegate.setOrdinaryKeyformValues(expected, input)));
     }
 
     static void setOrdinaryKeyformValues(
@@ -578,11 +483,19 @@ final class PermissionCheckedKeyformHooks {
             final List<PartKeyformValues> edits) {
         facade.requireModelWrite("part.setOrdinaryKeyformValues");
         final var input = List.copyOf(edits);
-        facade.runSemantic(
+        final var events = facade.partLifecycle().keyformEditEvents();
+        final String entityId = delegate.id().value();
+        facade.runVetoGuardedSemanticConfirmed(
+                events,
                 CubismOperation.UPDATE_PART_COMPOSITING,
-                delegate.id().value(),
-                delegate::authoringSnapshot,
-                () -> delegate.setOrdinaryKeyformValues(expected, input));
+                entityId,
+                () -> events.runVoidLifecycle(
+                        KeyformEditLifecycleEvent.EntityKind.PART,
+                        entityId,
+                        KeyformEditLifecycleEvent.Operation.SET_VALUES,
+                        Optional.empty(),
+                        input.size(),
+                        () -> delegate.setOrdinaryKeyformValues(expected, input)));
     }
 
     static void setOrdinaryKeyformForms(
@@ -592,11 +505,19 @@ final class PermissionCheckedKeyformHooks {
             final List<RotationKeyformForm> edits) {
         facade.requireModelWrite("rotationDeformer.setOrdinaryKeyformForms");
         final var input = List.copyOf(edits);
-        facade.runSemantic(
+        final var events = facade.editorObjectLifecycle().keyformEditEvents();
+        final String entityId = rotation.id().value();
+        facade.runVetoGuardedSemanticConfirmed(
+                events,
                 CubismOperation.SET_ROTATION_KEYFORM_FORMS_BATCH,
-                rotation.id().value(),
-                rotation::authoringSnapshot,
-                () -> rotation.setOrdinaryKeyformForms(expected, input));
+                entityId,
+                () -> events.runVoidLifecycle(
+                        KeyformEditLifecycleEvent.EntityKind.ROTATION_DEFORMER,
+                        entityId,
+                        KeyformEditLifecycleEvent.Operation.SET_FORMS,
+                        Optional.empty(),
+                        input.size(),
+                        () -> rotation.setOrdinaryKeyformForms(expected, input)));
     }
 
     static void setOrdinaryKeyformValues(
@@ -606,11 +527,19 @@ final class PermissionCheckedKeyformHooks {
             final List<RotationKeyformValues> edits) {
         facade.requireModelWrite("rotationDeformer.setOrdinaryKeyformValues");
         final var input = List.copyOf(edits);
-        facade.runSemantic(
+        final var events = facade.editorObjectLifecycle().keyformEditEvents();
+        final String entityId = rotation.id().value();
+        facade.runVetoGuardedSemanticConfirmed(
+                events,
                 CubismOperation.SET_ROTATION_KEYFORM_FORMS_BATCH,
-                rotation.id().value(),
-                rotation::authoringSnapshot,
-                () -> rotation.setOrdinaryKeyformValues(expected, input));
+                entityId,
+                () -> events.runVoidLifecycle(
+                        KeyformEditLifecycleEvent.EntityKind.ROTATION_DEFORMER,
+                        entityId,
+                        KeyformEditLifecycleEvent.Operation.SET_VALUES,
+                        Optional.empty(),
+                        input.size(),
+                        () -> rotation.setOrdinaryKeyformValues(expected, input)));
     }
 
     static void createMorphKeyform(
@@ -637,11 +566,13 @@ final class PermissionCheckedKeyformHooks {
             final List<Point2> canvasControlPoints) {
         facade.requireModelWrite("warpDeformer.setCurrentKeyformCanvasPositions");
         final var input = List.copyOf(canvasControlPoints);
-        facade.runSemantic(
+        final var coordinator = facade.editorObjectLifecycle().deformer();
+        facade.runVetoGuardedSemanticConfirmed(
+                coordinator,
                 CubismOperation.SET_WARP_KEYFORM_POSITIONS_BATCH,
                 warp.id().value(),
-                warp::evaluationSnapshot,
-                () -> warp.setCurrentKeyformCanvasPositions(expected, input));
+                () -> coordinator.setCurrentKeyformCanvasPositions(
+                        warp, input, effective -> warp.setCurrentKeyformCanvasPositions(expected, effective)));
     }
 
     static void setOrdinaryKeyformPositions(
@@ -651,11 +582,19 @@ final class PermissionCheckedKeyformHooks {
             final List<WarpKeyformPositions> edits) {
         facade.requireModelWrite("warpDeformer.setOrdinaryKeyformPositions");
         final var input = List.copyOf(edits);
-        facade.runSemantic(
+        final var events = facade.editorObjectLifecycle().keyformEditEvents();
+        final String entityId = warp.id().value();
+        facade.runVetoGuardedSemanticConfirmed(
+                events,
                 CubismOperation.SET_WARP_KEYFORM_POSITIONS_BATCH,
-                warp.id().value(),
-                warp::authoringSnapshot,
-                () -> warp.setOrdinaryKeyformPositions(expected, input));
+                entityId,
+                () -> events.runVoidLifecycle(
+                        KeyformEditLifecycleEvent.EntityKind.WARP_DEFORMER,
+                        entityId,
+                        KeyformEditLifecycleEvent.Operation.SET_POSITIONS,
+                        Optional.empty(),
+                        input.size(),
+                        () -> warp.setOrdinaryKeyformPositions(expected, input)));
     }
 
     static void setOrdinaryKeyformCanvasPositions(
@@ -665,11 +604,19 @@ final class PermissionCheckedKeyformHooks {
             final List<WarpKeyformPositions> edits) {
         facade.requireModelWrite("warpDeformer.setOrdinaryKeyformCanvasPositions");
         final var input = List.copyOf(edits);
-        facade.runSemantic(
+        final var events = facade.editorObjectLifecycle().keyformEditEvents();
+        final String entityId = warp.id().value();
+        facade.runVetoGuardedSemanticConfirmed(
+                events,
                 CubismOperation.SET_WARP_KEYFORM_POSITIONS_BATCH,
-                warp.id().value(),
-                warp::authoringSnapshot,
-                () -> warp.setOrdinaryKeyformCanvasPositions(expected, input));
+                entityId,
+                () -> events.runVoidLifecycle(
+                        KeyformEditLifecycleEvent.EntityKind.WARP_DEFORMER,
+                        entityId,
+                        KeyformEditLifecycleEvent.Operation.SET_CANVAS_POSITIONS,
+                        Optional.empty(),
+                        input.size(),
+                        () -> warp.setOrdinaryKeyformCanvasPositions(expected, input)));
     }
 
     static void setOrdinaryKeyformValues(
@@ -679,11 +626,19 @@ final class PermissionCheckedKeyformHooks {
             final List<WarpKeyformValues> edits) {
         facade.requireModelWrite("warpDeformer.setOrdinaryKeyformValues");
         final var input = List.copyOf(edits);
-        facade.runSemantic(
+        final var events = facade.editorObjectLifecycle().keyformEditEvents();
+        final String entityId = warp.id().value();
+        facade.runVetoGuardedSemanticConfirmed(
+                events,
                 CubismOperation.SET_WARP_KEYFORM_POSITIONS_BATCH,
-                warp.id().value(),
-                warp::authoringSnapshot,
-                () -> warp.setOrdinaryKeyformValues(expected, input));
+                entityId,
+                () -> events.runVoidLifecycle(
+                        KeyformEditLifecycleEvent.EntityKind.WARP_DEFORMER,
+                        entityId,
+                        KeyformEditLifecycleEvent.Operation.SET_VALUES,
+                        Optional.empty(),
+                        input.size(),
+                        () -> warp.setOrdinaryKeyformValues(expected, input)));
     }
 
     static void createOpacityMorphKeyform(

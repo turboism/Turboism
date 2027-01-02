@@ -370,6 +370,8 @@ class EventFamilyPermissionContractTest {
                 dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent.BeforeVeto.class,
                 dev.turboism.sdk.cubism.event.ParameterControllerLifecycleEvent.BeforeVeto.class,
                 dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.BeforeVeto.class,
+                dev.turboism.sdk.cubism.modeling.DeformerShapeLifecycleEvent.BeforeVeto.class,
+                dev.turboism.sdk.cubism.modeling.KeyformEditLifecycleEvent.BeforeVeto.class,
                 dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.BeforeVeto.class,
                 dev.turboism.sdk.cubism.modeling.DeformBrushLifecycleEvent.BeforeVeto.class,
                 dev.turboism.sdk.cubism.modeling.ModelingGuideLifecycleEvent.BeforeVeto.class,
