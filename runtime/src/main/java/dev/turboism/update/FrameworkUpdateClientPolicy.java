@@ -1,5 +1,6 @@
 package dev.turboism.update;
 
+import dev.turboism.update.apply.FrameworkUpdateResources;
 import java.io.IOException;
 import java.net.URI;
 

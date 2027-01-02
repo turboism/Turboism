@@ -14,7 +14,10 @@
       "applyDescriptorSuffix": "L@{cubism.doc.model.affecter.glue.a.a};Lcom/live2d/undo/GroupUndo;)V",
       "awtField": "f",
       "bezierCacheKeyClass": "@binary:cubism.doc.model.extension.warpBezier.d",
+      "cBezierGrid.getCompatiblePointRef": "getCompatiblePointRef",
       "cWarpDeformer.setBezierControllerCache": "setBezierControllerCache",
+      "cWarpDeformerBezierExtension.setBezierCol": "setBezierCol",
+      "cWarpDeformerBezierExtension.setBezierRow": "setBezierRow",
       "canvasWrapperClass": "@binary:cubism.doc.model.deformer.warp.r",
       "canvasWrapperMethod": "a",
       "companionField": "b",
@@ -74,6 +77,9 @@
       "warpDeformerForm.getAllPointRef": "getAllPointRef",
       "warpDeformerForm.getPositions": "getPositions",
       "warpDeformerForm.getSource": "getSource",
+      "warpDeformerSetting.getCurrentWarpEditType": "getCurrentWarpEditType",
+      "warpDeformerSetting.setCurrentWarpEditType": "setCurrentWarpEditType",
+      "warpPointRef.getPosOnCanvas": "getPosOnCanvas",
       "warpSplitBoxField": "m"
     },
     "overrides": {

@@ -202,9 +202,10 @@ public final class PerformanceSettingsConfig {
 
     private static final int UNVERSIONED_OPTIMIZATION_DEFAULTS_VERSION = 0;
     private static final int V1_OPTIMIZATION_DEFAULTS_VERSION = 1;
+    private static final int V2_OPTIMIZATION_DEFAULTS_VERSION = 2;
 
     /** Current optimization defaults migration epoch written to migrated and fresh configs. */
-    public static final int CURRENT_OPTIMIZATION_DEFAULTS_VERSION = 2;
+    public static final int CURRENT_OPTIMIZATION_DEFAULTS_VERSION = 3;
 
     private static final String LAUNCHER_FIELD = "launcher";
 
@@ -310,7 +311,7 @@ public final class PerformanceSettingsConfig {
     }
 
     /**
-     * Migrates unversioned or v1 optimization defaults once toward the current epoch while
+     * Migrates unversioned, v1, or v2 optimization defaults once toward the current epoch while
      * preserving an explicit {@code OFF} preset, and stamps {@link #OPTIMIZATION_DEFAULTS_VERSION_FIELD}.
      *
      * @param root configuration document to migrate in place
@@ -325,6 +326,11 @@ public final class PerformanceSettingsConfig {
             fillMissingOptimizationsAsFalse(root);
         } else if (version == V1_OPTIMIZATION_DEFAULTS_VERSION) {
             promoteLauncherFieldIfFalse(root, OptimizationCatalog.MESA_GL_THREAD.key());
+            promoteLauncherFieldIfFalse(root, OptimizationCatalog.INCREMENTAL_UPDATE.key());
+            promoteLauncherFieldIfFalse(root, OptimizationCatalog.INCREMENTAL_UPDATE_AFFECTERS.key());
+        } else if (version == V2_OPTIMIZATION_DEFAULTS_VERSION) {
+            promoteLauncherFieldIfFalse(root, OptimizationCatalog.INCREMENTAL_UPDATE.key());
+            promoteLauncherFieldIfFalse(root, OptimizationCatalog.INCREMENTAL_UPDATE_AFFECTERS.key());
         } else {
             for (final Optimization optimization : OptimizationCatalog.legacyPromotedDefaults()) {
                 promoteLauncherFieldIfFalse(root, optimization.key());
@@ -336,7 +342,12 @@ public final class PerformanceSettingsConfig {
 
     private static boolean shouldPromoteOnRead(final int version, final Field field) {
         if (version == V1_OPTIMIZATION_DEFAULTS_VERSION) {
-            return field == Field.MESA_GL_THREAD;
+            return field == Field.MESA_GL_THREAD
+                    || field == Field.INCREMENTAL_UPDATE
+                    || field == Field.INCREMENTAL_UPDATE_AFFECTERS;
+        }
+        if (version == V2_OPTIMIZATION_DEFAULTS_VERSION) {
+            return field == Field.INCREMENTAL_UPDATE || field == Field.INCREMENTAL_UPDATE_AFFECTERS;
         }
         return OptimizationCatalog.isLegacyPromotedDefaultKey(field.key);
     }
@@ -382,7 +393,7 @@ public final class PerformanceSettingsConfig {
         if (version >= CURRENT_OPTIMIZATION_DEFAULTS_VERSION) {
             return false;
         }
-        if (version == V1_OPTIMIZATION_DEFAULTS_VERSION) {
+        if (version >= V1_OPTIMIZATION_DEFAULTS_VERSION) {
             return true;
         }
         return isExplicitOffPreset(root) || hasEnabledPersistedOptimization(root);
