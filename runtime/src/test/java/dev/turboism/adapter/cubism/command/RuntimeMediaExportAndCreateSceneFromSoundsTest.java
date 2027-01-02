@@ -1,9 +1,11 @@
 package dev.turboism.adapter.cubism.command;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor;
 import dev.turboism.core.runtime.DefaultWorkBudgetPolicy;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
@@ -28,15 +30,29 @@ import dev.turboism.task.RuntimePluginTaskScheduler;
 import dev.turboism.test.Stubs;
 import dev.turboism.userfile.RuntimeUserFileAccessService;
 import dev.turboism.userfile.UserFileGrantSource;
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import javax.sound.sampled.AudioFileFormat;
+import javax.sound.sampled.AudioFormat;
+import javax.sound.sampled.AudioInputStream;
+import javax.sound.sampled.AudioSystem;
+import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -468,6 +484,251 @@ final class RuntimeMediaExportAndCreateSceneFromSoundsTest {
                     List.of("ParamMouthOpenY");
             VerifiedEditorFileCommandOperationsTest.FakeHost.FakeSoundTrack.failSoundLevelForFile = null;
         }
+    }
+
+    @Test
+    void createSceneFromSoundsPreSamplesRealWavOffEdtWithZeroRemoveCallsAndConsistentCurve() throws Exception {
+        final Path wav1 = writeSyntheticPcmWav(tempDir.resolve("speech1.wav"), 44100f, 2, 1.0, 320.0, true);
+        final Path wav2 = writeSyntheticPcmWav(tempDir.resolve("speech2.wav"), 48000f, 1, 0.8, 440.0, false);
+        final ExecutorService worker = Executors.newSingleThreadExecutor(r -> {
+            final Thread t = new Thread(r, "test-create-scene-worker");
+            t.setDaemon(true);
+            return t;
+        });
+        try {
+            VerifiedEditorFileCommandOperationsTest.FakeHost.FakeModelTrackCompanion.nextLipSyncParams =
+                    List.of("ParamMouthOpenY");
+            VerifiedEditorFileCommandOperationsTest.FakeHost.FakeSoundTrack.failSoundLevelForFile = null;
+            VerifiedEditorFileCommandOperationsTest.FakeHost.FakeSoundTrack.defaultDuration = 20;
+
+            final VerifiedEditorFileCommandOperationsTest.FakeHost host =
+                    new VerifiedEditorFileCommandOperationsTest.FakeHost();
+            host.app.viewContext = host.sceneView;
+            final VerifiedCreateSceneFromSoundsExecutor executor = createSceneExecutor(host, "5.3.05");
+
+            final AtomicBoolean stage2RanOffEdt = new AtomicBoolean(false);
+            final AtomicReference<String> stage2ThreadName = new AtomicReference<>();
+            final Executor trackingExecutor = task -> worker.execute(() -> {
+                stage2RanOffEdt.set(!SwingUtilities.isEventDispatchThread());
+                stage2ThreadName.set(Thread.currentThread().getName());
+                task.run();
+            });
+
+            final CompletableFuture<EditorCommandResult> future = executor.executeAsync(
+                    List.of(wav1.toRealPath().toFile(), wav2.toRealPath().toFile()),
+                    Optional.empty(),
+                    trackingExecutor);
+            final EditorCommandResult result = future.get(10, TimeUnit.SECONDS);
+
+            assertEquals(EditorCommandResult.Status.EXECUTED, result.status());
+            assertTrue(stage2RanOffEdt.get(), "Stage 2 decoding/pre-sampling must run off the Swing EDT");
+            assertEquals("test-create-scene-worker", stage2ThreadName.get());
+            assertEquals(2, host.sceneDoc.content.addedScenes.size());
+            assertEquals(1, host.sceneDoc.editMode.committedGroups.size());
+
+            for (final VerifiedEditorFileCommandOperationsTest.FakeHost.FakeSceneSource scene :
+                    host.sceneDoc.content.addedScenes) {
+                final VerifiedEditorFileCommandOperationsTest.FakeHost.FakeSoundTrack soundTrack =
+                        (VerifiedEditorFileCommandOperationsTest.FakeHost.FakeSoundTrack) scene.tracks.get(0);
+                final VerifiedEditorFileCommandOperationsTest.FakeHost.FakeModelTrack modelTrack =
+                        (VerifiedEditorFileCommandOperationsTest.FakeHost.FakeModelTrack) scene.tracks.get(1);
+                final VerifiedEditorFileCommandOperationsTest.FakeHost.FakeMutableSequence sequence =
+                        modelTrack.lipSyncEffect.soundLevelAttr.sequence;
+
+                assertEquals(
+                        0,
+                        soundTrack.soundLevelCalls,
+                        "Real WAV must be pre-sampled off-EDT without host getSoundLevel");
+                assertEquals(
+                        0, sequence.removedCount, "Fresh empty CMutableSequence must not call removeDoubleValueAuto");
+                assertEquals(1, sequence.optimizeCount);
+                // Duration 20 -> even frames 0, 2, 4, ..., 20 -> 11 keyframes
+                assertEquals(11, sequence.keyframes.size());
+                boolean hasNonZero = false;
+                for (final Map.Entry<Integer, Double> entry : sequence.keyframes.entrySet()) {
+                    assertEquals(0, entry.getKey() % 2, "Only even frames should be written");
+                    assertTrue(entry.getValue() >= 0.0 && entry.getValue() <= 1.0);
+                    if (entry.getValue() > 0.0) {
+                        hasNonZero = true;
+                    }
+                }
+                assertTrue(hasNonZero, "Active PCM WAV must produce non-zero lip-sync levels");
+            }
+        } finally {
+            worker.shutdownNow();
+            VerifiedEditorFileCommandOperationsTest.FakeHost.FakeModelTrackCompanion.nextLipSyncParams =
+                    List.of("ParamMouthOpenY");
+            VerifiedEditorFileCommandOperationsTest.FakeHost.FakeSoundTrack.failSoundLevelForFile = null;
+            VerifiedEditorFileCommandOperationsTest.FakeHost.FakeSoundTrack.defaultDuration = 10;
+        }
+    }
+
+    @Test
+    void createSceneFromSoundsAbortsWithInvalidStateWhenActiveContextChangesDuringStage2() throws Exception {
+        final Path wav = writeSyntheticPcmWav(tempDir.resolve("invalidation.wav"), 44100f, 1, 0.5, 440.0, false);
+        final ExecutorService worker = Executors.newSingleThreadExecutor(r -> {
+            final Thread t = new Thread(r, "test-invalidation-worker");
+            t.setDaemon(true);
+            return t;
+        });
+        try {
+            VerifiedEditorFileCommandOperationsTest.FakeHost.FakeModelTrackCompanion.nextLipSyncParams =
+                    List.of("ParamMouthOpenY");
+            VerifiedEditorFileCommandOperationsTest.FakeHost.FakeSoundTrack.failSoundLevelForFile = null;
+            VerifiedEditorFileCommandOperationsTest.FakeHost.FakeSoundTrack.defaultDuration = 10;
+
+            // Case 1: Active document is closed (viewContext cleared) while Stage 2 is in flight
+            final VerifiedEditorFileCommandOperationsTest.FakeHost host1 =
+                    new VerifiedEditorFileCommandOperationsTest.FakeHost();
+            host1.app.viewContext = host1.sceneView;
+            final VerifiedCreateSceneFromSoundsExecutor executor1 = createSceneExecutor(host1, "5.3.05");
+
+            final CountDownLatch stage2Entered1 = new CountDownLatch(1);
+            final CountDownLatch allowStage2Finish1 = new CountDownLatch(1);
+            final CompletableFuture<EditorCommandResult> future1 = executor1.executeAsync(
+                    List.of(wav.toRealPath().toFile()),
+                    Optional.empty(),
+                    task -> worker.execute(() -> {
+                        stage2Entered1.countDown();
+                        try {
+                            allowStage2Finish1.await(5, TimeUnit.SECONDS);
+                        } catch (InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                        }
+                        task.run();
+                    }));
+            assertTrue(stage2Entered1.await(5, TimeUnit.SECONDS));
+            SwingUtilities.invokeAndWait(() -> host1.app.viewContext = null);
+            allowStage2Finish1.countDown();
+
+            final EditorCommandResult result1 = future1.get(10, TimeUnit.SECONDS);
+            assertEquals(EditorCommandResult.Status.INVALID_STATE, result1.status());
+            assertTrue(host1.sceneDoc.animation.resourceManager.rootGroup.entries.isEmpty());
+            assertTrue(host1.sceneDoc.content.addedScenes.isEmpty());
+            assertTrue(host1.sceneDoc.content.sceneDocs.isEmpty());
+            assertTrue(host1.sceneDoc.editMode.committedGroups.isEmpty());
+            assertEquals(0, host1.sceneDoc.editMode.cancelCount);
+
+            // Case 2: editMode becomes active while Stage 2 is in flight
+            final VerifiedEditorFileCommandOperationsTest.FakeHost host2 =
+                    new VerifiedEditorFileCommandOperationsTest.FakeHost();
+            host2.app.viewContext = host2.sceneView;
+            final VerifiedCreateSceneFromSoundsExecutor executor2 = createSceneExecutor(host2, "5.3.05");
+
+            final CountDownLatch stage2Entered2 = new CountDownLatch(1);
+            final CountDownLatch allowStage2Finish2 = new CountDownLatch(1);
+            final CompletableFuture<EditorCommandResult> future2 = executor2.executeAsync(
+                    List.of(wav.toRealPath().toFile()),
+                    Optional.empty(),
+                    task -> worker.execute(() -> {
+                        stage2Entered2.countDown();
+                        try {
+                            allowStage2Finish2.await(5, TimeUnit.SECONDS);
+                        } catch (InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                        }
+                        task.run();
+                    }));
+            assertTrue(stage2Entered2.await(5, TimeUnit.SECONDS));
+            SwingUtilities.invokeAndWait(() -> host2.sceneDoc.editMode.begin("concurrent edit"));
+            allowStage2Finish2.countDown();
+
+            final EditorCommandResult result2 = future2.get(10, TimeUnit.SECONDS);
+            assertEquals(EditorCommandResult.Status.INVALID_STATE, result2.status());
+            assertTrue(host2.sceneDoc.animation.resourceManager.rootGroup.entries.isEmpty());
+            assertTrue(host2.sceneDoc.content.addedScenes.isEmpty());
+            assertTrue(host2.sceneDoc.content.sceneDocs.isEmpty());
+            assertTrue(host2.sceneDoc.editMode.committedGroups.isEmpty());
+            assertTrue(host2.sceneDoc.editMode.isEditing());
+        } finally {
+            worker.shutdownNow();
+            VerifiedEditorFileCommandOperationsTest.FakeHost.FakeModelTrackCompanion.nextLipSyncParams =
+                    List.of("ParamMouthOpenY");
+            VerifiedEditorFileCommandOperationsTest.FakeHost.FakeSoundTrack.failSoundLevelForFile = null;
+        }
+    }
+
+    @Test
+    void createSceneFromSoundsStage2IoFailureLeavesHostUntouchedWithoutEnteringEditMode() throws Exception {
+        final Path validWav = writeSyntheticPcmWav(tempDir.resolve("valid.wav"), 44100f, 1, 0.5, 440.0, false);
+        final File missingWav = tempDir.resolve("does-not-exist.wav").toFile();
+        try {
+            VerifiedEditorFileCommandOperationsTest.FakeHost.FakeModelTrackCompanion.nextLipSyncParams =
+                    List.of("ParamMouthOpenY");
+            VerifiedEditorFileCommandOperationsTest.FakeHost.FakeSoundTrack.failSoundLevelForFile = null;
+            VerifiedEditorFileCommandOperationsTest.FakeHost.FakeSoundTrack.defaultDuration = 10;
+
+            final VerifiedEditorFileCommandOperationsTest.FakeHost host =
+                    new VerifiedEditorFileCommandOperationsTest.FakeHost();
+            host.app.viewContext = host.sceneView;
+            final VerifiedEditorFileCommandOperationsTest.FakeHost.FakeLinkedSound preExisting =
+                    new VerifiedEditorFileCommandOperationsTest.FakeHost.FakeLinkedSound(
+                            validWav.toRealPath().toFile());
+            host.sceneDoc.animation.resourceManager.rootGroup.add(preExisting, -1);
+
+            final EditorCommandResult result = host.ops("5.3.05")
+                    .executeCreateSceneFromSounds(
+                            List.of(validWav.toRealPath().toFile(), missingWav), Optional.empty());
+            assertEquals(EditorCommandResult.Status.FAILED, result.status());
+            assertEquals(1, host.sceneDoc.animation.resourceManager.rootGroup.entries.size());
+            org.junit.jupiter.api.Assertions.assertSame(
+                    preExisting, host.sceneDoc.animation.resourceManager.rootGroup.entries.get(0));
+            assertTrue(host.sceneDoc.content.sceneDocs.isEmpty());
+            assertTrue(host.sceneDoc.content.addedScenes.isEmpty());
+            assertFalse(host.sceneDoc.editMode.isEditing());
+            assertEquals(0, host.sceneDoc.editMode.cancelCount);
+            assertTrue(host.sceneDoc.editMode.committedGroups.isEmpty());
+        } finally {
+            VerifiedEditorFileCommandOperationsTest.FakeHost.FakeModelTrackCompanion.nextLipSyncParams =
+                    List.of("ParamMouthOpenY");
+            VerifiedEditorFileCommandOperationsTest.FakeHost.FakeSoundTrack.failSoundLevelForFile = null;
+        }
+    }
+
+    private static Path writeSyntheticPcmWav(
+            final Path path,
+            final float sampleRate,
+            final int channels,
+            final double seconds,
+            final double freqHz,
+            final boolean modulate)
+            throws Exception {
+        final int totalFrames = (int) Math.round(sampleRate * seconds);
+        final AudioFormat format = new AudioFormat(sampleRate, 16, channels, true, false);
+        final byte[] pcm = new byte[totalFrames * channels * 2];
+        for (int i = 0; i < totalFrames; i++) {
+            final double t = i / (double) sampleRate;
+            final double env = modulate ? (0.5 + 0.5 * Math.sin(2.0 * Math.PI * 3.0 * t)) : 1.0;
+            final double val = freqHz == 0.0 ? 0.0 : env * 0.7 * Math.sin(2.0 * Math.PI * freqHz * t);
+            final short sample = (short) Math.round(val * 32767.0);
+            for (int c = 0; c < channels; c++) {
+                final int idx = (i * channels + c) * 2;
+                pcm[idx] = (byte) (sample & 0xFF);
+                pcm[idx + 1] = (byte) ((sample >> 8) & 0xFF);
+            }
+        }
+        try (AudioInputStream ais = new AudioInputStream(new ByteArrayInputStream(pcm), format, totalFrames)) {
+            AudioSystem.write(ais, AudioFileFormat.Type.WAVE, path.toFile());
+        }
+        return path;
+    }
+
+    private static VerifiedCreateSceneFromSoundsExecutor createSceneExecutor(
+            final VerifiedEditorFileCommandOperationsTest.FakeHost host, final String version) {
+        final VerifiedEditorFileCommandOperations fileOps = new VerifiedEditorFileCommandOperations(
+                host.fileResolver(version),
+                host.fileModelResolver(version),
+                VerifiedTypedEditorCommandOperations.Aliases.FILE_APP_INSTANCE,
+                null,
+                null);
+        return new VerifiedCreateSceneFromSoundsExecutor(
+                () -> fileOps.resolver,
+                () -> fileOps.sceneContext.hasSceneAnimationAliases(),
+                fileOps::hasAll,
+                fileOps::activeSceneDocument,
+                doc -> fileOps.sceneContext.animationContent(doc),
+                () -> fileOps.sceneContext.activeAnimation(),
+                fileOps::resolveLive2DModelTrack);
     }
 
     private static RuntimeEditorCommandService verifiedCreateSceneService(
