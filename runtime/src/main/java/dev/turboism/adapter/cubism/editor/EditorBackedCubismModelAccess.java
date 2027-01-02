@@ -218,6 +218,7 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
                 this.objectReadAccess.bindingReads(),
                 this.authoringWriter,
                 this.objectCallSites);
+        this.aliasAccess.bindHierarchyEditAccess(this.hierarchyEditAccess);
         this.statisticsAccess = new EditorModelStatisticsAccess(resolver, this::requireCurrent, this.coreCallSites);
         this.conflictPolygonAccess =
                 new EditorHostConflictPolygonAccess(resolver, this::requireCurrent, this.objectCallSites);
@@ -250,8 +251,7 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
             public <T> AuthoringTransactionResult<T> execute(
                     final AuthoringTransactionOptions options, final AuthoringTransactionWork<T> work) {
                 Objects.requireNonNull(work, "work");
-                // Suppress asynchronous parameter completion observers during grouped transactions
-                // so batch sweeps do not trigger post-transaction partner drift or extra Undo entries.
+                // Suppress async parameter completion observers during grouped transactions.
                 return delegate.execute(
                         options, () -> ParameterLifecycleCoordinator.runWithSuppressedCompletionObservers(work::run));
             }
@@ -380,7 +380,6 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
 
     /**
      * Binds the session event broker supplier used by warp mirror post-commit domain events.
-     *
      * @param supplier supplier returning the active session event broker
      */
     public void bindEventBrokerSupplier(

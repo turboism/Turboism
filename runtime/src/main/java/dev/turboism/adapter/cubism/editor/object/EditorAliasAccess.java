@@ -65,7 +65,6 @@ public final class EditorAliasAccess extends EditorAliasProjectionSupport implem
 
     /**
      * Binds the session lifecycle event publisher for direct model-object structural writes.
-     *
      * @param events model-object lifecycle event publisher
      */
     public void bindModelObjectLifecycleEvents(final ModelObjectLifecycleEvents events) {
@@ -74,7 +73,6 @@ public final class EditorAliasAccess extends EditorAliasProjectionSupport implem
 
     /**
      * Binds the session lifecycle event publisher for direct Alias writes.
-     *
      * @param events Alias lifecycle event publisher
      */
     public void bindAliasLifecycleEvents(final AliasLifecycleEvents events) {
@@ -82,8 +80,15 @@ public final class EditorAliasAccess extends EditorAliasProjectionSupport implem
     }
 
     /**
+     * Binds optional hierarchy edit access used for Alias Part-membership relation capture.
+     * @param hierarchyEditAccess optional hierarchy edit access
+     */
+    public void bindHierarchyEditAccess(final EditorObjectHierarchyEditAccess hierarchyEditAccess) {
+        this.hierarchyEditAccess = hierarchyEditAccess;
+    }
+
+    /**
      * Creates a new editor alias access instance.
-     *
      * @param resolver resolver
      * @param modelGuard model guard
      * @param bindingReads binding reads
@@ -99,7 +104,6 @@ public final class EditorAliasAccess extends EditorAliasProjectionSupport implem
 
     /**
      * Creates a new editor alias access instance sharing an existing call-site bundle.
-     *
      * @param resolver resolver
      * @param modelGuard model guard
      * @param bindingReads binding reads
@@ -124,7 +128,6 @@ public final class EditorAliasAccess extends EditorAliasProjectionSupport implem
 
     /**
      * Performs read snapshot on the active editor adapter.
-     *
      * @param resolver resolver
      * @param id id
      * @param aliasSource alias source
@@ -139,7 +142,6 @@ public final class EditorAliasAccess extends EditorAliasProjectionSupport implem
 
     /**
      * Performs aliases on the active editor adapter.
-     *
      * @param identity identity
      * @param source source
      * @param model model
@@ -153,7 +155,6 @@ public final class EditorAliasAccess extends EditorAliasProjectionSupport implem
 
     /**
      * Performs read authorized on the active editor adapter.
-     *
      * @return read authorized result
      */
     public boolean readAuthorized() {
@@ -941,14 +942,13 @@ public final class EditorAliasAccess extends EditorAliasProjectionSupport implem
 
         @Override
         public void setMultiplyColor(final Color color) {
-            final Color c = Objects.requireNonNull(color, "color");
-            writeKeyform(Operation.SET_KEYFORM_MULTIPLY_COLOR, null, null, c, null);
+            writeKeyform(
+                    Operation.SET_KEYFORM_MULTIPLY_COLOR, null, null, Objects.requireNonNull(color, "color"), null);
         }
 
         @Override
         public void setScreenColor(final Color color) {
-            final Color c = Objects.requireNonNull(color, "color");
-            writeKeyform(Operation.SET_KEYFORM_SCREEN_COLOR, null, null, null, c);
+            writeKeyform(Operation.SET_KEYFORM_SCREEN_COLOR, null, null, null, Objects.requireNonNull(color, "color"));
         }
 
         private void writeKeyform(
