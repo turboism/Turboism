@@ -1,6 +1,8 @@
 package dev.turboism.adapter.cubism.edit;
 
+import java.util.HashSet;
 import java.util.Set;
+import java.util.function.Function;
 
 /**
  * Session-scoped verified member surface for the editing operation families.
@@ -191,5 +193,80 @@ public interface EditSessionOpsAccess {
      */
     default void registerExtendedInterpolationUndoListener(final Object editToken, final Object controllableSource) {
         // Default no-op; production VerifiedOpsAccess and test fixtures override to attach listeners.
+    }
+
+    /**
+     * Parses a 6-digit ({@code #RRGGBB}) or 8-digit ({@code #RRGGBBAA}) hex color string (with or
+     * without a leading {@code #}) and writes its normalized RGBA channels to the native
+     * {@code CFloatColor} target.
+     *
+     * @param color the native {@code CFloatColor} instance
+     * @param hex the hex color string in {@code #RRGGBB} or {@code #RRGGBBAA} form
+     * @throws IllegalArgumentException when {@code hex} is not a valid 6- or 8-digit hex color
+     */
+    default void writeFloatColor(final Object color, final String hex) {
+        final String digits = hex.startsWith("#") ? hex.substring(1) : hex;
+        if (!digits.matches("[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?")) {
+            throw new IllegalArgumentException("color must be #RRGGBB or #RRGGBBAA");
+        }
+        invoke(
+                "cubism.editor-model.float-color.set-red",
+                color,
+                Float.valueOf(Integer.parseInt(digits.substring(0, 2), 16) / 255.0f));
+        invoke(
+                "cubism.editor-model.float-color.set-green",
+                color,
+                Float.valueOf(Integer.parseInt(digits.substring(2, 4), 16) / 255.0f));
+        invoke(
+                "cubism.editor-model.float-color.set-blue",
+                color,
+                Float.valueOf(Integer.parseInt(digits.substring(4, 6), 16) / 255.0f));
+        invoke(
+                "cubism.editor-model.float-color.set-alpha",
+                color,
+                Float.valueOf(digits.length() == 8 ? Integer.parseInt(digits.substring(6, 8), 16) / 255.0f : 1.0f));
+    }
+
+    /**
+     * Allocates a unique Cubism object ID derived from {@code prefix} and sanitized {@code name},
+     * avoiding collisions with IDs extracted from {@code objectSources}.
+     *
+     * @param objectSources the existing native object sources in the model
+     * @param idExtractor extracts the string ID from each object source
+     * @param prefix the ID prefix
+     * @param name the human-readable object name to sanitize into an ID stem
+     * @param kindLabel the object kind label used in the exhaustion error message
+     * @return a unique object ID
+     * @throws IllegalStateException when all candidate suffixes up to {@code 999_999} are already in use
+     */
+    default String nextObjectId(
+            final Iterable<Object> objectSources,
+            final Function<Object, String> idExtractor,
+            final String prefix,
+            final String name,
+            final String kindLabel) {
+        final Set<String> existing = new HashSet<>();
+        for (final Object source : objectSources) {
+            existing.add(idExtractor.apply(source));
+        }
+        final String base = prefix + name.replaceAll("[^A-Za-z0-9_]+", "_");
+        if (!existing.contains(base)) {
+            return base;
+        }
+        for (int suffix = 2; suffix < 1_000_000; suffix++) {
+            final String candidate = base + "_" + suffix;
+            if (!existing.contains(candidate)) {
+                return candidate;
+            }
+        }
+        throw new IllegalStateException("Could not allocate a unique Cubism " + kindLabel + " ID.");
+    }
+
+    /**
+     * Triggers Cubism's model-source verification pass for the bound session model.
+     */
+    default void verifyModel() {
+        invokeStatic(
+                "cubism.editor-model.model-source.verify", modelSource(), Boolean.TRUE, null, Integer.valueOf(2), null);
     }
 }
