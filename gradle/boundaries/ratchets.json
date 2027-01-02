@@ -789,7 +789,7 @@
         "cubism/optimization/triangulation/TriangulationSpatialIndexTransformer.java": 1568,
         "cubism/optimization/warpgrid/WarpGridInterpolationBridge.java": 1200,
         "cubism/optimization/warpgrid/WarpGridInterpolationTransformer.java": 1390,
-        "cubism/physics/PhysicsEditorCoordinator.java": 1497,
+        "cubism/physics/PhysicsEditorCoordinator.java": 1491,
         "cubism/temporarydeform/NativeTemporaryDeformHandlerAdapter.java": 1160,
         "cubism/textureatlas/RuntimeTextureAtlasEditorSession.java": 1140,
         "cubism/textureatlas/VerifiedTextureAtlasLayoutProviderEngine.java": 1075,
@@ -813,7 +813,7 @@
     },
     "core": {
       "legacyFileLimits": {
-        "event/RuntimeEventBroker.java": 1470
+        "event/RuntimeEventBroker.java": 1469
       }
     },
     "delivery": { },
