@@ -22,7 +22,18 @@ from typing import Any
 
 from turboism_dev.versions import framework_version
 
-ROOT = Path(__file__).resolve().parents[1]
+_ROOT_CANDIDATE = next(
+    (
+        p
+        for p in Path(__file__).resolve().parents
+        if (p / "gradle/common-java.gradle.kts").is_file()
+        or ((p / "settings.gradle.kts").is_file() and (p / "scripts").is_dir())
+    ),
+    None,
+)
+if _ROOT_CANDIDATE is None:
+    raise ValueError(f"no Turboism repository root above {Path(__file__).resolve()}")
+ROOT: Path = _ROOT_CANDIDATE
 SINCE_FILE = ROOT / "compatibility/sdk-api-since.json"
 PYTHON_SINCE_FILE = ROOT / "compatibility/python-sdk-api-since.json"
 HELPER = ROOT / "scripts/SdkApiRefs.java"

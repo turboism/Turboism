@@ -562,13 +562,23 @@ class HistoryListFormParameterDomainDecodingTest {
                 2,
                 0.01F);
         final HistoryEntryDetail combineEdit = decodeSimple(registry, resolver, base, combinedTrue);
-        assertSingleChange(combineEdit, "PARAMETER", "combined", "false", "true");
+        assertSingleChange(
+                combineEdit,
+                "PARAMETER",
+                "combined",
+                HistoryVocabulary.encodeBoolean(false),
+                HistoryVocabulary.encodeBoolean(true));
         assertEquals(
                 CubismOperation.COMBINE_PARAMETER,
                 NativeHistoryOperations.resolve(combineEdit).operation());
 
         final HistoryEntryDetail uncombineEdit = decodeSimple(registry, resolver, combinedTrue, base);
-        assertSingleChange(uncombineEdit, "PARAMETER", "combined", "true", "false");
+        assertSingleChange(
+                uncombineEdit,
+                "PARAMETER",
+                "combined",
+                HistoryVocabulary.encodeBoolean(true),
+                HistoryVocabulary.encodeBoolean(false));
         assertEquals(
                 CubismOperation.UNCOMBINE_PARAMETER,
                 NativeHistoryOperations.resolve(uncombineEdit).operation());
@@ -756,7 +766,12 @@ class HistoryListFormParameterDomainDecodingTest {
                         new GuidValue("parent-1"),
                         List.of(new GuidValue("child-a"), new GuidValue("child-b")),
                         false));
-        assertSingleChange(folderEdit, "PARAMETER_GROUP", "folderIsOpened", "true", "false");
+        assertSingleChange(
+                folderEdit,
+                "PARAMETER_GROUP",
+                "folderIsOpened",
+                HistoryVocabulary.encodeBoolean(true),
+                HistoryVocabulary.encodeBoolean(false));
         assertEquals(
                 CubismOperation.MANAGE_PARAMETER_GROUPS,
                 NativeHistoryOperations.resolve(folderEdit).operation());

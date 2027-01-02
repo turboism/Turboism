@@ -167,6 +167,9 @@ final class HostSessionCoordinators {
     private final dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents
             parameterStructureLifecycleEvents =
                     new dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents();
+    private final dev.turboism.adapter.cubism.editor.bridge.ParameterControllerLifecycleEvents
+            parameterControllerLifecycleEvents =
+                    new dev.turboism.adapter.cubism.editor.bridge.ParameterControllerLifecycleEvents();
     private final List<LifecyclePublisherBinding> lifecycleEventPublishers = List.of(
             new LifecyclePublisherBinding(
                     editSessionLifecycleEvents::attachEventBroker, editSessionLifecycleEvents::detachEventBroker),
@@ -216,7 +219,10 @@ final class HostSessionCoordinators {
                     shapeCopyPasteLifecycleEvents::attachEventBroker, shapeCopyPasteLifecycleEvents::detachEventBroker),
             new LifecyclePublisherBinding(
                     parameterStructureLifecycleEvents::attachEventBroker,
-                    parameterStructureLifecycleEvents::detachEventBroker));
+                    parameterStructureLifecycleEvents::detachEventBroker),
+            new LifecyclePublisherBinding(
+                    parameterControllerLifecycleEvents::attachEventBroker,
+                    parameterControllerLifecycleEvents::detachEventBroker));
     private final dev.turboism.ui.host.RuntimeHostInputActivityPublisher hostInputActivityPublisher =
             new dev.turboism.ui.host.RuntimeHostInputActivityPublisher();
     private final RuntimeEditorUiHostLifecycle editorUiLifecycle = new RuntimeEditorUiHostLifecycle();
@@ -477,6 +483,10 @@ final class HostSessionCoordinators {
 
     dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents parameterStructureLifecycleEvents() {
         return parameterStructureLifecycleEvents;
+    }
+
+    dev.turboism.adapter.cubism.editor.bridge.ParameterControllerLifecycleEvents parameterControllerLifecycleEvents() {
+        return parameterControllerLifecycleEvents;
     }
 
     private static boolean isSuccessfulModelClose(final ProjectFileLifecycleEvent.After event) {
