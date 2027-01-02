@@ -19555,6 +19555,126 @@
           "id": "cubism.mapping.v5_0_00.editor_swing_history.method.movie_editor_effect_id"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-swing-history.movie-track.start-edit.undo",
+        "kind": "method",
+        "ownerInternalName": "jp/noids/movie/ui/track/edit/a/g",
+        "memberName": "undo",
+        "descriptor": "()V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_swing_history.method.movie_track_start_edit_undo"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-swing-history.movie-track.duration-edit.undo",
+        "kind": "method",
+        "ownerInternalName": "jp/noids/movie/ui/track/edit/a/a",
+        "memberName": "undo",
+        "descriptor": "()V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_swing_history.method.movie_track_duration_edit_undo"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-swing-history.movie-track.bounds-edit.undo",
+        "kind": "method",
+        "ownerInternalName": "jp/noids/movie/ui/track/edit/a/c",
+        "memberName": "undo",
+        "descriptor": "()V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_swing_history.method.movie_track_bounds_edit_undo"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-swing-history.movie-editor.scene-bounds-edit.undo",
+        "kind": "method",
+        "ownerInternalName": "jp/noids/movie/ui/f/c/a",
+        "memberName": "undo",
+        "descriptor": "()V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_swing_history.method.movie_editor_scene_bounds_edit_undo"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -20150,7 +20270,11 @@
         647,
         648,
         649,
-        650
+        650,
+        651,
+        652,
+        653,
+        654
       ]
     },
     {
@@ -20745,7 +20869,11 @@
         647,
         648,
         649,
-        650
+        650,
+        651,
+        652,
+        653,
+        654
       ]
     },
     {
@@ -21341,7 +21469,11 @@
         647,
         648,
         649,
-        650
+        650,
+        651,
+        652,
+        653,
+        654
       ]
     },
     {
@@ -21937,7 +22069,11 @@
         647,
         648,
         649,
-        650
+        650,
+        651,
+        652,
+        653,
+        654
       ]
     },
     {
@@ -22533,7 +22669,11 @@
         647,
         648,
         649,
-        650
+        650,
+        651,
+        652,
+        653,
+        654
       ]
     },
     {
@@ -23129,7 +23269,11 @@
         647,
         648,
         649,
-        650
+        650,
+        651,
+        652,
+        653,
+        654
       ]
     },
     {
@@ -23729,7 +23873,11 @@
         647,
         648,
         649,
-        650
+        650,
+        651,
+        652,
+        653,
+        654
       ]
     }
   ],

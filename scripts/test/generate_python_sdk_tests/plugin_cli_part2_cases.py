@@ -241,6 +241,7 @@ class PluginCliAndWheelPart2Test(_PluginCliAndWheelBase):
                 "turboism.cubism.history.intercept",
                 "turboism.cubism.clipboard.intercept",
                 "turboism.cubism.texture-atlas.intercept",
+                "turboism.cubism.model-image.intercept",
                 "turboism.cubism.edit-session.intercept",
                 "turboism.cubism.temporary-deform.intercept",
                 "turboism.cubism.model-object.intercept",

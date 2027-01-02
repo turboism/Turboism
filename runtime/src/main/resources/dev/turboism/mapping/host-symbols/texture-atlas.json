@@ -15,6 +15,7 @@
       "cImageResource.getImageOrNullIfDisposed": "getImageOrNullIfDisposed",
       "cImageResource.update": "update",
       "cTextureManager.setPreviewReductionRatio": "setPreviewReductionRatio",
+      "cWritableImage.getJImage": "getJImage",
       "cWritableImage.writeImageAsPng": "writeImageAsPng",
       "editorTexture.autoInsertVisible": "VISIBLE",
       "editorTexture.companionField": "a",

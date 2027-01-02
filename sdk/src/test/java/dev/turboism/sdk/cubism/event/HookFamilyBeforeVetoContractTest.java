@@ -12,6 +12,7 @@ import dev.turboism.sdk.cubism.model.ModelObjectDeletePolicy;
 import dev.turboism.sdk.cubism.model.ModelObjectKind;
 import dev.turboism.sdk.cubism.model.ModelObjectReference;
 import dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelSettingsLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.PhysicsSimulatorLifecycleEvent;
 import dev.turboism.sdk.event.CancellableEvent;
@@ -319,6 +320,25 @@ final class HookFamilyBeforeVetoContractTest {
             assertEquals(Optional.of("unverified-psd"), event.cancellationReason());
         }
         assertThrows(IllegalStateException.class, () -> psdEscaped.cancel("late"));
+
+        final ModelImageLifecycleEvent.BeforeVeto modelImageEscaped;
+        try (ModelImageLifecycleEvent.BeforeVeto.Callback callback = ModelImageLifecycleEvent.BeforeVeto.openCallback(
+                ModelImageLifecycleEvent.Operation.ADD_MODEL_IMAGE_GROUP,
+                "model-1",
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.of("Head"),
+                Optional.empty(),
+                Optional.empty())) {
+            final ModelImageLifecycleEvent.BeforeVeto event = callback.event();
+            modelImageEscaped = event;
+            assertTrue(event instanceof CancellableEvent);
+            assertEquals(Optional.of("Head"), event.groupName());
+            event.cancel("locked-image-library");
+            assertEquals(Optional.of("locked-image-library"), event.cancellationReason());
+        }
+        assertThrows(IllegalStateException.class, () -> modelImageEscaped.cancel("late"));
 
         final AnimationResourceLifecycleEvent.BeforeVeto animResourceEscaped;
         try (AnimationResourceLifecycleEvent.BeforeVeto.Callback callback =

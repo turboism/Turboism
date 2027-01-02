@@ -71,6 +71,7 @@ class SdkEventStratificationContractTest {
             "dev.turboism.sdk.cubism.event.HistoryLifecycleEvent",
             "dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent",
             "dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent",
+            "dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent",
             "dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent",
             "dev.turboism.sdk.cubism.modeling.ModelSettingsLifecycleEvent",
             "dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent",

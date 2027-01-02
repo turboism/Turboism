@@ -348,6 +348,15 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
     }
 
     /**
+     * Returns the editor texture access delegate owned by this model access.
+     *
+     * @return the editor texture access delegate
+     */
+    public EditorTextureAccess textureAccess() {
+        return this.textureAccess;
+    }
+
+    /**
      * Binds the session lifecycle event publisher for direct model-object structural writes.
      *
      * @param events the lifecycle event publisher owned by the host session

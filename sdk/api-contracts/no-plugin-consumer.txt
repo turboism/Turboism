@@ -83,6 +83,7 @@ dev.turboism.sdk.cubism.event.EditSessionLifecycleEvent
 dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent
 dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent
 dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent
+dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent
 dev.turboism.sdk.cubism.modeling.ModelSettingsLifecycleEvent
 dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent
 dev.turboism.sdk.cubism.modeling.ModelingGuideLifecycleEvent

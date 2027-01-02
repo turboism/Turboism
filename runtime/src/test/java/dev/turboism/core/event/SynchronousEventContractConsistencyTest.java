@@ -35,6 +35,7 @@ import dev.turboism.sdk.cubism.mirror.MirrorConflictEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorParametersAutoMappedEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent;
 import dev.turboism.sdk.cubism.modeling.ImportLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.PartLockEvent;
 import dev.turboism.sdk.cubism.modeling.PartVisibilityEvent;
 import dev.turboism.sdk.cubism.preview.PreviewFocusEvent;
@@ -126,6 +127,7 @@ final class SynchronousEventContractConsistencyTest {
         expectedInterceptEvents.add(HistoryLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(EditorClipboardLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(TextureAtlasLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(ModelImageLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(ExternalAppLinkLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(EditSessionLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(TemporaryDeformLifecycleEvent.BeforeVeto.class);
@@ -210,6 +212,7 @@ final class SynchronousEventContractConsistencyTest {
                 dev.turboism.sdk.cubism.event.ShapeCopyPasteLifecycleEvent.Before.class,
                 TemporaryDeformLifecycleEvent.Before.class,
                 TextureAtlasLifecycleEvent.Before.class,
+                ModelImageLifecycleEvent.Before.class,
                 dev.turboism.sdk.ui.workspace.event.WorkspaceLifecycleEvent.Before.class);
 
         final Set<Class<?>> expectedAllSyncEvents = new LinkedHashSet<>(expectedInterceptEvents);
@@ -313,6 +316,12 @@ final class SynchronousEventContractConsistencyTest {
                 RuntimeEventContractCatalog.deliveryLane(TextureAtlasLifecycleEvent.After.class));
         assertEquals(
                 RuntimeEventContractCatalog.DeliveryLane.CRITICAL,
+                RuntimeEventContractCatalog.deliveryLane(ModelImageLifecycleEvent.On.class));
+        assertEquals(
+                RuntimeEventContractCatalog.DeliveryLane.CRITICAL,
+                RuntimeEventContractCatalog.deliveryLane(ModelImageLifecycleEvent.After.class));
+        assertEquals(
+                RuntimeEventContractCatalog.DeliveryLane.CRITICAL,
                 RuntimeEventContractCatalog.deliveryLane(
                         dev.turboism.sdk.ui.workspace.event.WorkspaceLifecycleEvent.On.class));
         assertEquals(
@@ -373,6 +382,9 @@ final class SynchronousEventContractConsistencyTest {
         assertTrue(
                 coverageText.contains("`PsdTextureReplaceLifecycleEvent.BeforeVeto`"),
                 "sdk/event-coverage.md must document PsdTextureReplaceLifecycleEvent.BeforeVeto as cancellable");
+        assertTrue(
+                coverageText.contains("`ModelImageLifecycleEvent.BeforeVeto`"),
+                "sdk/event-coverage.md must document ModelImageLifecycleEvent.BeforeVeto as cancellable");
         assertTrue(
                 coverageText.contains("`AnimationResourceLifecycleEvent.BeforeVeto`"),
                 "sdk/event-coverage.md must document AnimationResourceLifecycleEvent.BeforeVeto as cancellable");
