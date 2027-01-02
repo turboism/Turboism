@@ -43,6 +43,7 @@ import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
 import dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ParameterControllerLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ParameterValueEvent;
 import dev.turboism.sdk.cubism.event.PartNameEvent;
@@ -703,6 +704,25 @@ final class PythonSdkSyncContractDispatchTest {
                 assertTrue(cb.event().isCancelled());
                 assertEquals(
                         Optional.of("parameter-structure-vetoed"), cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
+            // ParameterControllerLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(ParameterControllerLifecycleEvent.BeforeVeto.class);
+            cancelReasonToApply.set("parameter-controller-vetoed");
+            try (var cb = ParameterControllerLifecycleEvent.BeforeVeto.openCallback(
+                    ParameterControllerLifecycleEvent.Operation.UPSERT_CONTROLLER,
+                    "model-1",
+                    ParameterControllerLifecycleEvent.ScopeKind.MODEL,
+                    "model-1",
+                    List.of("ctrl-1"),
+                    Optional.empty(),
+                    Optional.empty())) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(
+                        Optional.of("parameter-controller-vetoed"), cb.event().cancellationReason());
             }
             assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
 
@@ -1371,6 +1391,14 @@ final class PythonSdkSyncContractDispatchTest {
                         Optional.of("scene-1"),
                         Optional.of("track-1"),
                         Optional.of("sound-1")),
+                new ParameterControllerLifecycleEvent.Before(
+                        ParameterControllerLifecycleEvent.Operation.UPSERT_CONTROLLER,
+                        "model-1",
+                        ParameterControllerLifecycleEvent.ScopeKind.MODEL,
+                        "model-1",
+                        List.of("ctrl-1"),
+                        Optional.empty(),
+                        Optional.empty()),
                 new ParameterStructureLifecycleEvent.Before(
                         ParameterStructureLifecycleEvent.Operation.CREATE_PARAMETER,
                         "model-1",

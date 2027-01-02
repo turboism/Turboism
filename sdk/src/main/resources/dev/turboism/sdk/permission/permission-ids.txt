@@ -56,6 +56,7 @@ turboism.cubism.animation-resource.intercept
 turboism.cubism.animation-timeline.intercept
 turboism.cubism.animation-bake.intercept
 turboism.cubism.parameter-structure.intercept
+turboism.cubism.parameter-controller.intercept
 turboism.cubism.ow-viewer.intercept
 turboism.cubism.backup.observe
 turboism.cubism.backup.intercept

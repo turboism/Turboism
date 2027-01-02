@@ -805,8 +805,7 @@ public final class VerifiedEditorCommandAdapter
     @Override
     public EditorCommandResult execute(final ResolvedEditorFileCommand command) {
         Objects.requireNonNull(command, "command");
-        // File commands bind the dedicated file-command record, so a host without the top-menu
-        // selectors still admits save and open.
+        // File commands bind the dedicated file-command record, so save/open work without top-menu selectors.
         final VerifiedMemberResolver fileResolver = fileCommandResolver != null ? fileCommandResolver : resolver;
         if (fileResolver == null) {
             return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.commandId());
@@ -823,6 +822,7 @@ public final class VerifiedEditorCommandAdapter
             if (command.command() == EditorFileCommand.OPEN
                     || command.command() == EditorFileCommand.REIMPORT_PSD
                     || command.command() == EditorFileCommand.IMPORT_MOTION
+                    || command.command() == EditorFileCommand.EXPORT_MOTION
                     || command.command() == EditorFileCommand.EXPORT_MODEL_PART_PACKAGE
                     || command.command() == EditorFileCommand.IMPORT_MODEL_PART_PACKAGE
                     || command.command() == EditorFileCommand.EXPORT_PNG_SEQUENCE

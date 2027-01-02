@@ -696,7 +696,7 @@ public final class McpGeometrySnapshotCapture {
 
         // Capture only required Drawables (preserving original stableOrder index) and collect
         // their direct parent deformers and parent parts.
-        final McpTexturePixelBatch textureBatch = new McpTexturePixelBatch(model);
+        final McpTexturePixelBatch textureBatch = new McpTexturePixelBatch(model, allDrawables);
         final List<DrawableNode> prunedDrawables = new ArrayList<>(requiredDrawableIds.size());
         final Set<String> directDeformerParents = new HashSet<>();
         final Set<String> directPartParents = new HashSet<>();

@@ -50,6 +50,7 @@ final class McpPluginDevelopmentGuideTest {
             "AnimationResourceLifecycleEvent.BeforeVeto",
             "AnimationTimelineLifecycleEvent.BeforeVeto",
             "AnimationBakeLifecycleEvent.BeforeVeto",
+            "ParameterControllerLifecycleEvent.BeforeVeto",
             "ParameterStructureLifecycleEvent.BeforeVeto",
             "ShapeCopyPasteLifecycleEvent.BeforeVeto",
             "AnimationParameterBookmarkLifecycleEvent.BeforeVeto",

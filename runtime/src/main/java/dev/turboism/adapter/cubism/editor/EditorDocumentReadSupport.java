@@ -50,6 +50,9 @@ abstract class EditorDocumentReadSupport {
     volatile AnimationBakeLifecycleEvents animationBakeLifecycleEvents = new AnimationBakeLifecycleEvents();
     volatile AnimationParameterGroupLifecycleEvents animationParameterGroupLifecycleEvents =
             new AnimationParameterGroupLifecycleEvents();
+    volatile dev.turboism.adapter.cubism.editor.bridge.ParameterControllerLifecycleEvents
+            parameterControllerLifecycleEvents =
+                    new dev.turboism.adapter.cubism.editor.bridge.ParameterControllerLifecycleEvents();
 
     Map<String, ParameterId> safeParametersByGuid(final Object model) {
         try {

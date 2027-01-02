@@ -413,5 +413,30 @@ final class HookFamilyBeforeVetoContractTest {
                 0,
                 AnimationBakeLifecycleEvent.BeforeVeto.class.getConstructors().length,
                 "AnimationBakeLifecycleEvent.BeforeVeto must only be constructed via openCallback(...)");
+
+        final ParameterControllerLifecycleEvent.BeforeVeto paramControllerEscaped;
+        try (ParameterControllerLifecycleEvent.BeforeVeto.Callback callback =
+                ParameterControllerLifecycleEvent.BeforeVeto.openCallback(
+                        ParameterControllerLifecycleEvent.Operation.SET_CALCULATION_ORDER,
+                        "model-1",
+                        ParameterControllerLifecycleEvent.ScopeKind.ANIMATION_SCENE,
+                        "scene-guid-1",
+                        java.util.List.of("ctrl-1", "ctrl-2"),
+                        Optional.empty(),
+                        Optional.of(2))) {
+            final ParameterControllerLifecycleEvent.BeforeVeto event = callback.event();
+            paramControllerEscaped = event;
+            assertTrue(event instanceof CancellableEvent);
+            assertEquals(ParameterControllerLifecycleEvent.Operation.SET_CALCULATION_ORDER, event.operation());
+            assertEquals("model-1", event.modelIdentity());
+            assertEquals(ParameterControllerLifecycleEvent.ScopeKind.ANIMATION_SCENE, event.scopeKind());
+            assertEquals("scene-guid-1", event.subjectId());
+            assertEquals(java.util.List.of("ctrl-1", "ctrl-2"), event.controllerGuids());
+            assertEquals(Optional.of(2), event.calculationOrderCount());
+            event.cancel("locked-controllers");
+            event.cancel("ignored-second");
+            assertEquals(Optional.of("locked-controllers"), event.cancellationReason());
+        }
+        assertThrows(IllegalStateException.class, () -> paramControllerEscaped.cancel("late"));
     }
 }

@@ -163,6 +163,14 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
         this.animationParameterGroupLifecycleEvents = Objects.requireNonNull(events, "events");
     }
 
+    void bindParameterControllerLifecycleEvents(
+            final dev.turboism.adapter.cubism.editor.bridge.ParameterControllerLifecycleEvents events) {
+        final dev.turboism.adapter.cubism.editor.bridge.ParameterControllerLifecycleEvents nonNull =
+                Objects.requireNonNull(events, "events");
+        this.parameterControllerLifecycleEvents = nonNull;
+        this.parameterControllerBridge.bindLifecycleEvents(nonNull);
+    }
+
     PhysicsSettings physicsSettings(final String identity, final Object source, final Object model) {
         requireAuthorization(
                 EditorPhysicsReadSelectorContract.ADAPTER_SLICE_ID,
@@ -367,7 +375,7 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
 
     ParameterControllers parameterControllers(final String identity, final Object source, final Object model) {
         readParameterControllers(identity, source, model);
-        return new ParameterControllers() {
+        return new VetoGuardedParameterControllers() {
             @Override
             public List<ParameterControllerMarker> controllers() {
                 return readParameterControllers(identity, source, model);
@@ -707,18 +715,20 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
                 EditorAnimationTimelineReadSelectorContract.CAPABILITY_ID,
                 EditorAnimationTimelineReadSelectorContract.REQUIRED_ALIASES);
         final EditorAnimationTimelineAccess timelineAccess = timelineAuthorized
-                ? new EditorAnimationTimelineAccess(
-                        resolver,
-                        modelGuard,
-                        identity,
-                        model,
-                        authoringCoordinator,
-                        physicsAuthoringRuntime,
-                        animationResourceLifecycleEvents,
-                        animationParameterGroupLifecycleEvents,
-                        animationTimelineLifecycleEvents,
-                        animationBakeLifecycleEvents,
-                        this::timelineHandles)
+                ? dev.turboism.adapter.cubism.editor.bridge.ParameterControllerLifecycleEvents.bindTimelineAccess(
+                        new EditorAnimationTimelineAccess(
+                                resolver,
+                                modelGuard,
+                                identity,
+                                model,
+                                authoringCoordinator,
+                                physicsAuthoringRuntime,
+                                animationResourceLifecycleEvents,
+                                animationParameterGroupLifecycleEvents,
+                                animationTimelineLifecycleEvents,
+                                animationBakeLifecycleEvents,
+                                this::timelineHandles),
+                        parameterControllerLifecycleEvents)
                 : null;
         final List<AnimationDocument> documents = new ArrayList<>();
         for (Object content : list(coreHandles().projectChildren().invoke(project), "Editor project entries")) {
@@ -937,4 +947,7 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
 
     private interface VetoGuardedAnimationDocument
             extends AnimationDocument, dev.turboism.core.event.DeferredSemanticLifecycleScope.ConditionalVetoGuarded {}
+
+    private interface VetoGuardedParameterControllers
+            extends ParameterControllers, dev.turboism.core.event.DeferredSemanticLifecycleScope.VetoGuarded {}
 }

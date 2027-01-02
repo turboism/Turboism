@@ -176,6 +176,9 @@ class EventFamilyPermissionContractTest {
                 Set.of(PermissionIds.ANIMATION_RESOURCE_INTERCEPT),
                 requiredPermissions(dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent.BeforeVeto.class));
         assertEquals(
+                Set.of(PermissionIds.PARAMETER_CONTROLLER_INTERCEPT),
+                requiredPermissions(dev.turboism.sdk.cubism.event.ParameterControllerLifecycleEvent.BeforeVeto.class));
+        assertEquals(
                 Set.of(PermissionIds.PARAMETER_STRUCTURE_INTERCEPT),
                 requiredPermissions(dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.BeforeVeto.class));
         assertEquals(
@@ -258,6 +261,10 @@ class EventFamilyPermissionContractTest {
                 dev.turboism.sdk.cubism.animation.AnimationBakeLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.animation.AnimationBakeLifecycleEvent.On.class,
                 dev.turboism.sdk.cubism.animation.AnimationBakeLifecycleEvent.After.class,
+                dev.turboism.sdk.cubism.event.ParameterControllerLifecycleEvent.class,
+                dev.turboism.sdk.cubism.event.ParameterControllerLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.event.ParameterControllerLifecycleEvent.On.class,
+                dev.turboism.sdk.cubism.event.ParameterControllerLifecycleEvent.After.class,
                 dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.class,
                 dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.On.class,
@@ -353,6 +360,7 @@ class EventFamilyPermissionContractTest {
                 dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent.BeforeVeto.class,
                 dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent.BeforeVeto.class,
                 dev.turboism.sdk.cubism.animation.AnimationBakeLifecycleEvent.BeforeVeto.class,
+                dev.turboism.sdk.cubism.event.ParameterControllerLifecycleEvent.BeforeVeto.class,
                 dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.BeforeVeto.class,
                 dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.BeforeVeto.class,
                 dev.turboism.sdk.cubism.modeling.DeformBrushLifecycleEvent.BeforeVeto.class,
@@ -438,6 +446,14 @@ class EventFamilyPermissionContractTest {
                             Optional.of("res-guid-1"),
                             Optional.empty(),
                             Optional.of("Hero.cmo3")),
+                    new dev.turboism.sdk.cubism.event.ParameterControllerLifecycleEvent.On(
+                            dev.turboism.sdk.cubism.event.ParameterControllerLifecycleEvent.Operation.UPSERT_CONTROLLER,
+                            "model-1",
+                            dev.turboism.sdk.cubism.event.ParameterControllerLifecycleEvent.ScopeKind.MODEL,
+                            "model-1",
+                            List.of("ctrl-1"),
+                            Optional.empty(),
+                            Optional.empty()),
                     new dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.On(
                             dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.Operation.CREATE_PARAMETER,
                             "model-1",
@@ -878,6 +894,8 @@ class EventFamilyPermissionContractTest {
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_ANIMATION_TIMELINE_INTERCEPT;
         private static final String ANIMATION_BAKE_INTERCEPT =
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_ANIMATION_BAKE_INTERCEPT;
+        private static final String PARAMETER_CONTROLLER_INTERCEPT =
+                dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_PARAMETER_CONTROLLER_INTERCEPT;
         private static final String PARAMETER_STRUCTURE_INTERCEPT =
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_PARAMETER_STRUCTURE_INTERCEPT;
         private static final String OW_VIEWER_INTERCEPT =
