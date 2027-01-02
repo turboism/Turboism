@@ -592,57 +592,40 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
                         }
                         parameters.add(parameter);
                     }
-                    final GeneratedCommandKeyformCallSites bundle = support.keyformCallSites(modelingCommandResolver);
-                    {
-                        final VerifiedMethodCallSite controllableGuid = bundle.modelingControllableGuid();
-                        final List<Object> targetGuids = new ArrayList<>(selected.size());
-                        for (Object obj : selected) {
-                            final Object guid = controllableGuid.invoke(obj);
-                            if (guid != null) {
-                                targetGuids.add(guid);
-                            }
-                        }
-                        if (targetGuids.isEmpty()) {
-                            return false;
-                        }
-                        final Object reflectData =
-                                bundle.modelingReflectionReflectDataCtor().construct(context.model());
-                        final Object setting =
-                                bundle.modelingReflectionSettingCtor().construct(context.editMode());
-                        final Object mainSetting =
-                                bundle.modelingReflectionSettingMainSetting().invoke(setting);
-                        bundle.modelingReflectionMainSettingSetReflectH()
-                                .invoke(mainSetting, request.invertHorizontal());
-                        bundle.modelingReflectionMainSettingSetReflectV().invoke(mainSetting, request.invertVertical());
-                        final Object paramSelector =
-                                bundle.modelingReflectionMainSettingParams().invoke(mainSetting);
-                        final Object rawSelectedParams =
-                                bundle.modelingReflectionParamSelectorSelected().invoke(paramSelector);
-                        if (!(rawSelectedParams instanceof Collection<?> selectedParams)) {
-                            return false;
-                        }
-                        for (Object parameter : parameters) {
-                            addToCollection(selectedParams, parameter);
-                        }
-                        final Object optionSetting =
-                                bundle.modelingReflectionSettingOptionSetting().invoke(setting);
-                        if (optionSetting == null) {
-                            return false;
-                        }
-                        bundle.modelingReflectionOptionSettingSetSkipSetupCulling()
-                                .invoke(optionSetting, request.skipSetupCulling());
-                        if (request.reflectRotDeformerPosition().isPresent()) {
-                            bundle.modelingReflectionOptionSettingSetReflectRotDeformerPosition()
-                                    .invoke(
-                                            optionSetting,
-                                            request.reflectRotDeformerPosition().get());
-                        }
-                        final Object reflection =
-                                bundle.modelingReflectionInstance().readStatic();
-                        bundle.modelingReflectionApply()
-                                .invoke(reflection, reflectData, setting, targetGuids, groupUndo);
-                        return true;
-                    }
+                    return support.applyModelingReflection(
+                            modelingCommandResolver,
+                            context,
+                            selected,
+                            groupUndo,
+                            request.invertHorizontal(),
+                            request.invertVertical(),
+                            (bundle, setting, mainSetting) -> {
+                                final Object paramSelector = bundle.modelingReflectionMainSettingParams()
+                                        .invoke(mainSetting);
+                                final Object rawSelectedParams = bundle.modelingReflectionParamSelectorSelected()
+                                        .invoke(paramSelector);
+                                if (!(rawSelectedParams instanceof Collection<?> selectedParams)) {
+                                    return false;
+                                }
+                                for (Object parameter : parameters) {
+                                    addToCollection(selectedParams, parameter);
+                                }
+                                final Object optionSetting = bundle.modelingReflectionSettingOptionSetting()
+                                        .invoke(setting);
+                                if (optionSetting == null) {
+                                    return false;
+                                }
+                                bundle.modelingReflectionOptionSettingSetSkipSetupCulling()
+                                        .invoke(optionSetting, request.skipSetupCulling());
+                                if (request.reflectRotDeformerPosition().isPresent()) {
+                                    bundle.modelingReflectionOptionSettingSetReflectRotDeformerPosition()
+                                            .invoke(
+                                                    optionSetting,
+                                                    request.reflectRotDeformerPosition()
+                                                            .get());
+                                }
+                                return true;
+                            });
                 },
                 Aliases.MODELING_MODEL_SOURCE_ALL_PARAMETERS,
                 Aliases.MODELING_PARAMETER_ID,

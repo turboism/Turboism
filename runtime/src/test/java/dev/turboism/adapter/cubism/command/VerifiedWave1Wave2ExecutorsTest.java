@@ -937,6 +937,52 @@ class VerifiedWave1Wave2ExecutorsTest {
         assertEquals(beforeUnsupportedBeginEdit, host.editMode.beginEditCalls);
         assertEquals(beforeUnsupportedReflection, host.reflectionCalls);
 
+        // Selection containing null elements skips null and reflects remaining valid targets
+        int beforeNullMixedReflection = host.reflectionCalls;
+        host.selector.setItems(java.util.Arrays.asList(null, host.selectable));
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorInversionOfMovementRequest("ParamAngleX", true, false))
+                        .status());
+        assertEquals(beforeNullMixedReflection + 1, host.reflectionCalls);
+        assertEquals(List.of(host.selectable.guid), host.lastReflectedTargetGuids);
+
+        // Selection containing only null elements returns INVALID_STATE and rolls back cleanly
+        int beforeNullOnlyReflection = host.reflectionCalls;
+        int beforeNullOnlyUndoPos = host.undoManager.pos;
+        int beforeNullOnlyUndoCount = host.undoManager.undoCount;
+        host.selector.setItems(java.util.Collections.singletonList(null));
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53
+                        .execute(new EditorInversionOfMovementRequest("ParamAngleX", true, false))
+                        .status());
+        assertEquals(beforeNullOnlyReflection, host.reflectionCalls);
+        assertFalse(host.editMode.editing, "edit mode must be closed after null-selection rollback");
+        assertEquals(beforeNullOnlyUndoPos, host.undoManager.pos, "undo position must be restored");
+        assertEquals(beforeNullOnlyUndoCount + 1, host.undoManager.undoCount, "partial edit must be undone");
+        host.selector.setItems(List.of(host.selectable));
+
+        // Null mainSetting returns INVALID_STATE and rolls back cleanly without invoking apply
+        int beforeNullMainSettingReflection = host.reflectionCalls;
+        int beforeNullMainSettingUndoPos = host.undoManager.pos;
+        int beforeNullMainSettingUndoCount = host.undoManager.undoCount;
+        host.returnNullReflectionMainSetting = true;
+        try {
+            assertEquals(
+                    EditorCommandResult.Status.INVALID_STATE,
+                    adapter53
+                            .execute(new EditorInversionOfMovementRequest("ParamAngleX", true, false))
+                            .status());
+        } finally {
+            host.returnNullReflectionMainSetting = false;
+        }
+        assertEquals(beforeNullMainSettingReflection, host.reflectionCalls);
+        assertFalse(host.editMode.editing, "edit mode must be closed after null-mainSetting rollback");
+        assertEquals(beforeNullMainSettingUndoPos, host.undoManager.pos, "undo position must be restored");
+        assertEquals(beforeNullMainSettingUndoCount + 1, host.undoManager.undoCount, "partial edit must be undone");
+
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
                 adapter53
@@ -3542,6 +3588,7 @@ class VerifiedWave1Wave2ExecutorsTest {
         List<?> lastAddParamDeformers = List.of();
         boolean failOnAutoBlend;
         boolean returnNullAutoBlendEditData;
+        boolean returnNullReflectionMainSetting;
         boolean simulateHostAttributeOverwrite;
 
         public static FakeModelingHost CURRENT;
@@ -7533,6 +7580,9 @@ class VerifiedWave1Wave2ExecutorsTest {
         }
 
         public FakeReflectionMainSetting getMainSetting() {
+            if (FakeModelingHost.CURRENT != null && FakeModelingHost.CURRENT.returnNullReflectionMainSetting) {
+                return null;
+            }
             return mainSetting;
         }
 
