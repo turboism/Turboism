@@ -54,6 +54,17 @@ public final class McpDocumentImageExportHelper {
     private McpDocumentImageExportHelper() {}
 
     /**
+     * Returns whether the given parameterized command performs its encode/write off the Swing EDT.
+     *
+     * @param command parameterized command (nullable)
+     * @return {@code true} for {@code EXPORT_MODEL_AS_PNG} and {@code EXPORT_MODEL_AS_PSD}
+     */
+    public static boolean isOffEdtParameterizedCommand(EditorParameterizedCommand command) {
+        return command == EditorParameterizedCommand.EXPORT_MODEL_AS_PNG
+                || command == EditorParameterizedCommand.EXPORT_MODEL_AS_PSD;
+    }
+
+    /**
      * Validates PNG/PSD export pixel dimensions against the SDK bounds.
      *
      * @param args tool arguments containing {@code widthPixels} and {@code heightPixels}
