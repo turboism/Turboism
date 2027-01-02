@@ -4,7 +4,7 @@ import dev.turboism.adapter.cubism.bytecode.export.ProtectedExportChooserRedirec
 import dev.turboism.bootstrap.HookInstallSession;
 import dev.turboism.bootstrap.LoadedClassIndex;
 import dev.turboism.bootstrap.VerifiedHookInstallerSupport;
-import dev.turboism.exportsettings.ProtectedExportChooserProfile;
+import dev.turboism.exportsettings.host.ProtectedExportChooserProfile;
 import dev.turboism.mapping.verification.StaticSelector;
 import java.lang.instrument.Instrumentation;
 import java.lang.reflect.Modifier;

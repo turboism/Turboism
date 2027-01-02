@@ -26,7 +26,7 @@ import dev.turboism.bootstrap.contributor.PhysicsEditorHookContributor;
 import dev.turboism.bootstrap.contributor.PhysicsOpenHookContributor;
 import dev.turboism.bootstrap.contributor.ProjectLifecycleHookContributor;
 import dev.turboism.bootstrap.contributor.SlidableIntDragHookContributor;
-import dev.turboism.exportsettings.NativeExportSettingsDialogBridge;
+import dev.turboism.exportsettings.host.NativeExportSettingsDialogBridge;
 import dev.turboism.ui.appearance.control.NativeDeformerControlRowAppearanceBridge;
 import dev.turboism.ui.appearance.control.NativeDeformerTreeAppearanceBridge;
 import dev.turboism.ui.appearance.control.NativeParameterAppearanceBridge;

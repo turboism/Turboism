@@ -4,8 +4,8 @@ import dev.turboism.adapter.cubism.bytecode.export.ExportSettingsNativeMethodTra
 import dev.turboism.bootstrap.HookInstallSession;
 import dev.turboism.bootstrap.LoadedClassIndex;
 import dev.turboism.bootstrap.VerifiedHookInstallerSupport;
-import dev.turboism.exportsettings.ExportSettingsHostProfile;
-import dev.turboism.exportsettings.NativeExportSettingsDialogBridge;
+import dev.turboism.exportsettings.host.ExportSettingsHostProfile;
+import dev.turboism.exportsettings.host.NativeExportSettingsDialogBridge;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.plugin.Registration;
