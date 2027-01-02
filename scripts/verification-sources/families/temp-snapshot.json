@@ -1,7 +1,10 @@
 {
   "format": "turboism.verification-source-family/v1",
   "family": "temp-snapshot",
-  "records": [ "cubism-5.0.00-temp-snapshot.json", "cubism-5.0.01-temp-snapshot.json", "cubism-5.0.02-temp-snapshot.json", "cubism-5.0.03-temp-snapshot.json", "cubism-5.0.04-temp-snapshot.json", "cubism-5.0.05-temp-snapshot.json", "cubism-5.0.06-temp-snapshot.json", "cubism-5.1.00-temp-snapshot.json", "cubism-5.1.01-temp-snapshot.json", "cubism-5.1.02-temp-snapshot.json", "cubism-5.1.03-temp-snapshot.json", "cubism-5.2.00-temp-snapshot.json", "cubism-5.2.01-temp-snapshot.json", "cubism-5.2.02-temp-snapshot.json", "cubism-5.2.03-temp-snapshot.json", "cubism-5.3.00-temp-snapshot.json", "cubism-5.3.01-temp-snapshot.json", "cubism-5.3.02-temp-snapshot.json", "cubism-5.3.03-temp-snapshot.json", "cubism-5.3.04-temp-snapshot.json", "cubism-5.3.05-temp-snapshot.json" ],
+  "recordSpecs": [ {
+    "slug": "temp-snapshot",
+    "versions": "5.0.00-"
+  } ],
   "files": [ "dev/turboism/mapping/verification/TempSnapshotVerificationManifest.java" ],
   "coverage": true,
   "packs": [ ],

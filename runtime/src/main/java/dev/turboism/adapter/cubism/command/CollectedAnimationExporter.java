@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.command;
 
+import dev.turboism.adapter.cubism.command.export.AnimationDeserializeContextSupport;
 import dev.turboism.core.io.RecursiveDeletes;
 import dev.turboism.core.io.TempFiles;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -100,11 +101,12 @@ final class CollectedAnimationExporter implements AutoCloseable {
             EditorCommandResult immediateResult,
             Object serializer,
             Object xmlSnapshot,
+            File sourceAnimationFile,
             Path target,
             String can3FileName,
             EditorCollectedAnimationExportOptions options) {
         static CollectedAnimationStaging immediate(final EditorCommandResult result) {
-            return new CollectedAnimationStaging(result, null, null, null, null, null);
+            return new CollectedAnimationStaging(result, null, null, null, null, null, null);
         }
     }
 
@@ -166,8 +168,11 @@ final class CollectedAnimationExporter implements AutoCloseable {
                 return CollectedAnimationStaging.immediate(result(command, EditorCommandResult.Status.FAILED));
             }
 
+            final Object rawSourceFile = callSites.fileAnimationFile().invoke(liveAnimation);
+            final File sourceAnimationFile = rawSourceFile instanceof File file ? file : null;
             final String can3FileName = deriveCan3FileName(liveAnimation, target, options.archiveAsZip());
-            return new CollectedAnimationStaging(null, serializer, xmlSnapshot, target, can3FileName, options);
+            return new CollectedAnimationStaging(
+                    null, serializer, xmlSnapshot, sourceAnimationFile, target, can3FileName, options);
         } catch (RejectedExportException rejected) {
             return CollectedAnimationStaging.immediate(result(command, EditorCommandResult.Status.REJECTED));
         } catch (RuntimeException failure) {
@@ -201,7 +206,8 @@ final class CollectedAnimationExporter implements AutoCloseable {
 
         Path stagingDir = null;
         try {
-            final Object clonedAnimation = deserializeAnimation(staging.serializer(), staging.xmlSnapshot());
+            final Object clonedAnimation =
+                    deserializeAnimation(staging.serializer(), staging.xmlSnapshot(), staging.sourceAnimationFile());
             if (clonedAnimation == null) {
                 return result(command, EditorCommandResult.Status.FAILED);
             }
@@ -249,6 +255,7 @@ final class CollectedAnimationExporter implements AutoCloseable {
 
     private boolean hasRequiredAliases() {
         return sceneContext.hasSceneAnimationAliases()
+                && AnimationDeserializeContextSupport.hasRequiredAliases(resolver)
                 && hasAll(
                         ANIMATION_RESOURCE_MANAGER,
                         ANIMATION_SAVE_ANIMATION,
@@ -283,8 +290,23 @@ final class CollectedAnimationExporter implements AutoCloseable {
         return callSites.fileSerializeWriteXml().invoke(serializer, liveAnimation, new HashMap<>());
     }
 
-    private Object deserializeAnimation(final Object serializer, final Object xmlSnapshot) {
-        return callSites.fileSerializeReadXml().invoke(serializer, xmlSnapshot, new HashMap<>());
+    private Object deserializeAnimation(
+            final Object serializer, final Object xmlSnapshot, final File sourceAnimationFile) {
+        final HashMap<Object, Object> clientProperty = AnimationDeserializeContextSupport.buildClientProperty(
+                callSites.fileAnimationFileResolverCompanionStaticField(),
+                callSites.fileAnimationFileResolverKey(),
+                callSites.fileAnimationFileResolverCreate(),
+                callSites.fileAnimationFileResolverSetSkipAll(),
+                callSites.fileAnimationFileResolverSetInteractive(),
+                callSites.fileAnimationFileResolverSetSavedFile(),
+                callSites.fileAnimationFileResolverSetCurrentFile(),
+                sourceAnimationFile);
+        final Object cloned = callSites.fileSerializeReadXml().invoke(serializer, xmlSnapshot, clientProperty);
+        if (cloned == null) {
+            return null;
+        }
+        AnimationDeserializeContextSupport.setupAnimation(callSites.fileAnimationSetup(), cloned);
+        return cloned;
     }
 
     private static Path createStagingDirectory(final boolean archiveAsZip, final Path outputDir) throws IOException {

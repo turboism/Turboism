@@ -248,26 +248,11 @@ final class HistoryRelationLabelFormatter {
 
     private static boolean validRelation(
             final HistoryRelationChange.Kind relationKind, final HistoryTarget child, final HistoryTarget parent) {
-        return switch (relationKind) {
-            case DEFORMER_PARENT -> isDeformerChild(child.type()) && isDeformerParent(parent.type());
-            case PART_MEMBERSHIP -> isPartChild(child.type()) && parent.type().equals("PART");
-        };
-    }
-
-    private static boolean isDeformerChild(final String type) {
-        return type.equals("ART_MESH") || type.equals("WARP_DEFORMER") || type.equals("ROTATION_DEFORMER");
-    }
-
-    private static boolean isDeformerParent(final String type) {
-        return type.equals("WARP_DEFORMER") || type.equals("ROTATION_DEFORMER");
+        return relationKind.isLegalRelation(child.type(), parent.type());
     }
 
     private static boolean isSupportedTargetType(final String type) {
-        return isPartChild(type);
-    }
-
-    private static boolean isPartChild(final String type) {
-        return isDeformerChild(type) || type.equals("PART") || type.equals("ART_PATH");
+        return HistoryRelationChange.Kind.isSupportedTargetType(type);
     }
 
     private static Optional<IconSpec> iconFor(final String type) {

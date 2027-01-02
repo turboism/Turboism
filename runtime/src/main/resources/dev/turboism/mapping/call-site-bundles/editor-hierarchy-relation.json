@@ -6,6 +6,11 @@
   "description": "Prebound verified call-site handle table for HierarchyRelationCapture.",
   "strictAccessors": true,
   "entries": {
+    "aliasSourceClass": {
+      "alias": "cubism.editor-model.alias-source.class",
+      "kind": "class",
+      "optional": true
+    },
     "artMeshSourceClass": {
       "alias": "cubism.editor-model.art-mesh-source.class",
       "kind": "class",
@@ -26,8 +31,18 @@
       "kind": "method",
       "optional": true
     },
+    "glueSourceClass": {
+      "alias": "cubism.editor-model.glue-source.class",
+      "kind": "class",
+      "optional": true
+    },
     "idValue": {
       "alias": "cubism.editor-model.id.value",
+      "kind": "method",
+      "optional": true
+    },
+    "modelSourceAllAliases": {
+      "alias": "cubism.editor-model.model-source.all-aliases",
       "kind": "method",
       "optional": true
     },
@@ -43,6 +58,11 @@
     },
     "modelSourceAllDeformers": {
       "alias": "cubism.editor-model.model-source.all-deformers",
+      "kind": "method",
+      "optional": true
+    },
+    "modelSourceAllGlues": {
+      "alias": "cubism.editor-model.model-source.all-glues",
       "kind": "method",
       "optional": true
     },
