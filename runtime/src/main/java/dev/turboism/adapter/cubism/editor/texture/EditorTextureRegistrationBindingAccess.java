@@ -28,6 +28,7 @@ import dev.turboism.sdk.cubism.history.HistoryEditContext;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ModelId;
 import dev.turboism.sdk.cubism.id.ModelImageId;
@@ -351,7 +352,7 @@ final class EditorTextureRegistrationBindingAccess {
                         syncSourceUvs,
                         removePreviousInputs,
                         "Turboism: Rebind ArtMesh Model Image",
-                        "model-image:" + image.value());
+                        HistoryVocabulary.encodeValueToken("TEXTURE_INPUT_MODEL_IMAGE_ID", image.value()));
             });
         });
     }
@@ -404,7 +405,7 @@ final class EditorTextureRegistrationBindingAccess {
                         syncSourceUvs,
                         removePreviousInputs,
                         "Turboism: Rebind ArtMesh Texture Atlas Region",
-                        "texture-atlas:" + atlas.value());
+                        HistoryVocabulary.encodeValueToken("TEXTURE_INPUT_ATLAS_ID", atlas.value()));
             });
         });
     }
@@ -1403,8 +1404,8 @@ final class EditorTextureRegistrationBindingAccess {
                             HistoryChange.Operation.SET,
                             Optional.of(0),
                             Optional.of("textureInput"),
-                            Optional.of("none"),
-                            Optional.of("model-image"),
+                            Optional.of(HistoryVocabulary.encodeValueToken("TEXTURE_INPUT_NONE")),
+                            Optional.of(HistoryVocabulary.encodeValueToken("TEXTURE_INPUT_MODEL_IMAGE")),
                             new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()))),
                     Optional.empty(),
                     Optional.empty());

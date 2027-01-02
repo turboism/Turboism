@@ -5,6 +5,7 @@ import static dev.turboism.adapter.cubism.editor.object.EditorObjectReadCore.*;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.object.EditorObjectReadCore.*;
 import dev.turboism.adapter.cubism.editor.object.composition.EditorCompositionCodec;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.model.ArtPathLineAlignment;
 import dev.turboism.sdk.cubism.model.ArtPathPoint;
@@ -16,6 +17,8 @@ import java.util.Optional;
 
 /** Read-only inspector snapshot projection and validation helpers for {@link EditorObjectInspectorAccess}. */
 abstract class EditorObjectInspectorReadSupport extends EditorObjectInspectorHostSupport {
+    static final String UNSET_HISTORY_VALUE = HistoryVocabulary.encodeValueToken("UNSET");
+
     /**
      * Ref.
      *
