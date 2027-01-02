@@ -309,6 +309,13 @@ class CampaignWaveRunnerTest(unittest.TestCase):
             last_cell = line.split("|")[-2].strip()
             self.assertEqual("✓", last_cell, line)
 
+    def test_repo_root_missing_markers_raises_value_error(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            orphan = Path(directory) / "campaign_wave_runner.py"
+            orphan.write_text("# orphan\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "no Turboism repository root"):
+                wave._repo_root(orphan)
+
 
 if __name__ == "__main__":
     unittest.main()

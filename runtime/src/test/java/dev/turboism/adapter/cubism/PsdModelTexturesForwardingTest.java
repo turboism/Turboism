@@ -92,6 +92,31 @@ class PsdModelTexturesForwardingTest {
     }
 
     @Test
+    void textureInputsForwardsBatchCallWithModelReadOnly() {
+        final RecordingTextures delegate = new RecordingTextures();
+        final ModelTextures textures = facade(delegate, Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ))
+                .model()
+                .active()
+                .textures();
+        final var targets = List.of(
+                new dev.turboism.sdk.cubism.id.ArtMeshId("mesh-1"), new dev.turboism.sdk.cubism.id.ArtMeshId("mesh-2"));
+
+        assertSame(delegate.textureInputsResult, textures.textureInputs(targets));
+        assertSame(targets, delegate.textureInputsTargets);
+        assertEquals(1, delegate.textureInputsCalls);
+
+        final RecordingTextures deniedDelegate = new RecordingTextures();
+        assertThrows(
+                CubismPermissionException.class,
+                () -> facade(deniedDelegate, Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE))
+                        .model()
+                        .active()
+                        .textures()
+                        .textureInputs(targets));
+        assertEquals(0, deniedDelegate.textureInputsCalls);
+    }
+
+    @Test
     void exportRequiresModelReadAndFileWriteWithoutInvokingTheDelegateWhenDenied() {
         final RecordingTextures delegate = new RecordingTextures();
         final ModelTextures textures = facade(delegate, Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ))
@@ -234,6 +259,22 @@ class PsdModelTexturesForwardingTest {
         private dev.turboism.sdk.cubism.model.TextureSourceQuery sourceQuery;
         private final dev.turboism.sdk.cubism.model.TextureSourcesSnapshot sourceSnapshot =
                 dev.turboism.sdk.cubism.model.TextureSourcesSnapshot.unavailable();
+        private java.util.Collection<dev.turboism.sdk.cubism.id.ArtMeshId> textureInputsTargets;
+        private int textureInputsCalls;
+        private final java.util.Map<
+                        dev.turboism.sdk.cubism.id.ArtMeshId,
+                        Optional<dev.turboism.sdk.cubism.model.ArtMeshTextureInput>>
+                textureInputsResult = java.util.Map.of();
+
+        @Override
+        public java.util.Map<
+                        dev.turboism.sdk.cubism.id.ArtMeshId,
+                        Optional<dev.turboism.sdk.cubism.model.ArtMeshTextureInput>>
+                textureInputs(final java.util.Collection<dev.turboism.sdk.cubism.id.ArtMeshId> targets) {
+            textureInputsCalls++;
+            textureInputsTargets = targets;
+            return textureInputsResult;
+        }
 
         @Override
         public dev.turboism.sdk.cubism.model.TextureSourcesSnapshot sources(
