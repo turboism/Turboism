@@ -279,7 +279,6 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
 
     /**
      * Binds the session lifecycle event publisher for external edit-session transitions.
-     *
      * @param events the lifecycle event publisher owned by the host session
      */
     public void bindEditSessionLifecycleEvents(
@@ -289,7 +288,6 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
 
     /**
      * Binds the session lifecycle event publisher for authoring transactions.
-     *
      * @param events the lifecycle event publisher owned by the host session
      */
     public void bindAuthoringTransactionLifecycleEvents(
@@ -299,7 +297,6 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
 
     /**
      * Binds the session lifecycle event publisher for physics settings replacement.
-     *
      * @param events the lifecycle event publisher owned by the host session
      */
     public void bindPhysicsSettingsLifecycleEvents(
@@ -309,7 +306,6 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
 
     /**
      * Binds the session lifecycle event publisher for physics bake operations.
-     *
      * @param events the lifecycle event publisher owned by the host session
      */
     public void bindPhysicsBakeLifecycleEvents(
@@ -319,7 +315,6 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
 
     /**
      * Binds the session lifecycle event publisher for model template operations.
-     *
      * @param events the lifecycle event publisher owned by the host session
      */
     public void bindModelTemplateLifecycleEvents(
@@ -330,7 +325,6 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
     /**
      * Returns the canonical active model identity minted by {@link EditorModelGeneration},
      * matching {@code ModelTextures#sessionIdentity()} for cross-operation subscriber correlation.
-     *
      * @return the canonical active model identity
      */
     public String currentModelIdentity() {
@@ -343,6 +337,14 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
      */
     public void bindPsdTextureReplaceLifecycleEvents(final PsdTextureReplaceLifecycleEvents events) {
         this.textureAccess.bindPsdTextureReplaceLifecycleEvents(events);
+    }
+
+    /**
+     * Returns the editor texture access delegate owned by this model access.
+     * @return the editor texture access delegate
+     */
+    public EditorTextureAccess textureAccess() {
+        return this.textureAccess;
     }
 
     /**
@@ -392,7 +394,6 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
     /**
      * Attaches or rebinds the session event broker for session-owned subscribers such as the
      * model template preview cache invalidator.
-     *
      * @param broker active session event broker, or {@code null} to detach subscriptions
      */
     public void attachEventBroker(final dev.turboism.core.event.RuntimeEventBroker broker) {
@@ -401,15 +402,14 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
 
     /**
      * Binds the session lifecycle event publisher for direct drawable mesh-edit operations.
-     *
      * @param events the lifecycle event publisher owned by the host session
      */
     public void bindMeshEditLifecycleEvents(final dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents events) {
         this.objectReadAccess.bindMeshEditLifecycleEvents(Objects.requireNonNull(events, "events"));
     }
+
     /**
      * Returns the authoring runtime shared with host-scoped physics simulator mutations.
-     *
      * @return the physics authoring runtime
      */
     public PhysicsAuthoringRuntime physicsAuthoringRuntime() {

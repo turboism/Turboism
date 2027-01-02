@@ -679,7 +679,7 @@ PNG 帧保留透明通道；联系表与 GIF 使用深色背景；GIF 每 120 ms
 
 ### 0.68.64
 
-- 针对 `ArtPathLifecycleEvent`、`AliasLifecycleEvent` 与 `GlueLifecycleEvent` 生命周期事件家族及其拦截权限（98 个规范 `PermissionIds`）更新内置插件开发指南、MCP 帮助目录与 SDK 覆盖台账。
+- 针对 `ArtPathLifecycleEvent`、`AliasLifecycleEvent` 与 `GlueLifecycleEvent` 生命周期事件家族及其拦截权限（99 个规范 `PermissionIds`）更新内置插件开发指南、MCP 帮助目录与 SDK 覆盖台账。
 
 ### 0.68.63
 

@@ -161,6 +161,60 @@ final class SwingUndoLazyPostStateDecoderTest {
         assertEquals(
                 Optional.of(HistoryVocabulary.encodeValueToken("MOVIE_TRACK_BOUNDS", "41", "51", "61")),
                 postUndoSnapshot.detail().changes().get(0).after());
+
+        // 4) After redo() resets canRedo() to false, SNAPSHOT_PROJECTION still preserves FULL via weak identity set
+        ((UndoableEdit) edit).redo();
+        assertFalse(((UndoableEdit) edit).canRedo());
+        final SwingUndoDecoderRegistry.SwingDecodeResult postRedoSnapshot =
+                registry.decode(resolver, edit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.FULL, postRedoSnapshot.detail().detailLevel());
+        assertFalse(postRedoSnapshot.lazyPostStatePending());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("MOVIE_TRACK_BOUNDS", "41", "51", "61")),
+                postRedoSnapshot.detail().changes().get(0).after());
+
+        // 5) Hook-marked undo() followed directly by redo() or die() (no intermediate snapshot while canRedo()==true)
+        final Object hookRedoEdit = editClass.getDeclaredConstructor().newInstance();
+        setField(hookRedoEdit, trackFieldSel.memberName(), track);
+        setField(hookRedoEdit, beforeStartSel.memberName(), 10);
+        setField(hookRedoEdit, beforeOffsetSel.memberName(), 20);
+        setField(hookRedoEdit, beforeDurSel.memberName(), 30);
+        setField(hookRedoEdit, afterStartSel.memberName(), 42);
+        setField(hookRedoEdit, afterOffsetSel.memberName(), 52);
+        setField(hookRedoEdit, afterDurSel.memberName(), 62);
+        ((UndoableEdit) hookRedoEdit).undo();
+        SwingUndoDecoderRegistry.markLazyPrimitiveAfterPopulated(hookRedoEdit);
+        ((UndoableEdit) hookRedoEdit).redo();
+        assertFalse(((UndoableEdit) hookRedoEdit).canRedo());
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult hookRedoSnapshot =
+                registry.decode(resolver, hookRedoEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.FULL, hookRedoSnapshot.detail().detailLevel());
+        assertFalse(hookRedoSnapshot.lazyPostStatePending());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("MOVIE_TRACK_BOUNDS", "42", "52", "62")),
+                hookRedoSnapshot.detail().changes().get(0).after());
+
+        final Object hookDieEdit = editClass.getDeclaredConstructor().newInstance();
+        setField(hookDieEdit, trackFieldSel.memberName(), track);
+        setField(hookDieEdit, beforeStartSel.memberName(), 10);
+        setField(hookDieEdit, beforeOffsetSel.memberName(), 20);
+        setField(hookDieEdit, beforeDurSel.memberName(), 30);
+        setField(hookDieEdit, afterStartSel.memberName(), 43);
+        setField(hookDieEdit, afterOffsetSel.memberName(), 53);
+        setField(hookDieEdit, afterDurSel.memberName(), 63);
+        ((UndoableEdit) hookDieEdit).undo();
+        SwingUndoDecoderRegistry.markLazyPrimitiveAfterPopulated(hookDieEdit);
+        ((UndoableEdit) hookDieEdit).die();
+        assertFalse(((UndoableEdit) hookDieEdit).canRedo());
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult hookDieSnapshot =
+                registry.decode(resolver, hookDieEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.FULL, hookDieSnapshot.detail().detailLevel());
+        assertFalse(hookDieSnapshot.lazyPostStatePending());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("MOVIE_TRACK_BOUNDS", "43", "53", "63")),
+                hookDieSnapshot.detail().changes().get(0).after());
     }
 
     @Test
@@ -324,11 +378,26 @@ final class SwingUndoLazyPostStateDecoderTest {
 
         setField(durEdit, durAfterSel.memberName(), 240);
         ((UndoableEdit) durEdit).undo();
-        assertEquals(
-                HistoryAction.DetailLevel.FULL,
-                registry.decode(resolver, durEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION)
-                        .detail()
-                        .detailLevel());
+        final SwingUndoDecoderRegistry.SwingDecodeResult durPostUndo =
+                registry.decode(resolver, durEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.FULL, durPostUndo.detail().detailLevel());
+        assertFalse(durPostUndo.lazyPostStatePending());
+        assertEquals(Optional.of("240"), durPostUndo.detail().changes().get(0).after());
+
+        ((UndoableEdit) durEdit).redo();
+        assertFalse(((UndoableEdit) durEdit).canRedo());
+        final SwingUndoDecoderRegistry.SwingDecodeResult durPostRedo =
+                registry.decode(resolver, durEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.FULL, durPostRedo.detail().detailLevel());
+        assertFalse(durPostRedo.lazyPostStatePending());
+        assertEquals(Optional.of("240"), durPostRedo.detail().changes().get(0).after());
+
+        ((UndoableEdit) durEdit).die();
+        final SwingUndoDecoderRegistry.SwingDecodeResult durPostDie =
+                registry.decode(resolver, durEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.FULL, durPostDie.detail().detailLevel());
+        assertFalse(durPostDie.lazyPostStatePending());
+        assertEquals(Optional.of("240"), durPostDie.detail().changes().get(0).after());
 
         // B) Movie track start edit (a/g -> getStart())
         final StaticSelector startClassSel =
@@ -357,6 +426,25 @@ final class SwingUndoLazyPostStateDecoderTest {
                 registry.decode(resolver, startEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
         assertEquals(HistoryAction.DetailLevel.PARTIAL, startPreUndo.detail().detailLevel());
         assertTrue(startPreUndo.lazyPostStatePending());
+
+        // Hook-marked undo() -> redo() -> die() without intermediate snapshot while canRedo() == true
+        setField(startEdit, startAfterSel.memberName(), 75);
+        ((UndoableEdit) startEdit).undo();
+        SwingUndoDecoderRegistry.markLazyPrimitiveAfterPopulated(startEdit);
+        ((UndoableEdit) startEdit).redo();
+        assertFalse(((UndoableEdit) startEdit).canRedo());
+        final SwingUndoDecoderRegistry.SwingDecodeResult startPostRedo =
+                registry.decode(resolver, startEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.FULL, startPostRedo.detail().detailLevel());
+        assertFalse(startPostRedo.lazyPostStatePending());
+        assertEquals(Optional.of("75"), startPostRedo.detail().changes().get(0).after());
+
+        ((UndoableEdit) startEdit).die();
+        final SwingUndoDecoderRegistry.SwingDecodeResult startPostDie =
+                registry.decode(resolver, startEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.FULL, startPostDie.detail().detailLevel());
+        assertFalse(startPostDie.lazyPostStatePending());
+        assertEquals(Optional.of("75"), startPostDie.detail().changes().get(0).after());
 
         // C) Movie range edit (f/c/a)
         final StaticSelector rangeClassSel = resolver.verifiedSelector(
@@ -440,6 +528,31 @@ final class SwingUndoLazyPostStateDecoderTest {
         assertEquals(
                 Optional.of("history.swing.movie-editor.scene-partial"),
                 rangePreUndo.detail().degradationCode());
+
+        // Hook-marked undo() -> redo() -> die() for movie scene bounds edit (f/c/a)
+        setField(rangeEdit, rangeAfterDurSel.memberName(), 300);
+        setField(rangeEdit, rangeAfterStartSel.memberName(), 10);
+        setField(rangeEdit, rangeAfterEndSel.memberName(), 250);
+        ((UndoableEdit) rangeEdit).undo();
+        SwingUndoDecoderRegistry.markLazyPrimitiveAfterPopulated(rangeEdit);
+        ((UndoableEdit) rangeEdit).redo();
+        assertFalse(((UndoableEdit) rangeEdit).canRedo());
+        final SwingUndoDecoderRegistry.SwingDecodeResult rangePostRedo =
+                registry.decode(resolver, rangeEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.FULL, rangePostRedo.detail().detailLevel());
+        assertFalse(rangePostRedo.lazyPostStatePending());
+        assertEquals(
+                Optional.of("300,10,250"),
+                rangePostRedo.detail().changes().get(0).after());
+
+        ((UndoableEdit) rangeEdit).die();
+        final SwingUndoDecoderRegistry.SwingDecodeResult rangePostDie =
+                registry.decode(resolver, rangeEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.FULL, rangePostDie.detail().detailLevel());
+        assertFalse(rangePostDie.lazyPostStatePending());
+        assertEquals(
+                Optional.of("300,10,250"),
+                rangePostDie.detail().changes().get(0).after());
     }
 
     @Test
@@ -492,6 +605,133 @@ final class SwingUndoLazyPostStateDecoderTest {
                 registry.decode(resolver, cellEdit, SwingUndoDecodeContext.ADD_EDIT_TIP);
         assertEquals(HistoryAction.DetailLevel.PARTIAL, cellOob.detail().detailLevel());
         assertTrue(cellOob.lazyPostStatePending());
+
+        // Clear to null at ADD_EDIT_TIP -> FULL with @hv:UNSET
+        final String unsetToken = HistoryVocabulary.encodeValueToken("UNSET");
+        setField(cellEdit, cellRowSel.memberName(), 0);
+        setField(cellEdit, cellBeforeSel.memberName(), "beforeVal");
+        setField(cellEdit, cellAfterSel.memberName(), null);
+        table.setModel(new DefaultTableModel(new Object[][] {{null}}, new Object[] {"Col0"}));
+        final SwingUndoDecoderRegistry.SwingDecodeResult clearNullTip =
+                registry.decode(resolver, cellEdit, SwingUndoDecodeContext.ADD_EDIT_TIP);
+        assertEquals(HistoryAction.DetailLevel.FULL, clearNullTip.detail().detailLevel());
+        assertFalse(clearNullTip.lazyPostStatePending());
+        assertEquals(
+                Optional.of("beforeVal"), clearNullTip.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of(unsetToken), clearNullTip.detail().changes().get(0).after());
+
+        // Clear to empty/blank string at ADD_EDIT_TIP -> FULL with @hv:UNSET
+        table.setModel(new DefaultTableModel(new Object[][] {{""}}, new Object[] {"Col0"}));
+        final SwingUndoDecoderRegistry.SwingDecodeResult clearEmptyTip =
+                registry.decode(resolver, cellEdit, SwingUndoDecodeContext.ADD_EDIT_TIP);
+        assertEquals(HistoryAction.DetailLevel.FULL, clearEmptyTip.detail().detailLevel());
+        assertFalse(clearEmptyTip.lazyPostStatePending());
+        assertEquals(
+                Optional.of("beforeVal"),
+                clearEmptyTip.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of(unsetToken), clearEmptyTip.detail().changes().get(0).after());
+
+        table.setModel(new DefaultTableModel(new Object[][] {{"   "}}, new Object[] {"Col0"}));
+        final SwingUndoDecoderRegistry.SwingDecodeResult clearBlankTip =
+                registry.decode(resolver, cellEdit, SwingUndoDecodeContext.ADD_EDIT_TIP);
+        assertEquals(HistoryAction.DetailLevel.FULL, clearBlankTip.detail().detailLevel());
+        assertFalse(clearBlankTip.lazyPostStatePending());
+        assertEquals(
+                Optional.of(unsetToken), clearBlankTip.detail().changes().get(0).after());
+
+        // Initial fill from blank text or null at ADD_EDIT_TIP -> FULL with before=@hv:UNSET
+        setField(cellEdit, cellBeforeSel.memberName(), "");
+        table.setModel(new DefaultTableModel(new Object[][] {{"filledVal"}}, new Object[] {"Col0"}));
+        final SwingUndoDecoderRegistry.SwingDecodeResult fillFromEmptyTip =
+                registry.decode(resolver, cellEdit, SwingUndoDecodeContext.ADD_EDIT_TIP);
+        assertEquals(HistoryAction.DetailLevel.FULL, fillFromEmptyTip.detail().detailLevel());
+        assertFalse(fillFromEmptyTip.lazyPostStatePending());
+        assertEquals(
+                Optional.of(unsetToken),
+                fillFromEmptyTip.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of("filledVal"),
+                fillFromEmptyTip.detail().changes().get(0).after());
+
+        setField(cellEdit, cellBeforeSel.memberName(), null);
+        final SwingUndoDecoderRegistry.SwingDecodeResult fillFromNullTip =
+                registry.decode(resolver, cellEdit, SwingUndoDecodeContext.ADD_EDIT_TIP);
+        assertEquals(HistoryAction.DetailLevel.FULL, fillFromNullTip.detail().detailLevel());
+        assertFalse(fillFromNullTip.lazyPostStatePending());
+        assertEquals(
+                Optional.of(unsetToken),
+                fillFromNullTip.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of("filledVal"),
+                fillFromNullTip.detail().changes().get(0).after());
+
+        // Unformattable unknown host object in live cell fails closed to PARTIAL with lazyPostStatePending=false
+        setField(cellEdit, cellBeforeSel.memberName(), "beforeVal");
+        table.setModel(new DefaultTableModel(new Object[][] {{new Object()}}, new Object[] {"Col0"}));
+        final SwingUndoDecoderRegistry.SwingDecodeResult unformattableTip =
+                registry.decode(resolver, cellEdit, SwingUndoDecodeContext.ADD_EDIT_TIP);
+        assertEquals(
+                HistoryAction.DetailLevel.PARTIAL, unformattableTip.detail().detailLevel());
+        assertFalse(unformattableTip.lazyPostStatePending());
+        assertEquals(
+                Optional.of("history.swing.swing-ui.cell-partial"),
+                unformattableTip.detail().degradationCode());
+        assertEquals(
+                Optional.empty(), unformattableTip.detail().changes().get(0).after());
+
+        // After undo() (canRedo() == true) with null after -> FULL with after=@hv:UNSET in SNAPSHOT_PROJECTION
+        final Object undoneClearEdit = cellEditClass.getDeclaredConstructor().newInstance();
+        setField(undoneClearEdit, cellRowSel.memberName(), 0);
+        setField(undoneClearEdit, cellColSel.memberName(), 0);
+        setField(undoneClearEdit, cellBeforeSel.memberName(), "beforeVal");
+        setField(undoneClearEdit, cellAfterSel.memberName(), null);
+        ((UndoableEdit) undoneClearEdit).undo();
+        final SwingUndoDecoderRegistry.SwingDecodeResult postUndoNullAfter =
+                registry.decode(resolver, undoneClearEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.FULL, postUndoNullAfter.detail().detailLevel());
+        assertFalse(postUndoNullAfter.lazyPostStatePending());
+        assertEquals(
+                Optional.of("beforeVal"),
+                postUndoNullAfter.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of(unsetToken),
+                postUndoNullAfter.detail().changes().get(0).after());
+
+        // After redo() (canUndo() == true, canRedo() == false) with null before and non-null after -> FULL
+        final Object redoneFillEdit = cellEditClass.getDeclaredConstructor().newInstance();
+        setField(redoneFillEdit, cellRowSel.memberName(), 0);
+        setField(redoneFillEdit, cellColSel.memberName(), 0);
+        setField(redoneFillEdit, cellBeforeSel.memberName(), null);
+        setField(redoneFillEdit, cellAfterSel.memberName(), "filledVal");
+        ((UndoableEdit) redoneFillEdit).undo();
+        ((UndoableEdit) redoneFillEdit).redo();
+        final SwingUndoDecoderRegistry.SwingDecodeResult postRedoNullBefore =
+                registry.decode(resolver, redoneFillEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.FULL, postRedoNullBefore.detail().detailLevel());
+        assertFalse(postRedoNullBefore.lazyPostStatePending());
+        assertEquals(
+                Optional.of(unsetToken),
+                postRedoNullBefore.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of("filledVal"),
+                postRedoNullBefore.detail().changes().get(0).after());
+
+        // After die() (!canUndo() && !canRedo()) with null fields -> PARTIAL with lazyPostStatePending=false
+        final Object deadCellEdit = cellEditClass.getDeclaredConstructor().newInstance();
+        setField(deadCellEdit, cellRowSel.memberName(), 0);
+        setField(deadCellEdit, cellColSel.memberName(), 0);
+        setField(deadCellEdit, cellBeforeSel.memberName(), null);
+        setField(deadCellEdit, cellAfterSel.memberName(), null);
+        ((UndoableEdit) deadCellEdit).die();
+        final SwingUndoDecoderRegistry.SwingDecodeResult deadCellResult =
+                registry.decode(resolver, deadCellEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, deadCellResult.detail().detailLevel());
+        assertFalse(deadCellResult.lazyPostStatePending());
+        assertEquals(
+                Optional.of("history.swing.swing-ui.cell-partial"),
+                deadCellResult.detail().degradationCode());
 
         // 2) SwingDesignLayerUndoDecoder: jp/noids/design/layer/b/w calls getLayerRef() with non-CharSequence LayerRef
         final StaticSelector layerStateClassSel = resolver.verifiedSelector(

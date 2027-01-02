@@ -3,7 +3,7 @@ package dev.turboism.plugin.mcp.domain.session.document;
 import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 import static dev.turboism.plugin.mcp.support.McpWriteResults.envelope;
 
-import dev.turboism.plugin.digest.PluginSha256;
+import dev.turboism.core.io.Sha256;
 import dev.turboism.plugin.mcp.domain.common.McpListQuery;
 import dev.turboism.plugin.mcp.domain.common.McpStoredAuthoringDomain;
 import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
@@ -301,7 +301,7 @@ public final class McpSpatialSummaryDomain {
     private static String computeParameterFingerprint(final CubismModel model) {
         try {
             final List<Parameter> parameters = model.parameters().all();
-            final MessageDigest digest = PluginSha256.digest();
+            final MessageDigest digest = Sha256.digest();
             updateInt(digest, parameters.size());
             for (Parameter parameter : parameters) {
                 final byte[] idBytes = parameter.id().value().getBytes(StandardCharsets.UTF_8);
@@ -309,7 +309,7 @@ public final class McpSpatialSummaryDomain {
                 digest.update(idBytes);
                 updateInt(digest, Float.floatToRawIntBits(parameter.getValue()));
             }
-            return PluginSha256.hex(digest);
+            return Sha256.hex(digest);
         } catch (RuntimeException ignored) {
             return null;
         }

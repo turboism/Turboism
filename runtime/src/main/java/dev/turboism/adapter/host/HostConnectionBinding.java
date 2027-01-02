@@ -359,6 +359,7 @@ final class HostConnectionBinding {
             editorAccess.bindPhysicsBakeLifecycleEvents(coordinators.physicsBakeLifecycleEvents());
             editorAccess.bindModelTemplateLifecycleEvents(coordinators.modelTemplateLifecycleEvents());
             editorAccess.bindPsdTextureReplaceLifecycleEvents(coordinators.psdTextureReplaceLifecycleEvents());
+            editorAccess.textureAccess().bindModelImageLifecycleEvents(coordinators.modelImageLifecycleEvents());
             editorAccess.bindModelObjectLifecycleEvents(coordinators.modelObjectLifecycleEvents());
             coordinators.bindArtPathAliasGlueLifecycleEvents(editorAccess);
             editorAccess.bindMeshEditLifecycleEvents(coordinators.meshEditLifecycleEvents());

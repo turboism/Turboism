@@ -48,6 +48,7 @@ r2_JAVA_ROOTS = (
     "runtime/src/main",
     "bootstrap/src/main",
     "core/contract/src/main",
+    "core/io/src/main",
     "core/persistence/src/main",
     "core/compatibility-policy/src/main",
     "core/event-processor/src/main",

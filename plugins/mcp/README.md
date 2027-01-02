@@ -726,7 +726,7 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 ### 0.68.64
 
-- Update the bundled plugin development guide, MCP help catalog, and SDK coverage ledger for the `ArtPathLifecycleEvent`, `AliasLifecycleEvent`, and `GlueLifecycleEvent` families and their intercept permissions (`98` canonical `PermissionIds`).
+- Update the bundled plugin development guide, MCP help catalog, and SDK coverage ledger for the `ArtPathLifecycleEvent`, `AliasLifecycleEvent`, and `GlueLifecycleEvent` families and their intercept permissions (`99` canonical `PermissionIds`).
 
 ### 0.68.63
 

@@ -167,11 +167,28 @@ final class EditorCommandSlicesWiringContractTest {
                             "cubism.editor-command.modeling.extended-interp.extension.class",
                             "cubism.editor-command.modeling.controllable-handler.undo-add-remove-extension.ctor",
                             "cubism.editor-command.modeling.undoable.add-listener",
-                            "cubism.editor-command.modeling.undo-listener.class")) {
+                            "cubism.editor-command.modeling.undo-listener.class",
+                            "cubism.editor-command.modeling.model-source.setup",
+                            "cubism.editor-command.modeling.parameter-source-set.get-by-id",
+                            "cubism.editor-command.modeling.parameter-id.ctor",
+                            "cubism.editor-command.modeling.parameter-source.ctor",
+                            "cubism.editor-command.modeling.parameter-source.type-normal",
+                            "cubism.editor-command.modeling.parameter-group.children",
+                            "cubism.editor-command.modeling.model-handler.add-parameter",
+                            "cubism.editor-command.modeling.keyform-grid.find-keyform",
+                            "cubism.editor-command.modeling.parameter-set.deep-copy",
+                            "cubism.editor-command.modeling.parameter-set.set-default-values",
+                            "cubism.editor-command.modeling.parameter-set.set-value",
+                            "cubism.editor-command.modeling.rotation-deformer-form.get-angle",
+                            "cubism.editor-command.modeling.rotation-deformer-form.set-angle")) {
                         assertTrue(
                                 recordText.contains("\"" + alias + "\""),
                                 "Materialized " + candidate.recordFileName() + " must contain alias " + alias);
                     }
+                    assertFalse(
+                            recordText.contains("\"cubism.editor-command.modeling.param-utils."),
+                            "Materialized " + candidate.recordFileName()
+                                    + " must not retain obsolete ParameterUtils2.a aliases");
                 }
             }
         }

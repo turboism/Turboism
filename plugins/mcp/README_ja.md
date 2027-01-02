@@ -679,7 +679,7 @@ PNG フレームはアルファを保持します。シートと GIF は暗色�
 
 ### 0.68.64
 
-- `ArtPathLifecycleEvent`、`AliasLifecycleEvent`、および `GlueLifecycleEvent` ライフサイクルイベントと対応するインターセプト権限（正規 `PermissionIds` 98 件）に合わせて、同梱のプラグイン開発ガイド、MCP ヘルプカタログ、および SDK カバレッジ台帳を更新しました。
+- `ArtPathLifecycleEvent`、`AliasLifecycleEvent`、および `GlueLifecycleEvent` ライフサイクルイベントと対応するインターセプト権限（正規 `PermissionIds` 99 件）に合わせて、同梱のプラグイン開発ガイド、MCP ヘルプカタログ、および SDK カバレッジ台帳を更新しました。
 
 ### 0.68.63
 
