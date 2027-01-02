@@ -26,6 +26,7 @@ import java.util.OptionalDouble;
  * @param outgoingCurveType optional outgoing curve type for this keyframe
  * @param outHandle optional source-space outgoing Bezier handle for this keyframe
  * @param forceFixSmoothHandle optional Bezier smooth-handle collinearity lock flag
+ * @param pointCorner optional spatial corner flag for POINT keyframes
  */
 @CubismEditor
 public record AnimationPasteKeyEntry(
@@ -38,7 +39,47 @@ public record AnimationPasteKeyEntry(
         Optional<AnimationIncomingSegment> incomingSegment,
         Optional<AnimationCurveType> outgoingCurveType,
         Optional<AnimationBezierHandle> outHandle,
-        Optional<Boolean> forceFixSmoothHandle) {
+        Optional<Boolean> forceFixSmoothHandle,
+        Optional<Boolean> pointCorner) {
+
+    /**
+     * Creates a paste key entry without an explicit spatial point corner flag.
+     *
+     * @param trackGuid target track GUID
+     * @param attributeGuid optional target attribute GUID
+     * @param parameterId optional target Live2D model parameter ID
+     * @param sourceFrame source frame index
+     * @param value optional finite scalar value
+     * @param pointValue optional 2D point value
+     * @param incomingSegment optional incoming curve segment
+     * @param outgoingCurveType optional outgoing curve type
+     * @param outHandle optional source-space outgoing Bezier handle
+     * @param forceFixSmoothHandle optional Bezier smooth-handle collinearity lock flag
+     */
+    public AnimationPasteKeyEntry(
+            final String trackGuid,
+            final Optional<String> attributeGuid,
+            final Optional<ParameterId> parameterId,
+            final int sourceFrame,
+            final OptionalDouble value,
+            final Optional<Point2> pointValue,
+            final Optional<AnimationIncomingSegment> incomingSegment,
+            final Optional<AnimationCurveType> outgoingCurveType,
+            final Optional<AnimationBezierHandle> outHandle,
+            final Optional<Boolean> forceFixSmoothHandle) {
+        this(
+                trackGuid,
+                attributeGuid,
+                parameterId,
+                sourceFrame,
+                value,
+                pointValue,
+                incomingSegment,
+                outgoingCurveType,
+                outHandle,
+                forceFixSmoothHandle,
+                Optional.empty());
+    }
 
     /**
      * Validates paste key entry fields.
@@ -53,6 +94,7 @@ public record AnimationPasteKeyEntry(
      * @param outgoingCurveType optional outgoing curve type
      * @param outHandle optional source-space outgoing Bezier handle
      * @param forceFixSmoothHandle optional Bezier smooth-handle collinearity lock flag
+     * @param pointCorner optional spatial corner flag for POINT keyframes
      */
     public AnimationPasteKeyEntry {
         if (trackGuid == null || trackGuid.isBlank()) {
@@ -66,6 +108,7 @@ public record AnimationPasteKeyEntry(
         Objects.requireNonNull(outgoingCurveType, "outgoingCurveType");
         Objects.requireNonNull(outHandle, "outHandle");
         Objects.requireNonNull(forceFixSmoothHandle, "forceFixSmoothHandle");
+        Objects.requireNonNull(pointCorner, "pointCorner");
         if (attributeGuid.isEmpty() && parameterId.isEmpty()) {
             throw new IllegalArgumentException("either attributeGuid or parameterId must be present");
         }
