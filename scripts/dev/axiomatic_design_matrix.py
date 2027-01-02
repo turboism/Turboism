@@ -26,7 +26,18 @@ import sys
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[2]
+_ROOT_CANDIDATE = next(
+    (
+        p
+        for p in Path(__file__).resolve().parents
+        if (p / "gradle/common-java.gradle.kts").is_file()
+        or ((p / "settings.gradle.kts").is_file() and (p / "scripts").is_dir())
+    ),
+    None,
+)
+if _ROOT_CANDIDATE is None:
+    raise ValueError(f"no Turboism repository root above {Path(__file__).resolve()}")
+ROOT: Path = _ROOT_CANDIDATE
 DEFAULT_MATRIX = Path("docs/architecture/design-matrix.json")
 DEFAULT_SCHEMA = Path("docs/architecture/design-matrix.schema.json")
 DEFAULT_DOC = Path("docs/architecture/AXIOMATIC_DESIGN.md")

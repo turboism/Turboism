@@ -34,6 +34,11 @@ public final class TextureAtlasLoadingHookContributor implements ReportedHookCon
     }
 
     @Override
+    public boolean hasPrecaptureTargets() {
+        return false;
+    }
+
+    @Override
     public boolean admitted(final HookEnvironment environment) {
         final boolean allowed = environment.startupPolicy() != null
                 && environment.startupPolicy().hookEnabled(POLICY_ID);

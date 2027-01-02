@@ -620,6 +620,16 @@ public final class VerifiedHookInstallerSupport {
             }
 
             @Override
+            public boolean supportsParallelPrepare() {
+                return install.supportsParallelPrepare();
+            }
+
+            @Override
+            public void prepareReadOnly() throws Exception {
+                install.prepareReadOnly();
+            }
+
+            @Override
             public List<Class<?>> prepareAndRegister() throws Exception {
                 return install.prepareAndRegister();
             }

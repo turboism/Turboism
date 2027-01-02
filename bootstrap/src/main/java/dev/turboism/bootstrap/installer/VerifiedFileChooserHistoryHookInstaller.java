@@ -22,9 +22,11 @@ import java.util.Set;
  */
 public final class VerifiedFileChooserHistoryHookInstaller implements AutoCloseable {
 
+    private final FileChooserHistoryHostProfile profile;
     private final WeaveSpec<String> spec;
     private final InstallContext context;
     private VerifiedInstall<String> handle;
+    private NativeFileChooserHistoryBridge bridge;
 
     /**
      * Creates a new {@code VerifiedFileChooserHistoryHookInstaller} instance.
@@ -56,20 +58,53 @@ public final class VerifiedFileChooserHistoryHookInstaller implements AutoClosea
             final FileChooserHistoryHostProfile profile,
             final FileChooserHistoryService service,
             final LoadedClassIndex loadedClasses) {
+        this(
+                instrumentation,
+                hostClassLoader,
+                profile,
+                Objects.requireNonNull(service, "service"),
+                loadedClasses,
+                true);
+    }
+
+    /**
+     * Creates an installer for early ({@code HOST_RESOLVED}) transformer installation without
+     * publishing the native bridge until {@link #bind(FileChooserHistoryService)} runs.
+     *
+     * @param instrumentation the instrumentation
+     * @param hostClassLoader the hostClassLoader
+     * @param profile the profile
+     * @param loadedClasses the loaded-class snapshot of this install phase, or {@code null} to
+     *     enumerate the loaded classes on install
+     */
+    public VerifiedFileChooserHistoryHookInstaller(
+            final Instrumentation instrumentation,
+            final ClassLoader hostClassLoader,
+            final FileChooserHistoryHostProfile profile,
+            final LoadedClassIndex loadedClasses) {
+        this(instrumentation, hostClassLoader, profile, null, loadedClasses, false);
+    }
+
+    private VerifiedFileChooserHistoryHookInstaller(
+            final Instrumentation instrumentation,
+            final ClassLoader hostClassLoader,
+            final FileChooserHistoryHostProfile profile,
+            final FileChooserHistoryService service,
+            final LoadedClassIndex loadedClasses,
+            final boolean bindOnInstall) {
         Objects.requireNonNull(instrumentation, "instrumentation");
         Objects.requireNonNull(hostClassLoader, "hostClassLoader");
         final FileChooserHistoryHostProfile reviewed = Objects.requireNonNull(profile, "profile");
+        this.profile = reviewed;
         final FileChooserHistoryNativeMethodTransformer transformer = new FileChooserHistoryNativeMethodTransformer(
                 reviewed.fileChooserClassInternalName(), reviewed.saveDialogMethods(), hostClassLoader);
-        final NativeFileChooserHistoryBridge bridge =
-                new NativeFileChooserHistoryBridge(Objects.requireNonNull(service, "service"), reviewed);
         this.spec = WeaveSpec.forLazyTargets(
                 "cubism.file-chooser.history",
                 "file-chooser history",
                 Set.of(VerifiedHookInstallerSupport.toBinaryName(reviewed.fileChooserClassInternalName())),
                 () -> List.of(transformer),
-                () -> NativeFileChooserHistoryBridge.install(bridge),
-                () -> NativeFileChooserHistoryBridge.uninstall(bridge),
+                bindOnInstall ? () -> bind(service) : () -> {},
+                this::uninstallBridge,
                 retransformed -> RuntimeDiagnostics.debug(
                         "file-chooser", "Installed verified file-chooser hooks; retransformed=" + retransformed.size()),
                 WeaveSpec.Options.builder()
@@ -80,6 +115,26 @@ public final class VerifiedFileChooserHistoryHookInstaller implements AutoClosea
                         .retransformUnavailableMessage("Class retransformation is unavailable.")
                         .build());
         this.context = InstallContext.withoutArtifact(instrumentation, hostClassLoader, loadedClasses);
+    }
+
+    /**
+     * Publishes the native file-chooser history bridge once the runtime service is available.
+     *
+     * @param service the runtime file-chooser history service
+     */
+    public synchronized void bind(final FileChooserHistoryService service) {
+        final NativeFileChooserHistoryBridge next =
+                new NativeFileChooserHistoryBridge(Objects.requireNonNull(service, "service"), profile);
+        this.bridge = next;
+        NativeFileChooserHistoryBridge.install(next);
+    }
+
+    private synchronized void uninstallBridge() {
+        final NativeFileChooserHistoryBridge active = this.bridge;
+        if (active != null) {
+            this.bridge = null;
+            NativeFileChooserHistoryBridge.uninstall(active);
+        }
     }
 
     /**

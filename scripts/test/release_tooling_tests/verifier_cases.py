@@ -392,3 +392,10 @@ class PreSigningVerifyTest(unittest.TestCase):
             sidecar(exe)
             with self.assertRaises(ValueError):
                 release.verify(dist, version, roster, stage, "beta", include_installer=False)
+
+    def test_find_scripts_dir_missing_markers_raises_value_error(self):
+        with tempfile.TemporaryDirectory() as directory:
+            orphan = Path(directory) / "verify-release.py"
+            orphan.write_text("# orphan\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "no scripts/turboism_dev directory"):
+                release._find_scripts_dir(orphan)

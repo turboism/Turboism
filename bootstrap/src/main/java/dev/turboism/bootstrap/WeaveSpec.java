@@ -105,7 +105,7 @@ public record WeaveSpec<T>(
             }
         }
         final Set<String> targetInternalNames = Set.copyOf(internalNames);
-        final WeavePlan<String> plan = new WeavePlan<>(
+        final WeavePlan<String> plan = WeavePlan.parallelPrepare(
                 (ignored, source) -> {
                     final List<ClassFileTransformer> transformers =
                             List.copyOf(Objects.requireNonNull(transformerFactory.get(), "transformers"));

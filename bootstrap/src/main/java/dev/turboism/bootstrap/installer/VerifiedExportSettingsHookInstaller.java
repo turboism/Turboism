@@ -2,6 +2,7 @@ package dev.turboism.bootstrap.installer;
 
 import dev.turboism.adapter.cubism.bytecode.export.ExportSettingsNativeMethodTransformer;
 import dev.turboism.bootstrap.InstallContext;
+import dev.turboism.bootstrap.LoadedClassIndex;
 import dev.turboism.bootstrap.VerifiedHookInstallerSupport;
 import dev.turboism.bootstrap.VerifiedInstall;
 import dev.turboism.bootstrap.WeaveSpec;
@@ -111,6 +112,32 @@ public final class VerifiedExportSettingsHookInstaller implements AutoCloseable 
             final StaticSelector jdialog,
             final ClassLoader hostClassLoader,
             final NativeExportSettingsDialogBridge.Handler bridgeHandler) {
+        this(
+                instrumentation,
+                owner,
+                constructor,
+                show,
+                contentBuilder,
+                windowField,
+                windowClass,
+                jdialog,
+                hostClassLoader,
+                bridgeHandler,
+                null);
+    }
+
+    private VerifiedExportSettingsHookInstaller(
+            final Instrumentation instrumentation,
+            final StaticSelector owner,
+            final StaticSelector constructor,
+            final StaticSelector show,
+            final StaticSelector contentBuilder,
+            final StaticSelector windowField,
+            final StaticSelector windowClass,
+            final StaticSelector jdialog,
+            final ClassLoader hostClassLoader,
+            final NativeExportSettingsDialogBridge.Handler bridgeHandler,
+            final LoadedClassIndex loadedClasses) {
         Objects.requireNonNull(instrumentation, "instrumentation");
         final String targetClassName =
                 requireExactDialogShape(owner, constructor, show, contentBuilder, windowField, windowClass, jdialog);
@@ -132,17 +159,8 @@ public final class VerifiedExportSettingsHookInstaller implements AutoCloseable 
                 "Verified export settings hook",
                 Set.of(targetClassName),
                 () -> List.of(transformer),
-                () -> {
-                    if (bridgeHandler != null) {
-                        bridge = NativeExportSettingsDialogBridge.install(bridgeHandler);
-                    }
-                },
-                () -> {
-                    if (bridge != null) {
-                        bridge.close();
-                        bridge = null;
-                    }
-                },
+                bridgeHandler != null ? () -> bind(bridgeHandler) : () -> {},
+                this::uninstallBridge,
                 null,
                 WeaveSpec.Options.builder()
                         .restorePolicy(WeaveSpec.RestorePolicy.RETRYABLE_BEFORE_BRIDGE_CLOSE)
@@ -152,7 +170,25 @@ public final class VerifiedExportSettingsHookInstaller implements AutoCloseable 
                         .retransformUnavailableMessage("Class retransformation is unavailable.")
                         .restoreFailureMessage("Verified export settings hook restoration failed")
                         .build());
-        this.context = InstallContext.withoutArtifact(instrumentation, hostClassLoader, null);
+        this.context = InstallContext.withoutArtifact(instrumentation, hostClassLoader, loadedClasses);
+    }
+
+    /**
+     * Publishes the native export-settings dialog bridge once the runtime authority is available.
+     *
+     * @param handler runtime export-settings policy
+     */
+    public synchronized void bind(final NativeExportSettingsDialogBridge.Handler handler) {
+        final NativeExportSettingsDialogBridge.Handler activeHandler = Objects.requireNonNull(handler, "handler");
+        uninstallBridge();
+        bridge = NativeExportSettingsDialogBridge.install(activeHandler);
+    }
+
+    private synchronized void uninstallBridge() {
+        if (bridge != null) {
+            bridge.close();
+            bridge = null;
+        }
     }
 
     /**
@@ -222,7 +258,44 @@ public final class VerifiedExportSettingsHookInstaller implements AutoCloseable 
                 requested.windowClass(),
                 requested.windowJDialog(),
                 Objects.requireNonNull(hostClassLoader, "hostClassLoader"),
-                Objects.requireNonNull(handler, "handler"));
+                Objects.requireNonNull(handler, "handler"),
+                null);
+    }
+
+    /**
+     * Builds an installer for early ({@code HOST_RESOLVED}) transformer installation without
+     * publishing the native dialog bridge until
+     * {@link #bind(NativeExportSettingsDialogBridge.Handler)} runs.
+     *
+     * @param instrumentation JVM instrumentation of the running Editor
+     * @param profile reviewed selectors for the loaded host artifact
+     * @param hostClassLoader loader that owns the host dialog classes
+     * @param loadedClasses the loaded-class snapshot of this install phase, or {@code null} to
+     *     enumerate the loaded classes on install
+     * @return an uninstalled installer; callers must call {@link #install()}
+     * @throws IllegalArgumentException if the profile is not the exact supported release
+     */
+    public static VerifiedExportSettingsHookInstaller fromHostProfileForEarlyInstall(
+            final Instrumentation instrumentation,
+            final ExportSettingsHostProfile profile,
+            final ClassLoader hostClassLoader,
+            final LoadedClassIndex loadedClasses) {
+        final ExportSettingsHostProfile requested = Objects.requireNonNull(profile, "profile");
+        if (!supportsExactCubismVersion(requested.hostVersion())) {
+            throw new IllegalArgumentException("export settings hook requires a reviewed export-settings profile");
+        }
+        return new VerifiedExportSettingsHookInstaller(
+                instrumentation,
+                requested.dialogOwner(),
+                requested.dialogConstructor(),
+                requested.dialogShow(),
+                requested.dialogContentBuilder(),
+                requested.dialogWindowField(),
+                requested.windowClass(),
+                requested.windowJDialog(),
+                Objects.requireNonNull(hostClassLoader, "hostClassLoader"),
+                null,
+                loadedClasses);
     }
 
     private static String requireExactDialogShape(

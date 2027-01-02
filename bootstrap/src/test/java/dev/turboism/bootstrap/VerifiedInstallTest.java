@@ -1981,6 +1981,102 @@ class VerifiedInstallTest {
         assertEquals(List.of(HostA.class), retransformed);
     }
 
+    @Test
+    void lazyTargetsDeferredParticipantSupportsParallelPrepareAndBuildsTransformersOnce() throws Exception {
+        final List<Class<?>> retransformed = new ArrayList<>();
+        final List<String> events = new ArrayList<>();
+        final Instrumentation instrumentation = (Instrumentation) Proxy.newProxyInstance(
+                VerifiedInstallTest.class.getClassLoader(),
+                new Class<?>[] {Instrumentation.class},
+                (proxy, method, arguments) -> switch (method.getName()) {
+                    case "isRetransformClassesSupported" -> true;
+                    case "getAllLoadedClasses" -> new Class<?>[] {HostA.class};
+                    case "isModifiableClass" -> true;
+                    case "addTransformer" -> {
+                        events.add("addTransformer");
+                        yield null;
+                    }
+                    case "removeTransformer" -> {
+                        events.add("removeTransformer");
+                        yield true;
+                    }
+                    case "retransformClasses" -> {
+                        retransformed.addAll(List.of((Class<?>[]) arguments[0]));
+                        yield null;
+                    }
+                    case "toString" -> "LazyParallelPrepareInstrumentation";
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    case "equals" -> proxy == arguments[0];
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+        final LoadedClassIndex snapshot = LoadedClassIndex.captureFresh(instrumentation);
+        final java.util.concurrent.atomic.AtomicInteger factoryCalls = new java.util.concurrent.atomic.AtomicInteger();
+        final WeaveSpec<String> spec = WeaveSpec.forLazyTargets(
+                "test.lazy.parallel-prepare",
+                "lazy parallel prepare",
+                List.of(HostA.class.getName()),
+                () -> {
+                    factoryCalls.incrementAndGet();
+                    events.add("buildTransformer");
+                    return List.of(new ClassFileTransformer() {});
+                },
+                () -> events.add("installBridge"),
+                () -> events.add("uninstallBridge"),
+                targets -> events.add("afterRetransform:" + targets.size()),
+                WeaveSpec.Options.builder()
+                        .restorePolicy(WeaveSpec.RestorePolicy.ALWAYS)
+                        .restoreObservedTargetsOnClose(true)
+                        .lenientRemoval(true)
+                        .checkModifiableOnRestore(false)
+                        .build());
+
+        final List<dev.turboism.adapter.cubism.optimization.BatchRetransform.Participant> deferred = new ArrayList<>();
+        final VerifiedInstall<?> handle;
+        try (AutoCloseable ignored = dev.turboism.adapter.cubism.optimization.BatchRetransform.openWeaveSink(
+                new dev.turboism.adapter.cubism.optimization.BatchRetransform.WeaveSink() {
+                    @Override
+                    public void defer(
+                            final dev.turboism.adapter.cubism.optimization.BatchRetransform.Participant participant) {
+                        deferred.add(participant);
+                    }
+
+                    @Override
+                    public void afterWeave(final Runnable action) {}
+                })) {
+            handle = assertInstanceOf(
+                            VerifiedInstall.Attempt.Installed.class,
+                            VerifiedInstall.install(
+                                    spec,
+                                    InstallContext.withoutArtifact(
+                                            instrumentation, HostA.class.getClassLoader(), snapshot)))
+                    .hook();
+        }
+
+        assertEquals(1, deferred.size());
+        final var participant = deferred.get(0);
+        assertTrue(participant.supportsParallelPrepare());
+
+        // prepareReadOnly must only build transformers, never touch bridges or Instrumentation.addTransformer.
+        participant.prepareReadOnly();
+        assertEquals(1, factoryCalls.get());
+        assertEquals(List.of("buildTransformer"), events);
+
+        // prepareAndRegister must reuse prepared transformers, install bridge, and register transformer.
+        final List<Class<?>> targets = participant.prepareAndRegister();
+        assertEquals(List.of(HostA.class), targets);
+        assertEquals(1, factoryCalls.get(), "transformerFactory must not be invoked twice");
+        assertEquals(List.of("buildTransformer", "installBridge", "addTransformer"), events);
+
+        participant.finishAfterRetransform();
+        assertEquals(List.of("buildTransformer", "installBridge", "addTransformer", "afterRetransform:1"), events);
+
+        // Rollback must reset state so a replay builds fresh transformers cleanly.
+        participant.resetAfterBatchRollback();
+        participant.weave();
+        assertEquals(2, factoryCalls.get());
+        handle.close();
+    }
+
     private static Instrumentation lazyFakeInstrumentation(
             final java.util.function.Supplier<Class<?>[]> loadedClasses,
             final java.util.function.Predicate<Class<?>> modifiable,

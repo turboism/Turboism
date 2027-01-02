@@ -5,6 +5,7 @@ import dev.turboism.adapter.cubism.bytecode.automesh.AutoMeshPanelAttachTransfor
 import dev.turboism.automesh.host.AutoMeshHostProfile;
 import dev.turboism.automesh.host.NativeAutoMeshBridge;
 import dev.turboism.bootstrap.InstallContext;
+import dev.turboism.bootstrap.LoadedClassIndex;
 import dev.turboism.bootstrap.VerifiedHookInstallerSupport;
 import dev.turboism.bootstrap.VerifiedInstall;
 import dev.turboism.bootstrap.WeaveSpec;
@@ -66,9 +67,47 @@ public final class VerifiedAutoMeshHookInstaller implements AutoCloseable {
             final NativeAutoMeshBridge.Handler handler,
             final Consumer<String> diagnostics,
             final ClassLoader hostClassLoader) {
+        this(
+                instrumentation,
+                profile,
+                Objects.requireNonNull(handler, "handler"),
+                diagnostics,
+                hostClassLoader,
+                null,
+                true);
+    }
+
+    /**
+     * Builds an installer for early ({@code HOST_RESOLVED}) transformer installation without
+     * publishing the native bridge until {@link #bind(NativeAutoMeshBridge.Handler)} runs.
+     *
+     * @param instrumentation JVM instrumentation of the running Editor
+     * @param profile reviewed selectors for the loaded host artifact
+     * @param diagnostics receives every refusal and every swallowed policy failure
+     * @param hostClassLoader loader that owns the host funnel classes
+     * @param loadedClasses the loaded-class snapshot of this install phase, or {@code null} to
+     *     enumerate the loaded classes on install
+     * @throws IllegalArgumentException if the profile is not a reviewed funnel profile
+     */
+    public VerifiedAutoMeshHookInstaller(
+            final Instrumentation instrumentation,
+            final AutoMeshHostProfile profile,
+            final Consumer<String> diagnostics,
+            final ClassLoader hostClassLoader,
+            final LoadedClassIndex loadedClasses) {
+        this(instrumentation, profile, null, diagnostics, hostClassLoader, loadedClasses, false);
+    }
+
+    private VerifiedAutoMeshHookInstaller(
+            final Instrumentation instrumentation,
+            final AutoMeshHostProfile profile,
+            final NativeAutoMeshBridge.Handler bridgeHandler,
+            final Consumer<String> diagnostics,
+            final ClassLoader hostClassLoader,
+            final LoadedClassIndex loadedClasses,
+            final boolean bindOnInstall) {
         final AutoMeshHostProfile requested = Objects.requireNonNull(profile, "profile");
         Objects.requireNonNull(instrumentation, "instrumentation");
-        final NativeAutoMeshBridge.Handler bridgeHandler = Objects.requireNonNull(handler, "handler");
         this.diagnostics = Objects.requireNonNull(diagnostics, "diagnostics");
         this.hostClassLoader = Objects.requireNonNull(hostClassLoader, "hostClassLoader");
         if (!supportsExactCubismVersion(requested.hostVersion())) {
@@ -93,13 +132,8 @@ public final class VerifiedAutoMeshHookInstaller implements AutoCloseable {
                 "Verified auto mesh guard",
                 owners,
                 () -> fixedTransformers,
-                () -> bridge = NativeAutoMeshBridge.install(bridgeHandler, diagnostics),
-                () -> {
-                    if (bridge != null) {
-                        bridge.close();
-                        bridge = null;
-                    }
-                },
+                bindOnInstall ? () -> bind(bridgeHandler) : () -> {},
+                this::uninstallBridge,
                 null,
                 WeaveSpec.Options.builder()
                         .restorePolicy(WeaveSpec.RestorePolicy.RETRYABLE_BEFORE_BRIDGE_CLOSE)
@@ -109,7 +143,25 @@ public final class VerifiedAutoMeshHookInstaller implements AutoCloseable {
                         .retransformUnavailableMessage("Class retransformation is unavailable.")
                         .restoreFailureMessage("Verified auto mesh guard restoration failed")
                         .build());
-        this.context = InstallContext.withoutArtifact(instrumentation, hostClassLoader, null);
+        this.context = InstallContext.withoutArtifact(instrumentation, hostClassLoader, loadedClasses);
+    }
+
+    /**
+     * Publishes the native auto-mesh bridge once the runtime handler is available.
+     *
+     * @param handler runtime dispatch policy the guarded funnels report to
+     */
+    public synchronized void bind(final NativeAutoMeshBridge.Handler handler) {
+        final NativeAutoMeshBridge.Handler activeHandler = Objects.requireNonNull(handler, "handler");
+        uninstallBridge();
+        bridge = NativeAutoMeshBridge.install(activeHandler, diagnostics);
+    }
+
+    private synchronized void uninstallBridge() {
+        if (bridge != null) {
+            bridge.close();
+            bridge = null;
+        }
     }
 
     /**
