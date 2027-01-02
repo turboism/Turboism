@@ -1,26 +1,15 @@
 package dev.turboism.update;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
-import dev.turboism.core.io.Sha256;
+import dev.turboism.delivery.crypto.DetachedEd25519Envelope;
+import dev.turboism.delivery.crypto.DetachedEd25519Verifier;
+import dev.turboism.delivery.crypto.Ed25519PublicKeys;
 import dev.turboism.internal.core.CoreUpdateService;
-import dev.turboism.runtime.json.RuntimeJson;
 import java.io.IOException;
-import java.security.InvalidKeyException;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.security.PublicKey;
-import java.security.Signature;
-import java.security.SignatureException;
 import java.time.Instant;
-import java.util.Base64;
-import java.util.HexFormat;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.regex.Pattern;
 
 /**
  * Cryptographic and release identity verifier for in-Cubism framework update manifests.
@@ -32,16 +21,15 @@ public final class UpdateManifestVerifier {
     /** Signature schema version. */
     public static final int SIGNATURE_SCHEMA_VERSION = 1;
     /** Max envelope bytes. */
-    public static final int MAX_ENVELOPE_BYTES = 16 * 1024; // 16 KiB
+    public static final int MAX_ENVELOPE_BYTES = DetachedEd25519Envelope.DEFAULT_MAX_ENVELOPE_BYTES; // 16 KiB
     /** Ed25519 signature bytes. */
-    public static final int ED25519_SIGNATURE_BYTES = 64;
+    public static final int ED25519_SIGNATURE_BYTES = DetachedEd25519Envelope.SIGNATURE_BYTES;
 
-    private static final Pattern KEY_ID_PATTERN = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)*");
+    private static final DetachedEd25519Verifier.Spec ENVELOPE_SPEC = new DetachedEd25519Verifier.Spec(
+            SIGNATURE_FORMAT, SIGNATURE_SCHEMA_VERSION, "manifestSha256", MAX_ENVELOPE_BYTES, 64, true, false);
 
-    private static final Set<String> REQUIRED_ENVELOPE_KEYS =
-            Set.of("format", "schemaVersion", "algorithm", "keyId", "manifestSha256", "signature");
-
-    private static final ObjectMapper STRICT_MAPPER = RuntimeJson.strict();
+    private static final DetachedEd25519Verifier.FailureFactory<UpdateManifestVerificationException> FAILURES =
+            UpdateManifestVerifier::mapFailure;
 
     private final Map<String, PublicKey> trustedKeys;
     private final Set<String> revokedKeys;
@@ -116,10 +104,11 @@ public final class UpdateManifestVerifier {
         }
 
         // Step 1: Parse and validate detached signature envelope
-        final SignatureEnvelope envelope = parseEnvelope(signatureEnvelopeBytes);
+        final DetachedEd25519Envelope envelope =
+                DetachedEd25519Verifier.parseEnvelope(signatureEnvelopeBytes, ENVELOPE_SPEC, FAILURES);
 
-        // Step 2: Check algorithm and keyId
-        if (!"Ed25519".equals(envelope.algorithm())) {
+        // Step 2: Check algorithm and keyId against the isolated framework update trust store
+        if (!Ed25519PublicKeys.ALGORITHM_ED25519.equals(envelope.algorithm())) {
             throw new UpdateManifestVerificationException(
                     "UNSUPPORTED_ALGORITHM", "Unsupported signature algorithm: " + envelope.algorithm());
         }
@@ -132,19 +121,8 @@ public final class UpdateManifestVerifier {
                     "UNKNOWN_KEY", "Signing keyId is not recognized or trusted: " + envelope.keyId());
         }
 
-        // Step 3: Constant-time hash check over exact manifest bytes
-        final byte[] computedHash = Sha256.bytes(manifestBytes);
-        final byte[] expectedHash = HexFormat.of().parseHex(envelope.manifestSha256());
-        if (!MessageDigest.isEqual(computedHash, expectedHash)) {
-            throw new UpdateManifestVerificationException(
-                    "MANIFEST_HASH_MISMATCH", "Manifest SHA-256 digest does not match signature envelope");
-        }
-
-        // Step 4: Verify Ed25519 signature over exact manifest bytes
-        if (!verifyEd25519(manifestBytes, envelope.signatureBytes(), publicKey)) {
-            throw new UpdateManifestVerificationException(
-                    "SIGNATURE_INVALID", "Ed25519 signature verification failed over manifest bytes");
-        }
+        // Steps 3-4: Constant-time SHA-256 pre-check and Ed25519 verification over exact manifest bytes
+        DetachedEd25519Verifier.verifyPayload(manifestBytes, envelope, publicKey, FAILURES);
 
         // Step 5: Strict manifest JSON parse
         final UpdateManifest manifest;
@@ -165,92 +143,27 @@ public final class UpdateManifestVerifier {
         return manifest;
     }
 
-    private static SignatureEnvelope parseEnvelope(final byte[] envelopeBytes)
-            throws UpdateManifestVerificationException {
-        if (envelopeBytes.length == 0 || envelopeBytes.length > MAX_ENVELOPE_BYTES) {
-            throw new UpdateManifestVerificationException(
-                    "ENVELOPE_SIZE_INVALID", "Signature envelope size outside bounds: " + envelopeBytes.length);
-        }
-        final JsonNode tree;
-        try {
-            tree = STRICT_MAPPER.readTree(UpdateManifest.strictUtf8(envelopeBytes));
-        } catch (IOException e) {
-            throw new UpdateManifestVerificationException(
-                    "MALFORMED_ENVELOPE", "Signature envelope is not valid JSON: " + e.getMessage(), e);
-        }
-        if (!(tree instanceof ObjectNode root)) {
-            throw new UpdateManifestVerificationException(
-                    "MALFORMED_ENVELOPE", "Signature envelope must be a JSON object");
-        }
-
-        for (final String key : REQUIRED_ENVELOPE_KEYS) {
-            if (!root.has(key)) {
-                throw new UpdateManifestVerificationException(
-                        "MISSING_ENVELOPE_FIELD", "Missing required field: " + key);
-            }
-        }
-
-        if (root.size() != REQUIRED_ENVELOPE_KEYS.size()) {
-            throw new UpdateManifestVerificationException("MALFORMED_ENVELOPE", "Unknown envelope field");
-        }
-        final JsonNode formatNode = root.get("format");
-        if (formatNode == null || !formatNode.isTextual() || !SIGNATURE_FORMAT.equals(formatNode.textValue())) {
-            throw new UpdateManifestVerificationException(
-                    "UNSUPPORTED_FORMAT", "Unsupported signature format: " + formatNode);
-        }
-
-        final JsonNode schemaNode = root.get("schemaVersion");
-        if (schemaNode == null
-                || !schemaNode.isIntegralNumber()
-                || !schemaNode.canConvertToInt()
-                || schemaNode.intValue() != SIGNATURE_SCHEMA_VERSION) {
-            throw new UpdateManifestVerificationException(
-                    "UNSUPPORTED_SCHEMA_VERSION", "Unsupported schema version: " + schemaNode);
-        }
-
-        final JsonNode algoNode = root.get("algorithm");
-        if (algoNode == null || !algoNode.isTextual()) {
-            throw new UpdateManifestVerificationException("MALFORMED_ENVELOPE", "algorithm must be string");
-        }
-        final String algorithm = algoNode.textValue();
-
-        final JsonNode keyIdNode = root.get("keyId");
-        if (keyIdNode == null
-                || !keyIdNode.isTextual()
-                || keyIdNode.textValue().length() > 64
-                || !KEY_ID_PATTERN.matcher(keyIdNode.textValue()).matches()) {
-            throw new UpdateManifestVerificationException("INVALID_KEY_ID", "Invalid keyId format: " + keyIdNode);
-        }
-        final String keyId = keyIdNode.textValue();
-
-        final JsonNode hashNode = root.get("manifestSha256");
-        if (hashNode == null || !hashNode.isTextual()) {
-            throw new UpdateManifestVerificationException("INVALID_HASH", "manifestSha256 must be string");
-        }
-        final String manifestSha256 = hashNode.textValue().toLowerCase(Locale.ROOT);
-        if (!Sha256.isHex(manifestSha256)) {
-            throw new UpdateManifestVerificationException("INVALID_HASH", "Invalid manifestSha256 hex string");
-        }
-
-        final JsonNode sigNode = root.get("signature");
-        if (sigNode == null || !sigNode.isTextual()) {
-            throw new UpdateManifestVerificationException("INVALID_SIGNATURE", "signature must be string");
-        }
-        final byte[] signatureBytes;
-        try {
-            signatureBytes = Base64.getDecoder().decode(sigNode.textValue());
-        } catch (IllegalArgumentException e) {
-            throw new UpdateManifestVerificationException(
-                    "INVALID_SIGNATURE_BASE64", "Signature is not valid Base64", e);
-        }
-        if (signatureBytes.length != ED25519_SIGNATURE_BYTES) {
-            throw new UpdateManifestVerificationException(
-                    "INVALID_SIGNATURE_LENGTH",
-                    "Ed25519 signature must be exactly 64 bytes, got: " + signatureBytes.length);
-        }
-
-        return new SignatureEnvelope(
-                formatNode.textValue(), schemaNode.intValue(), algorithm, keyId, manifestSha256, signatureBytes);
+    private static UpdateManifestVerificationException mapFailure(
+            final DetachedEd25519Verifier.FailureKind kind, final String message, final Throwable cause) {
+        final String code =
+                switch (kind) {
+                    case ENVELOPE_SIZE_INVALID -> "ENVELOPE_SIZE_INVALID";
+                    case MALFORMED_ENVELOPE -> "MALFORMED_ENVELOPE";
+                    case MISSING_ENVELOPE_FIELD -> "MISSING_ENVELOPE_FIELD";
+                    case UNSUPPORTED_FORMAT -> "UNSUPPORTED_FORMAT";
+                    case UNSUPPORTED_SCHEMA_VERSION -> "UNSUPPORTED_SCHEMA_VERSION";
+                    case UNSUPPORTED_ALGORITHM -> "UNSUPPORTED_ALGORITHM";
+                    case INVALID_KEY_ID -> "INVALID_KEY_ID";
+                    case INVALID_HASH -> "INVALID_HASH";
+                    case INVALID_SIGNATURE -> "INVALID_SIGNATURE";
+                    case INVALID_SIGNATURE_BASE64 -> "INVALID_SIGNATURE_BASE64";
+                    case INVALID_SIGNATURE_LENGTH -> "INVALID_SIGNATURE_LENGTH";
+                    case PAYLOAD_HASH_MISMATCH -> "MANIFEST_HASH_MISMATCH";
+                    case SIGNATURE_INVALID -> "SIGNATURE_INVALID";
+                };
+        return cause == null
+                ? new UpdateManifestVerificationException(code, message)
+                : new UpdateManifestVerificationException(code, message, cause);
     }
 
     private static void validateContextPolicy(final UpdateManifest manifest, final UpdateVerificationContext context)
@@ -332,25 +245,6 @@ public final class UpdateManifestVerifier {
                     "PLATFORM_UNSUPPORTED", "Target and supported platform must be windows-x64");
         }
     }
-
-    private static boolean verifyEd25519(final byte[] data, final byte[] signature, final PublicKey key) {
-        try {
-            final Signature verifier = Signature.getInstance("Ed25519");
-            verifier.initVerify(key);
-            verifier.update(data);
-            return verifier.verify(signature);
-        } catch (NoSuchAlgorithmException | InvalidKeyException | SignatureException e) {
-            return false;
-        }
-    }
-
-    private record SignatureEnvelope(
-            String format,
-            int schemaVersion,
-            String algorithm,
-            String keyId,
-            String manifestSha256,
-            byte[] signatureBytes) {}
 
     /**
      * Verification refusal carrying a stable machine-readable code.
