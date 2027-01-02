@@ -201,8 +201,10 @@ abstract class EditorModelAccessSupport {
      * @param events the lifecycle event publisher owned by the host session
      */
     public void bindParameterStructureLifecycleEvents(final ParameterStructureLifecycleEvents events) {
-        this.parameterStructureAccess.bindLifecycleEvents(events);
-        this.combinedAccess.bindLifecycleEvents(events);
+        final ParameterStructureLifecycleEvents checked = Objects.requireNonNull(events, "events");
+        this.parameterStructureAccess.bindLifecycleEvents(checked);
+        this.combinedAccess.bindLifecycleEvents(checked);
+        this.objectReadAccess.bindParameterStructureLifecycleEvents(checked);
     }
 
     /**
