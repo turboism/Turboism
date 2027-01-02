@@ -428,4 +428,29 @@ final class NativePhysicsInvokeMethodCache {
             return false;
         }
     }
+
+    /**
+     * Reports whether every argument fits its parameter, treating a boxed value as its primitive.
+     *
+     * <p>Cubism declares numeric members with primitive parameters while bridge call sites hold
+     * wrapper values, so exact descriptor lookup alone cannot resolve them.</p>
+     */
+    static boolean isAssignable(final Class<?>[] parameterTypes, final Object[] args) {
+        for (int index = 0; index < parameterTypes.length; index++) {
+            if (!isParameterAssignable(parameterTypes[index], args[index])) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isParameterAssignable(final Class<?> parameterType, final Object argument) {
+        if (argument == null) {
+            return !parameterType.isPrimitive();
+        }
+        if (parameterType.isInstance(argument)) {
+            return true;
+        }
+        return parameterType.isPrimitive() && wrapperOf(parameterType).isInstance(argument);
+    }
 }

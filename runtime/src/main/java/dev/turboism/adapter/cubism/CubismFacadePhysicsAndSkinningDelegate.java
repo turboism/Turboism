@@ -328,8 +328,9 @@ final class CubismFacadePhysicsAndSkinningDelegate {
             public PresetEntry createPreset(final CreatePresetRequest request) {
                 requirePhysicsWrite(PHYSICS_PRESET_CREATE);
                 if (!facade.source.isHostPresent()) return unavailable.createPreset(request);
-                return CubismFacadeAdapters.runSemanticWithOutcome(
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
                         facade,
+                        live,
                         CubismOperation.UPDATE_PHYSICS_SETTINGS,
                         PHYSICS_PRESET_CREATE,
                         () -> live.createPreset(request),
@@ -340,8 +341,9 @@ final class CubismFacadePhysicsAndSkinningDelegate {
             public PresetEntry updatePreset(final CreatePresetRequest request) {
                 requirePhysicsWrite(PHYSICS_PRESET_UPDATE);
                 if (!facade.source.isHostPresent()) return unavailable.updatePreset(request);
-                return CubismFacadeAdapters.runSemanticWithOutcome(
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
                         facade,
+                        live,
                         CubismOperation.UPDATE_PHYSICS_SETTINGS,
                         PHYSICS_PRESET_UPDATE,
                         () -> live.updatePreset(request),
@@ -355,8 +357,9 @@ final class CubismFacadePhysicsAndSkinningDelegate {
                     final String newName) {
                 requirePhysicsWrite(PHYSICS_PRESET_RENAME);
                 if (!facade.source.isHostPresent()) return unavailable.renamePreset(kind, currentName, newName);
-                return CubismFacadeAdapters.runSemanticWithOutcome(
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
                         facade,
+                        live,
                         CubismOperation.UPDATE_PHYSICS_SETTINGS,
                         PHYSICS_PRESET_RENAME,
                         () -> live.renamePreset(kind, currentName, newName),
@@ -368,8 +371,9 @@ final class CubismFacadePhysicsAndSkinningDelegate {
                     final dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.PresetKind kind, final String name) {
                 requirePhysicsWrite(PHYSICS_PRESET_DELETE);
                 if (!facade.source.isHostPresent()) return unavailable.deletePreset(kind, name);
-                return CubismFacadeAdapters.runSemanticWithOutcome(
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
                         facade,
+                        live,
                         CubismOperation.UPDATE_PHYSICS_SETTINGS,
                         PHYSICS_PRESET_DELETE,
                         () -> live.deletePreset(kind, name),
@@ -380,8 +384,9 @@ final class CubismFacadePhysicsAndSkinningDelegate {
             public PresetCatalog importPresetsXml(final byte[] xmlBytes) {
                 requirePhysicsWrite(PHYSICS_PRESET_IMPORT);
                 if (!facade.source.isHostPresent()) return unavailable.importPresetsXml(xmlBytes);
-                return CubismFacadeAdapters.runSemanticWithOutcome(
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
                         facade,
+                        live,
                         CubismOperation.UPDATE_PHYSICS_SETTINGS,
                         PHYSICS_PRESET_IMPORT,
                         () -> live.importPresetsXml(xmlBytes),
@@ -406,8 +411,9 @@ final class CubismFacadePhysicsAndSkinningDelegate {
                     final dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.PresetKind kind) {
                 requirePhysicsWrite(PHYSICS_PRESET_RESET);
                 if (!facade.source.isHostPresent()) return unavailable.resetPresets(kind);
-                return CubismFacadeAdapters.runSemanticWithOutcome(
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
                         facade,
+                        live,
                         CubismOperation.UPDATE_PHYSICS_SETTINGS,
                         PHYSICS_PRESET_RESET,
                         () -> live.resetPresets(kind),
@@ -429,14 +435,20 @@ final class CubismFacadePhysicsAndSkinningDelegate {
 
             @Override
             public SimulationResult simulate(final SimulationRequest request) {
-                requirePhysicsWrite(PHYSICS_SIMULATE);
+                if (request != null && request.applyToLiveOutputs()) {
+                    requirePhysicsWrite(PHYSICS_SIMULATE);
+                    if (!facade.source.isHostPresent()) return unavailable.simulate(request);
+                    return CubismFacadeAdapters.runVetoGuardedSemantic(
+                            facade,
+                            live,
+                            CubismOperation.UPDATE_PHYSICS_SETTINGS,
+                            PHYSICS_SIMULATE,
+                            () -> live.simulate(request),
+                            result -> result != null && result.available());
+                }
+                facade.requireModelRead(PHYSICS_SIMULATE);
                 if (!facade.source.isHostPresent()) return unavailable.simulate(request);
-                return CubismFacadeAdapters.runSemanticWithOutcome(
-                        facade,
-                        CubismOperation.EXECUTE_EDITOR_COMMAND,
-                        PHYSICS_SIMULATE,
-                        () -> live.simulate(request),
-                        result -> result != null && result.available());
+                return live.simulate(request);
             }
 
             @Override
@@ -540,8 +552,9 @@ final class CubismFacadePhysicsAndSkinningDelegate {
                     final List<CursorTrackingBinding> bindings) {
                 requirePhysicsWrite(PHYSICS_CURSOR_WRITE);
                 if (!facade.source.isHostPresent()) return unavailable.replaceCursorTrackingSettings(bindings);
-                return CubismFacadeAdapters.runSemanticWithOutcome(
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
                         facade,
+                        live,
                         CubismOperation.UPDATE_PHYSICS_SETTINGS,
                         PHYSICS_CURSOR_WRITE,
                         () -> live.replaceCursorTrackingSettings(bindings),
@@ -555,8 +568,9 @@ final class CubismFacadePhysicsAndSkinningDelegate {
                     unavailable.resetParametersToDefault();
                     return;
                 }
-                CubismFacadeAdapters.runSemanticConfirmed(
+                CubismFacadeAdapters.runVetoGuardedSemanticConfirmed(
                         facade,
+                        live,
                         CubismOperation.RESET_PARAMETER_TO_DEFAULT,
                         PHYSICS_RESET_PARAMETERS,
                         live::resetParametersToDefault);
@@ -586,8 +600,9 @@ final class CubismFacadePhysicsAndSkinningDelegate {
             public SimulatorWindowState openWindow() {
                 requirePhysicsWrite(PHYSICS_WINDOW_OPEN);
                 if (!facade.source.isHostPresent()) return unavailable.openWindow();
-                return CubismFacadeAdapters.runSemanticWithOutcome(
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
                         facade,
+                        live,
                         CubismOperation.UPDATE_EDITOR_UI_STATE,
                         PHYSICS_WINDOW_OPEN,
                         live::openWindow,
@@ -598,8 +613,9 @@ final class CubismFacadePhysicsAndSkinningDelegate {
             public boolean closeWindow() {
                 requirePhysicsWrite(PHYSICS_WINDOW_CLOSE);
                 if (!facade.source.isHostPresent()) return unavailable.closeWindow();
-                return CubismFacadeAdapters.runSemanticWithOutcome(
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
                         facade,
+                        live,
                         CubismOperation.UPDATE_EDITOR_UI_STATE,
                         PHYSICS_WINDOW_CLOSE,
                         live::closeWindow,
@@ -610,8 +626,9 @@ final class CubismFacadePhysicsAndSkinningDelegate {
             public SimulatorWindowState configureWindow(final WindowControlRequest request) {
                 requirePhysicsWrite(PHYSICS_WINDOW_CONFIGURE);
                 if (!facade.source.isHostPresent()) return unavailable.configureWindow(request);
-                return CubismFacadeAdapters.runSemanticWithOutcome(
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
                         facade,
+                        live,
                         CubismOperation.UPDATE_EDITOR_UI_STATE,
                         PHYSICS_WINDOW_CONFIGURE,
                         () -> live.configureWindow(request),
@@ -629,8 +646,9 @@ final class CubismFacadePhysicsAndSkinningDelegate {
             public PlaylistCatalog managePlaylists(final PlaylistMutationRequest request) {
                 requirePhysicsWrite(PHYSICS_PLAYLIST_WRITE);
                 if (!facade.source.isHostPresent()) return unavailable.managePlaylists(request);
-                return CubismFacadeAdapters.runSemanticWithOutcome(
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
                         facade,
+                        live,
                         CubismOperation.UPDATE_SCENE_BLENDING_SETTINGS,
                         PHYSICS_PLAYLIST_WRITE,
                         () -> live.managePlaylists(request),
@@ -648,8 +666,9 @@ final class CubismFacadePhysicsAndSkinningDelegate {
             public RandomPoseCatalog updateRandomPoseConfig(final RandomPoseUpdateRequest request) {
                 requirePhysicsWrite(PHYSICS_RANDOM_POSE_WRITE);
                 if (!facade.source.isHostPresent()) return unavailable.updateRandomPoseConfig(request);
-                return CubismFacadeAdapters.runSemanticWithOutcome(
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
                         facade,
+                        live,
                         CubismOperation.UPDATE_PHYSICS_SETTINGS,
                         PHYSICS_RANDOM_POSE_WRITE,
                         () -> live.updateRandomPoseConfig(request),
@@ -660,8 +679,9 @@ final class CubismFacadePhysicsAndSkinningDelegate {
             public List<String> executeRandomPose(final Integer presetIndex) {
                 requirePhysicsWrite(PHYSICS_RANDOM_POSE_WRITE);
                 if (!facade.source.isHostPresent()) return unavailable.executeRandomPose(presetIndex);
-                return CubismFacadeAdapters.runSemanticWithOutcome(
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
                         facade,
+                        live,
                         CubismOperation.SET_PARAMETER_VALUE,
                         PHYSICS_RANDOM_POSE_WRITE,
                         () -> live.executeRandomPose(presetIndex),

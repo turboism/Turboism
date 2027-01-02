@@ -5,6 +5,7 @@ import dev.turboism.adapter.cubism.editor.bridge.ParameterControllerLifecycleEve
 import dev.turboism.adapter.cubism.editor.parameter.ParameterBindingLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsSettingsLifecycleEvents;
+import dev.turboism.adapter.cubism.editor.physics.simulator.PhysicsSimulatorLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.timeline.AnimationParameterBookmarkLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.timeline.AnimationParameterGroupLifecycleEvents;
@@ -24,6 +25,7 @@ import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLayoutCoordinator;
 import dev.turboism.adapter.cubism.textureatlas.TextureAtlasNativeInvocationCoordinator;
 import dev.turboism.adapter.host.connect.DynamicDeformBrushService;
 import dev.turboism.adapter.host.connect.DynamicModelingTempSnapshotService;
+import dev.turboism.adapter.host.connect.HostSessionLifecyclePublishers;
 import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.sdk.cubism.ProjectContentKind;
@@ -125,104 +127,11 @@ final class HostSessionCoordinators {
             new dev.turboism.adapter.cubism.mesh.MeshToolCoordinator();
     private final dev.turboism.adapter.cubism.modeling.ModelingToolCoordinator modelingToolCoordinator =
             new dev.turboism.adapter.cubism.modeling.ModelingToolCoordinator();
-    private final dev.turboism.adapter.cubism.modeling.ModelingSoloLifecycleEvents modelingSoloLifecycleEvents =
-            new dev.turboism.adapter.cubism.modeling.ModelingSoloLifecycleEvents();
-    private final dev.turboism.adapter.cubism.modeling.ModelingCommandLifecycleEvents modelingCommandLifecycleEvents =
-            new dev.turboism.adapter.cubism.modeling.ModelingCommandLifecycleEvents();
+    private final HostSessionLifecyclePublishers lifecycleEventPublishers = new HostSessionLifecyclePublishers();
     private final dev.turboism.adapter.cubism.modeling.ModelingSoloCoordinator modelingSoloCoordinator =
-            new dev.turboism.adapter.cubism.modeling.ModelingSoloCoordinator(modelingSoloLifecycleEvents);
+            new dev.turboism.adapter.cubism.modeling.ModelingSoloCoordinator(lifecycleEventPublishers.modelingSolo());
     private final dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformCoordinator temporaryDeformCoordinator =
             new dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformCoordinator();
-    private final dev.turboism.adapter.cubism.edit.EditSessionLifecycleEvents editSessionLifecycleEvents =
-            new dev.turboism.adapter.cubism.edit.EditSessionLifecycleEvents();
-    private final dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents modelObjectLifecycleEvents =
-            new dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents();
-    private final AuthoringTransactionLifecycleEvents authoringTransactionLifecycleEvents =
-            new AuthoringTransactionLifecycleEvents();
-    private final PhysicsSettingsLifecycleEvents physicsSettingsLifecycleEvents = new PhysicsSettingsLifecycleEvents();
-    private final dev.turboism.adapter.cubism.editor.physics.PhysicsBakeLifecycleEvents physicsBakeLifecycleEvents =
-            new dev.turboism.adapter.cubism.editor.physics.PhysicsBakeLifecycleEvents();
-    private final dev.turboism.adapter.cubism.editor.model.ModelTemplateLifecycleEvents modelTemplateLifecycleEvents =
-            new dev.turboism.adapter.cubism.editor.model.ModelTemplateLifecycleEvents();
-    private final dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents meshEditLifecycleEvents =
-            new dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents();
-    private final dev.turboism.adapter.cubism.mirror.MirrorRelationLifecycleEvents mirrorRelationLifecycleEvents =
-            new dev.turboism.adapter.cubism.mirror.MirrorRelationLifecycleEvents();
-    private final dev.turboism.adapter.cubism.deformbrush.DeformBrushLifecycleEvents deformBrushLifecycleEvents =
-            new dev.turboism.adapter.cubism.deformbrush.DeformBrushLifecycleEvents();
-    private final dev.turboism.adapter.cubism.guide.ModelingGuideLifecycleEvents modelingGuideLifecycleEvents =
-            new dev.turboism.adapter.cubism.guide.ModelingGuideLifecycleEvents();
-    private final dev.turboism.adapter.cubism.warpalt.ArtMeshMirrorLifecycleEvents artMeshMirrorLifecycleEvents =
-            new dev.turboism.adapter.cubism.warpalt.ArtMeshMirrorLifecycleEvents();
-    private final ModelingTempSnapshotLifecycleEvents modelingTempSnapshotLifecycleEvents =
-            new ModelingTempSnapshotLifecycleEvents();
-    private final PsdTextureReplaceLifecycleEvents psdTextureReplaceLifecycleEvents =
-            new PsdTextureReplaceLifecycleEvents();
-    private final AnimationResourceLifecycleEvents animationResourceLifecycleEvents =
-            new AnimationResourceLifecycleEvents();
-    private final AnimationParameterBookmarkLifecycleEvents animationParameterBookmarkLifecycleEvents =
-            new AnimationParameterBookmarkLifecycleEvents();
-    private final AnimationParameterGroupLifecycleEvents animationParameterGroupLifecycleEvents =
-            new AnimationParameterGroupLifecycleEvents();
-    private final ShapeCopyPasteLifecycleEvents shapeCopyPasteLifecycleEvents = new ShapeCopyPasteLifecycleEvents();
-    private final ParameterStructureLifecycleEvents parameterStructureLifecycleEvents =
-            new ParameterStructureLifecycleEvents();
-    private final ParameterBindingLifecycleEvents parameterBindingLifecycleEvents =
-            new ParameterBindingLifecycleEvents();
-    private final ParameterControllerLifecycleEvents parameterControllerLifecycleEvents =
-            new ParameterControllerLifecycleEvents();
-    private final List<LifecyclePublisherBinding> lifecycleEventPublishers = List.of(
-            publisher(editSessionLifecycleEvents::attachEventBroker, editSessionLifecycleEvents::detachEventBroker),
-            publisher(modelObjectLifecycleEvents::attachEventBroker, modelObjectLifecycleEvents::detachEventBroker),
-            publisher(
-                    authoringTransactionLifecycleEvents::attachEventBroker,
-                    authoringTransactionLifecycleEvents::detachEventBroker),
-            publisher(
-                    physicsSettingsLifecycleEvents::attachEventBroker,
-                    physicsSettingsLifecycleEvents::detachEventBroker),
-            publisher(physicsBakeLifecycleEvents::attachEventBroker, physicsBakeLifecycleEvents::detachEventBroker),
-            publisher(modelTemplateLifecycleEvents::attachEventBroker, modelTemplateLifecycleEvents::detachEventBroker),
-            publisher(meshEditLifecycleEvents::attachEventBroker, meshEditLifecycleEvents::detachEventBroker),
-            publisher(
-                    mirrorRelationLifecycleEvents::attachEventBroker, mirrorRelationLifecycleEvents::detachEventBroker),
-            publisher(deformBrushLifecycleEvents::attachEventBroker, deformBrushLifecycleEvents::detachEventBroker),
-            publisher(modelingGuideLifecycleEvents::attachEventBroker, modelingGuideLifecycleEvents::detachEventBroker),
-            publisher(artMeshMirrorLifecycleEvents::attachEventBroker, artMeshMirrorLifecycleEvents::detachEventBroker),
-            publisher(
-                    modelingTempSnapshotLifecycleEvents::attachEventBroker,
-                    modelingTempSnapshotLifecycleEvents::detachEventBroker),
-            publisher(modelingSoloLifecycleEvents::attachEventBroker, modelingSoloLifecycleEvents::detachEventBroker),
-            publisher(
-                    modelingCommandLifecycleEvents::attachEventBroker,
-                    modelingCommandLifecycleEvents::detachEventBroker),
-            publisher(
-                    psdTextureReplaceLifecycleEvents::attachEventBroker,
-                    psdTextureReplaceLifecycleEvents::detachEventBroker),
-            publisher(
-                    animationResourceLifecycleEvents::attachEventBroker,
-                    animationResourceLifecycleEvents::detachEventBroker),
-            publisher(
-                    animationParameterBookmarkLifecycleEvents::attachEventBroker,
-                    animationParameterBookmarkLifecycleEvents::detachEventBroker),
-            publisher(
-                    animationParameterGroupLifecycleEvents::attachEventBroker,
-                    animationParameterGroupLifecycleEvents::detachEventBroker),
-            publisher(
-                    shapeCopyPasteLifecycleEvents::attachEventBroker, shapeCopyPasteLifecycleEvents::detachEventBroker),
-            publisher(
-                    parameterStructureLifecycleEvents::attachEventBroker,
-                    parameterStructureLifecycleEvents::detachEventBroker),
-            publisher(
-                    parameterBindingLifecycleEvents::attachEventBroker,
-                    parameterBindingLifecycleEvents::detachEventBroker),
-            publisher(
-                    parameterControllerLifecycleEvents::attachEventBroker,
-                    parameterControllerLifecycleEvents::detachEventBroker));
-
-    private static LifecyclePublisherBinding publisher(
-            final Consumer<RuntimeEventBroker> attach, final Runnable detach) {
-        return new LifecyclePublisherBinding(attach, detach);
-    }
 
     private final RuntimeEditorUiHostLifecycle editorUiLifecycle = new RuntimeEditorUiHostLifecycle();
     private final EditorUiContributionAuthority editorUiContributions =
@@ -320,9 +229,7 @@ final class HostSessionCoordinators {
             modelingToolCoordinator.attachEventBroker(target);
             modelingSoloCoordinator.attachEventBroker(target);
             meshToolCoordinator.attachEventBroker(target);
-            for (LifecyclePublisherBinding binding : lifecycleEventPublishers) {
-                binding.attach().accept(target);
-            }
+            lifecycleEventPublishers.attachAll(target);
             dynamicModelAccess.attachEventBroker(target);
 
             if (editorStartupIngressRetry != null) {
@@ -401,92 +308,95 @@ final class HostSessionCoordinators {
     }
 
     dev.turboism.adapter.cubism.edit.EditSessionLifecycleEvents editSessionLifecycleEvents() {
-        return editSessionLifecycleEvents;
+        return lifecycleEventPublishers.editSession();
     }
 
     dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents modelObjectLifecycleEvents() {
-        return modelObjectLifecycleEvents;
+        return lifecycleEventPublishers.modelObject();
     }
 
-    dev.turboism.adapter.cubism.editor.transaction.AuthoringTransactionLifecycleEvents
-            authoringTransactionLifecycleEvents() {
-        return authoringTransactionLifecycleEvents;
+    AuthoringTransactionLifecycleEvents authoringTransactionLifecycleEvents() {
+        return lifecycleEventPublishers.authoringTransaction();
     }
 
-    dev.turboism.adapter.cubism.editor.physics.PhysicsSettingsLifecycleEvents physicsSettingsLifecycleEvents() {
-        return physicsSettingsLifecycleEvents;
+    PhysicsSettingsLifecycleEvents physicsSettingsLifecycleEvents() {
+        return lifecycleEventPublishers.physicsSettings();
+    }
+
+    PhysicsSimulatorLifecycleEvents physicsSimulatorLifecycleEvents() {
+        return lifecycleEventPublishers.physicsSimulator();
     }
 
     dev.turboism.adapter.cubism.editor.physics.PhysicsBakeLifecycleEvents physicsBakeLifecycleEvents() {
-        return physicsBakeLifecycleEvents;
+        return lifecycleEventPublishers.physicsBake();
     }
 
     dev.turboism.adapter.cubism.editor.model.ModelTemplateLifecycleEvents modelTemplateLifecycleEvents() {
-        return modelTemplateLifecycleEvents;
+        return lifecycleEventPublishers.modelTemplate();
     }
 
     dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents meshEditLifecycleEvents() {
-        return meshEditLifecycleEvents;
+        return lifecycleEventPublishers.meshEdit();
     }
 
     dev.turboism.adapter.cubism.mirror.MirrorRelationLifecycleEvents mirrorRelationLifecycleEvents() {
-        return mirrorRelationLifecycleEvents;
+        return lifecycleEventPublishers.mirrorRelation();
     }
 
     dev.turboism.adapter.cubism.deformbrush.DeformBrushLifecycleEvents deformBrushLifecycleEvents() {
-        return deformBrushLifecycleEvents;
+        return lifecycleEventPublishers.deformBrush();
     }
 
     dev.turboism.adapter.cubism.guide.ModelingGuideLifecycleEvents modelingGuideLifecycleEvents() {
-        return modelingGuideLifecycleEvents;
+        return lifecycleEventPublishers.modelingGuide();
     }
 
     dev.turboism.adapter.cubism.warpalt.ArtMeshMirrorLifecycleEvents artMeshMirrorLifecycleEvents() {
-        return artMeshMirrorLifecycleEvents;
+        return lifecycleEventPublishers.artMeshMirror();
     }
 
-    dev.turboism.adapter.cubism.tempsnapshot.ModelingTempSnapshotLifecycleEvents modelingTempSnapshotLifecycleEvents() {
-        return modelingTempSnapshotLifecycleEvents;
+    ModelingTempSnapshotLifecycleEvents modelingTempSnapshotLifecycleEvents() {
+        return lifecycleEventPublishers.modelingTempSnapshot();
     }
 
     dev.turboism.adapter.cubism.modeling.ModelingSoloLifecycleEvents modelingSoloLifecycleEvents() {
-        return modelingSoloLifecycleEvents;
+        return lifecycleEventPublishers.modelingSolo();
     }
 
     dev.turboism.adapter.cubism.modeling.ModelingCommandLifecycleEvents modelingCommandLifecycleEvents() {
-        return modelingCommandLifecycleEvents;
+        return lifecycleEventPublishers.modelingCommand();
     }
 
     PsdTextureReplaceLifecycleEvents psdTextureReplaceLifecycleEvents() {
-        return psdTextureReplaceLifecycleEvents;
+        return lifecycleEventPublishers.psdTextureReplace();
     }
 
     AnimationResourceLifecycleEvents animationResourceLifecycleEvents() {
-        return animationResourceLifecycleEvents;
+        return lifecycleEventPublishers.animationResource();
     }
 
     AnimationParameterBookmarkLifecycleEvents animationParameterBookmarkLifecycleEvents() {
-        return animationParameterBookmarkLifecycleEvents;
+        return lifecycleEventPublishers.animationParameterBookmark();
     }
 
     AnimationParameterGroupLifecycleEvents animationParameterGroupLifecycleEvents() {
-        return animationParameterGroupLifecycleEvents;
+        return lifecycleEventPublishers.animationParameterGroup();
     }
 
     ShapeCopyPasteLifecycleEvents shapeCopyPasteLifecycleEvents() {
-        return shapeCopyPasteLifecycleEvents;
+        return lifecycleEventPublishers.shapeCopyPaste();
     }
 
     ParameterStructureLifecycleEvents parameterStructureLifecycleEvents() {
-        return parameterStructureLifecycleEvents;
+        return lifecycleEventPublishers.parameterStructure();
     }
 
     ParameterBindingLifecycleEvents parameterBindingLifecycleEvents() {
-        return parameterBindingLifecycleEvents;
+        return lifecycleEventPublishers.parameterBinding();
     }
 
     ParameterControllerLifecycleEvents parameterControllerLifecycleEvents() {
-        return parameterControllerLifecycleEvents;
+        return lifecycleEventPublishers.parameterController();
     }
 
     private static boolean isSuccessfulModelClose(final ProjectFileLifecycleEvent.After event) {
@@ -920,16 +830,12 @@ final class HostSessionCoordinators {
                 parameterRowSelectionBrokerBinding = null;
             }
             attachedEventBroker = null;
-            for (LifecyclePublisherBinding binding : lifecycleEventPublishers) {
-                binding.detach().run();
-            }
+            lifecycleEventPublishers.detachAll();
         }
         for (Registration registration : toClose) {
             registration.close();
         }
     }
-
-    private record LifecyclePublisherBinding(Consumer<RuntimeEventBroker> attach, Runnable detach) {}
 
     /**
      * First failure of one fault-tolerant cleanup pass.

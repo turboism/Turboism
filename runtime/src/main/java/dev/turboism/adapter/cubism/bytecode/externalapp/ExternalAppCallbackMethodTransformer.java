@@ -1,14 +1,15 @@
 package dev.turboism.adapter.cubism.bytecode.externalapp;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.adapter.bytecode.TargetedClassFileTransformer;
 import dev.turboism.adapter.cubism.externalapp.ExternalAppCallbackHookTarget;
 import dev.turboism.mapping.verification.BytecodeContractTable;
-import java.lang.instrument.ClassFileTransformer;
 import java.net.URISyntaxException;
 import java.nio.file.Path;
 import java.security.CodeSource;
 import java.security.ProtectionDomain;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.MethodVisitor;
@@ -25,7 +26,7 @@ import org.objectweb.asm.Type;
  * Transformation fails closed when the loader, artifact code source, or non-static single-object
  * void method signature does not match.</p>
  */
-public final class ExternalAppCallbackMethodTransformer implements ClassFileTransformer {
+public final class ExternalAppCallbackMethodTransformer implements TargetedClassFileTransformer {
 
     private static final String CONTRACT_ID = "external-app-callback";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
@@ -76,6 +77,11 @@ public final class ExternalAppCallbackMethodTransformer implements ClassFileTran
      */
     public int matches() {
         return matches.get();
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return Set.of(target.serverOwner());
     }
 
     @Override
