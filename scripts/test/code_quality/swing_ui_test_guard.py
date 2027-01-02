@@ -26,9 +26,7 @@ TOP_LEVEL_WINDOW_USAGE_PATTERN = re.compile(
     r")"
 )
 
-SWING_UI_TEST_ANNOTATION_PATTERN = re.compile(
-    r"@(?:dev\.turboism\.test\.ui\.)?SwingUiTest\b"
-)
+SWING_UI_TEST_ANNOTATION_PATTERN = re.compile(r"@(?:dev\.turboism\.test\.ui\.)?SwingUiTest\b")
 
 SWING_UI_TAG_ANNOTATION_PATTERN = re.compile(r'@(?:\w+\.)*Tag\s*\(\s*"swing-ui"\s*\)')
 

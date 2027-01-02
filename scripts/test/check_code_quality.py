@@ -132,9 +132,6 @@ from code_quality.javadoc import (  # noqa: F401
 )
 from code_quality.kdoc import check_kdoc  # noqa: F401
 from code_quality.ratchet import main  # noqa: F401
-from code_quality.swing_ui_test_guard import (  # noqa: F401
-    check_swing_ui_test_guard,
-)
 from code_quality.source_rules import (  # noqa: F401
     _PYTHON_SHARED_JSON_NAMES,
     _PYTHON_SHARED_SHA256_NAMES,
@@ -185,6 +182,9 @@ from code_quality.source_rules import (  # noqa: F401
     check_startup_dialogs,
     check_validation_catalog,
     python_runtime_and_plugin_sources,
+)
+from code_quality.swing_ui_test_guard import (  # noqa: F401
+    check_swing_ui_test_guard,
 )
 from turboism_dev.java_source import (  # noqa: F401
     strip_java_comments as _strip_java_comments,
