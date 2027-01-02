@@ -839,6 +839,7 @@ public final class VerifiedEditorCommandAdapter
                     || command.command() == EditorFileCommand.EXPORT_MODEL_PART_PACKAGE
                     || command.command() == EditorFileCommand.IMPORT_MODEL_PART_PACKAGE
                     || command.command() == EditorFileCommand.EXPORT_PNG_SEQUENCE
+                    || command.command() == EditorFileCommand.EXPORT_ANIMATED_GIF
                     || command.command() == EditorFileCommand.EXPORT_EMBEDDED_MODEL) {
                 // These commands keep I/O and encoding off-EDT, bracketing only host access via EdtDispatch.
                 return operations.execute(command);

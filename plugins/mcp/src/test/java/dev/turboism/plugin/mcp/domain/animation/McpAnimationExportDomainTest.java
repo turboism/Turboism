@@ -300,12 +300,75 @@ class McpAnimationExportDomainTest {
         assertTrue(recommended.stream().anyMatch(n -> Math.abs(n.doubleValue() - 30.0) < 1e-6));
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void asyncAnimatedGifMediaExportExecutesCommandOffSwingEdtWithoutBlockingEdt() throws Exception {
+        final var f = new Fixture();
+        final CountDownLatch commandEntered = new CountDownLatch(1);
+        final CountDownLatch releaseCommand = new CountDownLatch(1);
+        f.onExecute = () -> {
+            commandEntered.countDown();
+            try {
+                assertTrue(releaseCommand.await(5, TimeUnit.SECONDS));
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                throw new RuntimeException(ex);
+            }
+        };
+
+        final String gifGrant = f.grantFor(List.of("gif"));
+        final Map<String, Object> plan = f.call(
+                McpAnimationExportDomain.MEDIA_PLAN,
+                Map.of(
+                        "operationId",
+                        "media-gif-off-edt",
+                        "grantId",
+                        gifGrant,
+                        "overwritePolicy",
+                        "REPLACE_EXISTING",
+                        "mediaKind",
+                        "ANIMATED_GIF",
+                        "options",
+                        Map.of("fps", 15.0, "colorCount", 64, "supersampling", true)));
+        assertEquals(true, plan.get("ok"), plan.toString());
+
+        final Map<String, Object> started =
+                f.call(McpAnimationExportDomain.MEDIA_EXECUTE, (Map<String, Object>) plan.get("executeRequest"));
+        assertEquals(true, started.get("ok"), started.toString());
+        assertEquals("QUEUED", started.get("phase"));
+
+        final CompletableFuture<Void> workerRun = CompletableFuture.runAsync(f.worker::runNext);
+        try {
+            assertTrue(commandEntered.await(5, TimeUnit.SECONDS), "GIF command must start on worker thread");
+            // Prove Swing EDT remains completely responsive while GIF export executes off-EDT.
+            final java.util.concurrent.atomic.AtomicBoolean edtResponsive =
+                    new java.util.concurrent.atomic.AtomicBoolean(false);
+            javax.swing.SwingUtilities.invokeAndWait(() -> edtResponsive.set(true));
+            assertTrue(edtResponsive.get(), "Swing EDT must remain responsive during async GIF export");
+        } finally {
+            releaseCommand.countDown();
+        }
+        workerRun.get(5, TimeUnit.SECONDS);
+
+        assertFalse(f.lastCommandExecutedOnEdt, "EXPORT_ANIMATED_GIF must execute off the Swing EDT");
+        assertNotNull(f.lastCommandRequest);
+        assertEquals(
+                dev.turboism.sdk.cubism.command.EditorFileCommand.EXPORT_ANIMATED_GIF, f.lastCommandRequest.command());
+        final Map<String, Object> done =
+                f.call(McpAnimationExportDomain.MEDIA_RESULT, Map.of("operationId", "media-gif-off-edt"));
+        assertEquals(true, done.get("ok"), done.toString());
+        assertEquals("TERMINAL", done.get("phase"));
+        assertEquals("WRITTEN", done.get("outcome"));
+    }
+
     private static final class Fixture {
         int durationFrames = 60;
         int writes = 0;
         int grantCount = 0;
         byte[] written;
         dev.turboism.sdk.cubism.command.EditorFileCommandRequest lastCommandRequest;
+        volatile boolean lastCommandExecutedOnEdt = true;
+        Runnable onExecute = () -> {};
         CompletableFuture<UserFileWriteResult> pendingWrite;
         McpFileGrantDomainTest.Handle handle;
         final McpFileGrantDomainTest.Fixture grants = new McpFileGrantDomainTest.Fixture();
@@ -674,6 +737,8 @@ class McpAnimationExportDomainTest {
                                 case "isAvailable" -> true;
                                 case "execute" -> {
                                     final var req = (dev.turboism.sdk.cubism.command.EditorFileCommandRequest) args[0];
+                                    lastCommandExecutedOnEdt = javax.swing.SwingUtilities.isEventDispatchThread();
+                                    onExecute.run();
                                     lastCommandRequest = req;
                                     yield new dev.turboism.sdk.cubism.command.EditorCommandResult(
                                             dev.turboism.sdk.cubism.command.EditorCommandResult.Status.EXECUTED,

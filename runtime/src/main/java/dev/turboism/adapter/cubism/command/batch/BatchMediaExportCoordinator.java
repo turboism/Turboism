@@ -270,6 +270,9 @@ public final class BatchMediaExportCoordinator {
         final List<BatchSceneExportPlanner.PlannedScene> scenes = plan.scenes();
         final List<SceneBounds> allBounds = new ArrayList<>(scenes.size());
         for (final BatchSceneExportPlanner.PlannedScene scene : scenes) {
+            if (Thread.currentThread().isInterrupted()) {
+                return BatchSceneExportPlanner.OutcomeStatus.FAILED;
+            }
             final SceneBounds bounds = callbacks.resolveBounds(
                     scene.sceneDoc(),
                     options.width(),
@@ -288,6 +291,9 @@ public final class BatchMediaExportCoordinator {
         }
         try {
             for (int i = 0; i < scenes.size(); i++) {
+                if (Thread.currentThread().isInterrupted()) {
+                    return BatchSceneExportPlanner.OutcomeStatus.FAILED;
+                }
                 final BatchSceneExportPlanner.PlannedScene scene = scenes.get(i);
                 final SceneBounds bounds = allBounds.get(i);
                 if (!bundleWriteAdmitter.test(plan.bundleRoot(), scene.outputPath())) {
