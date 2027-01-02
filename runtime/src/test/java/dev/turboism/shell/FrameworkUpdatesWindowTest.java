@@ -51,6 +51,7 @@ class FrameworkUpdatesWindowTest {
 
     private static final String ID = "dev.turboism.plugin.demo";
     private static final int CENTER_TOLERANCE_PX = 2;
+    private static final int X11_SETTLE_PASSES = 3;
     private static final String IDLE_TITLE = "updates.install.title";
     private static final String DOWNLOAD_TITLE = IDLE_TITLE + " updates.install.state.downloading";
     private static final PluginLocalization I18N = FakePluginContext.passThroughLocalization(Locale.ENGLISH);
@@ -88,72 +89,6 @@ class FrameworkUpdatesWindowTest {
             Thread.sleep(10);
         }
         fail("Timed out waiting for UI state");
-    }
-
-    /**
-     * Resizes {@code frame} to {@code expectedSize} and waits until X11/window-manager
-     * {@code ConfigureNotify} round-trips have settled without reverting the frame or content pane.
-     */
-    private static void awaitFrameSizeSettled(final javax.swing.JFrame frame, final java.awt.Dimension expectedSize)
-            throws Exception {
-        final java.awt.Container root = edt(frame::getContentPane);
-        final BlockingQueue<java.awt.Dimension> resizeEvents = new LinkedBlockingQueue<>();
-        final java.awt.event.ComponentListener listener = new java.awt.event.ComponentAdapter() {
-            @Override
-            public void componentResized(final java.awt.event.ComponentEvent event) {
-                resizeEvents.offer(frame.getSize());
-            }
-        };
-        edt(() -> {
-            frame.addComponentListener(listener);
-            root.addComponentListener(listener);
-            if (!frame.getSize().equals(expectedSize)) {
-                frame.setSize(expectedSize);
-            }
-            return null;
-        });
-        try {
-            final long deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-            final long quietMillis = 150L;
-            while (System.nanoTime() < deadlineNanos) {
-                java.awt.Toolkit.getDefaultToolkit().sync();
-                SwingSync.flushEdt();
-                final java.awt.Dimension eventSize = resizeEvents.poll(quietMillis, TimeUnit.MILLISECONDS);
-                if (eventSize != null) {
-                    resizeEvents.clear();
-                    edt(() -> {
-                        if (!frame.getSize().equals(expectedSize)) {
-                            frame.setSize(expectedSize);
-                        }
-                        return null;
-                    });
-                    continue;
-                }
-                final boolean settled = edt(() -> {
-                    frame.validate();
-                    frame.getRootPane().validate();
-                    root.validate();
-                    if (!frame.getSize().equals(expectedSize)) {
-                        frame.setSize(expectedSize);
-                        return false;
-                    }
-                    final java.awt.Insets insets = frame.getInsets();
-                    return root.getWidth() == expectedSize.width - insets.left - insets.right
-                            && root.getHeight() == expectedSize.height - insets.top - insets.bottom;
-                });
-                if (settled && resizeEvents.isEmpty()) {
-                    return;
-                }
-            }
-            fail("Timed out waiting for frame size to settle at " + expectedSize + " (actual=" + edt(frame::getSize)
-                    + ")");
-        } finally {
-            edt(() -> {
-                frame.removeComponentListener(listener);
-                root.removeComponentListener(listener);
-                return null;
-            });
-        }
     }
 
     private final class Fixture implements AutoCloseable {
@@ -1048,7 +983,32 @@ class FrameworkUpdatesWindowTest {
                 return laid;
             });
             final java.awt.Dimension minSize = edt(frame::getMinimumSize);
-            awaitFrameSizeSettled(frame, minSize);
+            final boolean needsResize = edt(() -> !frame.getSize().equals(minSize));
+            if (needsResize) {
+                SwingSync.awaitComponentResized(
+                        frame.getContentPane(), () -> frame.setSize(minSize), SwingSync.DEFAULT_TIMEOUT);
+                // Waits for X11 window manager ConfigureNotify round-trip before snapshotting bounds.
+                await(() -> edt(() -> frame.getSize().equals(minSize)));
+            }
+            // Locks WM_NORMAL_HINTS so delayed Openbox ConfigureNotify events cannot restore initial width.
+            edt(() -> {
+                frame.setResizable(false);
+                if (!frame.getSize().equals(minSize)) {
+                    frame.setSize(minSize);
+                }
+                return null;
+            });
+            for (int pass = 0; pass < X11_SETTLE_PASSES; pass++) {
+                java.awt.Toolkit.getDefaultToolkit().sync();
+                SwingSync.flushEdt();
+                if (!edt(() -> frame.getSize().equals(minSize))) {
+                    edt(() -> {
+                        frame.setSize(minSize);
+                        return null;
+                    });
+                }
+            }
+            await(() -> edt(() -> frame.getSize().equals(minSize)));
             final java.awt.Container root = edt(frame::getContentPane);
             final java.awt.Rectangle[] initialBounds = edt(() -> {
                 frame.validate();
@@ -1075,8 +1035,23 @@ class FrameworkUpdatesWindowTest {
             f.framework.pendingDownload = new CompletableFuture<>();
             final var pending = edt(f.window::triggerDownload);
             await(() -> f.framework.snapshot().phase() == CoreFrameworkUpdates.Phase.DOWNLOADING);
+            // Flushes deferred RepaintManager revalidation after progressBar becomes visible.
+            SwingSync.flushEdt();
             edt(() -> {
+                final java.awt.Container slot = f.window.progressBar().getParent();
+                if (slot != null) {
+                    slot.invalidate();
+                    if (slot.getParent() != null) {
+                        slot.getParent().invalidate();
+                    }
+                }
+                root.invalidate();
+                frame.validate();
+                frame.getRootPane().validate();
                 root.validate();
+                if (slot != null) {
+                    slot.validate();
+                }
                 assertTrue(f.window.progressBar().isShowing());
                 assertEquals(
                         channel,
@@ -1094,11 +1069,22 @@ class FrameworkUpdatesWindowTest {
             });
             final java.awt.Rectangle bar = edt(() -> SwingUtilities.convertRectangle(
                     f.window.progressBar().getParent(), f.window.progressBar().getBounds(), root));
+            final java.awt.Dimension preferredBar =
+                    edt(() -> f.window.progressBar().getPreferredSize());
             assertEquals(channel.getCenterY(), target.getCenterY(), CENTER_TOLERANCE_PX, "one header line");
             assertEquals(channel.getCenterY(), bar.getCenterY(), CENTER_TOLERANCE_PX);
             assertTrue(channel.getMaxX() < bar.getX());
             assertTrue(bar.getMaxX() < versionBlock.getX());
-            assertTrue(bar.width >= edt(() -> f.window.progressBar().getPreferredSize().width));
+            assertTrue(
+                    bar.width >= preferredBar.width,
+                    () -> "progressBar width must meet preferred width: bar="
+                            + bar
+                            + ", preferred="
+                            + preferredBar
+                            + ", channel="
+                            + channel
+                            + ", versionBlock="
+                            + versionBlock);
             edt(() -> {
                 f.window.triggerCancel();
                 return null;
