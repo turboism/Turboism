@@ -434,6 +434,10 @@ public final class EditorSwingHistorySliceLoader {
     public static final String MOVIE_TRACK_ID_ALIAS = "cubism.editor-swing-history.movie-track.track.id";
     /** Verified editor-swing-history constant {@code MOVIE_TRACK_NAME_ALIAS}. */
     public static final String MOVIE_TRACK_NAME_ALIAS = "cubism.editor-swing-history.movie-track.track.name";
+    /** Verified editor-swing-history constant {@code MOVIE_EFFECT_ID_ALIAS}. */
+    public static final String MOVIE_EFFECT_ID_ALIAS = "cubism.editor-swing-history.movie-editor.effect.id";
+    /** Verified editor-swing-history constant {@code MOVIE_EFFECT_NAME_ALIAS}. */
+    public static final String MOVIE_EFFECT_NAME_ALIAS = "cubism.editor-swing-history.movie-editor.effect.name";
 
     /** Verified editor-swing-history constant {@code MOVIE_EDITOR_SCENE_MOVIE_INFO_ALIAS}. */
     public static final String MOVIE_EDITOR_SCENE_MOVIE_INFO_ALIAS =

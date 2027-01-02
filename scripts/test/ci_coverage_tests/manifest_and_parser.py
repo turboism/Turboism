@@ -286,6 +286,14 @@ def is_xvfb_install_line(line: str) -> bool:
 # `checkRelease` gate. These four names are the contract's expectation of the manifest,
 # not a copy of it: `check_manifest` asserts gradle/gates.txt declares them.
 GATE_TASKS = ("devCheck", "checkCompletedCommit", "checkReleasePackaging", "checkRelease")
+SHARD_RUNTIME_GATE = "devCheckRuntimeIntegration"
+SHARD_PLUGINS_GATE = "devCheckPluginsGates"
+SHARD_GATES = (SHARD_RUNTIME_GATE, SHARD_PLUGINS_GATE)
+CI_PR_JOB_ID = "dev-check-pr"
+CI_RUNTIME_JOB_ID = "dev-check-runtime-integration"
+CI_PLUGINS_JOB_ID = "dev-check-plugins-gates"
+CI_AGGREGATOR_JOB_ID = "dev-check"
+CI_RUNNER_JOB_IDS = (CI_PR_JOB_ID, CI_RUNTIME_JOB_ID, CI_PLUGINS_JOB_ID)
 ORDINARY_GATES = frozenset({"devCheck", "checkCompletedCommit"})
 PR_FAST_GATE = "devCheck"
 BUILDSRC_TEST_TASK = ":buildSrc:test"
@@ -322,6 +330,7 @@ FORMAL_RELEASE_GATE = "checkRelease"
 ALLOWED_GATE_ARGS = frozenset(
     {
         *GATE_TASKS,
+        *SHARD_GATES,
         BUILDSRC_TEST_TASK,
         BUILDSRC_SPOTLESS_TASK,
         "--no-daemon",
@@ -346,7 +355,7 @@ def gate_options(manifest: Manifest) -> dict[str, dict[str, bool]]:
             "release_flags": manifest.aggregates[gate].release_flags,
             "require_xvfb": manifest.aggregates[gate].require_xvfb,
         }
-        for gate in GATE_TASKS
+        for gate in (*GATE_TASKS, *SHARD_GATES)
         if gate in manifest.aggregates
     }
 
@@ -369,6 +378,7 @@ def gate_commands(
     commands: list[list[str]] = []
     for job in document.get("jobs", {}).values():
         assert not job.get("continue-on-error"), "CI job must propagate failures"
+        job_condition = job.get("if")
         xvfb_installed = False
         for step in job.get("steps", []):
             if "run" not in step:
@@ -385,7 +395,7 @@ def gate_commands(
                     continue
                 if gate is None:
                     if (
-                        not any(name in tokens for name in GATE_TASKS)
+                        not any(name in tokens for name in (*GATE_TASKS, *SHARD_GATES))
                         and BUILDSRC_TEST_TASK not in tokens
                         and PR_TASK_ARRAY not in tokens
                     ):
@@ -397,7 +407,10 @@ def gate_commands(
                     assert allow_event_partition and step_condition in CI_EVENT_PARTITIONS, (
                         "conditional gate"
                     )
-                assert require_xvfb or not job.get("if"), "conditional CI job"
+                if allow_event_partition:
+                    assert job_condition in (None, *CI_EVENT_PARTITIONS), "conditional CI job"
+                else:
+                    assert require_xvfb or not job_condition, "conditional CI job"
                 assert tokens[0] in ("./gradlew", "xvfb-run"), "gate must execute directly"
                 assert not any(x in line for x in ("&&", "||", ";", "`", "$(", "|")), (
                     "shell gate bypass"
@@ -464,7 +477,7 @@ def workflow_gates(root: Path, options: dict[str, dict[str, bool]]) -> dict[str,
         document = yaml.safe_load(path.read_text(encoding="utf-8"))
         gates[path.name] = {
             gate
-            for gate in GATE_TASKS
+            for gate in (*GATE_TASKS, *SHARD_GATES)
             if gate_commands(
                 document,
                 gate,

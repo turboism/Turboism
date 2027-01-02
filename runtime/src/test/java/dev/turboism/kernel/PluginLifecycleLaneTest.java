@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.kernel.lifecycle.PluginLifecycleLane;
+import dev.turboism.kernel.lifecycle.PluginLifecycleLease;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -27,7 +29,7 @@ class PluginLifecycleLaneTest {
 
     @Test
     void succeededResultReturnsValue() {
-        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY);
+        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY.toBounds());
         try {
             final PluginLifecycleLane.Invocation<String> invocation = lane.submit("p", "load", () -> "done");
             final PluginLifecycleLane.AwaitResult<String> result = lane.await(invocation, Duration.ofSeconds(2), null);
@@ -40,7 +42,7 @@ class PluginLifecycleLaneTest {
 
     @Test
     void timedOutTaskFencesAndWorkerDoneTracksActualExit() throws Exception {
-        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY);
+        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY.toBounds());
         final CountDownLatch release = new CountDownLatch(1);
         final AtomicBoolean ran = new AtomicBoolean();
         try {
@@ -65,7 +67,7 @@ class PluginLifecycleLaneTest {
 
     @Test
     void uninterruptibleWorkerKeepsWorkerDonePendingUntilReleased() throws Exception {
-        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY);
+        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY.toBounds());
         final CountDownLatch entered = new CountDownLatch(1);
         final AtomicBoolean release = new AtomicBoolean();
         try {
@@ -93,7 +95,7 @@ class PluginLifecycleLaneTest {
 
     @Test
     void committedSectionWinsAgainstTimeout() throws Exception {
-        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY);
+        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY.toBounds());
         final PluginLifecycleLease lease = new PluginLifecycleLease("p");
         try {
             final PluginLifecycleLane.Invocation<String> invocation = lane.submit("p", "load", () -> {
@@ -114,7 +116,7 @@ class PluginLifecycleLaneTest {
 
     @Test
     void saturatedQueueRejectsWithoutRunningAndWorkerDoneSettles() throws Exception {
-        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY);
+        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY.toBounds());
         final CountDownLatch release = new CountDownLatch(1);
         try {
             // One worker + queue capacity 2: occupy the worker, fill the queue, then the next
@@ -138,7 +140,7 @@ class PluginLifecycleLaneTest {
 
     @Test
     void stoppedAdmissionRejectsButRetainedDispatchStillRuns() throws Exception {
-        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY);
+        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY.toBounds());
         lane.stopAdmission();
         final PluginLifecycleLane.Invocation<Void> rejected = lane.submit("p", "load", () -> null);
         assertTrue(rejected.rejected);
@@ -155,7 +157,7 @@ class PluginLifecycleLaneTest {
 
     @Test
     void fatalWorkerFailureSettlesResultAndPropagatesOriginalError() throws Exception {
-        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY);
+        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY.toBounds());
         final StackOverflowError fatal = new StackOverflowError("synthetic");
         try {
             final PluginLifecycleLane.Invocation<Void> invocation = lane.submit("p", "load", () -> {
@@ -173,7 +175,7 @@ class PluginLifecycleLaneTest {
 
     @Test
     void fatalWorkerFailureAfterTimeoutStillSettlesResultAndPropagates() throws Exception {
-        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY);
+        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY.toBounds());
         final CountDownLatch entered = new CountDownLatch(1);
         final CompletableFuture<Void> release = new CompletableFuture<>();
         final CompletableFuture<Throwable> uncaught = new CompletableFuture<>();
@@ -201,7 +203,7 @@ class PluginLifecycleLaneTest {
 
     @Test
     void interruptedWorkerFailureDoesNotInterruptTheCaller() throws Exception {
-        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY);
+        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY.toBounds());
         try {
             final PluginLifecycleLane.Invocation<Void> invocation = lane.submit("p", "load", () -> {
                 throw new InterruptedException("worker interrupted");
@@ -222,7 +224,7 @@ class PluginLifecycleLaneTest {
     void cancelledPendingTaskNeverRunsPluginWork() throws Exception {
         // workerCount=1 and a blocking first task leaves the second queued; timing out the
         // queued task must settle workerDone without ever entering the plugin body.
-        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY);
+        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY.toBounds());
         final CountDownLatch release = new CountDownLatch(1);
         final AtomicBoolean ran = new AtomicBoolean();
         try {

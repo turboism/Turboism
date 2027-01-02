@@ -2164,6 +2164,18 @@
         "template": 1
       }
     ],
+    "cubism.editor-swing-history.movie-editor.effect.id": [
+      {
+        "versions": "5.0.00-",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.movie-editor.effect.name": [
+      {
+        "versions": "5.0.00-",
+        "template": 1
+      }
+    ],
     "cubism.editor-swing-history.movie-editor.movie-info.duration": [
       {
         "versions": "5.0.00-",

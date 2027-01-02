@@ -213,10 +213,28 @@ final class SwingMovieEditorUndoDecoder {
         if (!authorized(resolver, EFFECT_ALIASES)) {
             return Optional.empty();
         }
-        final HistoryTarget target = trackTarget(resolver, "MOVIE_EFFECT", readField(resolver, EFFECT_TRACK, edit));
+        final Optional<Object> effectObj = readField(resolver, EFFECT_EFFECT, edit);
+        final Optional<Object> trackObj = readField(resolver, EFFECT_TRACK, edit);
+        final HistoryTarget primaryTarget = effectTarget(resolver, effectObj);
+        final List<HistoryTarget> targets;
+        if (trackObj.isPresent()) {
+            final HistoryTarget parentTrack = trackTarget(resolver, "MOVIE_TRACK", trackObj);
+            if (parentTrack.id().isPresent() || parentTrack.displayName().isPresent()) {
+                targets = List.of(primaryTarget, parentTrack);
+            } else {
+                targets = List.of(primaryTarget);
+            }
+        } else {
+            targets = List.of(primaryTarget);
+        }
+        final boolean hasEffectIdentity =
+                primaryTarget.id().isPresent() || primaryTarget.displayName().isPresent();
         final Optional<Object> index = readField(resolver, EFFECT_INDEX, edit);
         final Optional<Object> added = readField(resolver, EFFECT_ADDED, edit);
-        if (index.isPresent() && added.isPresent() && added.orElseThrow() instanceof Boolean isAdded) {
+        if (hasEffectIdentity
+                && index.isPresent()
+                && added.isPresent()
+                && added.orElseThrow() instanceof Boolean isAdded) {
             final String value = String.valueOf(index.orElseThrow());
             final HistoryChange change = new HistoryChange(
                     isAdded ? HistoryChange.Operation.ADD : HistoryChange.Operation.REMOVE,
@@ -225,10 +243,10 @@ final class SwingMovieEditorUndoDecoder {
                     isAdded ? Optional.empty() : Optional.of(value),
                     isAdded ? Optional.of(value) : Optional.empty(),
                     OBJECT_CONTEXT);
-            return Optional.of(fullDetail(label, target, List.of(change)));
+            return Optional.of(fullDetail(label, targets, List.of(change)));
         }
         return Optional.of(
-                partialDetail(label, target, "movieEditorState", "history.swing.movie-editor.effect-partial"));
+                partialDetail(label, targets, "movieEditorState", "history.swing.movie-editor.effect-partial"));
     }
 
     private Optional<Tier2Decode> decodeSceneBounds(
@@ -416,6 +434,16 @@ final class SwingMovieEditorUndoDecoder {
                         Optional.empty(),
                         Optional.of(degradationCode)),
                 lazyPending);
+    }
+
+    private static HistoryTarget effectTarget(final VerifiedMemberResolver resolver, final Optional<Object> effect) {
+        final Optional<String> id = effect.flatMap(
+                        e -> invoke(resolver, EditorSwingHistorySliceLoader.MOVIE_EFFECT_ID_ALIAS, e))
+                .flatMap(v -> optionalHostId(resolver, v, MAX_ID_LENGTH));
+        final Optional<String> name = effect.flatMap(
+                        e -> invoke(resolver, EditorSwingHistorySliceLoader.MOVIE_EFFECT_NAME_ALIAS, e))
+                .flatMap(v -> optionalText(v, MAX_ID_LENGTH));
+        return new HistoryTarget("MOVIE_EFFECT", id, name);
     }
 
     private static HistoryTarget trackTarget(
