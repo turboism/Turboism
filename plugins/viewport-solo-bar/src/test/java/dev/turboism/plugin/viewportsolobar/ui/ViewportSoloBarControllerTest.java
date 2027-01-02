@@ -334,15 +334,15 @@ final class ViewportSoloBarControllerTest {
         plugin.init(context);
 
         plugin.enable();
-        assertEquals(5, actions.size());
-        assertEquals(3, eventBus.totalListeners());
-        assertEquals(1, openPanelRegistrations.get());
+        assertEquals(6, actions.size());
+        assertEquals(8, eventBus.totalListeners());
+        assertEquals(2, openPanelRegistrations.get());
 
         // Second enable is idempotent
         plugin.enable();
-        assertEquals(5, actions.size());
-        assertEquals(3, eventBus.totalListeners());
-        assertEquals(1, openPanelRegistrations.get());
+        assertEquals(6, actions.size());
+        assertEquals(8, eventBus.totalListeners());
+        assertEquals(2, openPanelRegistrations.get());
 
         plugin.disable();
         assertTrue(actions.isEmpty());
@@ -351,9 +351,9 @@ final class ViewportSoloBarControllerTest {
 
         // Re-enable and shutdown cleanly releases everything again
         plugin.enable();
-        assertEquals(5, actions.size());
-        assertEquals(3, eventBus.totalListeners());
-        assertEquals(1, openPanelRegistrations.get());
+        assertEquals(6, actions.size());
+        assertEquals(8, eventBus.totalListeners());
+        assertEquals(2, openPanelRegistrations.get());
 
         plugin.shutdown();
         assertTrue(actions.isEmpty());
