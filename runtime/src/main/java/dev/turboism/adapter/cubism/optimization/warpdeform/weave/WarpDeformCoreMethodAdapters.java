@@ -21,7 +21,7 @@ import org.objectweb.asm.Opcodes;
 /**
  * Warp-deformer and Bezier grid ASM {@link MethodVisitor} adapters for {@code WarpDeformEditTransformer}.
  */
-public final class WarpDeformCoreMethodAdapters {
+final class WarpDeformCoreMethodAdapters {
 
     private static final String SYSTEM_OWNER = "java/lang/System";
     private static final String BOOLEAN_OWNER = "java/lang/Boolean";
@@ -40,7 +40,7 @@ public final class WarpDeformCoreMethodAdapters {
     private WarpDeformCoreMethodAdapters() {}
 
     /** Internal type {@code ReinitAdapter}. */
-    public static final class ReinitAdapter extends MethodVisitor {
+    static final class ReinitAdapter extends MethodVisitor {
 
         private final int classVersion;
         private final DynamicLocalAllocator locals;
@@ -121,7 +121,7 @@ public final class WarpDeformCoreMethodAdapters {
     }
 
     /** Internal type {@code EntrySlotIntBoolAdapter}. */
-    public static final class EntrySlotIntBoolAdapter extends MethodVisitor {
+    static final class EntrySlotIntBoolAdapter extends MethodVisitor {
 
         private final int classVersion;
         private final String slotKey;
@@ -182,7 +182,7 @@ public final class WarpDeformCoreMethodAdapters {
     }
 
     /** Internal type {@code EntryVoidBoolGateAdapter}. */
-    public static final class EntryVoidBoolGateAdapter extends MethodVisitor {
+    static final class EntryVoidBoolGateAdapter extends MethodVisitor {
 
         private final int classVersion;
         private final String slotKey;
@@ -242,7 +242,7 @@ public final class WarpDeformCoreMethodAdapters {
     }
 
     /** Internal type {@code EntryNonNullResultAdapter}. */
-    public static final class EntryNonNullResultAdapter extends MethodVisitor {
+    static final class EntryNonNullResultAdapter extends MethodVisitor {
 
         private final int classVersion;
         private final String slotKey;
@@ -310,7 +310,7 @@ public final class WarpDeformCoreMethodAdapters {
     }
 
     /** Internal type {@code Get01ExQuadAdapter}. */
-    public static final class Get01ExQuadAdapter extends MethodVisitor {
+    static final class Get01ExQuadAdapter extends MethodVisitor {
 
         private final int classVersion;
 
@@ -362,7 +362,7 @@ public final class WarpDeformCoreMethodAdapters {
     }
 
     /** Internal type {@code InverseQuadAdapter}. */
-    public static final class InverseQuadAdapter extends MethodVisitor {
+    static final class InverseQuadAdapter extends MethodVisitor {
 
         private final int classVersion;
 
@@ -408,7 +408,7 @@ public final class WarpDeformCoreMethodAdapters {
     }
 
     /** Internal type {@code GridIsInsideAdapter}. */
-    public static final class GridIsInsideAdapter extends MethodVisitor {
+    static final class GridIsInsideAdapter extends MethodVisitor {
 
         private final int classVersion;
 
@@ -457,7 +457,7 @@ public final class WarpDeformCoreMethodAdapters {
     }
 
     /** Internal type {@code CreatePointsOnBezierAdapter}. */
-    public static final class CreatePointsOnBezierAdapter extends MethodVisitor {
+    static final class CreatePointsOnBezierAdapter extends MethodVisitor {
 
         private final int classVersion;
 

@@ -943,7 +943,7 @@
         "maxIncoming": 84
       },
       "dev.turboism.adapter.cubism.optimization.warpdeform": {
-        "maxOutgoing": 10,
+        "maxOutgoing": 9,
         "maxIncoming": 0
       },
       "dev.turboism.adapter.cubism.optimization.warpdeform.engine": {

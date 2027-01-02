@@ -10,7 +10,7 @@ import org.objectweb.asm.Opcodes;
 /**
  * Core subtree update, overlay elision, and rotation-scratch ASM {@link MethodVisitor} weavers.
  */
-public final class EditSubtreeCoreWeavers {
+final class EditSubtreeCoreWeavers {
 
     private static final String CONTRACT_ID = "warp-deform-edit-acceleration";
 

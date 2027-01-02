@@ -10,7 +10,7 @@ import org.objectweb.asm.Opcodes;
 /**
  * Selection-draw pass and ArtMesh-selection call-site ASM {@link MethodVisitor} weavers.
  */
-public final class EditSubtreeSelectionWeavers {
+final class EditSubtreeSelectionWeavers {
 
     private static final String CONTRACT_ID = "warp-deform-edit-acceleration";
 

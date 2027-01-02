@@ -839,7 +839,7 @@ public final class WarpDeformEditBytecodeScanners {
      * @param classVersion classVersion
      * @param fallback fallback
      */
-    public static void emitActiveSlotCheck(final MethodVisitor out, final int classVersion, final Label fallback) {
+    static void emitActiveSlotCheck(final MethodVisitor out, final int classVersion, final Label fallback) {
         SlotBridgeEmitter.emitGetSlot(out, classVersion, WarpDeformSlotNames.ACTIVE_PROPERTY);
         out.visitInsn(Opcodes.DUP);
         out.visitTypeInsn(Opcodes.INSTANCEOF, ATOMIC_BOOLEAN_OWNER);

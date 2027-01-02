@@ -13,7 +13,7 @@ import dev.turboism.adapter.cubism.optimization.warpdeform.engine.EditSubtreeCoo
 import dev.turboism.adapter.cubism.optimization.warpdeform.engine.EditSubtreeWorkspace;
 import dev.turboism.adapter.cubism.optimization.warpdeform.hostops.HostOps;
 import dev.turboism.adapter.cubism.optimization.warpdeform.support.SubtreeParallelExecutor;
-import dev.turboism.adapter.cubism.optimization.warpdeform.weave.EditSubtreeEpochAndKeyformWeavers;
+import dev.turboism.adapter.cubism.optimization.warpdeform.weave.EditSubtreeEpochAndKeyformWeaversTestBridge;
 import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -165,26 +165,30 @@ final class GlueLocalEpochGatingTest {
             final Map<String, MethodAdapterFactory> acFormAdapters = new LinkedHashMap<>();
             acFormAdapters.put(
                     WarpDeformEditTarget.SET_UPDATED_METHOD + WarpDeformEditTarget.SET_UPDATED_DESCRIPTOR,
-                    (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.AcFormMutationAdapter(mv, v, false));
+                    (mv, v) -> EditSubtreeEpochAndKeyformWeaversTestBridge.acFormMutationAdapter(mv, v, false));
             acFormAdapters.put(
                     WarpDeformEditTarget.REINIT_METHOD + "()V",
-                    (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.AcFormMutationAdapter(mv, v, true));
+                    (mv, v) -> EditSubtreeEpochAndKeyformWeaversTestBridge.acFormMutationAdapter(mv, v, true));
             wovenClasses.put(WarpDeformEditTarget.ACFORM_OWNER, weave(emitAcFormStub(), acFormAdapters));
 
             // 2. CGlueForm (setIntensity, blend, interpolate, reinit -> guarded by fastMeshTransformThread)
             final Map<String, MethodAdapterFactory> glueFormAdapters = new LinkedHashMap<>();
             glueFormAdapters.put(
                     "setIntensity(F)V",
-                    (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.LocalGlueEpochEntryAdapter(mv, v, true, false));
+                    (mv, v) ->
+                            EditSubtreeEpochAndKeyformWeaversTestBridge.localGlueEpochEntryAdapter(mv, v, true, false));
             glueFormAdapters.put(
                     "blend(Ljava/lang/Object;F)V",
-                    (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.LocalGlueEpochEntryAdapter(mv, v, true, false));
+                    (mv, v) ->
+                            EditSubtreeEpochAndKeyformWeaversTestBridge.localGlueEpochEntryAdapter(mv, v, true, false));
             glueFormAdapters.put(
                     "interpolate(Ljava/lang/Object;Ljava/util/List;)V",
-                    (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.LocalGlueEpochEntryAdapter(mv, v, true, false));
+                    (mv, v) ->
+                            EditSubtreeEpochAndKeyformWeaversTestBridge.localGlueEpochEntryAdapter(mv, v, true, false));
             glueFormAdapters.put(
                     "reinit(Ljava/lang/Object;Ljava/lang/Object;)V",
-                    (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.LocalGlueEpochEntryAdapter(mv, v, true, false));
+                    (mv, v) ->
+                            EditSubtreeEpochAndKeyformWeaversTestBridge.localGlueEpochEntryAdapter(mv, v, true, false));
             wovenClasses.put(
                     WarpDeformEditTarget.GLUE_FORM_OWNER,
                     weave(
@@ -208,26 +212,32 @@ final class GlueLocalEpochGatingTest {
                                     List.of(new MethodSpec(WarpDeformEditTarget.RECOVER_METHOD, "()V"))),
                             Map.of(
                                     "recover()V",
-                                    (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.LocalDeformerEpochEntryAdapter(
-                                            mv, v, false, true))));
+                                    (mv, v) ->
+                                            EditSubtreeEpochAndKeyformWeaversTestBridge.localDeformerEpochEntryAdapter(
+                                                    mv, v, false, true))));
 
             // 4. CGlue (setAnimatedForm/setLocalAnimatedForm unguarded; setInterpolatedForm/setTargetArtMesh* guarded)
             final Map<String, MethodAdapterFactory> glueAdapters = new LinkedHashMap<>();
             glueAdapters.put(
                     "setAnimatedForm(Ljava/lang/Object;)V",
-                    (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.LocalGlueEpochEntryAdapter(mv, v, false, false));
+                    (mv, v) -> EditSubtreeEpochAndKeyformWeaversTestBridge.localGlueEpochEntryAdapter(
+                            mv, v, false, false));
             glueAdapters.put(
                     "setLocalAnimatedForm(Ljava/lang/Object;)V",
-                    (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.LocalGlueEpochEntryAdapter(mv, v, false, false));
+                    (mv, v) -> EditSubtreeEpochAndKeyformWeaversTestBridge.localGlueEpochEntryAdapter(
+                            mv, v, false, false));
             glueAdapters.put(
                     "setInterpolatedForm(Ljava/lang/Object;)V",
-                    (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.LocalGlueEpochEntryAdapter(mv, v, true, false));
+                    (mv, v) ->
+                            EditSubtreeEpochAndKeyformWeaversTestBridge.localGlueEpochEntryAdapter(mv, v, true, false));
             glueAdapters.put(
                     "setTargetArtMeshA(Ljava/lang/Object;)V",
-                    (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.LocalGlueEpochEntryAdapter(mv, v, true, false));
+                    (mv, v) ->
+                            EditSubtreeEpochAndKeyformWeaversTestBridge.localGlueEpochEntryAdapter(mv, v, true, false));
             glueAdapters.put(
                     "setTargetArtMeshB(Ljava/lang/Object;)V",
-                    (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.LocalGlueEpochEntryAdapter(mv, v, true, false));
+                    (mv, v) ->
+                            EditSubtreeEpochAndKeyformWeaversTestBridge.localGlueEpochEntryAdapter(mv, v, true, false));
             wovenClasses.put(
                     WarpDeformEditTarget.GLUE_OWNER,
                     weave(
@@ -247,25 +257,32 @@ final class GlueLocalEpochGatingTest {
             final Map<String, MethodAdapterFactory> glueSrcAdapters = new LinkedHashMap<>();
             glueSrcAdapters.put(
                     "setTargetArtMeshA_guid(Ljava/lang/Object;)V",
-                    (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.LocalGlueEpochEntryAdapter(mv, v, false, true));
+                    (mv, v) ->
+                            EditSubtreeEpochAndKeyformWeaversTestBridge.localGlueEpochEntryAdapter(mv, v, false, true));
             glueSrcAdapters.put(
                     "setTargetArtMeshB_guid(Ljava/lang/Object;)V",
-                    (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.LocalGlueEpochEntryAdapter(mv, v, false, true));
+                    (mv, v) ->
+                            EditSubtreeEpochAndKeyformWeaversTestBridge.localGlueEpochEntryAdapter(mv, v, false, true));
             glueSrcAdapters.put(
                     "reinit()V",
-                    (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.LocalGlueEpochEntryAdapter(mv, v, false, true));
+                    (mv, v) ->
+                            EditSubtreeEpochAndKeyformWeaversTestBridge.localGlueEpochEntryAdapter(mv, v, false, true));
             glueSrcAdapters.put(
                     "setWeights([F)V",
-                    (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.LocalGlueEpochEntryAdapter(mv, v, true, false));
+                    (mv, v) ->
+                            EditSubtreeEpochAndKeyformWeaversTestBridge.localGlueEpochEntryAdapter(mv, v, true, false));
             glueSrcAdapters.put(
                     "setBindVertexUids([J)V",
-                    (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.LocalGlueEpochEntryAdapter(mv, v, true, false));
+                    (mv, v) ->
+                            EditSubtreeEpochAndKeyformWeaversTestBridge.localGlueEpochEntryAdapter(mv, v, true, false));
             glueSrcAdapters.put(
                     "setUpdated()V",
-                    (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.LocalGlueEpochEntryAdapter(mv, v, true, false));
+                    (mv, v) ->
+                            EditSubtreeEpochAndKeyformWeaversTestBridge.localGlueEpochEntryAdapter(mv, v, true, false));
             glueSrcAdapters.put(
                     "resetAffects()V",
-                    (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.LocalGlueEpochEntryAdapter(mv, v, true, false));
+                    (mv, v) ->
+                            EditSubtreeEpochAndKeyformWeaversTestBridge.localGlueEpochEntryAdapter(mv, v, true, false));
             wovenClasses.put(
                     WarpDeformEditTarget.GLUE_SOURCE_OWNER,
                     weave(

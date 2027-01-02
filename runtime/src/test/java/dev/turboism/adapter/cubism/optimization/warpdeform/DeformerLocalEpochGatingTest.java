@@ -11,7 +11,7 @@ import dev.turboism.adapter.cubism.optimization.warpdeform.engine.EditModelTopol
 import dev.turboism.adapter.cubism.optimization.warpdeform.engine.EditSubtreeCoordinator;
 import dev.turboism.adapter.cubism.optimization.warpdeform.hostops.HostOps;
 import dev.turboism.adapter.cubism.optimization.warpdeform.support.SubtreeParallelExecutor;
-import dev.turboism.adapter.cubism.optimization.warpdeform.weave.EditSubtreeEpochAndKeyformWeavers;
+import dev.turboism.adapter.cubism.optimization.warpdeform.weave.EditSubtreeEpochAndKeyformWeaversTestBridge;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -164,10 +164,10 @@ final class DeformerLocalEpochGatingTest {
             final Map<String, MethodAdapterFactory> acFormAdapters = new LinkedHashMap<>();
             acFormAdapters.put(
                     WarpDeformEditTarget.SET_UPDATED_METHOD + WarpDeformEditTarget.SET_UPDATED_DESCRIPTOR,
-                    (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.AcFormMutationAdapter(mv, v, false));
+                    (mv, v) -> EditSubtreeEpochAndKeyformWeaversTestBridge.acFormMutationAdapter(mv, v, false));
             acFormAdapters.put(
                     WarpDeformEditTarget.REINIT_METHOD + "()V",
-                    (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.AcFormMutationAdapter(mv, v, true));
+                    (mv, v) -> EditSubtreeEpochAndKeyformWeaversTestBridge.acFormMutationAdapter(mv, v, true));
             wovenClasses.put(WarpDeformEditTarget.ACFORM_OWNER, weave(emitAcFormStub(), acFormAdapters));
 
             // 2. ACParameterControllable (recover -> unguarded by fastMeshTransformThread)
@@ -180,8 +180,9 @@ final class DeformerLocalEpochGatingTest {
                                     List.of(new MethodSpec(WarpDeformEditTarget.RECOVER_METHOD, "()V"))),
                             Map.of(
                                     "recover()V",
-                                    (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.LocalDeformerEpochEntryAdapter(
-                                            mv, v, false))));
+                                    (mv, v) ->
+                                            EditSubtreeEpochAndKeyformWeaversTestBridge.localDeformerEpochEntryAdapter(
+                                                    mv, v, false))));
 
             // 3. ACDeformer (setDirtyDeformedForm, setCopiedUpdateVersion -> guarded)
             wovenClasses.put(
@@ -196,11 +197,13 @@ final class DeformerLocalEpochGatingTest {
                                                     WarpDeformEditTarget.SET_COPIED_UPDATE_VERSION_METHOD, "(I)V"))),
                             Map.of(
                                     "setDirtyDeformedForm(Z)V",
-                                    (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.LocalDeformerEpochEntryAdapter(
-                                            mv, v, true),
+                                    (mv, v) ->
+                                            EditSubtreeEpochAndKeyformWeaversTestBridge.localDeformerEpochEntryAdapter(
+                                                    mv, v, true),
                                     "setCopiedUpdateVersion(I)V",
-                                    (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.LocalDeformerEpochEntryAdapter(
-                                            mv, v, true))));
+                                    (mv, v) ->
+                                            EditSubtreeEpochAndKeyformWeaversTestBridge.localDeformerEpochEntryAdapter(
+                                                    mv, v, true))));
 
             // 4. CWarpDeformer & CRotationDeformer (setAnimatedForm/setLocalAnimatedForm unguarded;
             //    setInterpolatedForm/setDeformedForm guarded)
@@ -209,16 +212,20 @@ final class DeformerLocalEpochGatingTest {
                 final Map<String, MethodAdapterFactory> adapters = new LinkedHashMap<>();
                 adapters.put(
                         "setAnimatedForm(Ljava/lang/Object;)V",
-                        (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.LocalDeformerEpochEntryAdapter(mv, v, false));
+                        (mv, v) -> EditSubtreeEpochAndKeyformWeaversTestBridge.localDeformerEpochEntryAdapter(
+                                mv, v, false));
                 adapters.put(
                         "setLocalAnimatedForm(Ljava/lang/Object;)V",
-                        (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.LocalDeformerEpochEntryAdapter(mv, v, false));
+                        (mv, v) -> EditSubtreeEpochAndKeyformWeaversTestBridge.localDeformerEpochEntryAdapter(
+                                mv, v, false));
                 adapters.put(
                         "setInterpolatedForm(Ljava/lang/Object;)V",
-                        (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.LocalDeformerEpochEntryAdapter(mv, v, true));
+                        (mv, v) -> EditSubtreeEpochAndKeyformWeaversTestBridge.localDeformerEpochEntryAdapter(
+                                mv, v, true));
                 adapters.put(
                         "setDeformedForm(Ljava/lang/Object;)V",
-                        (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.LocalDeformerEpochEntryAdapter(mv, v, true));
+                        (mv, v) -> EditSubtreeEpochAndKeyformWeaversTestBridge.localDeformerEpochEntryAdapter(
+                                mv, v, true));
                 wovenClasses.put(
                         defOwner,
                         weave(

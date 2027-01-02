@@ -8,7 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.warpdeform.engine.EditModelTopologyCache;
 import dev.turboism.adapter.cubism.optimization.warpdeform.engine.EditSubtreeCoordinator;
-import dev.turboism.adapter.cubism.optimization.warpdeform.weave.EditSubtreeEpochAndKeyformWeavers;
+import dev.turboism.adapter.cubism.optimization.warpdeform.weave.EditSubtreeEpochAndKeyformWeaversTestBridge;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -234,24 +234,24 @@ final class TopologyVisibilityEpochGatingTest {
             final Map<String, MethodAdapterFactory> acFormAdapters = new LinkedHashMap<>();
             acFormAdapters.put(
                     WarpDeformEditTarget.SET_UPDATED_METHOD + WarpDeformEditTarget.SET_UPDATED_DESCRIPTOR,
-                    (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.AcFormMutationAdapter(mv, v, false));
+                    (mv, v) -> EditSubtreeEpochAndKeyformWeaversTestBridge.acFormMutationAdapter(mv, v, false));
             acFormAdapters.put(
                     WarpDeformEditTarget.REINIT_METHOD + "()V",
-                    (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.AcFormMutationAdapter(mv, v, true));
+                    (mv, v) -> EditSubtreeEpochAndKeyformWeaversTestBridge.acFormMutationAdapter(mv, v, true));
             wovenClasses.put(WarpDeformEditTarget.ACFORM_OWNER, weave(emitAcFormStub(), acFormAdapters));
 
             final Map<String, MethodAdapterFactory> partFormAdapters = new LinkedHashMap<>();
             partFormAdapters.put(
                     "setDrawOrder(I)V",
-                    (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.EpochIncrementEntryAdapter(
+                    (mv, v) -> EditSubtreeEpochAndKeyformWeaversTestBridge.epochIncrementEntryAdapter(
                             mv, v, EditSubtreeBridge.TOPOLOGY_MUTATION_EPOCH_PROPERTY, false));
             partFormAdapters.put(
                     "set_drawOrder(F)V",
-                    (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.EpochIncrementEntryAdapter(
+                    (mv, v) -> EditSubtreeEpochAndKeyformWeaversTestBridge.epochIncrementEntryAdapter(
                             mv, v, EditSubtreeBridge.TOPOLOGY_MUTATION_EPOCH_PROPERTY, false));
             partFormAdapters.put(
                     "reinit()V",
-                    (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.EpochIncrementEntryAdapter(
+                    (mv, v) -> EditSubtreeEpochAndKeyformWeaversTestBridge.epochIncrementEntryAdapter(
                             mv, v, EditSubtreeBridge.TOPOLOGY_MUTATION_EPOCH_PROPERTY, false));
             wovenClasses.put(
                     WarpDeformEditTarget.PART_FORM_OWNER,
@@ -277,19 +277,19 @@ final class TopologyVisibilityEpochGatingTest {
             final Map<String, MethodAdapterFactory> controllableAdapters = new LinkedHashMap<>();
             controllableAdapters.put(
                     "setVisible(Z)V",
-                    (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.LocalMeshEpochEntryAdapter(
+                    (mv, v) -> EditSubtreeEpochAndKeyformWeaversTestBridge.localMeshEpochEntryAdapter(
                             mv, v, false, false, false, true));
             controllableAdapters.put(
                     "internal_setVisibilityAndLockInHierarchy$cubism(ZZ)V",
-                    (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.LocalMeshEpochEntryAdapter(
+                    (mv, v) -> EditSubtreeEpochAndKeyformWeaversTestBridge.localMeshEpochEntryAdapter(
                             mv, v, false, false, false, true));
             controllableAdapters.put(
                     "setParentGuid(Ljava/lang/Object;)V",
-                    (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.LocalMeshEpochEntryAdapter(
+                    (mv, v) -> EditSubtreeEpochAndKeyformWeaversTestBridge.localMeshEpochEntryAdapter(
                             mv, v, false, false, false, true));
             controllableAdapters.put(
                     "internal_setParent(Ljava/lang/Object;)V",
-                    (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.LocalMeshEpochEntryAdapter(
+                    (mv, v) -> EditSubtreeEpochAndKeyformWeaversTestBridge.localMeshEpochEntryAdapter(
                             mv, v, false, false, false, true));
             wovenClasses.put(
                     WarpDeformEditTarget.AC_CONTROLLABLE_SOURCE_OWNER,
@@ -308,14 +308,14 @@ final class TopologyVisibilityEpochGatingTest {
             final Map<String, MethodAdapterFactory> deformerSrcAdapters = new LinkedHashMap<>();
             deformerSrcAdapters.put(
                     "setUpdatedFlag()V",
-                    (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.DeformerSourceMutationAdapter(mv, v, false));
+                    (mv, v) -> EditSubtreeEpochAndKeyformWeaversTestBridge.deformerSourceMutationAdapter(mv, v, false));
             deformerSrcAdapters.put(
                     "setTargetDeformerGuid(Ljava/lang/Object;)V",
-                    (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.EpochIncrementEntryAdapter(
+                    (mv, v) -> EditSubtreeEpochAndKeyformWeaversTestBridge.epochIncrementEntryAdapter(
                             mv, v, EditSubtreeBridge.TOPOLOGY_MUTATION_EPOCH_PROPERTY, false));
             deformerSrcAdapters.put(
                     "reinit()V",
-                    (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.DeformerSourceMutationAdapter(mv, v, true));
+                    (mv, v) -> EditSubtreeEpochAndKeyformWeaversTestBridge.deformerSourceMutationAdapter(mv, v, true));
             wovenClasses.put(
                     WarpDeformEditTarget.AC_DEFORMER_SOURCE_OWNER,
                     weave(
@@ -391,7 +391,7 @@ final class TopologyVisibilityEpochGatingTest {
                 for (final MethodSpec spec : entry.getValue()) {
                     factories.put(
                             spec.name() + spec.desc(),
-                            (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.EpochIncrementEntryAdapter(
+                            (mv, v) -> EditSubtreeEpochAndKeyformWeaversTestBridge.epochIncrementEntryAdapter(
                                     mv, v, EditSubtreeBridge.TOPOLOGY_MUTATION_EPOCH_PROPERTY, false));
                 }
                 wovenClasses.put(

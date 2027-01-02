@@ -1,7 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform;
 
 import static dev.turboism.adapter.cubism.optimization.warpdeform.weave.WarpDeformEditBytecodeScanners.CONTRACT_ID;
-import static dev.turboism.adapter.cubism.optimization.warpdeform.weave.WarpDeformEditBytecodeScanners.LIST_OWNER;
 import static dev.turboism.adapter.cubism.optimization.warpdeform.weave.WarpDeformEditBytecodeScanners.countBufferUploadsInSelectedPoint;
 import static dev.turboism.adapter.cubism.optimization.warpdeform.weave.WarpDeformEditBytecodeScanners.detectActionMethod;
 import static dev.turboism.adapter.cubism.optimization.warpdeform.weave.WarpDeformEditBytecodeScanners.detectLegacyOverlayMethod;
@@ -10,19 +9,13 @@ import static dev.turboism.adapter.cubism.optimization.warpdeform.weave.WarpDefo
 import static dev.turboism.adapter.cubism.optimization.warpdeform.weave.WarpDeformEditBytecodeScanners.inspectFloat2AllocsAndMaxLocal;
 import static dev.turboism.adapter.cubism.optimization.warpdeform.weave.WarpDeformEditBytecodeScanners.inspectSelectionDrawMethod;
 import static dev.turboism.adapter.cubism.optimization.warpdeform.weave.WarpDeformEditBytecodeScanners.inspectSoftSelection;
-import static dev.turboism.adapter.cubism.optimization.warpdeform.weave.WarpDeformEditBytecodeScanners.scratchAllocator;
 import static dev.turboism.adapter.cubism.optimization.warpdeform.weave.WarpDeformEditMethodCatalog.fixedMethodsFor;
 
-import dev.turboism.adapter.bytecode.AdapterBytecode;
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.OptimizationDeformHostNames;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
-import dev.turboism.adapter.cubism.optimization.warpdeform.weave.EditSubtreeCoreWeavers;
-import dev.turboism.adapter.cubism.optimization.warpdeform.weave.EditSubtreeEpochAndKeyformWeavers;
-import dev.turboism.adapter.cubism.optimization.warpdeform.weave.EditSubtreeSelectionWeavers;
-import dev.turboism.adapter.cubism.optimization.warpdeform.weave.WarpDeformCoreMethodAdapters;
+import dev.turboism.adapter.cubism.optimization.warpdeform.weave.WarpDeformClassWeaver;
 import dev.turboism.adapter.cubism.optimization.warpdeform.weave.WarpDeformEditBytecodeScanners.ActionLegacyAnchors;
 import dev.turboism.adapter.cubism.optimization.warpdeform.weave.WarpDeformEditBytecodeScanners.ActionOffsetAnchors;
 import dev.turboism.adapter.cubism.optimization.warpdeform.weave.WarpDeformEditBytecodeScanners.ActionTransformAnchors;
@@ -30,8 +23,6 @@ import dev.turboism.adapter.cubism.optimization.warpdeform.weave.WarpDeformEditB
 import dev.turboism.adapter.cubism.optimization.warpdeform.weave.WarpDeformEditBytecodeScanners.SoftSelectionAnchor;
 import dev.turboism.adapter.cubism.optimization.warpdeform.weave.WarpDeformEditMethodCatalog.MethodKey;
 import dev.turboism.adapter.cubism.optimization.warpdeform.weave.WarpDeformEditMethodCatalog.MethodSpec;
-import dev.turboism.adapter.cubism.optimization.warpdeform.weave.WarpDeformOverlayAndBrushAdapters;
-import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
@@ -40,11 +31,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
-import org.objectweb.asm.ClassReader;
-import org.objectweb.asm.ClassVisitor;
-import org.objectweb.asm.ClassWriter;
-import org.objectweb.asm.MethodVisitor;
-import org.objectweb.asm.Opcodes;
 
 /**
  * Rewrites reviewed warp-deformer, Bezier grid, overlay draw, and deform-brush classes across Cubism 5.0–5.3.
@@ -55,27 +41,11 @@ import org.objectweb.asm.Opcodes;
  */
 public final class WarpDeformEditTransformer implements ClassFileTransformer {
 
-    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
-
     private static final int EXPECTED_SELECTED_BUFFER_UPLOADS = 2;
     private static final int EXPECTED_WARP_SOURCE_COPY_OF_SITES = 1;
     private static final int EXPECTED_ROT_TRANSFORM_SCRATCH_SITES = 6;
     private static final int EXPECTED_ROT_HELPER_SCRATCH_SITES = 3;
     private static final int EXPECTED_SELECTION_MESH_UPDATE_SITES = 1;
-
-    private static final String MH_FORM_IS_INSIDE_DESC = "(Ljava/lang/Object;Ljava/lang/Object;)I";
-    private static final String MH_CANVAS_TO_LOCAL_DESC = "(Ljava/lang/Object;[F[FI)Z";
-    private static final String MH_CORNER_TRIANGLE_DESC = "(Ljava/lang/Object;[FIIFFLjava/lang/Object;)Z";
-    private static final String MH_LINES_DESC = "(Ljava/lang/Object;[FIILjava/lang/Object;Z)Z";
-    private static final String MH_EXT_BEZIER_DRAG_DESC =
-            "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;II[F)Ljava/util/List;";
-    private static final String MH_EXT_COONS_EVAL_DESC =
-            "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;FF)Ljava/lang/Object;";
-    private static final String MH_EXT_COONS_INVERT_DESC =
-            "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;FF)"
-                    + "Ljava/lang/Object;";
-    private static final String MH_EXT_BICUBIC_EVAL_DESC = "([FIIFF)Ljava/lang/Object;";
-    private static final String EXT_RESULT_J_OWNER = OptimizationDeformHostNames.extResultJOwnerDefault();
 
     private final ClassLoader loader;
     private final Path artifact;
@@ -542,364 +512,33 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
                 }
             }
 
-            final ClassReader reader = AdapterBytecode.newClassReader(bytes);
-            final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
-            final int[] matched = {0};
-            reader.accept(
-                    new ClassVisitor(Opcodes.ASM9, writer) {
-                        private int classVersion;
-
-                        @Override
-                        public void visit(
-                                final int version,
-                                final int access,
-                                final String clsName,
-                                final String signature,
-                                final String superName,
-                                final String[] interfaces) {
-                            this.classVersion = version;
-                            super.visit(version, access, clsName, signature, superName, interfaces);
-                        }
-
-                        @Override
-                        public MethodVisitor visitMethod(
-                                final int access,
-                                final String methodName,
-                                final String desc,
-                                final String signature,
-                                final String[] exceptions) {
-                            final MethodVisitor out =
-                                    super.visitMethod(access, methodName, desc, signature, exceptions);
-                            for (final MethodSpec spec : expectedMethods) {
-                                if (spec.name().equals(methodName)
-                                        && spec.descriptor().equals(desc)) {
-                                    matched[0]++;
-                                    return adaptMethod(name, methodName, desc, out, classVersion, bytes);
-                                }
-                            }
-                            return out;
-                        }
-                    },
-                    ClassReader.EXPAND_FRAMES);
-
-            if (matched[0] != expectedMethods.size()) {
-                failure = "warp-deform-edit matched " + matched[0] + "/" + expectedMethods.size() + " in " + name;
+            final WarpDeformClassWeaver.WeaveContext weaveContext = new WarpDeformClassWeaver.WeaveContext(
+                    target.updaterOwner(),
+                    target.coreUpdateDescriptor(),
+                    target.artMeshAppearanceDescriptor(),
+                    target.overlayOwner(),
+                    target.overlayMethodDescriptor(),
+                    resolvedOverlayMethodName,
+                    selectionViewOwner,
+                    resolvedSelectionDrawMethodName,
+                    selectionDrawScan,
+                    softSelectionAnchor,
+                    actionLegacyAnchors,
+                    actionOffsetAnchors,
+                    rotTransformNextFreeLocal,
+                    rotHelperNextFreeLocal);
+            final WarpDeformClassWeaver.WeaveResult result =
+                    WarpDeformClassWeaver.weaveClass(loader, name, bytes, expectedMethods, weaveContext);
+            if (result.transformedBytes() == null) {
+                failure = "warp-deform-edit matched " + result.matchedCount() + "/" + expectedMethods.size() + " in "
+                        + name;
                 return null;
             }
-            matchesByOwner.put(name, matched[0]);
-            return writer.toByteArray();
+            matchesByOwner.put(name, result.matchedCount());
+            return result.transformedBytes();
         } catch (RuntimeException | LinkageError unexpected) {
             failure = unexpected.getClass().getSimpleName() + ": " + unexpected.getMessage();
             return null;
         }
-    }
-
-    private MethodVisitor adaptMethod(
-            final String owner,
-            final String methodName,
-            final String desc,
-            final MethodVisitor out,
-            final int classVersion,
-            final byte[] ownerBytes) {
-        if (WarpDeformEditTarget.WARP_FORM_OWNER.equals(owner)) {
-            if (WarpDeformEditTarget.FORM_IS_INSIDE_METHOD.equals(methodName)) {
-                return new WarpDeformCoreMethodAdapters.EntrySlotIntBoolAdapter(
-                        out, classVersion, BezierGridBridge.FORM_IS_INSIDE_PROPERTY, MH_FORM_IS_INSIDE_DESC, new int[] {
-                            0, 1
-                        });
-            }
-        }
-        if (WarpDeformEditTarget.WARP_DEFORMER_OWNER.equals(owner)) {
-            if (WarpDeformEditTarget.TRANSFORM_CANVAS_TO_LOCAL_METHOD.equals(methodName)) {
-                return new WarpDeformCoreMethodAdapters.EntryVoidBoolGateAdapter(
-                        out,
-                        classVersion,
-                        BezierGridBridge.TRANSFORM_CANVAS_TO_LOCAL_PROPERTY,
-                        MH_CANVAS_TO_LOCAL_DESC,
-                        new int[] {0, 1, 2, 3},
-                        new int[] {Opcodes.ALOAD, Opcodes.ALOAD, Opcodes.ALOAD, Opcodes.ILOAD});
-            }
-            final boolean guardFastTransform = WarpDeformEditTarget.SET_INTERPOLATED_FORM_METHOD.equals(methodName)
-                    || WarpDeformEditTarget.SET_DEFORMED_FORM_METHOD.equals(methodName);
-            return new EditSubtreeEpochAndKeyformWeavers.LocalDeformerEpochEntryAdapter(
-                    out, classVersion, guardFastTransform);
-        }
-        if (WarpDeformEditTarget.ROT_DEFORMER_OWNER.equals(owner)) {
-            final boolean guardFastTransform = WarpDeformEditTarget.SET_INTERPOLATED_FORM_METHOD.equals(methodName)
-                    || WarpDeformEditTarget.SET_DEFORMED_FORM_METHOD.equals(methodName);
-            return new EditSubtreeEpochAndKeyformWeavers.LocalDeformerEpochEntryAdapter(
-                    out, classVersion, guardFastTransform);
-        }
-        if (WarpDeformEditTarget.AC_DEFORMER_OWNER.equals(owner)) {
-            return new EditSubtreeEpochAndKeyformWeavers.LocalDeformerEpochEntryAdapter(out, classVersion, true);
-        }
-        if (WarpDeformEditTarget.AC_PARAMETER_CONTROLLABLE_OWNER.equals(owner)) {
-            return new EditSubtreeEpochAndKeyformWeavers.LocalDeformerEpochEntryAdapter(out, classVersion, false, true);
-        }
-        if (WarpDeformEditTarget.SIMPLE_GRID_OWNER.equals(owner)) {
-            return new WarpDeformCoreMethodAdapters.Get01ExQuadAdapter(out, classVersion);
-        }
-        if (WarpDeformEditTarget.GRID_TRANSFORM_OWNER.equals(owner)) {
-            if (WarpDeformEditTarget.INVERSE_TRANSFORM_3_3_QUAD_METHOD.equals(methodName)) {
-                return new WarpDeformCoreMethodAdapters.InverseQuadAdapter(out, classVersion);
-            }
-            if (WarpDeformEditTarget.GRID_TRANSFORM_IS_INSIDE_METHOD.equals(methodName)) {
-                return new WarpDeformCoreMethodAdapters.GridIsInsideAdapter(out, classVersion);
-            }
-        }
-        if (WarpDeformEditTarget.BEZIER_GRID_OWNER.equals(owner)) {
-            return new WarpDeformCoreMethodAdapters.CreatePointsOnBezierAdapter(out, classVersion);
-        }
-        if (WarpDeformEditTarget.EXTENSION_BEZIER_EVAL_OWNER.equals(owner)) {
-            return new WarpDeformCoreMethodAdapters.EntryNonNullResultAdapter(
-                    out,
-                    classVersion,
-                    BezierGridBridge.EXTENSION_BEZIER_DRAG_PROPERTY,
-                    MH_EXT_BEZIER_DRAG_DESC,
-                    new int[] {0, 1, 2, 3, 4, 5, 6},
-                    new int[] {
-                        Opcodes.ALOAD,
-                        Opcodes.ALOAD,
-                        Opcodes.ALOAD,
-                        Opcodes.ALOAD,
-                        Opcodes.ILOAD,
-                        Opcodes.ILOAD,
-                        Opcodes.ALOAD
-                    },
-                    LIST_OWNER);
-        }
-        if (WarpDeformEditTarget.EXTENSION_BEZIER_MATH_OWNER.equals(owner)) {
-            if (WarpDeformEditTarget.EXTENSION_COONS_EVAL_DESCRIPTOR.equals(desc)) {
-                return new WarpDeformCoreMethodAdapters.EntryNonNullResultAdapter(
-                        out,
-                        classVersion,
-                        BezierGridBridge.EXTENSION_COONS_EVAL_PROPERTY,
-                        MH_EXT_COONS_EVAL_DESC,
-                        new int[] {0, 1, 2, 3, 4, 5},
-                        new int[] {
-                            Opcodes.ALOAD, Opcodes.ALOAD, Opcodes.ALOAD, Opcodes.ALOAD, Opcodes.FLOAD, Opcodes.FLOAD
-                        },
-                        WarpDeformEditTarget.GVECTOR2_OWNER);
-            }
-            if (WarpDeformEditTarget.EXTENSION_COONS_INVERT_DESCRIPTOR.equals(desc)) {
-                return new WarpDeformCoreMethodAdapters.EntryNonNullResultAdapter(
-                        out,
-                        classVersion,
-                        BezierGridBridge.EXTENSION_COONS_INVERT_PROPERTY,
-                        MH_EXT_COONS_INVERT_DESC,
-                        new int[] {0, 1, 2, 3, 4, 5, 6},
-                        new int[] {
-                            Opcodes.ALOAD,
-                            Opcodes.ALOAD,
-                            Opcodes.ALOAD,
-                            Opcodes.ALOAD,
-                            Opcodes.ALOAD,
-                            Opcodes.FLOAD,
-                            Opcodes.FLOAD
-                        },
-                        EXT_RESULT_J_OWNER);
-            }
-            if (WarpDeformEditTarget.EXTENSION_BICUBIC_EVAL_DESCRIPTOR.equals(desc)) {
-                return new WarpDeformCoreMethodAdapters.EntryNonNullResultAdapter(
-                        out,
-                        classVersion,
-                        BezierGridBridge.EXTENSION_BICUBIC_EVAL_PROPERTY,
-                        MH_EXT_BICUBIC_EVAL_DESC,
-                        new int[] {0, 1, 2, 3, 4},
-                        new int[] {Opcodes.ALOAD, Opcodes.ILOAD, Opcodes.ILOAD, Opcodes.FLOAD, Opcodes.FLOAD},
-                        WarpDeformEditTarget.GVECTOR2_OWNER);
-            }
-        }
-        if (WarpDeformEditTarget.WARP_DRAW_OWNER.equals(owner)) {
-            return switch (methodName) {
-                case WarpDeformEditTarget.DRAW_CORNER_TRIANGLE_METHOD ->
-                    new WarpDeformCoreMethodAdapters.EntryVoidBoolGateAdapter(
-                            out,
-                            classVersion,
-                            EditOverlayBridge.DRAW_CORNER_TRIANGLE_PROPERTY,
-                            MH_CORNER_TRIANGLE_DESC,
-                            new int[] {0, 1, 2, 3, 4, 5, 6},
-                            new int[] {
-                                Opcodes.ALOAD,
-                                Opcodes.ALOAD,
-                                Opcodes.ILOAD,
-                                Opcodes.ILOAD,
-                                Opcodes.FLOAD,
-                                Opcodes.FLOAD,
-                                Opcodes.ALOAD
-                            });
-                case WarpDeformEditTarget.DRAW_MAJOR_LINES_METHOD ->
-                    new WarpDeformCoreMethodAdapters.EntryVoidBoolGateAdapter(
-                            out,
-                            classVersion,
-                            EditOverlayBridge.DRAW_MAJOR_LINES_PROPERTY,
-                            MH_LINES_DESC,
-                            new int[] {0, 1, 2, 3, 4, 5},
-                            new int[] {
-                                Opcodes.ALOAD, Opcodes.ALOAD, Opcodes.ILOAD, Opcodes.ILOAD, Opcodes.ALOAD, Opcodes.ILOAD
-                            });
-                case WarpDeformEditTarget.DRAW_DETAIL_LINES_METHOD ->
-                    new WarpDeformCoreMethodAdapters.EntryVoidBoolGateAdapter(
-                            out,
-                            classVersion,
-                            EditOverlayBridge.DRAW_DETAIL_LINES_PROPERTY,
-                            MH_LINES_DESC,
-                            new int[] {0, 1, 2, 3, 4, 5},
-                            new int[] {
-                                Opcodes.ALOAD, Opcodes.ALOAD, Opcodes.ILOAD, Opcodes.ILOAD, Opcodes.ALOAD, Opcodes.ILOAD
-                            });
-                case WarpDeformEditTarget.DRAW_SELECTED_POINT_METHOD ->
-                    new WarpDeformOverlayAndBrushAdapters.DrawSelectedPointAdapter(
-                            out, classVersion, scratchAllocator(ownerBytes, methodName, desc, "drawSelectedPoint"));
-                case WarpDeformEditTarget.DRAW_SOFT_SELECTION_METHOD ->
-                    new WarpDeformOverlayAndBrushAdapters.DrawSoftSelectionAdapter(
-                            out, classVersion, softSelectionAnchor.selectionSlot(), softSelectionAnchor.colorSlot());
-                default -> out;
-            };
-        }
-        if (owner.startsWith(WarpDeformEditTarget.ACTION_PACKAGE_PREFIX)) {
-            if (WarpDeformEditTarget.ACTION_DEFORM_LIST_TO_FLOATS_METHOD.equals(methodName)) {
-                return new WarpDeformOverlayAndBrushAdapters.ActionListToFloatsAdapter(
-                        out, classVersion, scratchAllocator(ownerBytes, methodName, desc, "actionListToFloats"));
-            }
-            if (WarpDeformEditTarget.ACTION_LEGACY_TRANSFORM_FLOATS_METHOD.equals(methodName)) {
-                return new WarpDeformOverlayAndBrushAdapters.ActionLegacyTransformAdapter(
-                        out,
-                        classVersion,
-                        Objects.requireNonNull(actionLegacyAnchors, "actionLegacyAnchors"),
-                        scratchAllocator(ownerBytes, methodName, desc, "actionLegacyTransform"));
-            }
-            if (WarpDeformEditTarget.ACTION_OFFSET_FLOATS_METHOD.equals(methodName)) {
-                return new WarpDeformOverlayAndBrushAdapters.ActionOffsetFloatsAdapter(
-                        out,
-                        classVersion,
-                        Objects.requireNonNull(actionOffsetAnchors, "actionOffsetAnchors"),
-                        scratchAllocator(ownerBytes, methodName, desc, "actionOffsetFloats"));
-            }
-        }
-        if (target.updaterOwner().equals(owner) && WarpDeformEditTarget.UPDATE_MODEL_METHOD.equals(methodName)) {
-            if (target.coreUpdateDescriptor().equals(desc)) {
-                return EditSubtreeCoreWeavers.coreUpdateAdapter(out, classVersion);
-            }
-            if (target.artMeshAppearanceDescriptor().equals(desc)) {
-                return EditSubtreeCoreWeavers.artMeshAppearanceAdapter(out, classVersion);
-            }
-        }
-        if (WarpDeformEditTarget.WARP_SOURCE_OWNER.equals(owner)) {
-            if (WarpDeformEditTarget.SET_KEYFORMS_METHOD.equals(methodName)) {
-                return new EditSubtreeEpochAndKeyformWeavers.DeformerSourceMutationAdapter(out, classVersion);
-            }
-        }
-        if (WarpDeformEditTarget.ROT_FORM_OWNER.equals(owner)
-                && WarpDeformEditTarget.ROT_TRANSFORM_EXE_METHOD.equals(methodName)) {
-            return EditSubtreeCoreWeavers.rotationScratchAdapter(
-                    out,
-                    classVersion,
-                    CONTRACT.method("default").scratchSlots().slotGroup("rotTransform"),
-                    rotTransformNextFreeLocal);
-        }
-        if (WarpDeformEditTarget.ROT_HELPER_OWNER.equals(owner)
-                && WarpDeformEditTarget.ROT_HELPER_METHOD.equals(methodName)) {
-            return EditSubtreeCoreWeavers.rotationScratchAdapter(
-                    out,
-                    classVersion,
-                    CONTRACT.method("default").scratchSlots().slotGroup("rotHelper"),
-                    rotHelperNextFreeLocal);
-        }
-        if (selectionViewOwner.equals(owner)
-                && resolvedSelectionDrawMethodName.equals(methodName)
-                && WarpDeformEditTarget.SELECTION_DRAW_DESCRIPTOR.equals(desc)) {
-            return EditSubtreeSelectionWeavers.selectionDrawAdapter(
-                    out,
-                    classVersion,
-                    selectionDrawScan.meshSlot(),
-                    selectionDrawScan.packSlot(),
-                    selectionDrawScan.selectedSlot(),
-                    selectionDrawScan.gluedSlot(),
-                    selectionDrawScan.nextFreeLocal());
-        }
-        if (WarpDeformEditTarget.ACFORM_OWNER.equals(owner)) {
-            return new EditSubtreeEpochAndKeyformWeavers.AcFormMutationAdapter(
-                    out, classVersion, WarpDeformEditTarget.REINIT_METHOD.equals(methodName));
-        }
-        if (WarpDeformEditTarget.AC_DEFORMER_SOURCE_OWNER.equals(owner)) {
-            if (WarpDeformEditTarget.SET_TARGET_DEFORMER_GUID_METHOD.equals(methodName)) {
-                return new EditSubtreeEpochAndKeyformWeavers.EpochIncrementEntryAdapter(
-                        out, classVersion, EditSubtreeBridge.TOPOLOGY_MUTATION_EPOCH_PROPERTY, false);
-            }
-            return new EditSubtreeEpochAndKeyformWeavers.DeformerSourceMutationAdapter(
-                    out, classVersion, WarpDeformEditTarget.REINIT_METHOD.equals(methodName));
-        }
-        if (WarpDeformEditTarget.ART_MESH_OWNER.equals(owner)) {
-            return new EditSubtreeEpochAndKeyformWeavers.LocalMeshEpochEntryAdapter(
-                    out, classVersion, WarpDeformEditTarget.SET_DEFORMED_FORM_METHOD.equals(methodName), false, false);
-        }
-        if (WarpDeformEditTarget.ART_MESH_SOURCE_OWNER.equals(owner)) {
-            final boolean isKeyformMutation = WarpDeformEditTarget.SET_KEYFORMS_METHOD.equals(methodName)
-                    || WarpDeformEditTarget.REINIT_METHOD.equals(methodName);
-            return new EditSubtreeEpochAndKeyformWeavers.LocalMeshEpochEntryAdapter(
-                    out,
-                    classVersion,
-                    false,
-                    isKeyformMutation,
-                    WarpDeformEditTarget.SET_POSITIONS_METHOD.equals(methodName));
-        }
-        if (WarpDeformEditTarget.CART_MESH_FORM_OWNER.equals(owner)
-                || WarpDeformEditTarget.AC_DRAWABLE_FORM_OWNER.equals(owner)) {
-            return new EditSubtreeEpochAndKeyformWeavers.LocalMeshEpochEntryAdapter(
-                    out, classVersion, true, false, true);
-        }
-        if (WarpDeformEditTarget.AC_CONTROLLABLE_SOURCE_OWNER.equals(owner)) {
-            return new EditSubtreeEpochAndKeyformWeavers.LocalMeshEpochEntryAdapter(
-                    out, classVersion, false, false, false, true);
-        }
-        if (WarpDeformEditTarget.GMESH_CONTAINER_OWNER.equals(owner)
-                || WarpDeformEditTarget.GMESH2_OWNER.equals(owner)) {
-            return new EditSubtreeEpochAndKeyformWeavers.LocalMeshEpochEntryAdapter(
-                    out, classVersion, false, false, false);
-        }
-        if (WarpDeformEditTarget.GLUE_OWNER.equals(owner)) {
-            final boolean guardFastTransform = WarpDeformEditTarget.SET_INTERPOLATED_FORM_METHOD.equals(methodName);
-            return new EditSubtreeEpochAndKeyformWeavers.LocalGlueEpochEntryAdapter(
-                    out, classVersion, guardFastTransform, false);
-        }
-        if (WarpDeformEditTarget.GLUE_FORM_OWNER.equals(owner)) {
-            return new EditSubtreeEpochAndKeyformWeavers.LocalGlueEpochEntryAdapter(out, classVersion, true, false);
-        }
-        if (WarpDeformEditTarget.GLUE_SOURCE_OWNER.equals(owner)) {
-            final boolean isTopologyMethod = WarpDeformEditTarget.SET_TARGET_ARTMESH_A_GUID_METHOD.equals(methodName)
-                    || WarpDeformEditTarget.SET_TARGET_ARTMESH_B_GUID_METHOD.equals(methodName)
-                    || WarpDeformEditTarget.REINIT_METHOD.equals(methodName);
-            final boolean guardFastTransform = WarpDeformEditTarget.REINIT_INSTANCE_METHOD.equals(methodName);
-            return new EditSubtreeEpochAndKeyformWeavers.LocalGlueEpochEntryAdapter(
-                    out, classVersion, guardFastTransform, isTopologyMethod);
-        }
-        if (WarpDeformEditTarget.isTopologyHookOwner(owner)) {
-            return new EditSubtreeEpochAndKeyformWeavers.EpochIncrementEntryAdapter(
-                    out, classVersion, EditSubtreeBridge.TOPOLOGY_MUTATION_EPOCH_PROPERTY, false);
-        }
-        if (WarpDeformEditTarget.KEYFORM_BINDING_SOURCE_OWNER.equals(owner)) {
-            if (WarpDeformEditTarget.GET_KEY_INDICES_IN_RANGE_METHOD.equals(methodName)) {
-                return new EditSubtreeEpochAndKeyformWeavers.KeyIndicesInRangeAdapter(out, classVersion);
-            }
-            return new EditSubtreeEpochAndKeyformWeavers.EpochIncrementEntryAdapter(
-                    out, classVersion, EditSubtreeBridge.GRID_MUTATION_EPOCH_PROPERTY, false);
-        }
-        if (WarpDeformEditTarget.KEYFORM_GRID_SOURCE_OWNER.equals(owner)) {
-            if (WarpDeformEditTarget.FIND_KEYFORM_METHOD.equals(methodName)) {
-                return new EditSubtreeEpochAndKeyformWeavers.FindKeyformAdapter(
-                        out, classVersion, WarpDeformEditTarget.FIND_KEYFORM_SEARCH_DESCRIPTOR.equals(desc));
-            }
-            return new EditSubtreeEpochAndKeyformWeavers.EpochIncrementEntryAdapter(
-                    out, classVersion, EditSubtreeBridge.GRID_MUTATION_EPOCH_PROPERTY, false);
-        }
-        if (target.overlayOwner().equals(owner)
-                && resolvedOverlayMethodName.equals(methodName)
-                && target.overlayMethodDescriptor().equals(desc)) {
-            return WarpDeformEditTarget.LEGACY_OVERLAY_VIEW_OWNER.equals(owner)
-                    ? EditSubtreeCoreWeavers.legacyOverlayViewAdapter(out, classVersion)
-                    : EditSubtreeCoreWeavers.overlayHelperAdapter(out, classVersion);
-        }
-        return out;
     }
 }

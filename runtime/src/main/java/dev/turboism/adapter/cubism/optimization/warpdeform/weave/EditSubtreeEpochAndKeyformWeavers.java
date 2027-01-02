@@ -13,7 +13,7 @@ import org.objectweb.asm.Opcodes;
 /**
  * Epoch-increment, form/source mutation, and fast keyform lookup ASM {@link MethodVisitor} weavers.
  */
-public final class EditSubtreeEpochAndKeyformWeavers {
+final class EditSubtreeEpochAndKeyformWeavers {
 
     private static final String CONTRACT_ID = "warp-deform-edit-acceleration";
 
@@ -42,7 +42,7 @@ public final class EditSubtreeEpochAndKeyformWeavers {
     /**
      * Increments an {@code AtomicLong} epoch slot on method entry, optionally filtered to ArtMesh keyform instances.
      */
-    public static final class EpochIncrementEntryAdapter extends MethodVisitor {
+    static final class EpochIncrementEntryAdapter extends MethodVisitor {
 
         private static final String ATOMIC_LONG_OWNER = "java/util/concurrent/atomic/AtomicLong";
 
@@ -98,7 +98,7 @@ public final class EditSubtreeEpochAndKeyformWeavers {
     /**
      * Routes {@code ACForm} mutations to ArtMesh keyform epoch, deformer source registry, or local mesh epoch.
      */
-    public static final class AcFormMutationAdapter extends MethodVisitor {
+    static final class AcFormMutationAdapter extends MethodVisitor {
 
         private static final String THREAD_LOCAL_OWNER = "java/lang/ThreadLocal";
         private static final String THREAD_LOCAL_GET_METHOD = "get";
@@ -251,7 +251,7 @@ public final class EditSubtreeEpochAndKeyformWeavers {
      * Increments {@code localMeshEpoch} (and optionally {@code meshKeyformEpoch}) on method entry,
      * optionally skipping fast parallel mesh transforms.
      */
-    public static final class LocalMeshEpochEntryAdapter extends MethodVisitor {
+    static final class LocalMeshEpochEntryAdapter extends MethodVisitor {
 
         private final int classVersion;
         private final boolean guardFastMeshTransform;
@@ -329,7 +329,7 @@ public final class EditSubtreeEpochAndKeyformWeavers {
      * coordinator evaluation (EDT re-interpolation and DAG evaluation on EDT/workers) are suppressed
      * via {@link WarpDeformSlotNames#FAST_MESH_TRANSFORM_THREAD_PROPERTY}.</p>
      */
-    public static final class LocalDeformerEpochEntryAdapter extends MethodVisitor {
+    static final class LocalDeformerEpochEntryAdapter extends MethodVisitor {
 
         private final int classVersion;
         private final boolean guardFastMeshTransform;
@@ -388,7 +388,7 @@ public final class EditSubtreeEpochAndKeyformWeavers {
      * coordinator evaluation (including {@code updaterUpdateAffectersSubset}) are suppressed via
      * {@link WarpDeformSlotNames#FAST_MESH_TRANSFORM_THREAD_PROPERTY}.</p>
      */
-    public static final class LocalGlueEpochEntryAdapter extends MethodVisitor {
+    static final class LocalGlueEpochEntryAdapter extends MethodVisitor {
 
         private final int classVersion;
         private final boolean guardFastMeshTransform;
@@ -431,7 +431,7 @@ public final class EditSubtreeEpochAndKeyformWeavers {
     /**
      * Records a mutated deformer source instance on entry into {@code ACDeformerSource}/{@code CWarpDeformerSource}.
      */
-    public static final class DeformerSourceMutationAdapter extends MethodVisitor {
+    static final class DeformerSourceMutationAdapter extends MethodVisitor {
 
         private static final String DEFORMER_MUTATION_MH_DESC = "(Ljava/lang/Object;)V";
 
@@ -484,7 +484,7 @@ public final class EditSubtreeEpochAndKeyformWeavers {
     /**
      * Entry fast path for {@code KeyformBindingSource.getKeyIndicesInRange()}.
      */
-    public static final class KeyIndicesInRangeAdapter extends MethodVisitor {
+    static final class KeyIndicesInRangeAdapter extends MethodVisitor {
 
         private static final String MH_DESC = "(Ljava/lang/Object;)Ljava/util/List;";
 
@@ -522,7 +522,7 @@ public final class EditSubtreeEpochAndKeyformWeavers {
     /**
      * Entry fast path for {@code KeyformGridSource.findKeyform(...)}.
      */
-    public static final class FindKeyformAdapter extends MethodVisitor {
+    static final class FindKeyformAdapter extends MethodVisitor {
 
         private static final String MH_DESC = "(Ljava/lang/Object;Ljava/lang/Object;I)Ljava/lang/Object;";
         private static final String ORDINAL_METHOD = "ordinal";

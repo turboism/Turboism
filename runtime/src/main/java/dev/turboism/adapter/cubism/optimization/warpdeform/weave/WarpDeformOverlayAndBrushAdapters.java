@@ -26,7 +26,7 @@ import org.objectweb.asm.Opcodes;
 /**
  * Overlay draw and deform-brush ASM {@link MethodVisitor} adapters for {@code WarpDeformEditTransformer}.
  */
-public final class WarpDeformOverlayAndBrushAdapters {
+final class WarpDeformOverlayAndBrushAdapters {
 
     /** Field {@code CONTRACT}. */
     public static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
@@ -47,7 +47,7 @@ public final class WarpDeformOverlayAndBrushAdapters {
     private WarpDeformOverlayAndBrushAdapters() {}
 
     /** Internal type {@code DrawSelectedPointAdapter}. */
-    public static final class DrawSelectedPointAdapter extends MethodVisitor {
+    static final class DrawSelectedPointAdapter extends MethodVisitor {
 
         private final int classVersion;
         private final DynamicLocalAllocator locals;
@@ -136,7 +136,7 @@ public final class WarpDeformOverlayAndBrushAdapters {
     }
 
     /** Internal type {@code DrawSoftSelectionAdapter}. */
-    public static final class DrawSoftSelectionAdapter extends MethodVisitor {
+    static final class DrawSoftSelectionAdapter extends MethodVisitor {
 
         private final int classVersion;
         private final int selectionSlot;
@@ -223,7 +223,7 @@ public final class WarpDeformOverlayAndBrushAdapters {
     }
 
     /** Internal type {@code ActionListToFloatsAdapter}. */
-    public static final class ActionListToFloatsAdapter extends MethodVisitor {
+    static final class ActionListToFloatsAdapter extends MethodVisitor {
 
         private final int classVersion;
         private final DynamicLocalAllocator locals;
@@ -326,7 +326,7 @@ public final class WarpDeformOverlayAndBrushAdapters {
     }
 
     /** Internal type {@code ActionLegacyTransformAdapter}. */
-    public static final class ActionLegacyTransformAdapter extends MethodVisitor {
+    static final class ActionLegacyTransformAdapter extends MethodVisitor {
 
         private final int classVersion;
         private final DynamicLocalAllocator locals;
@@ -424,7 +424,7 @@ public final class WarpDeformOverlayAndBrushAdapters {
     }
 
     /** Internal type {@code ActionOffsetFloatsAdapter}. */
-    public static final class ActionOffsetFloatsAdapter extends MethodVisitor {
+    static final class ActionOffsetFloatsAdapter extends MethodVisitor {
 
         private final int classVersion;
         private final DynamicLocalAllocator locals;
