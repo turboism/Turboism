@@ -3,12 +3,15 @@ package dev.turboism.adapter.cubism.permission;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.Parameter;
+import dev.turboism.sdk.cubism.model.ParameterDefinition;
 import dev.turboism.sdk.cubism.model.ParameterGroup;
 import dev.turboism.sdk.cubism.model.ParameterGroups;
+import dev.turboism.sdk.cubism.model.ParameterMetadata;
 import dev.turboism.sdk.cubism.model.Parameters;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 /** Package-private delegate for permission-checked parameter, group, and blend-shape views. */
 final class PermissionCheckedModelParametersDelegate {
@@ -73,63 +76,28 @@ final class PermissionCheckedModelParametersDelegate {
             }
 
             @Override
-            public Parameter create(final dev.turboism.sdk.cubism.model.ParameterDefinition definition) {
-                facade.requireModelWrite("model.parameters.create");
-                final String subject = definition != null && definition.id() != null
-                        ? definition.id().value()
-                        : delegate.id().value();
-                final Parameter created = facade.runVetoGuardedSemantic(
-                        delegate, CubismOperation.MANAGE_PARAMETERS, subject, () -> parameters.create(definition));
-                return new PermissionCheckedParameter(facade, created);
+            public Parameter create(final ParameterDefinition definition) {
+                return createParameter(definition, () -> parameters.create(definition));
             }
 
             @Override
             public Parameter create(
-                    final dev.turboism.sdk.cubism.model.ParameterDefinition definition,
+                    final ParameterDefinition definition,
                     final Optional<dev.turboism.sdk.cubism.id.ParameterGroupId> folderId) {
-                facade.requireModelWrite("model.parameters.create");
-                final String subject = definition != null && definition.id() != null
-                        ? definition.id().value()
-                        : delegate.id().value();
-                final Parameter created = facade.runVetoGuardedSemantic(
-                        delegate,
-                        CubismOperation.MANAGE_PARAMETERS,
-                        subject,
-                        () -> parameters.create(definition, folderId));
-                return new PermissionCheckedParameter(facade, created);
+                return createParameter(definition, () -> parameters.create(definition, folderId));
+            }
+
+            @Override
+            public Parameter create(final ParameterDefinition definition, final ParameterMetadata metadata) {
+                return createParameter(definition, () -> parameters.create(definition, metadata));
             }
 
             @Override
             public Parameter create(
-                    final dev.turboism.sdk.cubism.model.ParameterDefinition definition,
-                    final dev.turboism.sdk.cubism.model.ParameterMetadata metadata) {
-                facade.requireModelWrite("model.parameters.create");
-                final String subject = definition != null && definition.id() != null
-                        ? definition.id().value()
-                        : delegate.id().value();
-                final Parameter created = facade.runVetoGuardedSemantic(
-                        delegate,
-                        CubismOperation.MANAGE_PARAMETERS,
-                        subject,
-                        () -> parameters.create(definition, metadata));
-                return new PermissionCheckedParameter(facade, created);
-            }
-
-            @Override
-            public Parameter create(
-                    final dev.turboism.sdk.cubism.model.ParameterDefinition definition,
+                    final ParameterDefinition definition,
                     final Optional<dev.turboism.sdk.cubism.id.ParameterGroupId> folderId,
-                    final dev.turboism.sdk.cubism.model.ParameterMetadata metadata) {
-                facade.requireModelWrite("model.parameters.create");
-                final String subject = definition != null && definition.id() != null
-                        ? definition.id().value()
-                        : delegate.id().value();
-                final Parameter created = facade.runVetoGuardedSemantic(
-                        delegate,
-                        CubismOperation.MANAGE_PARAMETERS,
-                        subject,
-                        () -> parameters.create(definition, folderId, metadata));
-                return new PermissionCheckedParameter(facade, created);
+                    final ParameterMetadata metadata) {
+                return createParameter(definition, () -> parameters.create(definition, folderId, metadata));
             }
 
             @Override
@@ -703,6 +671,16 @@ final class PermissionCheckedModelParametersDelegate {
                         () -> operations.transferMorphClamped(plan));
             }
         };
+    }
+
+    private Parameter createParameter(final ParameterDefinition definition, final Supplier<Parameter> action) {
+        facade.requireModelWrite("model.parameters.create");
+        final String subject = definition != null && definition.id() != null
+                ? definition.id().value()
+                : delegate.id().value();
+        final Parameter created =
+                facade.runVetoGuardedSemantic(delegate, CubismOperation.MANAGE_PARAMETERS, subject, action);
+        return new PermissionCheckedParameter(facade, created);
     }
 
     private List<dev.turboism.sdk.cubism.model.ParameterBinding> bindingSnapshot(
