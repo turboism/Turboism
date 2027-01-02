@@ -1,5 +1,6 @@
 package dev.turboism.script.gateway;
 
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.sdk.cubism.CubismPlugin;
 import dev.turboism.sdk.plugin.TurboismPlugin;
 import java.lang.reflect.Method;
@@ -118,7 +119,7 @@ public final class CubismHookDispatchCatalog {
         final Map<Method, HookDispatchMetadata> metadata = new HashMap<>(128);
         for (final Class<?> iface : HOOK_INTERFACES) {
             final String simpleName = iface.getSimpleName();
-            for (final Method method : iface.getDeclaredMethods()) {
+            for (final Method method : HostHandleBinder.declaredMethods(iface)) {
                 if (method.isSynthetic() || method.isBridge()) {
                     continue;
                 }

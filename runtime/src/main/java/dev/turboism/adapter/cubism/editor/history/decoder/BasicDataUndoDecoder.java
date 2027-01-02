@@ -390,17 +390,8 @@ final class BasicDataUndoDecoder {
             final Object beforeEffect = readMember(resolver, handles, TRACK_FORM_ANIM_EDIT_EFFECT, undo);
             final Object afterEffect;
             if (postState.useLivePost()) {
-                if (!handles.core().hasLiveTrackModelClass()) {
-                    throw HistoryDecoderRuntime.missing(LIVE_TRACK_MODEL_CLASS);
-                }
-                if (handles.core().liveTrackModelClass().isInstance(source)) {
-                    if (!handles.core().hasLiveTrackFormEdit()) {
-                        throw HistoryDecoderRuntime.missing(LIVE_TRACK_FORM_EDIT);
-                    }
-                    afterEffect = handles.core().liveTrackFormEdit().invoke(source);
-                } else {
-                    afterEffect = null;
-                }
+                afterEffect =
+                        context.resolveWrapperSecondaryLiveHost(TRACK_FORM_ANIM_CLASS, LIVE_TRACK_FORM_EDIT, source);
             } else {
                 afterEffect = readMember(resolver, handles, TRACK_FORM_ANIM_EDIT_EFFECT, postState.holder());
             }

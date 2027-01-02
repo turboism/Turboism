@@ -220,7 +220,8 @@ final class NativeWarpAltGreenReflectionOps {
             }
         }
         final List<MoveToOnLocalEntry> moves = new ArrayList<>();
-        for (final Method method : MethodHandleCache.overloads(refType, "moveToOnLocal", 2)) {
+        for (final Method method :
+                MethodHandleCache.overloads(refType, hostSymbol("nativeMeshMirrorReflectionOps.moveToOnLocal"), 2)) {
             final Class<?>[] params = method.getParameterTypes();
             if (!params[0].isPrimitive() && params[1] == float.class) {
                 try {
@@ -250,7 +251,8 @@ final class NativeWarpAltGreenReflectionOps {
     private static GreenGridOps resolveGreenGridOps(final Class<?> gridType) {
         MethodHandle compat = null;
         try {
-            final Method method = MethodHandleCache.declaredByArity(gridType, "getCompatiblePointRef", 2);
+            final Method method =
+                    MethodHandleCache.declaredByArity(gridType, hostSymbol("cBezierGrid.getCompatiblePointRef"), 2);
             HostHandleBinder.open(method);
             compat = NativeWarpAltReflectionOps.LOOKUP.unreflect(method).asType(OBJ_OBJ_OBJ_TO_OBJ);
         } catch (ReflectiveOperationException | RuntimeException ignored) {
@@ -307,7 +309,7 @@ final class NativeWarpAltGreenReflectionOps {
         MethodHandle moveCol = null;
         MethodHandle smoothRow = null;
         MethodHandle smoothCol = null;
-        for (final Method method : engineType.getDeclaredMethods()) {
+        for (final Method method : HostHandleBinder.declaredMethods(engineType)) {
             final String name = method.getName();
             final Class<?>[] params = method.getParameterTypes();
             if (params.length == 7

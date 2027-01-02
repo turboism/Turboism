@@ -86,6 +86,20 @@ class ViewportPanelInstallerTest {
                     },
                     java.time.Duration.ofSeconds(5));
             flushEdt();
+            // Waits for X11 window-manager map/focus events to settle before snapshotting baseline reads.
+            int stableReads = documentOpenReads.get();
+            for (int attempt = 0; attempt < 10; attempt++) {
+                java.awt.Toolkit.getDefaultToolkit().sync();
+                flushEdt();
+                Thread.sleep(50L);
+                java.awt.Toolkit.getDefaultToolkit().sync();
+                flushEdt();
+                final int currentReads = documentOpenReads.get();
+                if (currentReads == stableReads && attempt >= 1) {
+                    break;
+                }
+                stableReads = currentReads;
+            }
             assertEquals(1, completionSource.listenerCount(), "installer must register one completion listener");
 
             final int baselineReads = documentOpenReads.get();

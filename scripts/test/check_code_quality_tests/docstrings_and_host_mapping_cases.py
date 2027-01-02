@@ -385,6 +385,30 @@ def case_adapter_reflection_guardrail_rejects_plural_reflection_queries(root: Pa
             "}\n",
             "direct reflection call '.getConstructors(...)'",
         ),
+        (
+            "PluralDeclaredMethods.java",
+            "package dev.turboism.adapter.cubism.sample;\n"
+            "final class PluralDeclaredMethods {\n"
+            "    Object f(Class<?> c) { return c.getDeclaredMethods(); }\n"
+            "}\n",
+            "direct reflection call '.getDeclaredMethods(...)'",
+        ),
+        (
+            "PluralDeclaredFields.java",
+            "package dev.turboism.adapter.cubism.sample;\n"
+            "final class PluralDeclaredFields {\n"
+            "    Object f(Class<?> c) { return c.getDeclaredFields(); }\n"
+            "}\n",
+            "direct reflection call '.getDeclaredFields(...)'",
+        ),
+        (
+            "PluralDeclaredConstructors.java",
+            "package dev.turboism.adapter.cubism.sample;\n"
+            "final class PluralDeclaredConstructors {\n"
+            "    Object f(Class<?> c) { return c.getDeclaredConstructors(); }\n"
+            "}\n",
+            "direct reflection call '.getDeclaredConstructors(...)'",
+        ),
     ]
     for filename, content, expected_snippet in samples:
         rel_path = f"runtime/src/main/java/dev/turboism/adapter/cubism/sample/{filename}"
@@ -393,6 +417,57 @@ def case_adapter_reflection_guardrail_rejects_plural_reflection_queries(root: Pa
         assert res.returncode == 1, f"{filename} must be rejected, got:\n{res.stdout}"
         assert expected_snippet in res.stdout, f"expected '{expected_snippet}' in:\n{res.stdout}"
         (root / rel_path).unlink()
+
+    # Validation probes must also detect plural declared reflection and enforce exact maxOccurrences.
+    val_rel = "validation/sample-probe/src/dev/turboism/validation/sample/DeclaredProbe.java"
+    write(
+        root,
+        val_rel,
+        "package dev.turboism.validation.sample;\n"
+        "final class DeclaredProbe {\n"
+        "    Object a(Class<?> c) { return c.getDeclaredMethods(); }\n"
+        "    Object b(Class<?> c) { return c.getDeclaredFields(); }\n"
+        "    Object d(Class<?> c) { return c.getDeclaredConstructors(); }\n"
+        "}\n",
+    )
+    unlisted = run(root, "adapter-reflection-guardrail")
+    assert unlisted.returncode == 1, (
+        f"unlisted validation plural declared reflection must fail, got:\n{unlisted.stdout}"
+    )
+    assert "direct reflection call '.getDeclaredMethods(...)'" in unlisted.stdout
+
+    # Exact maxOccurrences (3) passes.
+    write(
+        root,
+        "scripts/test/validation-guardrail-allowlist.json",
+        '{"reflection": {"' + val_rel + '": {"maxOccurrences": 3, "rationale": "probe"}}}\n',
+    )
+    exact = run(root, "adapter-reflection-guardrail")
+    assert exact.returncode == 0, f"exact validation ceiling must pass, got:\n{exact.stdout}"
+
+    # Too low (2) fails closed.
+    write(
+        root,
+        "scripts/test/validation-guardrail-allowlist.json",
+        '{"reflection": {"' + val_rel + '": {"maxOccurrences": 2, "rationale": "probe"}}}\n',
+    )
+    exceeded = run(root, "adapter-reflection-guardrail")
+    assert exceeded.returncode == 1, (
+        f"overflowed validation ceiling must fail, got:\n{exceeded.stdout}"
+    )
+    assert "exceeds allowlisted maxOccurrences (2)" in exceeded.stdout
+
+    # Too high (4) fails closed as stale.
+    write(
+        root,
+        "scripts/test/validation-guardrail-allowlist.json",
+        '{"reflection": {"' + val_rel + '": {"maxOccurrences": 4, "rationale": "probe"}}}\n',
+    )
+    stale = run(root, "adapter-reflection-guardrail")
+    assert stale.returncode == 1, (
+        f"overestimated validation ceiling must fail, got:\n{stale.stdout}"
+    )
+    assert "lower maxOccurrences from 4" in stale.stdout
 
 
 def case_adapter_reflection_guardrail_allows_shared_infra_comments_and_non_reflection_maps(
@@ -694,6 +769,10 @@ def case_core_reflect_public_signatures_synced_with_guardrail(_root: Path) -> No
         (reflect_dir / "HostClassCache.java").read_text(encoding="utf-8"),
         checker._strip_java_comments,
     )
+    mh_cache_methods = _extract_public_string_param_methods(
+        (reflect_dir / "MethodHandleCache.java").read_text(encoding="utf-8"),
+        checker._strip_java_comments,
+    )
 
     expected_access = {name for name, idxs in access_methods.items() if 1 in idxs}
     assert expected_access == set(checker.HOST_REFLECT_ACCESS_MEMBER_METHODS), (
@@ -721,6 +800,13 @@ def case_core_reflect_public_signatures_synced_with_guardrail(_root: Path) -> No
         f"extra={sorted(set(checker.HOST_CLASS_CACHE_LOAD_METHODS) - expected_cache)}"
     )
 
+    expected_mh_cache = {name for name, idxs in mh_cache_methods.items() if 1 in idxs}
+    assert expected_mh_cache == set(checker.HOST_METHOD_HANDLE_CACHE_MEMBER_METHODS), (
+        f"MethodHandleCache public String-arg1 methods drifted from check_code_quality.py: "
+        f"missing={sorted(expected_mh_cache - set(checker.HOST_METHOD_HANDLE_CACHE_MEMBER_METHODS))}, "
+        f"extra={sorted(set(checker.HOST_METHOD_HANDLE_CACHE_MEMBER_METHODS) - expected_mh_cache)}"
+    )
+
     # Verify every single tracked entry catches a synthetic hardcoded obfuscated name.
     for method_name in checker.HOST_REFLECT_ACCESS_MEMBER_METHODS:
         hits = checker._find_hardcoded_host_mappings(f'ReflectAccess.{method_name}(c, "a");')
@@ -728,6 +814,9 @@ def case_core_reflect_public_signatures_synced_with_guardrail(_root: Path) -> No
     for method_name in checker.HOST_HANDLE_BINDER_MEMBER_METHODS:
         hits = checker._find_hardcoded_host_mappings(f'HostHandleBinder.{method_name}(c, "a");')
         assert hits, f"HostHandleBinder.{method_name} must catch hardcoded obfuscated member"
+    for method_name in checker.HOST_METHOD_HANDLE_CACHE_MEMBER_METHODS:
+        hits = checker._find_hardcoded_host_mappings(f'MethodHandleCache.{method_name}(c, "a");')
+        assert hits, f"MethodHandleCache.{method_name} must catch hardcoded obfuscated member"
     for method_name in checker.HOST_REFLECT_HANDLES_CLASS_METHODS:
         hits = checker._find_hardcoded_host_mappings(f'HostHandleBinder.{method_name}(c, "a.b");')
         assert hits, f"HostHandleBinder.{method_name} must catch hardcoded obfuscated class"

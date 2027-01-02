@@ -709,6 +709,7 @@ class McpSkinningDomainTest {
                     (proxy, method, args) -> switch (method.getName()) {
                         case "drawables" -> drawableRepo;
                         case "glues" -> glueRepo;
+                        case "openReadScope" -> CubismModel.ReadScope.NOOP;
                         default -> throw new UnsupportedOperationException(method.getName());
                     });
         }

@@ -48,150 +48,157 @@ final class SkinningWeightCleaner {
 
     private record PrunedVertexOutcome(List<VertexGlueInfluence> kept, boolean usedFallback) {}
 
-    private record MeshGlueRef(Glue glue, boolean onSideA) {
+    private record MeshGlueRef(Glue glue, boolean onSideA, List<GlueVertexBinding> initialBindings) {
         String glueId() {
             return glue.id().value();
         }
     }
 
     static CleanupPlan buildCleanupPlan(final CubismModel model, final WeightCleanupRequest request) {
-        final Drawable targetDrawable = model.drawables().find(new ArtMeshId(request.artMeshId()));
-        final int vertexCount = targetDrawable.geometry().positions().size();
-        if (vertexCount > SkinningWeightTransferEngine.MAX_TARGET_VERTICES) {
-            throw new BudgetExceededException("ArtMesh vertex count "
-                    + vertexCount
-                    + " exceeds limit "
-                    + SkinningWeightTransferEngine.MAX_TARGET_VERTICES);
-        }
-
-        final List<Glue> allGlues = model.glues().all();
-        if (allGlues.size() > SkinningWeightTransferEngine.MAX_GLUES_PER_REQUEST) {
-            throw new BudgetExceededException("Model Glue count "
-                    + allGlues.size()
-                    + " exceeds limit "
-                    + SkinningWeightTransferEngine.MAX_GLUES_PER_REQUEST);
-        }
-
-        final ArrayList<MeshGlueRef> meshGlues = new ArrayList<>();
-        final HashMap<String, MeshGlueRef> meshGlueById = new HashMap<>();
-        int totalBindingsBefore = 0;
-        for (final Glue glue : allGlues) {
-            final String aId = glue.drawableAId().value();
-            final String bId = glue.drawableBId().value();
-            if (request.artMeshId().equals(aId) || request.artMeshId().equals(bId)) {
-                final boolean onSideA = request.artMeshId().equals(aId);
-                final MeshGlueRef ref = new MeshGlueRef(glue, onSideA);
-                meshGlues.add(ref);
-                meshGlueById.put(glue.id().value(), ref);
-                totalBindingsBefore += glue.vertexBindings().size();
+        try (CubismModel.ReadScope ignored = model.openReadScope()) {
+            final Drawable targetDrawable = model.drawables().find(new ArtMeshId(request.artMeshId()));
+            final int vertexCount = targetDrawable.geometry().positions().size();
+            if (vertexCount > SkinningWeightTransferEngine.MAX_TARGET_VERTICES) {
+                throw new BudgetExceededException("ArtMesh vertex count "
+                        + vertexCount
+                        + " exceeds limit "
+                        + SkinningWeightTransferEngine.MAX_TARGET_VERTICES);
             }
-        }
 
-        final Set<String> restrictSet = new LinkedHashSet<>(request.restrictToGlueIds());
-        for (final String glueId : restrictSet) {
-            if (!meshGlueById.containsKey(glueId)) {
-                throw new IllegalArgumentException(
-                        "Glue '" + glueId + "' is not attached to ArtMesh '" + request.artMeshId() + "'");
+            final List<Glue> allGlues = model.glues().all();
+            if (allGlues.size() > SkinningWeightTransferEngine.MAX_GLUES_PER_REQUEST) {
+                throw new BudgetExceededException("Model Glue count "
+                        + allGlues.size()
+                        + " exceeds limit "
+                        + SkinningWeightTransferEngine.MAX_GLUES_PER_REQUEST);
             }
-        }
 
-        final Set<Integer> selectedVertices;
-        if (request.vertexIndices().isEmpty()) {
-            selectedVertices = null;
-        } else {
-            selectedVertices = new LinkedHashSet<>();
-            for (final int idx : request.vertexIndices()) {
-                if (idx < 0 || idx >= vertexCount) {
+            final ArrayList<MeshGlueRef> meshGlues = new ArrayList<>();
+            final HashMap<String, MeshGlueRef> meshGlueById = new HashMap<>();
+            int totalBindingsBefore = 0;
+            for (final Glue glue : allGlues) {
+                final String aId = glue.drawableAId().value();
+                final String bId = glue.drawableBId().value();
+                if (request.artMeshId().equals(aId) || request.artMeshId().equals(bId)) {
+                    final boolean onSideA = request.artMeshId().equals(aId);
+                    final List<GlueVertexBinding> initialBindings = List.copyOf(glue.vertexBindings());
+                    final MeshGlueRef ref = new MeshGlueRef(glue, onSideA, initialBindings);
+                    meshGlues.add(ref);
+                    meshGlueById.put(glue.id().value(), ref);
+                    totalBindingsBefore += initialBindings.size();
+                }
+            }
+
+            final Set<String> restrictSet = new LinkedHashSet<>(request.restrictToGlueIds());
+            for (final String glueId : restrictSet) {
+                if (!meshGlueById.containsKey(glueId)) {
                     throw new IllegalArgumentException(
-                            "Vertex index " + idx + " is out of bounds for ArtMesh (vertexCount=" + vertexCount + ")");
-                }
-                if (!selectedVertices.add(idx)) {
-                    throw new IllegalArgumentException("Duplicate vertex index in vertexIndices: " + idx);
+                            "Glue '" + glueId + "' is not attached to ArtMesh '" + request.artMeshId() + "'");
                 }
             }
-        }
 
-        // Gather all bindings per vertex across all Glues attached to this ArtMesh.
-        final LinkedHashMap<Integer, List<VertexGlueInfluence>> byVertex = new LinkedHashMap<>();
-        final LinkedHashMap<String, List<GlueVertexBinding>> untouchedByGlue = new LinkedHashMap<>();
-        for (final MeshGlueRef ref : meshGlues) {
-            untouchedByGlue.put(ref.glueId(), new ArrayList<>());
-            for (final GlueVertexBinding binding : ref.glue.vertexBindings()) {
-                final int selfIdx = ref.onSideA ? binding.vertexIndexA() : binding.vertexIndexB();
-                final int partnerIdx = ref.onSideA ? binding.vertexIndexB() : binding.vertexIndexA();
-                final float selfW = ref.onSideA ? binding.weightA() : binding.weightB();
-                final float partnerW = ref.onSideA ? binding.weightB() : binding.weightA();
-                if (selectedVertices != null && !selectedVertices.contains(selfIdx)) {
-                    untouchedByGlue.get(ref.glueId()).add(binding);
-                } else {
-                    byVertex.computeIfAbsent(selfIdx, ignored -> new ArrayList<>())
-                            .add(new VertexGlueInfluence(ref.glueId(), ref.onSideA, partnerIdx, selfW, partnerW));
+            final Set<Integer> selectedVertices;
+            if (request.vertexIndices().isEmpty()) {
+                selectedVertices = null;
+            } else {
+                selectedVertices = new LinkedHashSet<>();
+                for (final int idx : request.vertexIndices()) {
+                    if (idx < 0 || idx >= vertexCount) {
+                        throw new IllegalArgumentException("Vertex index "
+                                + idx
+                                + " is out of bounds for ArtMesh (vertexCount="
+                                + vertexCount
+                                + ")");
+                    }
+                    if (!selectedVertices.add(idx)) {
+                        throw new IllegalArgumentException("Duplicate vertex index in vertexIndices: " + idx);
+                    }
                 }
             }
-        }
 
-        final LinkedHashMap<String, List<GlueVertexBinding>> rebuiltByGlue = new LinkedHashMap<>();
-        for (final MeshGlueRef ref : meshGlues) {
-            rebuiltByGlue.put(ref.glueId(), new ArrayList<>(untouchedByGlue.get(ref.glueId())));
-        }
-
-        int processedVertices = 0;
-        int modifiedVertices = 0;
-        int prunedBindingCount = 0;
-        int fallbackVertices = 0;
-
-        for (final Map.Entry<Integer, List<VertexGlueInfluence>> entry : byVertex.entrySet()) {
-            final int vertexIdx = entry.getKey();
-            final List<VertexGlueInfluence> original = entry.getValue();
-            processedVertices++;
-
-            final PrunedVertexOutcome outcome = pruneAndNormalizeVertex(
-                    vertexIdx,
-                    original,
-                    request.maxInfluences(),
-                    request.cutoff(),
-                    restrictSet,
-                    request.emptyVertexPolicy());
-
-            if (outcome.usedFallback) {
-                fallbackVertices++;
-            }
-            prunedBindingCount += (original.size() - outcome.kept.size());
-            if (influencesDiffer(original, outcome.kept)) {
-                modifiedVertices++;
+            // Gather all bindings per vertex across all Glues attached to this ArtMesh.
+            final LinkedHashMap<Integer, List<VertexGlueInfluence>> byVertex = new LinkedHashMap<>();
+            final LinkedHashMap<String, List<GlueVertexBinding>> untouchedByGlue = new LinkedHashMap<>();
+            for (final MeshGlueRef ref : meshGlues) {
+                untouchedByGlue.put(ref.glueId(), new ArrayList<>());
+                for (final GlueVertexBinding binding : ref.initialBindings) {
+                    final int selfIdx = ref.onSideA ? binding.vertexIndexA() : binding.vertexIndexB();
+                    final int partnerIdx = ref.onSideA ? binding.vertexIndexB() : binding.vertexIndexA();
+                    final float selfW = ref.onSideA ? binding.weightA() : binding.weightB();
+                    final float partnerW = ref.onSideA ? binding.weightB() : binding.weightA();
+                    if (selectedVertices != null && !selectedVertices.contains(selfIdx)) {
+                        untouchedByGlue.get(ref.glueId()).add(binding);
+                    } else {
+                        byVertex.computeIfAbsent(selfIdx, unused -> new ArrayList<>())
+                                .add(new VertexGlueInfluence(ref.glueId(), ref.onSideA, partnerIdx, selfW, partnerW));
+                    }
+                }
             }
 
-            for (final VertexGlueInfluence kept : outcome.kept) {
-                final GlueVertexBinding binding = kept.onSideA
-                        ? new GlueVertexBinding(vertexIdx, kept.partnerVertexIndex, kept.selfWeight, kept.partnerWeight)
-                        : new GlueVertexBinding(
-                                kept.partnerVertexIndex, vertexIdx, kept.partnerWeight, kept.selfWeight);
-                rebuiltByGlue.get(kept.glueId).add(binding);
+            final LinkedHashMap<String, List<GlueVertexBinding>> rebuiltByGlue = new LinkedHashMap<>();
+            for (final MeshGlueRef ref : meshGlues) {
+                rebuiltByGlue.put(ref.glueId(), new ArrayList<>(untouchedByGlue.get(ref.glueId())));
             }
-        }
 
-        final ArrayList<PlannedGlueUpdate> updates = new ArrayList<>();
-        final ArrayList<String> affectedGlueIds = new ArrayList<>();
-        int totalBindingsAfter = 0;
+            int processedVertices = 0;
+            int modifiedVertices = 0;
+            int prunedBindingCount = 0;
+            int fallbackVertices = 0;
 
-        for (final MeshGlueRef ref : meshGlues) {
-            final List<GlueVertexBinding> next = sortBindings(rebuiltByGlue.get(ref.glueId()));
-            totalBindingsAfter += next.size();
-            if (countBindingDifferences(ref.glue.vertexBindings(), next) > 0) {
-                updates.add(new PlannedGlueUpdate(ref.glueId(), next));
-                affectedGlueIds.add(ref.glueId());
+            for (final Map.Entry<Integer, List<VertexGlueInfluence>> entry : byVertex.entrySet()) {
+                final int vertexIdx = entry.getKey();
+                final List<VertexGlueInfluence> original = entry.getValue();
+                processedVertices++;
+
+                final PrunedVertexOutcome outcome = pruneAndNormalizeVertex(
+                        vertexIdx,
+                        original,
+                        request.maxInfluences(),
+                        request.cutoff(),
+                        restrictSet,
+                        request.emptyVertexPolicy());
+
+                if (outcome.usedFallback) {
+                    fallbackVertices++;
+                }
+                prunedBindingCount += (original.size() - outcome.kept.size());
+                if (influencesDiffer(original, outcome.kept)) {
+                    modifiedVertices++;
+                }
+
+                for (final VertexGlueInfluence kept : outcome.kept) {
+                    final GlueVertexBinding binding = kept.onSideA
+                            ? new GlueVertexBinding(
+                                    vertexIdx, kept.partnerVertexIndex, kept.selfWeight, kept.partnerWeight)
+                            : new GlueVertexBinding(
+                                    kept.partnerVertexIndex, vertexIdx, kept.partnerWeight, kept.selfWeight);
+                    rebuiltByGlue.get(kept.glueId).add(binding);
+                }
             }
-        }
 
-        return new CleanupPlan(
-                processedVertices,
-                modifiedVertices,
-                prunedBindingCount,
-                fallbackVertices,
-                List.copyOf(affectedGlueIds),
-                totalBindingsBefore,
-                totalBindingsAfter,
-                List.copyOf(updates));
+            final ArrayList<PlannedGlueUpdate> updates = new ArrayList<>();
+            final ArrayList<String> affectedGlueIds = new ArrayList<>();
+            int totalBindingsAfter = 0;
+
+            for (final MeshGlueRef ref : meshGlues) {
+                final List<GlueVertexBinding> next = sortBindings(rebuiltByGlue.get(ref.glueId()));
+                totalBindingsAfter += next.size();
+                if (countBindingDifferences(ref.initialBindings, next) > 0) {
+                    updates.add(new PlannedGlueUpdate(ref.glueId(), next));
+                    affectedGlueIds.add(ref.glueId());
+                }
+            }
+
+            return new CleanupPlan(
+                    processedVertices,
+                    modifiedVertices,
+                    prunedBindingCount,
+                    fallbackVertices,
+                    List.copyOf(affectedGlueIds),
+                    totalBindingsBefore,
+                    totalBindingsAfter,
+                    List.copyOf(updates));
+        }
     }
 
     static void applyInMemoryCleanupToTransfer(

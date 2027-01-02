@@ -716,9 +716,21 @@ public final class EditorTestFixtures {
         final Fixture fixture;
         boolean nativeAbort = true;
         int begins, commits, aborts, refreshes;
+        final List<dev.turboism.sdk.cubism.history.HistoryEntryDetail> recordedHistoryDetails = new ArrayList<>();
 
         public ScopedHost(final Fixture fixture) {
             this.fixture = fixture;
+        }
+
+        @Override
+        public Optional<String> prepareHistoryMetadata(
+                final EditorAuthoringTransactionCoordinator.Binding binding,
+                final Object edit,
+                final String transactionId,
+                final dev.turboism.sdk.cubism.history.HistoryEntryDetail detail,
+                final Optional<dev.turboism.sdk.cubism.history.HistoryAction> action) {
+            recordedHistoryDetails.add(detail);
+            return Optional.empty();
         }
 
         @Override

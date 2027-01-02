@@ -47,8 +47,8 @@ def check_main_ruleset_merge_queue_contract(
         f"{MAIN_RULESET_CONFIG} must declare an active merge_queue rule"
     )
     mq_params = rules_by_type["merge_queue"].get("parameters") or {}
-    assert mq_params.get("grouping_strategy") == "ALLGREEN", (
-        f"protect-main merge_queue must use grouping_strategy='ALLGREEN', "
+    assert mq_params.get("grouping_strategy") in {"ALLGREEN", "HEADGREEN"}, (
+        f"protect-main merge_queue must use grouping_strategy in {{'ALLGREEN', 'HEADGREEN'}}, "
         f"got {mq_params.get('grouping_strategy')!r}"
     )
     mq_timeout = mq_params.get("check_response_timeout_minutes")

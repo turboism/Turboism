@@ -585,13 +585,14 @@ class TextureAtlasLoadingOptimizationTest {
             SwingSync.awaitShowing(panelRef.get(), SwingSync.DEFAULT_TIMEOUT);
             SwingSync.flushEdt();
 
+            // Retains a strong reference because TextureAtlasPreviewImages stores the model in a WeakReference.
+            final MultiLayerPreviewState state = new MultiLayerPreviewState(
+                    colorType,
+                    panelRef.get(),
+                    listRefreshCalls::incrementAndGet,
+                    List.of(src1, src2, src3, src4),
+                    List.of(layer1, layer2, layer3, layer4));
             EventQueue.invokeAndWait(() -> {
-                final MultiLayerPreviewState state = new MultiLayerPreviewState(
-                        colorType,
-                        panelRef.get(),
-                        listRefreshCalls::incrementAndGet,
-                        List.of(src1, src2, src3, src4),
-                        List.of(layer1, layer2, layer3, layer4));
                 try {
                     TextureAtlasLoading.run(state, runBatch);
                 } catch (Throwable failure) {
@@ -663,6 +664,7 @@ class TextureAtlasLoadingOptimizationTest {
                     layerClass.getMethod("getPreview").invoke(layer4),
                     "Undrained preview for closed window must be discarded");
             assertEquals(0, TextureAtlasPreviewImages.activeAsyncSessionCountForTest());
+            java.lang.ref.Reference.reachabilityFence(state);
         } finally {
             TextureAtlasPreviewImages.resetEdtPosterForTest();
             TextureAtlasPreviewImages.cancelActiveAsyncSession();

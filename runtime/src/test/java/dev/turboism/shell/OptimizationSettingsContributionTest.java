@@ -248,7 +248,7 @@ class OptimizationSettingsContributionTest {
         OptimizationPreset.BALANCED.apply(settings);
         assertEquals("balanced", choice.binding().read());
 
-        settings.setEnabled(OptimizationCatalog.INCREMENTAL_UPDATE.key(), true);
+        settings.setEnabled(OptimizationCatalog.INCREMENTAL_UPDATE.key(), false);
         assertEquals("custom", choice.binding().read());
 
         OptimizationPreset.HEAVY_EDITING.apply(settings);

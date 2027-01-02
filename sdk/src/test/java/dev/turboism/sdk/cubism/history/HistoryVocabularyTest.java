@@ -40,6 +40,18 @@ class HistoryVocabularyTest {
         assertTrue(vocabulary.property("trackIndex").isPresent());
         assertTrue(vocabulary.property("bezierDivision").isPresent());
         assertTrue(vocabulary.property("meshGenerateSetting").isPresent());
+        assertTrue(vocabulary.property("vertexBindings").isPresent());
+        assertTrue(vocabulary.property("keyformValuesBatch").isPresent());
+        assertTrue(vocabulary.property("keyformDrawOrdersBatch").isPresent());
+        assertTrue(vocabulary.property("keyformControlPoints").isPresent());
+        assertTrue(vocabulary.property("parameterBinding").isPresent());
+        assertTrue(vocabulary.valueToken("UNSET").isPresent());
+        assertTrue(vocabulary.valueToken("TEXTURE_INPUT_NONE").isPresent());
+        assertTrue(vocabulary.valueToken("TEXTURE_INPUT_MODEL_IMAGE").isPresent());
+        assertTrue(vocabulary.valueToken("TEXTURE_INPUT_MODEL_IMAGE_ID").isPresent());
+        assertTrue(vocabulary.valueToken("TEXTURE_INPUT_ATLAS_ID").isPresent());
+        assertTrue(vocabulary.valueToken("PARAMETER_KEYS_SUMMARY").isPresent());
+        assertTrue(vocabulary.valueToken("PARAMETER_BINDING_KEYS").isPresent());
         assertTrue(vocabulary.valueToken("DOMAIN_EDIT_LEVEL").isPresent());
         assertTrue(vocabulary.valueToken("DOMAIN_BEZIER_COL").isPresent());
         assertTrue(vocabulary.valueToken("DOMAIN_BEZIER_ROW").isPresent());
@@ -132,6 +144,34 @@ class HistoryVocabularyTest {
         final HistoryVocabulary.ParsedValueToken parsedEscaped =
                 vocabulary.parseValueToken(escaped).orElseThrow();
         assertEquals(java.util.List.of("Param(A,B)\\1"), parsedEscaped.arguments());
+
+        final String keysSummary = HistoryVocabulary.encodeValueToken("PARAMETER_KEYS_SUMMARY", "64", "-30.0", "30.0");
+        final String bindingKeys =
+                HistoryVocabulary.encodeValueToken("PARAMETER_BINDING_KEYS", "ParamAngleX", keysSummary);
+        final HistoryVocabulary.ParsedValueToken parsedBinding =
+                vocabulary.parseValueToken(bindingKeys).orElseThrow();
+        assertEquals("PARAMETER_BINDING_KEYS", parsedBinding.entry().name());
+        assertEquals(java.util.List.of("ParamAngleX", keysSummary), parsedBinding.arguments());
+        final HistoryVocabulary.ParsedValueToken parsedSummary =
+                vocabulary.parseValueToken(parsedBinding.arguments().get(1)).orElseThrow();
+        assertEquals("PARAMETER_KEYS_SUMMARY", parsedSummary.entry().name());
+        assertEquals(java.util.List.of("64", "-30.0", "30.0"), parsedSummary.arguments());
+
+        assertEquals("@hv:UNSET", HistoryVocabulary.encodeValueToken("UNSET"));
+        assertEquals("@hv:TEXTURE_INPUT_NONE", HistoryVocabulary.encodeValueToken("TEXTURE_INPUT_NONE"));
+        assertEquals("@hv:TEXTURE_INPUT_MODEL_IMAGE", HistoryVocabulary.encodeValueToken("TEXTURE_INPUT_MODEL_IMAGE"));
+        assertEquals(
+                java.util.List.of("img-1"),
+                vocabulary
+                        .parseValueToken(HistoryVocabulary.encodeValueToken("TEXTURE_INPUT_MODEL_IMAGE_ID", "img-1"))
+                        .orElseThrow()
+                        .arguments());
+        assertEquals(
+                java.util.List.of("atlas-1"),
+                vocabulary
+                        .parseValueToken(HistoryVocabulary.encodeValueToken("TEXTURE_INPUT_ATLAS_ID", "atlas-1"))
+                        .orElseThrow()
+                        .arguments());
 
         assertTrue(vocabulary.parseValueToken("plain text").isEmpty());
         assertTrue(vocabulary.parseValueToken("@hv:UNKNOWN_TOKEN").isEmpty());

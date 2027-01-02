@@ -83,6 +83,8 @@ final class OfficialPluginCatalogCompleteness {
             "history.entry.cursor-marker",
             "history.panel.sub-editor.domain-header",
             "history.value.list-separator",
+            // Punctuation-only "{0}: {1}" format is identical in en, ja, and ko (zh uses full-width colon).
+            "history.value.parameter-binding.keys",
             "chart.cpu.series",
             "series.cpu",
             "status.cpu.label",

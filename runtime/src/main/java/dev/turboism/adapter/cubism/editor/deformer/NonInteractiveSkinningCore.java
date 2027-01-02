@@ -4,6 +4,7 @@ import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.core.reflect.HostAccessorFactory;
+import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.io.IOException;
@@ -76,7 +77,7 @@ public final class NonInteractiveSkinningCore {
         final byte[] generated = generate(source);
         final Class<?> hidden =
                 HostAccessorFactory.defineHiddenClass(core, generated, MethodHandles.Lookup.ClassOption.NESTMATE);
-        return hidden.getDeclaredMethods()[0];
+        return HostHandleBinder.declaredMethods(hidden).get(0);
     }
 
     /** Copies only the structurally verified native operation; no licensed bytecode leaves process memory. */

@@ -250,6 +250,7 @@ TASK_PLUGIN_ALIASES = {
     "skinning-weight-tools": "skinning-weight-tools",
     "texture-atlas-stats": "texture-atlas-stats",
     "viewport-solo-bar": "viewport-solo-bar",
+    "viewport-temp-snapshot-bar": "viewport-temp-snapshot-bar",
     "virtual-bone-deformer": "virtual-bone-deformer",
     "warp-row-column-deform": "warp-row-column-deform",
 }
