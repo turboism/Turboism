@@ -727,7 +727,7 @@
         "cubism/optimization/modelopen/StreamingXmlDeserializeBridge.java": 1143,
         "cubism/optimization/modelopen/Utf8XmlPullScanner.java": 1429,
         "cubism/optimization/modelupdate/ModelUpdateSkipBridge.java": 1220,
-        "cubism/optimization/modelupdate/incremental/IncrementalUpdateBridge.java": 1077,
+        "cubism/optimization/modelupdate/incremental/IncrementalUpdateBridge.java": 1051,
         "cubism/optimization/physics/PhysicsMethodEmitters.java": 1484,
         "cubism/optimization/renderpass/RenderPassTraversalTransformer.java": 1419,
         "cubism/optimization/shader/NativeShaderUniformBridge.java": 1322,
