@@ -3,6 +3,7 @@ package dev.turboism.plugin.mcp.geometry.pose;
 import static dev.turboism.plugin.mcp.geometry.pose.McpPoseSnapshotCapture.captureAxisInterpolations;
 import static dev.turboism.plugin.mcp.geometry.pose.McpPoseSnapshotCapture.captureDeformerNode;
 import static dev.turboism.plugin.mcp.geometry.pose.McpPoseSnapshotCapture.captureGlueNode;
+import static dev.turboism.plugin.mcp.geometry.pose.McpPoseSnapshotCapture.capturePartNode;
 import static dev.turboism.plugin.mcp.geometry.pose.McpPoseSnapshotCapture.openReadScope;
 import static dev.turboism.plugin.mcp.geometry.pose.McpPoseSnapshotCapture.pointsToFloats;
 import static dev.turboism.plugin.mcp.geometry.pose.McpPoseSnapshotCapture.resolveGlueEndpointId;
@@ -16,7 +17,6 @@ import dev.turboism.plugin.mcp.geometry.McpTexturePixelBatch;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.BlendMode;
-import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.Deformer;
 import dev.turboism.sdk.cubism.model.Drawable;
@@ -26,10 +26,8 @@ import dev.turboism.sdk.cubism.model.Parameter;
 import dev.turboism.sdk.cubism.model.ParameterBindingTarget;
 import dev.turboism.sdk.cubism.model.ParameterInterpolation;
 import dev.turboism.sdk.cubism.model.Part;
-import dev.turboism.sdk.cubism.model.PartAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.cubism.model.RotationAuthoringSnapshot;
-import dev.turboism.sdk.cubism.model.TexturePixels;
 import dev.turboism.sdk.cubism.model.WarpAuthoringSnapshot;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -706,70 +704,18 @@ public final class McpGeometrySnapshotCapture {
                 continue;
             }
             final Drawable drawable = allDrawables.get(index);
-            final String guid = safeCall(drawable::guid, null);
-            final String name = safeCall(drawable::name, id);
-            final String parentId = safeCall(drawable::parentDeformerId, Optional.<DeformerId>empty())
-                    .map(DeformerId::value)
-                    .orElse(null);
-            final String parentPartId = safeCall(drawable::parentPartId, Optional.<PartId>empty())
-                    .map(PartId::value)
-                    .orElse(null);
-            if (parentId != null) {
-                directDeformerParents.add(parentId);
-            }
-            if (parentPartId != null) {
-                directPartParents.add(parentPartId);
-            }
-            final boolean visible = safeCall(drawable::visibleInHierarchy, safeCall(drawable::visible, true));
-            final boolean needed = includeHidden || visible || referencedMaskIds.contains(id);
-            final int drawOrder = safeCall(drawable::drawOrder, 0);
-            final float opacity = McpPoseStageEvaluators.clamp01(safeCall(drawable::getOpacity, 1.0F));
-            final BlendMode blendMode = safeCall(drawable::blendMode, BlendMode.NORMAL);
-            final Color multiply = safeCall(drawable::multiplyColor, null);
-            final Color screen = safeCall(drawable::screenColor, null);
             final List<String> masks = targetMaskLists.containsKey(id)
                     ? targetMaskLists.get(id)
                     : toIdStrings(safeCall(drawable::maskIds, List.of()));
-            final boolean invertedMask = safeCall(drawable::invertedMask, false);
-            final TexturePixels pixels = needed
-                    ? textureBatch
-                            .pixelsOf(drawable, () -> safeCall(drawable::texturePixels, Optional.empty()))
-                            .orElse(null)
-                    : null;
-            final float[] uvs = needed ? safeFloatArray(drawable::vertexUvs) : new float[0];
-            final int[] indices = needed ? safeIntArray(drawable::indices) : new int[0];
-            final float[] baselinePos = needed ? safeFloatArray(drawable::vertexPositions) : new float[0];
-            final ArtMeshAuthoringSnapshot artSnap = needed ? safeCall(drawable::authoringSnapshot, null) : null;
-            final Map<String, ParameterInterpolation> interps =
-                    (artSnap == null || artSnap.axes().isEmpty())
-                            ? Map.of()
-                            : captureAxisInterpolations(
-                                    model,
-                                    ParameterBindingTarget.artMesh(drawable.id()),
-                                    artSnap.axes().stream()
-                                            .map(ArtMeshAuthoringSnapshot.Axis::parameterId)
-                                            .toList());
-            prunedDrawables.add(new DrawableNode(
-                    id,
-                    guid,
-                    name,
-                    parentId,
-                    parentPartId,
-                    index,
-                    drawOrder,
-                    opacity,
-                    visible,
-                    blendMode,
-                    multiply,
-                    screen,
-                    masks,
-                    invertedMask,
-                    pixels,
-                    uvs,
-                    indices,
-                    baselinePos,
-                    artSnap,
-                    interps));
+            final DrawableNode node = McpPoseSnapshotCapture.captureDrawableNode(
+                    model, drawable, id, index, includeHidden, referencedMaskIds, masks, textureBatch);
+            if (node.parentDeformerId() != null) {
+                directDeformerParents.add(node.parentDeformerId());
+            }
+            if (node.parentPartId() != null) {
+                directPartParents.add(node.parentPartId());
+            }
+            prunedDrawables.add(node);
         }
 
         // Collect ancestor Parts of required Drawables and capture only those Parts.
@@ -797,37 +743,9 @@ public final class McpGeometrySnapshotCapture {
                 if (!requiredPartIds.contains(id)) {
                     continue;
                 }
-                final String name = safeCall(part::name, id);
                 final String parentPartId = partParentById.get(id);
-                final boolean visible = safeCall(part::visibleInHierarchy, safeCall(part::visible, true));
-                final float opacity = McpPoseStageEvaluators.clamp01(safeCall(part::getOpacity, 1.0F));
-                final Color multiply = safeCall(part::multiplyColor, null);
-                final Color screen = safeCall(part::screenColor, null);
                 final List<String> maskIds = partMasksById.getOrDefault(id, List.of());
-                final boolean invertMask = safeCall(part::invertClippingMask, false);
-                final PartAuthoringSnapshot partSnap = safeCall(part::authoringSnapshot, null);
-                final Map<String, ParameterInterpolation> interps = partSnap == null
-                        ? Map.of()
-                        : captureAxisInterpolations(
-                                model,
-                                ParameterBindingTarget.part(part.id()),
-                                partSnap.axes().stream()
-                                        .map(PartAuthoringSnapshot.Axis::parameterId)
-                                        .toList());
-                prunedParts.put(
-                        id,
-                        new PartNode(
-                                id,
-                                name,
-                                parentPartId,
-                                visible,
-                                opacity,
-                                multiply,
-                                screen,
-                                maskIds,
-                                invertMask,
-                                partSnap,
-                                interps));
+                prunedParts.put(id, capturePartNode(model, part, id, parentPartId, maskIds));
             }
         }
 

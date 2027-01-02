@@ -354,7 +354,7 @@ final class EditorDeformerAndGlueCollections {
         final ModelObjectKind kind =
                 value.kind() == Kind.WARP ? ModelObjectKind.WARP_DEFORMER : ModelObjectKind.ROTATION_DEFORMER;
         final Optional<ModelObjectReference> parentRef =
-                resolveTargetDeformerRef(owner.core, identity, modelSource, model, checked);
+                EditorNativeSources.resolveDeformerParentRef(owner.core, identity, modelSource, model, checked);
         EditorModelObjectLifecycleSupport.runReparent(
                 owner.modelObjectLifecycleEvents,
                 kind,
@@ -403,25 +403,5 @@ final class EditorDeformerAndGlueCollections {
                             () -> owner.core.requireCurrentDeformerSource(identity, source, model, nodeSource));
                     return null;
                 });
-    }
-
-    private static Optional<ModelObjectReference> resolveTargetDeformerRef(
-            final EditorObjectReadCore core,
-            final String currentIdentity,
-            final Object currentModelSource,
-            final Object currentModel,
-            final Optional<DeformerId> target) {
-        if (target.isEmpty()) {
-            return Optional.empty();
-        }
-        final DeformerId targetId = target.get();
-        final ModelObjectKind parentKind = core.deformerRefs(currentIdentity, currentModelSource, currentModel).stream()
-                .filter(candidate -> candidate.id().equals(targetId.value()))
-                .findFirst()
-                .map(candidate -> candidate.kind() == Kind.ROTATION
-                        ? ModelObjectKind.ROTATION_DEFORMER
-                        : ModelObjectKind.WARP_DEFORMER)
-                .orElse(ModelObjectKind.WARP_DEFORMER);
-        return Optional.of(new ModelObjectReference(parentKind, targetId.value()));
     }
 }

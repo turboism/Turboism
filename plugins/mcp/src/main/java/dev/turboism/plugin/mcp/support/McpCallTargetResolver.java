@@ -60,7 +60,8 @@ public final class McpCallTargetResolver {
     /** Default prefix used when emitting multi-instance notices to stderr. */
     public static final String DEFAULT_NOTICE_PREFIX = "turboism-mcp-call";
 
-    private static final long START_INSTANT_TOLERANCE_MILLIS = 2_000L;
+    /** Maximum allowed drift in milliseconds when matching recorded and live process start instants. */
+    public static final long START_INSTANT_TOLERANCE_MILLIS = 2_000L;
 
     private McpCallTargetResolver() {}
 
@@ -391,7 +392,9 @@ public final class McpCallTargetResolver {
         } catch (IOException ignored) {
             return List.of();
         }
-        live.sort(Comparator.comparing(McpCallTargetResolver::sortTimestamp, Comparator.reverseOrder())
+        live.sort(Comparator.comparing(
+                        (InstanceEntry entry) -> sortTimestamp(entry.lastActiveAt(), entry.startedAt()),
+                        Comparator.reverseOrder())
                 .thenComparing(entry -> entry.startedAt() == null ? "" : entry.startedAt(), Comparator.reverseOrder())
                 .thenComparing(entry -> entry.instanceId() == null ? "" : entry.instanceId()));
         return List.copyOf(live);
@@ -611,7 +614,15 @@ public final class McpCallTargetResolver {
         return value != null && value.toLowerCase(Locale.ROOT).contains(lowerNeedle);
     }
 
-    private static boolean isProcessAlive(final long pid, final String processStartInstant) {
+    /**
+     * Checks whether the process identified by {@code pid} and optional {@code processStartInstant}
+     * is currently alive.
+     *
+     * @param pid operating system process ID
+     * @param processStartInstant recorded ISO-8601 process start instant, or {@code null}
+     * @return {@code true} if the process is alive and matches the recorded start instant
+     */
+    public static boolean isProcessAlive(final long pid, final String processStartInstant) {
         if (pid <= 0L) {
             return false;
         }
@@ -641,16 +652,31 @@ public final class McpCallTargetResolver {
         return diffMillis <= START_INSTANT_TOLERANCE_MILLIS;
     }
 
-    private static Instant sortTimestamp(final InstanceEntry entry) {
-        final Instant active = parseInstantOrNull(entry.lastActiveAt());
+    /**
+     * Returns the effective sorting timestamp for an instance, preferring {@code lastActiveAt},
+     * falling back to {@code startedAt}, and defaulting to {@link Instant#EPOCH}.
+     *
+     * @param lastActiveAt ISO-8601 last activity timestamp, or {@code null}
+     * @param startedAt ISO-8601 server start timestamp, or {@code null}
+     * @return parsed timestamp, or {@link Instant#EPOCH} when neither is valid
+     */
+    public static Instant sortTimestamp(final String lastActiveAt, final String startedAt) {
+        final Instant active = parseInstantOrNull(lastActiveAt);
         if (active != null) {
             return active;
         }
-        final Instant started = parseInstantOrNull(entry.startedAt());
+        final Instant started = parseInstantOrNull(startedAt);
         return started != null ? started : Instant.EPOCH;
     }
 
-    private static Instant parseInstantOrNull(final String raw) {
+    /**
+     * Parses an ISO-8601 instant string, returning {@code null} when {@code raw} is null, blank,
+     * or invalid.
+     *
+     * @param raw candidate ISO-8601 timestamp string
+     * @return parsed {@link Instant}, or {@code null} when absent or malformed
+     */
+    public static Instant parseInstantOrNull(final String raw) {
         if (raw == null || raw.isBlank()) {
             return null;
         }
@@ -661,7 +687,12 @@ public final class McpCallTargetResolver {
         }
     }
 
-    private static void deleteStaleFileQuietly(final Path file) {
+    /**
+     * Best-effort deletion of a stale regular non-symlink file, silently ignoring I/O failures.
+     *
+     * @param file path to the stale file to reclaim
+     */
+    public static void deleteStaleFileQuietly(final Path file) {
         try {
             if (Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(file)) {
                 Files.deleteIfExists(file);
