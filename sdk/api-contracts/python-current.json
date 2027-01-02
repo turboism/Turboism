@@ -50121,7 +50121,90 @@
             }
           },
           "is_dataclass": false,
-          "methods": {}
+          "methods": {
+            "is_legal_child_type": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_type"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ],
+            "is_legal_parent_type": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_type"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ],
+            "is_legal_relation": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "child_type"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "parent_type"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ],
+            "is_supported_target_type": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_type"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ],
+            "legal_child_types": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "set[str] | list[str]"
+              }
+            ],
+            "legal_parent_types": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "set[str] | list[str]"
+              }
+            ]
+          }
         },
         "HistoryRelationChange.State": {
           "bases": [
