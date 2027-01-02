@@ -5,12 +5,15 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.sdk.cubism.deformpath.DeformPathLifecycleEvent;
 import dev.turboism.sdk.cubism.edit.CancelSource;
 import dev.turboism.sdk.cubism.id.DocumentId;
 import dev.turboism.sdk.cubism.id.RawImageId;
 import dev.turboism.sdk.cubism.model.ModelObjectDeletePolicy;
 import dev.turboism.sdk.cubism.model.ModelObjectKind;
 import dev.turboism.sdk.cubism.model.ModelObjectReference;
+import dev.turboism.sdk.cubism.modeling.BlendShapeLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.ModelExtensionLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.PhysicsSimulatorLifecycleEvent;
 import dev.turboism.sdk.event.CancellableEvent;
@@ -415,5 +418,73 @@ final class HookFamilyBeforeVetoContractTest {
             assertEquals(Optional.of("locked-controllers"), event.cancellationReason());
         }
         assertThrows(IllegalStateException.class, () -> paramControllerEscaped.cancel("late"));
+
+        final DeformPathLifecycleEvent.BeforeVeto deformPathEscaped;
+        try (DeformPathLifecycleEvent.BeforeVeto.Callback callback = DeformPathLifecycleEvent.BeforeVeto.openCallback(
+                DeformPathLifecycleEvent.Operation.UPDATE_TARGET_POINTS,
+                dev.turboism.sdk.cubism.deformpath.DeformPathService.TargetType.WARP_DEFORMER,
+                "D_FACE",
+                Optional.of("curve-1"),
+                4,
+                true,
+                Optional.of("propagate"))) {
+            final DeformPathLifecycleEvent.BeforeVeto event = callback.event();
+            deformPathEscaped = event;
+            assertTrue(event instanceof CancellableEvent);
+            assertEquals(DeformPathLifecycleEvent.Operation.UPDATE_TARGET_POINTS, event.operation());
+            assertEquals(
+                    dev.turboism.sdk.cubism.deformpath.DeformPathService.TargetType.WARP_DEFORMER, event.targetType());
+            assertEquals("D_FACE", event.targetId());
+            assertEquals(Optional.of("curve-1"), event.curveId());
+            assertEquals(4, event.pointCount());
+            assertTrue(event.propagateDeformation());
+            event.cancel("locked-deform-path");
+            event.cancel("ignored-second");
+            assertEquals(Optional.of("locked-deform-path"), event.cancellationReason());
+        }
+        assertThrows(IllegalStateException.class, () -> deformPathEscaped.cancel("late"));
+
+        final ModelExtensionLifecycleEvent.BeforeVeto modelExtensionEscaped;
+        try (ModelExtensionLifecycleEvent.BeforeVeto.Callback callback =
+                ModelExtensionLifecycleEvent.BeforeVeto.openCallback(
+                        ModelExtensionLifecycleEvent.Operation.APPLY_AUTO_YURE_BINDING,
+                        "model-1",
+                        ModelExtensionLifecycleEvent.ExtensionKind.AUTO_YURE,
+                        Optional.of("D_HAIR:ParamHairFront"),
+                        Optional.of("apply"))) {
+            final ModelExtensionLifecycleEvent.BeforeVeto event = callback.event();
+            modelExtensionEscaped = event;
+            assertTrue(event instanceof CancellableEvent);
+            assertEquals(ModelExtensionLifecycleEvent.Operation.APPLY_AUTO_YURE_BINDING, event.operation());
+            assertEquals("model-1", event.modelIdentity());
+            assertEquals(ModelExtensionLifecycleEvent.ExtensionKind.AUTO_YURE, event.extensionKind());
+            assertEquals(Optional.of("D_HAIR:ParamHairFront"), event.targetId());
+            event.cancel("locked-extension");
+            event.cancel("ignored-second");
+            assertEquals(Optional.of("locked-extension"), event.cancellationReason());
+        }
+        assertThrows(IllegalStateException.class, () -> modelExtensionEscaped.cancel("late"));
+
+        final BlendShapeLifecycleEvent.BeforeVeto blendShapeEscaped;
+        final dev.turboism.sdk.cubism.model.ParameterBindingTarget target =
+                dev.turboism.sdk.cubism.model.ParameterBindingTarget.artMesh(
+                        new dev.turboism.sdk.cubism.id.ArtMeshId("ArtMeshFace"));
+        final dev.turboism.sdk.cubism.id.ParameterId paramId =
+                new dev.turboism.sdk.cubism.id.ParameterId("ParamEyeSmile");
+        try (BlendShapeLifecycleEvent.BeforeVeto.Callback callback = BlendShapeLifecycleEvent.BeforeVeto.openCallback(
+                BlendShapeLifecycleEvent.Operation.WRITE_GEOMETRY, "model-1", target, paramId, Optional.of(1.0F))) {
+            final BlendShapeLifecycleEvent.BeforeVeto event = callback.event();
+            blendShapeEscaped = event;
+            assertTrue(event instanceof CancellableEvent);
+            assertEquals(BlendShapeLifecycleEvent.Operation.WRITE_GEOMETRY, event.operation());
+            assertEquals("model-1", event.modelIdentity());
+            assertEquals(target, event.target());
+            assertEquals(paramId, event.parameterId());
+            assertEquals(Optional.of(1.0F), event.key());
+            event.cancel("locked-blend-shape");
+            event.cancel("ignored-second");
+            assertEquals(Optional.of("locked-blend-shape"), event.cancellationReason());
+        }
+        assertThrows(IllegalStateException.class, () -> blendShapeEscaped.cancel("late"));
     }
 }

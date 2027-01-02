@@ -224,6 +224,12 @@ public final class PermissionIds {
     public static final String TURBOISM_CUBISM_ARCHIVE_WRITE = "turboism.cubism.archive.write";
     /** Constant for turboism cubism archive lifecycle intercept. */
     public static final String TURBOISM_CUBISM_ARCHIVE_INTERCEPT = "turboism.cubism.archive.intercept";
+    /** Constant for turboism cubism deform-path intercept. */
+    public static final String TURBOISM_CUBISM_DEFORM_PATH_INTERCEPT = "turboism.cubism.deform-path.intercept";
+    /** Constant for turboism cubism model-extension intercept. */
+    public static final String TURBOISM_CUBISM_MODEL_EXTENSION_INTERCEPT = "turboism.cubism.model-extension.intercept";
+    /** Constant for turboism cubism blend-shape intercept. */
+    public static final String TURBOISM_CUBISM_BLEND_SHAPE_INTERCEPT = "turboism.cubism.blend-shape.intercept";
 
     /**
      * Every permission id the runtime recognises, read from {@link Vocabulary}.

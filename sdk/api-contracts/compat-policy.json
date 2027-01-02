@@ -28,7 +28,13 @@
     "symbol": "dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent",
     "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
   }, {
+    "symbol": "dev.turboism.sdk.cubism.modeling.BlendShapeLifecycleEvent",
+    "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
+  }, {
     "symbol": "dev.turboism.sdk.cubism.modeling.DeformBrushLifecycleEvent",
+    "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
+  }, {
+    "symbol": "dev.turboism.sdk.cubism.deformpath.DeformPathLifecycleEvent",
     "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
   }, {
     "symbol": "dev.turboism.sdk.cubism.event.EditSessionLifecycleEvent",
@@ -50,6 +56,9 @@
     "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
   }, {
     "symbol": "dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent",
+    "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
+  }, {
+    "symbol": "dev.turboism.sdk.cubism.modeling.ModelExtensionLifecycleEvent",
     "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
   }, {
     "symbol": "dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent",

@@ -70,9 +70,11 @@ dev.turboism.sdk.cubism.edit.PartObjectOps
 dev.turboism.sdk.cubism.edit.SelectionOps
 dev.turboism.sdk.cubism.event.AnimationParameterGroupLifecycleEvent
 dev.turboism.sdk.cubism.modeling.ArtMeshMirrorLifecycleEvent
+dev.turboism.sdk.cubism.modeling.BlendShapeLifecycleEvent
 dev.turboism.sdk.cubism.event.CubismOperationEvent
 dev.turboism.sdk.cubism.event.CubismOperationOrigin
 dev.turboism.sdk.cubism.modeling.DeformBrushLifecycleEvent
+dev.turboism.sdk.cubism.deformpath.DeformPathLifecycleEvent
 dev.turboism.sdk.cubism.event.DeformerLockEvent
 dev.turboism.sdk.cubism.event.DeformerOpacityEvent
 dev.turboism.sdk.cubism.event.DeformerVisibilityEvent
@@ -82,6 +84,7 @@ dev.turboism.sdk.cubism.event.DrawableVisibilityEvent
 dev.turboism.sdk.cubism.event.EditSessionLifecycleEvent
 dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent
 dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent
+dev.turboism.sdk.cubism.modeling.ModelExtensionLifecycleEvent
 dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent
 dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent
 dev.turboism.sdk.cubism.modeling.ModelingGuideLifecycleEvent

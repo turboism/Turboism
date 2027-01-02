@@ -6,6 +6,7 @@ import dev.turboism.adapter.cubism.editor.transaction.*;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.*;
 import dev.turboism.sdk.cubism.model.BlendShapeOperations.*;
+import dev.turboism.sdk.cubism.modeling.BlendShapeLifecycleEvent;
 import java.util.*;
 import java.util.function.BiFunction;
 import java.util.function.BiPredicate;
@@ -232,6 +233,7 @@ abstract class BlendShapeProjectionSupport extends BlendShapeHostSupport {
 
     public void writeEditBaseParameters(float key, Map<ParameterId, Float> baseParameters) {
         Objects.requireNonNull(baseParameters, "baseParameters");
+        final Optional<Float> keyOpt = finiteKey(key);
         var desired = new LinkedHashMap<ParameterId, Float>(baseParameters.size());
         for (Map.Entry<ParameterId, Float> entry : baseParameters.entrySet()) {
             ParameterId pid = Objects.requireNonNull(entry.getKey(), "baseParameters key");
@@ -241,40 +243,52 @@ abstract class BlendShapeProjectionSupport extends BlendShapeHostSupport {
             }
             desired.put(pid, val);
         }
-        mutateEditBaseParameters(
-                key,
-                true,
-                (baseMap, parameterIndex) -> {
-                    var nativeEntries = new ArrayList<Object>(desired.size());
-                    for (Map.Entry<ParameterId, Float> entry : desired.entrySet()) {
-                        Object paramSource = parameterIndex.source(this, entry.getKey());
-                        float val = entry.getValue();
-                        if (val < number(call(MINIMUM, paramSource)) || val > number(call(MAXIMUM, paramSource))) {
-                            throw invalid("Edit base parameter value " + val + " outside range for "
-                                    + entry.getKey().value());
-                        }
-                        nativeEntries.add(createPair(baseMap, call(PARAMETER_GUID, paramSource), Float.valueOf(val)));
-                    }
-                    if (editBaseMapsEqual(readEditBaseParameters(baseMap, parameterIndex), desired)) return null;
-                    return currentBaseMap -> {
-                        if (nativeEntries.isEmpty()) call(EDIT_BASE_MAP_CLEAR, currentBaseMap);
-                        else call(EDIT_BASE_MAP_SETUP_EXE, currentBaseMap, nativeEntries);
-                    };
-                },
-                (currentBaseMap, parameterIndex) ->
-                        editBaseMapsClose(readEditBaseParametersOrEmpty(currentBaseMap, parameterIndex), desired));
+        runBlendShapeLifecycle(
+                BlendShapeLifecycleEvent.Operation.WRITE_EDIT_BASE_PARAMETERS,
+                keyOpt,
+                () -> mutateEditBaseParameters(
+                        key,
+                        true,
+                        (baseMap, parameterIndex) -> {
+                            var nativeEntries = new ArrayList<Object>(desired.size());
+                            for (Map.Entry<ParameterId, Float> entry : desired.entrySet()) {
+                                Object paramSource = parameterIndex.source(this, entry.getKey());
+                                float val = entry.getValue();
+                                if (val < number(call(MINIMUM, paramSource))
+                                        || val > number(call(MAXIMUM, paramSource))) {
+                                    throw invalid("Edit base parameter value " + val + " outside range for "
+                                            + entry.getKey().value());
+                                }
+                                nativeEntries.add(
+                                        createPair(baseMap, call(PARAMETER_GUID, paramSource), Float.valueOf(val)));
+                            }
+                            if (editBaseMapsEqual(readEditBaseParameters(baseMap, parameterIndex), desired)) {
+                                return null;
+                            }
+                            return currentBaseMap -> {
+                                if (nativeEntries.isEmpty()) call(EDIT_BASE_MAP_CLEAR, currentBaseMap);
+                                else call(EDIT_BASE_MAP_SETUP_EXE, currentBaseMap, nativeEntries);
+                            };
+                        },
+                        (currentBaseMap, parameterIndex) -> editBaseMapsClose(
+                                readEditBaseParametersOrEmpty(currentBaseMap, parameterIndex), desired)));
     }
 
     public void clearEditBaseParameters(float key) {
-        mutateEditBaseParameters(
-                key,
-                false,
-                (baseMap, parameterIndex) ->
-                        readEditBaseParameters(baseMap, parameterIndex).isEmpty()
-                                ? null
-                                : currentBaseMap -> call(EDIT_BASE_MAP_CLEAR, currentBaseMap),
-                (currentBaseMap, parameterIndex) -> readEditBaseParametersOrEmpty(currentBaseMap, parameterIndex)
-                        .isEmpty());
+        final Optional<Float> keyOpt = finiteKey(key);
+        runBlendShapeLifecycle(
+                BlendShapeLifecycleEvent.Operation.CLEAR_EDIT_BASE_PARAMETERS,
+                keyOpt,
+                () -> mutateEditBaseParameters(
+                        key,
+                        false,
+                        (baseMap, parameterIndex) ->
+                                readEditBaseParameters(baseMap, parameterIndex).isEmpty()
+                                        ? null
+                                        : currentBaseMap -> call(EDIT_BASE_MAP_CLEAR, currentBaseMap),
+                        (currentBaseMap, parameterIndex) -> readEditBaseParametersOrEmpty(
+                                        currentBaseMap, parameterIndex)
+                                .isEmpty()));
     }
 
     void writeColor(float key, Color color, String colorAlias) {
@@ -301,52 +315,56 @@ abstract class BlendShapeProjectionSupport extends BlendShapeHostSupport {
 
     public void setWeightLimits(List<WeightLimit> limits) {
         List<WeightLimit> input = List.copyOf(limits);
-        EditorHostThread.dispatch(LABEL, () -> {
-            admitDomain();
-            var parameterIndex = new ParameterIndex();
-            MetadataRead beforeRead = readMetadata(parameterIndex, true);
-            MetadataSnapshot before = beforeRead.snapshot();
-            String paramGuid = parameterGuid();
-            if (input.size() > MAX_KEYS
-                    || before.keys().stream().noneMatch(k -> k.parameterGuid().equals(paramGuid))) throw invalid();
-            var seen = new HashSet<WeightLimit>();
-            var nativeParameters = new ArrayList<Object>(input.size());
-            for (WeightLimit limit : input) {
-                if (!seen.add(limit) || limit.parameterId().equals(parameterId)) throw invalid();
-                Object constraint = parameterIndex.source(this, limit.parameterId());
-                if (limit.key() < number(call(MINIMUM, constraint)) || limit.key() > number(call(MAXIMUM, constraint)))
-                    throw invalid();
-                nativeParameters.add(call(PARAMETER_GUID, constraint));
-            }
-            if (before.weightLimits().equals(input)) return null;
-            Object constraints = call(CONSTRAINTS, beforeRead.nativeTargetSet());
-            Object guid = call(PARAMETER_GUID, parameter);
-            write(
-                    beforeRead,
-                    () -> {
-                        invoke(constraints, REMOVE, guid);
-                        for (int index = FIRST_INDEX; index < input.size(); index++) {
-                            var limit = input.get(index);
-                            if (!Boolean.TRUE.equals(invoke(
-                                    constraints,
-                                    TRY_ADD,
-                                    guid,
-                                    nativeParameters.get(index),
-                                    limit.key(),
-                                    limit.weight()))) throw invalid();
-                        }
-                    },
-                    () -> readMetadata(parameterIndex, true)
-                            .snapshot()
-                            .equals(new MetadataSnapshot(
-                                    before.sourceGuid(),
-                                    before.baseFormGuid(),
-                                    before.formGuids(),
-                                    before.keys(),
-                                    input)),
-                    () -> readMetadata(parameterIndex, true).snapshot().equals(before));
-            return null;
-        });
+        runBlendShapeLifecycle(
+                BlendShapeLifecycleEvent.Operation.SET_WEIGHT_LIMITS,
+                Optional.empty(),
+                () -> EditorHostThread.dispatch(LABEL, () -> {
+                    admitDomain();
+                    var parameterIndex = new ParameterIndex();
+                    MetadataRead beforeRead = readMetadata(parameterIndex, true);
+                    MetadataSnapshot before = beforeRead.snapshot();
+                    String paramGuid = parameterGuid();
+                    if (input.size() > MAX_KEYS
+                            || before.keys().stream()
+                                    .noneMatch(k -> k.parameterGuid().equals(paramGuid))) throw invalid();
+                    var seen = new HashSet<WeightLimit>();
+                    var nativeParameters = new ArrayList<Object>(input.size());
+                    for (WeightLimit limit : input) {
+                        if (!seen.add(limit) || limit.parameterId().equals(parameterId)) throw invalid();
+                        Object constraint = parameterIndex.source(this, limit.parameterId());
+                        if (limit.key() < number(call(MINIMUM, constraint))
+                                || limit.key() > number(call(MAXIMUM, constraint))) throw invalid();
+                        nativeParameters.add(call(PARAMETER_GUID, constraint));
+                    }
+                    if (before.weightLimits().equals(input)) return null;
+                    Object constraints = call(CONSTRAINTS, beforeRead.nativeTargetSet());
+                    Object guid = call(PARAMETER_GUID, parameter);
+                    write(
+                            beforeRead,
+                            () -> {
+                                invoke(constraints, REMOVE, guid);
+                                for (int index = FIRST_INDEX; index < input.size(); index++) {
+                                    var limit = input.get(index);
+                                    if (!Boolean.TRUE.equals(invoke(
+                                            constraints,
+                                            TRY_ADD,
+                                            guid,
+                                            nativeParameters.get(index),
+                                            limit.key(),
+                                            limit.weight()))) throw invalid();
+                                }
+                            },
+                            () -> readMetadata(parameterIndex, true)
+                                    .snapshot()
+                                    .equals(new MetadataSnapshot(
+                                            before.sourceGuid(),
+                                            before.baseFormGuid(),
+                                            before.formGuids(),
+                                            before.keys(),
+                                            input)),
+                            () -> readMetadata(parameterIndex, true).snapshot().equals(before));
+                    return null;
+                }));
     }
 
     void verifySourceIdentity(String expectedSourceGuid) {

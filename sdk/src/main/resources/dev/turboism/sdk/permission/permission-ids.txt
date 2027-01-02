@@ -100,3 +100,6 @@ turboism.mcp.connection.publish
 turboism.cubism.archive.read
 turboism.cubism.archive.write
 turboism.cubism.archive.intercept
+turboism.cubism.deform-path.intercept
+turboism.cubism.model-extension.intercept
+turboism.cubism.blend-shape.intercept

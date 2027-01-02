@@ -115,6 +115,7 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
     private final EditorAuthoringTransactionCoordinator coordinator;
     private final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding;
     private final EditorAuthoringWriter writer;
+    private final BlendShapeLifecycleEvents blendShapeLifecycleEvents;
     private final Supplier<EditorObjectReadCore.ReadSnapshotState> readSnapshot;
 
     /**
@@ -207,11 +208,13 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
                 authoringBinding,
                 writer,
                 sharedCallSites,
+                BlendShapeLifecycleEvents.disabled(),
                 null);
     }
 
     /**
-     * Creates a new editor parameter binding access instance sharing a session call-site table and read snapshot scope.
+     * Creates a new editor parameter binding access instance sharing a session call-site table,
+     * BlendShape lifecycle publisher, and read snapshot scope.
      *
      * @param resolver resolver
      * @param identity identity
@@ -226,6 +229,7 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
      * @param authoringBinding authoring binding
      * @param writer writer
      * @param sharedCallSites optional shared call-site table owned by the caller
+     * @param blendShapeLifecycleEvents optional session BlendShape lifecycle event publisher
      * @param readSnapshot optional supplier for the active ReadSnapshotState
      */
     public EditorParameterBindingAccess(
@@ -242,6 +246,7 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
             final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding,
             final EditorAuthoringWriter writer,
             final GeneratedEditorParameterCallSites sharedCallSites,
+            final BlendShapeLifecycleEvents blendShapeLifecycleEvents,
             final Supplier<EditorObjectReadCore.ReadSnapshotState> readSnapshot) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.callSites =
@@ -258,6 +263,8 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
         this.coordinator = Objects.requireNonNull(coordinator, "coordinator");
         this.authoringBinding = Objects.requireNonNull(authoringBinding, "authoringBinding");
         this.writer = Objects.requireNonNull(writer, "writer");
+        this.blendShapeLifecycleEvents =
+                blendShapeLifecycleEvents != null ? blendShapeLifecycleEvents : BlendShapeLifecycleEvents.disabled();
         this.readSnapshot = readSnapshot;
     }
 
@@ -345,6 +352,8 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
                     coordinator,
                     authoringBinding,
                     callSites,
+                    identity,
+                    blendShapeLifecycleEvents,
                     readSnapshot);
         });
     }

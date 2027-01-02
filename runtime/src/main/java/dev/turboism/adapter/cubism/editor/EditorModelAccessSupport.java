@@ -3,12 +3,15 @@ package dev.turboism.adapter.cubism.editor;
 import dev.turboism.adapter.cubism.edit.RuntimeEditSessionManager;
 import dev.turboism.adapter.cubism.edit.VerifiedEditorEditSessionHost;
 import dev.turboism.adapter.cubism.editor.bridge.NativeEffectParameterGroupsBridge;
+import dev.turboism.adapter.cubism.editor.deformer.DeformPathLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.deformer.NativeDeformPathBridge;
 import dev.turboism.adapter.cubism.editor.deformer.NativeSkinningBridge;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.model.ModelExtensionLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
 import dev.turboism.adapter.cubism.editor.object.*;
 import dev.turboism.adapter.cubism.editor.ow.NativeMotionSyncBridge;
+import dev.turboism.adapter.cubism.editor.parameter.BlendShapeLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.parameter.EditorMorphTargetAccess;
 import dev.turboism.adapter.cubism.editor.parameter.EditorParameterBindingAccess;
 import dev.turboism.adapter.cubism.editor.parameter.EditorParameterBindingBatchAccess;
@@ -119,6 +122,7 @@ abstract class EditorModelAccessSupport {
     volatile AnimationResourceLifecycleEvents animationResourceLifecycleEvents = new AnimationResourceLifecycleEvents();
     volatile AnimationParameterGroupLifecycleEvents animationParameterGroupLifecycleEvents =
             new AnimationParameterGroupLifecycleEvents();
+    volatile BlendShapeLifecycleEvents blendShapeLifecycleEvents = BlendShapeLifecycleEvents.disabled();
     volatile dev.turboism.sdk.cubism.modeling.ModelingSoloService modelingSoloService =
             dev.turboism.sdk.cubism.modeling.ModelingSoloService.unavailable();
 
@@ -212,6 +216,34 @@ abstract class EditorModelAccessSupport {
     public void bindParameterControllerLifecycleEvents(
             final dev.turboism.adapter.cubism.editor.bridge.ParameterControllerLifecycleEvents events) {
         this.documentReadAccess.bindParameterControllerLifecycleEvents(events);
+    }
+
+    /**
+     * Binds the session lifecycle event publisher for deform-path point-update operations.
+     *
+     * @param events the lifecycle event publisher owned by the host session
+     */
+    public void bindDeformPathLifecycleEvents(final DeformPathLifecycleEvents events) {
+        this.deformPathBridge.bindDeformPathLifecycleEvents(events);
+    }
+
+    /**
+     * Binds the session lifecycle event publisher for model-extension (AutoYure, Rotate3D, AutoFace)
+     * operations.
+     *
+     * @param events the lifecycle event publisher owned by the host session
+     */
+    public void bindModelExtensionLifecycleEvents(final ModelExtensionLifecycleEvents events) {
+        this.documentReadAccess.bindModelExtensionLifecycleEvents(events);
+    }
+
+    /**
+     * Binds the session lifecycle event publisher for blend-shape operations.
+     *
+     * @param events the lifecycle event publisher owned by the host session
+     */
+    public void bindBlendShapeLifecycleEvents(final BlendShapeLifecycleEvents events) {
+        this.blendShapeLifecycleEvents = Objects.requireNonNull(events, "events");
     }
 
     final class EditorModel implements CubismModel, dev.turboism.core.event.DeferredSemanticLifecycleScope.VetoGuarded {
@@ -606,6 +638,7 @@ abstract class EditorModelAccessSupport {
                     EditorModelAccessSupport.this::authoringParticipationBinding,
                     authoringWriter,
                     parameterCallSites,
+                    blendShapeLifecycleEvents,
                     () -> objectReadAccess.bindingReads().activeReadSnapshot(identity, source, model));
         }
 

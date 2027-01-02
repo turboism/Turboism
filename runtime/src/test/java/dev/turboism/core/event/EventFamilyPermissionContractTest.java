@@ -496,6 +496,28 @@ class EventFamilyPermissionContractTest {
                             dev.turboism.sdk.cubism.modeling.ArtMeshMirrorLifecycleEvent.Operation.SET_ENABLED,
                             Optional.of(true),
                             Optional.empty()),
+                    new dev.turboism.sdk.cubism.deformpath.DeformPathLifecycleEvent.On(
+                            dev.turboism.sdk.cubism.deformpath.DeformPathLifecycleEvent.Operation.UPDATE_POINTS,
+                            dev.turboism.sdk.cubism.deformpath.DeformPathService.TargetType.ART_MESH,
+                            "ArtMeshHair",
+                            Optional.of("curve-1"),
+                            4,
+                            true,
+                            Optional.empty()),
+                    new dev.turboism.sdk.cubism.modeling.ModelExtensionLifecycleEvent.On(
+                            dev.turboism.sdk.cubism.modeling.ModelExtensionLifecycleEvent.Operation
+                                    .APPLY_AUTO_YURE_BINDING,
+                            "model-1",
+                            dev.turboism.sdk.cubism.modeling.ModelExtensionLifecycleEvent.ExtensionKind.AUTO_YURE,
+                            Optional.of("D_HAIR:ParamHair"),
+                            Optional.empty()),
+                    new dev.turboism.sdk.cubism.modeling.BlendShapeLifecycleEvent.On(
+                            dev.turboism.sdk.cubism.modeling.BlendShapeLifecycleEvent.Operation.WRITE_GEOMETRY,
+                            "model-1",
+                            dev.turboism.sdk.cubism.model.ParameterBindingTarget.artMesh(
+                                    new dev.turboism.sdk.cubism.id.ArtMeshId("ArtMeshFace")),
+                            new dev.turboism.sdk.cubism.id.ParameterId("ParamSmile"),
+                            Optional.of(1.0F)),
                     new TextureAtlasLifecycleEvent.On(TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT),
                     new ProjectDocumentLifecycleEvent.On(
                             ProjectDocumentLifecycleEvent.Operation.OPEN, Optional.empty(), Optional.empty()),

@@ -196,8 +196,9 @@ final class CubismFacadePhysicsAndSkinningDelegate {
                 facade.requireModelWrite(UPDATE_OP);
                 facade.permissionGate.require(CubismFacadeImpl.EDIT_PERMISSION, UPDATE_OP);
                 if (!facade.source.isHostPresent()) throw new UnsupportedOperationException(UPDATE_OP);
-                return CubismFacadeAdapters.runSemanticWithOutcome(
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
                         facade,
+                        facade.deformPathService,
                         CubismOperation.UPDATE_DEFORM_PATH,
                         request == null ? null : request.artMeshId(),
                         () -> facade.deformPathService.updatePoints(request),
@@ -213,8 +214,9 @@ final class CubismFacadePhysicsAndSkinningDelegate {
                 final String subject = request == null || request.target() == null
                         ? null
                         : request.target().id();
-                return CubismFacadeAdapters.runSemanticWithOutcome(
+                return CubismFacadeAdapters.runVetoGuardedSemantic(
                         facade,
+                        facade.deformPathService,
                         CubismOperation.UPDATE_DEFORM_PATH,
                         subject,
                         () -> facade.deformPathService.updateTargetPoints(request),

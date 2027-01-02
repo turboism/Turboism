@@ -1928,6 +1928,15 @@
       "eventType": "dev.turboism.sdk.cubism.modeling.DeformBrushLifecycleEvent$BeforeVeto",
       "permissions": [ "turboism.cubism.deform-brush.intercept" ]
     }, {
+      "eventType": "dev.turboism.sdk.cubism.deformpath.DeformPathLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.deform-path.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.modeling.ModelExtensionLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.model-extension.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.modeling.BlendShapeLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.blend-shape.intercept" ]
+    }, {
       "eventType": "dev.turboism.sdk.cubism.modeling.ModelingGuideLifecycleEvent$BeforeVeto",
       "permissions": [ "turboism.cubism.modeling-guide.intercept" ]
     }, {
@@ -2252,6 +2261,15 @@
       "permissions": [ "turboism.cubism.model.observe" ]
     }, {
       "eventType": "dev.turboism.sdk.cubism.modeling.DeformBrushLifecycleEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.deformpath.DeformPathLifecycleEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.modeling.ModelExtensionLifecycleEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.modeling.BlendShapeLifecycleEvent",
       "permissions": [ "turboism.cubism.model.observe" ]
     }, {
       "eventType": "dev.turboism.sdk.cubism.modeling.ModelingGuideLifecycleEvent",

@@ -7,9 +7,12 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.editor.bridge.*;
+import dev.turboism.adapter.cubism.editor.model.ModelExtensionLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
+import dev.turboism.core.event.RuntimeEventBroker;
+import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -22,12 +25,15 @@ import dev.turboism.sdk.cubism.model.AutoYureBinding;
 import dev.turboism.sdk.cubism.model.AutoYureConfig;
 import dev.turboism.sdk.cubism.model.YureDeformConfig;
 import dev.turboism.sdk.cubism.model.YureRootDirection;
+import dev.turboism.sdk.cubism.modeling.ModelExtensionLifecycleEvent;
+import dev.turboism.testkit.RuntimeTestKit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 final class NativeAutoYureBridgeTest {
@@ -149,6 +155,57 @@ final class NativeAutoYureBridgeTest {
                 () -> autoYure.removeBinding(new DeformerId("WarpHair"), new ParameterId("ParamHair")));
         assertEquals(0, writer.applyCount);
         assertEquals(0, host.creatorApplyCount);
+    }
+
+    @Test
+    void unauthorizedAutoYureWritesRejectBeforePublishingBeforeVeto() {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner owner = broker.admit("dev.example.autoyure.authorder");
+            owner.activate();
+
+            final AtomicInteger interceptCalls = new AtomicInteger();
+            broker.subscribe(owner.key(), ModelExtensionLifecycleEvent.BeforeVeto.class, e -> {
+                interceptCalls.incrementAndGet();
+                e.cancel("vetoed by subscriber");
+            });
+
+            final ModelExtensionLifecycleEvents lifecycle = new ModelExtensionLifecycleEvents();
+            lifecycle.attachEventBroker(broker);
+
+            final FakeHost host = new FakeHost(List.of(-1.0F, 0.0F, 1.0F));
+            final FakeWriter writer = new FakeWriter();
+            final VerifiedMemberResolver resolver = host.resolver(false);
+            final PhysicsAuthoringRuntime runtime = new PhysicsAuthoringRuntime(writer, resolver, (s, l) -> {});
+            final EditorDocumentReadAccess access =
+                    new EditorDocumentReadAccess(resolver, (id, m) -> {}, null, runtime);
+            access.bindModelExtensionLifecycleEvents(lifecycle);
+            final AutoYure autoYure = access.autoYure("model-1", host.modelSource, host.model);
+            final AutoYureConfig.Spec config = new AutoYureConfig.Spec(
+                    new YureDeformConfig.Spec(100.0F, 100.0F, 1.0F, 0.5),
+                    new YureDeformConfig.Spec(100.0F, 100.0F, 1.0F, 0.5),
+                    true,
+                    YureRootDirection.TOP,
+                    false);
+
+            final UnsupportedOperationException applyError = assertThrows(
+                    UnsupportedOperationException.class,
+                    () -> autoYure.applyBinding(new AutoYure.BindingSpec(
+                            new DeformerId("WarpHair"), new ParameterId("ParamHair"), config)));
+            assertTrue(applyError.getMessage().contains("Auto-Yure authoring"));
+
+            final UnsupportedOperationException removeError = assertThrows(
+                    UnsupportedOperationException.class,
+                    () -> autoYure.removeBinding(new DeformerId("WarpHair"), new ParameterId("ParamHair")));
+            assertTrue(removeError.getMessage().contains("Auto-Yure authoring"));
+
+            assertEquals(
+                    0, interceptCalls.get(), "Unauthorized AutoYure writes must not invoke BeforeVeto subscribers");
+            assertEquals(0, writer.applyCount);
+        } finally {
+            scheduler.shutdown();
+        }
     }
 
     static final class FakeWriter implements EditorAuthoringWriter {

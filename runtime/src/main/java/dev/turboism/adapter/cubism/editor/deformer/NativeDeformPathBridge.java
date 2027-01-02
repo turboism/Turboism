@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.deformer;
 
+import static dev.turboism.adapter.cubism.editor.deformer.DeformPathValidationSupport.*;
 import static dev.turboism.adapter.cubism.editor.deformer.NativeDeformPathHandles.*;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
@@ -14,6 +15,7 @@ import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.mapping.verification.BytecodeContractTable;
+import dev.turboism.sdk.cubism.deformpath.DeformPathLifecycleEvent;
 import dev.turboism.sdk.cubism.deformpath.DeformPathService;
 import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
 import dev.turboism.sdk.cubism.model.ModelObjectKind;
@@ -171,8 +173,6 @@ public final class NativeDeformPathBridge implements DeformPathService, Deferred
     private static final String BUSY = "An Editor edit already owns the Undo group";
     private static final String UNDO_REJECTED = "Cubism rejected the Deform Path Undo entry";
     static final String HOST_FAILURE = "Native Deform Path invocation failed";
-    private static final int MIN_CURVE_POINTS = 2;
-    private static final int MAX_CURVE_POINTS = 64;
     private static final int MIN_EDIT_LEVEL = 0;
     private static final int MAX_EDIT_LEVEL = 5;
     static final int SIMPLE_UNDO_ARITY = 3;
@@ -181,7 +181,6 @@ public final class NativeDeformPathBridge implements DeformPathService, Deferred
     private static final float MIN_HARDNESS = 0.0f;
     private static final float MAX_HARDNESS = 100.0f;
     private static final float COORD_EPSILON = 1e-4f;
-    private static final float POINT_EPSILON = 1e-3f;
 
     private static final Set<EditorRefreshRequirement> DEFORM_PATH_REFRESH = Set.of(
             EditorRefreshRequirement.MODEL_INSTANCES,
@@ -197,6 +196,7 @@ public final class NativeDeformPathBridge implements DeformPathService, Deferred
     private final EditorAuthoringWriter authoringWriter;
     private final EditorAuthoringTransactionCoordinator authoringCoordinator;
     private volatile ModelObjectLifecyclePort modelObjectLifecycle = ModelObjectLifecyclePort.noOp();
+    private volatile DeformPathLifecycleEvents deformPathLifecycle = DeformPathLifecycleEvents.disabled();
     private volatile LoaderHandles cachedHandles;
 
     /**
@@ -223,6 +223,15 @@ public final class NativeDeformPathBridge implements DeformPathService, Deferred
      */
     public void bindModelObjectLifecycle(final ModelObjectLifecyclePort port) {
         this.modelObjectLifecycle = Objects.requireNonNull(port, "port");
+    }
+
+    /**
+     * Binds the session deform-path lifecycle publisher for four-phase point-update lifecycle events.
+     *
+     * @param events the session-owned deform-path lifecycle publisher
+     */
+    public void bindDeformPathLifecycleEvents(final DeformPathLifecycleEvents events) {
+        this.deformPathLifecycle = Objects.requireNonNull(events, "events");
     }
 
     static <T> T runWithModelObjectLifecycle(
@@ -488,8 +497,10 @@ public final class NativeDeformPathBridge implements DeformPathService, Deferred
     @Override
     public DeformPathService.UpdatedCurve updatePoints(final DeformPathService.UpdatePointsRequest request) {
         Objects.requireNonNull(request, "request");
-        final TargetUpdatedCurve updated = updateTargetPoints(new TargetUpdatePointsRequest(
-                Target.artMesh(request.artMeshId()), request.curveId(), request.points(), List.of(), false));
+        final TargetUpdatedCurve updated = updateTargetPointsInternal(
+                new TargetUpdatePointsRequest(
+                        Target.artMesh(request.artMeshId()), request.curveId(), request.points(), List.of(), false),
+                DeformPathLifecycleEvent.Operation.UPDATE_POINTS);
         return new UpdatedCurve(updated.target().id(), updated.curveId(), updated.points());
     }
 
@@ -500,6 +511,12 @@ public final class NativeDeformPathBridge implements DeformPathService, Deferred
     @Override
     public DeformPathService.TargetUpdatedCurve updateTargetPoints(
             final DeformPathService.TargetUpdatePointsRequest request) {
+        return updateTargetPointsInternal(request, DeformPathLifecycleEvent.Operation.UPDATE_TARGET_POINTS);
+    }
+
+    private DeformPathService.TargetUpdatedCurve updateTargetPointsInternal(
+            final DeformPathService.TargetUpdatePointsRequest request,
+            final DeformPathLifecycleEvent.Operation operation) {
         requireUi();
         Objects.requireNonNull(request, "request");
         validateTarget(request.target());
@@ -528,11 +545,21 @@ public final class NativeDeformPathBridge implements DeformPathService, Deferred
                 requireWarpDeformerBindingSupported(context.loader());
             }
 
-            if (!propagate) {
-                return updateDefaultControlPointsOnly(
-                        context, request, resolved.source(), extension, curve, curvePoints);
-            }
-            return updateAndPropagateCurve(context, request, resolved.source(), extension, curve, curvePoints);
+            final Optional<String> resolvedCurveId =
+                    request.curveId().isPresent() && !request.curveId().get().isBlank()
+                            ? request.curveId()
+                            : Optional.ofNullable(guidString(call(curve, GET_CURVE_GUID)));
+            return deformPathLifecycle.runTargetPointsUpdate(
+                    operation,
+                    request,
+                    resolvedCurveId,
+                    propagate,
+                    HOST_FAILURE,
+                    () -> !propagate
+                            ? updateDefaultControlPointsOnly(
+                                    context, request, resolved.source(), extension, curve, curvePoints)
+                            : updateAndPropagateCurve(
+                                    context, request, resolved.source(), extension, curve, curvePoints));
         } catch (IllegalArgumentException | IllegalStateException | UnsupportedOperationException failure) {
             throw failure;
         } catch (ReflectiveOperationException | LinkageError failure) {
@@ -1211,34 +1238,6 @@ public final class NativeDeformPathBridge implements DeformPathService, Deferred
         invoke(context.handles().repaintMethod(pack.getClass()), pack, false);
     }
 
-    private static void validateTarget(final Target target) {
-        Objects.requireNonNull(target, "target");
-        if (target.id().isBlank()) {
-            throw new IllegalArgumentException("target id is required");
-        }
-    }
-
-    private static void validatePoints(final List<Point2> points) {
-        if (points.size() < MIN_CURVE_POINTS || points.size() > MAX_CURVE_POINTS) {
-            throw new IllegalArgumentException(
-                    "points must contain between " + MIN_CURVE_POINTS + " and " + MAX_CURVE_POINTS + " entries");
-        }
-        for (final Point2 pt : points) {
-            if (pt == null || !Float.isFinite(pt.x()) || !Float.isFinite(pt.y())) {
-                throw new IllegalArgumentException("Point coordinates must be finite");
-            }
-        }
-    }
-
-    private static void validateCoordinates(final List<KeyformCoordinate> coordinates) {
-        for (final KeyformCoordinate coord : coordinates) {
-            if (coord == null || coord.parameterIdOrGuid().isBlank() || !Float.isFinite(coord.value())) {
-                throw new IllegalArgumentException(
-                        "Keyform coordinates must have non-blank parameter and finite value");
-            }
-        }
-    }
-
     private static Object selectCurve(final List<?> curves, final Optional<String> curveId)
             throws ReflectiveOperationException {
         if (curves.isEmpty()) {
@@ -1401,28 +1400,6 @@ public final class NativeDeformPathBridge implements DeformPathService, Deferred
             return invoke(evalForm, pointInTriangle, targetForm, null);
         }
         return null;
-    }
-
-    private static List<Point2> toPoint2List(final List<ControlPoint> points) {
-        return points.stream().map(pt -> new Point2(pt.x(), pt.y())).toList();
-    }
-
-    private static boolean pointsMatch(final List<Point2> actual, final List<Point2> expected) {
-        if (actual.size() != expected.size()) {
-            return false;
-        }
-        for (int i = 0; i < actual.size(); i++) {
-            final Point2 a = actual.get(i);
-            final Point2 b = expected.get(i);
-            if (Math.abs(a.x() - b.x()) > POINT_EPSILON || Math.abs(a.y() - b.y()) > POINT_EPSILON) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private static String subjectId(final Target target) {
-        return (target.type() == TargetType.ART_MESH ? "art-mesh:" : "warp-deformer:") + target.id();
     }
 
     private static String guidString(final Object guid) {

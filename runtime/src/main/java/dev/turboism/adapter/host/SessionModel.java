@@ -342,148 +342,164 @@ final class SessionModel
             public dev.turboism.sdk.cubism.model.BlendShapeOperations blendShapes(
                     dev.turboism.sdk.cubism.model.ParameterBindingTarget target) {
                 var blend = host.current(generation, ignored -> operations.blendShapes(target), delegate);
-                return new dev.turboism.sdk.cubism.model.BlendShapeOperations() {
-                    @Override
-                    public Snapshot snapshot() {
-                        return host.current(generation, ignored -> blend.snapshot(), delegate);
-                    }
+                return new SessionBlendShapeOperations(blend);
+            }
 
-                    @Override
-                    public Metadata metadata() {
-                        return host.current(generation, ignored -> blend.metadata(), delegate);
-                    }
+            final class SessionBlendShapeOperations
+                    implements dev.turboism.sdk.cubism.model.BlendShapeOperations,
+                            dev.turboism.core.event.DeferredSemanticLifecycleScope.ConditionalVetoGuarded {
 
-                    @Override
-                    public List<WeightLimit> weightLimits() {
-                        return host.current(generation, ignored -> blend.weightLimits(), delegate);
-                    }
+                private final dev.turboism.sdk.cubism.model.BlendShapeOperations blend;
 
-                    @Override
-                    public void bind(List<Float> keys) {
-                        host.guardedVoid(generation, () -> blend.bind(keys));
-                    }
+                SessionBlendShapeOperations(final dev.turboism.sdk.cubism.model.BlendShapeOperations blend) {
+                    this.blend = blend;
+                }
 
-                    @Override
-                    public void deleteKey(float key) {
-                        host.guardedVoid(generation, () -> blend.deleteKey(key));
-                    }
+                @Override
+                public boolean isVetoGuarded() {
+                    return dev.turboism.core.event.DeferredSemanticLifecycleScope.isVetoGuarded(blend);
+                }
 
-                    @Override
-                    public void unbind() {
-                        host.guardedVoid(generation, blend::unbind);
-                    }
+                @Override
+                public Snapshot snapshot() {
+                    return host.current(generation, ignored -> blend.snapshot(), delegate);
+                }
 
-                    @Override
-                    public void moveKey(float fromKey, float toKey) {
-                        host.guardedVoid(generation, () -> blend.moveKey(fromKey, toKey));
-                    }
+                @Override
+                public Metadata metadata() {
+                    return host.current(generation, ignored -> blend.metadata(), delegate);
+                }
 
-                    @Override
-                    public void write(float key, Geometry geometry) {
-                        host.guardedVoid(generation, () -> blend.write(key, geometry));
-                    }
+                @Override
+                public List<WeightLimit> weightLimits() {
+                    return host.current(generation, ignored -> blend.weightLimits(), delegate);
+                }
 
-                    @Override
-                    public void writeOpacity(float key, float opacity) {
-                        host.guardedVoid(generation, () -> blend.writeOpacity(key, opacity));
-                    }
+                @Override
+                public void bind(List<Float> keys) {
+                    host.guardedVoid(generation, () -> blend.bind(keys));
+                }
 
-                    @Override
-                    public java.util.Map<String, Float> formOpacities() {
-                        return host.current(generation, ignored -> blend.formOpacities(), delegate);
-                    }
+                @Override
+                public void deleteKey(float key) {
+                    host.guardedVoid(generation, () -> blend.deleteKey(key));
+                }
 
-                    @Override
-                    public void writeDrawOrder(float key, int drawOrder) {
-                        host.guardedVoid(generation, () -> blend.writeDrawOrder(key, drawOrder));
-                    }
+                @Override
+                public void unbind() {
+                    host.guardedVoid(generation, blend::unbind);
+                }
 
-                    @Override
-                    public java.util.Map<String, Integer> formDrawOrders() {
-                        return host.current(generation, ignored -> blend.formDrawOrders(), delegate);
-                    }
+                @Override
+                public void moveKey(float fromKey, float toKey) {
+                    host.guardedVoid(generation, () -> blend.moveKey(fromKey, toKey));
+                }
 
-                    @Override
-                    public void writeMultiplyColor(float key, dev.turboism.sdk.cubism.model.Color color) {
-                        host.guardedVoid(generation, () -> blend.writeMultiplyColor(key, color));
-                    }
+                @Override
+                public void write(float key, Geometry geometry) {
+                    host.guardedVoid(generation, () -> blend.write(key, geometry));
+                }
 
-                    @Override
-                    public java.util.Map<String, dev.turboism.sdk.cubism.model.Color> formMultiplyColors() {
-                        return host.current(generation, ignored -> blend.formMultiplyColors(), delegate);
-                    }
+                @Override
+                public void writeOpacity(float key, float opacity) {
+                    host.guardedVoid(generation, () -> blend.writeOpacity(key, opacity));
+                }
 
-                    @Override
-                    public void writeScreenColor(float key, dev.turboism.sdk.cubism.model.Color color) {
-                        host.guardedVoid(generation, () -> blend.writeScreenColor(key, color));
-                    }
+                @Override
+                public java.util.Map<String, Float> formOpacities() {
+                    return host.current(generation, ignored -> blend.formOpacities(), delegate);
+                }
 
-                    @Override
-                    public java.util.Map<String, dev.turboism.sdk.cubism.model.Color> formScreenColors() {
-                        return host.current(generation, ignored -> blend.formScreenColors(), delegate);
-                    }
+                @Override
+                public void writeDrawOrder(float key, int drawOrder) {
+                    host.guardedVoid(generation, () -> blend.writeDrawOrder(key, drawOrder));
+                }
 
-                    @Override
-                    public void writeGlueIntensity(float key, float intensity) {
-                        host.guardedVoid(generation, () -> blend.writeGlueIntensity(key, intensity));
-                    }
+                @Override
+                public java.util.Map<String, Integer> formDrawOrders() {
+                    return host.current(generation, ignored -> blend.formDrawOrders(), delegate);
+                }
 
-                    @Override
-                    public java.util.Map<String, Float> formGlueIntensities() {
-                        return host.current(generation, ignored -> blend.formGlueIntensities(), delegate);
-                    }
+                @Override
+                public void writeMultiplyColor(float key, dev.turboism.sdk.cubism.model.Color color) {
+                    host.guardedVoid(generation, () -> blend.writeMultiplyColor(key, color));
+                }
 
-                    @Override
-                    public java.util.Map<dev.turboism.sdk.cubism.id.ParameterId, Float> editBaseParameters(float key) {
-                        return host.current(generation, ignored -> blend.editBaseParameters(key), delegate);
-                    }
+                @Override
+                public java.util.Map<String, dev.turboism.sdk.cubism.model.Color> formMultiplyColors() {
+                    return host.current(generation, ignored -> blend.formMultiplyColors(), delegate);
+                }
 
-                    @Override
-                    public void captureEditBaseParameters(float key) {
-                        host.guardedVoid(generation, () -> blend.captureEditBaseParameters(key));
-                    }
+                @Override
+                public void writeScreenColor(float key, dev.turboism.sdk.cubism.model.Color color) {
+                    host.guardedVoid(generation, () -> blend.writeScreenColor(key, color));
+                }
 
-                    @Override
-                    public void writeEditBaseParameters(
-                            float key, java.util.Map<dev.turboism.sdk.cubism.id.ParameterId, Float> values) {
-                        host.guardedVoid(generation, () -> blend.writeEditBaseParameters(key, values));
-                    }
+                @Override
+                public java.util.Map<String, dev.turboism.sdk.cubism.model.Color> formScreenColors() {
+                    return host.current(generation, ignored -> blend.formScreenColors(), delegate);
+                }
 
-                    @Override
-                    public void clearEditBaseParameters(float key) {
-                        host.guardedVoid(generation, () -> blend.clearEditBaseParameters(key));
-                    }
+                @Override
+                public void writeGlueIntensity(float key, float intensity) {
+                    host.guardedVoid(generation, () -> blend.writeGlueIntensity(key, intensity));
+                }
 
-                    @Override
-                    public void setWeightLimits(List<WeightLimit> limits) {
-                        host.guardedVoid(generation, () -> blend.setWeightLimits(limits));
-                    }
+                @Override
+                public java.util.Map<String, Float> formGlueIntensities() {
+                    return host.current(generation, ignored -> blend.formGlueIntensities(), delegate);
+                }
 
-                    @Override
-                    public dev.turboism.sdk.cubism.model.ParameterInterpolation interpolation() {
-                        return host.current(generation, ignored -> blend.interpolation(), delegate);
-                    }
+                @Override
+                public java.util.Map<dev.turboism.sdk.cubism.id.ParameterId, Float> editBaseParameters(float key) {
+                    return host.current(generation, ignored -> blend.editBaseParameters(key), delegate);
+                }
 
-                    @Override
-                    public dev.turboism.sdk.cubism.model.ParameterInterpolationDiagnostics interpolationDiagnostics() {
-                        return host.current(generation, ignored -> blend.interpolationDiagnostics(), delegate);
-                    }
+                @Override
+                public void captureEditBaseParameters(float key) {
+                    host.guardedVoid(generation, () -> blend.captureEditBaseParameters(key));
+                }
 
-                    @Override
-                    public void setInterpolation(final dev.turboism.sdk.cubism.model.ParameterInterpolation settings) {
-                        host.guardedVoid(generation, () -> blend.setInterpolation(settings));
-                    }
+                @Override
+                public void writeEditBaseParameters(
+                        float key, java.util.Map<dev.turboism.sdk.cubism.id.ParameterId, Float> values) {
+                    host.guardedVoid(generation, () -> blend.writeEditBaseParameters(key, values));
+                }
 
-                    @Override
-                    public void removeInterpolation() {
-                        host.guardedVoid(generation, blend::removeInterpolation);
-                    }
+                @Override
+                public void clearEditBaseParameters(float key) {
+                    host.guardedVoid(generation, () -> blend.clearEditBaseParameters(key));
+                }
 
-                    @Override
-                    public void bakeExtendedInterpolation() {
-                        host.guardedVoid(generation, blend::bakeExtendedInterpolation);
-                    }
-                };
+                @Override
+                public void setWeightLimits(List<WeightLimit> limits) {
+                    host.guardedVoid(generation, () -> blend.setWeightLimits(limits));
+                }
+
+                @Override
+                public dev.turboism.sdk.cubism.model.ParameterInterpolation interpolation() {
+                    return host.current(generation, ignored -> blend.interpolation(), delegate);
+                }
+
+                @Override
+                public dev.turboism.sdk.cubism.model.ParameterInterpolationDiagnostics interpolationDiagnostics() {
+                    return host.current(generation, ignored -> blend.interpolationDiagnostics(), delegate);
+                }
+
+                @Override
+                public void setInterpolation(final dev.turboism.sdk.cubism.model.ParameterInterpolation settings) {
+                    host.guardedVoid(generation, () -> blend.setInterpolation(settings));
+                }
+
+                @Override
+                public void removeInterpolation() {
+                    host.guardedVoid(generation, blend::removeInterpolation);
+                }
+
+                @Override
+                public void bakeExtendedInterpolation() {
+                    host.guardedVoid(generation, blend::bakeExtendedInterpolation);
+                }
             }
 
             @Override

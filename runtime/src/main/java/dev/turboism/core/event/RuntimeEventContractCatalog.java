@@ -9,6 +9,7 @@ import dev.turboism.sdk.cubism.archive.DocumentArchiveLifecycleEvent;
 import dev.turboism.sdk.cubism.archive.DocumentArchiveSettingsChangedEvent;
 import dev.turboism.sdk.cubism.backup.BackupCompletedEvent;
 import dev.turboism.sdk.cubism.backup.BackupLifecycleEvent;
+import dev.turboism.sdk.cubism.deformpath.DeformPathLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AnimationParameterGroupLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent;
@@ -57,8 +58,10 @@ import dev.turboism.sdk.cubism.mirror.MirrorConflictEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorParametersAutoMappedEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent;
 import dev.turboism.sdk.cubism.modeling.ArtMeshMirrorLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.BlendShapeLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.DeformBrushLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ImportLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.ModelExtensionLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingGuideLifecycleEvent;
@@ -130,6 +133,9 @@ public final class RuntimeEventContractCatalog {
             MeshEditLifecycleEvent.class,
             MirrorRelationLifecycleEvent.class,
             DeformBrushLifecycleEvent.class,
+            DeformPathLifecycleEvent.class,
+            ModelExtensionLifecycleEvent.class,
+            BlendShapeLifecycleEvent.class,
             ModelingGuideLifecycleEvent.class,
             ArtMeshMirrorLifecycleEvent.class,
             ModelingTempSnapshotLifecycleEvent.class,
@@ -256,6 +262,9 @@ public final class RuntimeEventContractCatalog {
             DocumentArchiveLifecycleEvent.class,
             DocumentArchiveSettingsChangedEvent.class,
             DeformBrushLifecycleEvent.class,
+            DeformPathLifecycleEvent.class,
+            ModelExtensionLifecycleEvent.class,
+            BlendShapeLifecycleEvent.class,
             ModelingGuideLifecycleEvent.class,
             ArtMeshMirrorLifecycleEvent.class,
             ModelingTempSnapshotLifecycleEvent.class,

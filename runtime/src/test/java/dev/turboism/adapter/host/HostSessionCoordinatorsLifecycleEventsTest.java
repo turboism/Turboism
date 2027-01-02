@@ -62,7 +62,7 @@ class HostSessionCoordinatorsLifecycleEventsTest {
             final HostSessionCoordinators coordinators =
                     new HostSessionCoordinators(null, () -> Locale.ROOT, ignored -> {});
             final List<PublisherProbe> probes = probesFor(coordinators);
-            assertEquals(22, probes.size(), "Expected all 22 lifecycle event publishers to be covered");
+            assertEquals(25, probes.size(), "Expected all 25 lifecycle event publishers to be covered");
 
             final RuntimeEventBroker brokerA = new RuntimeEventBroker(scheduler, 128, ignored -> {}, ignored -> {});
             final RuntimeEventBroker brokerB = new RuntimeEventBroker(scheduler, 128, ignored -> {}, ignored -> {});
@@ -218,6 +218,24 @@ class HostSessionCoordinatorsLifecycleEventsTest {
                     "Parameter-controller lifecycle events already belong to another broker.",
                     coordinators.parameterControllerLifecycleEvents()::attachEventBroker,
                     coordinators.parameterControllerLifecycleEvents()::detachEventBroker);
+            assertRejectsSecondBrokerUntilDetached(
+                    brokerA,
+                    brokerB,
+                    "Deform path lifecycle events already belong to another broker.",
+                    coordinators.deformPathLifecycleEvents()::attachEventBroker,
+                    coordinators.deformPathLifecycleEvents()::detachEventBroker);
+            assertRejectsSecondBrokerUntilDetached(
+                    brokerA,
+                    brokerB,
+                    "Model extension lifecycle events already belong to another broker.",
+                    coordinators.modelExtensionLifecycleEvents()::attachEventBroker,
+                    coordinators.modelExtensionLifecycleEvents()::detachEventBroker);
+            assertRejectsSecondBrokerUntilDetached(
+                    brokerA,
+                    brokerB,
+                    "BlendShape lifecycle events already belong to another broker.",
+                    coordinators.blendShapeLifecycleEvents()::attachEventBroker,
+                    coordinators.blendShapeLifecycleEvents()::detachEventBroker);
         } finally {
             scheduler.shutdown();
         }
@@ -892,6 +910,154 @@ class HostSessionCoordinatorsLifecycleEventsTest {
                                 .after(
                                         ModelingSoloLifecycleEvent.Operation.SET_ACTIVE,
                                         Optional.of("active=true"),
+                                        true)),
+                new PublisherProbe(
+                        "deformPath",
+                        coordinators.deformPathLifecycleEvents()::attachEventBroker,
+                        dev.turboism.sdk.cubism.deformpath.DeformPathLifecycleEvent.BeforeVeto.class,
+                        dev.turboism.sdk.cubism.deformpath.DeformPathLifecycleEvent.Before.class,
+                        dev.turboism.sdk.cubism.deformpath.DeformPathLifecycleEvent.On.class,
+                        dev.turboism.sdk.cubism.deformpath.DeformPathLifecycleEvent.After.class,
+                        () -> coordinators
+                                .deformPathLifecycleEvents()
+                                .veto(
+                                        dev.turboism.sdk.cubism.deformpath.DeformPathLifecycleEvent.Operation
+                                                .UPDATE_POINTS,
+                                        dev.turboism.sdk.cubism.deformpath.DeformPathService.TargetType.ART_MESH,
+                                        "ArtMeshHair",
+                                        Optional.of("curve-1"),
+                                        4,
+                                        true,
+                                        Optional.of("points")),
+                        () -> coordinators
+                                .deformPathLifecycleEvents()
+                                .before(
+                                        dev.turboism.sdk.cubism.deformpath.DeformPathLifecycleEvent.Operation
+                                                .UPDATE_POINTS,
+                                        dev.turboism.sdk.cubism.deformpath.DeformPathService.TargetType.ART_MESH,
+                                        "ArtMeshHair",
+                                        Optional.of("curve-1"),
+                                        4,
+                                        true,
+                                        Optional.of("points")),
+                        () -> coordinators
+                                .deformPathLifecycleEvents()
+                                .on(
+                                        dev.turboism.sdk.cubism.deformpath.DeformPathLifecycleEvent.Operation
+                                                .UPDATE_POINTS,
+                                        dev.turboism.sdk.cubism.deformpath.DeformPathService.TargetType.ART_MESH,
+                                        "ArtMeshHair",
+                                        Optional.of("curve-1"),
+                                        4,
+                                        true,
+                                        Optional.of("points")),
+                        () -> coordinators
+                                .deformPathLifecycleEvents()
+                                .after(
+                                        dev.turboism.sdk.cubism.deformpath.DeformPathLifecycleEvent.Operation
+                                                .UPDATE_POINTS,
+                                        dev.turboism.sdk.cubism.deformpath.DeformPathService.TargetType.ART_MESH,
+                                        "ArtMeshHair",
+                                        Optional.of("curve-1"),
+                                        4,
+                                        true,
+                                        Optional.of("points"),
+                                        true)),
+                new PublisherProbe(
+                        "modelExtension",
+                        coordinators.modelExtensionLifecycleEvents()::attachEventBroker,
+                        dev.turboism.sdk.cubism.modeling.ModelExtensionLifecycleEvent.BeforeVeto.class,
+                        dev.turboism.sdk.cubism.modeling.ModelExtensionLifecycleEvent.Before.class,
+                        dev.turboism.sdk.cubism.modeling.ModelExtensionLifecycleEvent.On.class,
+                        dev.turboism.sdk.cubism.modeling.ModelExtensionLifecycleEvent.After.class,
+                        () -> coordinators
+                                .modelExtensionLifecycleEvents()
+                                .veto(
+                                        dev.turboism.sdk.cubism.modeling.ModelExtensionLifecycleEvent.Operation
+                                                .APPLY_AUTO_YURE_BINDING,
+                                        "model-1",
+                                        dev.turboism.sdk.cubism.modeling.ModelExtensionLifecycleEvent.ExtensionKind
+                                                .AUTO_YURE,
+                                        Optional.of("D_HAIR:ParamHair"),
+                                        Optional.of("apply")),
+                        () -> coordinators
+                                .modelExtensionLifecycleEvents()
+                                .before(
+                                        dev.turboism.sdk.cubism.modeling.ModelExtensionLifecycleEvent.Operation
+                                                .APPLY_AUTO_YURE_BINDING,
+                                        "model-1",
+                                        dev.turboism.sdk.cubism.modeling.ModelExtensionLifecycleEvent.ExtensionKind
+                                                .AUTO_YURE,
+                                        Optional.of("D_HAIR:ParamHair"),
+                                        Optional.of("apply")),
+                        () -> coordinators
+                                .modelExtensionLifecycleEvents()
+                                .on(
+                                        dev.turboism.sdk.cubism.modeling.ModelExtensionLifecycleEvent.Operation
+                                                .APPLY_AUTO_YURE_BINDING,
+                                        "model-1",
+                                        dev.turboism.sdk.cubism.modeling.ModelExtensionLifecycleEvent.ExtensionKind
+                                                .AUTO_YURE,
+                                        Optional.of("D_HAIR:ParamHair"),
+                                        Optional.of("apply")),
+                        () -> coordinators
+                                .modelExtensionLifecycleEvents()
+                                .after(
+                                        dev.turboism.sdk.cubism.modeling.ModelExtensionLifecycleEvent.Operation
+                                                .APPLY_AUTO_YURE_BINDING,
+                                        "model-1",
+                                        dev.turboism.sdk.cubism.modeling.ModelExtensionLifecycleEvent.ExtensionKind
+                                                .AUTO_YURE,
+                                        Optional.of("D_HAIR:ParamHair"),
+                                        Optional.of("apply"),
+                                        true)),
+                new PublisherProbe(
+                        "blendShape",
+                        coordinators.blendShapeLifecycleEvents()::attachEventBroker,
+                        dev.turboism.sdk.cubism.modeling.BlendShapeLifecycleEvent.BeforeVeto.class,
+                        dev.turboism.sdk.cubism.modeling.BlendShapeLifecycleEvent.Before.class,
+                        dev.turboism.sdk.cubism.modeling.BlendShapeLifecycleEvent.On.class,
+                        dev.turboism.sdk.cubism.modeling.BlendShapeLifecycleEvent.After.class,
+                        () -> coordinators
+                                .blendShapeLifecycleEvents()
+                                .veto(
+                                        dev.turboism.sdk.cubism.modeling.BlendShapeLifecycleEvent.Operation
+                                                .WRITE_GEOMETRY,
+                                        "model-1",
+                                        dev.turboism.sdk.cubism.model.ParameterBindingTarget.artMesh(
+                                                new dev.turboism.sdk.cubism.id.ArtMeshId("ArtMeshFace")),
+                                        new ParameterId("ParamSmile"),
+                                        Optional.of(1.0F)),
+                        () -> coordinators
+                                .blendShapeLifecycleEvents()
+                                .before(
+                                        dev.turboism.sdk.cubism.modeling.BlendShapeLifecycleEvent.Operation
+                                                .WRITE_GEOMETRY,
+                                        "model-1",
+                                        dev.turboism.sdk.cubism.model.ParameterBindingTarget.artMesh(
+                                                new dev.turboism.sdk.cubism.id.ArtMeshId("ArtMeshFace")),
+                                        new ParameterId("ParamSmile"),
+                                        Optional.of(1.0F)),
+                        () -> coordinators
+                                .blendShapeLifecycleEvents()
+                                .on(
+                                        dev.turboism.sdk.cubism.modeling.BlendShapeLifecycleEvent.Operation
+                                                .WRITE_GEOMETRY,
+                                        "model-1",
+                                        dev.turboism.sdk.cubism.model.ParameterBindingTarget.artMesh(
+                                                new dev.turboism.sdk.cubism.id.ArtMeshId("ArtMeshFace")),
+                                        new ParameterId("ParamSmile"),
+                                        Optional.of(1.0F)),
+                        () -> coordinators
+                                .blendShapeLifecycleEvents()
+                                .after(
+                                        dev.turboism.sdk.cubism.modeling.BlendShapeLifecycleEvent.Operation
+                                                .WRITE_GEOMETRY,
+                                        "model-1",
+                                        dev.turboism.sdk.cubism.model.ParameterBindingTarget.artMesh(
+                                                new dev.turboism.sdk.cubism.id.ArtMeshId("ArtMeshFace")),
+                                        new ParameterId("ParamSmile"),
+                                        Optional.of(1.0F),
                                         true)),
                 new PublisherProbe(
                         "modelingCommand",

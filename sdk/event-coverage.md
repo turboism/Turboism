@@ -206,6 +206,29 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   `BeforeVeto` state requires `turboism.cubism.modeling-solo.intercept`. Native
   Cubism menu/shortcut solo changes remain post-hoc observations via
   `ModelingSoloStateChangedEvent`.
+- `sdk.cubism.deformpath.DeformPathLifecycleEvent` — deform-path control-point writes
+  (`UPDATE_POINTS`, `UPDATE_TARGET_POINTS`) on `DeformPathService`; creation and
+  removal (`create`, `createTarget`, `remove`, `removeTarget`) remain covered by
+  `ModelObjectLifecycleEvent`. The observation phases require
+  `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state requires
+  `turboism.cubism.deform-path.intercept`.
+- `sdk.cubism.modeling.ModelExtensionLifecycleEvent` — model-extension writes across
+  `AutoYure` (`APPLY_AUTO_YURE_BINDING`, `REMOVE_AUTO_YURE_BINDING`), `Rotate3D`
+  (`APPLY_ROTATE3D_BINDING`, `REMOVE_ROTATE3D_BINDING`), and `AutoFace`
+  (`GENERATE_AUTO_FACE_DEFORMERS`, `GENERATE_AUTO_FACE_MOTION`,
+  `ADJUST_AUTO_FACE_MOTION_SLIDERS`); the observation phases require
+  `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state requires
+  `turboism.cubism.model-extension.intercept`.
+- `sdk.cubism.modeling.BlendShapeLifecycleEvent` — blend-shape binding, keyform,
+  property, edit-base, weight-limit, and extended-interpolation writes (`BIND`,
+  `UNBIND`, `DELETE_KEY`, `MOVE_KEY`, `WRITE_GEOMETRY`, `WRITE_OPACITY`,
+  `WRITE_DRAW_ORDER`, `WRITE_MULTIPLY_COLOR`, `WRITE_SCREEN_COLOR`,
+  `WRITE_GLUE_INTENSITY`, `CAPTURE_EDIT_BASE_PARAMETERS`,
+  `WRITE_EDIT_BASE_PARAMETERS`, `CLEAR_EDIT_BASE_PARAMETERS`,
+  `SET_WEIGHT_LIMITS`, `SET_INTERPOLATION`, `REMOVE_INTERPOLATION`,
+  `BAKE_EXTENDED_INTERPOLATION`) on `BlendShapeOperations`; the observation
+  phases require `turboism.cubism.model.observe` and the synchronous `BeforeVeto`
+  state requires `turboism.cubism.blend-shape.intercept`.
 - `sdk.cubism.event.TextureAtlasLifecycleEvent` — texture-atlas editor open,
   automatic layout, layout apply, data-model capture, texture input mode and
   preview reduction ratio writes (`SET_TEXTURE_INPUT_MODE`,

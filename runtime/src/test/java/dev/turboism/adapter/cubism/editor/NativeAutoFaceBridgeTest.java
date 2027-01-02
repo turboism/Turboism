@@ -9,9 +9,12 @@ import dev.turboism.adapter.cubism.editor.bridge.*;
 import dev.turboism.adapter.cubism.editor.bridge.NativeAutoFaceBridge;
 import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecodeResult;
 import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecoderRegistry;
+import dev.turboism.adapter.cubism.editor.model.ModelExtensionLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
+import dev.turboism.core.event.RuntimeEventBroker;
+import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -24,6 +27,8 @@ import dev.turboism.sdk.cubism.model.AutoFaceModelStatus;
 import dev.turboism.sdk.cubism.model.AutoFaceMotionRequest;
 import dev.turboism.sdk.cubism.model.AutoFacePartSlot;
 import dev.turboism.sdk.cubism.model.PartId;
+import dev.turboism.sdk.cubism.modeling.ModelExtensionLifecycleEvent;
+import dev.turboism.testkit.RuntimeTestKit;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -32,6 +37,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -161,6 +167,73 @@ final class NativeAutoFaceBridgeTest {
                             new ParameterId("ParamAngleY"),
                             false)));
         } finally {
+            if (previous == null) {
+                System.clearProperty(NativeAutoFaceBridge.DATA_DIR_PROPERTY);
+            } else {
+                System.setProperty(NativeAutoFaceBridge.DATA_DIR_PROPERTY, previous);
+            }
+        }
+    }
+
+    @Test
+    void unauthorizedAutoFaceWritesRejectBeforePublishingBeforeVeto(@TempDir final Path tempDir) {
+        final String previous = System.getProperty(NativeAutoFaceBridge.DATA_DIR_PROPERTY);
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            System.setProperty(NativeAutoFaceBridge.DATA_DIR_PROPERTY, tempDir.toString());
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner owner = broker.admit("dev.example.autoface.authorder");
+            owner.activate();
+
+            final AtomicInteger interceptCalls = new AtomicInteger();
+            broker.subscribe(owner.key(), ModelExtensionLifecycleEvent.BeforeVeto.class, e -> {
+                interceptCalls.incrementAndGet();
+                e.cancel("vetoed by subscriber");
+            });
+
+            final ModelExtensionLifecycleEvents lifecycle = new ModelExtensionLifecycleEvents();
+            lifecycle.attachEventBroker(broker);
+
+            final VerifiedMemberResolver resolver = TestVerifiedResolvers.create(
+                    "5.3.05",
+                    "fixture",
+                    Set.of("cubism.editor-model.objects.read"),
+                    Map.of("cubism.editor-model.objects.read", List.of("cubism.editor-model.objects.read.dummy")),
+                    List.of(EditorTestFixtures.method(
+                            "cubism.editor-model.objects.read.dummy",
+                            Object.class,
+                            "toString",
+                            "()Ljava/lang/String;")),
+                    NativeAutoFaceBridgeTest.class.getClassLoader());
+            final EditorDocumentReadAccess access = new EditorDocumentReadAccess(resolver, (id, m) -> {}, null, null);
+            access.bindModelExtensionLifecycleEvents(lifecycle);
+            final AutoFace autoFace = access.autoFace("model-1", new Object(), new Object());
+
+            final UnsupportedOperationException deformerError = assertThrows(
+                    UnsupportedOperationException.class,
+                    () -> autoFace.generateDeformers(
+                            new AutoFaceDeformerRequest(Map.of(AutoFacePartSlot.FACE, new PartId("PartFace")))));
+            assertTrue(deformerError.getMessage().contains("Auto Facial Motion authoring"));
+
+            final UnsupportedOperationException motionError = assertThrows(
+                    UnsupportedOperationException.class,
+                    () -> autoFace.generateMotion(new AutoFaceMotionRequest(
+                            Map.of(AutoFacePartSlot.FACE, new DeformerId("WarpFace")),
+                            new ParameterId("ParamAngleX"),
+                            new ParameterId("ParamAngleY"),
+                            false)));
+            assertTrue(motionError.getMessage().contains("Auto Facial Motion authoring"));
+
+            final UnsupportedOperationException sliderError = assertThrows(
+                    UnsupportedOperationException.class,
+                    () -> autoFace.adjustMotionSliders(new AutoFace.MotionSliderAdjustmentRequest(
+                            Map.of(AutoFace.MotionRegion.FACE, 15), Map.of())));
+            assertTrue(sliderError.getMessage().contains("Auto Facial Motion slider adjustment"));
+
+            assertEquals(
+                    0, interceptCalls.get(), "Unauthorized AutoFace writes must not invoke BeforeVeto subscribers");
+        } finally {
+            scheduler.shutdown();
             if (previous == null) {
                 System.clearProperty(NativeAutoFaceBridge.DATA_DIR_PROPERTY);
             } else {

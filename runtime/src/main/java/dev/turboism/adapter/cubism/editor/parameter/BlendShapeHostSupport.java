@@ -9,6 +9,7 @@ import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.*;
 import dev.turboism.sdk.cubism.model.BlendShapeOperations.*;
+import dev.turboism.sdk.cubism.modeling.BlendShapeLifecycleEvent;
 import java.lang.reflect.InvocationTargetException;
 import java.util.*;
 import java.util.function.Supplier;
@@ -283,7 +284,23 @@ abstract class BlendShapeHostSupport {
 
     Supplier<EditorAuthoringTransactionCoordinator.Binding> binding;
 
+    String modelIdentity = "unknown";
+
+    BlendShapeLifecycleEvents blendShapeLifecycleEvents = BlendShapeLifecycleEvents.disabled();
+
     Supplier<EditorObjectReadCore.ReadSnapshotState> readSnapshot;
+
+    final void runBlendShapeLifecycle(
+            final BlendShapeLifecycleEvent.Operation operation, final Optional<Float> key, final Runnable action) {
+        blendShapeLifecycleEvents.runVetoedVoidLifecycle(operation, modelIdentity, target, parameterId, key, action);
+    }
+
+    static Optional<Float> finiteKey(final float key) {
+        if (!Float.isFinite(key)) {
+            throw invalid("BlendShape key must be finite: " + key);
+        }
+        return Optional.of(key);
+    }
 
     String parameterGuid() {
         return text(call(GUID, call(PARAMETER_GUID, parameter)));
