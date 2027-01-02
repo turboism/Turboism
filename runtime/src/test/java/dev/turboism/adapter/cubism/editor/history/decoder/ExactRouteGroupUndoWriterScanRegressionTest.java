@@ -284,8 +284,8 @@ class ExactRouteGroupUndoWriterScanRegressionTest {
         meshA.getKeyformMorphTargetSet().getMorphTargets().add(morphA);
         final MorphTargetSetDouble undoMorphSetA = new MorphTargetSetDouble(meshA, List.of());
 
-        final GuideItemDouble beforeKeyformA = new GuideItemDouble("kf-a", 0.0f, "BeforeKF");
-        final GuideItemDouble afterKeyformA = new GuideItemDouble("kf-a", 1.0f, "AfterKF");
+        final TextureAtlasDouble beforeKeyformA = new TextureAtlasDouble("kf-a", "BeforeKF", 0.0f);
+        final TextureAtlasDouble afterKeyformA = new TextureAtlasDouble("kf-a", "AfterKF", 1.0f);
         meshA.getKeyforms().add(afterKeyformA);
 
         // 1. Preceding SimpleUndo(keyFormMorphTargetSet) + AddMorphTargetUndoRedo on same meshA -> withheld.
@@ -983,7 +983,7 @@ class ExactRouteGroupUndoWriterScanRegressionTest {
                 "isAdd",
                 "()Z"));
 
-        // MorphTarget (all 3 routes) + container getters + SimpleUndo/ListUndo
+        // MorphTarget (all 3 routes) + container getters
         s.add(method(
                 "cubism.editor-model.parameter-controllable.keyforms",
                 ControllableDouble.class,
@@ -1008,41 +1008,6 @@ class ExactRouteGroupUndoWriterScanRegressionTest {
                 "()Ljava/util/List;"));
         s.add(StaticSelector.classSelector(
                 "cubism.editor-model.morph-target.class", internal(MorphTargetDouble.class)));
-        s.add(StaticSelector.classSelector("cubism.editor-history.semantic.simple.class", internal(SimpleEntry.class)));
-        s.add(method(
-                "cubism.editor-history.semantic.simple.target",
-                SimpleEntry.class,
-                "getTargetData",
-                "()Ljava/lang/Object;"));
-        s.add(method(
-                "cubism.editor-history.semantic.simple.undo",
-                SimpleEntry.class,
-                "getUndoData",
-                "()Ljava/lang/Object;"));
-        s.add(method(
-                "cubism.editor-history.semantic.simple.redo",
-                SimpleEntry.class,
-                "getRedoData",
-                "()Ljava/lang/Object;"));
-        s.add(StaticSelector.classSelector("cubism.editor-history.semantic.list.class", internal(ListEntry.class)));
-        s.add(method(
-                "cubism.editor-history.semantic.list.target", ListEntry.class, "getTargetData", "()Ljava/util/List;"));
-        s.add(method("cubism.editor-history.semantic.list.undo", ListEntry.class, "getUndoData", "()Ljava/util/List;"));
-        s.add(method("cubism.editor-history.semantic.list.redo", ListEntry.class, "getRedoData", "()Ljava/util/List;"));
-        s.add(StaticSelector.classSelector(
-                "cubism.editor-model.guides-setting.class", internal(GuideSettingDouble.class)));
-        s.add(method(
-                "cubism.editor-model.guides-setting.guides-modeling",
-                GuideSettingDouble.class,
-                "getGuidesModeling",
-                "()Ljava/util/List;"));
-        s.add(StaticSelector.classSelector(
-                "cubism.editor-model.guide-modeling.class", internal(GuideItemDouble.class)));
-        s.add(method(
-                "cubism.editor-model.guide-modeling.guid", GuideItemDouble.class, "getGuid", desc(GuidDouble.class)));
-        s.add(method("cubism.editor-model.guide-modeling.position", GuideItemDouble.class, "getPosition", "()F"));
-        s.add(method(
-                "cubism.editor-model.guide-modeling.memo", GuideItemDouble.class, "getMemo", "()Ljava/lang/String;"));
         s.add(StaticSelector.classSelector(
                 "cubism.editor-history.semantic.morph-target-add.class", internal(MorphTargetAddEntry.class)));
         s.add(method(
@@ -1510,96 +1475,6 @@ class ExactRouteGroupUndoWriterScanRegressionTest {
 
         public List<Object> getMorphTargets() {
             return morphTargets;
-        }
-    }
-
-    public static final class SimpleEntry extends BaseUndo {
-        private final Object target;
-        private final Object undoData;
-        private final Object redoData;
-
-        SimpleEntry(final String name, final Object target, final Object undoData, final Object redoData) {
-            super(name);
-            this.target = target;
-            this.undoData = undoData;
-            this.redoData = redoData;
-        }
-
-        public Object getTargetData() {
-            return target;
-        }
-
-        public Object getUndoData() {
-            return undoData;
-        }
-
-        public Object getRedoData() {
-            return redoData;
-        }
-    }
-
-    public static final class ListEntry extends BaseUndo {
-        private final List<Object> target;
-        private final List<Object> undoData;
-        private final List<Object> redoData;
-
-        ListEntry(
-                final String name,
-                final List<Object> target,
-                final List<Object> undoData,
-                final List<Object> redoData) {
-            super(name);
-            this.target = target;
-            this.undoData = undoData;
-            this.redoData = redoData;
-        }
-
-        public List<Object> getTargetData() {
-            return target;
-        }
-
-        public List<Object> getUndoData() {
-            return undoData;
-        }
-
-        public List<Object> getRedoData() {
-            return redoData;
-        }
-    }
-
-    public static final class GuideSettingDouble {
-        private final List<Object> guides;
-
-        GuideSettingDouble(final List<Object> guides) {
-            this.guides = guides;
-        }
-
-        public List<Object> getGuidesModeling() {
-            return guides;
-        }
-    }
-
-    public static final class GuideItemDouble {
-        private final GuidDouble guid;
-        private final float position;
-        private final String memo;
-
-        GuideItemDouble(final String guid, final float position, final String memo) {
-            this.guid = new GuidDouble(guid);
-            this.position = position;
-            this.memo = memo;
-        }
-
-        public GuidDouble getGuid() {
-            return guid;
-        }
-
-        public float getPosition() {
-            return position;
-        }
-
-        public String getMemo() {
-            return memo;
         }
     }
 
