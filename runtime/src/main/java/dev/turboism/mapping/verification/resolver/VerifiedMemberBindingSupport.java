@@ -80,7 +80,7 @@ final class VerifiedMemberBindingSupport {
     private Method declaredMethodFor(final Class<?> owner, final StaticSelector selector, final MethodType type)
             throws NoSuchMethodException {
         final java.util.List<Method> declared =
-                declaredMethodsByOwner.computeIfAbsent(owner, key -> java.util.List.of(key.getDeclaredMethods()));
+                declaredMethodsByOwner.computeIfAbsent(owner, HostHandleBinder::declaredMethods);
         final int expectedCount = type.parameterCount();
         final Class<?> expectedReturn = type.returnType();
         final String expectedName = selector.memberName();

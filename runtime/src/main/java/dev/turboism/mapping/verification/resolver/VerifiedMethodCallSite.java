@@ -554,12 +554,7 @@ public final class VerifiedMethodCallSite implements AutoCloseable {
     }
 
     static Method freshDeclaredMethodCopy(final Method resolved) {
-        for (final Method candidate : HostHandleBinder.declaredMethods(resolved.getDeclaringClass())) {
-            if (candidate.equals(resolved) && candidate.getReturnType().equals(resolved.getReturnType())) {
-                return candidate;
-            }
-        }
-        return null;
+        return HostHandleBinder.freshDeclaredMethodCopy(resolved);
     }
 
     private VerifiedAccessException resolutionFailure(final String message) {

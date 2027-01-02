@@ -113,7 +113,8 @@ final class NativeMeshMirrorCounterpartOps {
     static Object compatiblePoint(final Object mesh, final Object reference, final MeshFrameIndex index)
             throws ReflectiveOperationException {
         if (reference == null) return null;
-        for (Method method : MethodHandleCache.overloads(mesh.getClass(), "getCompatiblePointRef", 1)) {
+        for (Method method :
+                MethodHandleCache.overloads(mesh.getClass(), hostSymbol("gEditableMesh2.getCompatiblePointRef"), 1)) {
             if (!method.getParameterTypes()[0].isInstance(reference)) continue;
             return HostHandleBinder.invokeMethod(method, mesh, reference);
         }
@@ -121,7 +122,8 @@ final class NativeMeshMirrorCounterpartOps {
     }
 
     static float selectionWeight(final Object selector, final Object reference) throws ReflectiveOperationException {
-        for (Method method : MethodHandleCache.overloads(selector.getClass(), "getWeight", 2)) {
+        for (Method method :
+                MethodHandleCache.overloads(selector.getClass(), hostSymbol("pointSelector.getWeight"), 2)) {
             final Class<?>[] parameters = method.getParameterTypes();
             if (!parameters[0].isInstance(reference) || parameters[1] != float.class) continue;
             final Object value = HostHandleBinder.invokeMethod(method, selector, reference, 0.0f);
@@ -408,7 +410,7 @@ final class NativeMeshMirrorCounterpartOps {
         final MethodHandle[] idx2 = unreflectDeclaredIntOrObject(type, "getIndex2");
         final MethodHandle getType = unreflectDeclaredZeroArgObject(type, "getType");
         MethodHandle threeArgCtor = null;
-        for (Constructor<?> candidate : type.getDeclaredConstructors()) {
+        for (Constructor<?> candidate : HostHandleBinder.declaredConstructors(type)) {
             final Class<?>[] parameters = candidate.getParameterTypes();
             if (parameters.length != 3 || parameters[0] != int.class || parameters[1] != int.class) {
                 continue;

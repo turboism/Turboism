@@ -173,7 +173,7 @@ final class NativePhysicsParameterSurfaceSupport {
     private static SimulatorOwnerFieldCache resolveSimulatorOwnerFieldCache(final Class<?> panelClass) {
         final List<Field> exact = new ArrayList<>();
         final List<Field> fallback = new ArrayList<>();
-        for (final Field field : panelClass.getDeclaredFields()) {
+        for (final Field field : HostHandleBinder.declaredFields(panelClass)) {
             if (Modifier.isStatic(field.getModifiers()) || field.getType().isPrimitive()) {
                 continue;
             }
@@ -194,7 +194,7 @@ final class NativePhysicsParameterSurfaceSupport {
 
     private static RowDuplicateBinding resolveRowDuplicateBinding(final Class<?> paneClass) {
         Constructor<?> constructor = null;
-        for (final Constructor<?> candidate : paneClass.getDeclaredConstructors()) {
+        for (final Constructor<?> candidate : HostHandleBinder.declaredConstructors(paneClass)) {
             if (candidate.getParameterCount() == 1
                     && candidate.getParameterTypes()[0].getName().startsWith(PARAM_ROW_PACKAGE_PREFIX)) {
                 constructor = candidate;
@@ -206,7 +206,7 @@ final class NativePhysicsParameterSurfaceSupport {
         }
         final Class<?> modelType = constructor.getParameterTypes()[0];
         Field modelField = null;
-        for (final Field field : paneClass.getDeclaredFields()) {
+        for (final Field field : HostHandleBinder.declaredFields(paneClass)) {
             if (modelType.equals(field.getType())) {
                 modelField = field;
                 break;
