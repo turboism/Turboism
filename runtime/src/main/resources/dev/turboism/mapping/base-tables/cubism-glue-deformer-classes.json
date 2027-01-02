@@ -1,0 +1,5 @@
+{
+  "format": "turboism.host-table/v2",
+  "schemaVersion": 2,
+  "default": [ "@cubism.doc.model.affecter.CAffecterSourceSet", "@cubism.doc.model.affecter.glue.CGlue", "@cubism.doc.model.affecter.glue.CGlueForm", "@cubism.doc.model.affecter.glue.CGlueSource", "@cubism.doc.model.deformer.ACDeformer", "@cubism.doc.model.deformer.CDeformerSourceSet", "@cubism.doc.model.deformer.rotation.CRotationDeformer", "@cubism.doc.model.deformer.warp.CWarpDeformer", "@cubism.doc.model.deformer.warp.WarpDeformer_Draw", "@cubism.doc.model.deformer.warp.bezier.CBezierGrid", "@cubism.doc.model.deformer.warp.bezier.CSimpleGrid", "@cubism.doc.model.deformer.warp.grid.CGridTransform", "@cubism.doc.model.drawable.CDrawableSourceSet", "@cubism.doc.model.drawable.artMesh.CArtMesh", "@cubism.doc.model.parts.CPart", "@cubism.doc.model.parts.CPartSourceSet", "@graphics3d.component.GMeshContainer", "@graphics3d.mesh.GMesh2" ]
+}

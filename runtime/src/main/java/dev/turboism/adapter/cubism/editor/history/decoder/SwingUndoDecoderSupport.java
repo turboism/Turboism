@@ -369,6 +369,7 @@ final class SwingUndoDecoderSupport {
                         .map(count -> HistoryVocabulary.encodeValueToken(
                                 "TEXTURE_COUNT", Integer.toString(count.intValue())));
             case "affine-transform" -> formatAffineTransform(value);
+            case "i-color" -> formatIColor(resolver, group, value, depth);
             case "paint-xs" -> formatPaintXs(resolver, group, value, depth);
             case "param-def-set" ->
                 readSummaryMember(resolver, group, "param-def-list", value)
@@ -489,6 +490,19 @@ final class SwingUndoDecoderSupport {
                 + ","
                 + formatNumber(transform.getTranslateY())
                 + "]");
+    }
+
+    private static Optional<String> formatIColor(
+            final VerifiedMemberResolver resolver, final SummaryGroup group, final Object value, final int depth) {
+        final StaticSelector selector = group.members().get("get-color");
+        if (selector == null || selector.kind() != StaticSelector.Kind.METHOD) {
+            return Optional.empty();
+        }
+        final Optional<Object> rawColor = invoke(resolver, selector.alias(), value, new Object[] {null});
+        if (rawColor.isEmpty()) {
+            return Optional.empty();
+        }
+        return formatValue(resolver, rawColor.orElseThrow(), depth + 1);
     }
 
     private static Optional<String> formatPaintXs(

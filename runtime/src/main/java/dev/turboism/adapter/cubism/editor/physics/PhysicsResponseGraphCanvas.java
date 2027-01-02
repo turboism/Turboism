@@ -11,12 +11,14 @@ import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.Stroke;
+import java.awt.event.MouseEvent;
 import java.awt.geom.Path2D;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import javax.swing.JComponent;
+import javax.swing.ToolTipManager;
 
 /**
  * Anti-aliased Swing component that renders a {@link HostPanelItem.ResponseGraph} inside the
@@ -77,9 +79,7 @@ final class PhysicsResponseGraphCanvas extends JComponent {
         this.graph = Objects.requireNonNull(graph, "graph");
         this.dark = dark;
         setOpaque(false);
-        if (graph.tooltip() != null && !graph.tooltip().isBlank()) {
-            setToolTipText(graph.tooltip());
-        }
+        updateTooltipRegistration();
         updatePreferredSizes();
     }
 
@@ -96,8 +96,7 @@ final class PhysicsResponseGraphCanvas extends JComponent {
         this.dark = nextDark;
         if (graphChanged) {
             cachedGeometry = null;
-            final String tooltip = nextGraph.tooltip();
-            setToolTipText(tooltip != null && !tooltip.isBlank() ? tooltip : null);
+            updateTooltipRegistration();
         }
         final boolean sizeChanged = oldSeriesCount != nextGraph.outputSeries().size()
                 || oldPreferredHeight != nextGraph.preferredHeightPx();
@@ -107,6 +106,70 @@ final class PhysicsResponseGraphCanvas extends JComponent {
         }
         repaint();
         return sizeChanged;
+    }
+
+    @Override
+    public String getToolTipText(final MouseEvent event) {
+        if (event != null) {
+            final int row = legendRowAt(event.getX(), event.getY());
+            if (row >= 0) {
+                final String seriesTooltip = graph.outputSeries().get(row).summaryTooltip();
+                if (seriesTooltip != null && !seriesTooltip.isBlank()) {
+                    return seriesTooltip;
+                }
+            }
+        }
+        final String graphTooltip = graph.tooltip();
+        return graphTooltip != null && !graphTooltip.isBlank() ? graphTooltip : null;
+    }
+
+    private void updateTooltipRegistration() {
+        final String graphTooltip = graph.tooltip();
+        final boolean hasGraphTooltip = graphTooltip != null && !graphTooltip.isBlank();
+        boolean hasSeriesTooltip = false;
+        for (final HostPanelItem.ResponseSeries series : graph.outputSeries()) {
+            if (series.summaryTooltip() != null && !series.summaryTooltip().isBlank()) {
+                hasSeriesTooltip = true;
+                break;
+            }
+        }
+        setToolTipText(hasGraphTooltip ? graphTooltip : null);
+        if (hasGraphTooltip || hasSeriesTooltip) {
+            ToolTipManager.sharedInstance().registerComponent(this);
+        } else {
+            ToolTipManager.sharedInstance().unregisterComponent(this);
+        }
+    }
+
+    private int computePlotHeight(final int componentHeight) {
+        return Math.max(24, Math.min(graph.preferredHeightPx(), componentHeight) - PLOT_INSET_TOP - PLOT_INSET_BOTTOM);
+    }
+
+    int legendStartY(final int componentHeight) {
+        return PLOT_INSET_TOP + computePlotHeight(componentHeight) + PLOT_INSET_BOTTOM + LEGEND_TOP_GAP - 8;
+    }
+
+    int legendRowAt(final int x, final int y) {
+        final int width = getWidth();
+        final int height = getHeight();
+        final List<HostPanelItem.ResponseSeries> seriesList = graph.outputSeries();
+        if (seriesList.isEmpty()
+                || width <= PLOT_INSET_LEFT + PLOT_INSET_RIGHT + 4
+                || height <= PLOT_INSET_TOP + PLOT_INSET_BOTTOM + 4) {
+            return -1;
+        }
+        if (x < PLOT_INSET_LEFT || x > width - PLOT_INSET_RIGHT) {
+            return -1;
+        }
+        final int startY = legendStartY(height);
+        if (y < startY) {
+            return -1;
+        }
+        final int row = (y - startY) / LEGEND_ROW_HEIGHT;
+        if (row < 0 || row >= seriesList.size()) {
+            return -1;
+        }
+        return row;
     }
 
     void setDarkTheme(final boolean dark) {
@@ -153,8 +216,7 @@ final class PhysicsResponseGraphCanvas extends JComponent {
             final int plotX = PLOT_INSET_LEFT;
             final int plotY = PLOT_INSET_TOP;
             final int plotW = Math.max(10, width - PLOT_INSET_LEFT - PLOT_INSET_RIGHT);
-            final int plotH =
-                    Math.max(24, Math.min(graph.preferredHeightPx(), height) - PLOT_INSET_TOP - PLOT_INSET_BOTTOM);
+            final int plotH = computePlotHeight(height);
 
             final GraphPalette palette = resolveGraphPalette(dark);
             paintPlotBackground(g, plotX, plotY, plotW, plotH, palette);
@@ -177,7 +239,7 @@ final class PhysicsResponseGraphCanvas extends JComponent {
             }
 
             paintAxisLabels(g, plotX, plotY, plotW, plotH, palette);
-            paintLegend(g, plotX, plotY + plotH + PLOT_INSET_BOTTOM + LEGEND_TOP_GAP - 8, plotW, palette);
+            paintLegend(g, plotX, legendStartY(height), plotW, palette);
         } finally {
             g.dispose();
         }
