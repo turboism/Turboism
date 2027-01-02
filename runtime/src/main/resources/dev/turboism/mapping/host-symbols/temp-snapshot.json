@@ -1,0 +1,12 @@
+{
+  "format": "turboism.host-table/v2",
+  "schemaVersion": 2,
+  "default": [ "@cubism.appCtrlImpl.ui.tempSnapshot.controller", "@cubism.appCtrlImpl.ui.tempSnapshot.data", "@cubism.appCtrlImpl.ui.tempSnapshot.slotEntry" ],
+  "values": {
+    "default": {
+      "tempSnapshotControllerClass": "@binary:cubism.appCtrlImpl.ui.tempSnapshot.controller",
+      "tempSnapshotDataClass": "@binary:cubism.appCtrlImpl.ui.tempSnapshot.data",
+      "tempSnapshotSlotEntryClass": "@binary:cubism.appCtrlImpl.ui.tempSnapshot.slotEntry"
+    }
+  }
+}

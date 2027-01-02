@@ -9,6 +9,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import dev.turboism.plugin.animationcurvetools.domain.FavoriteEasingPresetStore;
+import dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService;
+import dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService.ParameterBookmarkConflictPolicy;
+import dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService.ParameterBookmarkCopyRequest;
+import dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService.ParameterBookmarkCopyResult;
+import dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService.ParameterBookmarkCopyTarget;
+import dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService.ParameterBookmarkCreateRequest;
+import dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService.ParameterBookmarkPosition;
+import dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService.ParameterBookmarkSceneSnapshot;
+import dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService.ParameterBookmarkSnapshot;
+import dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService.ParameterBookmarkTrackSnapshot;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
@@ -18,9 +28,11 @@ import dev.turboism.sdk.cubism.model.AnimationBezierKeyPasteRequest;
 import dev.turboism.sdk.cubism.model.AnimationBezierKeyPasteResult;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
 import dev.turboism.sdk.cubism.model.AnimationEasingPreset;
+import dev.turboism.sdk.cubism.model.AnimationEyeBlinkEffect;
 import dev.turboism.sdk.cubism.model.AnimationKeyframe;
 import dev.turboism.sdk.cubism.model.AnimationKeyframeBatchOperation;
 import dev.turboism.sdk.cubism.model.AnimationKeyframeBatchResult;
+import dev.turboism.sdk.cubism.model.AnimationLipSyncEffect;
 import dev.turboism.sdk.cubism.model.AnimationPasteMissingParameterPolicy;
 import dev.turboism.sdk.cubism.model.AnimationRetimeAnchor;
 import dev.turboism.sdk.cubism.model.AnimationScene;
@@ -38,6 +50,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -227,11 +240,16 @@ final class AnimationCurveWorkbenchUiTest {
                 assertFalse(dialog.pastePanel().isApplyEnabled());
                 assertFalse(dialog.retimePanel().isPreviewEnabled());
                 assertFalse(dialog.retimePanel().isApplyEnabled());
+                assertFalse(dialog.effectBakePanel().isBakeLipSyncEnabled());
+                assertFalse(dialog.effectBakePanel().isBakeEyeBlinkEnabled());
+                assertFalse(dialog.parameterBookmarkPanel().isWriteEnabled());
 
                 // Writes are strictly blocked while unavailable
                 assertNull(dialog.easingPanel().applyNow());
                 assertNull(dialog.pastePanel().applyNow());
                 assertNull(dialog.retimePanel().applyNow());
+                assertNull(dialog.effectBakePanel().bakeLipSyncNow());
+                assertNull(dialog.parameterBookmarkPanel().createBookmarkNow());
                 assertEquals(0, batchCalls.get());
                 assertEquals(0, pasteCalls.get());
                 assertEquals(0, retimeCalls.get());
@@ -246,6 +264,8 @@ final class AnimationCurveWorkbenchUiTest {
                 assertTrue(dialog.easingPanel().isPreviewEnabled());
                 assertTrue(dialog.pastePanel().isPreviewEnabled());
                 assertTrue(dialog.retimePanel().isPreviewEnabled());
+                assertTrue(dialog.effectBakePanel().isBakeLipSyncEnabled());
+                assertTrue(dialog.effectBakePanel().isBakeEyeBlinkEnabled());
             } finally {
                 dialog.dispose();
             }
@@ -306,9 +326,353 @@ final class AnimationCurveWorkbenchUiTest {
                 final String trackDisplay = trackCombo.getItemAt(0).toString();
                 assertTrue(trackDisplay.contains(zhBundle.getProperty("track.kind.live2d_model")));
                 assertFalse(trackDisplay.contains("LIVE2D_MODEL"));
+
+                // 4. EffectBakePanel TrackItem
+                final JComboBox<?> bakeTrackCombo = dialog.effectBakePanel().trackComboForTest();
+                final String bakeTrackDisplay = bakeTrackCombo.getItemAt(0).toString();
+                assertTrue(bakeTrackDisplay.contains(zhBundle.getProperty("track.kind.live2d_model")));
+                assertFalse(bakeTrackDisplay.contains("LIVE2D_MODEL"));
+
+                // 5. ParameterBookmarkPanel ConflictPolicyRenderer
+                final JComboBox<ParameterBookmarkConflictPolicy> policyCombo =
+                        dialog.parameterBookmarkPanel().conflictPolicyComboForTest();
+                @SuppressWarnings("unchecked")
+                final ListCellRenderer<ParameterBookmarkConflictPolicy> policyRenderer =
+                        (ListCellRenderer<ParameterBookmarkConflictPolicy>) policyCombo.getRenderer();
+                final Component renderedPolicy = policyRenderer.getListCellRendererComponent(
+                        new JList<>(), ParameterBookmarkConflictPolicy.OVERWRITE_SAME_TITLE, 1, false, false);
+                final String policyText = ((JLabel) renderedPolicy).getText();
+                assertEquals(zhBundle.getProperty("tab.bookmarks.policy.overwrite_same_title"), policyText);
+                assertFalse(policyText.contains("OVERWRITE_SAME_TITLE"));
             } finally {
                 dialog.dispose();
             }
+        });
+    }
+
+    @Test
+    void effectBakePanelHandlesSuccessEmptyTargetsMissingEffectAndUnsupportedHost() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless(), "Swing UI test requires Xvfb display");
+
+        final Properties bundle = loadBundle("en");
+        final AtomicReference<Boolean> lastClearArg = new AtomicReference<>();
+        final AtomicReference<String> lipSyncBehavior = new AtomicReference<>("success");
+        final AtomicInteger mutatedCount = new AtomicInteger();
+
+        final AnimationTrack modelTrack = (AnimationTrack) Proxy.newProxyInstance(
+                AnimationTrack.class.getClassLoader(),
+                new Class<?>[] {AnimationTrack.class},
+                (p, m, a) -> switch (m.getName()) {
+                    case "guid" -> "model-1";
+                    case "name" -> "HeroModel";
+                    case "kind" -> AnimationTrackKind.LIVE2D_MODEL;
+                    case "children" -> List.of();
+                    case "attributes" -> List.of();
+                    case "lipSyncEffect" ->
+                        Optional.of(new AnimationLipSyncEffect(
+                                true,
+                                "AudioLipSync",
+                                List.of(new ParameterId("ParamMouthOpenY")),
+                                Optional.empty(),
+                                false,
+                                false));
+                    case "eyeBlinkEffect" ->
+                        Optional.of(new AnimationEyeBlinkEffect(
+                                false, "AutoBlink", List.of(new ParameterId("ParamEyeLOpen")), false, false));
+                    case "bakeLipSyncToParameters" -> {
+                        lastClearArg.set((Boolean) a[0]);
+                        yield switch (lipSyncBehavior.get()) {
+                            case "empty" ->
+                                new AnimationTrack.EffectParameterBakeResult(List.of(), Map.of(), (Boolean) a[0]);
+                            case "missing" -> throw new IllegalStateException("LipSync effect not present");
+                            case "sceneClosed" -> throw new IllegalStateException("Active scene has been closed");
+                            case "unsupported" -> throw new UnsupportedOperationException("Host bake unsupported");
+                            default ->
+                                new AnimationTrack.EffectParameterBakeResult(
+                                        List.of(new ParameterId("ParamMouthOpenY")),
+                                        Map.of(new ParameterId("ParamMouthOpenY"), 15),
+                                        (Boolean) a[0]);
+                        };
+                    }
+                    case "bakeEyeBlinkToParameters" -> {
+                        lastClearArg.set((Boolean) a[0]);
+                        yield new AnimationTrack.EffectParameterBakeResult(
+                                List.of(new ParameterId("ParamEyeLOpen")),
+                                Map.of(new ParameterId("ParamEyeLOpen"), 6),
+                                (Boolean) a[0]);
+                    }
+                    default -> null;
+                });
+
+        final AnimationScene scene = (AnimationScene) Proxy.newProxyInstance(
+                AnimationScene.class.getClassLoader(),
+                new Class<?>[] {AnimationScene.class},
+                (p, m, a) -> switch (m.getName()) {
+                    case "guid" -> "scene-bake";
+                    case "name" -> "BakeScene";
+                    case "tracks" -> List.of(modelTrack);
+                    default -> null;
+                });
+
+        SwingUtilities.invokeAndWait(() -> {
+            final EffectBakePanel panel =
+                    new EffectBakePanel(scene, key -> bundle.getProperty(key, key), mutatedCount::incrementAndGet);
+            assertTrue(panel.isClearSourceEffectSelected());
+            assertTrue(panel.isBakeLipSyncEnabled());
+            assertTrue(panel.isBakeEyeBlinkEnabled());
+
+            // 1. Successful LipSync bake with clearSourceEffect = true
+            final AnimationTrack.EffectParameterBakeResult lipRes = panel.bakeLipSyncNow();
+            assertNotNull(lipRes);
+            assertEquals(Boolean.TRUE, lastClearArg.get());
+            assertEquals(1, mutatedCount.get());
+            assertTrue(panel.resultText().contains("ParamMouthOpenY"));
+            assertTrue(panel.resultText().contains("15"));
+            assertTrue(panel.resultText().contains(bundle.getProperty("tab.effectBake.result.sourceCleared")));
+
+            // 2. Successful EyeBlink bake with clearSourceEffect = false
+            panel.setClearSourceEffect(false);
+            final AnimationTrack.EffectParameterBakeResult eyeRes = panel.bakeEyeBlinkNow();
+            assertNotNull(eyeRes);
+            assertEquals(Boolean.FALSE, lastClearArg.get());
+            assertEquals(2, mutatedCount.get());
+            assertTrue(panel.resultText().contains("ParamEyeLOpen"));
+            assertTrue(panel.resultText().contains(bundle.getProperty("tab.effectBake.result.sourcePreserved")));
+
+            // 3. Empty target parameters -> document not modified, no mutation callback
+            lipSyncBehavior.set("empty");
+            final AnimationTrack.EffectParameterBakeResult emptyRes = panel.bakeLipSyncNow();
+            assertNotNull(emptyRes);
+            assertTrue(emptyRes.bakedParameterIds().isEmpty());
+            assertEquals(2, mutatedCount.get());
+            assertTrue(panel.resultText().contains("not modified"));
+
+            // 4. Missing effect -> IllegalStateException routed to effectMissing warning
+            lipSyncBehavior.set("missing");
+            assertNull(panel.bakeLipSyncNow());
+            assertTrue(panel.statusText().contains("not configured"));
+            assertTrue(panel.resultText().contains("LipSync effect not present"));
+
+            // 5. Non-effect-missing IllegalStateException (e.g. closed scene) -> shows real message, not effectMissing
+            lipSyncBehavior.set("sceneClosed");
+            assertNull(panel.bakeLipSyncNow());
+            assertFalse(panel.statusText().contains("not configured"));
+            assertTrue(panel.statusText().contains("Active scene has been closed"));
+            assertTrue(panel.resultText().contains("Active scene has been closed"));
+
+            // 6. Unsupported host -> disables bake buttons
+            lipSyncBehavior.set("unsupported");
+            assertNull(panel.bakeLipSyncNow());
+            assertFalse(panel.isBakeLipSyncEnabled());
+            assertFalse(panel.isBakeEyeBlinkEnabled());
+        });
+    }
+
+    @Test
+    void parameterBookmarkPanelSupportsCrudReorderFilterCopyAndFailClosedDegradation() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless(), "Swing UI test requires Xvfb display");
+
+        final Properties bundle = loadBundle("en");
+        final AtomicInteger mutatedCount = new AtomicInteger();
+        final List<String> ops = new ArrayList<>();
+        final AtomicReference<ParameterBookmarkCopyRequest> lastCopyRequest = new AtomicReference<>();
+
+        final ParameterBookmarkSnapshot b0 = new ParameterBookmarkSnapshot(
+                0,
+                "Head Pose",
+                List.of(new ParameterId("ParamAngleX")),
+                new ParameterBookmarkPosition(null, null, null, 0, 0));
+        final ParameterBookmarkSnapshot b1 = new ParameterBookmarkSnapshot(
+                1,
+                "Mouth Rig",
+                List.of(new ParameterId("ParamAngleY")),
+                new ParameterBookmarkPosition(null, null, null, 0, 0));
+        final ParameterBookmarkTrackSnapshot t0 =
+                new ParameterBookmarkTrackSnapshot("scene-bm-track-1", "HeroModel", List.of(b0, b1));
+        final ParameterBookmarkTrackSnapshot t1 =
+                new ParameterBookmarkTrackSnapshot("scene-bm-track-2", "AltOutfit", List.of());
+        final ParameterBookmarkSceneSnapshot snapshot = new ParameterBookmarkSceneSnapshot(
+                "BookmarkScene", "scene-bm", List.of("scene-bm-track-1", "scene-bm-track-2"), List.of(t0, t1));
+
+        final AnimationParameterBookmarkService service = new AnimationParameterBookmarkService() {
+            @Override
+            public ParameterBookmarkSceneSnapshot scene() {
+                return snapshot;
+            }
+
+            @Override
+            public ParameterBookmarkSceneSnapshot scene(final String sceneName) {
+                return snapshot;
+            }
+
+            @Override
+            public List<ParameterBookmarkSceneSnapshot> scenes() {
+                return List.of(snapshot);
+            }
+
+            @Override
+            public ParameterBookmarkSnapshot createLabel(final ParameterBookmarkCreateRequest request) {
+                ops.add("create:" + request.title() + ":" + request.paramIds().size());
+                return new ParameterBookmarkSnapshot(2, request.title(), request.paramIds(), request.position());
+            }
+
+            @Override
+            public ParameterBookmarkSceneSnapshot renameLabel(
+                    final String sceneName, final String trackGuid, final int labelIndex, final String title) {
+                ops.add("rename:" + labelIndex + ":" + title);
+                return snapshot;
+            }
+
+            @Override
+            public ParameterBookmarkSceneSnapshot updateLabelParameters(
+                    final String sceneName,
+                    final String trackGuid,
+                    final int labelIndex,
+                    final List<ParameterId> paramIds) {
+                ops.add("updateParams:" + labelIndex + ":" + paramIds.size());
+                return snapshot;
+            }
+
+            @Override
+            public ParameterBookmarkSceneSnapshot updateLabelPosition(
+                    final String sceneName,
+                    final String trackGuid,
+                    final int labelIndex,
+                    final ParameterBookmarkPosition position) {
+                return snapshot;
+            }
+
+            @Override
+            public ParameterBookmarkSceneSnapshot deleteLabel(
+                    final String sceneName, final String trackGuid, final int labelIndex) {
+                ops.add("delete:" + labelIndex);
+                return snapshot;
+            }
+
+            @Override
+            public ParameterBookmarkSceneSnapshot moveLabel(
+                    final String sceneName, final String trackGuid, final int fromIndex, final int toIndex) {
+                ops.add("moveLabel:" + fromIndex + "->" + toIndex);
+                return snapshot;
+            }
+
+            @Override
+            public ParameterBookmarkSceneSnapshot moveCarrierTrack(
+                    final String sceneName, final String trackGuid, final int toIndex) {
+                ops.add("moveTrack:" + trackGuid + "->" + toIndex);
+                return snapshot;
+            }
+
+            @Override
+            public ParameterBookmarkCopyResult copyLabels(final ParameterBookmarkCopyRequest request) {
+                lastCopyRequest.set(request);
+                ops.add("copy:" + request.conflictPolicy().name());
+                return new ParameterBookmarkCopyResult(
+                        1,
+                        1,
+                        List.of(new ParameterBookmarkCopyTarget(
+                                "scene-bm-track-2",
+                                List.of("Head Pose"),
+                                List.of("Mouth Rig: duplicate parameters"),
+                                List.of(new ParameterId("ParamAngleY")))));
+            }
+        };
+
+        final AnimationScene scene = multiItemScene(
+                "scene-bm", "BookmarkScene", new AtomicInteger(), new AtomicInteger(), new AtomicInteger());
+
+        SwingUtilities.invokeAndWait(() -> {
+            final ParameterBookmarkPanel panel = new ParameterBookmarkPanel(
+                    scene,
+                    key -> bundle.getProperty(key, key),
+                    () -> Optional.of(service),
+                    mutatedCount::incrementAndGet);
+            assertTrue(panel.isWriteEnabled());
+            assertFalse(panel.isServiceUnavailable());
+            assertEquals(2, panel.carrierTrackListForTest().getModel().getSize());
+            assertEquals(2, panel.bookmarkListForTest().getModel().getSize());
+
+            // Target carrier tracks must NOT be preselected by default (prevents accidental bulk copy)
+            assertEquals(0, panel.targetTrackListForTest().getSelectedIndices().length);
+            assertFalse(panel.copyLabelsButtonForTest().isEnabled());
+            assertNull(panel.copyBookmarksNow());
+            assertEquals(bundle.getProperty("tab.bookmarks.error.noTargetTracks"), panel.statusText());
+
+            // Selecting a saved bookmark syncs titleField when clean, but preserves unsaved user edits
+            assertEquals("Head Pose", panel.titleFieldForTest().getText());
+            panel.bookmarkListForTest().setSelectedIndex(1);
+            assertEquals("Mouth Rig", panel.titleFieldForTest().getText());
+            panel.titleFieldForTest().setText("Unsaved Draft Title");
+            panel.bookmarkListForTest().setSelectedIndex(0);
+            assertEquals("Unsaved Draft Title", panel.titleFieldForTest().getText());
+            panel.rebindScene(scene, false);
+            assertEquals("Unsaved Draft Title", panel.titleFieldForTest().getText());
+
+            // Keyword filter by parameter ID
+            panel.searchFieldForTest().setText("ParamAngleY");
+            assertEquals(1, panel.bookmarkListForTest().getModel().getSize());
+            assertTrue(panel.bookmarkListForTest()
+                    .getModel()
+                    .getElementAt(0)
+                    .toString()
+                    .contains("Mouth Rig"));
+            assertEquals("Unsaved Draft Title", panel.titleFieldForTest().getText());
+            panel.searchFieldForTest().setText("");
+            assertEquals(2, panel.bookmarkListForTest().getModel().getSize());
+
+            // Create, Rename, Update Parameters, Move Label, Move Carrier Track, Delete
+            panel.bookmarkListForTest().setSelectedIndex(0);
+            panel.titleFieldForTest().setText("New Group");
+            panel.parameterListForTest().setSelectedIndices(new int[] {0, 1});
+            assertNotNull(panel.createBookmarkNow());
+            // Saving clears dirty state so subsequent bookmark selection syncs titleField again
+            panel.bookmarkListForTest().setSelectedIndex(1);
+            assertEquals("Mouth Rig", panel.titleFieldForTest().getText());
+            panel.bookmarkListForTest().setSelectedIndex(0);
+            assertEquals("Head Pose", panel.titleFieldForTest().getText());
+            panel.titleFieldForTest().setText("New Group");
+            panel.parameterListForTest().setSelectedIndices(new int[] {0, 1});
+            assertNotNull(panel.renameSelectedBookmarkNow());
+            assertNotNull(panel.updateSelectedParametersNow());
+            assertNotNull(panel.moveSelectedBookmarkNow(1));
+            assertNotNull(panel.moveSelectedCarrierTrackNow(1));
+            assertNotNull(panel.deleteSelectedBookmarkNow());
+
+            // Cross-track copy requires explicit target track selection
+            panel.targetTrackListForTest().setSelectedIndices(new int[] {0});
+            assertTrue(panel.copyLabelsButtonForTest().isEnabled());
+            panel.copySelectedOnlyCheckboxForTest().setSelected(true);
+            panel.bookmarkListForTest().setSelectedIndices(new int[] {0});
+            panel.conflictPolicyComboForTest().setSelectedItem(ParameterBookmarkConflictPolicy.OVERWRITE_SAME_TITLE);
+            final ParameterBookmarkCopyResult copyRes = panel.copyBookmarksNow();
+            assertNotNull(copyRes);
+            assertEquals(1, copyRes.copiedCount());
+            assertEquals(1, copyRes.skippedCount());
+            assertEquals(List.of(0), lastCopyRequest.get().labelIndices());
+            assertEquals(
+                    ParameterBookmarkConflictPolicy.OVERWRITE_SAME_TITLE,
+                    lastCopyRequest.get().conflictPolicy());
+            assertTrue(panel.resultText().contains("Head Pose"));
+            assertTrue(panel.resultText().contains("duplicate parameters"));
+            assertTrue(panel.resultText().contains("ParamAngleY"));
+            assertEquals(7, mutatedCount.get());
+            assertTrue(ops.contains("create:New Group:2"));
+            assertTrue(ops.contains("rename:0:New Group"));
+            assertTrue(ops.contains("updateParams:0:2"));
+            assertTrue(ops.contains("moveLabel:0->1"));
+            assertTrue(ops.contains("moveTrack:scene-bm-track-1->1"));
+            assertTrue(ops.contains("delete:0"));
+            assertTrue(ops.contains("copy:OVERWRITE_SAME_TITLE"));
+
+            // Fail-closed degradation when service is unavailable
+            final ParameterBookmarkPanel unavailablePanel = new ParameterBookmarkPanel(
+                    scene,
+                    key -> bundle.getProperty(key, key),
+                    () -> Optional.of(AnimationParameterBookmarkService.unavailable()),
+                    () -> {});
+            assertTrue(unavailablePanel.isServiceUnavailable());
+            assertFalse(unavailablePanel.isWriteEnabled());
+            assertNull(unavailablePanel.createBookmarkNow());
         });
     }
 
