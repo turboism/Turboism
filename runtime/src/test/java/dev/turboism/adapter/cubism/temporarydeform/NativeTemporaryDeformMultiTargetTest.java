@@ -401,6 +401,48 @@ class NativeTemporaryDeformMultiTargetTest {
     }
 
     @Test
+    void warpDeformerMissingSetUpdatedFlagSilentlyFallsBackAndNegativeCaches() throws Exception {
+        final CountingGVectorLoader loader = new CountingGVectorLoader();
+        final Class<?> refClass = loader.loadClass("fixture.StubArtMeshPointRef");
+        final MethodHandle refCtor = HostHandleBinder.constructor(refClass, float.class, float.class);
+        final Object ref0 = HostHandleBinder.invokeFloat2(refCtor, 1.0F, 2.0F);
+        final Object ref1 = HostHandleBinder.invokeFloat2(refCtor, 3.0F, 4.0F);
+        final Object ref2 = HostHandleBinder.invokeFloat2(refCtor, 5.0F, 6.0F);
+        final Object ref3 = HostHandleBinder.invokeFloat2(refCtor, 7.0F, 8.0F);
+
+        final MinimalWarpDeformerSource source = new MinimalWarpDeformerSource("Warp_Minimal", 1, 1);
+        final MinimalWarpDeformer deformer = new MinimalWarpDeformer(source, List.of(ref0, ref1, ref2, ref3));
+        final ModelWithoutUpdate model = new ModelWithoutUpdate();
+
+        final NativeWarpDeformerTargetAdapter adapter = new NativeWarpDeformerTargetAdapter(
+                deformer, model, 2, loader, "com.live2d.cubism.doc.model.extension.warpBezier.d");
+
+        adapter.snapshotStrokeBaseline();
+        adapter.applyConversionDeltas(Map.of(0, new Point2(2.0F, -1.0F), 3, new Point2(-1.5F, 2.5F)));
+        assertEquals(
+                List.of(
+                        new Point2(3.0F, 1.0F),
+                        new Point2(3.0F, 4.0F),
+                        new Point2(5.0F, 6.0F),
+                        new Point2(5.5F, 10.5F)),
+                adapter.conversionGrid().points());
+
+        // Second drag frame reuses negative-cached Optional.empty() for missing update/setUpdatedFlag.
+        adapter.applyConversionDeltas(Map.of(1, new Point2(0.5F, 1.5F)));
+        assertEquals(
+                List.of(
+                        new Point2(3.0F, 1.0F),
+                        new Point2(3.5F, 5.5F),
+                        new Point2(5.0F, 6.0F),
+                        new Point2(5.5F, 10.5F)),
+                adapter.conversionGrid().points());
+        assertTrue(HostHandleBinder.optionalMethod(model.getClass(), "update").isEmpty());
+        assertTrue(HostHandleBinder.optionalMethod(
+                        source.getClass(), ReviewedResourceTable.hostSymbol("aCDeformerSource.setUpdatedFlag"))
+                .isEmpty());
+    }
+
+    @Test
     void batchedDragCoalescesModelUpdatesAcrossMultipleIndependentTargets() throws Exception {
         final CountingGVectorLoader loader = new CountingGVectorLoader();
         final Class<?> refClass = loader.loadClass("fixture.StubArtMeshPointRef");
@@ -1376,6 +1418,52 @@ class NativeTemporaryDeformMultiTargetTest {
 
         public List<Object> getBezierControllerCache_forEditor() {
             return List.of(cache);
+        }
+    }
+
+    public static final class MinimalWarpDeformerSource {
+        private final String id;
+        private final int col;
+        private final int row;
+
+        MinimalWarpDeformerSource(final String id, final int col, final int row) {
+            this.id = id;
+            this.col = col;
+            this.row = row;
+        }
+
+        public String getId() {
+            return id;
+        }
+
+        public int getCol() {
+            return col;
+        }
+
+        public int getRow() {
+            return row;
+        }
+    }
+
+    public static final class MinimalWarpDeformer {
+        private final MinimalWarpDeformerSource source;
+        private final List<Object> refs;
+
+        MinimalWarpDeformer(final MinimalWarpDeformerSource source, final List<Object> refs) {
+            this.source = source;
+            this.refs = refs;
+        }
+
+        public MinimalWarpDeformerSource getSource() {
+            return source;
+        }
+
+        public List<Object> getAllPointRefEx() {
+            return refs;
+        }
+
+        public List<Object> getBezierControllerCache_forEditor() {
+            return List.of();
         }
     }
 
