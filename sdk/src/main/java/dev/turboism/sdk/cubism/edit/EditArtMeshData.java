@@ -14,13 +14,17 @@ import java.util.Optional;
  * block reports the mesh's {@code Vertices} as a vertex <em>count</em> — it does not
  * return UVs, triangles, or per-vertex coordinates.
  *
+ * <p>Direct construction enforces {@code drawOrder} in {@code [0, 1000]} and {@code opacity} in
+ * {@code [0.0, 100.0]} percent; runtime {@code GetObject} reads clamp any out-of-range Cubism
+ * host form values into these bounds with a warning diagnostic.</p>
+ *
  * @param name the name
  * @param parentId the parent ID
  * @param parentDeformerId the parent deformer ID
  * @param clippingIds the clipping IDs
  * @param reverseMask the reverse mask
- * @param drawOrder the draw order
- * @param opacity the opacity
+ * @param drawOrder the draw order in {@code [0, 1000]}
+ * @param opacity the opacity percentage in {@code [0.0, 100.0]} ({@code 100.0} = fully opaque)
  * @param multiplyColor the multiply color
  * @param screenColor the screen color
  * @param colorBlend the color blend
@@ -55,8 +59,8 @@ public record EditArtMeshData(
      * @param parentDeformerId the parent deformer ID
      * @param clippingIds the clipping IDs
      * @param reverseMask the reverse mask
-     * @param drawOrder the draw order
-     * @param opacity the opacity
+     * @param drawOrder the draw order in {@code [0, 1000]}
+     * @param opacity the opacity percentage in {@code [0.0, 100.0]} ({@code 100.0} = fully opaque)
      * @param multiplyColor the multiply color
      * @param screenColor the screen color
      * @param colorBlend the color blend
@@ -70,8 +74,11 @@ public record EditArtMeshData(
         Objects.requireNonNull(parentId, "parentId");
         Objects.requireNonNull(parentDeformerId, "parentDeformerId");
         clippingIds = List.copyOf(Objects.requireNonNull(clippingIds, "clippingIds"));
-        if (!Double.isFinite(opacity)) {
-            throw new IllegalArgumentException("opacity must be finite");
+        if (drawOrder < 0 || drawOrder > 1000) {
+            throw new IllegalArgumentException("drawOrder must be in [0, 1000], got: " + drawOrder);
+        }
+        if (!Double.isFinite(opacity) || opacity < 0.0 || opacity > 100.0) {
+            throw new IllegalArgumentException("opacity must be in [0.0, 100.0] percent, got: " + opacity);
         }
         Objects.requireNonNull(multiplyColor, "multiplyColor");
         Objects.requireNonNull(screenColor, "screenColor");

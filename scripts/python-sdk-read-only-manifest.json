@@ -4163,7 +4163,15 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/BlendShapeOperations",
+    "method": "metadata",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/BlendShapeOperations",
     "method": "snapshot",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/BlendShapeOperations",
+    "method": "weightLimits",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/Canvas",

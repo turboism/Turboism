@@ -7,11 +7,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.sdk.cubism.CubismPlugin;
+import dev.turboism.sdk.cubism.event.PartNameEvent;
+import dev.turboism.sdk.cubism.event.PartOpacityEvent;
 import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.PartId;
+import dev.turboism.sdk.event.SubscribeEvent;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.PluginLogger;
+import dev.turboism.sdk.plugin.TurboismPlugin;
 import dev.turboism.test.Stubs;
 import dev.turboism.testkit.RuntimeTestKit;
 import java.util.ArrayList;
@@ -318,6 +322,203 @@ class PartHookRegistryTest {
             coordinator.setOpacity(part, 0.9F, value -> part.opacity = value);
             coordinator.awaitIdle();
             assertEquals(List.of(), secondEvents);
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void brokerRegistrationPreservesEntrypointOrdinalAcrossMixedNonTargetPlugins() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try (PartLifecycleCoordinator coordinator = new PartLifecycleCoordinator();
+                DisposableScope scope = new DisposableScope()) {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            coordinator.attachEventBroker(broker);
+            final PartHookRegistry registry = new PartHookRegistry(coordinator);
+            final RuntimeEventBroker.Owner owner = broker.admit("plugin-mixed");
+            final List<String> order = new CopyOnWriteArrayList<>();
+
+            final TurboismPlugin nonTargetFirst = new TurboismPlugin() {};
+            final CubismPlugin firstHook = new CubismPlugin() {
+                @Override
+                public String beforeSetPartName(final Part part, final String name) {
+                    order.add("first");
+                    return name + "-1";
+                }
+            };
+            final TurboismPlugin nonTargetMiddle = new TurboismPlugin() {};
+            final CubismPlugin secondHook = new CubismPlugin() {
+                @Override
+                public String beforeSetPartName(final Part part, final String name) {
+                    order.add("second");
+                    return name + "-3";
+                }
+            };
+
+            registry.register(
+                    descriptor("plugin-mixed"),
+                    List.of(nonTargetFirst, firstHook, nonTargetMiddle, secondHook),
+                    logger(),
+                    scope,
+                    broker,
+                    owner.key());
+            broker.subscribeAdapter(owner.key(), PartNameEvent.Before.class, 2, 0, event -> {
+                order.add("middle-probe");
+                event.setName(event.name() + "-2");
+            });
+            owner.activate();
+
+            final MutablePart part = new MutablePart();
+            coordinator.setName(part, "Base", value -> part.name = value);
+            coordinator.awaitIdle();
+
+            assertEquals(List.of("first", "middle-probe", "second"), order);
+            assertEquals("Base-1-2-3", part.name);
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void brokerRegistrationEnforcesObserveOnlyAndInterceptOnlyPermissions() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try (PartLifecycleCoordinator coordinator = new PartLifecycleCoordinator();
+                DisposableScope observeScope = new DisposableScope();
+                DisposableScope interceptScope = new DisposableScope()) {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            coordinator.attachEventBroker(broker);
+            final PartHookRegistry registry = new PartHookRegistry(coordinator);
+
+            final RuntimeEventBroker.Owner observeOwner = broker.admit("plugin-observe-only");
+            final List<String> observeEvents = new CopyOnWriteArrayList<>();
+            final CountDownLatch observeDelivered = new CountDownLatch(2);
+            registry.register(
+                    descriptor(
+                            "plugin-observe-only", List.of(Stubs.permissionRef(PartHookRegistry.OBSERVE_PERMISSION))),
+                    List.of(new CubismPlugin() {
+                        @Override
+                        public float beforeSetPartOpacity(final Part part, final float opacity) {
+                            observeEvents.add("before");
+                            return opacity * 0.5F;
+                        }
+
+                        @Override
+                        public void onPartOpacityChanged(
+                                final Part part, final float oldOpacity, final float newOpacity) {
+                            observeEvents.add("on:" + newOpacity);
+                            observeDelivered.countDown();
+                        }
+
+                        @Override
+                        public void afterSetPartOpacity(final Part part, final float opacity) {
+                            observeEvents.add("after:" + opacity);
+                            observeDelivered.countDown();
+                        }
+                    }),
+                    logger(),
+                    observeScope,
+                    broker,
+                    observeOwner.key());
+            observeOwner.activate();
+
+            final MutablePart observePart = new MutablePart();
+            coordinator.setOpacity(observePart, 0.5F, value -> observePart.opacity = value);
+            assertTrue(observeDelivered.await(1, TimeUnit.SECONDS));
+            assertEquals(0.5F, observePart.opacity);
+            assertEquals(List.of("on:0.5", "after:0.5"), observeEvents);
+            registry.unregister(observeOwner.key());
+
+            final RuntimeEventBroker.Owner interceptOwner = broker.admit("plugin-intercept-only");
+            final List<String> interceptEvents = new CopyOnWriteArrayList<>();
+            registry.register(
+                    descriptor(
+                            "plugin-intercept-only",
+                            List.of(Stubs.permissionRef(PartHookRegistry.INTERCEPT_PERMISSION))),
+                    List.of(new CubismPlugin() {
+                        @Override
+                        public float beforeSetPartOpacity(final Part part, final float opacity) {
+                            interceptEvents.add("before:" + opacity);
+                            return opacity * 0.5F;
+                        }
+
+                        @Override
+                        public void onPartOpacityChanged(
+                                final Part part, final float oldOpacity, final float newOpacity) {
+                            interceptEvents.add("on:" + newOpacity);
+                        }
+
+                        @Override
+                        public void afterSetPartOpacity(final Part part, final float opacity) {
+                            interceptEvents.add("after:" + opacity);
+                        }
+                    }),
+                    logger(),
+                    interceptScope,
+                    broker,
+                    interceptOwner.key());
+            interceptOwner.activate();
+
+            final MutablePart interceptPart = new MutablePart();
+            coordinator.setOpacity(interceptPart, 0.5F, value -> interceptPart.opacity = value);
+            coordinator.awaitIdle();
+            assertEquals(0.25F, interceptPart.opacity);
+            assertEquals(List.of("before:0.5"), interceptEvents);
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void brokerRegistrationSkipsLegacyHooksWhenEntrypointSubscribesToSameEvent() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try (PartLifecycleCoordinator coordinator = new PartLifecycleCoordinator()) {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            coordinator.attachEventBroker(broker);
+            final PartHookRegistry registry = new PartHookRegistry(coordinator);
+            final RuntimeEventBroker.Owner owner = broker.admit("plugin-dedupe");
+            final List<String> events = new CopyOnWriteArrayList<>();
+            final CountDownLatch delivered = new CountDownLatch(1);
+
+            registry.register(
+                    descriptor("plugin-dedupe"),
+                    List.of(new CubismPlugin() {
+                        @SubscribeEvent
+                        public void onBeforeOpacity(final PartOpacityEvent.Before event) {}
+
+                        @SubscribeEvent
+                        public void onOpacityChanged(final PartOpacityEvent.On event) {}
+
+                        @Override
+                        public float beforeSetPartOpacity(final Part part, final float opacity) {
+                            events.add("legacy-before");
+                            return opacity * 0.25F;
+                        }
+
+                        @Override
+                        public void onPartOpacityChanged(
+                                final Part part, final float oldOpacity, final float newOpacity) {
+                            events.add("legacy-on");
+                        }
+
+                        @Override
+                        public void afterSetPartOpacity(final Part part, final float opacity) {
+                            events.add("legacy-after:" + opacity);
+                            delivered.countDown();
+                        }
+                    }),
+                    logger(),
+                    null,
+                    broker,
+                    owner.key());
+            owner.activate();
+
+            final MutablePart part = new MutablePart();
+            coordinator.setOpacity(part, 0.5F, value -> part.opacity = value);
+            assertTrue(delivered.await(1, TimeUnit.SECONDS));
+            coordinator.awaitIdle();
+            assertEquals(0.5F, part.opacity);
+            assertEquals(List.of("legacy-after:0.5"), events);
+            registry.unregister(owner.key());
         } finally {
             scheduler.shutdown();
         }
