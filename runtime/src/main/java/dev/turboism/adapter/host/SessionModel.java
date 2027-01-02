@@ -349,6 +349,16 @@ final class SessionModel
                     }
 
                     @Override
+                    public Metadata metadata() {
+                        return host.current(generation, ignored -> blend.metadata(), delegate);
+                    }
+
+                    @Override
+                    public List<WeightLimit> weightLimits() {
+                        return host.current(generation, ignored -> blend.weightLimits(), delegate);
+                    }
+
+                    @Override
                     public void bind(List<Float> keys) {
                         host.guardedVoid(generation, () -> blend.bind(keys));
                     }

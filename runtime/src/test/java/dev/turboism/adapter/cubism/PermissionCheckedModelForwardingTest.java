@@ -1052,6 +1052,18 @@ class PermissionCheckedModelForwardingTest {
             }
 
             @Override
+            public Metadata metadata() {
+                calls.add("metadata");
+                return new Metadata("src", "base", List.of(), List.of());
+            }
+
+            @Override
+            public List<WeightLimit> weightLimits() {
+                calls.add("weightLimits");
+                return List.of();
+            }
+
+            @Override
             public void bind(final List<Float> keys) {
                 calls.add("bind");
             }
@@ -1143,6 +1155,10 @@ class PermissionCheckedModelForwardingTest {
         final var target = ParameterBindingTarget.artMesh(new ArtMeshId("ArtMeshA"));
         final var blend = model.parameterBindings(PARAMETER_ID).blendShapes(target);
 
+        assertEquals(
+                new dev.turboism.sdk.cubism.model.BlendShapeOperations.Metadata("src", "base", List.of(), List.of()),
+                blend.metadata());
+        assertEquals(List.of(), blend.weightLimits());
         blend.deleteKey(0.5f);
         blend.unbind();
         blend.moveKey(0.5f, 0.75f);
@@ -1152,7 +1168,7 @@ class PermissionCheckedModelForwardingTest {
         assertEquals(java.util.Map.of("f1", color), blend.formMultiplyColors());
         blend.writeScreenColor(1f, color);
         assertEquals(java.util.Map.of("f1", color), blend.formScreenColors());
-        assertEquals(9, calls.size());
+        assertEquals(11, calls.size());
         calls.clear();
 
         // Revoked write permission blocks every write method without touching delegate
@@ -1168,6 +1184,8 @@ class PermissionCheckedModelForwardingTest {
         // Revoked read permission blocks every read method without touching delegate
         write[0] = true;
         read[0] = false;
+        assertThrows(CubismPermissionException.class, blend::metadata);
+        assertThrows(CubismPermissionException.class, blend::weightLimits);
         assertThrows(CubismPermissionException.class, blend::formDrawOrders);
         assertThrows(CubismPermissionException.class, blend::formMultiplyColors);
         assertThrows(CubismPermissionException.class, blend::formScreenColors);
@@ -1176,6 +1194,8 @@ class PermissionCheckedModelForwardingTest {
         // Inactive scope rejects every method without touching delegate
         read[0] = true;
         active[0] = false;
+        assertThrows(IllegalStateException.class, blend::metadata);
+        assertThrows(IllegalStateException.class, blend::weightLimits);
         assertThrows(IllegalStateException.class, () -> blend.deleteKey(0.5f));
         assertThrows(IllegalStateException.class, blend::unbind);
         assertThrows(IllegalStateException.class, () -> blend.moveKey(0.5f, 0.75f));

@@ -593,7 +593,8 @@ abstract class EditorModelAccessSupport {
                     authoringCoordinator,
                     EditorModelAccessSupport.this::authoringParticipationBinding,
                     authoringWriter,
-                    parameterCallSites);
+                    parameterCallSites,
+                    () -> objectReadAccess.bindingReads().activeReadSnapshot(identity, source, model));
         }
 
         @Override

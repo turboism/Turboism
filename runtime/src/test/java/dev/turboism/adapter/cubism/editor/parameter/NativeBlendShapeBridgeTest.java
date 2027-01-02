@@ -863,8 +863,250 @@ class NativeBlendShapeBridgeTest {
         });
     }
 
+    @Test
+    void metadataAndWeightLimitsDecodeZeroVerticesAndSucceedOnDenseMeshAboveMaxPoints() throws Exception {
+        edt(ParameterBindingTargetType.ART_MESH, f -> {
+            f.enableWeightConstraints();
+            f.source.grid.bindings.clear();
+            f.source.grid.rows.clear();
+            f.source.forms.clear();
+            final int vertices = 40_000; // exceeds MAX_POINTS = 32768
+            final float[] densePositions = new float[vertices * 2];
+            for (int i = 0; i < vertices; i++) {
+                densePositions[i * 2] = i * 0.25f;
+                densePositions[i * 2 + 1] = i * 0.125f;
+            }
+            f.source.positions = densePositions;
+            f.source.forms.add(new EditorArtMeshMorphFixture.NativeForm(f.source, "base-dense", densePositions));
+            for (int p = 0; p < 16; p++) {
+                f.model.parameters.add(new EditorArtMeshMorphFixture.Definition("p" + p, false));
+            }
+
+            final var bridge = bridge(f, ParameterBindingTargetType.ART_MESH, "m");
+            assertEquals(
+                    COMMITTED,
+                    f.transaction(() -> bridge.bind(List.of(0f, 0.5f, 1f))).outcome());
+            final var limits = List.of(
+                    new BlendShapeOperations.WeightLimit(new ParameterId("Paramp0"), 0.5f, 0.75f),
+                    new BlendShapeOperations.WeightLimit(new ParameterId("Paramp1"), 0.25f, 0.5f));
+            assertEquals(
+                    COMMITTED,
+                    f.transaction(() -> bridge.setWeightLimits(limits)).outcome());
+
+            // snapshot() fails closed on dense meshes > MAX_POINTS (32768)
+            assertThrows(UnsupportedOperationException.class, bridge::snapshot);
+
+            // metadata() succeeds with 0 vertex decodes and returns exact structure
+            f.resetReadCounters();
+            final var meta = bridge.metadata();
+            assertEquals(0, f.positionsReads, "metadata() must decode 0 vertex positions");
+            assertEquals("base-dense", meta.baseFormGuid());
+            assertEquals(2, meta.keys().size());
+            assertEquals(
+                    List.of(0.5f, 1f),
+                    meta.keys().stream()
+                            .map(BlendShapeOperations.KeyMetadata::value)
+                            .sorted()
+                            .toList());
+            assertEquals(limits, meta.weightLimits());
+
+            // weightLimits() succeeds with 0 vertex decodes and 0 keyform scans
+            f.resetReadCounters();
+            assertEquals(limits, bridge.weightLimits());
+            assertEquals(0, f.positionsReads, "weightLimits() must decode 0 vertex positions");
+            assertEquals(0, f.formGuidReads, "weightLimits() must not scan keyforms");
+        });
+    }
+
+    @Test
+    void readScopeSharesParameterIndexAcrossCallsAndInvalidatesOnWrite() throws Exception {
+        edt(ParameterBindingTargetType.ART_MESH, f -> {
+            f.enableWeightConstraints();
+            for (int p = 0; p < 100; p++) {
+                f.model.parameters.add(new EditorArtMeshMorphFixture.Definition("p" + p, false));
+            }
+            final var readCore = new dev.turboism.adapter.cubism.editor.object.EditorObjectReadCore(
+                    f.resolver, (id, model) -> {}, null);
+            final java.util.function.Supplier<
+                            dev.turboism.adapter.cubism.editor.object.EditorObjectReadCore.ReadSnapshotState>
+                    readSnapshot = () -> readCore.activeReadSnapshot("model", f.model, f.model);
+            final var bridgeM = bridge(f, ParameterBindingTargetType.ART_MESH, "m", readSnapshot);
+            final var bridgeN = bridge(f, ParameterBindingTargetType.ART_MESH, "n", readSnapshot);
+
+            assertEquals(
+                    COMMITTED,
+                    f.transaction(() -> bridgeM.bind(List.of(0f, 1f))).outcome());
+            assertEquals(
+                    COMMITTED,
+                    f.transaction(() -> bridgeN.bind(List.of(0f, 1f))).outcome());
+            final var limitsM = List.of(
+                    new BlendShapeOperations.WeightLimit(new ParameterId("Paramp0"), 0.5f, 0.5f),
+                    new BlendShapeOperations.WeightLimit(new ParameterId("Paramp1"), 0.5f, 0.25f));
+            final var limitsN = List.of(new BlendShapeOperations.WeightLimit(new ParameterId("Paramp2"), 0.5f, 0.75f));
+            assertEquals(
+                    COMMITTED,
+                    f.transaction(() -> bridgeM.setWeightLimits(limitsM)).outcome());
+            assertEquals(
+                    COMMITTED,
+                    f.transaction(() -> bridgeN.setWeightLimits(limitsN)).outcome());
+
+            // Inside ReadScope: ParameterIndex is built once and shared across metadata, weightLimits, and snapshot
+            f.resetReadCounters();
+            try (var ignored = readCore.openReadSnapshotScope()) {
+                assertEquals(limitsM, bridgeM.metadata().weightLimits());
+                assertEquals(limitsM, bridgeM.weightLimits());
+                assertEquals(limitsN, bridgeN.weightLimits());
+                assertEquals(limitsM, bridgeM.snapshot().weightLimits());
+                assertEquals(1, f.parametersReads, "ReadScope must share ParameterIndex across all reads");
+
+                // Write invalidates ReadScope cache immediately via HostReadEpoch
+                dev.turboism.ui.host.HostReadEpoch.noteHostWrite();
+                assertEquals(limitsN, bridgeN.weightLimits());
+                assertEquals(
+                        2,
+                        f.parametersReads,
+                        "Host write must invalidate cached ParameterIndex immediately within ReadScope");
+            }
+
+            // Outside ReadScope: each call enumerates parameters freshly without retaining state
+            f.resetReadCounters();
+            assertEquals(limitsM, bridgeM.metadata().weightLimits());
+            assertEquals(limitsN, bridgeN.weightLimits());
+            assertEquals(2, f.parametersReads, "Reads outside ReadScope must not cache ParameterIndex");
+            readCore.close();
+        });
+    }
+
+    @Test
+    void metadataAndReadScopeBenchmarkComparedToSnapshot() throws Exception {
+        edt(ParameterBindingTargetType.ART_MESH, f -> {
+            f.enableWeightConstraints();
+            f.source.grid.bindings.clear();
+            f.source.grid.rows.clear();
+            f.source.forms.clear();
+            final int vertices = 4096;
+            final float[] basePositions = new float[vertices * 2];
+            for (int i = 0; i < vertices; i++) {
+                basePositions[i * 2] = i * 0.5f;
+                basePositions[i * 2 + 1] = i * 0.25f;
+            }
+            f.source.positions = basePositions;
+            f.source.forms.add(new EditorArtMeshMorphFixture.NativeForm(f.source, "base", basePositions));
+            for (int p = 0; p < 120; p++) {
+                f.model.parameters.add(new EditorArtMeshMorphFixture.Definition("p" + p, false));
+            }
+            final var readCore = new dev.turboism.adapter.cubism.editor.object.EditorObjectReadCore(
+                    f.resolver, (id, model) -> {}, null);
+            final java.util.function.Supplier<
+                            dev.turboism.adapter.cubism.editor.object.EditorObjectReadCore.ReadSnapshotState>
+                    readSnapshot = () -> readCore.activeReadSnapshot("model", f.model, f.model);
+            final var bridgeM = bridge(f, ParameterBindingTargetType.ART_MESH, "m", readSnapshot);
+            final var bridgeN = bridge(f, ParameterBindingTargetType.ART_MESH, "n", readSnapshot);
+            assertEquals(
+                    COMMITTED,
+                    f.transaction(() -> bridgeM.bind(List.of(0f, 0.25f, 0.5f, 1f)))
+                            .outcome());
+            assertEquals(
+                    COMMITTED,
+                    f.transaction(() -> bridgeN.bind(List.of(0f, 0.5f, 1f))).outcome());
+            final var limits = new java.util.ArrayList<BlendShapeOperations.WeightLimit>();
+            for (int i = 0; i < 32; i++) {
+                limits.add(new BlendShapeOperations.WeightLimit(new ParameterId("Paramp" + i), 0.5f, 0.5f));
+            }
+            assertEquals(
+                    COMMITTED,
+                    f.transaction(() -> bridgeM.setWeightLimits(limits)).outcome());
+            assertEquals(
+                    COMMITTED,
+                    f.transaction(() -> bridgeN.setWeightLimits(limits)).outcome());
+
+            // Warmup
+            for (int i = 0; i < 10; i++) {
+                bridgeM.snapshot();
+                bridgeM.metadata();
+                bridgeN.weightLimits();
+            }
+
+            final int iterations = 20;
+            // Before: B+1 full snapshot() calls without ReadScope
+            f.resetReadCounters();
+            final long tBefore = System.nanoTime();
+            for (int i = 0; i < iterations; i++) {
+                bridgeM.snapshot();
+                bridgeM.snapshot();
+                bridgeN.snapshot();
+            }
+            final long beforeNs = System.nanoTime() - tBefore;
+            final int beforePosReads = f.positionsReads;
+            final int beforeParamReads = f.parametersReads;
+
+            // After (includeGeometry=false): 1 metadata() + B weightLimits() inside 1 ReadScope
+            f.resetReadCounters();
+            final long tAfterMeta = System.nanoTime();
+            for (int i = 0; i < iterations; i++) {
+                try (var ignored = readCore.openReadSnapshotScope()) {
+                    bridgeM.metadata();
+                    bridgeM.weightLimits();
+                    bridgeN.weightLimits();
+                }
+            }
+            final long afterMetaNs = System.nanoTime() - tAfterMeta;
+            final int afterMetaPosReads = f.positionsReads;
+            final int afterMetaParamReads = f.parametersReads;
+
+            // After (includeGeometry=true): 1 snapshot() + B weightLimits() inside 1 ReadScope
+            f.resetReadCounters();
+            final long tAfterGeom = System.nanoTime();
+            for (int i = 0; i < iterations; i++) {
+                try (var ignored = readCore.openReadSnapshotScope()) {
+                    bridgeM.snapshot();
+                    bridgeM.weightLimits();
+                    bridgeN.weightLimits();
+                }
+            }
+            final long afterGeomNs = System.nanoTime() - tAfterGeom;
+            final int afterGeomPosReads = f.positionsReads;
+            final int afterGeomParamReads = f.parametersReads;
+
+            System.out.printf(
+                    "BLENDSHAPE METADATA BENCHMARK (%d iters, %d verts, 6 forms, 2 bound params, 120 params, 32 limits):%n"
+                            + "  BEFORE (3x snapshot):                %.3f ms/op (posReads=%d, paramReads=%d)%n"
+                            + "  AFTER  (metadata + 2x weightLimits): %.3f ms/op (posReads=%d, paramReads=%d)%n"
+                            + "  AFTER  (snapshot + 2x weightLimits): %.3f ms/op (posReads=%d, paramReads=%d)%n",
+                    iterations,
+                    vertices,
+                    beforeNs / (iterations * 1_000_000.0),
+                    beforePosReads,
+                    beforeParamReads,
+                    afterMetaNs / (iterations * 1_000_000.0),
+                    afterMetaPosReads,
+                    afterMetaParamReads,
+                    afterGeomNs / (iterations * 1_000_000.0),
+                    afterGeomPosReads,
+                    afterGeomParamReads);
+
+            assertEquals(iterations * 18, beforePosReads);
+            assertEquals(iterations * 3, beforeParamReads);
+            assertEquals(0, afterMetaPosReads);
+            assertEquals(iterations, afterMetaParamReads);
+            assertEquals(iterations * 6, afterGeomPosReads);
+            assertEquals(iterations, afterGeomParamReads);
+            readCore.close();
+        });
+    }
+
     private static NativeBlendShapeBridge bridge(
             final EditorArtMeshMorphFixture f, final ParameterBindingTargetType type, final String param) {
+        return bridge(f, type, param, null);
+    }
+
+    private static NativeBlendShapeBridge bridge(
+            final EditorArtMeshMorphFixture f,
+            final ParameterBindingTargetType type,
+            final String param,
+            final java.util.function.Supplier<
+                            dev.turboism.adapter.cubism.editor.object.EditorObjectReadCore.ReadSnapshotState>
+                    readSnapshot) {
         final var parameter = f.model.parameters.stream()
                 .filter(p -> p.id.equals(param))
                 .findFirst()
@@ -890,7 +1132,9 @@ class NativeBlendShapeBridgeTest {
                 () -> {},
                 write -> f.coordinator.mutate(f.binding, write.contribution(() -> false)),
                 f.coordinator,
-                () -> f.binding);
+                () -> f.binding,
+                null,
+                readSnapshot);
     }
 
     private static void edt(final ParameterBindingTargetType type, final Consumer<EditorArtMeshMorphFixture> test)

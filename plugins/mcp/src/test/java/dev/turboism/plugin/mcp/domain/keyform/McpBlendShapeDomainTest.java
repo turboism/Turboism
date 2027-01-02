@@ -540,9 +540,89 @@ class McpBlendShapeDomainTest {
         assertFalse(keys2.get(0).containsKey("editBaseParameters"));
     }
 
+    @Test
+    void readWithoutGeometrySkipsSnapshotAndOpensSingleReadScope() {
+        final var f = new Fixture("art_mesh", true, true);
+        f.boundKeys = List.of(0f, 0.5f, 1f);
+        f.boundKeys2 = List.of(0f, 1f);
+
+        final var result = f.call(
+                McpBlendShapeDomain.READ, Map.of("kind", "art_mesh", "objectId", "object", "includeGeometry", false));
+        assertEquals(true, result.get("ok"), result.toString());
+        assertEquals(0, f.snapshotCalls, "read(includeGeometry=false) must never call snapshot()");
+        assertEquals(1, f.metadataCalls, "read(includeGeometry=false) must call metadata() once per object");
+        assertEquals(
+                2, f.weightLimitsCalls, "read(includeGeometry=false) must call weightLimits() once per bound param");
+        assertEquals(1, f.openReadScopeCalls, "read() must open a single ReadScope");
+        assertEquals(1, f.closeReadScopeCalls, "read() must close its ReadScope");
+        @SuppressWarnings("unchecked")
+        final List<Map<String, Object>> params = (List<Map<String, Object>>) result.get("parameters");
+        assertEquals(2, params.size());
+    }
+
+    @Test
+    void readWithGeometryCallsSingleSnapshotAndPerParameterWeightLimitsInOneReadScope() {
+        final var f = new Fixture("art_mesh", true, true);
+        f.boundKeys = List.of(0f, 0.5f, 1f);
+        f.boundKeys2 = List.of(0f, 1f);
+
+        final var result = f.call(
+                McpBlendShapeDomain.READ, Map.of("kind", "art_mesh", "objectId", "object", "includeGeometry", true));
+        assertEquals(true, result.get("ok"), result.toString());
+        assertEquals(1, f.snapshotCalls, "read(includeGeometry=true) must call snapshot() exactly once per object");
+        assertEquals(0, f.metadataCalls, "read(includeGeometry=true) must not call metadata()");
+        assertEquals(
+                2, f.weightLimitsCalls, "read(includeGeometry=true) must call weightLimits() once per bound param");
+        assertEquals(1, f.openReadScopeCalls, "read() must open a single ReadScope");
+        assertEquals(1, f.closeReadScopeCalls, "read() must close its ReadScope");
+        @SuppressWarnings("unchecked")
+        final Map<String, Object> base = (Map<String, Object>) result.get("base");
+        assertTrue(base.containsKey("geometry"));
+    }
+
+    @Test
+    void applyAttributeOnlyAndKeyBindingOperationsNeverCallSnapshot() {
+        final var f = new Fixture("art_mesh");
+        final Map<String, Object> op = new LinkedHashMap<>();
+        op.put("kind", "art_mesh");
+        op.put("objectId", "object");
+        op.put("parameterId", "blend");
+        op.put("key", 1);
+        op.put("opacity", 0.5);
+        op.put("drawOrder", 650);
+        op.put("multiplyColor", Map.of("red", 0.8, "green", 0.5, "blue", 0.25, "alpha", 1.0));
+        op.put("screenColor", Map.of("red", 0.1, "green", 0.2, "blue", 0.3, "alpha", 1.0));
+        op.put("weightLimits", List.of(Map.of("parameterId", "limiter", "key", 1, "weight", 0.5)));
+
+        final var applied = f.call(McpBlendShapeDomain.APPLY, Map.of("operations", List.of(op)));
+        assertEquals(true, applied.get("ok"), applied.toString());
+        assertEquals(0, f.snapshotCalls, "pure attribute/bind/weight-limit apply() must never call snapshot()");
+        assertTrue(f.metadataCalls >= 1, "apply() should check existing keys via metadata()");
+    }
+
+    @Test
+    void applyGeometryMutationCallsSnapshotAtMostOnceEvenAfterAutoBind() {
+        final var f = new Fixture("art_mesh");
+        final Map<String, Object> op = new LinkedHashMap<>();
+        op.put("kind", "art_mesh");
+        op.put("objectId", "object");
+        op.put("parameterId", "blend");
+        op.put("key", 1);
+        op.put("valueMode", "DELTA");
+        op.put("geometry", Map.of("positions", List.of(List.of(2, 3), List.of(4, 5))));
+
+        final var applied = f.call(McpBlendShapeDomain.APPLY, Map.of("operations", List.of(op)));
+        assertEquals(true, applied.get("ok"), applied.toString());
+        assertEquals(
+                1,
+                f.snapshotCalls,
+                "geometry/transform/pointDeltas apply() must call snapshot() at most once even after auto-bind");
+    }
+
     private static final class Fixture implements BlendShapeOperations {
         final String kind;
         final boolean extended53;
+        final boolean twoParams;
         final Geometry base;
         Geometry geometry;
         float morphOpacity = 1.0f;
@@ -552,9 +632,12 @@ class McpBlendShapeDomainTest {
         Color morphScreen = new Color(0f, 0f, 0f, 1f);
         Map<ParameterId, Float> editBase = Map.of();
         List<Float> boundKeys = List.of();
+        List<Float> boundKeys2 = List.of();
         List<WeightLimit> limits = List.of();
         ParameterType type = ParameterType.BLEND_SHAPE;
         int transactions, revision, bakeCalls, captureBaseCalls;
+        int snapshotCalls, metadataCalls, weightLimitsCalls;
+        int openReadScopeCalls, closeReadScopeCalls;
         boolean rejectLimits;
         ParameterInterpolationDiagnostics interpolationDiagnostics = new ParameterInterpolationDiagnostics(
                 new ParameterInterpolation(ParameterInterpolation.Method.LINEAR, 0, 1.0f),
@@ -565,12 +648,17 @@ class McpBlendShapeDomainTest {
         final McpToolCatalog tools;
 
         Fixture(final String kind) {
-            this(kind, true);
+            this(kind, true, false);
         }
 
         Fixture(final String kind, final boolean extended53) {
+            this(kind, extended53, false);
+        }
+
+        Fixture(final String kind, final boolean extended53, final boolean twoParams) {
             this.kind = kind;
             this.extended53 = extended53;
+            this.twoParams = twoParams;
             base = switch (kind) {
                 case "rotation_deformer" ->
                     new Geometry(List.of(), new RotationDeformerForm(10, 20, 30, 1, false, false));
@@ -588,12 +676,27 @@ class McpBlendShapeDomainTest {
                 case "combinedWith" -> Optional.empty();
                 default -> throw new AssertionError(name);
             });
+            final var parameter2 = proxy(Parameter.class, (name, args) -> switch (name) {
+                case "id" -> new ParameterId("blend2");
+                case "guid" -> "blend2-guid";
+                case "type" -> ParameterType.BLEND_SHAPE;
+                case "getMinimumValue", "getDefaultValue", "getValue" -> 0f;
+                case "getMaximumValue" -> 1f;
+                case "repeat", "combined" -> Optional.of(false);
+                case "combinedWith" -> Optional.empty();
+                default -> throw new AssertionError(name);
+            });
+            final List<Parameter> allParams = twoParams ? List.of(parameter, parameter2) : List.of(parameter);
             final var parameters = proxy(Parameters.class, (name, args) -> switch (name) {
-                case "all" -> List.of(parameter);
-                case "find" -> parameter;
+                case "all" -> allParams;
+                case "find" -> args[0].equals(new ParameterId("blend2")) && twoParams ? parameter2 : parameter;
                 default -> throw new AssertionError(name);
             });
             final var model = proxy(CubismModel.class, (name, args) -> switch (name) {
+                case "openReadScope" -> {
+                    openReadScopeCalls++;
+                    yield (CubismModel.ReadScope) () -> closeReadScopeCalls++;
+                }
                 case "parameters" -> parameters;
                 case "parameterBindings" ->
                     proxy(ParameterBindingOperations.class, (method, values) -> {
@@ -670,13 +773,47 @@ class McpBlendShapeDomainTest {
 
         @Override
         public Snapshot snapshot() {
+            snapshotCalls++;
             if ("alias".equals(kind) && !extended53) {
                 throw new UnsupportedOperationException("Alias requires Cubism 5.3+");
             }
-            final var keys = nonDefaultKeys().stream()
-                    .map(k -> new Key("blend-guid", k, new Form("morph", geometry)))
-                    .toList();
+            final var keys = new ArrayList<Key>();
+            for (final float k : nonDefaultKeys()) {
+                keys.add(new Key("blend-guid", k, new Form("morph", geometry)));
+            }
+            for (final float k : boundKeys2) {
+                if (k != 0f) {
+                    keys.add(new Key("blend2-guid", k, new Form("morph", geometry)));
+                }
+            }
             return new Snapshot("source", new Form("base", base), keys, limits);
+        }
+
+        @Override
+        public Metadata metadata() {
+            metadataCalls++;
+            if ("alias".equals(kind) && !extended53) {
+                throw new UnsupportedOperationException("Alias requires Cubism 5.3+");
+            }
+            final var keys = new ArrayList<KeyMetadata>();
+            for (final float k : nonDefaultKeys()) {
+                keys.add(new KeyMetadata("blend-guid", k, "morph"));
+            }
+            for (final float k : boundKeys2) {
+                if (k != 0f) {
+                    keys.add(new KeyMetadata("blend2-guid", k, "morph"));
+                }
+            }
+            return new Metadata("source", "base", keys, limits);
+        }
+
+        @Override
+        public List<WeightLimit> weightLimits() {
+            weightLimitsCalls++;
+            if ("alias".equals(kind) && !extended53) {
+                throw new UnsupportedOperationException("Alias requires Cubism 5.3+");
+            }
+            return limits;
         }
 
         @Override
