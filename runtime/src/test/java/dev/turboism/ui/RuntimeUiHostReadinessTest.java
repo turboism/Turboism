@@ -2,6 +2,7 @@ package dev.turboism.ui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.Registration;
@@ -60,6 +61,101 @@ final class RuntimeUiHostReadinessTest {
             lifecycle.ready(gen3, EnumSet.of(EditorUiFamily.PANEL, EditorUiFamily.MENU));
             assertEquals(2, lateNotifications.get(), "sealed DisposableScope must stop further readiness callbacks");
             lateRegistration.close();
+        }
+    }
+
+    @Test
+    void multipleSubscribersShareSingleObserverThatUnmountsOnReadyAndRemountsOnGenerationSwap() throws Exception {
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        final RuntimeEditorUiHostLifecycle lifecycle = new RuntimeEditorUiHostLifecycle();
+        lifecycle.attachEventBroker(broker);
+        try (EditorUiContributionAuthority authority = new EditorUiContributionAuthority(lifecycle)) {
+            final DisposableScope scope1 = new DisposableScope();
+            final DisposableScope scope2 = new DisposableScope();
+            final DisposableScope scope3 = new DisposableScope();
+            final dev.turboism.sdk.plugin.PluginLogger noopLogger =
+                    (dev.turboism.sdk.plugin.PluginLogger) java.lang.reflect.Proxy.newProxyInstance(
+                            dev.turboism.sdk.plugin.PluginLogger.class.getClassLoader(),
+                            new Class<?>[] {dev.turboism.sdk.plugin.PluginLogger.class},
+                            (p, m, a) -> null);
+            final RuntimeUiHostCapabilityService service1 = new RuntimeUiHostCapabilityService(
+                    PermissionChecker.allowAll(),
+                    "plugin.one",
+                    UiHostStateSource.DEFAULT,
+                    scope1,
+                    StatusToolbarAdapter.safeMode(),
+                    UiSurfaceAdapter.safeMode(),
+                    null,
+                    new dev.turboism.ui.settings.SettingsContributionStore(),
+                    authority,
+                    new dev.turboism.ui.panel.RuntimeEmbeddedPanelActivationCoordinator(),
+                    RuntimeUiHostCapabilityService.CallbackDispatcher.direct(),
+                    noopLogger,
+                    authority.bindHostReadiness(broker.pluginOwner("plugin.one")));
+            final RuntimeUiHostCapabilityService service2 = new RuntimeUiHostCapabilityService(
+                    PermissionChecker.allowAll(),
+                    "plugin.two",
+                    UiHostStateSource.DEFAULT,
+                    scope2,
+                    StatusToolbarAdapter.safeMode(),
+                    UiSurfaceAdapter.safeMode(),
+                    null,
+                    new dev.turboism.ui.settings.SettingsContributionStore(),
+                    authority,
+                    new dev.turboism.ui.panel.RuntimeEmbeddedPanelActivationCoordinator(),
+                    RuntimeUiHostCapabilityService.CallbackDispatcher.direct(),
+                    noopLogger,
+                    authority.bindHostReadiness(broker.pluginOwner("plugin.two")));
+            final RuntimeUiHostCapabilityService service3 = new RuntimeUiHostCapabilityService(
+                    PermissionChecker.allowAll(),
+                    "plugin.three",
+                    UiHostStateSource.DEFAULT,
+                    scope3,
+                    StatusToolbarAdapter.safeMode(),
+                    UiSurfaceAdapter.safeMode(),
+                    null,
+                    new dev.turboism.ui.settings.SettingsContributionStore(),
+                    authority,
+                    new dev.turboism.ui.panel.RuntimeEmbeddedPanelActivationCoordinator(),
+                    RuntimeUiHostCapabilityService.CallbackDispatcher.direct(),
+                    noopLogger,
+                    authority.bindHostReadiness(broker.pluginOwner("plugin.three")));
+
+            final AtomicInteger count1 = new AtomicInteger();
+            final AtomicInteger count2 = new AtomicInteger();
+            final AtomicInteger count3 = new AtomicInteger();
+
+            final Registration reg1 = service1.onUiHostReady(count1::incrementAndGet);
+            final Registration reg2 = service2.onUiHostReady(count2::incrementAndGet);
+            final Registration reg3 = service3.onUiHostReady(count3::incrementAndGet);
+
+            final long gen1 = lifecycle.connecting().generation();
+            lifecycle.ready(gen1, EnumSet.of(EditorUiFamily.PANEL, EditorUiFamily.MENU));
+            assertEquals(1, count1.get());
+            assertEquals(1, count2.get());
+            assertEquals(1, count3.get());
+
+            // Generation swap via REPLACING must re-arm notification on next ready.
+            lifecycle.replacing();
+            final long gen2 = lifecycle.connecting().generation();
+            lifecycle.ready(gen2, EnumSet.of(EditorUiFamily.PANEL, EditorUiFamily.MENU));
+            assertEquals(2, count1.get());
+            assertEquals(2, count2.get());
+            assertEquals(2, count3.get());
+
+            // Closing all scopes stops notifications.
+            scope1.close();
+            scope2.close();
+            scope3.close();
+            reg1.close();
+            reg2.close();
+            reg3.close();
+            lifecycle.absent();
+            final long gen3 = lifecycle.connecting().generation();
+            lifecycle.ready(gen3, EnumSet.of(EditorUiFamily.PANEL, EditorUiFamily.MENU));
+            assertEquals(2, count1.get());
+            assertEquals(2, count2.get());
+            assertEquals(2, count3.get());
         }
     }
 }

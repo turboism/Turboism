@@ -128,7 +128,7 @@ public final class ProtectedExportPlanner implements dev.turboism.sdk.cubism.exp
     }
 
     private static String sha256Hex(final String guid) {
-        return dev.turboism.plugin.digest.PluginSha256.hex(guid);
+        return dev.turboism.core.io.Sha256.hex(guid);
     }
 
     /**

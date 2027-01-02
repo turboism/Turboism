@@ -500,6 +500,111 @@ final class HostTableReviewedArtifactsTest {
     }
 
     @Test
+    void serializeGetXmlFromFileHasConsistentSignatureAndNoEdtDependenciesAcrossAllReviewedCubismJars()
+            throws Exception {
+        final Map<String, HostTableJarVerifier.JarInventory> inventoriesByVersion = loadReviewedInventories();
+        try {
+            final Path verificationSrc = EditorSelectorContractTestPaths.projectRoot()
+                    .resolve("compatibility/cubism/verification-src/editor-file-commands.json");
+            final JsonNode root = new ObjectMapper().readTree(verificationSrc.toFile());
+            String ownerInternalName = null;
+            String memberName = null;
+            String descriptor = null;
+            for (JsonNode entry : root.path("selectors")) {
+                final JsonNode base = entry.path("base");
+                if ("cubism.editor-command.file.serialize.get-xml-from-file"
+                        .equals(base.path("alias").asText(""))) {
+                    ownerInternalName = base.path("ownerInternalName").asText("");
+                    memberName = base.path("memberName").asText("");
+                    descriptor = base.path("descriptor").asText("");
+                    break;
+                }
+            }
+            assertTrue(
+                    ownerInternalName != null && !ownerInternalName.isBlank(),
+                    "Missing cubism.editor-command.file.serialize.get-xml-from-file entry in " + verificationSrc);
+            final String expectedOwner = ownerInternalName;
+            final String expectedMember = memberName;
+            final String expectedDescriptor = descriptor;
+
+            int versionsVerified = 0;
+            for (final Map.Entry<String, HostTableJarVerifier.JarInventory> entry : inventoriesByVersion.entrySet()) {
+                final String version = entry.getKey();
+                final HostTableJarVerifier.JarInventory inventory = entry.getValue();
+                final byte[] serializerBytes = inventory.readClassBytes(expectedOwner);
+                assertTrue(
+                        serializerBytes != null && serializerBytes.length > 0,
+                        "Missing " + expectedOwner + " in Cubism " + version);
+
+                final boolean[] foundGetXmlFromFile = {false};
+                final List<String> uiDependencies = new ArrayList<>();
+                new ClassReader(serializerBytes)
+                        .accept(
+                                new ClassVisitor(Opcodes.ASM9) {
+                                    @Override
+                                    public MethodVisitor visitMethod(
+                                            final int access,
+                                            final String name,
+                                            final String desc,
+                                            final String signature,
+                                            final String[] exceptions) {
+                                        if (!expectedMember.equals(name) || !expectedDescriptor.equals(desc)) {
+                                            return null;
+                                        }
+                                        assertTrue(
+                                                (access & Opcodes.ACC_PUBLIC) != 0
+                                                        && (access & Opcodes.ACC_FINAL) != 0
+                                                        && (access & Opcodes.ACC_STATIC) == 0,
+                                                "Unexpected access flags on " + expectedOwner + "#" + name + desc
+                                                        + " in Cubism " + version);
+                                        foundGetXmlFromFile[0] = true;
+                                        return new UiDependencyScanner(
+                                                version, expectedOwner + "#" + name + desc, uiDependencies);
+                                    }
+                                },
+                                ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+
+                assertTrue(
+                        foundGetXmlFromFile[0],
+                        "Missing " + expectedOwner + "#" + expectedMember + expectedDescriptor + " in Cubism "
+                                + version);
+
+                final String archiveReaderClass = "com/live2d/serialize/archiver/ArchiveReader";
+                final byte[] archiveReaderBytes = inventory.readClassBytes(archiveReaderClass);
+                assertTrue(
+                        archiveReaderBytes != null && archiveReaderBytes.length > 0,
+                        "Missing " + archiveReaderClass + " in Cubism " + version);
+                new ClassReader(archiveReaderBytes)
+                        .accept(
+                                new ClassVisitor(Opcodes.ASM9) {
+                                    @Override
+                                    public MethodVisitor visitMethod(
+                                            final int access,
+                                            final String name,
+                                            final String desc,
+                                            final String signature,
+                                            final String[] exceptions) {
+                                        return new UiDependencyScanner(
+                                                version, archiveReaderClass + "#" + name + desc, uiDependencies);
+                                    }
+                                },
+                                ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+
+                assertTrue(
+                        uiDependencies.isEmpty(),
+                        "SERIALIZE_GET_XML_FROM_FILE call graph must not reference Swing/AWT/EDT in Cubism "
+                                + version
+                                + ": "
+                                + uiDependencies);
+                versionsVerified++;
+            }
+            assertEquals(ReviewedHostArtifacts.all().size(), versionsVerified);
+        } finally {
+            closeAll(inventoriesByVersion);
+        }
+    }
+
+    @Test
     void animationDeserializationAndResourceRebindContractsMatchAllReviewedCubismJars() throws Exception {
         final Map<String, HostTableJarVerifier.JarInventory> inventoriesByVersion = loadReviewedInventories();
         try {

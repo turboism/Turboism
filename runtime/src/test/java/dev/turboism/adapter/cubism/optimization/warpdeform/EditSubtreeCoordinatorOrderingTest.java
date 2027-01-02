@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization.warpdeform;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
+import dev.turboism.adapter.cubism.optimization.warpdeform.engine.EditSubtreeCoordinator;
 import org.junit.jupiter.api.Test;
 
 /**

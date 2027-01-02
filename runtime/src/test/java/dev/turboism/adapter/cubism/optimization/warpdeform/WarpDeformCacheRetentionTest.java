@@ -8,6 +8,12 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator;
+import dev.turboism.adapter.cubism.optimization.warpdeform.engine.EditModelTopologyCache;
+import dev.turboism.adapter.cubism.optimization.warpdeform.engine.EditOverlayElisionCoordinator;
+import dev.turboism.adapter.cubism.optimization.warpdeform.engine.EditOverlaySelectionElider;
+import dev.turboism.adapter.cubism.optimization.warpdeform.engine.EditSubtreeCoordinator;
+import dev.turboism.adapter.cubism.optimization.warpdeform.engine.EditSubtreeWorkspace;
+import dev.turboism.adapter.cubism.optimization.warpdeform.support.SubtreeParallelExecutor;
 import dev.turboism.sdk.cubism.ProjectContentKind;
 import dev.turboism.sdk.cubism.ProjectContentSnapshot;
 import dev.turboism.sdk.cubism.ProjectFileOperation;
@@ -60,9 +66,9 @@ final class WarpDeformCacheRetentionTest {
             overlayEntry.primaryDrawRef = new WeakReference<>(new BackReferencingNode(deformer));
             overlayEntry.lastSubtreeCacheRef = new WeakReference<>(topologyCache);
 
-            EditOverlayElisionCoordinator.SelectionDrawState selState =
+            EditOverlaySelectionElider.SelectionDrawState selState =
                     overlayCoordinator.selectionDrawStates.getOrCompute(
-                            viewHolder, EditOverlayElisionCoordinator.SelectionDrawState::new);
+                            viewHolder, EditOverlaySelectionElider.SelectionDrawState::new);
             selState.pendingModel = model;
             selState.pendingActionPack = new BackReferencingNode(viewHolder);
             selState.recordAddedVolatiles(List.of(new BackReferencingNode(viewHolder)));
@@ -161,8 +167,8 @@ final class WarpDeformCacheRetentionTest {
         entry.lastSubtreeCacheRef = new WeakReference<>(topologyCache);
 
         // Populate SelectionDrawState with back-references to viewHolder.
-        EditOverlayElisionCoordinator.SelectionDrawState state = coordinator.selectionDrawStates.getOrCompute(
-                viewHolder, EditOverlayElisionCoordinator.SelectionDrawState::new);
+        EditOverlaySelectionElider.SelectionDrawState state = coordinator.selectionDrawStates.getOrCompute(
+                viewHolder, EditOverlaySelectionElider.SelectionDrawState::new);
         state.pendingModel = new BackReferencingNode(viewHolder);
         state.pendingActionPack = new BackReferencingNode(viewHolder);
         state.recordAddedVolatiles(List.of(new BackReferencingNode(viewHolder)));
@@ -205,8 +211,7 @@ final class WarpDeformCacheRetentionTest {
         assertNull(EditOverlayElisionCoordinator.updateWeakRef(liveRef, null));
 
         // SelectionDrawState volatile entity array fails closed if any weak referent clears.
-        final EditOverlayElisionCoordinator.SelectionDrawState state =
-                new EditOverlayElisionCoordinator.SelectionDrawState();
+        final EditOverlaySelectionElider.SelectionDrawState state = new EditOverlaySelectionElider.SelectionDrawState();
         final Object e1 = new Object();
         final Object e2 = new Object();
         state.pendingModel = live;
@@ -262,7 +267,7 @@ final class WarpDeformCacheRetentionTest {
         }
 
         // 3. MorphScratch.clearEntries nulls out form references so keyforms are GC-eligible.
-        final EditSubtreeCoordinator.MorphScratch scratch = new EditSubtreeCoordinator.MorphScratch();
+        final EditSubtreeWorkspace.MorphScratch scratch = new EditSubtreeWorkspace.MorphScratch();
         Object form0 = new Object();
         Object form1 = new Object();
         final WeakReference<Object> form0Ref = new WeakReference<>(form0);

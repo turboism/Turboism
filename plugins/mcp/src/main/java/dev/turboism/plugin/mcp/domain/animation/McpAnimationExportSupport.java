@@ -2,7 +2,8 @@ package dev.turboism.plugin.mcp.domain.animation;
 
 import static dev.turboism.plugin.mcp.domain.animation.McpAnimationExportDomain.*;
 
-import dev.turboism.plugin.digest.PluginSha256;
+import dev.turboism.core.archive.DeterministicZipWriter;
+import dev.turboism.core.io.Sha256;
 import dev.turboism.plugin.mcp.domain.common.McpFileGrantDomain;
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
 import dev.turboism.plugin.mcp.support.McpWriteResults;
@@ -45,8 +46,6 @@ import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.RejectedExecutionException;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipOutputStream;
 
 final class McpAnimationExportSupport {
     private McpAnimationExportSupport() {}
@@ -54,7 +53,7 @@ final class McpAnimationExportSupport {
     static Archive buildArchive(final List<RuntimeAnimationAsset> assets, final Plan plan) throws IOException {
         final BoundedOutput out = new BoundedOutput(plan.maxArchiveBytes());
         final List<Map<String, Object>> entries = new ArrayList<>();
-        try (ZipOutputStream zip = new ZipOutputStream(out, StandardCharsets.UTF_8)) {
+        try (DeterministicZipWriter zip = new DeterministicZipWriter(out)) {
             for (RuntimeAnimationAsset asset : assets) {
                 final byte[] bytes = asset.jsonContent().getBytes(StandardCharsets.UTF_8);
                 writeZipEntry(zip, asset.fileName(), bytes);
@@ -85,12 +84,9 @@ final class McpAnimationExportSupport {
         }
     }
 
-    static void writeZipEntry(final ZipOutputStream zip, final String path, final byte[] bytes) throws IOException {
-        final ZipEntry entry = new ZipEntry(path);
-        entry.setTime(0L);
-        zip.putNextEntry(entry);
-        zip.write(bytes);
-        zip.closeEntry();
+    static void writeZipEntry(final DeterministicZipWriter zip, final String path, final byte[] bytes)
+            throws IOException {
+        zip.writeDeflated(path, bytes);
     }
 
     static AnimationScene resolveScene(final AnimationDocument document, final String sceneGuid) {
@@ -289,7 +285,7 @@ final class McpAnimationExportSupport {
     }
 
     static String sha256(final byte[] bytes) {
-        return PluginSha256.hex(bytes);
+        return Sha256.hex(bytes);
     }
 
     static EditorFileCommand mediaCommandFor(final String mediaKind) {

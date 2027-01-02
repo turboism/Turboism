@@ -36,8 +36,9 @@ class CoreIoBoundaryLintTest {
 
     @Test
     void runtimeSourcesOutsideCoreIoDoNotDuplicateConfinedIoHelpers() throws IOException {
-        final Path mainJava = repositoryRoot().resolve("runtime/src/main/java");
-        assertEquals(List.of(), inspectRoot(mainJava));
+        final Path root = repositoryRoot();
+        assertEquals(List.of(), inspectRoot(root.resolve("runtime/src/main/java")));
+        assertEquals(List.of(), inspectRoot(root.resolve("core/io/src/main/java")));
     }
 
     @Test
