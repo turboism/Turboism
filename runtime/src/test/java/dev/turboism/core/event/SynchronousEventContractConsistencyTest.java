@@ -36,6 +36,8 @@ import dev.turboism.sdk.cubism.mirror.MirrorParametersAutoMappedEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent;
 import dev.turboism.sdk.cubism.modeling.ImportLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.PartLockEvent;
+import dev.turboism.sdk.cubism.modeling.PartVisibilityEvent;
 import dev.turboism.sdk.cubism.preview.PreviewFocusEvent;
 import dev.turboism.sdk.event.CancellableEvent;
 import dev.turboism.sdk.event.EventBus;
@@ -63,6 +65,8 @@ final class SynchronousEventContractConsistencyTest {
             ParameterValueEvent.Before.class,
             PartOpacityEvent.Before.class,
             PartNameEvent.Before.class,
+            PartVisibilityEvent.Before.class,
+            PartLockEvent.Before.class,
             DrawableOpacityEvent.Before.class,
             DrawableVisibilityEvent.Before.class,
             DrawableLockEvent.Before.class,
@@ -78,7 +82,7 @@ final class SynchronousEventContractConsistencyTest {
     void synchronousContractMatchesRuntimeEventCatalogAndEventCoverageSpec() throws Exception {
         assertEquals(EXPECTED_TRANSFORM_BEFORE_TYPES, RuntimeEventContractCatalog.synchronousTransformBeforeTypes());
         assertEquals(
-                13,
+                15,
                 RuntimeEventContractCatalog.synchronousTransformBeforeTypes().size());
 
         final Set<Class<?>> discoveredSyncEvents = new LinkedHashSet<>();
@@ -128,6 +132,9 @@ final class SynchronousEventContractConsistencyTest {
         expectedInterceptEvents.add(EditSessionLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(TemporaryDeformLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(
+                dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(dev.turboism.sdk.cubism.modeling.ModelSettingsLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.modeling.PhysicsSimulatorLifecycleEvent.BeforeVeto.class);
@@ -178,6 +185,7 @@ final class SynchronousEventContractConsistencyTest {
                 EditSessionLifecycleEvent.Before.class,
                 EditorClipboardLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.EditorStartupEvent.Before.class,
+                dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent.Before.class,
                 ExportLifecycleEvent.Before.class,
                 ExternalAppLinkLifecycleEvent.Before.class,
                 HistoryLifecycleEvent.Before.class,
@@ -185,6 +193,7 @@ final class SynchronousEventContractConsistencyTest {
                 dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.modeling.ModelSettingsLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent.Before.class,
                 ModelUpdateEvent.Before.class,
                 dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent.Before.class,
@@ -343,6 +352,12 @@ final class SynchronousEventContractConsistencyTest {
         assertTrue(
                 coverageText.contains("`ModelObjectLifecycleEvent.BeforeVeto`"),
                 "sdk/event-coverage.md must document ModelObjectLifecycleEvent.BeforeVeto as cancellable");
+        assertTrue(
+                coverageText.contains("`EntityRenderingPropertyLifecycleEvent.BeforeVeto`"),
+                "sdk/event-coverage.md must document EntityRenderingPropertyLifecycleEvent.BeforeVeto as cancellable");
+        assertTrue(
+                coverageText.contains("`ModelSettingsLifecycleEvent.BeforeVeto`"),
+                "sdk/event-coverage.md must document ModelSettingsLifecycleEvent.BeforeVeto as cancellable");
         assertTrue(
                 coverageText.contains("`AuthoringTransactionLifecycleEvent.BeforeVeto`"),
                 "sdk/event-coverage.md must document AuthoringTransactionLifecycleEvent.BeforeVeto as cancellable");
@@ -637,6 +652,8 @@ final class SynchronousEventContractConsistencyTest {
                 ParameterValueEvent.class,
                 PartOpacityEvent.class,
                 PartNameEvent.class,
+                PartVisibilityEvent.class,
+                PartLockEvent.class,
                 DrawableOpacityEvent.class,
                 DrawableVisibilityEvent.class,
                 DrawableLockEvent.class,

@@ -380,6 +380,23 @@ def _render_method(
     else:
         raise ValueError(f"Unsupported semantic kind {kind!r} on {entity_api}#{method_info.name}")
 
+    erp = semantic.get("entityRenderingProperty")
+    if erp:
+        erp_kind = (
+            "dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent.EntityKind."
+            + erp["entityKind"]
+        )
+        erp_op = (
+            "dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent.Operation."
+            + erp["operation"]
+        )
+        lines.append(f"        final String targetId = {subj_expr};")
+        sem_call = sem_call.replace(f", {subj_expr}, ", ", targetId, ", 1)
+        lines.append(
+            f"        facade.runEntityRenderingPropertyWrite({erp_kind}, {erp_op}, targetId, () -> {sem_call});"
+        )
+        return f"{header}\n" + "\n".join(lines) + "\n    }"
+
     if ret_type == "void":
         lines.append(f"        {sem_call};")
     elif wrap_return:

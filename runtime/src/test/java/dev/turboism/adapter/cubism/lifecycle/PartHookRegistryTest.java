@@ -188,7 +188,7 @@ class PartHookRegistryTest {
             final List<String> errors = new CopyOnWriteArrayList<>();
             final RuntimeEventBroker.Owner firstOwner = broker.admit("plugin-broker");
             final List<String> firstEvents = new CopyOnWriteArrayList<>();
-            final CountDownLatch firstDelivered = new CountDownLatch(4);
+            final CountDownLatch firstDelivered = new CountDownLatch(8);
             registry.register(
                     descriptor,
                     List.of(new CubismPlugin() {
@@ -226,6 +226,42 @@ class PartHookRegistryTest {
                             firstEvents.add("name:after:" + name);
                             firstDelivered.countDown();
                         }
+
+                        @Override
+                        public boolean beforeSetPartVisible(final Part part, final boolean visible) {
+                            return !visible;
+                        }
+
+                        @Override
+                        public void onPartVisibilityChanged(
+                                final Part part, final boolean oldVisible, final boolean newVisible) {
+                            firstEvents.add("visible:on:" + oldVisible + "->" + newVisible);
+                            firstDelivered.countDown();
+                        }
+
+                        @Override
+                        public void afterSetPartVisible(final Part part, final boolean visible) {
+                            firstEvents.add("visible:after:" + visible);
+                            firstDelivered.countDown();
+                        }
+
+                        @Override
+                        public boolean beforeSetPartLocked(final Part part, final boolean locked) {
+                            return !locked;
+                        }
+
+                        @Override
+                        public void onPartLockChanged(
+                                final Part part, final boolean oldLocked, final boolean newLocked) {
+                            firstEvents.add("locked:on:" + oldLocked + "->" + newLocked);
+                            firstDelivered.countDown();
+                        }
+
+                        @Override
+                        public void afterSetPartLocked(final Part part, final boolean locked) {
+                            firstEvents.add("locked:after:" + locked);
+                            firstDelivered.countDown();
+                        }
                     }),
                     recordingLogger(errors),
                     firstScope,
@@ -236,11 +272,23 @@ class PartHookRegistryTest {
             final MutablePart part = new MutablePart();
             coordinator.setOpacity(part, 0.5F, value -> part.opacity = value);
             coordinator.setName(part, "Layer", value -> part.name = value);
+            coordinator.setVisible(part, true, value -> part.visible = value);
+            coordinator.setLocked(part, false, value -> part.locked = value);
             assertTrue(firstDelivered.await(1, TimeUnit.SECONDS));
             assertEquals(List.of("Cubism Part lifecycle hook failed safely: beforeSetPartOpacity"), errors);
             assertEquals("Layer-renamed", part.name);
+            assertEquals(false, part.visible);
+            assertEquals(true, part.locked);
             assertEquals(
-                    List.of("opacity:on:0.5", "opacity:after:0.5", "name:on:Layer-renamed", "name:after:Layer-renamed"),
+                    List.of(
+                            "opacity:on:0.5",
+                            "opacity:after:0.5",
+                            "name:on:Layer-renamed",
+                            "name:after:Layer-renamed",
+                            "visible:on:true->false",
+                            "visible:after:false",
+                            "locked:on:false->true",
+                            "locked:after:true"),
                     firstEvents);
 
             firstEvents.clear();
@@ -528,6 +576,28 @@ class PartHookRegistryTest {
     private static final class MutablePart implements Part {
         private float opacity = 1.0F;
         private String name = "PartA";
+        private boolean visible = true;
+        private boolean locked;
+
+        @Override
+        public boolean visible() {
+            return visible;
+        }
+
+        @Override
+        public void setVisible(final boolean visible) {
+            this.visible = visible;
+        }
+
+        @Override
+        public boolean locked() {
+            return locked;
+        }
+
+        @Override
+        public void setLocked(final boolean locked) {
+            this.locked = locked;
+        }
 
         @Override
         public PartId id() {

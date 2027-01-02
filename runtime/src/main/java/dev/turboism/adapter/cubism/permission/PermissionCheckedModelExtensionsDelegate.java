@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.permission;
 
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.model.CubismModel;
+import dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent;
 import java.util.List;
 
 /** Package-private delegate for permission-checked auto-rigging, preset, and canvas views. */
@@ -173,11 +174,16 @@ final class PermissionCheckedModelExtensionsDelegate {
                 final dev.turboism.sdk.cubism.model.Drawable unwrapped = PermissionCheckedUnwrappers.unwrapDrawable(
                         java.util.Objects.requireNonNull(drawable, "drawable"));
                 final String name = java.util.Objects.requireNonNull(presetName, "presetName");
-                facade.runSemantic(
-                        CubismOperation.UPDATE_DRAWABLE_PROPERTIES,
-                        unwrapped.id().value(),
-                        unwrapped::storedAutoMeshOptions,
-                        () -> catalog.applyTo(unwrapped, name));
+                final String targetId = unwrapped.id().value();
+                facade.runEntityRenderingPropertyWrite(
+                        EntityRenderingPropertyLifecycleEvent.EntityKind.DRAWABLE,
+                        EntityRenderingPropertyLifecycleEvent.Operation.APPLY_AUTO_MESH_PRESET,
+                        targetId,
+                        () -> facade.runSemantic(
+                                CubismOperation.UPDATE_DRAWABLE_PROPERTIES,
+                                targetId,
+                                unwrapped::storedAutoMeshOptions,
+                                () -> catalog.applyTo(unwrapped, name)));
             }
         };
     }

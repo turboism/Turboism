@@ -182,6 +182,22 @@ public final class NativeHistoryObjectStatePublisher {
                     }
                 }
             }
+            case "visible" -> {
+                final Boolean before = parseBoolean(change.before());
+                final Boolean after = parseBoolean(change.after());
+                if (before != null && after != null) {
+                    parts.publishObservedVisible(
+                            DetachedPart.observedVisible(new PartId(id), displayName, after), before, after);
+                }
+            }
+            case "locked" -> {
+                final Boolean before = parseBoolean(change.before());
+                final Boolean after = parseBoolean(change.after());
+                if (before != null && after != null) {
+                    parts.publishObservedLocked(
+                            DetachedPart.observedLocked(new PartId(id), displayName, after), before, after);
+                }
+            }
             default -> {}
         }
     }

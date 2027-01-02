@@ -96,6 +96,17 @@
     "requiredAllPermissions": [ "turboism.cubism.model.read" ],
     "readOnly": true
   }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/PartLockEvent$Before",
+    "method": "<init>",
+    "argCount": 3,
+    "requiredAllPermissions": [ "turboism.cubism.model.read" ],
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/PartLockEvent$Before",
+    "method": "openCallback",
+    "requiredAllPermissions": [ "turboism.cubism.model.read" ],
+    "readOnly": true
+  }, {
     "owner": "dev/turboism/sdk/cubism/event/PartNameEvent$Before",
     "method": "<init>",
     "argCount": 3,
@@ -114,6 +125,17 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/event/PartOpacityEvent$Before",
+    "method": "openCallback",
+    "requiredAllPermissions": [ "turboism.cubism.model.read" ],
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/PartVisibilityEvent$Before",
+    "method": "<init>",
+    "argCount": 3,
+    "requiredAllPermissions": [ "turboism.cubism.model.read" ],
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/PartVisibilityEvent$Before",
     "method": "openCallback",
     "requiredAllPermissions": [ "turboism.cubism.model.read" ],
     "readOnly": true

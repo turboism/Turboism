@@ -40,6 +40,9 @@
     "symbol": "dev.turboism.sdk.cubism.event.EditorExitEvent",
     "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
   }, {
+    "symbol": "dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent",
+    "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
+  }, {
     "symbol": "dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent",
     "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
   }, {
@@ -56,6 +59,9 @@
     "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
   }, {
     "symbol": "dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent",
+    "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
+  }, {
+    "symbol": "dev.turboism.sdk.cubism.modeling.ModelSettingsLifecycleEvent",
     "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
   }, {
     "symbol": "dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent",

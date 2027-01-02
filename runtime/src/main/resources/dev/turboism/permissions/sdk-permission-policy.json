@@ -1948,6 +1948,12 @@
     }, {
       "eventType": "dev.turboism.sdk.ui.workspace.event.WorkspaceLifecycleEvent$BeforeVeto",
       "permissions": [ "turboism.ui.workspace.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.model.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.modeling.ModelSettingsLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.model.intercept" ]
     } ],
     "assignableRules": [ {
       "eventType": "dev.turboism.sdk.cubism.event.ParameterValueEvent$Before",
@@ -1957,6 +1963,12 @@
       "permissions": [ "turboism.cubism.model.intercept" ]
     }, {
       "eventType": "dev.turboism.sdk.cubism.event.PartNameEvent$Before",
+      "permissions": [ "turboism.cubism.model.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.modeling.PartVisibilityEvent$Before",
+      "permissions": [ "turboism.cubism.model.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.modeling.PartLockEvent$Before",
       "permissions": [ "turboism.cubism.model.intercept" ]
     }, {
       "eventType": "dev.turboism.sdk.cubism.event.DrawableOpacityEvent$Before",
@@ -2041,6 +2053,18 @@
       "permissions": [ "turboism.cubism.model.observe" ]
     }, {
       "eventType": "dev.turboism.sdk.cubism.event.PartNameEvent$After",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.modeling.PartVisibilityEvent$On",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.modeling.PartVisibilityEvent$After",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.modeling.PartLockEvent$On",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.modeling.PartLockEvent$After",
       "permissions": [ "turboism.cubism.model.observe" ]
     }, {
       "eventType": "dev.turboism.sdk.cubism.event.DrawableOpacityEvent$On",
@@ -2228,6 +2252,12 @@
       "permissions": [ "turboism.cubism.model.observe" ]
     }, {
       "eventType": "dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.modeling.ModelSettingsLifecycleEvent",
       "permissions": [ "turboism.cubism.model.observe" ]
     }, {
       "eventType": "dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent",
@@ -5738,7 +5768,11 @@
       "semantic": {
         "kind": "runSemanticConfirmed",
         "operation": "UPDATE_DEFORMER_PROPERTIES",
-        "subject": "delegate.id().value()"
+        "subject": "delegate.id().value()",
+        "entityRenderingProperty": {
+          "entityKind": "DEFORMER",
+          "operation": "SET_MULTIPLY_COLOR"
+        }
       }
     }, {
       "method": "setScreenColor",
@@ -5748,7 +5782,11 @@
       "semantic": {
         "kind": "runSemanticConfirmed",
         "operation": "UPDATE_DEFORMER_PROPERTIES",
-        "subject": "delegate.id().value()"
+        "subject": "delegate.id().value()",
+        "entityRenderingProperty": {
+          "entityKind": "DEFORMER",
+          "operation": "SET_SCREEN_COLOR"
+        }
       }
     }, {
       "method": "parentPartIndex",
@@ -6021,7 +6059,11 @@
         "kind": "runSemantic",
         "operation": "UPDATE_DRAWABLE_PROPERTIES",
         "subject": "delegate.id().value()",
-        "state": "delegate::meshLocked"
+        "state": "delegate::meshLocked",
+        "entityRenderingProperty": {
+          "entityKind": "DRAWABLE",
+          "operation": "SET_MESH_LOCKED"
+        }
       }
     }, {
       "method": "smoothing",
@@ -6037,7 +6079,11 @@
         "kind": "runSemantic",
         "operation": "UPDATE_DRAWABLE_PROPERTIES",
         "subject": "delegate.id().value()",
-        "state": "delegate::smoothing"
+        "state": "delegate::smoothing",
+        "entityRenderingProperty": {
+          "entityKind": "DRAWABLE",
+          "operation": "SET_SMOOTHING"
+        }
       },
       "nonNullParams": [ {
         "index": 0,
@@ -6151,7 +6197,11 @@
       "semantic": {
         "kind": "runSemanticConfirmed",
         "operation": "REPLACE_CLIP_MASKS",
-        "subject": "delegate.id().value()"
+        "subject": "delegate.id().value()",
+        "entityRenderingProperty": {
+          "entityKind": "DRAWABLE",
+          "operation": "SET_CLIPPING_MASK_IDS"
+        }
       }
     }, {
       "method": "setInvertedMask",
@@ -6161,7 +6211,11 @@
       "semantic": {
         "kind": "runSemanticConfirmed",
         "operation": "UPDATE_DRAWABLE_PROPERTIES",
-        "subject": "delegate.id().value()"
+        "subject": "delegate.id().value()",
+        "entityRenderingProperty": {
+          "entityKind": "DRAWABLE",
+          "operation": "SET_INVERTED_MASK"
+        }
       }
     }, {
       "method": "setDrawOrder",
@@ -6171,7 +6225,11 @@
       "semantic": {
         "kind": "runSemanticConfirmed",
         "operation": "UPDATE_DRAWABLE_PROPERTIES",
-        "subject": "delegate.id().value()"
+        "subject": "delegate.id().value()",
+        "entityRenderingProperty": {
+          "entityKind": "DRAWABLE",
+          "operation": "SET_DRAW_ORDER"
+        }
       }
     }, {
       "method": "setMultiplyColor",
@@ -6181,7 +6239,11 @@
       "semantic": {
         "kind": "runSemanticConfirmed",
         "operation": "SET_DRAWABLE_COLOR",
-        "subject": "delegate.id().value()"
+        "subject": "delegate.id().value()",
+        "entityRenderingProperty": {
+          "entityKind": "DRAWABLE",
+          "operation": "SET_MULTIPLY_COLOR"
+        }
       }
     }, {
       "method": "setScreenColor",
@@ -6191,7 +6253,11 @@
       "semantic": {
         "kind": "runSemanticConfirmed",
         "operation": "SET_DRAWABLE_COLOR",
-        "subject": "delegate.id().value()"
+        "subject": "delegate.id().value()",
+        "entityRenderingProperty": {
+          "entityKind": "DRAWABLE",
+          "operation": "SET_SCREEN_COLOR"
+        }
       }
     }, {
       "method": "setColorComposition",
@@ -6213,7 +6279,11 @@
       "semantic": {
         "kind": "runSemanticConfirmed",
         "operation": "UPDATE_DRAWABLE_PROPERTIES",
-        "subject": "delegate.id().value()"
+        "subject": "delegate.id().value()",
+        "entityRenderingProperty": {
+          "entityKind": "DRAWABLE",
+          "operation": "SET_CULLING"
+        }
       }
     }, {
       "method": "setUserData",
@@ -6223,7 +6293,11 @@
       "semantic": {
         "kind": "runSemanticConfirmed",
         "operation": "UPDATE_DRAWABLE_PROPERTIES",
-        "subject": "delegate.id().value()"
+        "subject": "delegate.id().value()",
+        "entityRenderingProperty": {
+          "entityKind": "DRAWABLE",
+          "operation": "SET_USER_DATA"
+        }
       }
     }, {
       "method": "authoringSnapshot",
@@ -6339,7 +6413,11 @@
         "kind": "runSemantic",
         "operation": "UPDATE_DRAWABLE_PROPERTIES",
         "subject": "delegate.id().value()",
-        "state": "delegate::storedAutoMeshOptions"
+        "state": "delegate::storedAutoMeshOptions",
+        "entityRenderingProperty": {
+          "entityKind": "DRAWABLE",
+          "operation": "SET_STORED_AUTO_MESH_OPTIONS"
+        }
       },
       "nonNullParams": [ {
         "index": 0,
@@ -7220,7 +7298,11 @@
       "semantic": {
         "kind": "runSemanticConfirmed",
         "operation": "UPDATE_PART_COMPOSITING",
-        "subject": "delegate.id().value()"
+        "subject": "delegate.id().value()",
+        "entityRenderingProperty": {
+          "entityKind": "PART",
+          "operation": "SET_MASK_IDS"
+        }
       }
     }, {
       "method": "visible",
@@ -7233,9 +7315,14 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runSemantic",
         "operation": "UPDATE_PART_PROPERTIES",
-        "subject": "delegate.id().value()"
+        "subject": "delegate.id().value()",
+        "state": "delegate::visible",
+        "lifecycle": {
+          "coordinator": "partLifecycle()",
+          "method": "setVisible"
+        }
       }
     }, {
       "method": "visibleInHierarchy",
@@ -7253,9 +7340,14 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runSemantic",
         "operation": "UPDATE_PART_PROPERTIES",
-        "subject": "delegate.id().value()"
+        "subject": "delegate.id().value()",
+        "state": "delegate::locked",
+        "lifecycle": {
+          "coordinator": "partLifecycle()",
+          "method": "setLocked"
+        }
       }
     }, {
       "method": "lockedInHierarchy",
@@ -7280,7 +7372,11 @@
       "semantic": {
         "kind": "runSemanticConfirmed",
         "operation": "UPDATE_PART_PROPERTIES",
-        "subject": "delegate.id().value()"
+        "subject": "delegate.id().value()",
+        "entityRenderingProperty": {
+          "entityKind": "PART",
+          "operation": "SET_EDIT_COLOR"
+        }
       },
       "nonNullParams": [ {
         "index": 0,
@@ -7299,7 +7395,11 @@
       "semantic": {
         "kind": "runSemanticConfirmed",
         "operation": "UPDATE_PART_PROPERTIES",
-        "subject": "delegate.id().value()"
+        "subject": "delegate.id().value()",
+        "entityRenderingProperty": {
+          "entityKind": "PART",
+          "operation": "SET_SKETCH"
+        }
       }
     }, {
       "method": "alphaComposition",
@@ -7314,7 +7414,11 @@
       "semantic": {
         "kind": "runSemanticConfirmed",
         "operation": "UPDATE_PART_COMPOSITING",
-        "subject": "delegate.id().value()"
+        "subject": "delegate.id().value()",
+        "entityRenderingProperty": {
+          "entityKind": "PART",
+          "operation": "SET_ALPHA_COMPOSITION"
+        }
       }
     }, {
       "method": "defaultOrder",
@@ -7329,7 +7433,11 @@
       "semantic": {
         "kind": "runSemanticConfirmed",
         "operation": "UPDATE_PART_PROPERTIES",
-        "subject": "delegate.id().value()"
+        "subject": "delegate.id().value()",
+        "entityRenderingProperty": {
+          "entityKind": "PART",
+          "operation": "SET_DEFAULT_ORDER"
+        }
       }
     }, {
       "method": "getOpacity",
@@ -7369,7 +7477,11 @@
       "semantic": {
         "kind": "runSemanticConfirmed",
         "operation": "UPDATE_PART_COMPOSITING",
-        "subject": "delegate.id().value()"
+        "subject": "delegate.id().value()",
+        "entityRenderingProperty": {
+          "entityKind": "PART",
+          "operation": "SET_USE_OFFSCREEN"
+        }
       }
     }, {
       "method": "invertClippingMask",
@@ -7384,7 +7496,11 @@
       "semantic": {
         "kind": "runSemanticConfirmed",
         "operation": "UPDATE_PART_COMPOSITING",
-        "subject": "delegate.id().value()"
+        "subject": "delegate.id().value()",
+        "entityRenderingProperty": {
+          "entityKind": "PART",
+          "operation": "SET_INVERT_CLIPPING_MASK"
+        }
       }
     }, {
       "method": "enableDrawOrderGroup",
@@ -7399,7 +7515,11 @@
       "semantic": {
         "kind": "runSemanticConfirmed",
         "operation": "UPDATE_PART_COMPOSITING",
-        "subject": "delegate.id().value()"
+        "subject": "delegate.id().value()",
+        "entityRenderingProperty": {
+          "entityKind": "PART",
+          "operation": "SET_ENABLE_DRAW_ORDER_GROUP"
+        }
       }
     }, {
       "method": "multiplyColor",
@@ -7414,7 +7534,11 @@
       "semantic": {
         "kind": "runSemanticConfirmed",
         "operation": "UPDATE_PART_COMPOSITING",
-        "subject": "delegate.id().value()"
+        "subject": "delegate.id().value()",
+        "entityRenderingProperty": {
+          "entityKind": "PART",
+          "operation": "SET_MULTIPLY_COLOR"
+        }
       },
       "nonNullParams": [ {
         "index": 0,
@@ -7433,7 +7557,11 @@
       "semantic": {
         "kind": "runSemanticConfirmed",
         "operation": "UPDATE_PART_COMPOSITING",
-        "subject": "delegate.id().value()"
+        "subject": "delegate.id().value()",
+        "entityRenderingProperty": {
+          "entityKind": "PART",
+          "operation": "SET_SCREEN_COLOR"
+        }
       },
       "nonNullParams": [ {
         "index": 0,
@@ -7599,7 +7727,11 @@
       "semantic": {
         "kind": "runSemanticConfirmed",
         "operation": "UPDATE_DEFORMER_PROPERTIES",
-        "subject": "warp.id().value()"
+        "subject": "warp.id().value()",
+        "entityRenderingProperty": {
+          "entityKind": "DEFORMER",
+          "operation": "SET_GLOBAL_BEZIER_EDIT_TYPE"
+        }
       }
     }, {
       "method": "bezierGrid",
@@ -7937,11 +8069,6 @@
     "requiredAllPermissions": [ "turboism.cubism.model.read" ],
     "readOnly": true
   }, {
-    "owner": "dev.turboism.sdk.cubism.service.query.ModelObjectReferenceGraph",
-    "method": "fromModel",
-    "requiredAllPermissions": [ "turboism.cubism.model.read" ],
-    "readOnly": true
-  }, {
     "owner": "dev.turboism.sdk.cubism.model.ParameterMappingValidator",
     "method": "validateAll",
     "requiredAllPermissions": [ "turboism.cubism.model.read" ],
@@ -7949,6 +8076,28 @@
   }, {
     "owner": "dev.turboism.sdk.cubism.model.RotationChainPoseService",
     "method": "forModel",
+    "requiredAllPermissions": [ "turboism.cubism.model.read" ],
+    "readOnly": true
+  }, {
+    "owner": "dev.turboism.sdk.cubism.modeling.PartLockEvent$Before",
+    "method": "<init>",
+    "argCount": 3,
+    "requiredAllPermissions": [ "turboism.cubism.model.read" ],
+    "readOnly": true
+  }, {
+    "owner": "dev.turboism.sdk.cubism.modeling.PartLockEvent$Before",
+    "method": "openCallback",
+    "requiredAllPermissions": [ "turboism.cubism.model.read" ],
+    "readOnly": true
+  }, {
+    "owner": "dev.turboism.sdk.cubism.modeling.PartVisibilityEvent$Before",
+    "method": "<init>",
+    "argCount": 3,
+    "requiredAllPermissions": [ "turboism.cubism.model.read" ],
+    "readOnly": true
+  }, {
+    "owner": "dev.turboism.sdk.cubism.modeling.PartVisibilityEvent$Before",
+    "method": "openCallback",
     "requiredAllPermissions": [ "turboism.cubism.model.read" ],
     "readOnly": true
   }, {
@@ -7960,6 +8109,11 @@
     "owner": "dev.turboism.sdk.cubism.preview.PreviewFocusEvent",
     "method": "focused",
     "requiredAllPermissions": [ "turboism.ui.viewport.read" ],
+    "readOnly": true
+  }, {
+    "owner": "dev.turboism.sdk.cubism.service.query.ModelObjectReferenceGraph",
+    "method": "fromModel",
+    "requiredAllPermissions": [ "turboism.cubism.model.read" ],
     "readOnly": true
   }, {
     "owner": "dev.turboism.sdk.cubism.skinning.SkinningWeightTransferService",

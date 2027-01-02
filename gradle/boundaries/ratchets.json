@@ -699,6 +699,13 @@
     "fileExtensions": [ ".gradle.kts" ],
     "maxFileLines": 1000,
     "lineCountGuidance": "extract pure Gradle logic into buildSrc helpers instead of growing monolithic build scripts"
+  }, {
+    "id": "sdkHighDensityCubismModeling",
+    "label": "SDK high-density package",
+    "directory": "sdk/src/main/java/dev/turboism/sdk/cubism/modeling",
+    "scope": "directOnly",
+    "maxFiles": 22,
+    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   } ],
   "runtimeTopPackages": {
     "adapter": {

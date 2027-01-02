@@ -36,6 +36,7 @@ import dev.turboism.sdk.cubism.model.ParameterDefinition;
 import dev.turboism.sdk.cubism.model.ParameterMetadata;
 import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.RotationDeformer;
+import dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent;
 import dev.turboism.sdk.ui.UserFileHandle;
 import java.nio.file.Path;
 import java.util.List;
@@ -536,10 +537,15 @@ final class PermissionCheckedEntityHooks {
         if (checked == ColorComposition.UNKNOWN) {
             throw new IllegalArgumentException("color composition must be a concrete mode");
         }
-        facade.runSemanticConfirmed(
-                CubismOperation.UPDATE_DRAWABLE_PROPERTIES,
-                delegate.id().value(),
-                () -> delegate.setColorComposition(checked));
+        final String targetId = delegate.id().value();
+        facade.runEntityRenderingPropertyWrite(
+                EntityRenderingPropertyLifecycleEvent.EntityKind.DRAWABLE,
+                EntityRenderingPropertyLifecycleEvent.Operation.SET_COLOR_COMPOSITION,
+                targetId,
+                () -> facade.runSemanticConfirmed(
+                        CubismOperation.UPDATE_DRAWABLE_PROPERTIES,
+                        targetId,
+                        () -> delegate.setColorComposition(checked)));
     }
 
     static void setAlphaComposition(
@@ -549,10 +555,15 @@ final class PermissionCheckedEntityHooks {
         if (checked == AlphaComposition.UNKNOWN) {
             throw new IllegalArgumentException("alpha composition must be a concrete mode");
         }
-        facade.runSemanticConfirmed(
-                CubismOperation.UPDATE_DRAWABLE_PROPERTIES,
-                delegate.id().value(),
-                () -> delegate.setAlphaComposition(checked));
+        final String targetId = delegate.id().value();
+        facade.runEntityRenderingPropertyWrite(
+                EntityRenderingPropertyLifecycleEvent.EntityKind.DRAWABLE,
+                EntityRenderingPropertyLifecycleEvent.Operation.SET_ALPHA_COMPOSITION,
+                targetId,
+                () -> facade.runSemanticConfirmed(
+                        CubismOperation.UPDATE_DRAWABLE_PROPERTIES,
+                        targetId,
+                        () -> delegate.setAlphaComposition(checked)));
     }
 
     static void updateDefinition(
@@ -624,8 +635,13 @@ final class PermissionCheckedEntityHooks {
         if (checked.filter(String::isBlank).isPresent()) {
             throw new IllegalArgumentException("short name must not be blank");
         }
-        facade.runSemanticConfirmed(
-                CubismOperation.UPDATE_PART_PROPERTIES, delegate.id().value(), () -> delegate.setShortName(checked));
+        final String targetId = delegate.id().value();
+        facade.runEntityRenderingPropertyWrite(
+                EntityRenderingPropertyLifecycleEvent.EntityKind.PART,
+                EntityRenderingPropertyLifecycleEvent.Operation.SET_SHORT_NAME,
+                targetId,
+                () -> facade.runSemanticConfirmed(
+                        CubismOperation.UPDATE_PART_PROPERTIES, targetId, () -> delegate.setShortName(checked)));
     }
 
     static void setColorComposition(
@@ -635,10 +651,15 @@ final class PermissionCheckedEntityHooks {
         if (checked == ColorComposition.UNKNOWN) {
             throw new IllegalArgumentException("color composition must be a concrete mode");
         }
-        facade.runSemanticConfirmed(
-                CubismOperation.UPDATE_PART_COMPOSITING,
-                delegate.id().value(),
-                () -> delegate.setColorComposition(checked));
+        final String targetId = delegate.id().value();
+        facade.runEntityRenderingPropertyWrite(
+                EntityRenderingPropertyLifecycleEvent.EntityKind.PART,
+                EntityRenderingPropertyLifecycleEvent.Operation.SET_COLOR_COMPOSITION,
+                targetId,
+                () -> facade.runSemanticConfirmed(
+                        CubismOperation.UPDATE_PART_COMPOSITING,
+                        targetId,
+                        () -> delegate.setColorComposition(checked)));
     }
 
     static String attributeSubjectId(final AnimationAttribute delegate) {

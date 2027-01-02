@@ -6,6 +6,8 @@ import dev.turboism.adapter.cubism.lifecycle.PartLifecycleCoordinator;
 import dev.turboism.psd.RuntimePsdExportService;
 import dev.turboism.psd.RuntimePsdReplaceService;
 import dev.turboism.sdk.cubism.model.PartPackageService;
+import dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.ModelSettingsLifecycleEvent;
 
 /**
  * Internal runtime bridge composing {@link CubismDomainPermissionSupport},
@@ -77,4 +79,44 @@ public interface PermissionCheckedFacadeSupport extends CubismDomainPermissionSu
      * @return runtime PSD replace service
      */
     RuntimePsdReplaceService psdReplaceService();
+
+    /**
+     * Runs an entity rendering/metadata property write through the session's
+     * {@link EntityRenderingPropertyLifecycleEvent} coordinator when present.
+     *
+     * @param entityKind target entity kind
+     * @param operation property write operation
+     * @param targetId target entity identifier
+     * @param writeAction underlying write action
+     */
+    default void runEntityRenderingPropertyWrite(
+            final EntityRenderingPropertyLifecycleEvent.EntityKind entityKind,
+            final EntityRenderingPropertyLifecycleEvent.Operation operation,
+            final String targetId,
+            final Runnable writeAction) {
+        final EditorObjectLifecycleCoordinator lifecycle = editorObjectLifecycle();
+        if (lifecycle == null) {
+            writeAction.run();
+            return;
+        }
+        lifecycle.entityRenderingProperties().run(entityKind, operation, targetId, writeAction);
+    }
+
+    /**
+     * Runs a model settings write through the session's {@link ModelSettingsLifecycleEvent}
+     * coordinator when present.
+     *
+     * @param operation model settings operation
+     * @param targetId target model identifier
+     * @param writeAction underlying write action
+     */
+    default void runModelSettingsWrite(
+            final ModelSettingsLifecycleEvent.Operation operation, final String targetId, final Runnable writeAction) {
+        final EditorObjectLifecycleCoordinator lifecycle = editorObjectLifecycle();
+        if (lifecycle == null) {
+            writeAction.run();
+            return;
+        }
+        lifecycle.modelSettings().run(operation, targetId, writeAction);
+    }
 }

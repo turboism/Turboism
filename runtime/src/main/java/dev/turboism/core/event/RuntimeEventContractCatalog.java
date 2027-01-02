@@ -58,13 +58,17 @@ import dev.turboism.sdk.cubism.mirror.MirrorParametersAutoMappedEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent;
 import dev.turboism.sdk.cubism.modeling.ArtMeshMirrorLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.DeformBrushLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ImportLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.ModelSettingsLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingGuideLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingSoloStateChangedEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.PartLockEvent;
+import dev.turboism.sdk.cubism.modeling.PartVisibilityEvent;
 import dev.turboism.sdk.cubism.modeling.PhysicsSimulatorLifecycleEvent;
 import dev.turboism.sdk.cubism.preview.PreviewFocusEvent;
 import dev.turboism.sdk.cubism.worktime.ProjectWorkTimeChangedEvent;
@@ -121,6 +125,8 @@ public final class RuntimeEventContractCatalog {
             EditSessionLifecycleEvent.class,
             TemporaryDeformLifecycleEvent.class,
             ModelObjectLifecycleEvent.class,
+            EntityRenderingPropertyLifecycleEvent.class,
+            ModelSettingsLifecycleEvent.class,
             AuthoringTransactionLifecycleEvent.class,
             ExternalAppLinkLifecycleEvent.class,
             PhysicsSettingsLifecycleEvent.class,
@@ -185,6 +191,8 @@ public final class RuntimeEventContractCatalog {
     private static final List<Class<? extends EventBus.TurboismEvent>> RUNTIME_OWNED_FAMILIES = List.of(
             ParameterValueEvent.class,
             PartOpacityEvent.class,
+            PartVisibilityEvent.class,
+            PartLockEvent.class,
             DrawableOpacityEvent.class,
             DrawableVisibilityEvent.class,
             DrawableLockEvent.class,
@@ -206,6 +214,8 @@ public final class RuntimeEventContractCatalog {
             EditSessionLifecycleEvent.class,
             TemporaryDeformLifecycleEvent.class,
             ModelObjectLifecycleEvent.class,
+            EntityRenderingPropertyLifecycleEvent.class,
+            ModelSettingsLifecycleEvent.class,
             AuthoringTransactionLifecycleEvent.class,
             PhysicsSettingsLifecycleEvent.class,
             PhysicsSimulatorLifecycleEvent.class,
@@ -265,7 +275,7 @@ public final class RuntimeEventContractCatalog {
             WorkspaceLifecycleEvent.Family.class);
 
     /**
-     * Authoritative set of the 13 mutable object-state {@code Before} transform event types
+     * Authoritative set of the 15 mutable object-state {@code Before} transform event types
      * defined in {@code sdk/event-coverage.md}. Only these types and {@link CancellableEvent}
      * subtypes require synchronous callback dispatch.
      */
@@ -273,6 +283,8 @@ public final class RuntimeEventContractCatalog {
             ParameterValueEvent.Before.class,
             PartOpacityEvent.Before.class,
             PartNameEvent.Before.class,
+            PartVisibilityEvent.Before.class,
+            PartLockEvent.Before.class,
             DrawableOpacityEvent.Before.class,
             DrawableVisibilityEvent.Before.class,
             DrawableLockEvent.Before.class,

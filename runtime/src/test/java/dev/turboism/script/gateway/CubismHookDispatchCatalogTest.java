@@ -60,7 +60,7 @@ final class CubismHookDispatchCatalogTest {
             new CubismHookDispatchCatalog.HookMethodKey(SemanticOperationHooks.class, "beforeCubismOperation"));
 
     @Test
-    void allSeventyTwoCubismPluginHookMethodsAcrossEightInterfacesAreExplicitlyClassified() {
+    void allSeventyEightCubismPluginHookMethodsAcrossEightInterfacesAreExplicitlyClassified() {
         final Set<Class<?>> cubismPluginHookInterfaces = Arrays.stream(CubismPlugin.class.getInterfaces())
                 .filter(iface -> iface != TurboismPlugin.class)
                 .collect(Collectors.toUnmodifiableSet());
@@ -121,10 +121,10 @@ final class CubismHookDispatchCatalogTest {
             }
         }
 
-        assertEquals(72, allHookMethods.size(), "Expected exactly 72 CubismPlugin hook methods");
-        assertEquals(13, syncTransform.size(), "Expected exactly 13 non-void transform hooks");
+        assertEquals(78, allHookMethods.size(), "Expected exactly 78 CubismPlugin hook methods");
+        assertEquals(15, syncTransform.size(), "Expected exactly 15 non-void transform hooks");
         assertEquals(13, syncVoid.size(), "Expected exactly 13 synchronous void hooks");
-        assertEquals(46, asyncObserve.size(), "Expected exactly 46 asynchronous observation void hooks");
+        assertEquals(50, asyncObserve.size(), "Expected exactly 50 asynchronous observation void hooks");
 
         // Every registered sync-void key must correspond to a real declared hook method.
         for (final CubismHookDispatchCatalog.HookMethodKey registered :
@@ -156,7 +156,7 @@ final class CubismHookDispatchCatalogTest {
                 assertEquals(CubismHookDispatchCatalog.diagnosticName(method), metadata.diagnosticName());
             }
         }
-        assertEquals(72, allHookMethods.size());
+        assertEquals(78, allHookMethods.size());
         assertNull(CubismHookDispatchCatalog.metadata(null));
         assertNull(CubismHookDispatchCatalog.metadata(Object.class.getMethod("toString")));
 
@@ -200,7 +200,7 @@ final class CubismHookDispatchCatalogTest {
     }
 
     @Test
-    void invokeHookCallbackRoutesAllSeventyTwoHooksAccordingToCatalogAndTelemetryPolicy() throws Exception {
+    void invokeHookCallbackRoutesAllSeventyEightHooksAccordingToCatalogAndTelemetryPolicy() throws Exception {
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
         final DisposableScope scope = new DisposableScope();
         try {
@@ -231,8 +231,8 @@ final class CubismHookDispatchCatalogTest {
                 }
             }
 
-            assertEquals(26, syncCalls.size(), "13 SYNC_TRANSFORM + 13 SYNC_VOID hooks must invoke sync dispatch");
-            assertEquals(46, asyncCalls.size(), "46 ASYNC_OBSERVE hooks must invoke async telemetry dispatch");
+            assertEquals(28, syncCalls.size(), "15 SYNC_TRANSFORM + 13 SYNC_VOID hooks must invoke sync dispatch");
+            assertEquals(50, asyncCalls.size(), "50 ASYNC_OBSERVE hooks must invoke async telemetry dispatch");
 
             for (final AsyncCall call : asyncCalls) {
                 assertNotNull(call.eventTypeName(), "Async observe hook must carry normalized diagnostic name");

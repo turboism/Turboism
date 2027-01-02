@@ -38,7 +38,7 @@ runtime producer publishes it.
 The runtime is the sole publisher of these contracts; plugins cannot publish
 them (`RuntimeEventContractCatalog` rejects plugin publication):
 
-- `sdk.cubism.event` semantic families: parameter value, part opacity/name,
+- `sdk.cubism.event` semantic families: parameter value, part opacity/name/visibility/lock,
   drawable opacity/visibility/lock/geometry, deformer opacity/visibility/lock,
   warp-deformer grid, rotation-deformer base angle/form, model update,
   cubism operation lifecycle, editor startup/exit, project file lifecycle.
@@ -71,6 +71,17 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   re-entrancy guards preventing double publication); the observation phases
   require `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
   requires `turboism.cubism.model-object.intercept`.
+- `sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent` — unified four-phase
+  lifecycle (`BeforeVeto`, `Before`, `On`, `After`) for Part, Drawable, and
+  Deformer rendering, compositing, color, mesh-generation, and metadata property
+  writes; the observation phases require `turboism.cubism.model.observe` and the
+  synchronous `BeforeVeto` state requires `turboism.cubism.model.intercept`.
+- `sdk.cubism.modeling.ModelSettingsLifecycleEvent` — four-phase lifecycle
+  (`BeforeVeto`, `Before`, `On`, `After`) for model-level settings writes
+  (`SET_NAME`, `SET_DEFAULT_KEYFORM_LOCKED`, `SET_EDIT_LEVEL`,
+  `SET_TARGET_VERSION`); the observation phases require
+  `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
+  requires `turboism.cubism.model.intercept`.
 - `sdk.cubism.event.AuthoringTransactionLifecycleEvent` — root authoring
   transaction `EXECUTE` and `DRY_RUN` lifecycles (`COMMITTED`, `NO_CHANGE`,
   `ROLLED_BACK`, `RECOVERY_FAILED`); the observation phases require
@@ -318,16 +329,17 @@ compile time and across all runtime subscription entrypoints — for every
 synchronous event and for any supertype or sealed family root containing
 synchronous subtypes.
 
-- **Synchronous intercept (`SYNCHRONOUS_INTERCEPT`, 38 types)**:
-  The thirteen object-state `Before` families (`ParameterValueEvent`,
-  `PartOpacityEvent`, `PartNameEvent`, `DrawableOpacityEvent`,
-  `DrawableVisibilityEvent`, `DrawableLockEvent`, `DrawableGeometryEvent`,
-  `DeformerOpacityEvent`, `DeformerVisibilityEvent`, `DeformerLockEvent`,
-  `WarpDeformerGridEvent`, `RotationDeformerBaseAngleEvent`, and
-  `RotationDeformerFormEvent`), `PluginConfigChangedEvent.Before`, and the
-  twenty-five pre-veto states (`ProjectFileLifecycleEvent.BeforeVeto`,
-  `EditorExitEvent.BeforeVeto`, `ActionInvocationEvent.BeforeVeto`,
-  `BackupLifecycleEvent.BeforeVeto`, `DocumentArchiveLifecycleEvent.BeforeVeto`,
+- **Synchronous intercept (`SYNCHRONOUS_INTERCEPT`, 51 types)**:
+  The fifteen object-state `Before` families (`ParameterValueEvent`,
+  `PartOpacityEvent`, `PartNameEvent`, `PartVisibilityEvent`, `PartLockEvent`,
+  `DrawableOpacityEvent`, `DrawableVisibilityEvent`, `DrawableLockEvent`,
+  `DrawableGeometryEvent`, `DeformerOpacityEvent`, `DeformerVisibilityEvent`,
+  `DeformerLockEvent`, `WarpDeformerGridEvent`,
+  `RotationDeformerBaseAngleEvent`, and `RotationDeformerFormEvent`),
+  `PluginConfigChangedEvent.Before`, and the thirty-five pre-veto states
+  (`ProjectFileLifecycleEvent.BeforeVeto`, `EditorExitEvent.BeforeVeto`,
+  `ActionInvocationEvent.BeforeVeto`, `BackupLifecycleEvent.BeforeVeto`,
+  `DocumentArchiveLifecycleEvent.BeforeVeto`,
   `ExportLifecycleEvent.BeforeVeto`,
   `ImportLifecycleEvent.BeforeVeto`,
   `ExternalAppLinkLifecycleEvent.BeforeVeto`,
@@ -338,6 +350,8 @@ synchronous subtypes.
   `EditSessionLifecycleEvent.BeforeVeto`,
   `TemporaryDeformLifecycleEvent.BeforeVeto`,
   `ModelObjectLifecycleEvent.BeforeVeto`,
+  `EntityRenderingPropertyLifecycleEvent.BeforeVeto`,
+  `ModelSettingsLifecycleEvent.BeforeVeto`,
   `AuthoringTransactionLifecycleEvent.BeforeVeto`,
   `PhysicsSettingsLifecycleEvent.BeforeVeto`,
   `PhysicsSimulatorLifecycleEvent.BeforeVeto`,
@@ -361,7 +375,7 @@ synchronous subtypes.
   `ModelingCommandLifecycleEvent.BeforeVeto`, and
   `WorkspaceLifecycleEvent.BeforeVeto`) implement `CancellableEvent`. Each
   subscriber receives a callback-scoped event synchronously on the calling
-  thread (blocking for both Java and Python plugins). Receiving the thirteen
+  thread (blocking for both Java and Python plugins). Receiving the fifteen
   object-state `Before` transforms requires `turboism.cubism.model.intercept`,
   including delivery through either wildcard root.
 - **Synchronous lifecycle barriers (`SYNCHRONOUS_LIFECYCLE_BARRIER`, 6 types)**:
@@ -370,9 +384,10 @@ synchronous subtypes.
   via `publishRuntimeSync` so both Java and Python subscribers complete before
   editor exit or file operations settle, with bounded timeout and
   shutdown/unload deadlock protection for Python callbacks.
-- **Synchronous read-only observations (`SYNCHRONOUS_OBSERVATION`, 28 types)**:
+- **Synchronous read-only observations (`SYNCHRONOUS_OBSERVATION`, 39 types)**:
   Immutable observational `Before` records — `ActionInvocationEvent.Before`,
   `AnimationParameterBookmarkLifecycleEvent.Before`,
+  `AnimationParameterGroupLifecycleEvent.Before`,
   `AnimationResourceLifecycleEvent.Before`,
   `AppearanceChangedEvent.Before`, `ArtMeshMirrorLifecycleEvent.Before`,
   `AuthoringTransactionLifecycleEvent.Before`,
@@ -380,12 +395,15 @@ synchronous subtypes.
   `DeformBrushLifecycleEvent.Before`,
   `DocumentArchiveLifecycleEvent.Before`,
   `EditSessionLifecycleEvent.Before`, `EditorClipboardLifecycleEvent.Before`,
-  `EditorStartupEvent.Before`, `ExportLifecycleEvent.Before`,
+  `EditorStartupEvent.Before`,
+  `EntityRenderingPropertyLifecycleEvent.Before`,
+  `ExportLifecycleEvent.Before`,
   `ExternalAppLinkLifecycleEvent.Before`, `HistoryLifecycleEvent.Before`,
   `ImportLifecycleEvent.Before`,
   `MeshEditLifecycleEvent.Before`, `MirrorRelationLifecycleEvent.Before`,
   `ModelImageLifecycleEvent.Before`,
   `ModelObjectLifecycleEvent.Before`,
+  `ModelSettingsLifecycleEvent.Before`,
   `ModelTemplateLifecycleEvent.Before`, `ModelUpdateEvent.Before`,
   `ModelingCommandLifecycleEvent.Before`,
   `ModelingGuideLifecycleEvent.Before`,
@@ -444,7 +462,13 @@ synchronous subtypes.
   `ModelObjectLifecycleEvent.BeforeVeto` covers `CREATE`, `DELETE`,
   `DELETE_AND_REFLECT_TO_CHILDREN`, `RENAME`, `REPARENT`, `SET_ID`,
   `REPLACE_CLIP_MASKS`, and `SHIFT_DRAW_ORDERS` via
-  `ModelObjectService` and direct `CubismModel` write boundaries; `AuthoringTransactionLifecycleEvent.BeforeVeto` covers
+  `ModelObjectService` and direct `CubismModel` write boundaries;
+  `EntityRenderingPropertyLifecycleEvent.BeforeVeto` covers Part, Drawable, and
+  Deformer rendering, compositing, color, mesh-generation, and metadata property
+  writes (including `autoMeshPresets().applyTo()` without triggering
+  `updateMesh`); `ModelSettingsLifecycleEvent.BeforeVeto` covers model-level
+  settings writes (`SET_NAME`, `SET_DEFAULT_KEYFORM_LOCKED`, `SET_EDIT_LEVEL`,
+  `SET_TARGET_VERSION`); `AuthoringTransactionLifecycleEvent.BeforeVeto` covers
   root `EXECUTE` and `DRY_RUN` admission before acquiring `editScopeGate`
   (rollback and recovery are never vetoable);
   `PhysicsSettingsLifecycleEvent.BeforeVeto` covers `REPLACE`, `APPLY_PRESET`,
@@ -637,8 +661,8 @@ producer.
 Decoded native history entries also publish post-commit `On` (when before and
 after differ) and `After` object-state observation events for supported
 drawable (`opacity`, `visible`, `locked`), deformer (`opacity`, `visible`,
-`locked`, `baseAngle`), and part (`opacity`, `name`) mutations using detached
-read-only snapshots. **Synchronous `Before` transforms (`*Before` interceptor
+`locked`, `baseAngle`), and part (`opacity`, `name`, `visible`, `locked`)
+mutations using detached read-only snapshots. **Synchronous `Before` transforms (`*Before` interceptor
 hooks and mutable `Before` event callbacks) remain strictly scoped to SDK
 calls**: native UI edits are never intercepted synchronously and no new
 bytecode hooks are installed for object mutation methods. Exact host admission

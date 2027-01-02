@@ -2,6 +2,8 @@ package dev.turboism.adapter.cubism.lifecycle;
 
 import dev.turboism.adapter.cubism.command.export.ImportLifecycleCoordinator;
 import dev.turboism.adapter.cubism.editor.history.HistoryLifecycleEvents;
+import dev.turboism.adapter.cubism.lifecycle.property.EntityRenderingPropertyLifecycleCoordinator;
+import dev.turboism.adapter.cubism.lifecycle.property.ModelSettingsLifecycleCoordinator;
 import java.util.Objects;
 
 /** Owns object-specific and shared semantic lifecycle coordinators for one host session. */
@@ -14,6 +16,9 @@ public final class EditorObjectLifecycleCoordinator implements AutoCloseable {
     private final ExportLifecycleCoordinator exportLifecycle = new ExportLifecycleCoordinator();
     private final ImportLifecycleCoordinator importLifecycle = new ImportLifecycleCoordinator();
     private final OwViewerLifecycleEvents owViewerEvents = new OwViewerLifecycleEvents();
+    private final EntityRenderingPropertyLifecycleCoordinator entityRenderingProperties =
+            new EntityRenderingPropertyLifecycleCoordinator();
+    private final ModelSettingsLifecycleCoordinator modelSettings = new ModelSettingsLifecycleCoordinator();
 
     /** Creates a new {@code EditorObjectLifecycleCoordinator} instance. */
     public EditorObjectLifecycleCoordinator() {
@@ -88,6 +93,16 @@ public final class EditorObjectLifecycleCoordinator implements AutoCloseable {
         return owViewerEvents;
     }
 
+    /** @return the shared coordinator for entity rendering and metadata property writes. */
+    public EntityRenderingPropertyLifecycleCoordinator entityRenderingProperties() {
+        return entityRenderingProperties;
+    }
+
+    /** @return the shared coordinator for model-level settings writes. */
+    public ModelSettingsLifecycleCoordinator modelSettings() {
+        return modelSettings;
+    }
+
     /**
      * Attaches the session event broker to every migrated editor-object family.
      *
@@ -103,6 +118,8 @@ public final class EditorObjectLifecycleCoordinator implements AutoCloseable {
         exportLifecycle.attachEventBroker(value);
         importLifecycle.attachEventBroker(value);
         owViewerEvents.attachEventBroker(value);
+        entityRenderingProperties.attachEventBroker(value);
+        modelSettings.attachEventBroker(value);
     }
 
     @Override

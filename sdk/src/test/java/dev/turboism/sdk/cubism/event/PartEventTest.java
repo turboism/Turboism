@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.PartId;
+import dev.turboism.sdk.cubism.modeling.PartLockEvent;
+import dev.turboism.sdk.cubism.modeling.PartVisibilityEvent;
 import org.junit.jupiter.api.Test;
 
 class PartEventTest {
@@ -31,6 +33,35 @@ class PartEventTest {
         }
 
         assertThrows(IllegalStateException.class, () -> retained.setName("Root"));
+    }
+
+    @Test
+    void visibilityBeforeSealsMutationAndCancellationAfterCallback() {
+        final PartVisibilityEvent.Before retained;
+        try (PartVisibilityEvent.Before.Callback callback =
+                PartVisibilityEvent.Before.openCallback(part(), false, false)) {
+            retained = callback.event();
+            retained.setVisible(true);
+            assertEquals(true, retained.visible());
+            assertEquals(false, retained.requestedVisible());
+        }
+
+        assertThrows(IllegalStateException.class, () -> retained.setVisible(false));
+        assertThrows(IllegalStateException.class, () -> retained.cancel("late"));
+    }
+
+    @Test
+    void lockBeforeSealsMutationAndCancellationAfterCallback() {
+        final PartLockEvent.Before retained;
+        try (PartLockEvent.Before.Callback callback = PartLockEvent.Before.openCallback(part(), true, true)) {
+            retained = callback.event();
+            retained.setLocked(false);
+            assertEquals(false, retained.locked());
+            assertEquals(true, retained.requestedLocked());
+        }
+
+        assertThrows(IllegalStateException.class, () -> retained.setLocked(true));
+        assertThrows(IllegalStateException.class, () -> retained.cancel("late"));
     }
 
     private static Part part() {

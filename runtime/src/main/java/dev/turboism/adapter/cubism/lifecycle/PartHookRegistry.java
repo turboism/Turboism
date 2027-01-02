@@ -5,6 +5,8 @@ import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.sdk.cubism.event.PartNameEvent;
 import dev.turboism.sdk.cubism.event.PartOpacityEvent;
 import dev.turboism.sdk.cubism.hook.PartHooks;
+import dev.turboism.sdk.cubism.modeling.PartLockEvent;
+import dev.turboism.sdk.cubism.modeling.PartVisibilityEvent;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.PluginLogger;
@@ -26,19 +28,27 @@ public final class PartHookRegistry {
     private static final java.util.Set<Class<?>> PART_HOOK_BASES =
             java.util.Set.of(PartHooks.class, TurboismPlugin.class);
 
-    private static final Map<String, Class<?>[]> PART_HOOK_SIGNATURES = Map.of(
-            "beforeSetPartName",
-            new Class<?>[] {dev.turboism.sdk.cubism.model.Part.class, String.class},
-            "afterSetPartName",
-            new Class<?>[] {dev.turboism.sdk.cubism.model.Part.class, String.class},
-            "onPartNameChanged",
-            new Class<?>[] {dev.turboism.sdk.cubism.model.Part.class, String.class, String.class},
-            "beforeSetPartOpacity",
-            new Class<?>[] {dev.turboism.sdk.cubism.model.Part.class, float.class},
-            "afterSetPartOpacity",
-            new Class<?>[] {dev.turboism.sdk.cubism.model.Part.class, float.class},
-            "onPartOpacityChanged",
-            new Class<?>[] {dev.turboism.sdk.cubism.model.Part.class, float.class, float.class});
+    private static final Map<String, Class<?>[]> PART_HOOK_SIGNATURES = Map.ofEntries(
+            Map.entry("beforeSetPartName", new Class<?>[] {dev.turboism.sdk.cubism.model.Part.class, String.class}),
+            Map.entry("afterSetPartName", new Class<?>[] {dev.turboism.sdk.cubism.model.Part.class, String.class}),
+            Map.entry(
+                    "onPartNameChanged",
+                    new Class<?>[] {dev.turboism.sdk.cubism.model.Part.class, String.class, String.class}),
+            Map.entry("beforeSetPartOpacity", new Class<?>[] {dev.turboism.sdk.cubism.model.Part.class, float.class}),
+            Map.entry("afterSetPartOpacity", new Class<?>[] {dev.turboism.sdk.cubism.model.Part.class, float.class}),
+            Map.entry(
+                    "onPartOpacityChanged",
+                    new Class<?>[] {dev.turboism.sdk.cubism.model.Part.class, float.class, float.class}),
+            Map.entry("beforeSetPartVisible", new Class<?>[] {dev.turboism.sdk.cubism.model.Part.class, boolean.class}),
+            Map.entry("afterSetPartVisible", new Class<?>[] {dev.turboism.sdk.cubism.model.Part.class, boolean.class}),
+            Map.entry(
+                    "onPartVisibilityChanged",
+                    new Class<?>[] {dev.turboism.sdk.cubism.model.Part.class, boolean.class, boolean.class}),
+            Map.entry("beforeSetPartLocked", new Class<?>[] {dev.turboism.sdk.cubism.model.Part.class, boolean.class}),
+            Map.entry("afterSetPartLocked", new Class<?>[] {dev.turboism.sdk.cubism.model.Part.class, boolean.class}),
+            Map.entry(
+                    "onPartLockChanged",
+                    new Class<?>[] {dev.turboism.sdk.cubism.model.Part.class, boolean.class, boolean.class}));
 
     private final PartLifecycleCoordinator coordinator;
     private final HookRegistrySupport<PartLifecycleCoordinator.PluginHooks> support;
@@ -134,6 +144,16 @@ public final class PartHookRegistry {
                             "beforeSetPartName",
                             PartNameEvent.Before.class,
                             event -> event.setName(hooks.beforeSetPartName(event.part(), event.name())));
+                    registrar.adapt(
+                            6,
+                            "beforeSetPartVisible",
+                            PartVisibilityEvent.Before.class,
+                            event -> event.setVisible(hooks.beforeSetPartVisible(event.part(), event.visible())));
+                    registrar.adapt(
+                            9,
+                            "beforeSetPartLocked",
+                            PartLockEvent.Before.class,
+                            event -> event.setLocked(hooks.beforeSetPartLocked(event.part(), event.locked())));
                 },
                 (hooks, registrar) -> {
                     registrar.adapt(
@@ -156,6 +176,27 @@ public final class PartHookRegistry {
                             "afterSetPartName",
                             PartNameEvent.After.class,
                             event -> hooks.afterSetPartName(event.part(), event.finalName()));
+                    registrar.adapt(
+                            7,
+                            "onPartVisibilityChanged",
+                            PartVisibilityEvent.On.class,
+                            event -> hooks.onPartVisibilityChanged(
+                                    event.part(), event.oldVisible(), event.newVisible()));
+                    registrar.adapt(
+                            8,
+                            "afterSetPartVisible",
+                            PartVisibilityEvent.After.class,
+                            event -> hooks.afterSetPartVisible(event.part(), event.finalVisible()));
+                    registrar.adapt(
+                            10,
+                            "onPartLockChanged",
+                            PartLockEvent.On.class,
+                            event -> hooks.onPartLockChanged(event.part(), event.oldLocked(), event.newLocked()));
+                    registrar.adapt(
+                            11,
+                            "afterSetPartLocked",
+                            PartLockEvent.After.class,
+                            event -> hooks.afterSetPartLocked(event.part(), event.finalLocked()));
                 });
     }
 

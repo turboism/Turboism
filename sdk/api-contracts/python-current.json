@@ -50639,18 +50639,45 @@
           "deprecation": {
             "deprecated": true,
             "for_removal": false,
-            "message": "PartHooks is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.PartNameEvent` and `dev.turboism.sdk.cubism.event.PartOpacityEvent` via `EventBus` instead.",
+            "message": "PartHooks is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.PartNameEvent`, `dev.turboism.sdk.cubism.event.PartOpacityEvent`, `dev.turboism.sdk.cubism.modeling.PartVisibilityEvent`, and `dev.turboism.sdk.cubism.modeling.PartLockEvent` via `EventBus` instead.",
             "since": "0.70.20"
           },
           "fields": {},
           "is_dataclass": false,
           "methods": {
+            "after_set_part_locked": [
+              {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "PartHooks.after_set_part_locked is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.PartNameEvent`, `dev.turboism.sdk.cubism.event.PartOpacityEvent`, `dev.turboism.sdk.cubism.modeling.PartVisibilityEvent`, and `dev.turboism.sdk.cubism.modeling.PartLockEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_model.Part",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "part"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "locked"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "after_set_part_name": [
               {
                 "deprecation": {
                   "deprecated": true,
                   "for_removal": false,
-                  "message": "PartHooks.after_set_part_name is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.PartNameEvent` and `dev.turboism.sdk.cubism.event.PartOpacityEvent` via `EventBus` instead.",
+                  "message": "PartHooks.after_set_part_name is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.PartNameEvent`, `dev.turboism.sdk.cubism.event.PartOpacityEvent`, `dev.turboism.sdk.cubism.modeling.PartVisibilityEvent`, and `dev.turboism.sdk.cubism.modeling.PartLockEvent` via `EventBus` instead.",
                   "since": "0.70.20"
                 },
                 "is_async": false,
@@ -50677,7 +50704,7 @@
                 "deprecation": {
                   "deprecated": true,
                   "for_removal": false,
-                  "message": "PartHooks.after_set_part_opacity is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.PartNameEvent` and `dev.turboism.sdk.cubism.event.PartOpacityEvent` via `EventBus` instead.",
+                  "message": "PartHooks.after_set_part_opacity is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.PartNameEvent`, `dev.turboism.sdk.cubism.event.PartOpacityEvent`, `dev.turboism.sdk.cubism.modeling.PartVisibilityEvent`, and `dev.turboism.sdk.cubism.modeling.PartLockEvent` via `EventBus` instead.",
                   "since": "0.70.20"
                 },
                 "is_async": false,
@@ -50699,12 +50726,66 @@
                 "return_annotation": "None"
               }
             ],
+            "after_set_part_visible": [
+              {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "PartHooks.after_set_part_visible is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.PartNameEvent`, `dev.turboism.sdk.cubism.event.PartOpacityEvent`, `dev.turboism.sdk.cubism.modeling.PartVisibilityEvent`, and `dev.turboism.sdk.cubism.modeling.PartLockEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_model.Part",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "part"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "visible"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "before_set_part_locked": [
+              {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "PartHooks.before_set_part_locked is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.PartNameEvent`, `dev.turboism.sdk.cubism.event.PartOpacityEvent`, `dev.turboism.sdk.cubism.modeling.PartVisibilityEvent`, and `dev.turboism.sdk.cubism.modeling.PartLockEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_model.Part",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "part"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "locked"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ],
             "before_set_part_name": [
               {
                 "deprecation": {
                   "deprecated": true,
                   "for_removal": false,
-                  "message": "PartHooks.before_set_part_name is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.PartNameEvent` and `dev.turboism.sdk.cubism.event.PartOpacityEvent` via `EventBus` instead.",
+                  "message": "PartHooks.before_set_part_name is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.PartNameEvent`, `dev.turboism.sdk.cubism.event.PartOpacityEvent`, `dev.turboism.sdk.cubism.modeling.PartVisibilityEvent`, and `dev.turboism.sdk.cubism.modeling.PartLockEvent` via `EventBus` instead.",
                   "since": "0.70.20"
                 },
                 "is_async": false,
@@ -50731,7 +50812,7 @@
                 "deprecation": {
                   "deprecated": true,
                   "for_removal": false,
-                  "message": "PartHooks.before_set_part_opacity is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.PartNameEvent` and `dev.turboism.sdk.cubism.event.PartOpacityEvent` via `EventBus` instead.",
+                  "message": "PartHooks.before_set_part_opacity is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.PartNameEvent`, `dev.turboism.sdk.cubism.event.PartOpacityEvent`, `dev.turboism.sdk.cubism.modeling.PartVisibilityEvent`, and `dev.turboism.sdk.cubism.modeling.PartLockEvent` via `EventBus` instead.",
                   "since": "0.70.20"
                 },
                 "is_async": false,
@@ -50753,12 +50834,72 @@
                 "return_annotation": "float"
               }
             ],
+            "before_set_part_visible": [
+              {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "PartHooks.before_set_part_visible is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.PartNameEvent`, `dev.turboism.sdk.cubism.event.PartOpacityEvent`, `dev.turboism.sdk.cubism.modeling.PartVisibilityEvent`, and `dev.turboism.sdk.cubism.modeling.PartLockEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_model.Part",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "part"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "visible"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ],
+            "on_part_lock_changed": [
+              {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "PartHooks.on_part_lock_changed is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.PartNameEvent`, `dev.turboism.sdk.cubism.event.PartOpacityEvent`, `dev.turboism.sdk.cubism.modeling.PartVisibilityEvent`, and `dev.turboism.sdk.cubism.modeling.PartLockEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_model.Part",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "part"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "old_locked"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "new_locked"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "on_part_name_changed": [
               {
                 "deprecation": {
                   "deprecated": true,
                   "for_removal": false,
-                  "message": "PartHooks.on_part_name_changed is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.PartNameEvent` and `dev.turboism.sdk.cubism.event.PartOpacityEvent` via `EventBus` instead.",
+                  "message": "PartHooks.on_part_name_changed is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.PartNameEvent`, `dev.turboism.sdk.cubism.event.PartOpacityEvent`, `dev.turboism.sdk.cubism.modeling.PartVisibilityEvent`, and `dev.turboism.sdk.cubism.modeling.PartLockEvent` via `EventBus` instead.",
                   "since": "0.70.20"
                 },
                 "is_async": false,
@@ -50791,7 +50932,7 @@
                 "deprecation": {
                   "deprecated": true,
                   "for_removal": false,
-                  "message": "PartHooks.on_part_opacity_changed is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.PartNameEvent` and `dev.turboism.sdk.cubism.event.PartOpacityEvent` via `EventBus` instead.",
+                  "message": "PartHooks.on_part_opacity_changed is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.PartNameEvent`, `dev.turboism.sdk.cubism.event.PartOpacityEvent`, `dev.turboism.sdk.cubism.modeling.PartVisibilityEvent`, and `dev.turboism.sdk.cubism.modeling.PartLockEvent` via `EventBus` instead.",
                   "since": "0.70.20"
                 },
                 "is_async": false,
@@ -50814,6 +50955,39 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "new_opacity"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "on_part_visibility_changed": [
+              {
+                "deprecation": {
+                  "deprecated": true,
+                  "for_removal": false,
+                  "message": "PartHooks.on_part_visibility_changed is deprecated since 0.70.20. Subscribe to `dev.turboism.sdk.cubism.event.PartNameEvent`, `dev.turboism.sdk.cubism.event.PartOpacityEvent`, `dev.turboism.sdk.cubism.modeling.PartVisibilityEvent`, and `dev.turboism.sdk.cubism.modeling.PartLockEvent` via `EventBus` instead.",
+                  "since": "0.70.20"
+                },
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_model.Part",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "part"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "old_visible"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "new_visible"
                   }
                 ],
                 "return_annotation": "None"
@@ -94186,6 +94360,546 @@
           "is_dataclass": false,
           "methods": {}
         },
+        "EntityRenderingPropertyLifecycleEvent": {
+          "bases": [
+            "TurboismEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "entity_kind": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "EntityRenderingPropertyLifecycleEvent.EntityKind"
+              }
+            ],
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "EntityRenderingPropertyLifecycleEvent.Operation"
+              }
+            ],
+            "target_id": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "EntityRenderingPropertyLifecycleEvent.After": {
+          "bases": [
+            "SdkRecord",
+            "EntityRenderingPropertyLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "duration_nanos": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            },
+            "entity_kind": {
+              "annotation": "EntityRenderingPropertyLifecycleEvent.EntityKind",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "operation": {
+              "annotation": "EntityRenderingPropertyLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "succeeded": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "target_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "EntityRenderingPropertyLifecycleEvent.Before": {
+          "bases": [
+            "SdkRecord",
+            "EntityRenderingPropertyLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "entity_kind": {
+              "annotation": "EntityRenderingPropertyLifecycleEvent.EntityKind",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "operation": {
+              "annotation": "EntityRenderingPropertyLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "target_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "EntityRenderingPropertyLifecycleEvent.BeforeVeto": {
+          "bases": [
+            "EntityRenderingPropertyLifecycleEvent",
+            "CancellableEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "__init__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "EntityRenderingPropertyLifecycleEvent.EntityKind",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "entity_kind"
+                  },
+                  {
+                    "annotation": "EntityRenderingPropertyLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_id"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancel": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reason"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancellation_reason": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "entity_kind": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "EntityRenderingPropertyLifecycleEvent.EntityKind"
+              }
+            ],
+            "is_cancelled": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "open_callback": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "EntityRenderingPropertyLifecycleEvent.EntityKind",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "entity_kind"
+                  },
+                  {
+                    "annotation": "EntityRenderingPropertyLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_id"
+                  }
+                ],
+                "return_annotation": "EntityRenderingPropertyLifecycleEvent.BeforeVeto.Callback"
+              }
+            ],
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "EntityRenderingPropertyLifecycleEvent.Operation"
+              }
+            ],
+            "target_id": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "EntityRenderingPropertyLifecycleEvent.BeforeVeto.Callback": {
+          "bases": [
+            "ClosableSdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "close": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "event": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "EntityRenderingPropertyLifecycleEvent.BeforeVeto"
+              }
+            ]
+          }
+        },
+        "EntityRenderingPropertyLifecycleEvent.EntityKind": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "DEFORMER": {
+              "annotation": "EntityRenderingPropertyLifecycleEvent.EntityKind",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent$EntityKind",
+                "DEFORMER"
+              ]
+            },
+            "DRAWABLE": {
+              "annotation": "EntityRenderingPropertyLifecycleEvent.EntityKind",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent$EntityKind",
+                "DRAWABLE"
+              ]
+            },
+            "PART": {
+              "annotation": "EntityRenderingPropertyLifecycleEvent.EntityKind",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent$EntityKind",
+                "PART"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "EntityRenderingPropertyLifecycleEvent.On": {
+          "bases": [
+            "SdkRecord",
+            "EntityRenderingPropertyLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "entity_kind": {
+              "annotation": "EntityRenderingPropertyLifecycleEvent.EntityKind",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "operation": {
+              "annotation": "EntityRenderingPropertyLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "target_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "EntityRenderingPropertyLifecycleEvent.Operation": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "APPLY_AUTO_MESH_PRESET": {
+              "annotation": "EntityRenderingPropertyLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 20,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent$Operation",
+                "APPLY_AUTO_MESH_PRESET"
+              ]
+            },
+            "SET_ALPHA_COMPOSITION": {
+              "annotation": "EntityRenderingPropertyLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 5,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent$Operation",
+                "SET_ALPHA_COMPOSITION"
+              ]
+            },
+            "SET_CLIPPING_MASK_IDS": {
+              "annotation": "EntityRenderingPropertyLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 12,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent$Operation",
+                "SET_CLIPPING_MASK_IDS"
+              ]
+            },
+            "SET_COLOR_COMPOSITION": {
+              "annotation": "EntityRenderingPropertyLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 11,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent$Operation",
+                "SET_COLOR_COMPOSITION"
+              ]
+            },
+            "SET_CULLING": {
+              "annotation": "EntityRenderingPropertyLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 15,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent$Operation",
+                "SET_CULLING"
+              ]
+            },
+            "SET_DEFAULT_ORDER": {
+              "annotation": "EntityRenderingPropertyLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent$Operation",
+                "SET_DEFAULT_ORDER"
+              ]
+            },
+            "SET_DRAW_ORDER": {
+              "annotation": "EntityRenderingPropertyLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 14,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent$Operation",
+                "SET_DRAW_ORDER"
+              ]
+            },
+            "SET_EDIT_COLOR": {
+              "annotation": "EntityRenderingPropertyLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent$Operation",
+                "SET_EDIT_COLOR"
+              ]
+            },
+            "SET_ENABLE_DRAW_ORDER_GROUP": {
+              "annotation": "EntityRenderingPropertyLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 8,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent$Operation",
+                "SET_ENABLE_DRAW_ORDER_GROUP"
+              ]
+            },
+            "SET_GLOBAL_BEZIER_EDIT_TYPE": {
+              "annotation": "EntityRenderingPropertyLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 21,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent$Operation",
+                "SET_GLOBAL_BEZIER_EDIT_TYPE"
+              ]
+            },
+            "SET_INVERTED_MASK": {
+              "annotation": "EntityRenderingPropertyLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 13,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent$Operation",
+                "SET_INVERTED_MASK"
+              ]
+            },
+            "SET_INVERT_CLIPPING_MASK": {
+              "annotation": "EntityRenderingPropertyLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 7,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent$Operation",
+                "SET_INVERT_CLIPPING_MASK"
+              ]
+            },
+            "SET_MASK_IDS": {
+              "annotation": "EntityRenderingPropertyLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 4,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent$Operation",
+                "SET_MASK_IDS"
+              ]
+            },
+            "SET_MESH_LOCKED": {
+              "annotation": "EntityRenderingPropertyLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 18,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent$Operation",
+                "SET_MESH_LOCKED"
+              ]
+            },
+            "SET_MULTIPLY_COLOR": {
+              "annotation": "EntityRenderingPropertyLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 9,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent$Operation",
+                "SET_MULTIPLY_COLOR"
+              ]
+            },
+            "SET_SCREEN_COLOR": {
+              "annotation": "EntityRenderingPropertyLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 10,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent$Operation",
+                "SET_SCREEN_COLOR"
+              ]
+            },
+            "SET_SHORT_NAME": {
+              "annotation": "EntityRenderingPropertyLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent$Operation",
+                "SET_SHORT_NAME"
+              ]
+            },
+            "SET_SKETCH": {
+              "annotation": "EntityRenderingPropertyLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent$Operation",
+                "SET_SKETCH"
+              ]
+            },
+            "SET_SMOOTHING": {
+              "annotation": "EntityRenderingPropertyLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 17,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent$Operation",
+                "SET_SMOOTHING"
+              ]
+            },
+            "SET_STORED_AUTO_MESH_OPTIONS": {
+              "annotation": "EntityRenderingPropertyLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 19,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent$Operation",
+                "SET_STORED_AUTO_MESH_OPTIONS"
+              ]
+            },
+            "SET_USER_DATA": {
+              "annotation": "EntityRenderingPropertyLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 16,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent$Operation",
+                "SET_USER_DATA"
+              ]
+            },
+            "SET_USE_OFFSCREEN": {
+              "annotation": "EntityRenderingPropertyLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 6,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent$Operation",
+                "SET_USE_OFFSCREEN"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
         "ImportLifecycleEvent": {
           "bases": [
             "TurboismEvent"
@@ -95154,6 +95868,302 @@
               "value": [
                 "dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent$Operation",
                 "WITH_IMAGE_GROUP"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "ModelSettingsLifecycleEvent": {
+          "bases": [
+            "TurboismEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "ModelSettingsLifecycleEvent.Operation"
+              }
+            ],
+            "target_id": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "ModelSettingsLifecycleEvent.After": {
+          "bases": [
+            "SdkRecord",
+            "ModelSettingsLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "duration_nanos": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "operation": {
+              "annotation": "ModelSettingsLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "succeeded": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "target_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ModelSettingsLifecycleEvent.Before": {
+          "bases": [
+            "SdkRecord",
+            "ModelSettingsLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "operation": {
+              "annotation": "ModelSettingsLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "target_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ModelSettingsLifecycleEvent.BeforeVeto": {
+          "bases": [
+            "ModelSettingsLifecycleEvent",
+            "CancellableEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "__init__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ModelSettingsLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_id"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancel": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reason"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancellation_reason": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "is_cancelled": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "open_callback": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "ModelSettingsLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_id"
+                  }
+                ],
+                "return_annotation": "ModelSettingsLifecycleEvent.BeforeVeto.Callback"
+              }
+            ],
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "ModelSettingsLifecycleEvent.Operation"
+              }
+            ],
+            "target_id": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "ModelSettingsLifecycleEvent.BeforeVeto.Callback": {
+          "bases": [
+            "ClosableSdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "close": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "event": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ModelSettingsLifecycleEvent.BeforeVeto"
+              }
+            ]
+          }
+        },
+        "ModelSettingsLifecycleEvent.On": {
+          "bases": [
+            "SdkRecord",
+            "ModelSettingsLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "operation": {
+              "annotation": "ModelSettingsLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "target_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ModelSettingsLifecycleEvent.Operation": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "SET_DEFAULT_KEYFORM_LOCKED": {
+              "annotation": "ModelSettingsLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.ModelSettingsLifecycleEvent$Operation",
+                "SET_DEFAULT_KEYFORM_LOCKED"
+              ]
+            },
+            "SET_EDIT_LEVEL": {
+              "annotation": "ModelSettingsLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.ModelSettingsLifecycleEvent$Operation",
+                "SET_EDIT_LEVEL"
+              ]
+            },
+            "SET_NAME": {
+              "annotation": "ModelSettingsLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.ModelSettingsLifecycleEvent$Operation",
+                "SET_NAME"
+              ]
+            },
+            "SET_TARGET_VERSION": {
+              "annotation": "ModelSettingsLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.ModelSettingsLifecycleEvent$Operation",
+                "SET_TARGET_VERSION"
               ]
             }
           },
@@ -97176,6 +98186,490 @@
             ]
           }
         },
+        "PartLockEvent": {
+          "bases": [
+            "TurboismEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "part": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "_sdk_cubism_model.Part"
+              }
+            ]
+          }
+        },
+        "PartLockEvent.After": {
+          "bases": [
+            "SdkRecord",
+            "PartLockEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "final_locked": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "part": {
+              "annotation": "_sdk_cubism_model.Part",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "PartLockEvent.Before": {
+          "bases": [
+            "PartLockEvent",
+            "CancellableEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "__init__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_model.Part",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "part"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "requested_locked"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "locked"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancel": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reason"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancellation_reason": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "is_cancelled": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "locked": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "open_callback": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_model.Part",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "part"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "requested_locked"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "locked"
+                  }
+                ],
+                "return_annotation": "PartLockEvent.Before.Callback"
+              }
+            ],
+            "part": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "_sdk_cubism_model.Part"
+              }
+            ],
+            "requested_locked": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "set_locked": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "locked"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ]
+          }
+        },
+        "PartLockEvent.Before.Callback": {
+          "bases": [
+            "ClosableSdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "close": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "event": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "PartLockEvent.Before"
+              }
+            ]
+          }
+        },
+        "PartLockEvent.On": {
+          "bases": [
+            "SdkRecord",
+            "PartLockEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "new_locked": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "old_locked": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "part": {
+              "annotation": "_sdk_cubism_model.Part",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "PartVisibilityEvent": {
+          "bases": [
+            "TurboismEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "part": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "_sdk_cubism_model.Part"
+              }
+            ]
+          }
+        },
+        "PartVisibilityEvent.After": {
+          "bases": [
+            "SdkRecord",
+            "PartVisibilityEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "final_visible": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "part": {
+              "annotation": "_sdk_cubism_model.Part",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "PartVisibilityEvent.Before": {
+          "bases": [
+            "PartVisibilityEvent",
+            "CancellableEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "__init__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_model.Part",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "part"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "requested_visible"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "visible"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancel": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reason"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancellation_reason": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "is_cancelled": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "open_callback": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_model.Part",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "part"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "requested_visible"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "visible"
+                  }
+                ],
+                "return_annotation": "PartVisibilityEvent.Before.Callback"
+              }
+            ],
+            "part": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "_sdk_cubism_model.Part"
+              }
+            ],
+            "requested_visible": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "set_visible": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "visible"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "visible": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ]
+          }
+        },
+        "PartVisibilityEvent.Before.Callback": {
+          "bases": [
+            "ClosableSdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "close": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "event": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "PartVisibilityEvent.Before"
+              }
+            ]
+          }
+        },
+        "PartVisibilityEvent.On": {
+          "bases": [
+            "SdkRecord",
+            "PartVisibilityEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "new_visible": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "old_visible": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "part": {
+              "annotation": "_sdk_cubism_model.Part",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
         "PhysicsSimulatorLifecycleEvent": {
           "bases": [
             "TurboismEvent"
@@ -97561,6 +99055,9 @@
         "Descriptor": {
           "annotation": null
         },
+        "EntityKind": {
+          "annotation": null
+        },
         "Kind": {
           "annotation": null
         },
@@ -97574,9 +99071,12 @@
         "ClosableSdkObject",
         "DeformBrushLifecycleEvent",
         "Descriptor",
+        "EntityKind",
+        "EntityRenderingPropertyLifecycleEvent",
         "ImportLifecycleEvent",
         "Kind",
         "ModelImageLifecycleEvent",
+        "ModelSettingsLifecycleEvent",
         "ModelingBrush",
         "ModelingCommandLifecycleEvent",
         "ModelingGuideLifecycleEvent",
@@ -97590,6 +99090,8 @@
         "ModelingToolContext",
         "ModelingToolRegistry",
         "Origin",
+        "PartLockEvent",
+        "PartVisibilityEvent",
         "PhysicsSimulatorLifecycleEvent",
         "SdkEnum",
         "SdkException",
