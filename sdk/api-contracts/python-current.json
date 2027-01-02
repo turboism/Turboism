@@ -39962,6 +39962,15 @@
                 "CONSTRAINT_PASTE"
               ]
             },
+            "COPY_SHAPE": {
+              "annotation": "ShapeCopyPasteLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 4,
+              "value": [
+                "dev.turboism.sdk.cubism.event.ShapeCopyPasteLifecycleEvent$Operation",
+                "COPY_SHAPE"
+              ]
+            },
             "MAPPED_PASTE": {
               "annotation": "ShapeCopyPasteLifecycleEvent.Operation",
               "has_default": false,
@@ -39969,6 +39978,15 @@
               "value": [
                 "dev.turboism.sdk.cubism.event.ShapeCopyPasteLifecycleEvent$Operation",
                 "MAPPED_PASTE"
+              ]
+            },
+            "PASTE_SHAPE": {
+              "annotation": "ShapeCopyPasteLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 5,
+              "value": [
+                "dev.turboism.sdk.cubism.event.ShapeCopyPasteLifecycleEvent$Operation",
+                "PASTE_SHAPE"
               ]
             },
             "UPDATE_BLEND_SETTINGS": {
@@ -93464,6 +93482,369 @@
           "is_dataclass": false,
           "methods": {}
         },
+        "EditorCommandLifecycleEvent": {
+          "bases": [
+            "TurboismEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "category": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "EditorCommandLifecycleEvent.Category"
+              }
+            ],
+            "command": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "_sdk_cubism_command.EditorCommand"
+              }
+            ],
+            "detail": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ]
+          }
+        },
+        "EditorCommandLifecycleEvent.After": {
+          "bases": [
+            "SdkRecord",
+            "EditorCommandLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "category": {
+              "annotation": "EditorCommandLifecycleEvent.Category",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "command": {
+              "annotation": "_sdk_cubism_command.EditorCommand",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "detail": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "succeeded": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "EditorCommandLifecycleEvent.Before": {
+          "bases": [
+            "SdkRecord",
+            "EditorCommandLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "category": {
+              "annotation": "EditorCommandLifecycleEvent.Category",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "command": {
+              "annotation": "_sdk_cubism_command.EditorCommand",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "detail": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "EditorCommandLifecycleEvent.BeforeVeto": {
+          "bases": [
+            "EditorCommandLifecycleEvent",
+            "CancellableEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "__init__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_command.EditorCommand",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "command"
+                  },
+                  {
+                    "annotation": "EditorCommandLifecycleEvent.Category",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "category"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "detail"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancel": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reason"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancellation_reason": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "category": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "EditorCommandLifecycleEvent.Category"
+              }
+            ],
+            "command": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "_sdk_cubism_command.EditorCommand"
+              }
+            ],
+            "detail": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "is_cancelled": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "open_callback": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_command.EditorCommand",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "command"
+                  },
+                  {
+                    "annotation": "EditorCommandLifecycleEvent.Category",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "category"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "detail"
+                  }
+                ],
+                "return_annotation": "EditorCommandLifecycleEvent.BeforeVeto.Callback"
+              }
+            ]
+          }
+        },
+        "EditorCommandLifecycleEvent.BeforeVeto.Callback": {
+          "bases": [
+            "ClosableSdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "close": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "event": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "EditorCommandLifecycleEvent.BeforeVeto"
+              }
+            ]
+          }
+        },
+        "EditorCommandLifecycleEvent.Category": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "MESH_AND_DEFORMER": {
+              "annotation": "EditorCommandLifecycleEvent.Category",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.EditorCommandLifecycleEvent$Category",
+                "MESH_AND_DEFORMER"
+              ]
+            },
+            "PALETTE_AND_WORKSPACE": {
+              "annotation": "EditorCommandLifecycleEvent.Category",
+              "has_default": false,
+              "order": 6,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.EditorCommandLifecycleEvent$Category",
+                "PALETTE_AND_WORKSPACE"
+              ]
+            },
+            "PARAMETER_AND_KEYFORM": {
+              "annotation": "EditorCommandLifecycleEvent.Category",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.EditorCommandLifecycleEvent$Category",
+                "PARAMETER_AND_KEYFORM"
+              ]
+            },
+            "SELECTION": {
+              "annotation": "EditorCommandLifecycleEvent.Category",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.EditorCommandLifecycleEvent$Category",
+                "SELECTION"
+              ]
+            },
+            "TIMELINE_AND_ANIMATION": {
+              "annotation": "EditorCommandLifecycleEvent.Category",
+              "has_default": false,
+              "order": 4,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.EditorCommandLifecycleEvent$Category",
+                "TIMELINE_AND_ANIMATION"
+              ]
+            },
+            "TOOL_AND_EDIT_MODE": {
+              "annotation": "EditorCommandLifecycleEvent.Category",
+              "has_default": false,
+              "order": 5,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.EditorCommandLifecycleEvent$Category",
+                "TOOL_AND_EDIT_MODE"
+              ]
+            },
+            "VISIBILITY_AND_LOCK": {
+              "annotation": "EditorCommandLifecycleEvent.Category",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.EditorCommandLifecycleEvent$Category",
+                "VISIBILITY_AND_LOCK"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "EditorCommandLifecycleEvent.On": {
+          "bases": [
+            "SdkRecord",
+            "EditorCommandLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "category": {
+              "annotation": "EditorCommandLifecycleEvent.Category",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "command": {
+              "annotation": "_sdk_cubism_command.EditorCommand",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "detail": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
         "ImportLifecycleEvent": {
           "bases": [
             "TurboismEvent"
@@ -94115,7 +94496,7 @@
             "AUTO_BLEND_4_CORNER": {
               "annotation": "ModelingCommandLifecycleEvent.Operation",
               "has_default": false,
-              "order": 3,
+              "order": 4,
               "value": [
                 "dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent$Operation",
                 "AUTO_BLEND_4_CORNER"
@@ -94124,7 +94505,7 @@
             "DISPLAY_MULTI_PASTE_SHAPE_DIALOG": {
               "annotation": "ModelingCommandLifecycleEvent.Operation",
               "has_default": false,
-              "order": 10,
+              "order": 11,
               "value": [
                 "dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent$Operation",
                 "DISPLAY_MULTI_PASTE_SHAPE_DIALOG"
@@ -94133,7 +94514,7 @@
             "EDIT_EXTENSION_INTERPOLATION": {
               "annotation": "ModelingCommandLifecycleEvent.Operation",
               "has_default": false,
-              "order": 4,
+              "order": 5,
               "value": [
                 "dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent$Operation",
                 "EDIT_EXTENSION_INTERPOLATION"
@@ -94142,7 +94523,7 @@
             "EDIT_MULTIKEY": {
               "annotation": "ModelingCommandLifecycleEvent.Operation",
               "has_default": false,
-              "order": 7,
+              "order": 8,
               "value": [
                 "dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent$Operation",
                 "EDIT_MULTIKEY"
@@ -94151,7 +94532,7 @@
             "EDIT_MULTIKEY_FOR_ARTPATH": {
               "annotation": "ModelingCommandLifecycleEvent.Operation",
               "has_default": false,
-              "order": 8,
+              "order": 9,
               "value": [
                 "dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent$Operation",
                 "EDIT_MULTIKEY_FOR_ARTPATH"
@@ -94160,7 +94541,7 @@
             "EDIT_REVERSE_ALL_KEYS": {
               "annotation": "ModelingCommandLifecycleEvent.Operation",
               "has_default": false,
-              "order": 6,
+              "order": 7,
               "value": [
                 "dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent$Operation",
                 "EDIT_REVERSE_ALL_KEYS"
@@ -94169,10 +94550,19 @@
             "INVERSION_OF_MOVEMENT": {
               "annotation": "ModelingCommandLifecycleEvent.Operation",
               "has_default": false,
-              "order": 5,
+              "order": 6,
               "value": [
                 "dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent$Operation",
                 "INVERSION_OF_MOVEMENT"
+              ]
+            },
+            "MODELING_MERGE_POINTS": {
+              "annotation": "ModelingCommandLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent$Operation",
+                "MODELING_MERGE_POINTS"
               ]
             },
             "MODELING_REFLECTION": {
@@ -94196,7 +94586,7 @@
             "OPEN_PARAMETER_BOOKMARK_SETTING": {
               "annotation": "ModelingCommandLifecycleEvent.Operation",
               "has_default": false,
-              "order": 11,
+              "order": 12,
               "value": [
                 "dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent$Operation",
                 "OPEN_PARAMETER_BOOKMARK_SETTING"
@@ -94205,7 +94595,7 @@
             "REORGANIZE_VIEWER_TRACK_CURSOR_SETTINGS": {
               "annotation": "ModelingCommandLifecycleEvent.Operation",
               "has_default": false,
-              "order": 12,
+              "order": 13,
               "value": [
                 "dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent$Operation",
                 "REORGANIZE_VIEWER_TRACK_CURSOR_SETTINGS"
@@ -94223,7 +94613,7 @@
             "SHOW_MORPH_TARGET_CONSTRAINT_EDIT_DIALOG": {
               "annotation": "ModelingCommandLifecycleEvent.Operation",
               "has_default": false,
-              "order": 9,
+              "order": 10,
               "value": [
                 "dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent$Operation",
                 "SHOW_MORPH_TARGET_CONSTRAINT_EDIT_DIALOG"
@@ -95827,6 +96217,9 @@
         }
       },
       "constants": {
+        "Category": {
+          "annotation": null
+        },
         "Descriptor": {
           "annotation": null
         },
@@ -95840,9 +96233,11 @@
       "exports": [
         "ArtMeshMirrorLifecycleEvent",
         "CancellableEvent",
+        "Category",
         "ClosableSdkObject",
         "DeformBrushLifecycleEvent",
         "Descriptor",
+        "EditorCommandLifecycleEvent",
         "ImportLifecycleEvent",
         "Kind",
         "ModelingBrush",
@@ -120979,7 +121374,7 @@
             "KNOWN_IDS": {
               "annotation": "Final[set[str] | list[str]]",
               "has_default": false,
-              "order": 93
+              "order": 94
             },
             "TURBOISM_ACTION_INVOCATION_INTERCEPT": {
               "annotation": "Final[str]",
@@ -121032,19 +121427,19 @@
             "TURBOISM_CUBISM_ARCHIVE_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 92,
+              "order": 93,
               "value": "turboism.cubism.archive.intercept"
             },
             "TURBOISM_CUBISM_ARCHIVE_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 90,
+              "order": 91,
               "value": "turboism.cubism.archive.read"
             },
             "TURBOISM_CUBISM_ARCHIVE_WRITE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 91,
+              "order": 92,
               "value": "turboism.cubism.archive.write"
             },
             "TURBOISM_CUBISM_ART_MESH_MIRROR_INTERCEPT": {
@@ -121088,6 +121483,12 @@
               "has_default": false,
               "order": 30,
               "value": "turboism.cubism.edit"
+            },
+            "TURBOISM_CUBISM_EDITOR_COMMAND_INTERCEPT": {
+              "annotation": "Final[str]",
+              "has_default": false,
+              "order": 87,
+              "value": "turboism.cubism.editor-command.intercept"
             },
             "TURBOISM_CUBISM_EDITOR_INTERCEPT": {
               "annotation": "Final[str]",
@@ -121338,13 +121739,13 @@
             "TURBOISM_MCP_CONNECTION_PUBLISH": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 89,
+              "order": 90,
               "value": "turboism.mcp.connection.publish"
             },
             "TURBOISM_MCP_CONNECTION_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 88,
+              "order": 89,
               "value": "turboism.mcp.connection.read"
             },
             "TURBOISM_NETWORK": {
@@ -121392,7 +121793,7 @@
             "TURBOISM_PROCESS": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 87,
+              "order": 88,
               "value": "turboism.process.run"
             },
             "TURBOISM_UI_APPEARANCE_MODIFY": {

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.61
+version: 0.68.62
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.61` |
+| Version | `0.68.62` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 248 tools · 27 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
@@ -723,6 +723,10 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 | Resource returns permission denied | Check the plugin descriptor grant and the specific runtime permission named above. |
 
 ## Changelog
+
+### 0.68.62
+
+- Update the bundled plugin development guide, MCP help catalog, and SDK coverage ledger for the `EditorCommandLifecycleEvent` family and its intercept permission (`94` canonical `PermissionIds`).
 
 ### 0.68.61
 

@@ -1,29 +1,58 @@
 package dev.turboism.adapter.cubism.command.modeling;
 
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
+import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
+import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ShapeCopyPasteLifecycleEvent;
+import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.ModelObjectKind;
+import dev.turboism.sdk.cubism.modeling.EditorCommandLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotLifecycleEvent;
+import dev.turboism.sdk.ui.workspace.event.WorkspaceLifecycleEvent;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
 
 /**
- * Session-owned lifecycle hooks for parameterized editor commands, decoupling
- * {@code adapter.cubism.command} from {@code adapter.cubism.model},
- * {@code adapter.cubism.modeling}, and {@code adapter.cubism.shapecopypaste}.
+ * Session-owned lifecycle hooks for parameterized and no-argument editor commands, decoupling
+ * {@code adapter.cubism.command} from domain adapter packages.
  *
- * @param modelObject optional hook for model-object rename lifecycle interception
- * @param shapeCopyPaste optional hook for paste-blend settings lifecycle interception
+ * @param modelObject optional hook for model-object lifecycle interception
+ * @param shapeCopyPaste optional hook for shape copy/paste lifecycle interception
  * @param modelingCommand optional hook for modeling-command lifecycle interception
+ * @param modelingTempSnapshot optional hook for temporary snapshot lifecycle interception
+ * @param workspace optional hook for workspace layout lifecycle interception
+ * @param textureAtlas optional hook for texture-atlas lifecycle interception
+ * @param projectFile optional hook for project-file reload lifecycle interception
+ * @param editorCommand optional hook for generic no-argument editor-command lifecycle interception
  */
 public record EditorCommandLifecycleHooks(
         ModelObjectLifecycle modelObject,
         ShapeCopyPasteLifecycle shapeCopyPaste,
-        ModelingCommandLifecycle modelingCommand) {
+        ModelingCommandLifecycle modelingCommand,
+        ModelingTempSnapshotLifecycle modelingTempSnapshot,
+        WorkspaceLifecycle workspace,
+        TextureAtlasLifecycle textureAtlas,
+        ProjectFileLifecycle projectFile,
+        EditorCommandLifecycle editorCommand) {
+
+    /**
+     * Convenience constructor binding only the parameterized-command hooks.
+     *
+     * @param modelObject optional hook for model-object rename lifecycle interception
+     * @param shapeCopyPaste optional hook for paste-blend settings lifecycle interception
+     * @param modelingCommand optional hook for modeling-command lifecycle interception
+     */
+    public EditorCommandLifecycleHooks(
+            final ModelObjectLifecycle modelObject,
+            final ShapeCopyPasteLifecycle shapeCopyPaste,
+            final ModelingCommandLifecycle modelingCommand) {
+        this(modelObject, shapeCopyPaste, modelingCommand, null, null, null, null, null);
+    }
 
     /**
      * Executes {@code action} within the modeling-command lifecycle when {@code lifecycle} is bound,
@@ -102,6 +131,26 @@ public record EditorCommandLifecycleHooks(
          * @param detail optional rename detail
          */
         void afterRename(ModelObjectKind kind, boolean succeeded, Optional<String> detail);
+
+        /**
+         * Executes {@code action} within a full model-object lifecycle ({@code BeforeVeto} ->
+         * {@code Before} -> action -> {@code On} -> {@code After}) for a no-argument command.
+         *
+         * @param operation the model-object operation
+         * @param kind the affected model-object kind
+         * @param detail optional operation detail
+         * @param commandId command identifier used when returning {@code REJECTED}
+         * @param action the underlying command execution
+         * @return the command result, or {@link EditorCommandResult.Status#REJECTED} when vetoed
+         */
+        default EditorCommandResult execute(
+                final ModelObjectLifecycleEvent.Operation operation,
+                final ModelObjectKind kind,
+                final Optional<String> detail,
+                final String commandId,
+                final Supplier<EditorCommandResult> action) {
+            return DeferredSemanticLifecycleScope.enterIfPresent(action, result -> result != null && result.executed());
+        }
     }
 
     /**
@@ -210,6 +259,108 @@ public record EditorCommandLifecycleHooks(
                 ModelingCommandLifecycleEvent.Operation operation,
                 Optional<String> detail,
                 String commandId,
+                Supplier<EditorCommandResult> action);
+    }
+
+    /**
+     * Lifecycle interceptor for no-argument temporary snapshot commands.
+     */
+    @FunctionalInterface
+    public interface ModelingTempSnapshotLifecycle {
+
+        /**
+         * Executes {@code action} within the temporary snapshot lifecycle.
+         *
+         * @param operation the temporary snapshot operation
+         * @param slotIndex zero-based slot index ({@code 0..3}) or {@code -1}
+         * @param detail optional operation detail
+         * @param commandId command identifier used when returning {@code REJECTED}
+         * @param action the underlying command execution
+         * @return the command result, or {@link EditorCommandResult.Status#REJECTED} when vetoed
+         */
+        EditorCommandResult execute(
+                ModelingTempSnapshotLifecycleEvent.Operation operation,
+                int slotIndex,
+                Optional<String> detail,
+                String commandId,
+                Supplier<EditorCommandResult> action);
+    }
+
+    /**
+     * Lifecycle interceptor for no-argument workspace layout commands.
+     */
+    @FunctionalInterface
+    public interface WorkspaceLifecycle {
+
+        /**
+         * Executes {@code action} within the workspace lifecycle.
+         *
+         * @param operation the workspace operation
+         * @param commandId command identifier used when returning {@code REJECTED}
+         * @param action the underlying command execution
+         * @return the command result, or {@link EditorCommandResult.Status#REJECTED} when vetoed
+         */
+        EditorCommandResult execute(
+                WorkspaceLifecycleEvent.Operation operation, String commandId, Supplier<EditorCommandResult> action);
+    }
+
+    /**
+     * Lifecycle interceptor for no-argument texture-atlas commands.
+     */
+    @FunctionalInterface
+    public interface TextureAtlasLifecycle {
+
+        /**
+         * Executes {@code action} within the texture-atlas lifecycle.
+         *
+         * @param operation the texture-atlas operation
+         * @param algorithmId optional algorithm identifier
+         * @param commandId command identifier used when returning {@code REJECTED}
+         * @param action the underlying command execution
+         * @return the command result, or {@link EditorCommandResult.Status#REJECTED} when vetoed
+         */
+        EditorCommandResult execute(
+                TextureAtlasLifecycleEvent.Operation operation,
+                Optional<String> algorithmId,
+                String commandId,
+                Supplier<EditorCommandResult> action);
+    }
+
+    /**
+     * Lifecycle interceptor for no-argument project-file reload commands.
+     */
+    @FunctionalInterface
+    public interface ProjectFileLifecycle {
+
+        /**
+         * Executes {@code action} within the project-file lifecycle for {@code RELOAD_MODEL}.
+         *
+         * @param commandId command identifier used when returning {@code REJECTED}
+         * @param action the underlying command execution
+         * @return the command result, or {@link EditorCommandResult.Status#REJECTED} when vetoed
+         */
+        EditorCommandResult executeReloadModel(String commandId, Supplier<EditorCommandResult> action);
+    }
+
+    /**
+     * Lifecycle interceptor for remaining no-argument write editor commands.
+     */
+    @FunctionalInterface
+    public interface EditorCommandLifecycle {
+
+        /**
+         * Executes {@code action} within the generic {@link EditorCommandLifecycleEvent} lifecycle.
+         *
+         * @param command the editor command
+         * @param category the command category
+         * @param detail optional operation detail
+         * @param action the underlying command execution
+         * @return the command result, or {@link EditorCommandResult.Status#REJECTED} when vetoed
+         */
+        EditorCommandResult execute(
+                EditorCommand command,
+                EditorCommandLifecycleEvent.Category category,
+                Optional<String> detail,
                 Supplier<EditorCommandResult> action);
     }
 }

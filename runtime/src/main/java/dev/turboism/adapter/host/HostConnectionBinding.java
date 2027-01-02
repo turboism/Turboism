@@ -122,7 +122,13 @@ final class HostConnectionBinding {
             vc.bindCommandLifecycleHooks(HostEditorCommandLifecycleBinding.hooks(
                     coordinators.modelObjectLifecycleEvents(),
                     coordinators.shapeCopyPasteLifecycleEvents(),
-                    coordinators.modelingCommandLifecycleEvents()));
+                    coordinators.modelingCommandLifecycleEvents(),
+                    coordinators.modelingTempSnapshotLifecycleEvents(),
+                    coordinators.workspaceCoordinator(),
+                    coordinators.textureAtlasLayouts().lifecycleEvents(),
+                    coordinators.projectFileLifecycle(),
+                    modelId,
+                    coordinators.editorCommandLifecycleEvents()));
             vc.bindTextureAtlasLifecycleEvents(
                     coordinators.textureAtlasLayouts().lifecycleEvents());
             final var mesh = coordinators.meshEditLifecycleEvents();

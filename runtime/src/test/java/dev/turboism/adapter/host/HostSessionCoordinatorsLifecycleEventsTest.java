@@ -59,7 +59,7 @@ class HostSessionCoordinatorsLifecycleEventsTest {
             final HostSessionCoordinators coordinators =
                     new HostSessionCoordinators(null, () -> Locale.ROOT, ignored -> {});
             final List<PublisherProbe> probes = probesFor(coordinators);
-            assertEquals(20, probes.size(), "Expected all 20 lifecycle event publishers to be covered");
+            assertEquals(21, probes.size(), "Expected all 21 lifecycle event publishers to be covered");
 
             final RuntimeEventBroker brokerA = new RuntimeEventBroker(scheduler, 128, ignored -> {}, ignored -> {});
             final RuntimeEventBroker brokerB = new RuntimeEventBroker(scheduler, 128, ignored -> {}, ignored -> {});
@@ -831,6 +831,38 @@ class HostSessionCoordinatorsLifecycleEventsTest {
                                         dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent.Operation
                                                 .MODEL_SETTING,
                                         Optional.of("1024x1024"),
+                                        true)),
+                new PublisherProbe(
+                        "editorCommand",
+                        coordinators.editorCommandLifecycleEvents()::attachEventBroker,
+                        dev.turboism.sdk.cubism.modeling.EditorCommandLifecycleEvent.BeforeVeto.class,
+                        dev.turboism.sdk.cubism.modeling.EditorCommandLifecycleEvent.Before.class,
+                        dev.turboism.sdk.cubism.modeling.EditorCommandLifecycleEvent.On.class,
+                        dev.turboism.sdk.cubism.modeling.EditorCommandLifecycleEvent.After.class,
+                        () -> coordinators
+                                .editorCommandLifecycleEvents()
+                                .veto(
+                                        dev.turboism.sdk.cubism.command.EditorCommand.SELECT_ALL,
+                                        dev.turboism.sdk.cubism.modeling.EditorCommandLifecycleEvent.Category.SELECTION,
+                                        Optional.of("select-all")),
+                        () -> coordinators
+                                .editorCommandLifecycleEvents()
+                                .before(
+                                        dev.turboism.sdk.cubism.command.EditorCommand.SELECT_ALL,
+                                        dev.turboism.sdk.cubism.modeling.EditorCommandLifecycleEvent.Category.SELECTION,
+                                        Optional.of("select-all")),
+                        () -> coordinators
+                                .editorCommandLifecycleEvents()
+                                .on(
+                                        dev.turboism.sdk.cubism.command.EditorCommand.SELECT_ALL,
+                                        dev.turboism.sdk.cubism.modeling.EditorCommandLifecycleEvent.Category.SELECTION,
+                                        Optional.of("select-all")),
+                        () -> coordinators
+                                .editorCommandLifecycleEvents()
+                                .after(
+                                        dev.turboism.sdk.cubism.command.EditorCommand.SELECT_ALL,
+                                        dev.turboism.sdk.cubism.modeling.EditorCommandLifecycleEvent.Category.SELECTION,
+                                        Optional.of("select-all"),
                                         true)));
     }
 

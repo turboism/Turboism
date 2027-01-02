@@ -47,6 +47,8 @@ public sealed interface ModelingCommandLifecycleEvent extends TurboismEvent
         RESIZE_MODEL_DOCUMENT,
         /** Reflecting selected modeling objects across an axis ({@code MODELING_REFLECTION}). */
         MODELING_REFLECTION,
+        /** Merging selected points in modeling mode ({@code MODELING_MERGE_POINTS}). */
+        MODELING_MERGE_POINTS,
         /** Automatically synthesizing four-corner keyform blends ({@code AUTO_BLEND_4_CORNER}). */
         AUTO_BLEND_4_CORNER,
         /** Applying extended interpolation to keyforms ({@code EDIT_EXTENSION_INTERPOLATION}). */

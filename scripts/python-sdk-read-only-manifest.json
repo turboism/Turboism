@@ -2102,30 +2102,6 @@
     "method": "event",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/modeling/ImportLifecycleEvent",
-    "method": "descriptor",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/modeling/ImportLifecycleEvent$BeforeVeto",
-    "method": "cancellationReason",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/modeling/ImportLifecycleEvent$BeforeVeto",
-    "method": "descriptor",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/modeling/ImportLifecycleEvent$BeforeVeto",
-    "method": "isCancelled",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/modeling/ImportLifecycleEvent$BeforeVeto",
-    "method": "openCallback",
-    "readOnly": false
-  }, {
-    "owner": "dev/turboism/sdk/cubism/modeling/ImportLifecycleEvent$BeforeVeto$Callback",
-    "method": "event",
-    "readOnly": true
-  }, {
     "owner": "dev/turboism/sdk/cubism/export/ExportLifecycleEvent",
     "method": "descriptor",
     "readOnly": true
@@ -5974,60 +5950,72 @@
     "method": "event",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/modeling/ModelingBrush",
-    "method": "radiusPixels",
+    "owner": "dev/turboism/sdk/cubism/modeling/EditorCommandLifecycleEvent",
+    "method": "category",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/modeling/ModelingGuideLifecycleEvent",
-    "method": "angleDegrees",
+    "owner": "dev/turboism/sdk/cubism/modeling/EditorCommandLifecycleEvent",
+    "method": "command",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/modeling/ModelingGuideLifecycleEvent",
+    "owner": "dev/turboism/sdk/cubism/modeling/EditorCommandLifecycleEvent",
     "method": "detail",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/modeling/ModelingGuideLifecycleEvent",
-    "method": "directionConstraintEnabled",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/modeling/ModelingGuideLifecycleEvent",
-    "method": "guideId",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/modeling/ModelingGuideLifecycleEvent",
-    "method": "operation",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/modeling/ModelingGuideLifecycleEvent$BeforeVeto",
-    "method": "angleDegrees",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/modeling/ModelingGuideLifecycleEvent$BeforeVeto",
+    "owner": "dev/turboism/sdk/cubism/modeling/EditorCommandLifecycleEvent$BeforeVeto",
     "method": "cancellationReason",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/modeling/ModelingGuideLifecycleEvent$BeforeVeto",
+    "owner": "dev/turboism/sdk/cubism/modeling/EditorCommandLifecycleEvent$BeforeVeto",
+    "method": "category",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/EditorCommandLifecycleEvent$BeforeVeto",
+    "method": "command",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/EditorCommandLifecycleEvent$BeforeVeto",
     "method": "detail",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/modeling/ModelingGuideLifecycleEvent$BeforeVeto",
-    "method": "directionConstraintEnabled",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/modeling/ModelingGuideLifecycleEvent$BeforeVeto",
-    "method": "guideId",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/modeling/ModelingGuideLifecycleEvent$BeforeVeto",
+    "owner": "dev/turboism/sdk/cubism/modeling/EditorCommandLifecycleEvent$BeforeVeto",
     "method": "isCancelled",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/modeling/ModelingGuideLifecycleEvent$BeforeVeto",
+    "owner": "dev/turboism/sdk/cubism/modeling/EditorCommandLifecycleEvent$BeforeVeto",
     "method": "openCallback",
     "readOnly": false
   }, {
-    "owner": "dev/turboism/sdk/cubism/modeling/ModelingGuideLifecycleEvent$BeforeVeto",
-    "method": "operation",
+    "owner": "dev/turboism/sdk/cubism/modeling/EditorCommandLifecycleEvent$BeforeVeto$Callback",
+    "method": "event",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ImportLifecycleEvent",
+    "method": "descriptor",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ImportLifecycleEvent$BeforeVeto",
+    "method": "cancellationReason",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ImportLifecycleEvent$BeforeVeto",
+    "method": "descriptor",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ImportLifecycleEvent$BeforeVeto",
+    "method": "isCancelled",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ImportLifecycleEvent$BeforeVeto",
+    "method": "openCallback",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ImportLifecycleEvent$BeforeVeto$Callback",
+    "method": "event",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ModelingBrush",
+    "method": "radiusPixels",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/modeling/ModelingCommandLifecycleEvent",
@@ -6060,6 +6048,58 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/modeling/ModelingCommandLifecycleEvent$BeforeVeto$Callback",
     "method": "event",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ModelingGuideLifecycleEvent",
+    "method": "angleDegrees",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ModelingGuideLifecycleEvent",
+    "method": "detail",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ModelingGuideLifecycleEvent",
+    "method": "directionConstraintEnabled",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ModelingGuideLifecycleEvent",
+    "method": "guideId",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ModelingGuideLifecycleEvent",
+    "method": "operation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ModelingGuideLifecycleEvent$BeforeVeto",
+    "method": "angleDegrees",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ModelingGuideLifecycleEvent$BeforeVeto",
+    "method": "cancellationReason",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ModelingGuideLifecycleEvent$BeforeVeto",
+    "method": "detail",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ModelingGuideLifecycleEvent$BeforeVeto",
+    "method": "directionConstraintEnabled",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ModelingGuideLifecycleEvent$BeforeVeto",
+    "method": "guideId",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ModelingGuideLifecycleEvent$BeforeVeto",
+    "method": "isCancelled",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ModelingGuideLifecycleEvent$BeforeVeto",
+    "method": "openCallback",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ModelingGuideLifecycleEvent$BeforeVeto",
+    "method": "operation",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/modeling/ModelingGuideLifecycleEvent$BeforeVeto$Callback",
@@ -6239,16 +6279,6 @@
     "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/motionsync/MotionSyncService",
-    "method": "exportMotionSyncJson",
-    "descriptor": "()Ldev/turboism/sdk/cubism/motionsync/MotionSyncService$MotionSyncJsonExportResult;",
-    "readOnly": true
-  }, {
-    "owner": "dev/turboism/sdk/cubism/motionsync/MotionSyncService",
-    "method": "exportMotionSyncJson",
-    "descriptor": "(Ldev/turboism/sdk/ui/UserFileHandle;)Ldev/turboism/sdk/cubism/motionsync/MotionSyncService$MotionSyncJsonExportResult;",
-    "readOnly": false
-  }, {
-    "owner": "dev/turboism/sdk/cubism/motionsync/MotionSyncService",
     "method": "exportPresetsJson",
     "readOnly": true
   }, {
@@ -6290,6 +6320,16 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/motionsync/MotionSyncService",
     "method": "resetPresets",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/motionsync/MotionSyncService",
+    "method": "exportMotionSyncJson",
+    "descriptor": "()Ldev/turboism/sdk/cubism/motionsync/MotionSyncService$MotionSyncJsonExportResult;",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/motionsync/MotionSyncService",
+    "method": "exportMotionSyncJson",
+    "descriptor": "(Ldev/turboism/sdk/ui/UserFileHandle;)Ldev/turboism/sdk/cubism/motionsync/MotionSyncService$MotionSyncJsonExportResult;",
     "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/owdiagnostics/OwDiagnosticsService",

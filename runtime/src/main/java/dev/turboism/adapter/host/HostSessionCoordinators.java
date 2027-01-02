@@ -118,6 +118,9 @@ final class HostSessionCoordinators {
             new dev.turboism.adapter.cubism.modeling.ModelingSoloLifecycleEvents();
     private final dev.turboism.adapter.cubism.modeling.ModelingCommandLifecycleEvents modelingCommandLifecycleEvents =
             new dev.turboism.adapter.cubism.modeling.ModelingCommandLifecycleEvents();
+    private final dev.turboism.adapter.cubism.command.modeling.EditorCommandLifecycleEvents
+            editorCommandLifecycleEvents =
+                    new dev.turboism.adapter.cubism.command.modeling.EditorCommandLifecycleEvents();
     private final dev.turboism.adapter.cubism.modeling.ModelingSoloCoordinator modelingSoloCoordinator =
             new dev.turboism.adapter.cubism.modeling.ModelingSoloCoordinator(modelingSoloLifecycleEvents);
     private final dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformCoordinator temporaryDeformCoordinator =
@@ -200,6 +203,8 @@ final class HostSessionCoordinators {
             new LifecyclePublisherBinding(
                     modelingCommandLifecycleEvents::attachEventBroker,
                     modelingCommandLifecycleEvents::detachEventBroker),
+            new LifecyclePublisherBinding(
+                    editorCommandLifecycleEvents::attachEventBroker, editorCommandLifecycleEvents::detachEventBroker),
             new LifecyclePublisherBinding(
                     psdTextureReplaceLifecycleEvents::attachEventBroker,
                     psdTextureReplaceLifecycleEvents::detachEventBroker),
@@ -448,6 +453,10 @@ final class HostSessionCoordinators {
 
     dev.turboism.adapter.cubism.modeling.ModelingCommandLifecycleEvents modelingCommandLifecycleEvents() {
         return modelingCommandLifecycleEvents;
+    }
+
+    dev.turboism.adapter.cubism.command.modeling.EditorCommandLifecycleEvents editorCommandLifecycleEvents() {
+        return editorCommandLifecycleEvents;
     }
 
     dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents psdTextureReplaceLifecycleEvents() {

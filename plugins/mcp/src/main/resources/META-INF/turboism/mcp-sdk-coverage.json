@@ -3012,6 +3012,36 @@
     "supportedVersions": [ ],
     "reason": "In-process editor event payload for JVM plugin subscribers; not a direct MCP RPC operation."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.modeling.EditorCommandLifecycleEvent#category()Ldev/turboism/sdk/cubism/modeling/EditorCommandLifecycleEvent$Category;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "In-process editor event payload for JVM plugin subscribers; not a direct MCP RPC operation."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.modeling.EditorCommandLifecycleEvent#command()Ldev/turboism/sdk/cubism/command/EditorCommand;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "In-process editor event payload for JVM plugin subscribers; not a direct MCP RPC operation."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.modeling.EditorCommandLifecycleEvent#detail()Ljava/util/Optional;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "In-process editor event payload for JVM plugin subscribers; not a direct MCP RPC operation."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.modeling.ImportLifecycleEvent#descriptor()Ldev/turboism/sdk/cubism/modeling/ImportLifecycleEvent$Descriptor;",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
