@@ -727,8 +727,7 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
         }
         final int sceneWidth = widthNum.intValue();
         final int sceneHeight = heightNum.intValue();
-        final double sceneFps =
-                CreateSceneFromSoundsSceneBuilder.snapshotSceneFps(sites, animation, DEFAULT_SCENE_FPS);
+        final double sceneFps = CreateSceneFromSoundsSceneBuilder.snapshotSceneFps(sites, animation, DEFAULT_SCENE_FPS);
         final boolean lipSyncConfigured =
                 CreateSceneFromSoundsSceneBuilder.hasLipSyncParameters(sites, lipSyncEnum, sourceModelTrack);
         final String targetId = targetModelName.filter(s -> !s.isBlank()).orElse(modelSrcFile.getName());
@@ -889,8 +888,7 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
                 trackedAddedResourceEntries.addAll(CreateSceneFromSoundsSceneBuilder.collectAddedResourceEntries(
                         sites, resourceManager, beforeRedoResources));
 
-                final Set<Object> beforeRedoDocs =
-                        CreateSceneFromSoundsSceneBuilder.snapshotSceneDocs(sites, content);
+                final Set<Object> beforeRedoDocs = CreateSceneFromSoundsSceneBuilder.snapshotSceneDocs(sites, content);
                 CreateSceneFromSoundsSceneBuilder.addBuiltScenes(sites, content, immutableBuiltScenes);
                 trackedAddedDocs.clear();
                 trackedAddedDocs.addAll(
