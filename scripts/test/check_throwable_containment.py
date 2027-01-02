@@ -29,6 +29,7 @@ from turboism_dev.plugin_sources import iter_plugin_main_java_files
 PRODUCTION_ROOTS = (
     "sdk/src/main/java",
     "core/contract/src/main/java",
+    "core/io/src/main/java",
     "core/event-processor/src/main/java",
     "runtime/src/main/java",
     # Build-time review tooling compiled in :runtime but excluded from the runtime JAR; it is

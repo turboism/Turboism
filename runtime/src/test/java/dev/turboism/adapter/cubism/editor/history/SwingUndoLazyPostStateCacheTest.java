@@ -2221,4 +2221,202 @@ final class SwingUndoLazyPostStateCacheTest {
             end();
         }
     }
+
+    @Test
+    void sceneBlendingAddEditTipDoesNotLockFullAndUpgradesAfterUndoTransition() {
+        final String sourceDesc = "L" + EditorTestFixtures.internal(LazySbSource.class) + ";";
+        final String guidDesc = "L" + EditorTestFixtures.internal(LazySbGuid.class) + ";";
+        final VerifiedMemberResolver swingResolver = TestVerifiedResolvers.create(
+                "5.3.05",
+                EditorSwingHistorySliceLoader.ADAPTER_SLICE_ID,
+                Set.of(EditorSwingHistorySliceLoader.CAPABILITY_SWING_SEMANTIC_READ),
+                Map.of(EditorSwingHistorySliceLoader.CAPABILITY_SWING_SEMANTIC_READ, List.of()),
+                List.of(
+                        StaticSelector.classSelector(
+                                EditorSwingHistorySliceLoader.SCENE_BLENDING_EDIT_CLASS_ALIAS,
+                                EditorTestFixtures.internal(LazySbEdit.class)),
+                        StaticSelector.field(
+                                EditorSwingHistorySliceLoader.SCENE_BLENDING_EDIT_TARGET_ALIAS,
+                                EditorTestFixtures.internal(LazySbEdit.class),
+                                "b",
+                                sourceDesc,
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.field(
+                                EditorSwingHistorySliceLoader.SCENE_BLENDING_EDIT_BEFORE_ALIAS,
+                                EditorTestFixtures.internal(LazySbEdit.class),
+                                "c",
+                                sourceDesc,
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.field(
+                                EditorSwingHistorySliceLoader.SCENE_BLENDING_EDIT_AFTER_ALIAS,
+                                EditorTestFixtures.internal(LazySbEdit.class),
+                                "d",
+                                sourceDesc,
+                                StaticSelector.ACCESS_PUBLIC),
+                        EditorTestFixtures.method(
+                                EditorSwingHistorySliceLoader.SCENE_BLENDING_SOURCE_GUID_ALIAS,
+                                LazySbSource.class,
+                                "getGuid",
+                                "()" + guidDesc),
+                        EditorTestFixtures.method(
+                                EditorSwingHistorySliceLoader.SCENE_BLENDING_GUID_UUID_STRING_ALIAS,
+                                LazySbGuid.class,
+                                "getUuidString",
+                                "()Ljava/lang/String;"),
+                        EditorTestFixtures.method(
+                                EditorSwingHistorySliceLoader.SCENE_BLENDING_SOURCE_PLAYLISTS_ALIAS,
+                                LazySbSource.class,
+                                "getPlaylists",
+                                "()Ljava/util/List;"),
+                        EditorTestFixtures.method(
+                                EditorSwingHistorySliceLoader.SCENE_BLENDING_SOURCE_SCENE_GROUPS_ALIAS,
+                                LazySbSource.class,
+                                "getSceneGroups",
+                                "()Ljava/util/List;"),
+                        EditorTestFixtures.method(
+                                EditorSwingHistorySliceLoader.SCENE_BLENDING_PLAYLIST_DATA_GUID_ALIAS,
+                                LazySbPlaylist.class,
+                                "getGuid",
+                                "()" + guidDesc),
+                        EditorTestFixtures.method(
+                                EditorSwingHistorySliceLoader.SCENE_BLENDING_PLAYLIST_DATA_NAME_ALIAS,
+                                LazySbPlaylist.class,
+                                "getName",
+                                "()Ljava/lang/String;"),
+                        EditorTestFixtures.method(
+                                EditorSwingHistorySliceLoader.SCENE_BLENDING_PLAYLIST_DATA_LIST_ALIAS,
+                                LazySbPlaylist.class,
+                                "getList",
+                                "()Ljava/util/List;")),
+                SwingUndoLazyPostStateCacheTest.class.getClassLoader());
+
+        final LazySbSource before = new LazySbSource(
+                new LazySbGuid("SB_1"), List.of(new LazySbPlaylist(new LazySbGuid("PL_1"), "BeforeName")), List.of());
+        final LazySbSource after = new LazySbSource(
+                new LazySbGuid("SB_1"), List.of(new LazySbPlaylist(new LazySbGuid("PL_1"), "AfterName")), List.of());
+        final LazySbEdit edit = new LazySbEdit(before, before, null);
+
+        try (SwingUndoDecoderRegistry swingDecoders = new SwingUndoDecoderRegistry()) {
+            // 1) ADD_EDIT_TIP before host mutation: afterField is null, targetObj == beforeObj
+            final SwingUndoDecoderRegistry.SwingDecodeResult tipDecode = swingDecoders.decode(
+                    swingResolver, edit, SwingUndoDecoderRegistry.SwingUndoDecodeContext.ADD_EDIT_TIP);
+            assertEquals(HistoryAction.DetailLevel.PARTIAL, tipDecode.detail().detailLevel());
+            assertTrue(tipDecode.lazyPostStatePending());
+            EditorHistoryMetadataRegistry.registerObservedSwing(edit, tipDecode);
+
+            // Cache must remain PARTIAL (not locked as FULL) and reused before undo()
+            final AtomicLong decodeCount = new AtomicLong();
+            final SwingUndoDecoderRegistry.SwingDecodeResult beforeUndo =
+                    EditorHistorySnapshotSupport.resolveSwingDecode(
+                            swingResolver,
+                            swingDecoders,
+                            decodeCount,
+                            edit,
+                            EditorHistoryMetadataRegistry.metadata(edit),
+                            false);
+            assertEquals(0L, decodeCount.get());
+            assertEquals(HistoryAction.DetailLevel.PARTIAL, beforeUndo.detail().detailLevel());
+            assertTrue(beforeUndo.lazyPostStatePending());
+
+            // 2) Simulate host undo() populating afterField and recording swing undo transition
+            edit.d = after;
+            edit.undo();
+            EditorHistoryMetadataRegistry.recordSwingUndoTransition();
+
+            final SwingUndoDecoderRegistry.SwingDecodeResult upgraded = EditorHistorySnapshotSupport.resolveSwingDecode(
+                    swingResolver,
+                    swingDecoders,
+                    decodeCount,
+                    edit,
+                    EditorHistoryMetadataRegistry.metadata(edit),
+                    false);
+            assertEquals(1L, decodeCount.get());
+            assertEquals(HistoryAction.DetailLevel.FULL, upgraded.detail().detailLevel());
+            assertFalse(upgraded.lazyPostStatePending());
+            assertTrue(upgraded.detail().degradationCode().isEmpty());
+            assertEquals(
+                    Optional.of("sceneBlendingPlaylistName"),
+                    upgraded.detail().changes().get(0).property());
+            assertEquals(
+                    Optional.of("BeforeName"),
+                    upgraded.detail().changes().get(0).before());
+            assertEquals(
+                    Optional.of("AfterName"), upgraded.detail().changes().get(0).after());
+        }
+    }
+
+    public static final class LazySbGuid {
+        private final String uuid;
+
+        LazySbGuid(final String uuid) {
+            this.uuid = uuid;
+        }
+
+        public String getUuidString() {
+            return uuid;
+        }
+    }
+
+    public static final class LazySbPlaylist {
+        private final LazySbGuid guid;
+        private final String name;
+
+        LazySbPlaylist(final LazySbGuid guid, final String name) {
+            this.guid = guid;
+            this.name = name;
+        }
+
+        public LazySbGuid getGuid() {
+            return guid;
+        }
+
+        public String getName() {
+            return name;
+        }
+
+        public List<Object> getList() {
+            return List.of();
+        }
+    }
+
+    public static final class LazySbSource {
+        private final LazySbGuid guid;
+        private final List<LazySbPlaylist> playlists;
+        private final List<Object> sceneGroups;
+
+        LazySbSource(final LazySbGuid guid, final List<LazySbPlaylist> playlists, final List<Object> sceneGroups) {
+            this.guid = guid;
+            this.playlists = playlists;
+            this.sceneGroups = sceneGroups;
+        }
+
+        public LazySbGuid getGuid() {
+            return guid;
+        }
+
+        public List<LazySbPlaylist> getPlaylists() {
+            return playlists;
+        }
+
+        public List<Object> getSceneGroups() {
+            return sceneGroups;
+        }
+    }
+
+    public static final class LazySbEdit extends AbstractUndoableEdit {
+        public LazySbSource b;
+        public LazySbSource c;
+        public LazySbSource d;
+
+        LazySbEdit(final LazySbSource target, final LazySbSource before, final LazySbSource after) {
+            this.b = target;
+            this.c = before;
+            this.d = after;
+        }
+
+        @Override
+        public String getPresentationName() {
+            return "Edit Scene Blending";
+        }
+    }
 }

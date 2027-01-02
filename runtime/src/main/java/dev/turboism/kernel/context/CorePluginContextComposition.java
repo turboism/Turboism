@@ -104,6 +104,12 @@ final class CorePluginContextComposition {
             final dev.turboism.sdk.i18n.PluginLocalization localization,
             final dev.turboism.permissions.PermissionChecker uiPermissionChecker,
             final dev.turboism.sdk.ui.resource.UiResourceService uiResourceService) {
+        final dev.turboism.core.event.PluginEventOwnerKey hostReadinessOwner =
+                dependencies.eventBus() instanceof dev.turboism.core.event.PluginEventBus pluginEventBus
+                        ? pluginEventBus.owner()
+                        : dependencies
+                                .eventBroker()
+                                .pluginOwner(dependencies.descriptor().id());
         final dev.turboism.ui.RuntimeUiHostCapabilityService service = hostAccess == null
                 ? new dev.turboism.ui.RuntimeUiHostCapabilityService(
                         uiPermissionChecker,
@@ -135,7 +141,8 @@ final class CorePluginContextComposition {
                                                 contributionId,
                                                 "none"),
                                         callback),
-                        dependencies.logger());
+                        dependencies.logger(),
+                        hostAccess.editorUiContributions().bindHostReadiness(hostReadinessOwner));
         service.withUiResources(uiResourceService);
         return service;
     }

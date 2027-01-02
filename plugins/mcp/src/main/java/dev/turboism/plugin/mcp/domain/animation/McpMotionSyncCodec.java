@@ -12,7 +12,7 @@ import static dev.turboism.plugin.mcp.support.McpSchemas.entry;
 import static dev.turboism.plugin.mcp.support.McpSchemas.linked;
 import static dev.turboism.plugin.mcp.support.McpWriteResults.envelope;
 
-import dev.turboism.plugin.ioutils.PluginAtomicFiles;
+import dev.turboism.core.io.AtomicFiles;
 import dev.turboism.plugin.mcp.domain.animation.McpMotionSyncDomain.BakeInputs;
 import dev.turboism.plugin.mcp.support.McpToolArgParsers;
 import dev.turboism.plugin.mcp.transport.McpRequestRegistry;
@@ -631,8 +631,8 @@ final class McpMotionSyncCodec {
                 final byte[] wavBytes =
                         authorizedWavReader.apply(inputs.audioGrantId().get());
                 try {
-                    result = PluginAtomicFiles.withTempFile(
-                            "turboism-headless-motionsync-", ".wav", wavBytes, stagedAudio -> {
+                    result =
+                            AtomicFiles.withTempFile("turboism-headless-motionsync-", ".wav", wavBytes, stagedAudio -> {
                                 final MotionSyncService.HeadlessAnalysisRequest request =
                                         new MotionSyncService.HeadlessAnalysisRequest(
                                                 Optional.of(stagedAudio),

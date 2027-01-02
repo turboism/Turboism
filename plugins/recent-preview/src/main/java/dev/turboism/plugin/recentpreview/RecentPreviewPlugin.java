@@ -25,18 +25,11 @@ import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.runtime.PluginLifecycleEvent;
 import dev.turboism.sdk.ui.UiScheduler;
-import java.awt.AWTEvent;
-import java.awt.Toolkit;
-import java.awt.event.AWTEventListener;
-import java.awt.event.InputEvent;
-import java.awt.event.KeyEvent;
-import java.awt.event.MouseEvent;
-import java.awt.event.WindowEvent;
+import dev.turboism.sdk.ui.surface.HostInputActivityEvent;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
@@ -53,8 +46,9 @@ import javax.swing.SwingUtilities;
  * service logs a warning and the plugin degrades to no capture/no popup.
  *
  * <p>Document open, save and active-document switches arrive as
- * {@link ProjectDocumentLifecycleEvent} and {@link ProjectFileLifecycleEvent} states, and AWT input
- * idle callbacks gate captures so rendering never collides with active canvas gestures.</p>
+ * {@link ProjectDocumentLifecycleEvent} and {@link ProjectFileLifecycleEvent} states, and
+ * {@link HostInputActivityEvent} idle transitions gate captures so rendering never collides with
+ * active canvas gestures.</p>
  */
 public final class RecentPreviewPlugin implements CubismPlugin {
 
@@ -72,16 +66,9 @@ public final class RecentPreviewPlugin implements CubismPlugin {
     private static final int MAX_REPLAY_ENTRIES = 12;
     private static final String CAPTURE_WORKER_THREAD_NAME = "recent-preview-capture";
 
-    private static final int ACTIVE_MOUSE_BUTTON_MASK =
-            InputEvent.BUTTON1_DOWN_MASK | InputEvent.BUTTON2_DOWN_MASK | InputEvent.BUTTON3_DOWN_MASK;
-
-    private static final long EDITING_INPUT_MASK =
-            AWTEvent.MOUSE_EVENT_MASK | AWTEvent.KEY_EVENT_MASK | AWTEvent.WINDOW_FOCUS_EVENT_MASK;
-    private final AWTEventListener editingInput = this::onEditingInput;
-    private final Set<Integer> pressedKeys = ConcurrentHashMap.newKeySet();
     private final Map<RecentFileId, Long> dirtyFileEpochs = new ConcurrentHashMap<>();
     private final AtomicLong deferredGeneration = new AtomicLong();
-    private volatile int activeMouseButtons;
+    private volatile boolean inputActive;
     private volatile DeferredCapture pendingDeferredCapture;
     private boolean captureDispatched;
     private volatile ExecutorService captureWorker;
@@ -118,8 +105,7 @@ public final class RecentPreviewPlugin implements CubismPlugin {
         if (enabled) return;
         enabled = true;
         synchronized (this) {
-            activeMouseButtons = 0;
-            pressedKeys.clear();
+            inputActive = false;
             captureDispatched = false;
         }
         captureWorker = Executors.newSingleThreadExecutor(runnable -> {
@@ -127,9 +113,6 @@ public final class RecentPreviewPlugin implements CubismPlugin {
             thread.setDaemon(true);
             return thread;
         });
-        // The listener stays registered for the whole enabled lifetime so deferred captures
-        // postpone cleanly while the user is actively interacting with the canvas.
-        Toolkit.getDefaultToolkit().addAWTEventListener(editingInput, EDITING_INPUT_MASK);
         controller.enable();
         preloadStage = controller.preload().whenComplete((ignored, failure) -> {
             if (!enabled) return;
@@ -146,7 +129,6 @@ public final class RecentPreviewPlugin implements CubismPlugin {
             return;
         }
         enabled = false;
-        Toolkit.getDefaultToolkit().removeAWTEventListener(editingInput);
         preloadStage = CompletableFuture.completedStage(null);
         cancelSavedPreview();
         stopCaptureWorker();
@@ -357,46 +339,28 @@ public final class RecentPreviewPlugin implements CubismPlugin {
         }
     }
 
-    /** Tracks held buttons/keys and triggers any pending capture on release or focus loss. */
-    void onEditingInput(final AWTEvent event) {
-        if (event instanceof WindowEvent windowEvent) {
-            if (windowEvent.getID() == WindowEvent.WINDOW_LOST_FOCUS) {
-                synchronized (this) {
-                    activeMouseButtons = 0;
-                    pressedKeys.clear();
-                    dispatchPendingCaptureLocked();
-                }
-            }
+    /**
+     * Tracks host input activity state via the SDK event bus and triggers any pending capture once
+     * the host transitions back to input-idle.
+     *
+     * @param event the host input activity event
+     */
+    @SubscribeEvent
+    public void onHostInputActivity(final HostInputActivityEvent event) {
+        if (!enabled || event == null) {
             return;
         }
-        if (event instanceof MouseEvent mouseEvent) {
-            final int id = mouseEvent.getID();
-            if (id == MouseEvent.MOUSE_PRESSED || id == MouseEvent.MOUSE_RELEASED) {
-                synchronized (this) {
-                    activeMouseButtons = mouseEvent.getModifiersEx() & ACTIVE_MOUSE_BUTTON_MASK;
-                    if (id == MouseEvent.MOUSE_RELEASED) {
-                        dispatchPendingCaptureLocked();
-                    }
-                }
-            }
-        } else if (event instanceof KeyEvent keyEvent) {
-            final int id = keyEvent.getID();
-            if (id == KeyEvent.KEY_PRESSED) {
-                synchronized (this) {
-                    pressedKeys.add(keyEvent.getKeyCode());
-                }
-            } else if (id == KeyEvent.KEY_RELEASED) {
-                synchronized (this) {
-                    pressedKeys.remove(keyEvent.getKeyCode());
-                    dispatchPendingCaptureLocked();
-                }
+        synchronized (this) {
+            inputActive = event.active();
+            if (!inputActive) {
+                dispatchPendingCaptureLocked();
             }
         }
     }
 
-    /** True when any mouse button or key is currently held down. */
+    /** True when any mouse button or key is currently held down in the host Editor. */
     private boolean isInputActive() {
-        return activeMouseButtons != 0 || !pressedKeys.isEmpty();
+        return inputActive;
     }
 
     private void dispatchPendingCaptureLocked() {
@@ -451,8 +415,7 @@ public final class RecentPreviewPlugin implements CubismPlugin {
 
     private synchronized void cancelSavedPreview() {
         deferredGeneration.incrementAndGet();
-        activeMouseButtons = 0;
-        pressedKeys.clear();
+        inputActive = false;
         pendingDeferredCapture = null;
         captureDispatched = false;
     }
