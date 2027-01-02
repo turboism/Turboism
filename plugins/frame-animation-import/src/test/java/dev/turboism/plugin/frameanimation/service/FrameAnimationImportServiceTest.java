@@ -2,6 +2,7 @@ package dev.turboism.plugin.frameanimation.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -12,7 +13,10 @@ import dev.turboism.plugin.frameanimation.domain.FrameAnimationImportResult;
 import dev.turboism.plugin.frameanimation.domain.FrameItem;
 import dev.turboism.plugin.frameanimation.domain.KeyformBindingMode;
 import dev.turboism.plugin.frameanimation.domain.ParameterConfig;
+import dev.turboism.plugin.frameanimation.domain.PreparedFrame;
+import dev.turboism.plugin.frameanimation.domain.SpriteSheetConfig;
 import dev.turboism.plugin.frameanimation.slice.FrameSequence;
+import dev.turboism.plugin.frameanimation.slice.SpriteSheetSlicer;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ModelId;
@@ -218,6 +222,38 @@ class FrameAnimationImportServiceTest {
 
         // Check bindings recorded
         assertEquals(3, model.bindings.size());
+    }
+
+    @Test
+    void importsPreparedSpriteSheetFramesWithoutReEncoding() {
+        final BufferedImage sheet = new BufferedImage(192, 64, BufferedImage.TYPE_INT_ARGB);
+        final List<PreparedFrame> prepared = SpriteSheetSlicer.prepare(sheet, SpriteSheetConfig.of(1, 3));
+        assertEquals(3, prepared.size());
+
+        final FakeModel model = new FakeModel();
+        final FakeTransactionService transactions = new FakeTransactionService();
+        final FrameAnimationImportPlan plan = new FrameAnimationImportPlan(
+                "SpriteSheetRun",
+                prepared,
+                ParameterConfig.ofFrames("PARAM_SHEET_RUN", "SpriteSheetRun", prepared.size(), true),
+                DisplayStrategy.STEP_FLIPBOOK,
+                KeyformBindingMode.LOCAL_NEIGHBORHOOD,
+                AnchorPoint.CENTER,
+                0f,
+                0f,
+                500);
+
+        final AuthoringTransactionResult<FrameAnimationImportResult> result =
+                new FrameAnimationImportService().execute(model, plan, transactions);
+
+        assertEquals(AuthoringTransactionOutcome.COMMITTED, result.outcome());
+        assertEquals(3, model.textures.registeredImages.size());
+        for (int i = 0; i < prepared.size(); i++) {
+            assertSame(prepared.get(i).image(), model.textures.registeredImages.get(i));
+            assertEquals(
+                    "frame_" + i + "_Frame_" + i,
+                    model.textures.registeredImages.get(i).sourceDescription());
+        }
     }
 
     // --- Fake implementations for isolated unit testing ---
