@@ -8469,6 +8469,12 @@
         "template": 9
       }
     ],
+    "cubism.editor-model.warp-bezier-extension.create": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
     "cubism.editor-model.warp-bezier-extension.edit-level": [
       {
         "versions": "5.0.00-5.3.05",
