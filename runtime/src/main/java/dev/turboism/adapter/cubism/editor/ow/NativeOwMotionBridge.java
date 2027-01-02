@@ -227,10 +227,12 @@ public final class NativeOwMotionBridge implements OwMotionService {
             final File file = normalized.toFile();
             if (profile.isV2()) {
                 final Object appProject = requireV2AppProject(session.project());
-                OwViewerSessionKernel.invokeRequired(
-                        appProject, profile.appProjectImportMotionMethod(), new Class<?>[] {File.class}, new Object[] {
-                            file
-                        });
+                OwViewerSessionKernel.invokeRequiredStatus(
+                        appProject,
+                        profile.appProjectImportMotionMethod(),
+                        new Class<?>[] {File.class},
+                        new Object[] {file},
+                        "Import motion " + file.getName());
                 final Object entry = findV2MotionEntryByFile(appProject, file);
                 if (!targetGroup.isEmpty()) {
                     final Object store = requireV2MotionStore(appProject);

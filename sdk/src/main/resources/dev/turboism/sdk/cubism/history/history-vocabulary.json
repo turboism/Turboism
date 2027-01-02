@@ -2831,6 +2831,18 @@
     "arity": 3,
     "i18nKey": "history.value.physics.normalization-range"
   }, {
+    "name": "PHYSICS_ITEM",
+    "arity": 2,
+    "i18nKey": "history.value.physics.item"
+  }, {
+    "name": "PHYSICS_PRESET_GROUP_ITEM",
+    "arity": 3,
+    "i18nKey": "history.value.physics.preset-group-item"
+  }, {
+    "name": "PHYSICS_CHANGES_TRUNCATED",
+    "arity": 1,
+    "i18nKey": "history.value.physics.changes-truncated"
+  }, {
     "name": "PHYSICS_PRESET_SUMMARY",
     "arity": 3,
     "i18nKey": "history.value.physics.preset-summary"

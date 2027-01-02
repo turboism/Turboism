@@ -40,6 +40,7 @@ public final class NativeHistoryOperations {
 
     private static final String BOOL_TRUE_TOKEN = HistoryVocabulary.encodeBoolean(true);
     private static final String BOOL_FALSE_TOKEN = HistoryVocabulary.encodeBoolean(false);
+    private static final String UNSET_TOKEN = HistoryVocabulary.encodeValueToken("UNSET");
 
     private NativeHistoryOperations() {}
 
@@ -413,6 +414,10 @@ public final class NativeHistoryOperations {
      * or blank resolves to {@link CubismOperation#DETACH_HIERARCHY_PARENT}, while attaching from
      * root, reparenting, or lacking a prior value remains
      * {@link CubismOperation#SET_HIERARCHY_PARENT}.
+     *
+     * <p>A cleared value arrives as the canonical {@code @hv:UNSET} token, the bounded encoding a
+     * nullable host field uses instead of an unavailable value, so that token counts as absent
+     * here rather than as a parent identity.</p>
      */
     private static CubismOperation classifyTargetDeformerOperation(final HistoryChange change) {
         final boolean hadParent = hasNonBlankValue(change.before());
@@ -424,7 +429,9 @@ public final class NativeHistoryOperations {
     }
 
     private static boolean hasNonBlankValue(final Optional<String> value) {
-        return value.filter(s -> !s.isBlank()).isPresent();
+        return value.filter(s -> !s.isBlank())
+                .filter(s -> !UNSET_TOKEN.equals(s))
+                .isPresent();
     }
 
     private static boolean isOpacityMorphKeyformChange(final HistoryChange change) {

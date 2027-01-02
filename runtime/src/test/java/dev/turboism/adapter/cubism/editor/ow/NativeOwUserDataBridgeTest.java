@@ -89,6 +89,36 @@ final class NativeOwUserDataBridgeTest {
     }
 
     @Test
+    void v2ImportFailurePropagatesHostStatusWithoutDirtyingOrRefreshingSnapshot(@TempDir final Path tempDir)
+            throws Exception {
+        final OwUserDataHostProfile profile = latestV2Profile();
+        final Path userDataFile = Files.writeString(tempDir.resolve("model.userdata3.json"), "{}");
+        final Path existingFile = Files.writeString(tempDir.resolve("existing.userdata3.json"), "{}");
+
+        final FakeV2AppProject appProject = new FakeV2AppProject();
+        appProject.b(existingFile.toFile());
+        final FakeV2Project project = new FakeV2Project(appProject);
+        final NativeOwWindowController.LiveOwSession session = new NativeOwWindowController.LiveOwSession(
+                new Object(), new Object(), project, new Object(), null, null);
+        final OwUserDataService service =
+                new NativeOwUserDataBridge(() -> session, profile, getClass().getClassLoader());
+
+        appProject.importStatus = FakeV2ImportStatus.FAILED_INVALID_FILE;
+        final IllegalStateException failure =
+                assertThrows(IllegalStateException.class, () -> service.importUserData(userDataFile));
+        assertTrue(failure instanceof OwViewerSessionKernel.HostStatusFailure);
+        final OwViewerSessionKernel.HostStatusFailure statusFailure = (OwViewerSessionKernel.HostStatusFailure) failure;
+        assertEquals("FAILED_INVALID_FILE", statusFailure.hostStatus());
+        assertTrue(statusFailure.getMessage().contains("FAILED_INVALID_FILE"), statusFailure.getMessage());
+        assertTrue(statusFailure.getMessage().contains(userDataFile.toString()), statusFailure.getMessage());
+        assertFalse(project.dirty);
+
+        final UserDataSnapshot retained = service.listUserData();
+        assertTrue(retained.loaded());
+        assertEquals(existingFile.toAbsolutePath().normalize().toString(), retained.filePath());
+    }
+
+    @Test
     void v1ListsAndUnloadsUserData() {
         final OwUserDataHostProfile profile = firstV1Profile();
         final FakeV1Node node = new FakeV1Node("ArtMesh", "D_HAIR", "gloss");
@@ -133,6 +163,12 @@ final class NativeOwUserDataBridgeTest {
                 .orElseThrow();
     }
 
+    /** Mirrors the reviewed v2 {@code OWAppProject} UserData import status enum. */
+    public enum FakeV2ImportStatus {
+        SUCCEED,
+        FAILED_INVALID_FILE
+    }
+
     public static final class FakeV2Item {
         public String a() {
             return "ArtMesh";
@@ -173,13 +209,18 @@ final class NativeOwUserDataBridgeTest {
 
     public static final class FakeV2AppProject {
         private final FakeV2Holder holder = new FakeV2Holder();
+        FakeV2ImportStatus importStatus = FakeV2ImportStatus.SUCCEED;
 
         public FakeV2Holder g() {
             return holder;
         }
 
-        public void b(final File file) {
+        public FakeV2ImportStatus b(final File file) {
+            if (importStatus != FakeV2ImportStatus.SUCCEED) {
+                return importStatus;
+            }
             holder.entry = new FakeV2Entry(file);
+            return importStatus;
         }
 
         public void q() {

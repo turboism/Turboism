@@ -14,10 +14,13 @@ import dev.turboism.sdk.cubism.owmotion.OwMotionService.MotionPreviewState;
 import dev.turboism.sdk.cubism.owmotion.OwMotionService.MotionSettingsUpdateRequest;
 import dev.turboism.sdk.cubism.owmotion.OwMotionService.MotionSnapshot;
 import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 final class NativeOwMotionBridgeTest {
 
@@ -117,6 +120,39 @@ final class NativeOwMotionBridgeTest {
 
         final List<MotionSnapshot> remaining = service.deleteMotion("Idle_0");
         assertTrue(remaining.isEmpty());
+    }
+
+    @Test
+    void v2ImportMotionReadsHostStatusAndFailsWithoutDirtyingOnRejection(@TempDir final Path tempDir) throws Exception {
+        final OwMotionHostProfile profile = latestV2Profile();
+        final FakeV2Tree tree = new FakeV2Tree(new ArrayList<>());
+        final FakeV2AppProject appProject = new FakeV2AppProject(tree);
+        final FakeV2Project project = new FakeV2Project(appProject);
+        final FakeV2PreviewController previewController = new FakeV2PreviewController();
+        final FakeV2UiModel uiModel = new FakeV2UiModel(previewController);
+        final NativeOwWindowController.LiveOwSession session = new NativeOwWindowController.LiveOwSession(
+                new Object(), uiModel, project, null, previewController, null);
+        final OwMotionService service =
+                new NativeOwMotionBridge(() -> session, profile, getClass().getClassLoader());
+
+        final Path motionFile = Files.writeString(tempDir.resolve("wave.motion3.json"), "{}");
+        final MotionSnapshot imported = service.importMotion("Idle", motionFile);
+        assertEquals("wave.motion3.json", imported.name());
+        assertEquals("Idle", imported.groupName());
+        assertTrue(project.dirty);
+        assertEquals(1, service.listMotions("Idle").size());
+
+        project.dirty = false;
+        appProject.importStatus = FakeV2ImportStatus.FAILED_INVALID_FILE;
+        final Path rejectedFile = Files.writeString(tempDir.resolve("tap.motion3.json"), "{}");
+        final IllegalStateException failure =
+                assertThrows(IllegalStateException.class, () -> service.importMotion("", rejectedFile));
+        assertTrue(failure instanceof OwViewerSessionKernel.HostStatusFailure);
+        final OwViewerSessionKernel.HostStatusFailure statusFailure = (OwViewerSessionKernel.HostStatusFailure) failure;
+        assertEquals("FAILED_INVALID_FILE", statusFailure.hostStatus());
+        assertTrue(statusFailure.getMessage().contains("tap.motion3.json"), statusFailure.getMessage());
+        assertFalse(project.dirty);
+        assertEquals(1, service.listMotions("Idle").size());
     }
 
     @Test
@@ -320,6 +356,10 @@ final class NativeOwMotionBridgeTest {
         public List<FakeV2MotionEntry> b() {
             return motions;
         }
+
+        List<FakeV2MotionEntry> motions() {
+            return motions;
+        }
     }
 
     public static final class FakeV2Tree {
@@ -355,13 +395,55 @@ final class NativeOwMotionBridgeTest {
                 group.motions.remove(entry);
             }
         }
+
+        public void registerImportedMotion(final FakeV2MotionEntry entry) {
+            if (groups.isEmpty()) {
+                groups.add(new FakeV2GroupNode("Imported", List.of(entry)));
+                return;
+            }
+            groups.get(0).motions().add(entry);
+        }
+
+        public void a(final FakeV2MotionEntry entry, final String groupName) {
+            for (final FakeV2GroupNode group : groups) {
+                group.motions().remove(entry);
+            }
+            FakeV2GroupNode target = null;
+            for (final FakeV2GroupNode group : groups) {
+                if (group.a().equals(groupName)) {
+                    target = group;
+                    break;
+                }
+            }
+            if (target == null) {
+                target = new FakeV2GroupNode(groupName, List.of());
+                groups.add(target);
+            }
+            target.motions().add(entry);
+        }
+    }
+
+    /** Mirrors the reviewed v2 {@code OWAppProject} motion import status enum. */
+    public enum FakeV2ImportStatus {
+        SUCCEED,
+        FAILED_INVALID_FILE
     }
 
     public static final class FakeV2AppProject {
         private final FakeV2Tree tree;
+        FakeV2ImportStatus importStatus = FakeV2ImportStatus.SUCCEED;
 
         FakeV2AppProject(final FakeV2Tree tree) {
             this.tree = tree;
+        }
+
+        public FakeV2ImportStatus a(final File file) {
+            if (importStatus != FakeV2ImportStatus.SUCCEED) {
+                return importStatus;
+            }
+            final String path = file.getAbsoluteFile().toPath().normalize().toString();
+            tree.registerImportedMotion(new FakeV2MotionEntry(file.getName(), path, 1.0f));
+            return importStatus;
         }
 
         public FakeV2Tree c() {

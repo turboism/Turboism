@@ -16,6 +16,7 @@ import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorB
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.physics.simulator.PhysicsSimulatorTransportSequencer;
 import dev.turboism.adapter.cubism.editor.physics.simulator.PhysicsSimulatorWindowSupport;
 import dev.turboism.adapter.cubism.editor.physics.simulator.PhysicsSimulatorWriteCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
@@ -571,8 +572,10 @@ final class NativePhysicsWindowController {
                     applyTabSelection(window, request);
                     applyGroupSelection(context, request.selectedGroupId());
                     applyPreviewMode(window, request.previewMode());
-                    applyPlayback(window, request);
-                    applyFadeAndPlaylistSelection(window, request);
+                    PhysicsSimulatorTransportSequencer.applySelectionThenTransport(
+                            request.playbackAction(),
+                            () -> applyFadeAndPlaylistSelection(window, request),
+                            () -> refreshPlaylistPanel(window));
                     applyEditingActions(context, window, request);
                     invoke(context.source(), UPDATE_MODEL_INSTANCES);
                     return snapshot(window);
@@ -711,26 +714,17 @@ final class NativePhysicsWindowController {
         NativePhysicsSimulatorBridge.setField(window.viewer(), VIEWER_PREVIEW_MODE_FIELD, Integer.valueOf(index));
     }
 
-    private static void applyPlayback(
-            final ViewerWindow window, final PhysicsSimulatorService.WindowControlRequest request) {
-        if (request.playbackAction() == PhysicsSimulatorService.PlaybackAction.NONE) {
-            return;
-        }
-        final Object motionManager = invoke(window.viewer(), VIEWER_MOTION_MANAGER_GETTER);
-        final Object shuffle = invoke(motionManager, MOTION_MANAGER_SHUFFLE_GETTER);
-        switch (request.playbackAction()) {
-            case PLAY, NEXT -> invoke(shuffle, SHUFFLE_STATE_WRITE, Boolean.TRUE);
-            case STOP -> invoke(shuffle, SHUFFLE_STATE_WRITE, Boolean.FALSE);
-            case TOGGLE_PLAY ->
-                invoke(
-                        shuffle,
-                        SHUFFLE_STATE_WRITE,
-                        Boolean.valueOf(!readBoolean(invoke(shuffle, SHUFFLE_STATE_READ), false)));
-            default -> {}
-        }
+    /**
+     * Republishes playlist and scene-group state to the live scene-blending panel so the panel
+     * selection follows a selection written through the model.
+     *
+     * @param window live simulator window
+     */
+    private static void refreshPlaylistPanel(final ViewerWindow window) {
+        NativeSceneBlendingBridge.refreshSceneBlendingPanel(NativeSceneBlendingBridge.sceneBlendingPanel(window));
     }
 
-    private static void applyFadeAndPlaylistSelection(
+    private static boolean applyFadeAndPlaylistSelection(
             final ViewerWindow window, final PhysicsSimulatorService.WindowControlRequest request) {
         if (request.fadeType() != null) {
             invoke(
@@ -748,13 +742,17 @@ final class NativePhysicsWindowController {
                     invoke(window.viewer(), VIEWER_INTERVAL_GETTER),
                     request.intervalMs().intValue());
         }
+        boolean selectionChanged = false;
         if (request.selectedPlaylistId() != null
                 && !request.selectedPlaylistId().isBlank()) {
             NativeSceneBlendingBridge.selectPlaylist(window, request.selectedPlaylistId());
+            selectionChanged = true;
         }
         if (request.selectedSceneItem() != null && !request.selectedSceneItem().isBlank()) {
             NativeSceneBlendingBridge.selectSceneGroup(window, request.selectedSceneItem());
+            selectionChanged = true;
         }
+        return selectionChanged;
     }
 
     private static int fadeIndexOf(final PhysicsSimulatorService.FadeType fadeType) {

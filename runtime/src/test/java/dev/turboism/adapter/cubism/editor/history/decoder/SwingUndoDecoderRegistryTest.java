@@ -230,6 +230,80 @@ final class SwingUndoDecoderRegistryTest {
         assertEquals(
                 Optional.of(HistoryVocabulary.encodeValueToken("PHYSICS_PRESET_SUMMARY", "2", "3", "2")),
                 presetResult.detail().changes().get(0).after());
+
+        // 3) Same group counts with a renamed input-group entry -> FULL through an element-wise
+        //    group change instead of an identical PHYSICS_PRESET_SUMMARY before/after pair
+        final Object renamedPreset = instantiateBean(
+                presetType,
+                Map.of(
+                        modelGroupSel.memberName(), new ArrayList<>(List.of("m1")),
+                        inputGroupSel.memberName(), new ArrayList<>(List.of("i1", "i2-renamed")),
+                        outputGroupSel.memberName(), new ArrayList<>(List.of("o1"))));
+        final Object renamedPresetEdit =
+                presetEditClass.getDeclaredConstructor().newInstance();
+        setField(renamedPresetEdit, presetBeforeSel.memberName(), beforePreset);
+        setField(renamedPresetEdit, presetAfterSel.memberName(), renamedPreset);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult renamedPresetResult =
+                registry.decode(resolver, renamedPresetEdit);
+        assertEquals(
+                HistoryAction.DetailLevel.FULL, renamedPresetResult.detail().detailLevel());
+        assertEquals(1, renamedPresetResult.detail().changes().size());
+        assertEquals(
+                Optional.of("physicsPreset"),
+                renamedPresetResult.detail().changes().get(0).property());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("PHYSICS_PRESET_GROUP_ITEM", "INPUT", "2", "i2")),
+                renamedPresetResult.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of(
+                        HistoryVocabulary.encodeValueToken("PHYSICS_PRESET_GROUP_ITEM", "INPUT", "2", "i2-renamed")),
+                renamedPresetResult.detail().changes().get(0).after());
+
+        // 4) Group reorder with identical counts -> FULL reporting both moved positions
+        final Object reorderedPreset = instantiateBean(
+                presetType,
+                Map.of(
+                        modelGroupSel.memberName(), new ArrayList<>(List.of("m1")),
+                        inputGroupSel.memberName(), new ArrayList<>(List.of("i2", "i1")),
+                        outputGroupSel.memberName(), new ArrayList<>(List.of("o1"))));
+        final Object reorderedPresetEdit =
+                presetEditClass.getDeclaredConstructor().newInstance();
+        setField(reorderedPresetEdit, presetBeforeSel.memberName(), beforePreset);
+        setField(reorderedPresetEdit, presetAfterSel.memberName(), reorderedPreset);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult reorderedPresetResult =
+                registry.decode(resolver, reorderedPresetEdit);
+        assertEquals(
+                HistoryAction.DetailLevel.FULL, reorderedPresetResult.detail().detailLevel());
+        assertEquals(2, reorderedPresetResult.detail().changes().size());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("PHYSICS_PRESET_GROUP_ITEM", "INPUT", "1", "i1")),
+                reorderedPresetResult.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("PHYSICS_PRESET_GROUP_ITEM", "INPUT", "1", "i2")),
+                reorderedPresetResult.detail().changes().get(0).after());
+
+        // 5) Identical group lists decode as PARTIAL instead of a FULL row with equal before/after
+        final Object unchangedPreset = instantiateBean(
+                presetType,
+                Map.of(
+                        modelGroupSel.memberName(), new ArrayList<>(List.of("m1")),
+                        inputGroupSel.memberName(), new ArrayList<>(List.of("i1", "i2")),
+                        outputGroupSel.memberName(), new ArrayList<>(List.of("o1"))));
+        final Object unchangedPresetEdit =
+                presetEditClass.getDeclaredConstructor().newInstance();
+        setField(unchangedPresetEdit, presetBeforeSel.memberName(), beforePreset);
+        setField(unchangedPresetEdit, presetAfterSel.memberName(), unchangedPreset);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult unchangedPresetResult =
+                registry.decode(resolver, unchangedPresetEdit);
+        assertEquals(
+                HistoryAction.DetailLevel.PARTIAL,
+                unchangedPresetResult.detail().detailLevel());
+        assertEquals(
+                Optional.of("history.swing.physics.preset-partial"),
+                unchangedPresetResult.detail().degradationCode());
     }
 
     @ParameterizedTest
@@ -317,6 +391,18 @@ final class SwingUndoDecoderRegistryTest {
                 for (int i = 0; i < count; i++) {
                     list.add("item-" + i);
                 }
+                return list;
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        };
+
+        @SuppressWarnings("unchecked")
+        final java.util.function.Function<List<String>, Object> cListOf = values -> {
+            try {
+                final java.util.List<Object> list = (java.util.List<Object>)
+                        cArrayListType.getDeclaredConstructor().newInstance();
+                list.addAll(values);
                 return list;
             } catch (Exception e) {
                 throw new IllegalStateException(e);
@@ -487,8 +573,9 @@ final class SwingUndoDecoderRegistryTest {
         assertEquals(Optional.empty(), nanResult.detail().changes().get(0).after());
         assertFalse(nanResult.lazyPostStatePending());
 
-        // 5) Missing afterObj: SNAPSHOT_PROJECTION -> PARTIAL with lazyPostStatePending=true;
-        //    ADD_EDIT_TIP -> resolves live post-state from sourceSet.getByGuid(guid)
+        // 5) Missing afterObj: the host pushes the edit before mutating the settings source, so the
+        //    live target still holds this edit's pre-state. Both contexts must defer the post-state
+        //    and keep the entry re-decodable instead of projecting an identical before/after.
         final Object sourceSet = sourceSetType.getDeclaredConstructor().newInstance();
         setField(sourceSet, "liveResult", paramAfter);
         final Object lazyEdit = editClass.getDeclaredConstructor().newInstance();
@@ -496,23 +583,78 @@ final class SwingUndoDecoderRegistryTest {
         setField(lazyEdit, beforeFieldSel.memberName(), baseBefore);
         setField(lazyEdit, sourceSetFieldSel.memberName(), sourceSet);
 
-        final SwingUndoDecoderRegistry.SwingDecodeResult snapshotLazyResult = registry.decode(
-                resolver, lazyEdit, SwingUndoDecoderRegistry.SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
-        assertEquals(
-                HistoryAction.DetailLevel.PARTIAL, snapshotLazyResult.detail().detailLevel());
-        assertEquals(
-                Optional.of("history.swing.physics.settings-partial"),
-                snapshotLazyResult.detail().degradationCode());
-        assertTrue(snapshotLazyResult.lazyPostStatePending());
+        for (final SwingUndoDecoderRegistry.SwingUndoDecodeContext context : List.of(
+                SwingUndoDecoderRegistry.SwingUndoDecodeContext.SNAPSHOT_PROJECTION,
+                SwingUndoDecoderRegistry.SwingUndoDecodeContext.ADD_EDIT_TIP)) {
+            final SwingUndoDecoderRegistry.SwingDecodeResult lazyResult = registry.decode(resolver, lazyEdit, context);
+            assertEquals(
+                    HistoryAction.DetailLevel.PARTIAL,
+                    lazyResult.detail().detailLevel(),
+                    context + " must not diff a live target that still holds the pre-state");
+            assertEquals(
+                    Optional.of("history.swing.physics.settings-partial"),
+                    lazyResult.detail().degradationCode());
+            assertTrue(lazyResult.lazyPostStatePending(), context + " must defer the host post-state field");
+            assertEquals(
+                    Optional.of("Hair"), lazyResult.detail().changes().get(0).before());
+            assertEquals(Optional.empty(), lazyResult.detail().changes().get(0).after());
+        }
 
-        final SwingUndoDecoderRegistry.SwingDecodeResult tipLazyResult =
-                registry.decode(resolver, lazyEdit, SwingUndoDecoderRegistry.SwingUndoDecodeContext.ADD_EDIT_TIP);
-        assertEquals(HistoryAction.DetailLevel.FULL, tipLazyResult.detail().detailLevel());
-        assertFalse(tipLazyResult.lazyPostStatePending());
-        assertEquals(7, tipLazyResult.detail().changes().size());
+        // 6) Same-size in-place input rename -> FULL with an indexed element change
+        final Object elementBefore =
+                makeSetting.apply(new Object[] {"Hair", true, 2, 2, 3, 15.0f, -1.0f, 0.0f, 1.0f, -10.0f, 0.0f, 10.0f});
+        final Object elementAfter =
+                makeSetting.apply(new Object[] {"Hair", true, 2, 2, 3, 15.0f, -1.0f, 0.0f, 1.0f, -10.0f, 0.0f, 10.0f});
+        setField(elementBefore, "f_" + inputsSel.memberName(), cListOf.apply(List.of("hair-a", "hair-b")));
+        setField(elementAfter, "f_" + inputsSel.memberName(), cListOf.apply(List.of("hair-a", "hair-c")));
+        final Object elementEdit = editClass.getDeclaredConstructor().newInstance();
+        setField(elementEdit, guidFieldSel.memberName(), guidVal);
+        setField(elementEdit, beforeFieldSel.memberName(), elementBefore);
+        setField(elementEdit, afterFieldSel.memberName(), elementAfter);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult elementResult = registry.decode(resolver, elementEdit);
+        assertEquals(HistoryAction.DetailLevel.FULL, elementResult.detail().detailLevel());
+        assertEquals(1, elementResult.detail().changes().size());
         assertEquals(
-                Optional.of("physicsEnabled"),
-                tipLazyResult.detail().changes().get(0).property());
+                Optional.of("physicsInputs"),
+                elementResult.detail().changes().get(0).property());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("PHYSICS_ITEM", "2", "hair-b")),
+                elementResult.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("PHYSICS_ITEM", "2", "hair-c")),
+                elementResult.detail().changes().get(0).after());
+
+        // 7) Reordered vertices with unchanged size -> FULL reporting both moved positions
+        final Object orderBefore =
+                makeSetting.apply(new Object[] {"Hair", true, 1, 2, 3, 15.0f, -1.0f, 0.0f, 1.0f, -10.0f, 0.0f, 10.0f});
+        final Object orderAfter =
+                makeSetting.apply(new Object[] {"Hair", true, 1, 2, 3, 15.0f, -1.0f, 0.0f, 1.0f, -10.0f, 0.0f, 10.0f});
+        setField(orderBefore, "f_" + verticesSel.memberName(), cListOf.apply(List.of("v-0", "v-1", "v-2")));
+        setField(orderAfter, "f_" + verticesSel.memberName(), cListOf.apply(List.of("v-2", "v-1", "v-0")));
+        final Object orderEdit = editClass.getDeclaredConstructor().newInstance();
+        setField(orderEdit, guidFieldSel.memberName(), guidVal);
+        setField(orderEdit, beforeFieldSel.memberName(), orderBefore);
+        setField(orderEdit, afterFieldSel.memberName(), orderAfter);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult orderResult = registry.decode(resolver, orderEdit);
+        assertEquals(HistoryAction.DetailLevel.FULL, orderResult.detail().detailLevel());
+        assertEquals(2, orderResult.detail().changes().size());
+        assertEquals(
+                Optional.of("physicsVertices"),
+                orderResult.detail().changes().get(0).property());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("PHYSICS_ITEM", "1", "v-0")),
+                orderResult.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("PHYSICS_ITEM", "1", "v-2")),
+                orderResult.detail().changes().get(0).after());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("PHYSICS_ITEM", "3", "v-2")),
+                orderResult.detail().changes().get(1).before());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("PHYSICS_ITEM", "3", "v-0")),
+                orderResult.detail().changes().get(1).after());
     }
 
     @ParameterizedTest
@@ -3445,9 +3587,14 @@ final class SwingUndoDecoderRegistryTest {
         final SwingUndoDecoderRegistry.SwingDecodeResult presetResult = registry.decode(resolver, presetEdit);
         assertTrue(presetResult.tier2());
         assertEquals(
-                Optional.of(HistoryVocabulary.encodeValueToken(
-                        "PHYSICS_PRESET_SUMMARY", HistoryVocabulary.encodeValueToken("UNKNOWN"), "1", "1")),
-                presetResult.detail().changes().get(0).after());
+                HistoryAction.DetailLevel.PARTIAL,
+                presetResult.detail().detailLevel(),
+                "identical opaque preset groups must not be reported as a FULL before/after pair");
+        assertEquals(
+                Optional.of("history.swing.physics.preset-partial"),
+                presetResult.detail().degradationCode());
+        assertEquals(Optional.empty(), presetResult.detail().changes().get(0).before());
+        assertEquals(Optional.empty(), presetResult.detail().changes().get(0).after());
         assertEquals(Optional.empty(), SwingPhysicsUndoDecoder.formatGroupSummary(throwingSentinel));
 
         // 4) SwingAnimeUndoDecoder: MvScene throwing toString() + ATTR_PROPERTY vocabulary validation

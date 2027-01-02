@@ -293,7 +293,7 @@ public interface PhysicsSimulatorService {
         PLAYLIST
     }
 
-    /** Playback transport action for the Physics Simulator toolbar. */
+    /** Playback transport action; non-{@link #NONE} values fail closed on all mapped hosts and never write shuffle. */
     enum PlaybackAction {
         /** Leaves current playback state unchanged. */
         NONE,
@@ -1577,7 +1577,7 @@ public interface PhysicsSimulatorService {
      * @param selectedGroupId the selected group ID
      * @param calculationFps the calculation FPS
      * @param previewMode the preview mode
-     * @param playbackAction the playback action
+     * @param playbackAction non-NONE fails with {@link UnsupportedOperationException} before any window mutation
      * @param loopEnabled the loop enabled
      * @param shuffleEnabled the shuffle enabled
      * @param fadeType the fade type
@@ -1634,7 +1634,7 @@ public interface PhysicsSimulatorService {
          * @param selectedGroupId the selected group ID
          * @param calculationFps the calculation FPS
          * @param previewMode the preview mode
-         * @param playbackAction the playback action
+         * @param playbackAction non-NONE fails with {@link UnsupportedOperationException} before any window mutation
          * @param loopEnabled the loop enabled
          * @param shuffleEnabled the shuffle enabled
          * @param fadeType the fade type
