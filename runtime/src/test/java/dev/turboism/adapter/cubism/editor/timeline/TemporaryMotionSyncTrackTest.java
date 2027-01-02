@@ -515,6 +515,63 @@ final class TemporaryMotionSyncTrackTest {
     }
 
     @Test
+    void bakeMotionSyncAsyncOnProjectedTrackPreservesOutOfRangeKeysAndClearsStaleInRangeKeys() throws Exception {
+        final Path wav = Files.write(tempDir.resolve("track-bake-range.wav"), new byte[] {1, 2, 3, 4});
+        final FakeHost host = new FakeHost();
+        final EditorTimelineAccessCore core = core(host, true, true, true);
+        final FakeTrack track = new FakeTrack("track-projected-range");
+        final FakeParamAttr mouthAttr = new FakeParamAttr("live2dParam_ParamMouthOpenY", track);
+        // Out-of-range keyframes before and after baked range [4, 14]
+        mouthAttr.keyframes.put(0, 0.15);
+        mouthAttr.keyframes.put(40, 0.85);
+        // Stale in-range keyframe inside [4, 14]
+        mouthAttr.keyframes.put(7, 0.99);
+
+        final ProjectedAttribute projectedAttr = new ProjectedAttribute(
+                core,
+                mouthAttr,
+                track,
+                host.sceneSource,
+                host.fileContent,
+                "live2dParam_ParamMouthOpenY",
+                "Mouth Open",
+                "attr-mouth",
+                "effect-param",
+                Optional.of(new ParameterId("ParamMouthOpenY")),
+                Optional.empty(),
+                dev.turboism.sdk.cubism.model.AnimationAttributeKind.FLOAT,
+                true,
+                true,
+                List.of());
+        final ProjectedTrack projected =
+                projectedTrack(core, host, track, AnimationTrackKind.LIVE2D_MODEL, List.of(projectedAttr));
+
+        final MotionSyncSettings.Setting tempSetting = sdkSetting("TempRange", "Temp Range");
+        projected.loadTemporaryMotionSyncSettings(List.of(tempSetting));
+
+        final MotionSyncSettings.TrackBakeRequest request = new MotionSyncSettings.TrackBakeRequest(
+                wav, 30.0, 4, new MotionSyncSettings.BakeOptions(false, false, 0.0f, 1.0f), true);
+
+        final AtomicReference<CompletionStage<MotionSyncSettings.BakeResult>> futureRef = new AtomicReference<>();
+        SwingUtilities.invokeAndWait(() -> futureRef.set(projected.bakeMotionSyncAsync(request)));
+        final MotionSyncSettings.BakeResult result =
+                futureRef.get().toCompletableFuture().get(10, TimeUnit.SECONDS);
+
+        assertEquals("TempRange", result.settingId());
+        assertEquals(15, result.frameCount());
+        assertEquals(11, result.keyframesWritten());
+        assertEquals(0.15, mouthAttr.keyframes.get(0), 1e-6);
+        assertEquals(0.85, mouthAttr.keyframes.get(40), 1e-6);
+        assertTrue(Math.abs(mouthAttr.keyframes.get(7) - 0.99) > 1e-3);
+
+        // Single undo restores pre-bake attribute keyframes atomically
+        host.undoStack.get(host.undoStack.size() - 1).undo();
+        assertEquals(0.15, mouthAttr.keyframes.get(0), 1e-6);
+        assertEquals(0.99, mouthAttr.keyframes.get(7), 1e-6);
+        assertEquals(0.85, mouthAttr.keyframes.get(40), 1e-6);
+    }
+
+    @Test
     void permissionCheckedAnimationTrackEnforcesReadWriteAndUserFileGrantBoundaries() throws Exception {
         final Path wav = Files.write(tempDir.resolve("perm-track.wav"), new byte[] {9, 8, 7, 6});
         final AtomicReference<MotionSyncSettings.TrackBakeRequest> receivedBake = new AtomicReference<>();
@@ -653,6 +710,15 @@ final class TemporaryMotionSyncTrackTest {
             final FakeHost host,
             final FakeTrack track,
             final AnimationTrackKind kind) {
+        return projectedTrack(core, host, track, kind, List.of());
+    }
+
+    private static ProjectedTrack projectedTrack(
+            final EditorTimelineAccessCore core,
+            final FakeHost host,
+            final FakeTrack track,
+            final AnimationTrackKind kind,
+            final List<AnimationAttribute> attributes) {
         return new ProjectedTrack(
                 core,
                 null,
@@ -671,7 +737,7 @@ final class TemporaryMotionSyncTrackTest {
                 false,
                 false,
                 List.of(),
-                List.of(),
+                attributes,
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
@@ -827,6 +893,19 @@ final class TemporaryMotionSyncTrackTest {
             selectors.add(
                     m("cubism.editor-model.track-source.guid", FakeTrack.class, "getGuid", "()Ljava/lang/Object;"));
             selectors.add(m("cubism.editor-model.guid.value", FakeTrackGuid.class, "getValue", "()Ljava/lang/String;"));
+            selectors.add(cls("cubism.editor-model.attr.class", FakeParamAttr.class));
+            selectors.add(m("cubism.editor-model.attr.track", FakeParamAttr.class, "track", "()Ljava/lang/Object;"));
+            selectors.add(m("cubism.editor-model.attr.editable", FakeParamAttr.class, "editable", "()Z"));
+            selectors.add(m("cubism.editor-model.attr-f.read-only", FakeParamAttr.class, "readOnly", "()Z"));
+            selectors.add(m("cubism.editor-model.attr.key-frames", FakeParamAttr.class, "keyFrames", "()[I"));
+            selectors.add(m("cubism.editor-model.attr.value", FakeParamAttr.class, "value", "(I)Ljava/lang/Object;"));
+            selectors.add(m(
+                    "cubism.editor-model.attr.set-value-auto",
+                    FakeParamAttr.class,
+                    "setValueAuto",
+                    "(ILjava/lang/Object;)V"));
+            selectors.add(
+                    m("cubism.editor-model.attr.remove-value-auto", FakeParamAttr.class, "removeValueAuto", "(I)Z"));
 
             // Temporary MotionSync map
             selectors.add(m(
@@ -1236,26 +1315,46 @@ final class TemporaryMotionSyncTrackTest {
     }
 
     public static final class FakeSimpleUndo implements FakeUndoEntry {
-        final FakeTempMap target;
+        final Object target;
         final Map<FakeTrackGuid, List<FakeSettingSource>> beforeMap;
         Map<FakeTrackGuid, List<FakeSettingSource>> afterMap;
+        final Map<Integer, Double> beforeAttr;
+        Map<Integer, Double> afterAttr;
 
         public FakeSimpleUndo(final String label, final Object target, final Object unused) {
-            this.target = (FakeTempMap) target;
-            this.target.events.add("simpleUndo:" + label);
-            this.beforeMap = this.target.snapshotMap();
+            this.target = target;
+            if (target instanceof FakeTempMap map) {
+                map.events.add("simpleUndo:" + label);
+                this.beforeMap = map.snapshotMap();
+                this.beforeAttr = null;
+            } else if (target instanceof FakeParamAttr attr) {
+                this.beforeMap = null;
+                this.beforeAttr = new TreeMap<>(attr.keyframes);
+            } else {
+                this.beforeMap = null;
+                this.beforeAttr = null;
+            }
         }
 
         @Override
         public void undo() {
-            this.afterMap = target.snapshotMap();
-            target.restoreMap(beforeMap);
+            if (target instanceof FakeTempMap map) {
+                this.afterMap = map.snapshotMap();
+                map.restoreMap(beforeMap);
+            } else if (target instanceof FakeParamAttr attr) {
+                this.afterAttr = new TreeMap<>(attr.keyframes);
+                attr.keyframes.clear();
+                attr.keyframes.putAll(beforeAttr);
+            }
         }
 
         @Override
         public void redo() {
-            if (afterMap != null) {
-                target.restoreMap(afterMap);
+            if (target instanceof FakeTempMap map && afterMap != null) {
+                map.restoreMap(afterMap);
+            } else if (target instanceof FakeParamAttr attr && afterAttr != null) {
+                attr.keyframes.clear();
+                attr.keyframes.putAll(afterAttr);
             }
         }
     }
@@ -1978,12 +2077,46 @@ final class TemporaryMotionSyncTrackTest {
         }
     }
 
-    private static final class FakeParamAttr {
+    public static final class FakeParamAttr {
         final String id;
+        final FakeTrack track;
         final Map<Integer, Double> keyframes = new TreeMap<>();
 
         FakeParamAttr(final String id) {
+            this(id, null);
+        }
+
+        FakeParamAttr(final String id, final FakeTrack track) {
             this.id = id;
+            this.track = track;
+        }
+
+        public Object track() {
+            return track;
+        }
+
+        public boolean editable() {
+            return true;
+        }
+
+        public boolean readOnly() {
+            return false;
+        }
+
+        public int[] keyFrames() {
+            return keyframes.keySet().stream().mapToInt(Integer::intValue).toArray();
+        }
+
+        public Object value(final int frame) {
+            return keyframes.get(frame);
+        }
+
+        public void setValueAuto(final int frame, final Object value) {
+            keyframes.put(frame, ((Number) value).doubleValue());
+        }
+
+        public boolean removeValueAuto(final int frame) {
+            return keyframes.remove(frame) != null;
         }
     }
 

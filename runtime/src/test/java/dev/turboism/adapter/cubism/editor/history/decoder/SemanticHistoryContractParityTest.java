@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.editor.history.decoder;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -2424,10 +2425,13 @@ class SemanticHistoryContractParityTest {
             }
         }
 
-        // 3. Completeness: all fine-grained ART_PATH, PART, and ART_MESH property operations in JSON are covered
+        // 3. Completeness: all fine-grained ART_PATH, PART, ART_MESH, DEFORMER, and PARAMETER_GROUP property
+        // operations in JSON are covered
         final Set<CubismOperation> artPathOps = new LinkedHashSet<>();
         final Set<CubismOperation> partPropertyOps = new LinkedHashSet<>();
         final Set<CubismOperation> artMeshPropertyOps = new LinkedHashSet<>();
+        final Set<CubismOperation> deformerPropertyOps = new LinkedHashSet<>();
+        final Set<CubismOperation> parameterGroupPropertyOps = new LinkedHashSet<>();
         for (final JsonNode propNode : root.path("propertyOperations")) {
             final String targetType = propNode.path("targetType").asText("");
             final String changeOp = propNode.path("changeOperation").asText("");
@@ -2440,19 +2444,68 @@ class SemanticHistoryContractParityTest {
                 artPathOps.add(op);
             } else if ("PART".equals(targetType)
                     && (op == CubismOperation.SET_PART_NAME
+                            || op == CubismOperation.SET_PART_OPACITY
                             || op == CubismOperation.UPDATE_PART_COMPOSITING
                             || op == CubismOperation.UPDATE_PART_PROPERTIES)) {
                 partPropertyOps.add(op);
             } else if ("ART_MESH".equals(targetType)
                     && (op == CubismOperation.SET_DRAWABLE_VISIBLE
                             || op == CubismOperation.SET_DRAWABLE_LOCKED
+                            || op == CubismOperation.SET_DRAWABLE_OPACITY
+                            || op == CubismOperation.SET_DRAWABLE_COLOR
                             || op == CubismOperation.REPLACE_CLIP_MASKS
                             || op == CubismOperation.UPDATE_DRAWABLE_PROPERTIES)) {
                 artMeshPropertyOps.add(op);
+            } else if (("WARP_DEFORMER".equals(targetType) || "ROTATION_DEFORMER".equals(targetType))
+                    && (op == CubismOperation.SET_DEFORMER_VISIBLE
+                            || op == CubismOperation.SET_DEFORMER_LOCKED
+                            || op == CubismOperation.SET_DEFORMER_OPACITY
+                            || op == CubismOperation.UPDATE_DEFORMER_PROPERTIES)) {
+                deformerPropertyOps.add(op);
+            } else if ("PARAMETER_GROUP".equals(targetType)
+                    && (op == CubismOperation.MANAGE_PARAMETER_GROUPS
+                            || op == CubismOperation.SET_PARAMETER_GROUP_DESCRIPTION
+                            || op == CubismOperation.RENAME_PARAMETER_GROUP
+                            || op == CubismOperation.SET_PARAMETER_GROUP_LABEL_COLOR)) {
+                parameterGroupPropertyOps.add(op);
             }
         }
         assertEquals(
                 18, artPathOps.size(), "Expected all 18 SET_ART_PATH_* operations in editor-history-operations.json");
+        assertEquals(
+                partPropertyOps,
+                catalog.operationFamilies().get("PART_PROPERTIES").members(),
+                "PART_PROPERTIES family must match propertyOperations");
+        assertEquals(
+                artMeshPropertyOps,
+                catalog.operationFamilies().get("DRAWABLE_PROPERTIES").members(),
+                "DRAWABLE_PROPERTIES family must match propertyOperations");
+        assertEquals(
+                deformerPropertyOps,
+                catalog.operationFamilies().get("DEFORMER_PROPERTIES").members(),
+                "DEFORMER_PROPERTIES family must match propertyOperations");
+        assertEquals(
+                parameterGroupPropertyOps,
+                catalog.operationFamilies().get("PARAMETER_GROUP").members(),
+                "PARAMETER_GROUP family must match propertyOperations");
+        assertEquals(
+                singleTargetProps.keySet(),
+                catalog.singleTargetPropertyFamilyMembers().keySet(),
+                "singleTargetPropertyFamilyMembers keys must match singleTargetPropertyOperations");
+        for (final Map.Entry<String, CubismOperation> entry : singleTargetProps.entrySet()) {
+            final Set<CubismOperation> expectedMembers = new LinkedHashSet<>();
+            expectedMembers.add(entry.getValue());
+            for (final NativeHistoryOperationCatalog.OperationFamily family :
+                    catalog.operationFamilies().values()) {
+                if (family.collapseTo().filter(entry.getValue()::equals).isPresent()) {
+                    expectedMembers.addAll(family.members());
+                }
+            }
+            assertEquals(
+                    expectedMembers,
+                    catalog.singleTargetPropertyFamilyMembers().get(entry.getKey()),
+                    "Precompiled singleTargetPropertyFamilyMembers mismatch for " + entry.getKey());
+        }
         for (final CubismOperation op : artPathOps) {
             assertEquals(
                     CubismOperation.UPDATE_DRAWABLE_PROPERTIES,
@@ -2483,6 +2536,279 @@ class SemanticHistoryContractParityTest {
                     catalog.combineCompoundOperations(op, CubismOperation.UPDATE_DRAWABLE_PROPERTIES, "ART_MESH"),
                     "Compound ART_MESH combination missing for " + op);
         }
+        for (final CubismOperation op : deformerPropertyOps) {
+            assertEquals(
+                    CubismOperation.UPDATE_DEFORMER_PROPERTIES,
+                    catalog.combineOperations(op, CubismOperation.UPDATE_DEFORMER_PROPERTIES, "WARP_DEFORMER"),
+                    "Native WARP_DEFORMER combination missing for " + op);
+            assertEquals(
+                    CubismOperation.UPDATE_DEFORMER_PROPERTIES,
+                    catalog.combineCompoundOperations(op, CubismOperation.UPDATE_DEFORMER_PROPERTIES, "WARP_DEFORMER"),
+                    "Compound WARP_DEFORMER combination missing for " + op);
+        }
+        for (final CubismOperation op : parameterGroupPropertyOps) {
+            assertEquals(
+                    CubismOperation.MANAGE_PARAMETER_GROUPS,
+                    catalog.combineOperations(op, CubismOperation.MANAGE_PARAMETER_GROUPS, "PARAMETER_GROUP"),
+                    "Native PARAMETER_GROUP combination missing for " + op);
+            assertEquals(
+                    CubismOperation.MANAGE_PARAMETER_GROUPS,
+                    catalog.combineCompoundOperations(op, CubismOperation.MANAGE_PARAMETER_GROUPS, "PARAMETER_GROUP"),
+                    "Compound PARAMETER_GROUP combination missing for " + op);
+        }
+    }
+
+    @Test
+    void propertyFamiliesFoldAllSubPropertyPairsAndSingleTargetParentMergesWhileGuardingCrossTargetEdits() {
+        final NativeHistoryOperationCatalog catalog = NativeHistoryOperationCatalog.instance();
+        assertTrue(catalog.isLoaded(), "editor-history-operations.json must load cleanly");
+
+        // 1. All distinct pairwise sub-property combinations fold to their family's collapseTo operation
+        final Map<String, CubismOperation> familyTargets = Map.of(
+                "DEFORMER_PROPERTIES", CubismOperation.UPDATE_DEFORMER_PROPERTIES,
+                "DRAWABLE_PROPERTIES", CubismOperation.UPDATE_DRAWABLE_PROPERTIES,
+                "PART_PROPERTIES", CubismOperation.UPDATE_PART_PROPERTIES,
+                "PARAMETER_GROUP", CubismOperation.MANAGE_PARAMETER_GROUPS);
+        for (final Map.Entry<String, CubismOperation> entry : familyTargets.entrySet()) {
+            final NativeHistoryOperationCatalog.OperationFamily family =
+                    catalog.operationFamilies().get(entry.getKey());
+            assertEquals(
+                    Optional.of(entry.getValue()),
+                    family.collapseTo(),
+                    "Unexpected collapseTo for family " + entry.getKey());
+            for (final CubismOperation first : family.members()) {
+                for (final CubismOperation second : family.members()) {
+                    if (first == second) {
+                        continue;
+                    }
+                    assertEquals(
+                            entry.getValue(),
+                            catalog.combineOperations(first, second, null),
+                            "Native pairwise fold failed for " + entry.getKey() + ": " + first + " + " + second);
+                    assertEquals(
+                            entry.getValue(),
+                            catalog.combineCompoundOperations(first, second, null),
+                            "Compound pairwise fold failed for " + entry.getKey() + ": " + first + " + " + second);
+                }
+            }
+        }
+
+        // 2. Single-target property family members merge with SET_HIERARCHY_PARENT and DETACH_HIERARCHY_PARENT
+        final Map<String, String> targetToFamily = Map.of(
+                "WARP_DEFORMER", "DEFORMER_PROPERTIES",
+                "ROTATION_DEFORMER", "DEFORMER_PROPERTIES",
+                "ART_MESH", "DRAWABLE_PROPERTIES",
+                "PART", "PART_PROPERTIES");
+        for (final Map.Entry<String, String> entry : targetToFamily.entrySet()) {
+            final String targetType = entry.getKey();
+            final NativeHistoryOperationCatalog.OperationFamily family =
+                    catalog.operationFamilies().get(entry.getValue());
+            final CubismOperation expectedTopLevel = family.collapseTo().orElseThrow();
+            for (final CubismOperation member : family.members()) {
+                for (final CubismOperation parentOp :
+                        List.of(CubismOperation.SET_HIERARCHY_PARENT, CubismOperation.DETACH_HIERARCHY_PARENT)) {
+                    assertEquals(
+                            expectedTopLevel,
+                            catalog.combineOperations(member, parentOp, targetType),
+                            "Native parent merge failed for " + targetType + ": " + member + " + " + parentOp);
+                    assertEquals(
+                            expectedTopLevel,
+                            catalog.combineOperations(parentOp, member, targetType),
+                            "Native parent merge failed for " + targetType + ": " + parentOp + " + " + member);
+                    assertEquals(
+                            expectedTopLevel,
+                            catalog.combineCompoundOperations(member, parentOp, targetType),
+                            "Compound parent merge failed for " + targetType + ": " + member + " + " + parentOp);
+                    assertEquals(
+                            expectedTopLevel,
+                            catalog.combineCompoundOperations(parentOp, member, targetType),
+                            "Compound parent merge failed for " + targetType + ": " + parentOp + " + " + member);
+                    assertNull(
+                            catalog.combineOperations(member, parentOp, null),
+                            "Parent merge must require confirmedSingleTargetType for " + member + " + " + parentOp);
+                }
+            }
+        }
+
+        // Mismatched targetType must not merge property family member with parent operation
+        assertNull(catalog.combineOperations(
+                CubismOperation.SET_DEFORMER_OPACITY, CubismOperation.SET_HIERARCHY_PARENT, "ART_MESH"));
+        assertNull(catalog.combineOperations(
+                CubismOperation.SET_DRAWABLE_OPACITY, CubismOperation.SET_HIERARCHY_PARENT, "WARP_DEFORMER"));
+        assertNull(catalog.combineOperations(
+                CubismOperation.SET_PART_OPACITY, CubismOperation.DETACH_HIERARCHY_PARENT, "ROTATION_DEFORMER"));
+
+        // 3. End-to-end NativeHistoryOperations.resolve parity with SDK write paths
+        // Matches SessionDeformerOps.editWarpDeformer: name + opacity + multiplyColor + screenColor + labelColor +
+        // parent
+        final HistoryEntryDetail warpMultiEdit = parityGroup(
+                parityPropertyLeaf("WARP_DEFORMER", "warp-1", "name"),
+                parityPropertyLeaf("WARP_DEFORMER", "warp-1", "opacity"),
+                parityPropertyLeaf("WARP_DEFORMER", "warp-1", "multiplyColor"),
+                parityPropertyLeaf("WARP_DEFORMER", "warp-1", "screenColor"),
+                parityPropertyLeaf("WARP_DEFORMER", "warp-1", "labelColor"),
+                parityPropertyLeaf("WARP_DEFORMER", "warp-1", "targetDeformer"));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.UPDATE_DEFORMER_PROPERTIES, Optional.of("warp-1")),
+                NativeHistoryOperations.resolve(warpMultiEdit));
+
+        // Rotation deformer sub-property + detach parent
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.UPDATE_DEFORMER_PROPERTIES, Optional.of("rot-1")),
+                NativeHistoryOperations.resolve(parityGroup(
+                        parityPropertyLeaf("ROTATION_DEFORMER", "rot-1", "opacity"),
+                        parityDetachParentLeaf("ROTATION_DEFORMER", "rot-1"))));
+
+        // ArtMesh multi-property + parent change
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.UPDATE_DRAWABLE_PROPERTIES, Optional.of("mesh-1")),
+                NativeHistoryOperations.resolve(parityGroup(
+                        parityPropertyLeaf("ART_MESH", "mesh-1", "opacity"),
+                        parityPropertyLeaf("ART_MESH", "mesh-1", "multiplyColor"))));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.UPDATE_DRAWABLE_PROPERTIES, Optional.of("mesh-1")),
+                NativeHistoryOperations.resolve(parityGroup(
+                        parityPropertyLeaf("ART_MESH", "mesh-1", "opacity"),
+                        parityPropertyLeaf("ART_MESH", "mesh-1", "targetDeformer"))));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.UPDATE_DRAWABLE_PROPERTIES, Optional.of("mesh-1")),
+                NativeHistoryOperations.resolve(parityGroup(
+                        parityPropertyLeaf("ART_MESH", "mesh-1", "screenColor"),
+                        parityDetachParentLeaf("ART_MESH", "mesh-1"))));
+
+        // Part multi-property + parent change
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.UPDATE_PART_PROPERTIES, Optional.of("part-1")),
+                NativeHistoryOperations.resolve(parityGroup(
+                        parityPropertyLeaf("PART", "part-1", "opacity"),
+                        parityPropertyLeaf("PART", "part-1", "name"))));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.UPDATE_PART_PROPERTIES, Optional.of("part-1")),
+                NativeHistoryOperations.resolve(parityGroup(
+                        parityPropertyLeaf("PART", "part-1", "opacity"),
+                        parityPropertyLeaf("PART", "part-1", "targetDeformer"))));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.UPDATE_PART_PROPERTIES, Optional.of("part-1")),
+                NativeHistoryOperations.resolve(parityGroup(
+                        parityPropertyLeaf("PART", "part-1", "opacity"), parityDetachParentLeaf("PART", "part-1"))));
+
+        // Matches SessionParameterStructureOps.editParameterGroup: name + labelColor -> MANAGE_PARAMETER_GROUPS
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.MANAGE_PARAMETER_GROUPS, Optional.of("ParamGroup1")),
+                NativeHistoryOperations.resolve(parityGroup(
+                        parityPropertyLeaf("PARAMETER_GROUP", "ParamGroup1", "name"),
+                        parityPropertyLeaf("PARAMETER_GROUP", "ParamGroup1", "labelColor"))));
+
+        // 4. Cross-subject and cross-target negative cases remain conservative EXECUTE_EDITOR_COMMAND
+        assertEquals(
+                CubismOperation.EXECUTE_EDITOR_COMMAND,
+                NativeHistoryOperations.resolve(parityGroup(
+                                parityPropertyLeaf("WARP_DEFORMER", "warp-1", "opacity"),
+                                parityPropertyLeaf("WARP_DEFORMER", "warp-2", "targetDeformer")))
+                        .operation());
+        assertEquals(
+                CubismOperation.EXECUTE_EDITOR_COMMAND,
+                NativeHistoryOperations.resolve(parityGroup(
+                                parityPropertyLeaf("WARP_DEFORMER", "warp-1", "opacity"),
+                                parityPropertyLeaf("WARP_DEFORMER", "warp-1", "targetDeformer"),
+                                parityPropertyLeaf("WARP_DEFORMER", "warp-2", "visible")))
+                        .operation());
+        assertEquals(
+                CubismOperation.EXECUTE_EDITOR_COMMAND,
+                NativeHistoryOperations.resolve(parityGroup(
+                                parityPropertyLeaf("ART_MESH", "mesh-1", "opacity"),
+                                parityDetachParentLeaf("ART_MESH", "mesh-2")))
+                        .operation());
+        assertEquals(
+                CubismOperation.EXECUTE_EDITOR_COMMAND,
+                NativeHistoryOperations.resolve(parityGroup(
+                                parityPropertyLeaf("PART", "part-1", "opacity"),
+                                parityPropertyLeaf("PART", "part-2", "targetDeformer")))
+                        .operation());
+        assertEquals(
+                CubismOperation.EXECUTE_EDITOR_COMMAND,
+                NativeHistoryOperations.resolve(parityGroup(
+                                parityPropertyLeaf("WARP_DEFORMER", "shared-id", "opacity"),
+                                parityPropertyLeaf("ART_MESH", "shared-id", "targetDeformer")))
+                        .operation());
+
+        // 5. Explicit PAIR rule precedence is unaffected by DEFORMER_PROPERTIES
+        assertEquals(
+                CubismOperation.CREATE_WARP_OPACITY_MORPH_KEYFORM,
+                catalog.combineOperations(
+                        CubismOperation.CREATE_WARP_MORPH_KEYFORM,
+                        CubismOperation.SET_DEFORMER_OPACITY,
+                        "WARP_DEFORMER"));
+        assertEquals(
+                CubismOperation.CREATE_WARP_OPACITY_MORPH_KEYFORM,
+                catalog.combineOperations(
+                        CubismOperation.SET_DEFORMER_OPACITY,
+                        CubismOperation.CREATE_WARP_MORPH_KEYFORM,
+                        "WARP_DEFORMER"));
+        assertEquals(
+                CubismOperation.CREATE_ROTATION_OPACITY_MORPH_KEYFORM,
+                catalog.combineOperations(
+                        CubismOperation.CREATE_ROTATION_MORPH_KEYFORM,
+                        CubismOperation.SET_DEFORMER_OPACITY,
+                        "ROTATION_DEFORMER"));
+        assertEquals(
+                CubismOperation.CREATE_ROTATION_OPACITY_MORPH_KEYFORM,
+                catalog.combineOperations(
+                        CubismOperation.SET_DEFORMER_OPACITY,
+                        CubismOperation.CREATE_ROTATION_MORPH_KEYFORM,
+                        "ROTATION_DEFORMER"));
+    }
+
+    private static HistoryEntryDetail parityPropertyLeaf(
+            final String targetType, final String targetId, final String property) {
+        return new HistoryEntryDetail(
+                "Edit",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget(targetType, Optional.of(targetId), Optional.of(targetId))),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of(property),
+                        Optional.of("before"),
+                        Optional.of("after"),
+                        new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()))),
+                Optional.empty(),
+                Optional.empty());
+    }
+
+    private static HistoryEntryDetail parityDetachParentLeaf(final String targetType, final String targetId) {
+        return new HistoryEntryDetail(
+                "Edit",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget(targetType, Optional.of(targetId), Optional.of(targetId))),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of("targetDeformer"),
+                        Optional.of("parent-1"),
+                        Optional.of(""),
+                        new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()))),
+                Optional.empty(),
+                Optional.empty());
+    }
+
+    private static HistoryEntryDetail parityGroup(final HistoryEntryDetail... children) {
+        return new HistoryEntryDetail(
+                "Edit",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(),
+                List.of(),
+                Optional.of(new HistoryGroup(Optional.empty(), children.length, List.of(children), false)),
+                Optional.empty());
     }
 
     @Test
