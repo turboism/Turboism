@@ -168,7 +168,12 @@ final class SessionWarpDeformerDivisionTest {
         assertFalse(fixture.access.called("cubism.editor-model.warp-source.set-col"));
         assertFalse(fixture.access.called("cubism.editor-model.warp-source.set-row"));
         assertFalse(fixture.access.called("cubism.editor-model.warp-form.set-positions"));
-        assertFalse(fixture.access.called("cubism.editor-model.simple-undo.create"));
+        assertFalse(fixture.access.callsOf("cubism.editor-model.simple-undo.create").stream()
+                .anyMatch(
+                        call -> call.arguments().size() > 1 && call.arguments().get(1) == ext));
+        assertTrue(fixture.access.callsOf("cubism.editor-model.simple-undo.create").stream()
+                .anyMatch(call ->
+                        call.arguments().size() > 1 && call.arguments().get(1) == fixture.warp.extensions.get(1)));
         assertFalse(fixture.access.called("cubism.editor-model.selector.clear-sub-selection"));
     }
 
