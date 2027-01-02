@@ -30,7 +30,7 @@ ADAPTER_REFLECTION_GUARDRAIL_ALLOWLIST_PATH = (
     "scripts/test/adapter-reflection-guardrail-allowlist.json"
 )
 ADAPTER_DIRECT_REFLECTION_PATTERN = re.compile(
-    r"\.\s*(getDeclaredMethod|getDeclaredField|getMethod|getField|getDeclaredConstructor|getConstructor|getMethods|getFields|getConstructors)\s*\("
+    r"\.\s*(getDeclaredMethod|getDeclaredMethods|getDeclaredField|getDeclaredFields|getMethod|getField|getDeclaredConstructor|getDeclaredConstructors|getConstructor|getMethods|getFields|getConstructors)\s*\("
 )
 ADAPTER_LEGACY_REFLECT_FACADE_PATTERN = re.compile(r"\b(?:ReflectAccess|ReflectHandles)\s*\.")
 ADAPTER_CLASS_FOR_NAME_PATTERN = re.compile(r"\bClass\.forName\s*\(")
@@ -175,6 +175,8 @@ HOST_STANDARD_LIBRARY_MEMBER_NAMES = frozenset(
         "setFormat",
         "output",
         "processingInstruction",
+        # Third-party WebSocket interface protocol (org.java_websocket.WebSocket)
+        "send",
         # Non-obfuscated public interop/plugin/shared helpers already audited
         "width",
         "height",
@@ -251,6 +253,16 @@ HOST_HANDLE_BINDER_MEMBER_METHODS = tuple(
         )
     )
 )
+HOST_METHOD_HANDLE_CACHE_MEMBER_METHODS = (
+    "method",
+    "declared",
+    "declaredUp",
+    "declaredByArity",
+    "declaredField",
+    "declaredFieldUp",
+    "overloads",
+    "declaredOverloads",
+)
 HOST_REFLECT_HANDLES_CLASS_METHODS = ("declaredZeroArgByReturnTypeName", "load")
 HOST_HANDLE_BINDER_DESCRIPTOR_METHODS = ("construct",)
 HOST_CLASS_CACHE_LOAD_METHODS = ("load", "optionalLoad")
@@ -261,6 +273,7 @@ HOST_REFLECTION_ARG1_CALL_PATTERN = re.compile(
     r"\b(?:findVirtual|findStatic|findGetter|findSetter|findStaticGetter|findStaticSetter|findVarHandle"
     r"|HostHandles\.(?:virtual|staticCall|getter|setter|field)"
     r"|HostHandleBinder\.(?:" + "|".join(HOST_HANDLE_BINDER_MEMBER_METHODS) + r")"
+    r"|MethodHandleCache\.(?:" + "|".join(HOST_METHOD_HANDLE_CACHE_MEMBER_METHODS) + r")"
     r"|ReflectAccess\.(?:" + "|".join(HOST_REFLECT_ACCESS_MEMBER_METHODS) + r")"
     r"|ReflectHandles\.(?:" + "|".join(HOST_REFLECT_HANDLES_MEMBER_METHODS) + r")"
     r"|tryOptional(?:Virtual|Static|Getter|Setter|Field|Interface|MethodReturnType))\s*\("
@@ -268,6 +281,7 @@ HOST_REFLECTION_ARG1_CALL_PATTERN = re.compile(
 HOST_STRICT_BINDER_ARG1_CALL_PATTERN = re.compile(
     r"\b(?:HostHandles\.(?:virtual|staticCall|getter|setter|field)"
     r"|HostHandleBinder\.(?:" + "|".join(HOST_HANDLE_BINDER_MEMBER_METHODS) + r")"
+    r"|MethodHandleCache\.(?:" + "|".join(HOST_METHOD_HANDLE_CACHE_MEMBER_METHODS) + r")"
     r"|ReflectAccess\.(?:" + "|".join(HOST_REFLECT_ACCESS_MEMBER_METHODS) + r")"
     r"|ReflectHandles\.(?:" + "|".join(HOST_REFLECT_HANDLES_MEMBER_METHODS) + r"))\s*\("
 )
@@ -289,7 +303,7 @@ HOST_CLASS_LOAD_ARG1_CALL_PATTERN = re.compile(
 )
 HOST_EXTERNALIZED_API_PATTERN = re.compile(
     r"\b(?:TargetClassTable|HostSymbols|VerifiedMemberResolver|CubismVersion"
-    r"|ReviewedReleaseTable|HostHandles|HostHandleBinder|ReflectAccess|ReflectHandles|HostClassCache)\b"
+    r"|ReviewedReleaseTable|HostHandles|HostHandleBinder|MethodHandleCache|ReflectAccess|ReflectHandles|HostClassCache)\b"
 )
 HOST_ASM_VISITOR_CONTEXT_PATTERN = re.compile(
     r"\b(?:visitMethodInsn|visitFieldInsn|visitMethod|visitField|MethodInsnNode|FieldInsnNode|MethodNode|FieldNode)\b"
