@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.editor.texture;
 
 import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.object.*;
+import dev.turboism.adapter.cubism.editor.texture.lifecycle.ModelImageLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLifecycleEvents;
@@ -273,6 +274,17 @@ public final class EditorTextureAccess implements AutoCloseable {
         this.atlasAppendAccess.bindLifecycleEvents(events);
         this.registrationBindingAccess.bindLifecycleEvents(events);
         this.modeAndRestoreAccess.bindLifecycleEvents(events);
+    }
+
+    /**
+     * Binds the session lifecycle event publisher for model-image and raw-image write operations.
+     *
+     * @param events lifecycle event publisher
+     */
+    public void bindModelImageLifecycleEvents(final ModelImageLifecycleEvents events) {
+        this.libraryAccess.bindModelImageLifecycleEvents(events);
+        this.registrationBindingAccess.bindModelImageLifecycleEvents(events);
+        this.modelImageInputAccess.bindModelImageLifecycleEvents(events);
     }
 
     /**

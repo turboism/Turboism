@@ -34,6 +34,7 @@ final class McpPluginDevelopmentGuideTest {
             "HistoryLifecycleEvent.BeforeVeto",
             "EditorClipboardLifecycleEvent.BeforeVeto",
             "TextureAtlasLifecycleEvent.BeforeVeto",
+            "ModelImageLifecycleEvent.BeforeVeto",
             "BackupLifecycleEvent.BeforeVeto",
             "ExportLifecycleEvent.BeforeVeto",
             "ImportLifecycleEvent.BeforeVeto",

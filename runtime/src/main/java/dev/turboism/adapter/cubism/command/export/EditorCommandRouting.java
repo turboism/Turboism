@@ -198,7 +198,9 @@ public final class EditorCommandRouting {
                     IMPORT_MODEL_PART_PACKAGE,
                     EXPORT_PNG_SEQUENCE,
                     EXPORT_ANIMATED_GIF,
-                    EXPORT_EMBEDDED_MODEL -> true;
+                    EXPORT_EMBEDDED_MODEL,
+                    EXPORT_AS_TEMPLATE,
+                    MODELING_TEMPLATE -> true;
             default -> false;
         };
     }
