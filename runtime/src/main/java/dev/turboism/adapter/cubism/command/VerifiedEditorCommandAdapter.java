@@ -13,6 +13,7 @@ import dev.turboism.sdk.cubism.command.EditorFileCommand;
 import dev.turboism.sdk.cubism.command.EditorModelingStatisticsRequest;
 import dev.turboism.sdk.cubism.command.EditorModelingStatisticsResult;
 import dev.turboism.sdk.cubism.command.EditorParameterMappingValidationResult;
+import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
 import dev.turboism.sdk.cubism.command.EditorValidateDeformerDialogRequest;
 import dev.turboism.sdk.cubism.command.EditorValidateParameterMappingDialogRequest;
@@ -896,6 +897,11 @@ public final class VerifiedEditorCommandAdapter
         }
         try {
             final VerifiedTypedEditorCommandOperations operations = typedOperations();
+            if (command.command() == EditorParameterizedCommand.EXPORT_MODEL_AS_PNG
+                    || command.command() == EditorParameterizedCommand.EXPORT_MODEL_AS_PSD) {
+                // Keep path admission and native PNG/PSD encoding off-EDT, bracketing only rendering via EdtDispatch.
+                return operations.execute(command, resolvedFile);
+            }
             return onEdt(() -> operations.execute(command, resolvedFile));
         } catch (VerifiedTypedEditorCommandOperations.InvalidState invalidState) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, command.commandId());

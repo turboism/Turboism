@@ -12,6 +12,7 @@ import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
 import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
 import dev.turboism.sdk.cubism.model.Color;
+import dev.turboism.ui.host.EdtDispatch;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -24,12 +25,20 @@ import java.util.function.Supplier;
  * Domain-scoped executor for typed model PNG and PSD export commands.
  *
  * <p>Gated on the independent {@link EditorCommandExportVerificationManifest} slice and
- * requires a pre-resolved, TOCTOU-checked target path from {@link EditorFileCommandResolver}.</p>
+ * requires a pre-resolved, TOCTOU-checked target path from {@link EditorFileCommandResolver}.
+ * Path admission, parameter validation, lifecycle coordination, and native image/PSD encoding
+ * execute on the calling thread, while only host model reads and off-screen rendering hop onto
+ * the Swing EDT via {@link EdtDispatch}.</p>
  */
 final class VerifiedExportCommandExecutor implements VerifiedParameterizedCommandExecutor {
 
+    static final String EXPORT_PNG_RENDER_LABEL = "Cubism model PNG render";
+    static final String EXPORT_PSD_RENDER_LABEL = "Cubism model PSD render";
+
     private static final Set<EditorParameterizedCommand> SUPPORTED =
             Set.of(EditorParameterizedCommand.EXPORT_MODEL_AS_PNG, EditorParameterizedCommand.EXPORT_MODEL_AS_PSD);
+
+    private record RenderStage(EditorCommandResult earlyResult, Object artifact) {}
 
     private final VerifiedCommandSupport support;
     private final VerifiedMemberResolver exportCommandResolver;
@@ -76,54 +85,66 @@ final class VerifiedExportCommandExecutor implements VerifiedParameterizedComman
         if (!targetAdmitted(resolvedFile, request.overwritePolicy())) {
             return new EditorCommandResult(EditorCommandResult.Status.REJECTED, request.commandId());
         }
+        validateBackgroundColor(request.backgroundColor());
+        VerifiedCommandSupport.requireResolvable(
+                export,
+                Aliases.EXPORT_VIEW_MODEL,
+                Aliases.EXPORT_PARAMETER_SET,
+                Aliases.EXPORT_COLOR_CTOR,
+                Aliases.EXPORT_RENDER_IMAGE,
+                Aliases.EXPORT_WRITE_IMAGE);
+        support.requireResolvable(
+                Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
+                Aliases.CANVAS_MODELING_VIEW,
+                Aliases.CANVAS_MODELING_DOC,
+                Aliases.CANVAS_MODEL_SOURCE,
+                support.appInstanceAlias());
         return runWithExportLifecycle(ExportLifecycleEvent.Kind.MODEL_PNG, request.commandId(), resolvedFile, () -> {
-            VerifiedCommandSupport.requireResolvable(
-                    export,
-                    Aliases.EXPORT_VIEW_MODEL,
-                    Aliases.EXPORT_PARAMETER_SET,
-                    Aliases.EXPORT_COLOR_CTOR,
-                    Aliases.EXPORT_RENDER_IMAGE,
-                    Aliases.EXPORT_WRITE_IMAGE);
-            support.requireResolvable(
-                    Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
-                    Aliases.CANVAS_MODELING_VIEW,
-                    Aliases.CANVAS_MODELING_DOC,
-                    Aliases.CANVAS_MODEL_SOURCE,
-                    support.appInstanceAlias());
-            final VerifiedMemberResolver resolver = support.resolver();
-            final Object viewContext =
-                    support.callSites(resolver).canvasCurrentViewContext().invoke(support.appInstance());
-            final Object document = support.modelingDocument(viewContext);
-            if (document == null) {
-                return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
-            }
-            final Object modelSource =
-                    support.callSites(resolver).canvasModelSource().invoke(document);
-            final Object model =
-                    support.domainCallSites(export).exportViewModel().invoke(viewContext);
-            final Object parameterSet = model == null
-                    ? null
-                    : support.domainCallSites(export).exportParameterSet().invoke(model);
-            if (modelSource == null || parameterSet == null) {
-                return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
-            }
-            final Object background = resolveBackground(export, request.backgroundColor());
-            final Object rendered = support.domainCallSites(export)
-                    .exportRenderImage()
-                    .invokeStatic(
-                            modelSource,
-                            viewContext,
-                            request.widthPixels(),
-                            request.heightPixels(),
-                            parameterSet,
-                            background,
-                            null,
-                            32,
+            final RenderStage stage = EdtDispatch.call(EXPORT_PNG_RENDER_LABEL, () -> {
+                final VerifiedMemberResolver resolver = support.resolver();
+                final Object viewContext =
+                        support.callSites(resolver).canvasCurrentViewContext().invoke(support.appInstance());
+                final Object document = support.modelingDocument(viewContext);
+                if (document == null) {
+                    return new RenderStage(
+                            new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId()),
                             null);
-            if (rendered == null) {
-                return new EditorCommandResult(EditorCommandResult.Status.FAILED, request.commandId());
+                }
+                final Object modelSource =
+                        support.callSites(resolver).canvasModelSource().invoke(document);
+                final Object model =
+                        support.domainCallSites(export).exportViewModel().invoke(viewContext);
+                final Object parameterSet = model == null
+                        ? null
+                        : support.domainCallSites(export).exportParameterSet().invoke(model);
+                if (modelSource == null || parameterSet == null) {
+                    return new RenderStage(
+                            new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId()),
+                            null);
+                }
+                final Object background = resolveBackground(export, request.backgroundColor());
+                final Object rendered = support.domainCallSites(export)
+                        .exportRenderImage()
+                        .invokeStatic(
+                                modelSource,
+                                viewContext,
+                                request.widthPixels(),
+                                request.heightPixels(),
+                                parameterSet,
+                                background,
+                                null,
+                                32,
+                                null);
+                if (rendered == null) {
+                    return new RenderStage(
+                            new EditorCommandResult(EditorCommandResult.Status.FAILED, request.commandId()), null);
+                }
+                return new RenderStage(null, rendered);
+            });
+            if (stage.earlyResult() != null) {
+                return stage.earlyResult();
             }
-            support.domainCallSites(export).exportWriteImage().invoke(rendered, resolvedFile.toFile());
+            support.domainCallSites(export).exportWriteImage().invoke(stage.artifact(), resolvedFile.toFile());
             return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
         });
     }
@@ -133,52 +154,64 @@ final class VerifiedExportCommandExecutor implements VerifiedParameterizedComman
         if (!targetAdmitted(resolvedFile, request.overwritePolicy())) {
             return new EditorCommandResult(EditorCommandResult.Status.REJECTED, request.commandId());
         }
+        validateBackgroundColor(request.backgroundColor());
+        VerifiedCommandSupport.requireResolvable(
+                export,
+                Aliases.EXPORT_VIEW_MODEL,
+                Aliases.EXPORT_PARAMETER_SET,
+                Aliases.EXPORT_COLOR_CTOR,
+                Aliases.EXPORT_RENDER_PSD,
+                Aliases.EXPORT_WRITE_PSD);
+        support.requireResolvable(
+                Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
+                Aliases.CANVAS_MODELING_VIEW,
+                Aliases.CANVAS_MODELING_DOC,
+                Aliases.CANVAS_MODEL_SOURCE,
+                support.appInstanceAlias());
         return runWithExportLifecycle(ExportLifecycleEvent.Kind.MODEL_PSD, request.commandId(), resolvedFile, () -> {
-            VerifiedCommandSupport.requireResolvable(
-                    export,
-                    Aliases.EXPORT_VIEW_MODEL,
-                    Aliases.EXPORT_PARAMETER_SET,
-                    Aliases.EXPORT_COLOR_CTOR,
-                    Aliases.EXPORT_RENDER_PSD,
-                    Aliases.EXPORT_WRITE_PSD);
-            support.requireResolvable(
-                    Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
-                    Aliases.CANVAS_MODELING_VIEW,
-                    Aliases.CANVAS_MODELING_DOC,
-                    Aliases.CANVAS_MODEL_SOURCE,
-                    support.appInstanceAlias());
-            final VerifiedMemberResolver resolver = support.resolver();
-            final Object viewContext =
-                    support.callSites(resolver).canvasCurrentViewContext().invoke(support.appInstance());
-            final Object document = support.modelingDocument(viewContext);
-            if (document == null) {
-                return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
-            }
-            final Object modelSource =
-                    support.callSites(resolver).canvasModelSource().invoke(document);
-            final Object model =
-                    support.domainCallSites(export).exportViewModel().invoke(viewContext);
-            final Object parameterSet = model == null
-                    ? null
-                    : support.domainCallSites(export).exportParameterSet().invoke(model);
-            if (modelSource == null || parameterSet == null) {
-                return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
-            }
-            final Object background = resolveBackground(export, request.backgroundColor());
-            final Object psdDocument = support.domainCallSites(export)
-                    .exportRenderPsd()
-                    .invoke(
-                            modelSource,
-                            request.widthPixels(),
-                            request.heightPixels(),
-                            parameterSet,
-                            background,
-                            null,
+            final RenderStage stage = EdtDispatch.call(EXPORT_PSD_RENDER_LABEL, () -> {
+                final VerifiedMemberResolver resolver = support.resolver();
+                final Object viewContext =
+                        support.callSites(resolver).canvasCurrentViewContext().invoke(support.appInstance());
+                final Object document = support.modelingDocument(viewContext);
+                if (document == null) {
+                    return new RenderStage(
+                            new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId()),
                             null);
-            if (psdDocument == null) {
-                return new EditorCommandResult(EditorCommandResult.Status.FAILED, request.commandId());
+                }
+                final Object modelSource =
+                        support.callSites(resolver).canvasModelSource().invoke(document);
+                final Object model =
+                        support.domainCallSites(export).exportViewModel().invoke(viewContext);
+                final Object parameterSet = model == null
+                        ? null
+                        : support.domainCallSites(export).exportParameterSet().invoke(model);
+                if (modelSource == null || parameterSet == null) {
+                    return new RenderStage(
+                            new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId()),
+                            null);
+                }
+                final Object background = resolveBackground(export, request.backgroundColor());
+                final Object psdDocument = support.domainCallSites(export)
+                        .exportRenderPsd()
+                        .invoke(
+                                modelSource,
+                                request.widthPixels(),
+                                request.heightPixels(),
+                                parameterSet,
+                                background,
+                                null,
+                                null);
+                if (psdDocument == null) {
+                    return new RenderStage(
+                            new EditorCommandResult(EditorCommandResult.Status.FAILED, request.commandId()), null);
+                }
+                return new RenderStage(null, psdDocument);
+            });
+            if (stage.earlyResult() != null) {
+                return stage.earlyResult();
             }
-            support.domainCallSites(export).exportWritePsd().invoke(psdDocument, resolvedFile.toFile());
+            support.domainCallSites(export).exportWritePsd().invoke(stage.artifact(), resolvedFile.toFile());
             return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
         });
     }
@@ -220,13 +253,19 @@ final class VerifiedExportCommandExecutor implements VerifiedParameterizedComman
         return outcome;
     }
 
-    private Object resolveBackground(final VerifiedMemberResolver export, final Optional<Color> backgroundColor) {
+    private static void validateBackgroundColor(final Optional<Color> backgroundColor) {
         if (backgroundColor != null && backgroundColor.isPresent()) {
             final Color color = backgroundColor.get();
             validateChannel("red", color.red());
             validateChannel("green", color.green());
             validateChannel("blue", color.blue());
             validateChannel("alpha", color.alpha());
+        }
+    }
+
+    private Object resolveBackground(final VerifiedMemberResolver export, final Optional<Color> backgroundColor) {
+        if (backgroundColor != null && backgroundColor.isPresent()) {
+            final Color color = backgroundColor.get();
             return support.domainCallSites(export)
                     .exportColorCtor()
                     .construct(color.red(), color.green(), color.blue(), color.alpha());

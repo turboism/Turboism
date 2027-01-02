@@ -397,10 +397,12 @@ public final class McpDocumentFileDomain {
             String operationName,
             String reason) {
         final List<String> versions = McpVersionMatrix.capability(EXPORT_CAPABILITY);
+        McpExecutionAffinity affinity =
+                isOffEdtParameterizedCommand(command) ? McpExecutionAffinity.DIRECT : McpExecutionAffinity.UI_THREAD;
         return McpRegisteredTool.typed(
                         McpDocumentFileSchemas.definition(toolName),
                         McpOperationEffect.EXTERNAL_SIDE_EFFECT,
-                        McpExecutionAffinity.UI_THREAD,
+                        affinity,
                         false,
                         McpVersionSupport.exact(
                                 EXPORT_CAPABILITY,
@@ -471,6 +473,14 @@ public final class McpDocumentFileDomain {
                 // readback on the UI thread while VerifiedEditorCommandAdapter bounds native writes.
                 return execution.direct(() -> {
                     runOffEdtFileCommand(job);
+                    return output(job);
+                });
+            }
+            if (isOffEdtParameterizedCommand(job.parameterizedCommand)) {
+                // Keep PNG/PSD export admission, grant handling, and off-EDT encoding off the Swing EDT;
+                // bracket only state checks and readback on the UI thread while the adapter bounds rendering.
+                return execution.direct(() -> {
+                    runOffEdtParameterizedFileExport(job);
                     return output(job);
                 });
             }
@@ -581,6 +591,11 @@ public final class McpDocumentFileDomain {
                 || command == EditorFileCommand.EXPORT_MODEL_PART_PACKAGE
                 || command == EditorFileCommand.IMPORT_MODEL_PART_PACKAGE
                 || command == EditorFileCommand.EXPORT_EMBEDDED_MODEL;
+    }
+
+    private static boolean isOffEdtParameterizedCommand(EditorParameterizedCommand command) {
+        return command == EditorParameterizedCommand.EXPORT_MODEL_AS_PNG
+                || command == EditorParameterizedCommand.EXPORT_MODEL_AS_PSD;
     }
 
     private static boolean expectsUnchangedModelState(EditorFileCommand command, boolean useDocumentSnapshot) {
@@ -780,6 +795,26 @@ public final class McpDocumentFileDomain {
         }
     }
 
+    private void runOffEdtParameterizedFileExport(Job job) {
+        synchronized (jobs) {
+            if (!job.outcome.equals("QUEUED")) return;
+            job.outcome = "RUNNING";
+        }
+        McpDocumentImageExportHelper.runExport(
+                job.key.session,
+                job.args,
+                expected(job.args),
+                job.parameterizedCommand,
+                job.allowedExtensions,
+                job.backgroundColor,
+                commands,
+                grants,
+                execution,
+                state,
+                (outcome, code, nativeStatus, after) -> finish(job, outcome, code, nativeStatus, after),
+                (result, expected, after) -> finishFileCommandResult(job, result, expected, false, after));
+    }
+
     private void runParameterizedFileExport(Job job) {
         McpDocumentImageExportHelper.runExport(
                 job.key.session,
@@ -790,6 +825,7 @@ public final class McpDocumentFileDomain {
                 job.backgroundColor,
                 commands,
                 grants,
+                null,
                 state,
                 (outcome, code, nativeStatus, after) -> finish(job, outcome, code, nativeStatus, after),
                 (result, expected, after) -> finishFileCommandResult(job, result, expected, false, after));
