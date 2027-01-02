@@ -199,7 +199,9 @@ abstract class EditorModelAccessSupport {
      * @param events the lifecycle event publisher owned by the host session
      */
     public void bindParameterStructureLifecycleEvents(final ParameterStructureLifecycleEvents events) {
-        this.parameterStructureAccess.bindLifecycleEvents(events);
+        final ParameterStructureLifecycleEvents checked = Objects.requireNonNull(events, "events");
+        this.parameterStructureAccess.bindLifecycleEvents(checked);
+        this.objectReadAccess.bindParameterStructureLifecycleEvents(checked);
     }
 
     final class EditorModel implements CubismModel, dev.turboism.core.event.DeferredSemanticLifecycleScope.VetoGuarded {
@@ -593,7 +595,8 @@ abstract class EditorModelAccessSupport {
                     authoringCoordinator,
                     EditorModelAccessSupport.this::authoringParticipationBinding,
                     authoringWriter,
-                    parameterCallSites);
+                    parameterCallSites,
+                    () -> objectReadAccess.bindingReads().activeReadSnapshot(identity, source, model));
         }
 
         @Override

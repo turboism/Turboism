@@ -2,8 +2,13 @@ package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
 import dev.turboism.adapter.cubism.command.keyform.AutoBlend4CornerPropertySupport;
+import dev.turboism.adapter.cubism.command.keyform.ExtendedInterpolationEditSupport;
 import dev.turboism.adapter.cubism.command.keyform.ReverseAllKeysSupport;
+import dev.turboism.adapter.cubism.command.modeling.EditorCommandLifecycleHooks;
 import dev.turboism.adapter.cubism.command.multikey.VerifiedModelingMultiKeyCommandExecutor;
+import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
+import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureVetoedException;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.mapping.verification.EditorCommandModelingVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedClassCheck;
@@ -20,9 +25,13 @@ import dev.turboism.sdk.cubism.command.EditorEditReverseAllKeysRequest;
 import dev.turboism.sdk.cubism.command.EditorInversionOfMovementRequest;
 import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
+import dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
+import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AutoCreateDeformersResult;
 import dev.turboism.sdk.cubism.model.AutoDeformerSlot;
+import dev.turboism.sdk.cubism.model.ModelObjectOperationException;
+import dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.nio.file.Path;
@@ -34,8 +43,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * Domain-scoped executor for modeling keyform, interpolation, deformer, and parameter commands.
@@ -56,12 +67,23 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
             EditorParameterizedCommand.AUTO_CREATE_DEFORMERS,
             EditorParameterizedCommand.ADD_PARAMETER_FOR_ROTATION_DEFORMER);
 
+    static final String MODELING_EXTENDED_INTERP_EXTENSION_CLASS =
+            ExtendedInterpolationEditSupport.MODELING_EXTENDED_INTERP_EXTENSION_CLASS;
+    static final String MODELING_CONTROLLABLE_HANDLER_UNDO_ADD_REMOVE_EXTENSION_CTOR =
+            ExtendedInterpolationEditSupport.MODELING_CONTROLLABLE_HANDLER_UNDO_ADD_REMOVE_EXTENSION_CTOR;
+    static final String MODELING_UNDOABLE_ADD_LISTENER =
+            ExtendedInterpolationEditSupport.MODELING_UNDOABLE_ADD_LISTENER;
+    static final String MODELING_UNDO_LISTENER_CLASS = ExtendedInterpolationEditSupport.MODELING_UNDO_LISTENER_CLASS;
+
     private static final Method COLLECTION_ADD = resolveCollectionAddMethod();
 
     private final VerifiedCommandSupport support;
     private final VerifiedMemberResolver modelingCommandResolver;
     private final Function<Map<ArtMeshId, AutoDeformerSlot>, AutoCreateDeformersResult> autoDeformerCreator;
     private final VerifiedModelingMultiKeyCommandExecutor multiKeyExecutor;
+    private volatile EditorCommandLifecycleHooks.ModelingCommandLifecycle modelingCommandLifecycle;
+    private volatile ParameterStructureLifecycleEvents parameterStructureLifecycleEvents;
+    private volatile Supplier<String> modelIdentitySupplier;
 
     VerifiedModelingKeyformCommandExecutor(
             final VerifiedCommandSupport support, final VerifiedMemberResolver modelingCommandResolver) {
@@ -80,6 +102,25 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
         this.support.registerCloseable(this.multiKeyExecutor);
     }
 
+    void bindModelingCommandLifecycle(final EditorCommandLifecycleHooks.ModelingCommandLifecycle lifecycle) {
+        this.modelingCommandLifecycle = lifecycle;
+    }
+
+    void bindParameterStructureLifecycleEvents(
+            final ParameterStructureLifecycleEvents events, final Supplier<String> modelIdentitySupplier) {
+        this.parameterStructureLifecycleEvents = Objects.requireNonNull(events, "events");
+        this.modelIdentitySupplier = modelIdentitySupplier;
+    }
+
+    private EditorCommandResult executeWithModelingLifecycle(
+            final ModelingCommandLifecycleEvent.Operation operation,
+            final Optional<String> detail,
+            final String commandId,
+            final Supplier<EditorCommandResult> action) {
+        return EditorCommandLifecycleHooks.executeWithModelingLifecycle(
+                modelingCommandLifecycle, operation, detail, commandId, action);
+    }
+
     @Override
     public Set<EditorParameterizedCommand> supportedCommands() {
         return SUPPORTED;
@@ -92,14 +133,48 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
             return gate;
         }
         return switch (request.command()) {
-            case AUTO_BLEND_4_CORNER -> autoBlend4Corner((EditorAutoBlend4CornerRequest) request);
-            case EDIT_EXTENSION_INTERPOLATION ->
-                editExtensionInterpolation((EditorEditExtensionInterpolationRequest) request);
-            case INVERSION_OF_MOVEMENT -> inversionOfMovement((EditorInversionOfMovementRequest) request);
-            case EDIT_REVERSE_ALL_KEYS -> editReverseAllKeys((EditorEditReverseAllKeysRequest) request);
-            case EDIT_MULTIKEY -> multiKeyExecutor.editMultiKey((EditorEditMultiKeyRequest) request);
+            case AUTO_BLEND_4_CORNER -> {
+                final EditorAutoBlend4CornerRequest req = (EditorAutoBlend4CornerRequest) request;
+                yield executeWithModelingLifecycle(
+                        ModelingCommandLifecycleEvent.Operation.AUTO_BLEND_4_CORNER,
+                        Optional.of("targetScope=" + req.targetScope()),
+                        request.commandId(),
+                        () -> autoBlend4Corner(req));
+            }
+            case EDIT_EXTENSION_INTERPOLATION -> {
+                final EditorEditExtensionInterpolationRequest req = (EditorEditExtensionInterpolationRequest) request;
+                yield executeWithModelingLifecycle(
+                        ModelingCommandLifecycleEvent.Operation.EDIT_EXTENSION_INTERPOLATION,
+                        Optional.of("parameterId=" + req.parameterId()),
+                        request.commandId(),
+                        () -> editExtensionInterpolation(req));
+            }
+            case INVERSION_OF_MOVEMENT -> {
+                final EditorInversionOfMovementRequest req = (EditorInversionOfMovementRequest) request;
+                yield executeWithModelingLifecycle(
+                        ModelingCommandLifecycleEvent.Operation.INVERSION_OF_MOVEMENT,
+                        Optional.of("parameters=" + req.parameterIds().size()),
+                        request.commandId(),
+                        () -> inversionOfMovement(req));
+            }
+            case EDIT_REVERSE_ALL_KEYS ->
+                executeWithModelingLifecycle(
+                        ModelingCommandLifecycleEvent.Operation.EDIT_REVERSE_ALL_KEYS,
+                        Optional.empty(),
+                        request.commandId(),
+                        () -> editReverseAllKeys((EditorEditReverseAllKeysRequest) request));
+            case EDIT_MULTIKEY ->
+                executeWithModelingLifecycle(
+                        ModelingCommandLifecycleEvent.Operation.EDIT_MULTIKEY,
+                        Optional.empty(),
+                        request.commandId(),
+                        () -> multiKeyExecutor.editMultiKey((EditorEditMultiKeyRequest) request));
             case EDIT_MULTIKEY_FOR_ARTPATH ->
-                multiKeyExecutor.editMultiKeyForArtPath((EditorEditMultiKeyForArtPathRequest) request);
+                executeWithModelingLifecycle(
+                        ModelingCommandLifecycleEvent.Operation.EDIT_MULTIKEY_FOR_ARTPATH,
+                        Optional.empty(),
+                        request.commandId(),
+                        () -> multiKeyExecutor.editMultiKeyForArtPath((EditorEditMultiKeyForArtPathRequest) request));
             case AUTO_CREATE_DEFORMERS -> autoCreateDeformers((EditorAutoCreateDeformersRequest) request);
             case ADD_PARAMETER_FOR_ROTATION_DEFORMER ->
                 addParameterForRotationDeformer((EditorAddParameterForRotationDeformerRequest) request);
@@ -421,26 +496,12 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
     }
 
     private EditorCommandResult editExtensionInterpolation(final EditorEditExtensionInterpolationRequest request) {
-        if (!modelingCommandResolver.hasAlias(Aliases.MODELING_EXTENDED_INTERP_TYPE_LINEAR)
-                || !modelingCommandResolver.hasAlias(Aliases.MODELING_EXTENDED_INTERP_TYPE_ELLIPSE)
-                || !modelingCommandResolver.hasAlias(Aliases.MODELING_EXTENDED_INTERP_TYPE_SNS_CURVE)) {
+        if (!ExtendedInterpolationEditSupport.hasAllRequiredAliases(modelingCommandResolver)) {
             return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
         }
         support.requireCommonModelingSelectors(
-                modelingCommandResolver,
-                Aliases.MODELING_MODEL_SOURCE_ALL_PARAMETERS,
-                Aliases.MODELING_ID_STRING,
-                Aliases.MODELING_PARAMETER_CONTROLLABLE_SOURCE_CLASS,
-                Aliases.MODELING_EXTENDED_INTERP_INSTANCE,
-                Aliases.MODELING_EXTENDED_INTERP_APPLY,
-                Aliases.MODELING_EXTENDED_INTERP_TYPE_LINEAR,
-                Aliases.MODELING_EXTENDED_INTERP_TYPE_ELLIPSE,
-                Aliases.MODELING_EXTENDED_INTERP_TYPE_SNS_CURVE,
-                Aliases.MODELING_PARAMETER_GUID,
-                Aliases.MODELING_PARAMETER_ID,
-                Aliases.MODELING_EDIT_MODE_BEGIN_EDIT,
-                Aliases.MODELING_EDIT_MODE_END_EDIT);
-        support.requireSimpleUndoSelectors();
+                modelingCommandResolver, ExtendedInterpolationEditSupport.requiredAliases());
+        support.requireResolvable(Aliases.CANVAS_GROUP_ADD);
         final VerifiedCommandSupport.ModelingContext context = support.openModelingContext();
         if (support.isModelingEditing(modelingCommandResolver, context.editMode())) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
@@ -479,30 +540,41 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
         if (hostType == null) {
             return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
         }
+        final Object helper =
+                modelingSites.modelingExtendedInterpInstanceStaticField().readStatic();
+        if (helper == null) {
+            return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
+        }
+        final GeneratedCommandKeyformCallSites keyformSites = support.keyformCallSites(modelingCommandResolver);
+        final ExtendedInterpolationEditSupport.CallSites callSites = new ExtendedInterpolationEditSupport.CallSites(
+                modelingSites.modelingControllableGetExtensions(),
+                keyformSites.modelingExtendedInterpExtensionClass(),
+                keyformSites.modelingExtendedInterpAddUndo(),
+                keyformSites.modelingExtendedInterpSyncObjects(),
+                modelingSites.modelingExtendedInterpApply(),
+                keyformSites.modelingControllableGetHandler(),
+                keyformSites.modelingControllableHandlerCreateUndoGridEdit(),
+                keyformSites.modelingControllableHandlerUndoAddRemoveExtensionCtor(),
+                keyformSites.modelingUndoableAddListener(),
+                keyformSites.modelingModelSourceUpdateInstances());
         return support.executeModelingEditTransaction(
                 modelingCommandResolver,
                 context,
                 controllables,
                 request.commandId(),
                 "Edit Extension Interpolation",
-                (ctx, targets, groupUndo) -> {
-                    for (Object target : targets) {
-                        support.admitSimpleUndo(groupUndo, "Edit Extension Interpolation", target);
-                    }
-                    final Object helper = support.callSites(modelingCommandResolver)
-                            .modelingExtendedInterpInstanceStaticField()
-                            .readStatic();
-                    support.callSites(modelingCommandResolver)
-                            .modelingExtendedInterpApply()
-                            .invoke(
-                                    helper,
-                                    targets,
-                                    paramGuid,
-                                    hostType,
-                                    Integer.valueOf(request.divisionCount()),
-                                    Float.valueOf(request.radius()));
-                    return true;
-                });
+                (ctx, targets, groupUndo) -> ExtendedInterpolationEditSupport.applyInTransaction(
+                        modelingCommandResolver,
+                        callSites,
+                        ctx.modelSource(),
+                        helper,
+                        targets,
+                        groupUndo,
+                        paramGuid,
+                        hostType,
+                        request.divisionCount(),
+                        request.radius(),
+                        undoItem -> support.admitUndoable(groupUndo, "Edit Extension Interpolation", undoItem)));
     }
 
     private EditorCommandResult inversionOfMovement(final EditorInversionOfMovementRequest request) {
@@ -669,6 +741,15 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
         final AutoCreateDeformersResult result;
         try {
             result = autoDeformerCreator.apply(assignments);
+        } catch (ModelObjectOperationException opFailure) {
+            final EditorCommandResult.Status status =
+                    switch (opFailure.code()) {
+                        case CONFLICT -> EditorCommandResult.Status.REJECTED;
+                        case UNAVAILABLE -> EditorCommandResult.Status.UNAVAILABLE;
+                        case INVALID_REQUEST, NOT_FOUND, STALE -> EditorCommandResult.Status.INVALID_STATE;
+                        default -> EditorCommandResult.Status.FAILED;
+                    };
+            return new EditorCommandResult(status, request.commandId());
         } catch (UnsupportedOperationException unsupported) {
             return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
         } catch (IllegalArgumentException | NoSuchElementException invalid) {
@@ -720,7 +801,7 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
         if (rotationDeformers.isEmpty()) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        return support.executeModelingEditTransaction(
+        final Supplier<EditorCommandResult> writeAction = () -> support.executeModelingEditTransaction(
                 modelingCommandResolver,
                 context,
                 rotationDeformers,
@@ -759,6 +840,41 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
                     }
                     return true;
                 });
+        final ParameterStructureLifecycleEvents events = parameterStructureLifecycleEvents;
+        if (events != null) {
+            final String modelIdentity = resolveModelIdentity(context.modelSource());
+            try {
+                return events.runVetoedLifecycle(
+                        ParameterStructureLifecycleEvent.Operation.CREATE_PARAMETER,
+                        modelIdentity,
+                        List.of(new ParameterId(request.parameterId())),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        "Add Parameter For Rotation Deformer",
+                        writeAction,
+                        result -> result != null && result.executed());
+            } catch (final ParameterStructureVetoedException vetoed) {
+                return new EditorCommandResult(EditorCommandResult.Status.REJECTED, request.commandId());
+            }
+        }
+        return DeferredSemanticLifecycleScope.enterIfPresent(
+                writeAction, result -> result != null && result.executed());
+    }
+
+    private String resolveModelIdentity(final Object modelSource) {
+        final Supplier<String> supplier = this.modelIdentitySupplier;
+        if (supplier != null) {
+            try {
+                final String identity = supplier.get();
+                if (identity != null && !identity.isBlank()) {
+                    return identity;
+                }
+            } catch (final RuntimeException ignored) {
+                // Fall back to process-local model identity when the canonical supplier is unavailable.
+            }
+        }
+        return "editor-model:" + Integer.toHexString(System.identityHashCode(modelSource));
     }
 
     private static AutoBlend4CornerPropertySupport.CallSites toPropertyCallSites(

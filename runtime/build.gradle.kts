@@ -224,6 +224,7 @@ val generatePythonSdkBindings by
             rootProject.file("scripts/python-sdk-read-only-manifest.json"),
             rootProject.file("scripts/python-sdk-static-permission-manifest.json"),
             rootProject.file("scripts/python-sdk-thread-affinity-manifest.json"),
+            file("src/main/resources/dev/turboism/permissions/sdk-permission-policy.json"),
             fileTree(rootProject.file("scripts/sdk-api")) { include("*.py") },
             javadocExtractorSource,
             fileTree(sdkSourceDir) { include("**/*.java") },
@@ -315,6 +316,16 @@ val generateHostTableBindings by
             rootProject.file("scripts/preview/reviewed_host_artifacts.py"),
             rootProject.file("compatibility/cubism/reviewed-releases.json"),
             rootProject.file("runtime/src/main/resources/dev/turboism/mapping/host-symbols.json"),
+            fileTree(
+                rootProject.file("runtime/src/main/resources/dev/turboism/mapping/base-tables")
+            ) {
+                include("*.json")
+            },
+            fileTree(
+                rootProject.file("runtime/src/main/resources/dev/turboism/mapping/host-symbols")
+            ) {
+                include("*.json")
+            },
             fileTree(
                 rootProject.file(
                     "runtime/src/main/resources/dev/turboism/adapter/cubism/target-classes"

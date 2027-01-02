@@ -14,8 +14,8 @@ import java.util.Optional;
  *
  * <p>The family mixes one synchronous veto scope with three observation states.
  * {@link BeforeVeto} is delivered synchronously on the calling thread inside a callback scope
- * before a parameter creation, batch create/remove, copy, deletion, folder creation/removal/rename,
- * or parameter move begins, so a subscriber holding
+ * before a parameter creation, batch create/remove, copy, deletion, rename, folder
+ * creation/removal/rename, or parameter move begins, so a subscriber holding
  * {@code turboism.cubism.parameter-structure.intercept} may call {@link BeforeVeto#cancel(String)}
  * to reject the mutation before host state is modified. {@link Before} is published synchronously
  * once admitted, while {@link On} and {@link After} are asynchronous observations. Only
@@ -98,7 +98,9 @@ public sealed interface ParameterStructureLifecycleEvent extends TurboismEvent
         /** Renaming an existing parameter group (folder). */
         RENAME_GROUP,
         /** Moving a parameter into a target parameter group or index. */
-        MOVE_PARAMETER
+        MOVE_PARAMETER,
+        /** Renaming or converting identifiers of one or more parameters. */
+        RENAME_PARAMETER
     }
 
     /**

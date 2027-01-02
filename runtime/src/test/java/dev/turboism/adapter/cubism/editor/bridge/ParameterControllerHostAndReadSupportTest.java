@@ -219,7 +219,7 @@ final class ParameterControllerHostAndReadSupportTest {
     }
 
     @Test
-    void previewSceneCacheOperationsDoNotInvokePermanentBakeAndGuardMissingCFrame() {
+    void previewSceneCacheOperationsRefreshHeadlesslyWithoutCFrameAndSupportEarlyExits() {
         final FakeHost host = new FakeHost();
         final VerifiedMemberResolver resolver = host.resolver(true);
         final TestSupport support = new TestSupport(resolver);
@@ -229,23 +229,44 @@ final class ParameterControllerHostAndReadSupportTest {
         host.bakeUtils.frameCached.add(12);
         assertTrue(support.hasPreviewCacheForFrameForScene(scene, 12));
         org.junit.jupiter.api.Assertions.assertFalse(support.hasPreviewCacheForFrameForScene(scene, 13));
+
+        // 1. >3 uncached frames (workspace [0..5] = 6 frames, 0 cached) and missing active CFrame:
+        //    succeeds headlessly and synchronously refreshes frames 0..5 in ascending order without permanent bake.
+        host.windowHolder.activeFrame = null;
+        scene.movieInfo.workspaceStart = 0;
+        scene.movieInfo.workspaceEnd = 5;
+        host.bakeUtils.frameCached.clear();
         assertTrue(support.refreshPreviewCacheForScene((id, m) -> {}, "model-1", scene, model));
-        assertEquals(1, host.bakeUtils.refreshPreviewCacheCalls);
+        assertEquals(List.of(0, 1, 2, 3, 4, 5), host.bakeUtils.refreshedFrames);
+        assertEquals(0, host.bakeUtils.previewBakeCalls);
+
+        // 2. Fully cached workspace -> early exit returns true with 0 additional per-frame calls.
+        host.bakeUtils.refreshedFrames.clear();
+        assertTrue(support.refreshPreviewCacheForScene((id, m) -> {}, "model-1", scene, model));
+        assertEquals(List.of(), host.bakeUtils.refreshedFrames);
+
+        // 3. Empty workspace (workspaceEnd < workspaceStart) -> early exit returns true with 0 calls.
+        scene.movieInfo.workspaceStart = 10;
+        scene.movieInfo.workspaceEnd = 5;
+        assertTrue(support.refreshPreviewCacheForScene((id, m) -> {}, "model-1", scene, model));
+        assertEquals(List.of(), host.bakeUtils.refreshedFrames);
+
+        // 4. Clear preview cache invalidates frames without invoking permanent bake.
         support.clearPreviewCacheForScene((id, m) -> {}, "model-1", scene, model);
         assertEquals(1, host.bakeUtils.clearPreviewCacheCalls);
         assertEquals(0, host.bakeUtils.previewBakeCalls);
 
-        // Negative frame rejected.
+        // 5. Negative frame rejected.
         org.junit.jupiter.api.Assertions.assertThrows(
                 IllegalArgumentException.class, () -> support.hasPreviewCacheForFrameForScene(scene, -1));
 
-        // Missing CFrame blocks refreshPreviewCache with clear diagnostic and 0 extra host calls.
-        host.windowHolder.activeFrame = null;
-        final IllegalStateException missingFrame = org.junit.jupiter.api.Assertions.assertThrows(
+        // 6. Missing CSceneInstance throws explicit IllegalStateException with 0 extra host calls.
+        scene.sceneInstances = List.of();
+        final IllegalStateException missingInstance = org.junit.jupiter.api.Assertions.assertThrows(
                 IllegalStateException.class,
                 () -> support.refreshPreviewCacheForScene((id, m) -> {}, "model-1", scene, model));
-        assertTrue(missingFrame.getMessage().contains("CFrame"));
-        assertEquals(1, host.bakeUtils.refreshPreviewCacheCalls);
+        assertTrue(missingInstance.getMessage().contains("CSceneInstance"));
+        assertEquals(List.of(), host.bakeUtils.refreshedFrames);
     }
 
     private static final class TestSupport extends ParameterControllerReadSupport {
@@ -284,9 +305,24 @@ final class ParameterControllerHostAndReadSupportTest {
         }
     }
 
+    public static final class FakeMovieInfo {
+        int workspaceStart = 0;
+        int workspaceEnd = 5;
+
+        public int workspaceStart() {
+            return workspaceStart;
+        }
+
+        public int workspaceEnd() {
+            return workspaceEnd;
+        }
+    }
+
     public static final class FakeProviderScene {
         private final List<Object> allTracks;
         private final Object rootTrack;
+        final FakeMovieInfo movieInfo = new FakeMovieInfo();
+        List<Object> sceneInstances = List.of("scene-instance-1");
 
         FakeProviderScene(final List<Object> allTracks, final Object rootTrack) {
             this.allTracks = allTracks;
@@ -302,7 +338,11 @@ final class ParameterControllerHostAndReadSupportTest {
         }
 
         public List<Object> sceneInstances() {
-            return List.of("scene-instance-1");
+            return sceneInstances;
+        }
+
+        public FakeMovieInfo movieInfo() {
+            return movieInfo;
         }
     }
 
@@ -369,7 +409,7 @@ final class ParameterControllerHostAndReadSupportTest {
         int previewBakeCalls;
         Boolean lastApplyFlag;
         int clearPreviewCacheCalls;
-        int refreshPreviewCacheCalls;
+        final List<Integer> refreshedFrames = new ArrayList<>();
         final Set<Integer> frameCached = new java.util.HashSet<>();
         java.util.function.Consumer<List<Object>> onPreviewBake;
 
@@ -395,9 +435,23 @@ final class ParameterControllerHostAndReadSupportTest {
             return frameCached.contains(frame);
         }
 
-        public boolean refreshPreviewCache(final Object sceneInstance) {
-            refreshPreviewCacheCalls++;
-            return true;
+        public int countPreviewCachedFrames(final Object scene, final Object intRange) {
+            if (intRange instanceof kotlin.ranges.IntRange range) {
+                int count = 0;
+                for (int f = range.getFirst(); f <= range.getLast(); f++) {
+                    if (frameCached.contains(f)) {
+                        count++;
+                    }
+                }
+                return count;
+            }
+            return frameCached.size();
+        }
+
+        public Object refreshPreviewCacheFrame(final Object sceneInstance, final int frame) {
+            refreshedFrames.add(frame);
+            frameCached.add(frame);
+            return new Object();
         }
     }
 
@@ -487,10 +541,17 @@ final class ParameterControllerHostAndReadSupportTest {
             add(
                     selectors,
                     EditorTestFixtures.method(
-                            "cubism.editor-model.param-ctrl-bake-utils.refresh-preview-cache",
+                            "cubism.editor-model.param-ctrl-bake-utils.preview-cache-range",
                             FakeBakeUtils.class,
-                            "refreshPreviewCache",
-                            "(Ljava/lang/Object;)Z"));
+                            "countPreviewCachedFrames",
+                            "(Ljava/lang/Object;Ljava/lang/Object;)I"));
+            add(
+                    selectors,
+                    EditorTestFixtures.method(
+                            "cubism.editor-model.param-ctrl-bake-utils.refresh-preview-cache-frame",
+                            FakeBakeUtils.class,
+                            "refreshPreviewCacheFrame",
+                            "(Ljava/lang/Object;I)Ljava/lang/Object;"));
             add(
                     selectors,
                     StaticSelector.field(
@@ -513,6 +574,27 @@ final class ParameterControllerHostAndReadSupportTest {
                             FakeProviderScene.class,
                             "sceneInstances",
                             "()Ljava/util/List;"));
+            add(
+                    selectors,
+                    EditorTestFixtures.method(
+                            "cubism.editor-model.scene-source.movie-info",
+                            FakeProviderScene.class,
+                            "movieInfo",
+                            "()" + EditorTestFixtures.type(FakeMovieInfo.class)));
+            add(
+                    selectors,
+                    EditorTestFixtures.method(
+                            "cubism.editor-model.movie-info.workspace-start",
+                            FakeMovieInfo.class,
+                            "workspaceStart",
+                            "()I"));
+            add(
+                    selectors,
+                    EditorTestFixtures.method(
+                            "cubism.editor-model.movie-info.workspace-end",
+                            FakeMovieInfo.class,
+                            "workspaceEnd",
+                            "()I"));
             add(
                     selectors,
                     EditorTestFixtures.method(
