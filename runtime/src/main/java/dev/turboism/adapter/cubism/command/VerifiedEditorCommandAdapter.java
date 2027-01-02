@@ -819,7 +819,8 @@ public final class VerifiedEditorCommandAdapter
                 return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.commandId());
             }
             return switch (command.command()) {
-                case REIMPORT_PSD,
+                case OPEN,
+                        REIMPORT_PSD,
                         IMPORT_MOTION,
                         EXPORT_MODEL_PART_PACKAGE,
                         IMPORT_MODEL_PART_PACKAGE,

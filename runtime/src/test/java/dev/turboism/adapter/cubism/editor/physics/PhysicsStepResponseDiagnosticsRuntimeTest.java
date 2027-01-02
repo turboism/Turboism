@@ -184,6 +184,71 @@ final class PhysicsStepResponseDiagnosticsRuntimeTest {
     }
 
     @Test
+    void responseGraphCanvasResolvesPerLegendRowTooltipsAndFallsBackToGraphTooltip() {
+        final HostPanelItem.ResponseGraph graph = buildSampleGraph("PhysicsSetting1:tooltip-test");
+        final PhysicsResponseGraphCanvas canvas = new PhysicsResponseGraphCanvas(graph, false);
+
+        // Before layout (height == 0), getToolTipText safely falls back to graph tooltip.
+        assertEquals(
+                graph.tooltip(),
+                canvas.getToolTipText(new MouseEvent(canvas, MouseEvent.MOUSE_MOVED, 0L, 0, 20, 120, 0, false)));
+        assertEquals(graph.tooltip(), canvas.getToolTipText(null));
+
+        final int height = canvas.getPreferredSize().height;
+        canvas.setSize(320, height);
+        final int legendStartY = canvas.legendStartY(height);
+
+        // Hovering inside the plot area returns the overall graph tooltip.
+        assertEquals(
+                graph.tooltip(),
+                canvas.getToolTipText(new MouseEvent(canvas, MouseEvent.MOUSE_MOVED, 0L, 0, 40, 24, 0, false)));
+
+        // Hovering legend row 0 returns ParamHairFront summary tooltip.
+        assertEquals(
+                "ParamHairFront: 82%, 1.35s",
+                canvas.getToolTipText(
+                        new MouseEvent(canvas, MouseEvent.MOUSE_MOVED, 0L, 0, 40, legendStartY + 4, 0, false)));
+
+        // Hovering legend row 1 returns ParamHairSide summary tooltip.
+        assertEquals(
+                "ParamHairSide: 124% clip, 2.18s",
+                canvas.getToolTipText(
+                        new MouseEvent(canvas, MouseEvent.MOUSE_MOVED, 0L, 0, 40, legendStartY + 22, 0, false)));
+
+        // Hovering below the last legend row falls back to the overall graph tooltip.
+        assertEquals(
+                graph.tooltip(),
+                canvas.getToolTipText(
+                        new MouseEvent(canvas, MouseEvent.MOUSE_MOVED, 0L, 0, 40, legendStartY + 50, 0, false)));
+
+        // When graph tooltip is null and a series has a blank tooltip, row 0 returns null while row 1 returns its
+        // tooltip.
+        final HostPanelItem.ResponseGraph seriesOnlyGraph = HostPanelItem.responseGraph(
+                "PhysicsSetting1:series-only",
+                3.5F,
+                1.0F,
+                1.0F,
+                List.of(1.0F, 0.0F),
+                List.of(
+                        new HostPanelItem.ResponseSeries("ParamA", List.of(0.0F, 0.5F), 50.0F, false, "1.00s", "   "),
+                        new HostPanelItem.ResponseSeries(
+                                "ParamB", List.of(0.0F, 0.8F), 80.0F, false, "1.20s", "ParamB detail")),
+                112,
+                null);
+        canvas.updateGraph(seriesOnlyGraph, false);
+        assertEquals(
+                null,
+                canvas.getToolTipText(
+                        new MouseEvent(canvas, MouseEvent.MOUSE_MOVED, 0L, 0, 40, legendStartY + 4, 0, false)));
+        assertEquals(
+                "ParamB detail",
+                canvas.getToolTipText(
+                        new MouseEvent(canvas, MouseEvent.MOUSE_MOVED, 0L, 0, 40, legendStartY + 22, 0, false)));
+        assertEquals(
+                null, canvas.getToolTipText(new MouseEvent(canvas, MouseEvent.MOUSE_MOVED, 0L, 0, 40, 24, 0, false)));
+    }
+
+    @Test
     void continuousMouseDraggedSkipsFullRefreshAndFlushesOnceOnMouseReleased() throws Exception {
         final AtomicInteger fullRefreshCount = new AtomicInteger();
         final AtomicInteger dragRowSyncCount = new AtomicInteger();
