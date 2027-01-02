@@ -6,6 +6,7 @@ import static dev.turboism.adapter.cubism.editor.history.decoder.basicdata.Basic
 import dev.turboism.adapter.cubism.editor.history.decoder.basicdata.BasicDataFieldCatalog;
 import dev.turboism.adapter.cubism.editor.history.decoder.basicdata.BasicDataFieldSpec;
 import dev.turboism.adapter.cubism.editor.history.decoder.basicdata.BasicDataPostState;
+import dev.turboism.adapter.cubism.editor.history.decoder.basicdata.FormattedValue;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
@@ -319,7 +320,9 @@ final class BasicDataUndoDecoder {
                 if (descriptor.liveInstanceGuardAlias() != null
                         && !handles.catalogClass(descriptor.liveInstanceGuardAlias())
                                 .isInstance(postHolder)) {
-                    afterRaw = null;
+                    // The live holder is not the guarded payload type, so this field is unread
+                    // rather than cleared: a null here would claim the value was removed.
+                    afterRaw = FormattedValue.UNREADABLE_HOST_VALUE;
                 } else {
                     afterRaw = handles.catalogMethod(descriptor.liveAlias()).invoke(postHolder);
                 }
@@ -583,30 +586,6 @@ final class BasicDataUndoDecoder {
                 local.keyframes() + (local.truncated() ? "+" : ""));
     }
 
-    private static String formatIntStringMapSummary(final Object raw) {
-        if (!(raw instanceof Map<?, ?> map) || map.isEmpty()) {
-            return "";
-        }
-        final List<Integer> keys = new ArrayList<>();
-        for (final Object key : map.keySet()) {
-            if (key instanceof Integer intKey) {
-                keys.add(intKey);
-            }
-        }
-        Collections.sort(keys);
-        final List<String> previewItems = new ArrayList<>(Math.min(keys.size(), NativeHistoryDecodeContext.MAX_NODES));
-        int hash = 1;
-        for (final Integer key : keys) {
-            final String val = ModelTargetProjection.semanticString(map.get(key));
-            hash = 31 * hash + Objects.hash(key, val);
-            if (previewItems.size() < NativeHistoryDecodeContext.MAX_NODES) {
-                previewItems.add(key + "=" + val);
-            }
-        }
-        return encodeBoundedCollectionSummary(
-                "ENTRY_COUNT", map.size(), "MAP_ENTRIES", previewItems, keys.size(), hash);
-    }
-
     private static HistoryEnumValueEncoder.Domain enumDomainForProperty(final String property) {
         return switch (property) {
             case "colorComposition" -> HistoryEnumValueEncoder.Domain.COLOR_COMPOSITION;
@@ -641,6 +620,19 @@ final class BasicDataUndoDecoder {
         }
         return ModelTargetProjection.semanticString(
                 handles.catalogMethod(valueAlias).invoke(idObj));
+    }
+
+    private static String trackRefValue(final HistoryDecoderRuntime handles, final Object track) {
+        return guidValue(handles, handles.core().trackSourceGuid().invoke(track));
+    }
+
+    private static String targetObjectIdValue(final HistoryDecoderRuntime handles, final Object source) {
+        return idValue(handles, ID_VALUE, handles.core().controllableSourceId().invoke(source));
+    }
+
+    private static String mapSummary(final Object raw) {
+        return formatIntStringMapSummary(
+                raw, NativeHistoryDecodeContext.MAX_NODES, ModelTargetProjection::semanticString);
     }
 
     private static String formatColor(final HistoryDecoderRuntime handles, final Object colorObj) {
@@ -709,9 +701,12 @@ final class BasicDataUndoDecoder {
         return x + "," + y;
     }
 
-    private static String formatClipGuidList(final HistoryDecoderRuntime handles, final Object listObj) {
-        if (!(listObj instanceof Collection<?> list) || list.isEmpty()) {
+    private static String formatClipGuidList(final HistoryDecoderRuntime handles, final Object raw) {
+        if (!(raw instanceof Collection<?> list)) {
             return "";
+        }
+        if (list.isEmpty()) {
+            return HistoryVocabulary.encodeValueToken("ITEM_COUNT", "0");
         }
         final StringBuilder sb = new StringBuilder();
         int included = 0;
@@ -968,8 +963,8 @@ final class BasicDataUndoDecoder {
                 addChangeIfDifferent(
                         changes,
                         property,
-                        ModelTargetProjection.semanticString(beforeRaw),
-                        ModelTargetProjection.semanticString(afterRaw));
+                        FormattedValue.ofNullable(beforeRaw, ModelTargetProjection::semanticString),
+                        FormattedValue.ofNullable(afterRaw, ModelTargetProjection::semanticString));
             }
         },
         BOOLEAN {
@@ -994,16 +989,8 @@ final class BasicDataUndoDecoder {
                 if (!(beforeRaw instanceof Integer left) || !(afterRaw instanceof Integer right)) {
                     return;
                 }
-                if (Objects.equals(left, right)) {
-                    return;
-                }
-                changes.add(new HistoryChange(
-                        HistoryChange.Operation.SET,
-                        Optional.of(0),
-                        Optional.of(property),
-                        Optional.of(Integer.toString(left)),
-                        Optional.of(Integer.toString(right)),
-                        OBJECT_CONTEXT));
+                addChangeIfDifferent(
+                        changes, property, FormattedValue.of(left.toString()), FormattedValue.of(right.toString()));
             }
         },
         NULLABLE_INTEGER {
@@ -1014,16 +1001,11 @@ final class BasicDataUndoDecoder {
                     final String property,
                     final Object beforeRaw,
                     final Object afterRaw) {
-                final Integer left = beforeRaw instanceof Integer value ? value : null;
-                final Integer right = afterRaw instanceof Integer value ? value : null;
-                if (Objects.equals(left, right)) {
-                    return;
-                }
                 addChangeIfDifferent(
                         changes,
                         property,
-                        left == null ? "" : Integer.toString(left),
-                        right == null ? "" : Integer.toString(right));
+                        FormattedValue.ofNullableInteger(beforeRaw),
+                        FormattedValue.ofNullableInteger(afterRaw));
             }
         },
         FLOAT {
@@ -1039,16 +1021,14 @@ final class BasicDataUndoDecoder {
                 }
                 final float left = leftNum.floatValue();
                 final float right = rightNum.floatValue();
-                if (!Float.isFinite(left) || !Float.isFinite(right) || Float.compare(left, right) == 0) {
+                if (!Float.isFinite(left) || !Float.isFinite(right)) {
                     return;
                 }
-                changes.add(new HistoryChange(
-                        HistoryChange.Operation.SET,
-                        Optional.of(0),
-                        Optional.of(property),
-                        Optional.of(Float.toString(left)),
-                        Optional.of(Float.toString(right)),
-                        OBJECT_CONTEXT));
+                addChangeIfDifferent(
+                        changes,
+                        property,
+                        FormattedValue.of(Float.toString(left)),
+                        FormattedValue.of(Float.toString(right)));
             }
         },
         ENUM {
@@ -1081,7 +1061,11 @@ final class BasicDataUndoDecoder {
                     final String property,
                     final Object beforeRaw,
                     final Object afterRaw) {
-                addChangeIfDifferent(changes, property, guidValue(handles, beforeRaw), guidValue(handles, afterRaw));
+                addChangeIfDifferent(
+                        changes,
+                        property,
+                        FormattedValue.ofNullable(beforeRaw, value -> guidValue(handles, value)),
+                        FormattedValue.ofNullable(afterRaw, value -> guidValue(handles, value)));
             }
         },
         ID {
@@ -1124,13 +1108,11 @@ final class BasicDataUndoDecoder {
                     final String property,
                     final Object beforeRaw,
                     final Object afterRaw) {
-                final Object beforeGuid = beforeRaw == null
-                        ? null
-                        : handles.core().trackSourceGuid().invoke(beforeRaw);
-                final Object afterGuid = afterRaw == null
-                        ? null
-                        : handles.core().trackSourceGuid().invoke(afterRaw);
-                addChangeIfDifferent(changes, property, guidValue(handles, beforeGuid), guidValue(handles, afterGuid));
+                addChangeIfDifferent(
+                        changes,
+                        property,
+                        FormattedValue.ofNullable(beforeRaw, value -> trackRefValue(handles, value)),
+                        FormattedValue.ofNullable(afterRaw, value -> trackRefValue(handles, value)));
             }
         },
         TARGET_OBJECT_ID {
@@ -1141,14 +1123,11 @@ final class BasicDataUndoDecoder {
                     final String property,
                     final Object beforeRaw,
                     final Object afterRaw) {
-                final Object beforeId = beforeRaw == null
-                        ? null
-                        : handles.core().controllableSourceId().invoke(beforeRaw);
-                final Object afterId = afterRaw == null
-                        ? null
-                        : handles.core().controllableSourceId().invoke(afterRaw);
                 addChangeIfDifferent(
-                        changes, property, idValue(handles, ID_VALUE, beforeId), idValue(handles, ID_VALUE, afterId));
+                        changes,
+                        property,
+                        FormattedValue.ofNullable(beforeRaw, value -> targetObjectIdValue(handles, value)),
+                        FormattedValue.ofNullable(afterRaw, value -> targetObjectIdValue(handles, value)));
             }
         },
         CLIP_GUID_LIST {
@@ -1162,8 +1141,8 @@ final class BasicDataUndoDecoder {
                 addChangeIfDifferent(
                         changes,
                         property,
-                        formatClipGuidList(handles, beforeRaw),
-                        formatClipGuidList(handles, afterRaw));
+                        FormattedValue.ofReadable(beforeRaw, value -> formatClipGuidList(handles, value)),
+                        FormattedValue.ofReadable(afterRaw, value -> formatClipGuidList(handles, value)));
             }
         },
         COLOR {
@@ -1175,7 +1154,10 @@ final class BasicDataUndoDecoder {
                     final Object beforeRaw,
                     final Object afterRaw) {
                 addChangeIfDifferent(
-                        changes, property, formatColor(handles, beforeRaw), formatColor(handles, afterRaw));
+                        changes,
+                        property,
+                        FormattedValue.ofReadable(beforeRaw, value -> formatColor(handles, value)),
+                        FormattedValue.ofReadable(afterRaw, value -> formatColor(handles, value)));
             }
         },
         LABEL_COLOR {
@@ -1187,7 +1169,10 @@ final class BasicDataUndoDecoder {
                     final Object beforeRaw,
                     final Object afterRaw) {
                 addChangeIfDifferent(
-                        changes, property, formatLabelColor(handles, beforeRaw), formatLabelColor(handles, afterRaw));
+                        changes,
+                        property,
+                        FormattedValue.ofReadable(beforeRaw, value -> formatLabelColor(handles, value)),
+                        FormattedValue.ofReadable(afterRaw, value -> formatLabelColor(handles, value)));
             }
         },
         VECTOR2 {
@@ -1235,7 +1220,10 @@ final class BasicDataUndoDecoder {
                     final Object beforeRaw,
                     final Object afterRaw) {
                 addChangeIfDifferent(
-                        changes, property, formatIntStringMapSummary(beforeRaw), formatIntStringMapSummary(afterRaw));
+                        changes,
+                        property,
+                        FormattedValue.ofReadable(beforeRaw, BasicDataUndoDecoder::mapSummary),
+                        FormattedValue.ofReadable(afterRaw, BasicDataUndoDecoder::mapSummary));
             }
         },
         INT_LIST_SUMMARY {

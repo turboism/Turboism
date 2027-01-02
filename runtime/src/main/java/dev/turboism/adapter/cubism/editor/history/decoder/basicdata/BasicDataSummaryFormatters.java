@@ -10,9 +10,13 @@ import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
 
 /**
  * Bounded value and collection summary formatters for {@code BasicDataUndoDecoder}.
@@ -40,7 +44,9 @@ public final class BasicDataSummaryFormatters {
 
     /**
      * Appends a {@link HistoryChange} when normalized {@code before} and {@code after} differ.
-     * Null, empty, and whitespace-only values are normalized to {@link Optional#empty()}.
+     * Null, empty, and whitespace-only values are normalized to {@link Optional#empty()}, so the
+     * detail degrades to {@code PARTIAL}: use this overload only for codecs whose empty text can
+     * only mean an unreadable value.
      *
      * @param changes mutable list receiving the change entry
      * @param property property identifier
@@ -61,6 +67,46 @@ public final class BasicDataSummaryFormatters {
                 normalizedBefore,
                 normalizedAfter,
                 OBJECT_CONTEXT));
+    }
+
+    /**
+     * Appends a {@link HistoryChange} when two formatted values differ, keeping a legitimately
+     * absent field a bounded value instead of an unavailable one.
+     *
+     * <p>A {@link FormattedValue#absent()} side is reported as the {@code @hv:UNSET} token, so
+     * clearing or initializing a nullable or collection field stays {@code FULL}; only a
+     * {@link FormattedValue#unreadable()} side is reported as {@link Optional#empty()}, which is
+     * what degrades the detail. Both sides unreadable is not a change the decoder can report.</p>
+     *
+     * @param changes mutable list receiving the change entry
+     * @param property property identifier
+     * @param before formatted pre-edit value
+     * @param after formatted post-edit value
+     */
+    public static void addChangeIfDifferent(
+            final List<HistoryChange> changes,
+            final String property,
+            final FormattedValue before,
+            final FormattedValue after) {
+        if (!before.readable() && !after.readable()) {
+            return;
+        }
+        final Optional<String> normalizedBefore = normalizeFormattedValue(before);
+        final Optional<String> normalizedAfter = normalizeFormattedValue(after);
+        if (normalizedBefore.equals(normalizedAfter)) {
+            return;
+        }
+        changes.add(new HistoryChange(
+                HistoryChange.Operation.SET,
+                Optional.of(0),
+                Optional.of(property),
+                normalizedBefore,
+                normalizedAfter,
+                OBJECT_CONTEXT));
+    }
+
+    private static Optional<String> normalizeFormattedValue(final FormattedValue value) {
+        return value.readable() ? Optional.of(boundValue(value.text())) : Optional.empty();
     }
 
     private static Optional<String> normalizeOptionalValue(final String value) {
@@ -188,13 +234,23 @@ public final class BasicDataSummaryFormatters {
     /**
      * Formats a collection of integers as a bounded preview and hash summary token.
      *
+     * <p>An empty collection is a legitimate edit — the last marker or user-data entry was
+     * removed — and keeps the same {@code ITEM_COUNT:0} encoding the array summaries use, so it
+     * stays a bounded value. Only a value that is not a collection at all is unreadable.</p>
+     *
      * @param raw candidate integer collection
      * @param maxNodes maximum preview elements to include
-     * @return encoded summary token, or empty string if not a non-empty collection
+     * @return the formatted collection summary, or an unreadable value
      */
-    public static String formatIntListSummary(final Object raw, final int maxNodes) {
-        if (!(raw instanceof Collection<?> list) || list.isEmpty()) {
-            return "";
+    public static FormattedValue formatIntListSummary(final Object raw, final int maxNodes) {
+        if (raw == null) {
+            return FormattedValue.absent();
+        }
+        if (!(raw instanceof Collection<?> list)) {
+            return FormattedValue.unreadable();
+        }
+        if (list.isEmpty()) {
+            return FormattedValue.of(HistoryVocabulary.encodeValueToken("ITEM_COUNT", "0"));
         }
         final List<String> previewItems = new ArrayList<>(Math.min(list.size(), maxNodes));
         int hash = 1;
@@ -206,7 +262,49 @@ public final class BasicDataSummaryFormatters {
                 }
             }
         }
-        return encodeBoundedCollectionSummary("ITEM_COUNT", list.size(), "FRAME_LIST", previewItems, list.size(), hash);
+        return FormattedValue.of(encodeBoundedCollectionSummary(
+                "ITEM_COUNT", list.size(), "FRAME_LIST", previewItems, list.size(), hash));
+    }
+
+    /**
+     * Formats an integer-keyed string map as a bounded entry count, preview, and hash summary.
+     *
+     * <p>An empty map is a legitimate edit — the last marker or user-data entry was removed — and
+     * keeps an explicit {@code ENTRY_COUNT:0} encoding so it stays a bounded value. Only a value
+     * that is not a map at all is unreadable.</p>
+     *
+     * @param raw candidate map
+     * @param maxNodes maximum preview entries to include
+     * @param semanticText projection normalizing one map value to bounded semantic text
+     * @return the encoded map summary, empty string when {@code raw} is not a map
+     */
+    public static String formatIntStringMapSummary(
+            final Object raw, final int maxNodes, final Function<Object, String> semanticText) {
+        Objects.requireNonNull(semanticText, "semanticText");
+        if (!(raw instanceof Map<?, ?> map)) {
+            return "";
+        }
+        if (map.isEmpty()) {
+            return HistoryVocabulary.encodeValueToken("ENTRY_COUNT", "0");
+        }
+        final List<Integer> keys = new ArrayList<>();
+        for (final Object key : map.keySet()) {
+            if (key instanceof Integer intKey) {
+                keys.add(intKey);
+            }
+        }
+        Collections.sort(keys);
+        final List<String> previewItems = new ArrayList<>(Math.min(keys.size(), maxNodes));
+        int hash = 1;
+        for (final Integer key : keys) {
+            final String val = semanticText.apply(map.get(key));
+            hash = 31 * hash + Objects.hash(key, val);
+            if (previewItems.size() < maxNodes) {
+                previewItems.add(key + "=" + val);
+            }
+        }
+        return encodeBoundedCollectionSummary(
+                "ENTRY_COUNT", map.size(), "MAP_ENTRIES", previewItems, keys.size(), hash);
     }
 
     /**
