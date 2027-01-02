@@ -2,12 +2,13 @@ package dev.turboism.adapter.cubism.modeling;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import dev.turboism.mapping.verification.StaticSelector;
-import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.Objects;
+import java.util.Set;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -32,7 +33,7 @@ import org.objectweb.asm.Opcodes;
  * {@link NativeModelingSoloBridge#ON_SOLO_STATE_UPDATED_PROPERTY}, keeping host bytecode strictly
  * loader-neutral and fail-open on callback errors.</p>
  */
-public final class ModelingSoloHookTransformer implements ClassFileTransformer {
+public final class ModelingSoloHookTransformer implements TargetedClassFileTransformer {
 
     private static final String CONTRACT_ID = "modeling-solo";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
@@ -112,6 +113,11 @@ public final class ModelingSoloHookTransformer implements ClassFileTransformer {
      */
     static BytecodeContractTable.BytecodeContract contract() {
         return CONTRACT;
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return Set.of(updateSoloStateSelector.ownerInternalName());
     }
 
     @Override

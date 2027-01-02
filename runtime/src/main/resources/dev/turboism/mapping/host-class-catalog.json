@@ -3729,6 +3729,9 @@
     "type.CParameterGuid": {
       "default": "com/live2d/type/CParameterGuid"
     },
+    "type.CParameterGuid.a": {
+      "default": "com/live2d/type/CParameterGuid$a"
+    },
     "type.CPartGuid": {
       "default": "com/live2d/type/CPartGuid"
     },

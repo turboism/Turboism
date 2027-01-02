@@ -82,6 +82,7 @@ import dev.turboism.sdk.cubism.model.RotationDeformerForm;
 import dev.turboism.sdk.cubism.model.WarpDeformer;
 import dev.turboism.sdk.cubism.model.WarpGrid;
 import dev.turboism.sdk.cubism.modeling.ImportLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.PhysicsSimulatorLifecycleEvent;
 import dev.turboism.sdk.cubism.service.query.SelectionSummary;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.event.PluginCustomEvent;
@@ -583,6 +584,18 @@ final class PythonSdkSyncContractDispatchTest {
                 assertEquals(callerThread, callbackThread.get());
                 assertTrue(cb.event().isCancelled());
                 assertEquals(Optional.of("physics-settings-vetoed"), cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
+            // 14b. PhysicsSimulatorLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(PhysicsSimulatorLifecycleEvent.BeforeVeto.class);
+            cancelReasonToApply.set("physics-simulator-vetoed");
+            try (var cb = PhysicsSimulatorLifecycleEvent.BeforeVeto.openCallback(
+                    PhysicsSimulatorLifecycleEvent.Operation.CREATE_PRESET, Optional.of("PresetA"))) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("physics-simulator-vetoed"), cb.event().cancellationReason());
             }
             assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
 
@@ -1459,6 +1472,8 @@ final class PythonSdkSyncContractDispatchTest {
                         AuthoringTransactionLifecycleEvent.Kind.EXECUTE, "test.plugin", "tx-1", "tx-id-1"),
                 new PhysicsSettingsLifecycleEvent.Before(
                         PhysicsSettingsLifecycleEvent.Operation.REPLACE, "model-1", 1, 60),
+                new PhysicsSimulatorLifecycleEvent.Before(
+                        PhysicsSimulatorLifecycleEvent.Operation.CREATE_PRESET, Optional.of("PresetA")),
                 new PhysicsBakeLifecycleEvent.Before(PhysicsBakeLifecycleEvent.Mode.SYNC, "model-1", Optional.empty()),
                 new ModelTemplateLifecycleEvent.Before(ModelTemplateLifecycleEvent.Operation.APPLY, "tpl-1"),
                 new MeshEditLifecycleEvent.Before(MeshEditLifecycleEvent.Operation.ADD_POINTS, 2),
@@ -1686,15 +1701,33 @@ final class PythonSdkSyncContractDispatchTest {
 
             final PhysicsSettingsLifecycleEvent.Operation[] operations =
                     PhysicsSettingsLifecycleEvent.Operation.values();
-            assertEquals(7, operations.length);
+            assertEquals(8, operations.length);
             for (final PhysicsSettingsLifecycleEvent.Operation op : operations) {
                 try (var cb = PhysicsSettingsLifecycleEvent.BeforeVeto.openCallback(op, "model-py", 2, 60)) {
                     consumer.accept(cb.event());
                 }
                 consumer.accept(new PhysicsSettingsLifecycleEvent.Before(op, "model-py", 2, 60));
             }
-            assertEquals(7, syncCalls.get(), "All 7 BeforeVeto physics operations must dispatch synchronously");
-            assertEquals(7, asyncCalls.size(), "All 7 Before physics operations must dispatch asynchronously");
+            assertEquals(8, syncCalls.get(), "All 8 BeforeVeto physics operations must dispatch synchronously");
+            assertEquals(8, asyncCalls.size(), "All 8 Before physics operations must dispatch asynchronously");
+
+            final PhysicsSimulatorLifecycleEvent.Operation[] simOperations =
+                    PhysicsSimulatorLifecycleEvent.Operation.values();
+            assertEquals(14, simOperations.length);
+            for (final PhysicsSimulatorLifecycleEvent.Operation op : simOperations) {
+                try (var cb = PhysicsSimulatorLifecycleEvent.BeforeVeto.openCallback(op, Optional.of("subject"))) {
+                    consumer.accept(cb.event());
+                }
+                consumer.accept(new PhysicsSimulatorLifecycleEvent.Before(op, Optional.of("subject")));
+            }
+            assertEquals(
+                    8 + 14,
+                    syncCalls.get(),
+                    "All 14 BeforeVeto physics simulator operations must dispatch synchronously");
+            assertEquals(
+                    8 + 14,
+                    asyncCalls.size(),
+                    "All 14 Before physics simulator operations must dispatch asynchronously");
         } finally {
             scope.close();
             scheduler.shutdown();

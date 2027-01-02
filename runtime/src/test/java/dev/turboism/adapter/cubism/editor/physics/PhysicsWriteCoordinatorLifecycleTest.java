@@ -8,16 +8,20 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.editor.physics.simulator.PhysicsSimulatorLifecycleEvents;
+import dev.turboism.adapter.cubism.editor.physics.simulator.PhysicsSimulatorWriteCoordinator;
 import dev.turboism.core.event.PluginEventBus;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.PhysicsSimulatorLifecycleEvent;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService;
 import dev.turboism.testkit.RuntimeTestKit;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -67,10 +71,35 @@ public final class PhysicsWriteCoordinatorLifecycleTest {
                 lifecycleEvents, operation, modelIdentity, groupCount, settingFps, action, reachedResult);
     }
 
+    /**
+     * Test-only bridge allowing cross-package facade tests to invoke the package-private
+     * {@link PhysicsSimulatorWriteCoordinator#execute} entry point.
+     */
+    public static <T> T executeThroughSimulatorCoordinator(
+            final PhysicsSimulatorLifecycleEvents lifecycleEvents,
+            final PhysicsSimulatorLifecycleEvent.Operation operation,
+            final Optional<String> subjectId,
+            final Supplier<T> action,
+            final Predicate<T> reachedResult) {
+        return PhysicsSimulatorWriteCoordinator.execute(lifecycleEvents, operation, subjectId, action, reachedResult);
+    }
+
+    /**
+     * Test-only bridge allowing cross-package facade tests to invoke the package-private
+     * {@link PhysicsSimulatorWriteCoordinator#executeVoid} entry point.
+     */
+    public static void executeVoidThroughSimulatorCoordinator(
+            final PhysicsSimulatorLifecycleEvents lifecycleEvents,
+            final PhysicsSimulatorLifecycleEvent.Operation operation,
+            final Optional<String> subjectId,
+            final Runnable action) {
+        PhysicsSimulatorWriteCoordinator.executeVoid(lifecycleEvents, operation, subjectId, action);
+    }
+
     @Test
-    void operationEnumPreservesReplaceOrdinalAndCoversAllSevenWritePaths() {
+    void operationEnumPreservesReplaceOrdinalAndCoversAllEightWritePaths() {
         final PhysicsSettingsLifecycleEvent.Operation[] values = PhysicsSettingsLifecycleEvent.Operation.values();
-        assertEquals(7, values.length);
+        assertEquals(8, values.length);
         assertEquals(0, PhysicsSettingsLifecycleEvent.Operation.REPLACE.ordinal());
         assertEquals(PhysicsSettingsLifecycleEvent.Operation.APPLY_PRESET, values[1]);
         assertEquals(PhysicsSettingsLifecycleEvent.Operation.ADJUST_OUTPUT_SCALE, values[2]);
@@ -78,18 +107,158 @@ public final class PhysicsWriteCoordinatorLifecycleTest {
         assertEquals(PhysicsSettingsLifecycleEvent.Operation.RESET_CALCULATION_FPS, values[4]);
         assertEquals(PhysicsSettingsLifecycleEvent.Operation.CLEAN_INVALID_PARAMETERS, values[5]);
         assertEquals(PhysicsSettingsLifecycleEvent.Operation.SIMULATE_TRANSIENT, values[6]);
+        assertEquals(PhysicsSettingsLifecycleEvent.Operation.SIMULATE, values[7]);
+    }
+
+    @Test
+    void simulatorCoordinatorEmitsFourPhasesHonorsVetoUnconfirmedAndWorksWithoutActiveModel() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner owner = broker.admit("test.physics.simulator.coordinator");
+            owner.activate();
+            final PluginEventBus bus = new PluginEventBus(broker, owner.key(), PermissionChecker.allowAll());
+
+            final PhysicsSimulatorLifecycleEvents events = new PhysicsSimulatorLifecycleEvents();
+            events.attachEventBroker(broker);
+
+            final List<PhysicsSimulatorLifecycleEvent> recorded = new CopyOnWriteArrayList<>();
+            final AtomicBoolean vetoNext = new AtomicBoolean(false);
+            final AtomicReference<CountDownLatch> afterLatch = new AtomicReference<>(new CountDownLatch(1));
+
+            bus.subscribe(PhysicsSimulatorLifecycleEvent.BeforeVeto.class, event -> {
+                recorded.add(event);
+                if (vetoNext.get()) {
+                    event.cancel("sim-vetoed-" + event.operation().name());
+                }
+            });
+            bus.subscribe(PhysicsSimulatorLifecycleEvent.Before.class, recorded::add);
+            bus.subscribe(PhysicsSimulatorLifecycleEvent.On.class, recorded::add);
+            bus.subscribe(PhysicsSimulatorLifecycleEvent.After.class, event -> {
+                recorded.add(event);
+                afterLatch.get().countDown();
+            });
+
+            // Disconnect active model identity to verify global preset/simulator operations do not require one.
+            NativePhysicsSimulatorBridge.disconnectLifecycleEvents();
+
+            final PhysicsSimulatorLifecycleEvent.Operation[] ops = PhysicsSimulatorLifecycleEvent.Operation.values();
+            assertEquals(14, ops.length);
+            for (final PhysicsSimulatorLifecycleEvent.Operation op : ops) {
+                final Optional<String> subject = Optional.of("subject-" + op.name());
+
+                // 1. Vetoed path: mutation never executes, zero Before/On/After.
+                vetoNext.set(true);
+                recorded.clear();
+                final AtomicInteger mutations = new AtomicInteger();
+                final IllegalStateException vetoed = assertThrows(
+                        IllegalStateException.class,
+                        () -> PhysicsSimulatorWriteCoordinator.execute(events, op, subject, () -> {
+                            mutations.incrementAndGet();
+                            return "should-not-run";
+                        }));
+                assertTrue(vetoed.getMessage().contains("sim-vetoed-" + op.name()));
+                assertEquals(0, mutations.get(), "Vetoed operation must never run mutation for " + op);
+                assertEquals(1, recorded.size(), "Only BeforeVeto may fire when cancelled for " + op);
+                final PhysicsSimulatorLifecycleEvent.BeforeVeto vetoEvent =
+                        (PhysicsSimulatorLifecycleEvent.BeforeVeto) recorded.get(0);
+                assertEquals(op, vetoEvent.operation());
+                assertEquals(subject, vetoEvent.subjectId());
+
+                // 2. Admitted success path: BeforeVeto -> Before -> On -> After(succeeded=true).
+                vetoNext.set(false);
+                recorded.clear();
+                afterLatch.set(new CountDownLatch(1));
+                final String result = PhysicsSimulatorWriteCoordinator.execute(events, op, subject, () -> {
+                    mutations.incrementAndGet();
+                    return "ok-" + op.name();
+                });
+                assertEquals("ok-" + op.name(), result);
+                assertEquals(1, mutations.get());
+                assertTrue(afterLatch.get().await(5, TimeUnit.SECONDS), "Expected After for " + op);
+                assertEquals(
+                        1,
+                        recorded.stream()
+                                .filter(PhysicsSimulatorLifecycleEvent.BeforeVeto.class::isInstance)
+                                .count());
+                assertEquals(
+                        1,
+                        recorded.stream()
+                                .filter(PhysicsSimulatorLifecycleEvent.Before.class::isInstance)
+                                .count());
+                assertEquals(
+                        1,
+                        recorded.stream()
+                                .filter(PhysicsSimulatorLifecycleEvent.On.class::isInstance)
+                                .count());
+                final PhysicsSimulatorLifecycleEvent.After after = recorded.stream()
+                        .filter(PhysicsSimulatorLifecycleEvent.After.class::isInstance)
+                        .map(PhysicsSimulatorLifecycleEvent.After.class::cast)
+                        .findFirst()
+                        .orElseThrow();
+                assertTrue(after.succeeded(), "Expected succeeded=true for " + op);
+                assertEquals(op, after.operation());
+                assertEquals(subject, after.subjectId());
+
+                // 3. Unconfirmed outcome: BeforeVeto -> Before -> After(succeeded=false), zero On.
+                recorded.clear();
+                afterLatch.set(new CountDownLatch(1));
+                final String unconfirmed =
+                        PhysicsSimulatorWriteCoordinator.execute(events, op, subject, () -> "noop", value -> false);
+                assertEquals("noop", unconfirmed);
+                assertTrue(afterLatch.get().await(5, TimeUnit.SECONDS), "Expected After for unconfirmed " + op);
+                assertEquals(
+                        0,
+                        recorded.stream()
+                                .filter(PhysicsSimulatorLifecycleEvent.On.class::isInstance)
+                                .count(),
+                        "Unconfirmed operation must emit zero On for " + op);
+                final PhysicsSimulatorLifecycleEvent.After unconfirmedAfter = recorded.stream()
+                        .filter(PhysicsSimulatorLifecycleEvent.After.class::isInstance)
+                        .map(PhysicsSimulatorLifecycleEvent.After.class::cast)
+                        .findFirst()
+                        .orElseThrow();
+                assertFalse(unconfirmedAfter.succeeded(), "Expected succeeded=false for unconfirmed " + op);
+
+                // 4. Failure path: BeforeVeto -> Before -> After(succeeded=false), zero On.
+                recorded.clear();
+                afterLatch.set(new CountDownLatch(1));
+                assertThrows(
+                        IllegalStateException.class,
+                        () -> PhysicsSimulatorWriteCoordinator.execute(events, op, subject, () -> {
+                            throw new IllegalStateException("sim-boom-" + op.name());
+                        }));
+                assertTrue(afterLatch.get().await(5, TimeUnit.SECONDS), "Expected failure After for " + op);
+                assertEquals(
+                        0,
+                        recorded.stream()
+                                .filter(PhysicsSimulatorLifecycleEvent.On.class::isInstance)
+                                .count());
+                final PhysicsSimulatorLifecycleEvent.After failedAfter = recorded.stream()
+                        .filter(PhysicsSimulatorLifecycleEvent.After.class::isInstance)
+                        .map(PhysicsSimulatorLifecycleEvent.After.class::cast)
+                        .findFirst()
+                        .orElseThrow();
+                assertFalse(failedAfter.succeeded());
+            }
+        } finally {
+            scheduler.shutdown();
+        }
     }
 
     @Test
     void bridgeLifecycleBindingResolvesModelIdentityAndClearsOnDisconnect() {
         final PhysicsSettingsLifecycleEvents events = new PhysicsSettingsLifecycleEvents();
+        final PhysicsSimulatorLifecycleEvents simulatorEvents = new PhysicsSimulatorLifecycleEvents();
         try {
             NativePhysicsSimulatorBridge.disconnectLifecycleEvents();
             assertNull(NativePhysicsSimulatorBridge.lifecycleEvents());
+            assertNull(NativePhysicsSimulatorBridge.simulatorLifecycleEvents());
             assertEquals("active-model", NativePhysicsSimulatorBridge.resolveModelIdentity());
 
-            NativePhysicsSimulatorBridge.connectLifecycleEvents(events, () -> "model-live-42");
+            NativePhysicsSimulatorBridge.connectLifecycleEvents(events, simulatorEvents, () -> "model-live-42");
             assertSame(events, NativePhysicsSimulatorBridge.lifecycleEvents());
+            assertSame(simulatorEvents, NativePhysicsSimulatorBridge.simulatorLifecycleEvents());
             assertEquals("model-live-42", NativePhysicsSimulatorBridge.resolveModelIdentity());
 
             NativePhysicsSimulatorBridge.connectLifecycleEvents(events, () -> "   ");
@@ -102,6 +271,7 @@ public final class PhysicsWriteCoordinatorLifecycleTest {
 
             NativePhysicsSimulatorBridge.disconnectAuthoringRuntime();
             assertNull(NativePhysicsSimulatorBridge.lifecycleEvents());
+            assertNull(NativePhysicsSimulatorBridge.simulatorLifecycleEvents());
             assertEquals("active-model", NativePhysicsSimulatorBridge.resolveModelIdentity());
         } finally {
             NativePhysicsSimulatorBridge.disconnectLifecycleEvents();
