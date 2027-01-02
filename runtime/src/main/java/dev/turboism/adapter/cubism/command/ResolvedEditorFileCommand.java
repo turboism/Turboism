@@ -80,7 +80,8 @@ public record ResolvedEditorFileCommand(
 
     boolean runsOffEdt() {
         return switch (command) {
-            case REIMPORT_PSD,
+            case OPEN,
+                    REIMPORT_PSD,
                     IMPORT_MOTION,
                     IMPORT_SCENE_FROM_ANIMATION,
                     EXPORT_MODEL_PART_PACKAGE,
