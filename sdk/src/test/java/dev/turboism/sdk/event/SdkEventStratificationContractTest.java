@@ -16,6 +16,8 @@ import java.util.EnumMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
@@ -282,5 +284,148 @@ class SdkEventStratificationContractTest {
 
         assertFalse(TurboismEvent.includesSynchronousSubtypes(selectionChanged));
         assertTrue(TurboismEvent.allowsThreadAffinity(selectionChanged, EventThreadAffinity.UI));
+    }
+
+    @Test
+    void eventContractsDocMatchesSdkEventStratification() throws IOException {
+        final String docRelativePath = "docs/architecture/EVENT_CONTRACTS.md";
+        final String contractsText = Files.readString(locateDoc(docRelativePath));
+
+        // 1. Tier 1: Three-Phase Lifecycle / Operation Events
+        final Pattern tier1HeadingPattern =
+                Pattern.compile("^#### Complete Tier 1 Inventory \\((\\d+) families\\)$", Pattern.MULTILINE);
+        final Matcher tier1Heading = tier1HeadingPattern.matcher(contractsText);
+        assertTrue(
+                tier1Heading.find(),
+                docRelativePath + " must contain heading '#### Complete Tier 1 Inventory (<N> families)'");
+        final int declaredTier1Count = Integer.parseInt(tier1Heading.group(1));
+        assertEquals(
+                TIER_1_THREE_PHASE_EVENTS.size(),
+                declaredTier1Count,
+                () -> docRelativePath
+                        + " section 'Complete Tier 1 Inventory' declared count mismatch: expected "
+                        + TIER_1_THREE_PHASE_EVENTS.size()
+                        + " but found "
+                        + declaredTier1Count);
+        final String tier1Section = sliceUntil(contractsText, tier1Heading.end(), "\n### ");
+        final Set<String> documentedTier1 = parseFqcnEntries(
+                docRelativePath,
+                "Complete Tier 1 Inventory",
+                tier1Section,
+                Pattern.compile(
+                        "^\\|\\s*`([A-Z][A-Za-z0-9_]*Event)`\\s*\\|\\s*`([a-z0-9_.]+)`\\s*\\|", Pattern.MULTILINE));
+        assertExactEventSet(docRelativePath, "Complete Tier 1 Inventory", TIER_1_THREE_PHASE_EVENTS, documentedTier1);
+
+        // 2. Tier 2: EventBus-Deliverable Single-Point Events
+        final Pattern tier2BusHeadingPattern = Pattern.compile(
+                "^#### EventBus-Deliverable Single-Point Events \\(`implements TurboismEvent`, (\\d+) types\\)$",
+                Pattern.MULTILINE);
+        final Matcher tier2BusHeading = tier2BusHeadingPattern.matcher(contractsText);
+        assertTrue(
+                tier2BusHeading.find(),
+                docRelativePath
+                        + " must contain heading '#### EventBus-Deliverable Single-Point Events "
+                        + "(`implements TurboismEvent`, <N> types)'");
+        final int declaredTier2BusCount = Integer.parseInt(tier2BusHeading.group(1));
+        assertEquals(
+                TIER_2_SINGLE_POINT_BUS_EVENTS.size(),
+                declaredTier2BusCount,
+                () -> docRelativePath
+                        + " section 'EventBus-Deliverable Single-Point Events' declared count mismatch: expected "
+                        + TIER_2_SINGLE_POINT_BUS_EVENTS.size()
+                        + " but found "
+                        + declaredTier2BusCount);
+        final String tier2BusSection = sliceUntil(contractsText, tier2BusHeading.end(), "\n#### ");
+        final Set<String> documentedTier2Bus = parseFqcnEntries(
+                docRelativePath,
+                "EventBus-Deliverable Single-Point Events",
+                tier2BusSection,
+                Pattern.compile("^[ ]*-\\s*`([A-Z][A-Za-z0-9_]*Event)`\\s*\\(`([a-z0-9_.]+)`\\)", Pattern.MULTILINE));
+        assertExactEventSet(
+                docRelativePath,
+                "EventBus-Deliverable Single-Point Events",
+                TIER_2_SINGLE_POINT_BUS_EVENTS,
+                documentedTier2Bus);
+
+        // 3. Tier 2: Value / Input Payload Carriers
+        final Pattern tier2CarrierHeadingPattern = Pattern.compile(
+                "^#### Value / Input Payload Carriers \\(Non-`EventBus`, (\\d+) types\\)$", Pattern.MULTILINE);
+        final Matcher tier2CarrierHeading = tier2CarrierHeadingPattern.matcher(contractsText);
+        assertTrue(
+                tier2CarrierHeading.find(),
+                docRelativePath
+                        + " must contain heading '#### Value / Input Payload Carriers (Non-`EventBus`, <N> types)'");
+        final int declaredTier2CarrierCount = Integer.parseInt(tier2CarrierHeading.group(1));
+        assertEquals(
+                TIER_2_VALUE_CARRIER_EVENTS.size(),
+                declaredTier2CarrierCount,
+                () -> docRelativePath
+                        + " section 'Value / Input Payload Carriers' declared count mismatch: expected "
+                        + TIER_2_VALUE_CARRIER_EVENTS.size()
+                        + " but found "
+                        + declaredTier2CarrierCount);
+        final String tier2CarrierSection = sliceUntil(contractsText, tier2CarrierHeading.end(), "\n## ");
+        final Set<String> documentedTier2Carriers = parseFqcnEntries(
+                docRelativePath,
+                "Value / Input Payload Carriers",
+                tier2CarrierSection,
+                Pattern.compile("^[ ]*-\\s*`([A-Z][A-Za-z0-9_]*Event)`\\s*\\(`([a-z0-9_.]+)`\\)", Pattern.MULTILINE));
+        assertExactEventSet(
+                docRelativePath,
+                "Value / Input Payload Carriers",
+                TIER_2_VALUE_CARRIER_EVENTS,
+                documentedTier2Carriers);
+    }
+
+    private static Set<String> parseFqcnEntries(
+            final String docPath, final String sectionName, final String sectionText, final Pattern entryPattern) {
+        final Set<String> fqcns = new TreeSet<>();
+        final Matcher matcher = entryPattern.matcher(sectionText);
+        while (matcher.find()) {
+            final String simpleName = matcher.group(1);
+            final String packageName = matcher.group(2);
+            final String fqcn = packageName + "." + simpleName;
+            assertTrue(
+                    fqcns.add(fqcn),
+                    () -> docPath + " section '" + sectionName + "' lists duplicate event entry: " + fqcn);
+        }
+        return fqcns;
+    }
+
+    private static String sliceUntil(final String text, final int start, final String nextBoundary) {
+        final int end = text.indexOf(nextBoundary, start);
+        return end >= 0 ? text.substring(start, end) : text.substring(start);
+    }
+
+    private static void assertExactEventSet(
+            final String docPath, final String sectionName, final Set<String> expected, final Set<String> actual) {
+        final Set<String> missing = new TreeSet<>(expected);
+        missing.removeAll(actual);
+        final Set<String> extra = new TreeSet<>(actual);
+        extra.removeAll(expected);
+        assertTrue(
+                missing.isEmpty() && extra.isEmpty(),
+                () -> docPath
+                        + " section '"
+                        + sectionName
+                        + "' event set mismatch (expected "
+                        + expected.size()
+                        + ", actual "
+                        + actual.size()
+                        + "): missing="
+                        + missing
+                        + ", extra="
+                        + extra);
+    }
+
+    private static Path locateDoc(final String relativePath) {
+        final Path cwd = Path.of("").toAbsolutePath().normalize();
+        for (Path dir = cwd; dir != null; dir = dir.getParent()) {
+            final Path candidate = dir.resolve(relativePath);
+            if (Files.isRegularFile(candidate)) {
+                return candidate;
+            }
+        }
+        throw new IllegalStateException("Unable to locate " + relativePath + " from " + cwd);
     }
 }

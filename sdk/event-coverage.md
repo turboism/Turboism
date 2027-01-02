@@ -278,20 +278,20 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
 ## Synchronous delivery contracts vs asynchronous observations
 
 Every concrete SDK `TurboismEvent` declares its authoritative delivery mode via
-`@TurboismEvent.Delivery(TurboismEvent.DeliveryMode)` (72 synchronous types and
-110 asynchronous types). `EventThreadAffinity.UI` is strictly rejected — at
+`@TurboismEvent.Delivery(TurboismEvent.DeliveryMode)` (92 synchronous types and
+130 asynchronous types). `EventThreadAffinity.UI` is strictly rejected — at
 compile time and across all runtime subscription entrypoints — for every
 synchronous event and for any supertype or sealed family root containing
 synchronous subtypes.
 
-- **Synchronous intercept (`SYNCHRONOUS_INTERCEPT`, 38 types)**:
-  The thirteen object-state `Before` families (`ParameterValueEvent`,
+- **Synchronous intercept (`SYNCHRONOUS_INTERCEPT`, 48 types)**:
+  The 13 object-state `Before` families (`ParameterValueEvent`,
   `PartOpacityEvent`, `PartNameEvent`, `DrawableOpacityEvent`,
   `DrawableVisibilityEvent`, `DrawableLockEvent`, `DrawableGeometryEvent`,
   `DeformerOpacityEvent`, `DeformerVisibilityEvent`, `DeformerLockEvent`,
   `WarpDeformerGridEvent`, `RotationDeformerBaseAngleEvent`, and
   `RotationDeformerFormEvent`), `PluginConfigChangedEvent.Before`, and the
-  twenty-five pre-veto states (`ProjectFileLifecycleEvent.BeforeVeto`,
+  34 pre-veto states (`ProjectFileLifecycleEvent.BeforeVeto`,
   `EditorExitEvent.BeforeVeto`, `ActionInvocationEvent.BeforeVeto`,
   `BackupLifecycleEvent.BeforeVeto`, `DocumentArchiveLifecycleEvent.BeforeVeto`,
   `ExportLifecycleEvent.BeforeVeto`,
@@ -324,7 +324,7 @@ synchronous subtypes.
   `ModelingCommandLifecycleEvent.BeforeVeto`, and
   `WorkspaceLifecycleEvent.BeforeVeto`) implement `CancellableEvent`. Each
   subscriber receives a callback-scoped event synchronously on the calling
-  thread (blocking for both Java and Python plugins). Receiving the thirteen
+  thread (blocking for both Java and Python plugins). Receiving the 13
   object-state `Before` transforms requires `turboism.cubism.model.intercept`,
   including delivery through either wildcard root.
 - **Synchronous lifecycle barriers (`SYNCHRONOUS_LIFECYCLE_BARRIER`, 6 types)**:
@@ -333,9 +333,10 @@ synchronous subtypes.
   via `publishRuntimeSync` so both Java and Python subscribers complete before
   editor exit or file operations settle, with bounded timeout and
   shutdown/unload deadlock protection for Python callbacks.
-- **Synchronous read-only observations (`SYNCHRONOUS_OBSERVATION`, 28 types)**:
+- **Synchronous read-only observations (`SYNCHRONOUS_OBSERVATION`, 38 types)**:
   Immutable observational `Before` records — `ActionInvocationEvent.Before`,
   `AnimationParameterBookmarkLifecycleEvent.Before`,
+  `AnimationParameterGroupLifecycleEvent.Before`,
   `AnimationResourceLifecycleEvent.Before`,
   `AppearanceChangedEvent.Before`, `ArtMeshMirrorLifecycleEvent.Before`,
   `AuthoringTransactionLifecycleEvent.Before`,
@@ -365,7 +366,7 @@ synchronous subtypes.
   delivered one-way asynchronously with slow-delivery telemetry for Python
   subscribers to avoid blocking the host UI. Subscribers cannot veto or mutate
   the operation through them.
-- **Asynchronous observations (`ASYNC`, 108 types)**:
+- **Asynchronous observations (`ASYNC`, 130 types)**:
   All remaining `On`, `After`, `Failed`, and single-point fact/telemetry events are
   queued through the per-owner asynchronous mailbox. Java plugins support both
   `EventThreadAffinity.ASYNC` and `EventThreadAffinity.UI`, whereas
@@ -375,7 +376,23 @@ synchronous subtypes.
   `UnsupportedOperationException`); marshal UI or authoring work via
   `UiScheduler.runOnUiThread` or `AuthoringTransactionService`.
 
-- For the twenty-three `BeforeVeto` states: `HistoryLifecycleEvent.BeforeVeto` covers the
+- For the 34 `BeforeVeto` states: `ProjectFileLifecycleEvent.BeforeVeto` covers
+  model and animation project-file operations (`ProjectFileOperation`) before
+  host execution; `EditorExitEvent.BeforeVeto` covers Cubism Editor exit
+  requests before shutdown proceeds; `ActionInvocationEvent.BeforeVeto` covers
+  action invocations before the runtime accepts and schedules the handler;
+  `BackupLifecycleEvent.BeforeVeto` covers auto-backup passes before a pass
+  starts; `DocumentArchiveLifecycleEvent.BeforeVeto` covers document archive
+  extension operations (`WRITE`, `REMOVE`, `LOAD`, `PERSIST`, `EXPORT`, and
+  `APPLY_SETTINGS`); `ExportLifecycleEvent.BeforeVeto` covers native Export
+  Settings confirmation, protected export orchestration, and programmatic SDK
+  export commands; `ImportLifecycleEvent.BeforeVeto` covers document-mutating
+  SDK import commands (`CSV_IMPORT_MODEL_IDS`, `CSV_IMPORT_MODEL_IDS_PARAMETER`,
+  `IMPORT_MODEL_PART_PACKAGE`, `IMPORT_SCENE_FROM_ANIMATION`, `IMPORT_MOTION`)
+  and `PartPackageService.importParts`;
+  `ExternalAppLinkLifecycleEvent.BeforeVeto` covers write operations on the
+  Cubism Editor external-application WebSocket link service;
+  `HistoryLifecycleEvent.BeforeVeto` covers the
   programmatic history move and every verified `CUndoManager` entry (`addEdit`,
   `undo`, `redo`, `clear`, `revert`, `undoRedoTo`);
   `EditorClipboardLifecycleEvent.BeforeVeto` covers the programmatic
@@ -413,7 +430,7 @@ synchronous subtypes.
   and `REIMPORT_PSD_REPLACE_RAW_IMAGES`;
   `AnimationResourceLifecycleEvent.BeforeVeto` covers `REPLACE_MODEL`,
   `REPLACE_MODEL_RESOURCE`, `RENAME_RESOURCE`, `RELINK_RESOURCE`,
-  `CREATE_GROUP`, `RENAME_GROUP`, `MOVE_ENTRY`, and `REMOVE_GROUP`; and
+  `CREATE_GROUP`, `RENAME_GROUP`, `MOVE_ENTRY`, and `REMOVE_GROUP`;
   `ParameterStructureLifecycleEvent.BeforeVeto` covers `CREATE_PARAMETER`,
   `CREATE_PARAMETERS_BATCH`, `COPY_PARAMETER`, `REMOVE_PARAMETER`,
   `REMOVE_PARAMETERS_BATCH`, `CREATE_GROUP`, `REMOVE_GROUP`, `RENAME_GROUP`,
@@ -423,11 +440,16 @@ synchronous subtypes.
   `AnimationParameterBookmarkLifecycleEvent.BeforeVeto` covers `CREATE_LABEL`,
   `RENAME_LABEL`, `UPDATE_LABEL_PARAMETERS`, `UPDATE_LABEL_POSITION`,
   `DELETE_LABEL`, `MOVE_LABEL`, `MOVE_CARRIER_TRACK`, and `COPY_LABELS`;
+  `AnimationParameterGroupLifecycleEvent.BeforeVeto` covers animation parameter
+  group property edits (`SET_SHY_MODE`, `SET_FREEZE_MODE`, `SET_EXPANDED`),
+  parameter-group frame-step edits (`CREATE_FRAME_STEP_ATTRIBUTE`,
+  `SET_FRAME_STEP_ATTRIBUTE`, `DELETE_FRAME_STEP_ATTRIBUTE`), and
+  visual-default track frame-step edits (`SET_VISUAL_FRAME_STEP_ATTRIBUTE`);
   `OwViewerLifecycleEvent.BeforeVeto` covers all OW viewer and MotionSync
   preset write operations across Expression/Pose, MotionSync presets/OW audio,
   OW hit areas, OW motions, OW user data, OW model settings, and OW project
   persistence/dirty state (excluding view-only `OwPreviewService`
-  camera/background/FPS controls); and
+  camera/background/FPS controls);
   `MirrorRelationLifecycleEvent.BeforeVeto` covers `DUPLICATE_MIRRORED`,
   `SYNC_NOW`, `ACTIVATE_RELATION`, `UPDATE_RELATION`, and `SELECT_TARGETS`;
   `DeformBrushLifecycleEvent.BeforeVeto` covers `UPDATE_SETTINGS`, `SET_SHAPE`,
@@ -451,7 +473,12 @@ synchronous subtypes.
   `WorkspaceLifecycleEvent.BeforeVeto` covers `SWITCH`, `UPDATE_DEFAULT`, and
   `RESET_DEFAULT` via `WorkspaceService`.
   Each requires its own interception permission
-  (`turboism.cubism.history.intercept`, `turboism.cubism.clipboard.intercept`,
+  (`turboism.cubism.project.intercept`, `turboism.cubism.editor.intercept`,
+  `turboism.action.invocation.intercept`, `turboism.cubism.backup.intercept`,
+  `turboism.cubism.archive.intercept`, `turboism.cubism.export.intercept`,
+  `turboism.cubism.import.intercept`,
+  `turboism.cubism.external-app-link.intercept`,
+  `turboism.cubism.history.intercept`, `turboism.cubism.clipboard.intercept`,
   `turboism.cubism.texture-atlas.intercept`,
   `turboism.cubism.edit-session.intercept`,
   `turboism.cubism.temporary-deform.intercept`,
@@ -466,6 +493,7 @@ synchronous subtypes.
   `turboism.cubism.parameter-structure.intercept`,
   `turboism.cubism.shape-copy-paste.intercept`,
   `turboism.cubism.animation-parameter-bookmark.intercept`,
+  `turboism.cubism.model.intercept`,
   `turboism.cubism.ow-viewer.intercept`,
   `turboism.cubism.mirror-relation.intercept`,
   `turboism.cubism.deform-brush.intercept`,
