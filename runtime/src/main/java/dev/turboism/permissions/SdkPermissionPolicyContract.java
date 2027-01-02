@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import dev.turboism.runtime.json.RuntimeJson;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.permission.PermissionIds;
+import dev.turboism.sdk.plugin.PluginContext;
+import dev.turboism.sdk.plugin.PluginServiceDirectory;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -42,18 +44,37 @@ public final class SdkPermissionPolicyContract {
     private final List<ServicePolicy> preFacadeGatewayPolicies;
     private final List<ServicePolicy> postFacadeGatewayPolicies;
     private final EventPolicy eventPolicy;
+    private final Set<Class<?>> unprivilegedValueTypes;
+    private final Set<Class<?>> unprivilegedInfrastructureTypes;
+    private final Set<Class<?>> unprivilegedStaticParamTypes;
 
     private SdkPermissionPolicyContract(
             final List<ServiceGate> serviceGateRows,
             final Map<Class<?>, ServicePolicy> servicesByApi,
             final List<ServicePolicy> preFacadeGatewayPolicies,
             final List<ServicePolicy> postFacadeGatewayPolicies,
-            final EventPolicy eventPolicy) {
+            final EventPolicy eventPolicy,
+            final Set<Class<?>> unprivilegedValueTypes,
+            final Set<Class<?>> unprivilegedInfrastructureTypes) {
         this.serviceGateRows = List.copyOf(serviceGateRows);
         this.servicesByApi = Map.copyOf(servicesByApi);
         this.preFacadeGatewayPolicies = List.copyOf(preFacadeGatewayPolicies);
         this.postFacadeGatewayPolicies = List.copyOf(postFacadeGatewayPolicies);
         this.eventPolicy = Objects.requireNonNull(eventPolicy, "eventPolicy");
+        this.unprivilegedValueTypes = Set.copyOf(unprivilegedValueTypes);
+        this.unprivilegedInfrastructureTypes = Set.copyOf(unprivilegedInfrastructureTypes);
+        final Set<Class<?>> staticParamTypes = new LinkedHashSet<>(this.unprivilegedValueTypes);
+        for (final Class<?> infraType : this.unprivilegedInfrastructureTypes) {
+            if (infraType == PluginContext.class || infraType == PluginServiceDirectory.class) {
+                continue;
+            }
+            final ServicePolicy policy = this.servicesByApi.get(infraType);
+            if (policy != null && policy.topLevelService()) {
+                continue;
+            }
+            staticParamTypes.add(infraType);
+        }
+        this.unprivilegedStaticParamTypes = Set.copyOf(staticParamTypes);
     }
 
     /**
@@ -130,7 +151,32 @@ public final class SdkPermissionPolicyContract {
         }
 
         final EventPolicy events = parseEventPolicy(root.get("events"), classLoader);
-        return new SdkPermissionPolicyContract(gateRows, byApi, preFacade, postFacade, events);
+        final Set<Class<?>> unprivilegedValueTypes =
+                parseTypeSet(root.get("unprivilegedValueTypes"), "unprivilegedValueTypes", classLoader);
+        final Set<Class<?>> unprivilegedInfrastructureTypes = parseTypeSet(
+                root.get("unprivilegedInfrastructureTypes"), "unprivilegedInfrastructureTypes", classLoader);
+        for (final Class<?> valueType : unprivilegedValueTypes) {
+            if (unprivilegedInfrastructureTypes.contains(valueType)) {
+                throw new IllegalStateException("SDK permission policy type cannot be in both "
+                        + "unprivilegedValueTypes and unprivilegedInfrastructureTypes: "
+                        + valueType.getName());
+            }
+            final ServicePolicy conflicting = byApi.get(valueType);
+            if (conflicting != null
+                    && (conflicting.topLevelService() || conflicting.serviceGate() || conflicting.gateway() != null)) {
+                throw new IllegalStateException("SDK permission policy unprivilegedValueTypes entry "
+                        + valueType.getName()
+                        + " conflicts with service policy");
+            }
+        }
+        return new SdkPermissionPolicyContract(
+                gateRows,
+                byApi,
+                preFacade,
+                postFacade,
+                events,
+                unprivilegedValueTypes,
+                unprivilegedInfrastructureTypes);
     }
 
     private static SdkPermissionPolicyContract loadFromResource() {
@@ -226,6 +272,77 @@ public final class SdkPermissionPolicyContract {
      */
     public EventPolicy eventPolicy() {
         return eventPolicy;
+    }
+
+    /**
+     * Returns all SDK types declared as unprivileged pure value objects or in-memory builders.
+     *
+     * @return immutable set of unprivileged value types
+     */
+    public Set<Class<?>> unprivilegedValueTypes() {
+        return unprivilegedValueTypes;
+    }
+
+    /**
+     * Returns whether {@code type} is declared in {@code unprivilegedValueTypes}.
+     *
+     * @param type SDK class or interface
+     * @return {@code true} when declared as an unprivileged value type
+     */
+    public boolean isUnprivilegedValueType(final Class<?> type) {
+        return type != null && unprivilegedValueTypes.contains(type);
+    }
+
+    /**
+     * Returns all SDK types declared as unprivileged core infrastructure.
+     *
+     * @return immutable set of unprivileged infrastructure types
+     */
+    public Set<Class<?>> unprivilegedInfrastructureTypes() {
+        return unprivilegedInfrastructureTypes;
+    }
+
+    /**
+     * Returns whether {@code type} is declared in {@code unprivilegedInfrastructureTypes}.
+     *
+     * @param type SDK class or interface
+     * @return {@code true} when declared as an unprivileged infrastructure type
+     */
+    public boolean isUnprivilegedInfrastructureType(final Class<?> type) {
+        return type != null && unprivilegedInfrastructureTypes.contains(type);
+    }
+
+    /**
+     * Returns all unprivileged SDK types that may be passed as static-method or constructor
+     * arguments without requiring a static permission manifest entry (all
+     * {@code unprivilegedValueTypes} plus non-top-level, non-context/directory
+     * {@code unprivilegedInfrastructureTypes}).
+     *
+     * @return immutable set of unprivileged static/constructor parameter types
+     */
+    public Set<Class<?>> unprivilegedStaticParamTypes() {
+        return unprivilegedStaticParamTypes;
+    }
+
+    private static Set<Class<?>> parseTypeSet(
+            final JsonNode node, final String context, final ClassLoader classLoader) {
+        if (node == null || !node.isArray() || node.isEmpty()) {
+            throw new IllegalStateException(
+                    "SDK permission policy contract '" + context + "' must be a non-empty JSON array");
+        }
+        final Set<Class<?>> types = new LinkedHashSet<>();
+        int index = 0;
+        for (final JsonNode item : node) {
+            if (item == null || !item.isTextual() || item.asText().isBlank()) {
+                throw new IllegalStateException(context + "[" + index + "] must be a non-blank class name");
+            }
+            final Class<?> resolved = resolveClass(item.asText(), classLoader);
+            if (!types.add(resolved)) {
+                throw new IllegalStateException("Duplicate entry in " + context + ": " + resolved.getName());
+            }
+            index++;
+        }
+        return Set.copyOf(types);
     }
 
     private static ServicePolicy parseServicePolicy(

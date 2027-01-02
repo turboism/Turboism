@@ -26,7 +26,25 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[2]
+
+def _repo_root(anchor: Path | str = __file__) -> Path:
+    """Resolve the Turboism repository root by searching upward from ``anchor``."""
+    path = Path(anchor).resolve()
+    root = next(
+        (
+            p
+            for p in (path, *path.parents)
+            if (p / "gradle/common-java.gradle.kts").is_file()
+            or ((p / "settings.gradle.kts").is_file() and (p / "scripts").is_dir())
+        ),
+        None,
+    )
+    if root is None:
+        raise ValueError(f"no Turboism repository root above {path}")
+    return root
+
+
+ROOT = _repo_root()
 _PREVIEW_DIR = str(Path(__file__).resolve().parent)
 _SCRIPTS_DIR = str(ROOT / "scripts")
 _DEV_DIR = str(ROOT / "scripts" / "dev")

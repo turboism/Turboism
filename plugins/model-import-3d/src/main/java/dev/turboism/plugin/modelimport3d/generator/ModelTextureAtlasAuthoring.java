@@ -97,8 +97,10 @@ public final class ModelTextureAtlasAuthoring {
         }
 
         // Fail-closed verification: every mesh must resolve to its expected atlas page
+        final var observedInputs = textures.textureInputs(meshIds);
         for (var meshId : meshIds) {
-            var input = textures.textureInput(meshId)
+            var observed = observedInputs.get(meshId);
+            var input = (observed == null ? Optional.<ArtMeshTextureInput>empty() : observed)
                     .orElseThrow(
                             () -> new IllegalStateException("Mesh lacks texture input after atlas append: " + meshId));
             if (input.kind() != ArtMeshTextureInput.Kind.TEXTURE_ATLAS_REGION) {
