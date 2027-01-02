@@ -10934,6 +10934,14 @@
         "descriptor": "(Lorg/jdom/Element;Lcom/live2d/serialize/XmlReader;)V"
       } ]
     },
+    "type.CParameterGuid.a": {
+      "expectedSuperName": "java/lang/Object",
+      "requiredMembers": [ {
+        "memberKind": "method",
+        "name": "a",
+        "descriptor": "()Lcom/live2d/type/CParameterGuid;"
+      } ]
+    },
     "type.CPartGuid": {
       "expectedSuperName": "com/live2d/type/CParameterControllableGuid",
       "requiredMembers": [ {
