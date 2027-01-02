@@ -230,22 +230,31 @@ final class PaletteFlyoutHostTest {
                     final VerticalToolbarFlyout.SharedHost dockHost = new VerticalToolbarFlyout.SharedHost();
                     dockHostHolder[0] = dockHost;
                     final JPanel inlineA = new JPanel();
-                    final JPanel inlineB = new JPanel();
                     final Object floatingTokenA = dockHost.show(
                             new FlyoutAnchor(dockedAnchorA, true),
                             "Deformer",
                             inlineA,
                             VerticalToolbarFlyout.PALETTE_SIZE,
                             dockReleasedA::incrementAndGet);
+                    floatingTokenAHolder[0] = floatingTokenA;
+                    dockDialogAHolder[0] = dockHost.dialogForTest(floatingTokenA);
+                });
+
+                // Flushes X11 MapNotify for dialogA before dialogB resizes it during relayout.
+                Toolkit.getDefaultToolkit().sync();
+                SwingUtilities.invokeAndWait(() -> {});
+
+                SwingUtilities.invokeAndWait(() -> {
+                    final JPanel dockedAnchorB = dockedAnchorBHolder[0];
+                    final VerticalToolbarFlyout.SharedHost dockHost = dockHostHolder[0];
+                    final JPanel inlineB = new JPanel();
                     final Object floatingTokenB = dockHost.show(
                             new FlyoutAnchor(dockedAnchorB, true),
                             "Parts",
                             inlineB,
                             VerticalToolbarFlyout.PALETTE_SIZE,
                             dockReleasedB::incrementAndGet);
-                    floatingTokenAHolder[0] = floatingTokenA;
                     floatingTokenBHolder[0] = floatingTokenB;
-                    dockDialogAHolder[0] = dockHost.dialogForTest(floatingTokenA);
                     dockDialogBHolder[0] = dockHost.dialogForTest(floatingTokenB);
                 });
 
