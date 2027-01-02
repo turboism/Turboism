@@ -1,7 +1,9 @@
 package dev.turboism.adapter.cubism.editor.bridge;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.editor.EditorTestFixtures;
@@ -9,17 +11,22 @@ import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
+import dev.turboism.mapping.verification.VerifiedAccessException;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorParameterControllerTimelineSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorParameterControllerWriteSelectorContract;
 import dev.turboism.sdk.cubism.model.ParameterControllers;
+import dev.turboism.ui.host.EdtDispatch;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.IntConsumer;
+import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -269,6 +276,180 @@ final class ParameterControllerHostAndReadSupportTest {
         assertEquals(List.of(), host.bakeUtils.refreshedFrames);
     }
 
+    @Test
+    void refreshPreviewCacheFromBackgroundThreadDispatchesBoundedBatchesWithBakeSessionLifecycle() {
+        final FakeHost host = new FakeHost();
+        final VerifiedMemberResolver resolver = host.resolver(true);
+        final TestSupport support = new TestSupport(resolver);
+        final FakeProviderScene scene = new FakeProviderScene(List.of(), null);
+        final Object model = new Object();
+
+        final int batchSize = ParameterControllerBakeAndCacheOps.PREVIEW_CACHE_BATCH_MAX_FRAMES;
+        final int totalFrames = batchSize * 2 + 8; // 3 full/partial batches
+        scene.movieInfo.workspaceStart = 0;
+        scene.movieInfo.workspaceEnd = totalFrames - 1;
+        host.bakeUtils.frameCached.clear();
+
+        final List<Integer> guardDepths = new ArrayList<>();
+        final AtomicBoolean allFramesSawActiveBakeSession = new AtomicBoolean(true);
+        host.bakeUtils.onRefreshPreviewCacheFrame = frame -> {
+            if (!AnimationBakingBridge.isBakingActive() || AnimationBakingBridge.activeSessionDepth() != 1) {
+                allFramesSawActiveBakeSession.set(false);
+            }
+        };
+
+        final long dispatchesBefore = EdtDispatch.threadContention().calls();
+        assertTrue(support.refreshPreviewCacheForScene(
+                (id, m) -> guardDepths.add(AnimationBakingBridge.activeSessionDepth()), "model-1", scene, model));
+        final long dispatchesAfter = EdtDispatch.threadContention().calls();
+
+        // 1 init dispatch + 3 batch dispatches = 4 off-EDT dispatches.
+        assertEquals(4L, dispatchesAfter - dispatchesBefore);
+        assertEquals(totalFrames, host.bakeUtils.refreshedFrames.size());
+        for (int i = 0; i < totalFrames; i++) {
+            assertEquals(i, host.bakeUtils.refreshedFrames.get(i));
+        }
+        assertTrue(allFramesSawActiveBakeSession.get(), "every refreshed frame must run inside an active bake session");
+        assertFalse(AnimationBakingBridge.isBakingActive());
+        assertEquals(0, AnimationBakingBridge.activeSessionDepth());
+        // Init checks guard at depth 0; each of the 3 batches checks guard before enterBakeSession (depth 0)
+        // and before exitBakeSession (depth 1), proving the session exited cleanly between every batch.
+        assertEquals(List.of(0, 0, 1, 0, 1, 0, 1), guardDepths);
+    }
+
+    @Test
+    void refreshPreviewCacheAbortsRemainingBatchesWhenModelGuardBecomesStaleBetweenBatches() {
+        final FakeHost host = new FakeHost();
+        final VerifiedMemberResolver resolver = host.resolver(true);
+        final TestSupport support = new TestSupport(resolver);
+        final FakeProviderScene scene = new FakeProviderScene(List.of(), null);
+        final Object model = new Object();
+
+        final int batchSize = ParameterControllerBakeAndCacheOps.PREVIEW_CACHE_BATCH_MAX_FRAMES;
+        scene.movieInfo.workspaceStart = 0;
+        scene.movieInfo.workspaceEnd = batchSize * 3 - 1;
+        host.bakeUtils.frameCached.clear();
+
+        final AtomicInteger guardCalls = new AtomicInteger();
+        final IllegalStateException stale = assertThrows(
+                IllegalStateException.class,
+                () -> support.refreshPreviewCacheForScene(
+                        (id, m) -> {
+                            // Call 1: init, Call 2: batch 1 start, Call 3: batch 1 end, Call 4: batch 2 start -> stale!
+                            if (guardCalls.incrementAndGet() == 4) {
+                                throw new IllegalStateException("model-stale-between-batches");
+                            }
+                        },
+                        "model-1",
+                        scene,
+                        model));
+        assertTrue(stale.getMessage().contains("model-stale-between-batches"));
+        assertEquals(batchSize, host.bakeUtils.refreshedFrames.size());
+        assertFalse(AnimationBakingBridge.isBakingActive());
+        assertEquals(0, AnimationBakingBridge.activeSessionDepth());
+    }
+
+    @Test
+    void refreshPreviewCacheExitsBakeSessionInFinallyWhenFrameRefreshThrows() {
+        final FakeHost host = new FakeHost();
+        final VerifiedMemberResolver resolver = host.resolver(true);
+        final TestSupport support = new TestSupport(resolver);
+        final FakeProviderScene scene = new FakeProviderScene(List.of(), null);
+        final Object model = new Object();
+
+        scene.movieInfo.workspaceStart = 0;
+        scene.movieInfo.workspaceEnd = 5;
+        host.bakeUtils.frameCached.clear();
+        host.bakeUtils.onRefreshPreviewCacheFrame = frame -> {
+            assertTrue(AnimationBakingBridge.isBakingActive());
+            if (frame == 2) {
+                throw new IllegalStateException("simulated-frame-refresh-failure");
+            }
+        };
+
+        assertThrows(
+                VerifiedAccessException.class,
+                () -> support.refreshPreviewCacheForScene((id, m) -> {}, "model-1", scene, model));
+        assertEquals(List.of(0, 1), host.bakeUtils.refreshedFrames);
+        assertFalse(AnimationBakingBridge.isBakingActive());
+        assertEquals(0, AnimationBakingBridge.activeSessionDepth());
+    }
+
+    @Test
+    void refreshPreviewCacheStopsDispatchingWhenBackgroundThreadInterruptedBetweenBatches() {
+        final FakeHost host = new FakeHost();
+        final VerifiedMemberResolver resolver = host.resolver(true);
+        final TestSupport support = new TestSupport(resolver);
+        final FakeProviderScene scene = new FakeProviderScene(List.of(), null);
+        final Object model = new Object();
+
+        final int batchSize = ParameterControllerBakeAndCacheOps.PREVIEW_CACHE_BATCH_MAX_FRAMES;
+        scene.movieInfo.workspaceStart = 0;
+        scene.movieInfo.workspaceEnd = batchSize * 3 - 1;
+        host.bakeUtils.frameCached.clear();
+
+        final Thread callerThread = Thread.currentThread();
+        host.bakeUtils.onRefreshPreviewCacheFrame = frame -> {
+            if (frame == 0) {
+                // Interrupt caller while batch 1 is running on the EDT; EdtDispatch defers & restores interrupt.
+                callerThread.interrupt();
+            }
+        };
+
+        final long dispatchesBefore = EdtDispatch.threadContention().calls();
+        try {
+            assertFalse(support.refreshPreviewCacheForScene((id, m) -> {}, "model-1", scene, model));
+            assertTrue(Thread.currentThread().isInterrupted(), "interrupt flag must be preserved");
+        } finally {
+            Thread.interrupted();
+        }
+        final long dispatchesAfter = EdtDispatch.threadContention().calls();
+
+        // Only init + batch 1 were dispatched; batch 2 and batch 3 were never enqueued.
+        assertEquals(2L, dispatchesAfter - dispatchesBefore);
+        assertEquals(batchSize, host.bakeUtils.refreshedFrames.size());
+        assertFalse(AnimationBakingBridge.isBakingActive());
+        assertEquals(0, AnimationBakingBridge.activeSessionDepth());
+    }
+
+    @Test
+    void refreshPreviewCacheOnEdtRunsInlineInSingleBakeSession() throws Exception {
+        final FakeHost host = new FakeHost();
+        final VerifiedMemberResolver resolver = host.resolver(true);
+        final TestSupport support = new TestSupport(resolver);
+        final FakeProviderScene scene = new FakeProviderScene(List.of(), null);
+        final Object model = new Object();
+
+        final int totalFrames = ParameterControllerBakeAndCacheOps.PREVIEW_CACHE_BATCH_MAX_FRAMES * 2 + 5;
+        scene.movieInfo.workspaceStart = 0;
+        scene.movieInfo.workspaceEnd = totalFrames - 1;
+        host.bakeUtils.frameCached.clear();
+
+        final List<Integer> guardDepths = new ArrayList<>();
+        final AtomicBoolean allFramesSawActiveBakeSession = new AtomicBoolean(true);
+        host.bakeUtils.onRefreshPreviewCacheFrame = frame -> {
+            if (!AnimationBakingBridge.isBakingActive() || AnimationBakingBridge.activeSessionDepth() != 1) {
+                allFramesSawActiveBakeSession.set(false);
+            }
+        };
+
+        final AtomicBoolean result = new AtomicBoolean();
+        SwingUtilities.invokeAndWait(() -> {
+            final long dispatchesBefore = EdtDispatch.threadContention().calls();
+            result.set(support.refreshPreviewCacheForScene(
+                    (id, m) -> guardDepths.add(AnimationBakingBridge.activeSessionDepth()), "model-1", scene, model));
+            assertEquals(dispatchesBefore, EdtDispatch.threadContention().calls());
+        });
+
+        assertTrue(result.get());
+        assertEquals(totalFrames, host.bakeUtils.refreshedFrames.size());
+        assertTrue(allFramesSawActiveBakeSession.get());
+        assertFalse(AnimationBakingBridge.isBakingActive());
+        assertEquals(0, AnimationBakingBridge.activeSessionDepth());
+        // Single inline pass: guard runs once at start (depth 0) and once at end in the same session (depth 1).
+        assertEquals(List.of(0, 1), guardDepths);
+    }
+
     private static final class TestSupport extends ParameterControllerReadSupport {
         TestSupport(final VerifiedMemberResolver resolver) {
             super(resolver);
@@ -412,6 +593,7 @@ final class ParameterControllerHostAndReadSupportTest {
         final List<Integer> refreshedFrames = new ArrayList<>();
         final Set<Integer> frameCached = new java.util.HashSet<>();
         java.util.function.Consumer<List<Object>> onPreviewBake;
+        IntConsumer onRefreshPreviewCacheFrame;
 
         public List<FakeCalcGroupInfo> bakeGroups(final Object scene) {
             return groupsToReturn;
@@ -449,6 +631,9 @@ final class ParameterControllerHostAndReadSupportTest {
         }
 
         public Object refreshPreviewCacheFrame(final Object sceneInstance, final int frame) {
+            if (onRefreshPreviewCacheFrame != null) {
+                onRefreshPreviewCacheFrame.accept(frame);
+            }
             refreshedFrames.add(frame);
             frameCached.add(frame);
             return new Object();

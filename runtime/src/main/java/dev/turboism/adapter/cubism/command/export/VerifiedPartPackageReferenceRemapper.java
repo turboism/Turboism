@@ -8,7 +8,6 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -213,6 +212,8 @@ final class VerifiedPartPackageReferenceRemapper {
             final Set<Object> packageGuids,
             final boolean failOnUnresolvedClipMask) {
         // Clipping mask GUID remapping (fail-fast under FAIL_ON_ID_CONFLICT, logged under MERGE_COMPATIBLE).
+        Map<Object, Object> hostArtMeshGuids = null;
+        Map<Object, Object> hostArtPathGuids = null;
         for (Object obj : copyObjects) {
             if (!sites.filePartPackageDrawableSourceClass().isInstance(obj)) continue;
             final Object rawClipList = sites.filePartPackageDrawableClipGuids().invoke(obj);
@@ -229,20 +230,32 @@ final class VerifiedPartPackageReferenceRemapper {
                 } else if (packageGuids.contains(clipGuid)) {
                     remapped.add(clipGuid);
                 } else if (sites.filePartPackageArtMeshSourceClass().isInstance(obj)) {
-                    final Object matched = findMatchingControllableGuid(
-                            sites,
-                            asList(sites.filePartPackageModelAllArtMeshes().invoke(model)),
-                            clipGuid);
+                    Object matched = null;
+                    if (clipGuid != null) {
+                        if (hostArtMeshGuids == null) {
+                            hostArtMeshGuids = indexControllableGuids(
+                                    sites,
+                                    asList(sites.filePartPackageModelAllArtMeshes()
+                                            .invoke(model)));
+                        }
+                        matched = hostArtMeshGuids.get(clipGuid);
+                    }
                     if (matched != null) {
                         remapped.add(matched);
                     } else {
                         handleUnresolvedClipMaskGuid(sites, obj, clipGuid, failOnUnresolvedClipMask);
                     }
                 } else if (sites.filePartPackageArtPathSourceClass().isInstance(obj)) {
-                    final Object matched = findMatchingControllableGuid(
-                            sites,
-                            asList(sites.filePartPackageModelAllArtPaths().invoke(model)),
-                            clipGuid);
+                    Object matched = null;
+                    if (clipGuid != null) {
+                        if (hostArtPathGuids == null) {
+                            hostArtPathGuids = indexControllableGuids(
+                                    sites,
+                                    asList(sites.filePartPackageModelAllArtPaths()
+                                            .invoke(model)));
+                        }
+                        matched = hostArtPathGuids.get(clipGuid);
+                    }
                     if (matched != null) {
                         remapped.add(matched);
                     } else {
@@ -312,7 +325,7 @@ final class VerifiedPartPackageReferenceRemapper {
             final List<?> copyObjects,
             final Map<?, ?> guidMap,
             final Set<Object> packageGuids) {
-        List<?> modelAllObjects = null;
+        Map<Object, Object> hostObjectGuids = null;
         for (Object obj : copyObjects) {
             if (!sites.filePartPackageAliasSourceClass().isInstance(obj)) continue;
             final Object refGuid = sites.filePartPackageAliasGetRefGuid().invoke(obj);
@@ -324,26 +337,28 @@ final class VerifiedPartPackageReferenceRemapper {
                 } else if (packageGuids.contains(refGuid)) {
                     resolvedRef = refGuid;
                 } else {
-                    if (modelAllObjects == null) {
-                        modelAllObjects =
-                                asList(sites.filePartPackageModelAllObjects().invoke(model));
+                    if (hostObjectGuids == null) {
+                        hostObjectGuids = indexControllableGuids(
+                                sites,
+                                asList(sites.filePartPackageModelAllObjects().invoke(model)));
                     }
-                    resolvedRef = findMatchingControllableGuid(sites, modelAllObjects, refGuid);
+                    resolvedRef = hostObjectGuids.get(refGuid);
                 }
             }
             sites.filePartPackageAliasSetRefGuid().invoke(obj, resolvedRef);
         }
     }
 
-    private static Object findMatchingControllableGuid(
-            final GeneratedPartPackageImportCallSites sites, final List<?> items, final Object expectedGuid) {
+    private static Map<Object, Object> indexControllableGuids(
+            final GeneratedPartPackageImportCallSites sites, final List<?> items) {
+        final Map<Object, Object> index = new HashMap<>(items.size());
         for (Object item : items) {
             final Object guid = sites.filePartPackageControllableGetGuid().invoke(item);
-            if (Objects.equals(guid, expectedGuid)) {
-                return guid;
+            if (guid != null) {
+                index.putIfAbsent(guid, guid);
             }
         }
-        return null;
+        return index;
     }
 
     private static void handleUnresolvedClipMaskGuid(

@@ -6,6 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.kernel.lifecycle.AdmittedGeneration;
+import dev.turboism.kernel.lifecycle.PluginGenerationGuard;
+import dev.turboism.kernel.lifecycle.PluginLifecycleLane;
+import dev.turboism.kernel.lifecycle.PluginLifecycleLease;
+import dev.turboism.kernel.lifecycle.RetainedPluginGenerations;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.GuardedServiceFixture;
 import dev.turboism.test.concurrent.Await;
@@ -46,7 +51,7 @@ class AdmittedGenerationTest {
 
     @Test
     void guardExistsBeforeTheWorkerBodyRuns() throws Exception {
-        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY);
+        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY.toBounds());
         try (KernelLog log = new KernelLog(temporary.resolve("logs/guard.log"))) {
             final StubContent content = new StubContent();
             final AdmittedGeneration.Submission<String> submission =
@@ -64,7 +69,7 @@ class AdmittedGenerationTest {
 
     @Test
     void rejectedAdmissionNeverRunsTheBodyAndStillFencesTheGuard() throws Exception {
-        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY);
+        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY.toBounds());
         try (KernelLog log = new KernelLog(temporary.resolve("logs/rejected.log"))) {
             final StubContent content = new StubContent();
             lane.stopAdmission();
@@ -112,7 +117,7 @@ class AdmittedGenerationTest {
         caller.start();
         assertTrue(entered.await(5, TimeUnit.SECONDS));
 
-        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY);
+        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY.toBounds());
         try (KernelLog log = new KernelLog(temporary.resolve("logs/drain.log"))) {
             final StubContent content = new StubContent();
             content.guard = guard;
@@ -141,7 +146,7 @@ class AdmittedGenerationTest {
 
     @Test
     void failedStageOutcomeIsStickyAndNeverRetriedIntoSuccess() throws Exception {
-        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY);
+        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY.toBounds());
         final AtomicInteger closerCalls = new AtomicInteger();
         try (KernelLog log = new KernelLog(temporary.resolve("logs/sticky.log"))) {
             final StubContent content = new StubContent();
@@ -172,7 +177,7 @@ class AdmittedGenerationTest {
 
     @Test
     void barrierHoldsTheTeardownBodyUntilOtherGenerationsAreInert() throws Exception {
-        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY);
+        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY.toBounds());
         try (KernelLog log = new KernelLog(temporary.resolve("logs/barrier.log"))) {
             final StubContent content = new StubContent();
             final AdmittedGeneration.Handle handle = AdmittedGeneration.adopt(content, admission(lane, log));
@@ -193,10 +198,10 @@ class AdmittedGenerationTest {
 
     @Test
     void failedLoadRetainsGenerationWhileCleanupIsIncomplete() throws Exception {
-        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY);
+        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY.toBounds());
         final AtomicInteger closerCalls = new AtomicInteger();
         try (KernelLog log = new KernelLog(temporary.resolve("logs/failed-retain.log"))) {
-            final RetainedPluginGenerations retention = new RetainedPluginGenerations(lane, POLICY, log);
+            final RetainedPluginGenerations retention = new RetainedPluginGenerations(lane, POLICY.toBounds(), log);
             final StubContent content = new StubContent();
             content.failStart = true;
             content.scopeCloser = () -> {
@@ -225,9 +230,9 @@ class AdmittedGenerationTest {
 
     @Test
     void failedLoadWithCompleteCleanupRetainsNothing() throws Exception {
-        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY);
+        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY.toBounds());
         try (KernelLog log = new KernelLog(temporary.resolve("logs/failed-clean.log"))) {
-            final RetainedPluginGenerations retention = new RetainedPluginGenerations(lane, POLICY, log);
+            final RetainedPluginGenerations retention = new RetainedPluginGenerations(lane, POLICY.toBounds(), log);
             final StubContent content = new StubContent();
             content.failStart = true;
             content.resources = new URLClassLoader(new URL[0], getClass().getClassLoader());
@@ -263,10 +268,10 @@ class AdmittedGenerationTest {
                 Duration.ofMillis(150),
                 Duration.ofMillis(100),
                 Duration.ofMillis(20));
-        final PluginLifecycleLane lane = new PluginLifecycleLane(policy);
+        final PluginLifecycleLane lane = new PluginLifecycleLane(policy.toBounds());
         final CountDownLatch release = new CountDownLatch(1);
         try (KernelLog log = new KernelLog(temporary.resolve("logs/close-timeout.log"))) {
-            final RetainedPluginGenerations retention = new RetainedPluginGenerations(lane, policy, log);
+            final RetainedPluginGenerations retention = new RetainedPluginGenerations(lane, policy.toBounds(), log);
             final StubContent content = new StubContent();
             content.resources = new URLClassLoader(new URL[0], getClass().getClassLoader());
             content.closeBody = () -> {
@@ -312,13 +317,13 @@ class AdmittedGenerationTest {
      */
     @Test
     void retainedGenerationDoesNotReleaseItsLoader() throws Exception {
-        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY);
+        final PluginLifecycleLane lane = new PluginLifecycleLane(POLICY.toBounds());
         final Path roots = Files.createDirectories(temporary.resolve("loader-roots"));
         final Path catalog = roots.resolve("META-INF/turboism/i18n/messages.properties");
         Files.createDirectories(catalog.getParent());
         Files.writeString(catalog, "shell=Shell");
         try (KernelLog log = new KernelLog(temporary.resolve("logs/loader.log"))) {
-            final RetainedPluginGenerations retention = new RetainedPluginGenerations(lane, POLICY, log);
+            final RetainedPluginGenerations retention = new RetainedPluginGenerations(lane, POLICY.toBounds(), log);
             final StubContent content = new StubContent();
             content.scopeCloser = () -> {
                 throw new IllegalStateException("scope closer failed");
@@ -350,12 +355,13 @@ class AdmittedGenerationTest {
     }
 
     private static AdmittedGeneration.Admission admission(final PluginLifecycleLane lane, final KernelLog log) {
-        return new AdmittedGeneration.Admission(POLICY, lane, new RetainedPluginGenerations(lane, POLICY, log), log);
+        return new AdmittedGeneration.Admission(
+                POLICY.toBounds(), lane, new RetainedPluginGenerations(lane, POLICY.toBounds(), log), log);
     }
 
     private static AdmittedGeneration.Admission admission(
             final PluginLifecycleLane lane, final RetainedPluginGenerations retention, final KernelLog log) {
-        return new AdmittedGeneration.Admission(POLICY, lane, retention, log);
+        return new AdmittedGeneration.Admission(POLICY.toBounds(), lane, retention, log);
     }
 
     /** A kind-neutral content: the stage bodies are counters and the handles are configurable. */
