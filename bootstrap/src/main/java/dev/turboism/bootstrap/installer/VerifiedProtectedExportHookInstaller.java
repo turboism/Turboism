@@ -6,7 +6,7 @@ import dev.turboism.bootstrap.VerifiedHookInstallerSupport;
 import dev.turboism.bootstrap.VerifiedInstall;
 import dev.turboism.bootstrap.WeaveSpec;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.exportsettings.ProtectedExportChooserProfile;
+import dev.turboism.exportsettings.host.ProtectedExportChooserProfile;
 import dev.turboism.mapping.verification.StaticSelector;
 import java.lang.instrument.Instrumentation;
 import java.lang.reflect.Modifier;

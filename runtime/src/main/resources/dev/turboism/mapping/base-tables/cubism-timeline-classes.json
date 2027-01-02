@@ -1,0 +1,5 @@
+{
+  "format": "turboism.host-table/v2",
+  "schemaVersion": 2,
+  "default": [ "@cubism.doc.animation.movie.track.CMvTrack_Group_Instance", "@cubism.view.palette.timeline.insidePanel.graphEditor.GraphEditor", "@cubism.view.palette.timeline.insidePanel.headerPanel.HeaderRowEditPanel" ]
+}

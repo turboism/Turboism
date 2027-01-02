@@ -2,14 +2,12 @@ package dev.turboism.adapter.cubism.bytecode.ui;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
-import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry.Location;
 import java.security.ProtectionDomain;
 import java.util.Objects;
 import java.util.Set;
-import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
@@ -105,28 +103,8 @@ public final class ObjectContextMenuAppendNativeMethodTransformer implements Tar
             final Class<?> classBeingRedefined,
             final ProtectionDomain protectionDomain,
             final byte[] classfileBuffer) {
-        if (!ownerInternalName.equals(className) || classfileBuffer == null) {
-            return null;
-        }
-        if (loader != expectedClassLoader) {
-            dev.turboism.runtime.log.RuntimeDiagnostics.warn(
-                    "context-menu",
-                    "Context-menu transform skipped for " + className + " under loader " + loader + " (expected "
-                            + expectedClassLoader + ")");
-            return null;
-        }
-        try {
-            return transformMatched(className, classfileBuffer);
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            // A throwing transformer must fail the weave, not the host class load.
-            dev.turboism.runtime.log.RuntimeDiagnostics.error(
-                    "context-menu",
-                    "Context-menu transform failed for " + className + " ("
-                            + failure.getClass().getName() + ": " + failure.getMessage() + ")",
-                    null);
-            return null;
-        }
+        return ObjectContextMenuTransformerSupport.transform(
+                ownerInternalName, expectedClassLoader, loader, className, classfileBuffer, this::transformMatched);
     }
 
     private byte[] transformMatched(final String className, final byte[] classfileBuffer) {
@@ -134,25 +112,8 @@ public final class ObjectContextMenuAppendNativeMethodTransformer implements Tar
         final byte[] transformed = AdapterBytecode.rewriteClass(
                 classfileBuffer,
                 expectedClassLoader,
-                writer -> new ClassVisitor(Opcodes.ASM9, writer) {
-                    @Override
-                    public MethodVisitor visitMethod(
-                            final int access,
-                            final String name,
-                            final String methodDescriptor,
-                            final String signature,
-                            final String[] exceptions) {
-                        final MethodVisitor delegate =
-                                super.visitMethod(access, name, methodDescriptor, signature, exceptions);
-                        if ((access & Opcodes.ACC_STATIC) != 0
-                                && methodName.equals(name)
-                                && descriptor.equals(methodDescriptor)) {
-                            return delegate;
-                        }
-                        if (!methodName.equals(name) || !descriptor.equals(methodDescriptor)) {
-                            return delegate;
-                        }
-                        return new MethodVisitor(Opcodes.ASM9, delegate) {
+                ObjectContextMenuTransformerSupport.instanceMethodVisitor(
+                        methodName, descriptor, (delegate, classVersion) -> new MethodVisitor(Opcodes.ASM9, delegate) {
                             @Override
                             public void visitMethodInsn(
                                     final int opcode,
@@ -202,9 +163,7 @@ public final class ObjectContextMenuAppendNativeMethodTransformer implements Tar
                                             false);
                                 }
                             }
-                        };
-                    }
-                },
+                        }),
                 () -> appendPoints[0] == expectedAppendPoints);
         if (transformed != null) {
             dev.turboism.runtime.log.RuntimeDiagnostics.info(

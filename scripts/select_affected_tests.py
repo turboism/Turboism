@@ -92,6 +92,7 @@ PYTHON_RUNTIME_HOST_FILE_PREFIXES = (
 PYTHON_SDK_API_TASK = "checkPythonSdkApiCurrent"
 PYTHON_SDK_SELFTEST_TASK = "checkPythonSdkSelfTest"
 PYTHON_RUNTIME_TEST_TASK = ":runtime:pythonRuntimeTests"
+RUNTIME_SWING_UI_TEST_TASK = ":runtime:swingUiTest"
 
 SHARED_PLUGIN_PREFIX = "plugins/shared/"
 
@@ -456,10 +457,11 @@ def all_integration_gate_tasks() -> list[str]:
 
 
 def all_fallback_tasks(dir_to_project: dict[str, str]) -> list[str]:
-    """Return sorted fail-closed fallback tasks: all subproject `:test`, plugin `:javadoc`, and managed root/integration gates."""
+    """Return sorted fail-closed fallback tasks: all subproject `:test`, `:runtime:swingUiTest`, plugin `:javadoc`, and managed root/integration gates."""
     return sorted(
         {
             *all_module_test_tasks(dir_to_project),
+            RUNTIME_SWING_UI_TEST_TASK,
             *all_plugin_javadoc_tasks(dir_to_project),
             *all_root_gate_tasks(),
             *all_integration_gate_tasks(),
@@ -620,6 +622,8 @@ def select_test_tasks(
 
     affected = expand_reverse_dependents(directly_affected, reverse_deps)
     selected_tasks = {f"{project}:test" for project in affected}
+    if RUNTIME_PROJECT in affected:
+        selected_tasks.add(RUNTIME_SWING_UI_TEST_TASK)
     selected_tasks.update(
         f"{project}:javadoc" for project in affected if project.startswith(":plugins:")
     )
@@ -763,6 +767,7 @@ def select_pr_tasks(
         elif path.startswith(RUNTIME_TEST_PREFIX):
             gates.update(PR_TEST_ONLY_GATES)
             gates.add(RUNTIME_PROJECT + MODULE_TEST_SUFFIX)
+            gates.add(RUNTIME_SWING_UI_TEST_TASK)
             gates.add(RUNTIME_PROJECT + MODULE_FORMAT_SUFFIX)
         elif path.startswith(INTEGRATION_TEST_PREFIX):
             gates.update(PR_TEST_ONLY_GATES)
