@@ -7,11 +7,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.editor.history.NativeHistoryOperations;
+import dev.turboism.adapter.cubism.editor.history.decoder.basicdata.BasicDataSummaryFormatters;
+import dev.turboism.adapter.cubism.editor.history.decoder.basicdata.FormattedValue;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.event.CubismOperation;
+import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
+import dev.turboism.sdk.cubism.history.HistoryTarget;
 import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -27,6 +31,10 @@ import org.junit.jupiter.api.Test;
  * {@code *_forUndo} / {@code *_forundo} payload classes decoded by {@link BasicDataUndoDecoder}.
  */
 class BasicDataUndoDecoderExtendedFieldsTest {
+
+    private static final String UNSET_TOKEN = FormattedValue.UNSET_TOKEN;
+    private static final String EMPTY_ITEM_COUNT = HistoryVocabulary.encodeValueToken("ITEM_COUNT", "0");
+    private static final String EMPTY_ENTRY_COUNT = HistoryVocabulary.encodeValueToken("ENTRY_COUNT", "0");
 
     @Test
     void decodesBaseControllableExtendedFieldsAndVersionGatesLockedInHierarchy() {
@@ -391,8 +399,9 @@ class BasicDataUndoDecoderExtendedFieldsTest {
     }
 
     @Test
-    void normalizesClearedAndInitializedNullableFieldsToOptionalEmpty() {
-        // Clearing targetDeformer, labelColor, clippingMasks, and userData produces Optional.empty() for after
+    void keepsClearedAndInitializedNullableFieldsFullWithUnsetValues() {
+        // Clearing targetDeformer, labelColor, and userData is a legitimate edit: each cleared value
+        // keeps a bounded UNSET token and the detail stays FULL instead of claiming unavailability.
         final ArtMeshSource clearedMesh = new ArtMeshSource(new HostId("Mesh1"), "Face");
         clearedMesh.targetDeformerGuid = null;
         clearedMesh.labelColor = null;
@@ -408,15 +417,20 @@ class BasicDataUndoDecoderExtendedFieldsTest {
         final NativeHistoryDecodeResult clearedRes =
                 decode(buildResolver(true, true), new SimpleEntry(clearedMesh, clearedUndo, null));
         assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, clearedRes.outcome());
+        assertEquals(
+                HistoryAction.DetailLevel.FULL,
+                clearedRes.detail().orElseThrow().detailLevel());
         final Map<String, HistoryChange> clearedProps = byProp(clearedRes);
         assertEquals(Optional.of("warp-1"), clearedProps.get("targetDeformer").before());
-        assertEquals(Optional.empty(), clearedProps.get("targetDeformer").after());
+        assertEquals(
+                Optional.of(UNSET_TOKEN), clearedProps.get("targetDeformer").after());
         assertTrue(clearedProps.get("labelColor").before().isPresent());
-        assertEquals(Optional.empty(), clearedProps.get("labelColor").after());
+        assertEquals(Optional.of(UNSET_TOKEN), clearedProps.get("labelColor").after());
         assertEquals(Optional.of("clip-1"), clearedProps.get("clippingMasks").before());
-        assertEquals(Optional.empty(), clearedProps.get("clippingMasks").after());
+        assertEquals(
+                Optional.of(EMPTY_ITEM_COUNT), clearedProps.get("clippingMasks").after());
         assertEquals(Optional.of("tag:eyes"), clearedProps.get("userData").before());
-        assertEquals(Optional.empty(), clearedProps.get("userData").after());
+        assertEquals(Optional.of(UNSET_TOKEN), clearedProps.get("userData").after());
 
         // Single targetDeformer clear resolves end-to-end to DETACH_HIERARCHY_PARENT
         final ArtMeshUndo detachOnlyUndo = new ArtMeshUndo(clearedMesh);
@@ -444,28 +458,101 @@ class BasicDataUndoDecoderExtendedFieldsTest {
         final NativeHistoryDecodeResult initRes =
                 decode(buildResolver(true, true), new SimpleEntry(initializedMesh, initializedUndo, null));
         assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, initRes.outcome());
+        assertEquals(
+                HistoryAction.DetailLevel.FULL, initRes.detail().orElseThrow().detailLevel());
         final Map<String, HistoryChange> initProps = byProp(initRes);
-        assertEquals(Optional.empty(), initProps.get("targetDeformer").before());
+        assertEquals(Optional.of(UNSET_TOKEN), initProps.get("targetDeformer").before());
         assertEquals(Optional.of("warp-2"), initProps.get("targetDeformer").after());
-        assertEquals(Optional.empty(), initProps.get("labelColor").before());
+        assertEquals(Optional.of(UNSET_TOKEN), initProps.get("labelColor").before());
         assertTrue(initProps.get("labelColor").after().isPresent());
-        assertEquals(Optional.empty(), initProps.get("clippingMasks").before());
+        assertEquals(
+                Optional.of(EMPTY_ITEM_COUNT), initProps.get("clippingMasks").before());
         assertEquals(Optional.of("clip-2"), initProps.get("clippingMasks").after());
-        assertEquals(Optional.empty(), initProps.get("userData").before());
+        assertEquals(Optional.of(UNSET_TOKEN), initProps.get("userData").before());
         assertEquals(Optional.of("tag:eye"), initProps.get("userData").after());
 
         // No-op null vs empty vs whitespace transitions produce no change
         final List<HistoryChange> directChanges = new ArrayList<>();
-        dev.turboism.adapter.cubism.editor.history.decoder.basicdata.BasicDataSummaryFormatters.addChangeIfDifferent(
-                directChanges, "brushGuid", null, "");
-        dev.turboism.adapter.cubism.editor.history.decoder.basicdata.BasicDataSummaryFormatters.addChangeIfDifferent(
-                directChanges, "brushGuid", "   ", "");
+        BasicDataSummaryFormatters.addChangeIfDifferent(
+                directChanges, "brushGuid", FormattedValue.absent(), FormattedValue.absent());
         assertTrue(directChanges.isEmpty());
-        dev.turboism.adapter.cubism.editor.history.decoder.basicdata.BasicDataSummaryFormatters.addChangeIfDifferent(
-                directChanges, "brushGuid", "brush-1", "");
+        BasicDataSummaryFormatters.addChangeIfDifferent(
+                directChanges, "brushGuid", FormattedValue.of("brush-1"), FormattedValue.absent());
         assertEquals(1, directChanges.size());
         assertEquals(Optional.of("brush-1"), directChanges.get(0).before());
-        assertEquals(Optional.empty(), directChanges.get(0).after());
+        assertEquals(Optional.of(UNSET_TOKEN), directChanges.get(0).after());
+    }
+
+    @Test
+    void keepsClearedSceneMarkersTrackUserDataAndTimelineFieldsFull() {
+        // A timeline edit that removes the last markers is a legitimate clear, not a missing read.
+        final SceneSource clearedScene = new SceneSource(new HostGuid("scene-2"), "Timeline");
+        clearedScene.tag = "";
+        clearedScene.marker = new HashMap<>();
+        clearedScene.onionSkinMarker = new ArrayList<>();
+        final SceneUndo clearedSceneUndo = new SceneUndo(clearedScene);
+        clearedSceneUndo.tag = "draft";
+        clearedSceneUndo.marker = new HashMap<>(Map.of(10, "Intro", 60, "Peak"));
+        clearedSceneUndo.onionSkinMarker = new ArrayList<>(List.of(1, 2));
+
+        final NativeHistoryDecodeResult sceneRes =
+                decode(buildResolver(true, true), new SimpleEntry(clearedScene, clearedSceneUndo, null));
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, sceneRes.outcome());
+        assertEquals(
+                HistoryAction.DetailLevel.FULL, sceneRes.detail().orElseThrow().detailLevel());
+        final Map<String, HistoryChange> sceneProps = byProp(sceneRes);
+        assertEquals(Optional.of("draft"), sceneProps.get("tag").before());
+        assertEquals(Optional.of(UNSET_TOKEN), sceneProps.get("tag").after());
+        assertEquals(Optional.of(EMPTY_ENTRY_COUNT), sceneProps.get("marker").after());
+        assertEquals(
+                Optional.of(EMPTY_ITEM_COUNT), sceneProps.get("onionSkinMarker").after());
+
+        // The same holds for a track whose user data map was emptied.
+        final SoundTrackSource clearedTrack = new SoundTrackSource(new HostGuid("trk-2"), "Audio");
+        clearedTrack.userData = new HashMap<>();
+        final TrackUndo clearedTrackUndo = new TrackUndo(clearedTrack);
+        clearedTrackUndo.userData = new HashMap<>(Map.of(5, "cue"));
+        final NativeHistoryDecodeResult trackRes =
+                decode(buildResolver(true, true), new SimpleEntry(clearedTrack, clearedTrackUndo, null));
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, trackRes.outcome());
+        assertEquals(
+                HistoryAction.DetailLevel.FULL, trackRes.detail().orElseThrow().detailLevel());
+        assertEquals(
+                Optional.of(EMPTY_ENTRY_COUNT), byProp(trackRes).get("userData").after());
+    }
+
+    @Test
+    void keepsUnreadableValuesUnavailableSoTheDetailStillDegrades() {
+        // The UNSET encoding must not absorb a value the decoder could not read: an unreadable side
+        // stays Optional.empty() and keeps its degradation code.
+        final List<HistoryChange> unreadableAfter = new ArrayList<>();
+        BasicDataSummaryFormatters.addChangeIfDifferent(
+                unreadableAfter, "clippingMasks", FormattedValue.of("clip-1"), FormattedValue.unreadable());
+        assertEquals(1, unreadableAfter.size());
+        assertEquals(Optional.of("clip-1"), unreadableAfter.get(0).before());
+        assertEquals(Optional.empty(), unreadableAfter.get(0).after());
+        assertEquals(
+                Optional.of("history.after-value-unavailable"),
+                BasicDataSummaryFormatters.resolveDetailDegradation(
+                        new HistoryTarget("PART", Optional.of("part-1"), Optional.empty()),
+                        unreadableAfter,
+                        "history.target-unresolved"));
+
+        final List<HistoryChange> unreadableBefore = new ArrayList<>();
+        BasicDataSummaryFormatters.addChangeIfDifferent(
+                unreadableBefore, "clippingMasks", FormattedValue.unreadable(), FormattedValue.of("clip-1"));
+        assertEquals(
+                Optional.of("history.before-value-unavailable"),
+                BasicDataSummaryFormatters.resolveDetailDegradation(
+                        new HistoryTarget("PART", Optional.of("part-1"), Optional.empty()),
+                        unreadableBefore,
+                        "history.target-unresolved"));
+
+        // Two unreadable sides prove no change at all.
+        final List<HistoryChange> unreadableBoth = new ArrayList<>();
+        BasicDataSummaryFormatters.addChangeIfDifferent(
+                unreadableBoth, "clippingMasks", FormattedValue.unreadable(), FormattedValue.unreadable());
+        assertTrue(unreadableBoth.isEmpty());
     }
 
     private static NativeHistoryDecodeResult decode(final VerifiedMemberResolver resolver, final SimpleEntry entry) {
