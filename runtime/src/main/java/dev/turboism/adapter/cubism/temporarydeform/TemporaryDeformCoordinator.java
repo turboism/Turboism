@@ -5,7 +5,6 @@ import static dev.turboism.mapping.verification.contract.ReviewedResourceTable.h
 
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.SelectorAdmission;
@@ -769,7 +768,7 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
                     }
                 }
                 if (!TemporaryDeformHostBindings.isCubismHostClass(baseClass.get())) {
-                    final Method repaint = HostHandleBinder.optionalPublicMethod(
+                    final Method repaint = TemporaryDeformHostBindings.optionalPublicMethod(
                             baseClass.get(),
                             HOST_REPAINT_CANVAS_REPAINT,
                             baseClass.get(),
@@ -797,7 +796,7 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
                     hostBindings.invokeVoid0("completePack", "completePackUpdateProject", pack, "updateProject");
                     return;
                 }
-                final Method updateProject = HostHandleBinder.optionalPublicMethod(
+                final Method updateProject = TemporaryDeformHostBindings.optionalPublicMethod(
                         pack.getClass(), hostSymbol("completePack.updateProject"));
                 if (updateProject != null) {
                     TemporaryDeformHostBindings.invokeMethod(updateProject, pack);

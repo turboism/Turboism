@@ -93,9 +93,10 @@
     "editor/bridge": [ "editor/host", "editor/physics", "editor/transaction", "model", "optimization/baking", "warpalt" ],
     "editor/deformer": [ "editor/transaction" ],
     "editor/history": [ "editor/history/decoder", "editor/history/snapshot", "editor/transaction", "lifecycle", "optimization/extendedinterpolation", "weaving" ],
-    "editor/history/decoder": [ "editor/history/decoder/basicdata", "editor/history/decoder/list" ],
+    "editor/history/decoder": [ "editor/history/decoder/basicdata", "editor/history/decoder/list", "editor/history/decoder/swing" ],
     "editor/history/decoder/basicdata": [ ],
     "editor/history/decoder/list": [ ],
+    "editor/history/decoder/swing": [ ],
     "editor/history/snapshot": [ ],
     "editor/host": [ ],
     "editor/model": [ "editor/transaction" ],
@@ -124,7 +125,8 @@
     "guide": [ "weaving" ],
     "integration": [ "weaving" ],
     "lifecycle": [ "command/export", "editor/history" ],
-    "mesh": [ "weaving" ],
+    "mesh": [ "mesh/mirror", "weaving" ],
+    "mesh/mirror": [ ],
     "mirror": [ "editor/transaction", "mesh", "optimization/modelinstances", "weaving" ],
     "model": [ ],
     "modeling": [ "mesh", "weaving" ],
@@ -240,6 +242,41 @@
     "forbiddenPrefixes": [ "mapping/verification/" ],
     "message": "mapping.verification.compat may only depend on mapping.verification.contract, jar, and selector within dev.turboism.mapping.verification (never resolver or root)",
     "allowedTargetPrefixes": [ "mapping/verification/contract/", "mapping/verification/jar/", "mapping/verification/compat/", "mapping/verification/selector/" ]
+  }, {
+    "sourcePrefix": "shell/shared/",
+    "forbiddenPrefixes": [ "shell/" ],
+    "message": "shell.shared must stay a pure leaf without importing shell root or sibling shell domains",
+    "allowedTargetPrefixes": [ "shell/shared/" ]
+  }, {
+    "sourcePrefix": "shell/management/",
+    "forbiddenPrefixes": [ "shell/" ],
+    "message": "shell.management may only depend on shell.shared within dev.turboism.shell",
+    "allowedTargetPrefixes": [ "shell/shared/", "shell/management/" ]
+  }, {
+    "sourcePrefix": "shell/market/",
+    "forbiddenPrefixes": [ "shell/" ],
+    "message": "shell.market may only depend on shell.shared within dev.turboism.shell",
+    "allowedTargetPrefixes": [ "shell/shared/", "shell/market/" ]
+  }, {
+    "sourcePrefix": "shell/settings/",
+    "forbiddenPrefixes": [ "shell/" ],
+    "message": "shell.settings may only depend on shell.shared within dev.turboism.shell",
+    "allowedTargetPrefixes": [ "shell/shared/", "shell/settings/" ]
+  }, {
+    "sourcePrefix": "shell/updates/",
+    "forbiddenPrefixes": [ "shell/" ],
+    "message": "shell.updates may only depend on shell.shared within dev.turboism.shell",
+    "allowedTargetPrefixes": [ "shell/shared/", "shell/updates/" ]
+  }, {
+    "sourcePrefix": "shell/keybindings/",
+    "forbiddenPrefixes": [ "shell/" ],
+    "message": "shell.keybindings may only depend on shell.shared within dev.turboism.shell",
+    "allowedTargetPrefixes": [ "shell/shared/", "shell/keybindings/" ]
+  }, {
+    "sourcePrefix": "shell/service/",
+    "forbiddenPrefixes": [ "shell/" ],
+    "message": "shell.service may only depend on shell.shared within dev.turboism.shell",
+    "allowedTargetPrefixes": [ "shell/shared/", "shell/service/" ]
   }, {
     "sourcePrefix": "exportsettings/moc3/",
     "forbiddenPrefixes": [ "exportsettings/", "adapter/", "ui/", "mapping/" ],

@@ -52,7 +52,12 @@ final class SwingSceneBlendingUndoDecoder {
 
     void registerExactRoutes(final SwingUndoDecoderRegistry.Tier2RouteRegistrar registrar) {
         registrar.registerContextual(
-                EditorSwingHistorySliceLoader.SCENE_BLENDING_EDIT_CLASS_ALIAS, REQUIRED_ALIASES, this::decodeMatched);
+                EditorSwingHistorySliceLoader.SCENE_BLENDING_EDIT_CLASS_ALIAS,
+                REQUIRED_ALIASES,
+                this::decodeMatched,
+                (resolver, edit, collector) -> readField(
+                                resolver, EditorSwingHistorySliceLoader.SCENE_BLENDING_EDIT_TARGET_ALIAS, edit)
+                        .ifPresent(collector::recordIdentity));
     }
 
     Optional<HistoryEntryDetail> decode(final VerifiedMemberResolver resolver, final Object edit, final String label) {

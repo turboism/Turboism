@@ -80,8 +80,10 @@ its contribution ID, not a language-specific label. The test shrinks the dialog 
 620 x 340 and checks vertical overflow, mouse-wheel scrolling, last-checkbox
 reachability, fixed OK/Cancel/Apply controls and real keyboard focus reveal.
 Apply, reopening, and restoring with OK must preserve the effective preference.
-Absent uniform preference means enabled; explicit false must not be lost.
-Experimental incremental updates must remain unselected in the fresh task config.
+Under `optimizationDefaultsVersion = 3`, `uniformLocationCache` is in
+`OptimizationCatalog.DEFAULT_OFF_OPTIMIZATIONS` (absent preference means disabled;
+explicit `true`/`false` values must not be lost), while `incremental-update` is
+default-enabled and must be selected in a fresh task config.
 
 A menu being visible does not imply that the host's initial document or OS window
 focus is ready. Failures in those prerequisites remain failed validation runs;
@@ -97,12 +99,19 @@ Wheel/page increments follow font metrics. Focus reveal is local to each form;
 there is no process-global focus listener. Dialog actions are outside the viewport.
 Tab ordering, control validators and Apply/Cancel semantics remain unchanged.
 
-Only existing, reviewed optimization defaults are retained: uniform-location
-caching is enabled by default on admitted hosts, while incremental Slice B and
-matrix scratch remain opt-in. This UI change does not claim a new rendering gain
-or widen exact-version admission. Existing user opt-outs are preserved.
+Under `optimizationDefaultsVersion = 3`, `incrementalUpdate` (incremental Slice B),
+`incrementalUpdateAffecters`, and `matrixScratch` are enabled by default (with
+legacy v1/v2 promotion via `OptimizationCatalog.LEGACY_PROMOTED_DEFAULT_OFF_KEYS`),
+while `uniformLocationCache` and the other switches in
+`OptimizationCatalog.DEFAULT_OFF_OPTIMIZATIONS` remain opt-in by default. This UI
+change does not claim a new rendering gain or widen exact-version admission.
+Existing user opt-outs are preserved.
 
 ## Verification record for this continuation
+
+> Historical record (pre-`optimizationDefaultsVersion = 3` baseline, when
+> `uniformLocationCache` defaulted on and `incrementalUpdate` defaulted off).
+> Preserved verbatim as historical run evidence.
 
 - Three new layout/default regressions failed against the original unscrollable
   forms, then passed after the runtime change. Existing tab ordering and path/JVM

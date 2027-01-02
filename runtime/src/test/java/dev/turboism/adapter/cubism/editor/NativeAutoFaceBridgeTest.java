@@ -619,6 +619,298 @@ final class NativeAutoFaceBridgeTest {
         }
     }
 
+    @Test
+    void generateMotionPrebindsUnboundDeformerAndRefreshesBeforeApply(@TempDir final Path tempDir) throws Exception {
+        final String previous = System.getProperty(NativeAutoFaceBridge.DATA_DIR_PROPERTY);
+        try {
+            setupOnnxFiles(tempDir);
+            final FakeHostUndoState state = new FakeHostUndoState(true);
+            final VerifiedMemberResolver resolver = buildAutoFaceUndoResolver(state);
+            final FakeEditObject edit = new FakeEditObject(state);
+            final FakeModelDoc doc = new FakeModelDoc(edit);
+            final FakeModelSource source = new FakeModelSource(state);
+            final FakeModel model = new FakeModel();
+            final FakeDeformer faceDeformer = new FakeDeformer("guid-face", "WarpFace");
+            model.deformers.add(faceDeformer);
+            model.parameters.add(new FakeParameter("ParamAngleX"));
+            model.parameters.add(new FakeParameter("ParamAngleY"));
+            final PhysicsAuthoringRuntime runtime = immediateRuntime(doc, resolver);
+
+            assertTrue(((FakeDeformerSource) faceDeformer.source()).keyformGrid.bindings.isEmpty());
+
+            NativeAutoFaceBridge.generateMotion(
+                    resolver,
+                    (id, m) -> {},
+                    runtime,
+                    "model-1",
+                    source,
+                    model,
+                    new AutoFaceMotionRequest(
+                            Map.of(AutoFacePartSlot.FACE, new DeformerId("WarpFace")),
+                            new ParameterId("ParamAngleX"),
+                            new ParameterId("ParamAngleY"),
+                            false));
+
+            final FakeKeyformGrid grid = ((FakeDeformerSource) faceDeformer.source()).keyformGrid;
+            assertEquals(2, grid.bindings.size());
+            assertEquals(List.of(-30f, 0f, 30f), grid.bindingFor("ParamAngleX").keys());
+            assertEquals(List.of(-30f, 0f, 30f), grid.bindingFor("ParamAngleY").keys());
+            assertEquals(0, grid.removeAllKeyCount, "unbound deformer does not need removeAllKey");
+            assertEquals(6, grid.addKeyCount, "must add -30, 0, 30 for both X and Y");
+            assertEquals(1, state.allEditUndoCount, "must admit one createUndo_forAllEdit into GroupUndo");
+            assertTrue(
+                    state.modelRefreshCountAtApply >= 1,
+                    "CModelSource.updateModelInstances must run after pre-bind and before apply");
+            assertEquals(1, state.motionApplyCount);
+            assertTrue(state.lastApplySucceeded, "native apply must see pre-bound [-30, 0, 30] keys");
+        } finally {
+            NativeAutoFaceBridge.clearSessions();
+            restoreDataDirProperty(previous);
+        }
+    }
+
+    @Test
+    void generateMotionResetsNonStandardKeysAndReusesStandardKeys(@TempDir final Path tempDir) throws Exception {
+        final String previous = System.getProperty(NativeAutoFaceBridge.DATA_DIR_PROPERTY);
+        try {
+            setupOnnxFiles(tempDir);
+            final FakeHostUndoState state = new FakeHostUndoState(true);
+            final VerifiedMemberResolver resolver = buildAutoFaceUndoResolver(state);
+            final FakeEditObject edit = new FakeEditObject(state);
+            final FakeModelDoc doc = new FakeModelDoc(edit);
+            final FakeModelSource source = new FakeModelSource(state);
+            final FakeModel model = new FakeModel();
+
+            final FakeDeformer nonStandard = new FakeDeformer("guid-face", "WarpFace");
+            final FakeKeyformGrid nonStandardGrid = ((FakeDeformerSource) nonStandard.source()).keyformGrid;
+            nonStandardGrid.bindings.add(new FakeKeyformBinding(new FakeId("ParamAngleX"), List.of(-10f, 10f)));
+            nonStandardGrid.bindings.add(new FakeKeyformBinding(new FakeId("ParamAngleY"), List.of(-30f, 0f, 30f)));
+
+            final FakeDeformer alreadyStandard = new FakeDeformer("guid-mouth", "WarpMouth");
+            final FakeKeyformGrid standardGrid = ((FakeDeformerSource) alreadyStandard.source()).keyformGrid;
+            standardGrid.bindings.add(new FakeKeyformBinding(new FakeId("ParamAngleX"), List.of(-30f, 0f, 30f)));
+            standardGrid.bindings.add(new FakeKeyformBinding(new FakeId("ParamAngleY"), List.of(-30f, 0f, 30f)));
+
+            model.deformers.add(nonStandard);
+            model.deformers.add(alreadyStandard);
+            model.parameters.add(new FakeParameter("ParamAngleX"));
+            model.parameters.add(new FakeParameter("ParamAngleY"));
+            final PhysicsAuthoringRuntime runtime = immediateRuntime(doc, resolver);
+
+            final Map<AutoFacePartSlot, DeformerId> assignments = new LinkedHashMap<>();
+            assignments.put(AutoFacePartSlot.FACE, new DeformerId("WarpFace"));
+            assignments.put(AutoFacePartSlot.MOUTH, new DeformerId("WarpMouth"));
+
+            NativeAutoFaceBridge.generateMotion(
+                    resolver,
+                    (id, m) -> {},
+                    runtime,
+                    "model-1",
+                    source,
+                    model,
+                    new AutoFaceMotionRequest(
+                            assignments, new ParameterId("ParamAngleX"), new ParameterId("ParamAngleY"), false));
+
+            assertEquals(
+                    List.of(-30f, 0f, 30f),
+                    nonStandardGrid.bindingFor("ParamAngleX").keys());
+            assertEquals(
+                    List.of(-30f, 0f, 30f),
+                    nonStandardGrid.bindingFor("ParamAngleY").keys());
+            assertEquals(1, nonStandardGrid.removeAllKeyCount, "only non-standard X binding should be cleared");
+            assertEquals(3, nonStandardGrid.addKeyCount, "only non-standard X binding should re-add 3 keys");
+
+            assertEquals(0, standardGrid.removeAllKeyCount, "standard [-30, 0, 30] deformer must be reused untouched");
+            assertEquals(0, standardGrid.addKeyCount, "standard [-30, 0, 30] deformer must not re-add keys");
+            assertEquals(1, state.allEditUndoCount, "only the modified deformer should emit createUndo_forAllEdit");
+        } finally {
+            NativeAutoFaceBridge.clearSessions();
+            restoreDataDirProperty(previous);
+        }
+    }
+
+    @Test
+    void generateMotionRejectsThirdParameterConflictWithoutMutatingOrPollutingUndo(@TempDir final Path tempDir)
+            throws Exception {
+        final String previous = System.getProperty(NativeAutoFaceBridge.DATA_DIR_PROPERTY);
+        try {
+            setupOnnxFiles(tempDir);
+            final FakeHostUndoState state = new FakeHostUndoState(true);
+            final VerifiedMemberResolver resolver = buildAutoFaceUndoResolver(state);
+            final FakeEditObject edit = new FakeEditObject(state);
+            final FakeModelDoc doc = new FakeModelDoc(edit);
+            final FakeModelSource source = new FakeModelSource(state);
+            final FakeModel model = new FakeModel();
+
+            final FakeDeformer unboundFace = new FakeDeformer("guid-face", "WarpFace");
+            final FakeDeformer conflictingMouth = new FakeDeformer("guid-mouth", "WarpMouth");
+            ((FakeDeformerSource) conflictingMouth.source())
+                    .keyformGrid.bindings.add(new FakeKeyformBinding(new FakeId("ParamMouthOpenY"), List.of(0f, 1f)));
+
+            model.deformers.add(unboundFace);
+            model.deformers.add(conflictingMouth);
+            model.parameters.add(new FakeParameter("ParamAngleX"));
+            model.parameters.add(new FakeParameter("ParamAngleY"));
+            model.parameters.add(new FakeParameter("ParamMouthOpenY"));
+            final PhysicsAuthoringRuntime runtime = immediateRuntime(doc, resolver);
+
+            final Map<AutoFacePartSlot, DeformerId> assignments = new LinkedHashMap<>();
+            assignments.put(AutoFacePartSlot.FACE, new DeformerId("WarpFace"));
+            assignments.put(AutoFacePartSlot.MOUTH, new DeformerId("WarpMouth"));
+
+            final IllegalStateException ex = assertThrows(
+                    IllegalStateException.class,
+                    () -> NativeAutoFaceBridge.generateMotion(
+                            resolver,
+                            (id, m) -> {},
+                            runtime,
+                            "model-1",
+                            source,
+                            model,
+                            new AutoFaceMotionRequest(
+                                    assignments,
+                                    new ParameterId("ParamAngleX"),
+                                    new ParameterId("ParamAngleY"),
+                                    false)));
+            assertTrue(ex.getMessage().contains("ParamMouthOpenY"), "Expected conflicting param in message: " + ex);
+            assertTrue(
+                    ((FakeDeformerSource) unboundFace.source()).keyformGrid.bindings.isEmpty(),
+                    "must fail before mutating earlier deformers");
+            assertEquals(0, state.allEditUndoCount, "must not admit any undo on conflict");
+            assertEquals(0, state.undoAddCount, "must not pollute GroupUndo on conflict");
+            assertEquals(0, state.motionApplyCount, "must not invoke motion apply on conflict");
+        } finally {
+            NativeAutoFaceBridge.clearSessions();
+            restoreDataDirProperty(previous);
+        }
+    }
+
+    @Test
+    void singleUndoRollsBackPreboundKeyframesAndInvalidatesSliderSession(@TempDir final Path tempDir) throws Exception {
+        final String previous = System.getProperty(NativeAutoFaceBridge.DATA_DIR_PROPERTY);
+        try {
+            setupOnnxFiles(tempDir);
+            final FakeHostUndoState state = new FakeHostUndoState(true);
+            final VerifiedMemberResolver resolver = buildAutoFaceUndoResolver(state);
+            final FakeEditObject edit = new FakeEditObject(state);
+            final FakeModelDoc doc = new FakeModelDoc(edit);
+            final FakeModelSource source = new FakeModelSource(state);
+            final FakeModel model = new FakeModel();
+            final FakeDeformer faceDeformer = new FakeDeformer("guid-face", "WarpFace");
+            model.deformers.add(faceDeformer);
+            model.parameters.add(new FakeParameter("ParamAngleX"));
+            model.parameters.add(new FakeParameter("ParamAngleY"));
+            final PhysicsAuthoringRuntime runtime = immediateRuntime(doc, resolver);
+
+            NativeAutoFaceBridge.generateMotion(
+                    resolver,
+                    (id, m) -> {},
+                    runtime,
+                    "model-1",
+                    source,
+                    model,
+                    new AutoFaceMotionRequest(
+                            Map.of(AutoFacePartSlot.FACE, new DeformerId("WarpFace")),
+                            new ParameterId("ParamAngleX"),
+                            new ParameterId("ParamAngleY"),
+                            false));
+
+            final FakeKeyformGrid grid = ((FakeDeformerSource) faceDeformer.source()).keyformGrid;
+            assertEquals(2, grid.bindings.size());
+            assertTrue(NativeAutoFaceBridge.motionSliders(resolver, (id, m) -> {}, "model-1", model)
+                    .sessionActive());
+
+            // Single GroupUndo rollback restores pre-bind keyframes AND invalidates active slider session
+            edit.undoAll();
+            assertTrue(grid.bindings.isEmpty(), "single Undo must roll back pre-bound keyframes");
+            assertFalse(
+                    NativeAutoFaceBridge.motionSliders(resolver, (id, m) -> {}, "model-1", model)
+                            .sessionActive(),
+                    "single Undo must invalidate active slider session");
+        } finally {
+            NativeAutoFaceBridge.clearSessions();
+            restoreDataDirProperty(previous);
+        }
+    }
+
+    @Test
+    void generateMotionRetargetsEarEvaluatorsToFaceBeforeAdjustMotionSliders(@TempDir final Path tempDir)
+            throws Exception {
+        final String previous = System.getProperty(NativeAutoFaceBridge.DATA_DIR_PROPERTY);
+        try {
+            setupOnnxFiles(tempDir);
+            final FakeHostUndoState state = new FakeHostUndoState(true);
+            final VerifiedMemberResolver resolver = buildAutoFaceUndoResolver(state);
+            final FakeEditObject edit = new FakeEditObject(state);
+            final FakeModelDoc doc = new FakeModelDoc(edit);
+            final FakeModelSource source = new FakeModelSource(state);
+            final FakeModel model = new FakeModel();
+            model.deformers.add(new FakeDeformer("guid-face", "WarpFace"));
+            model.deformers.add(new FakeDeformer("guid-ear-l", "WarpEarL"));
+            model.deformers.add(new FakeDeformer("guid-ear-r", "WarpEarR"));
+            model.parameters.add(new FakeParameter("ParamAngleX"));
+            model.parameters.add(new FakeParameter("ParamAngleY"));
+            final PhysicsAuthoringRuntime runtime = immediateRuntime(doc, resolver);
+
+            final Map<AutoFacePartSlot, DeformerId> assignments = new LinkedHashMap<>();
+            assignments.put(AutoFacePartSlot.FACE, new DeformerId("WarpFace"));
+            assignments.put(AutoFacePartSlot.LEFT_EAR, new DeformerId("WarpEarL"));
+            assignments.put(AutoFacePartSlot.RIGHT_EAR, new DeformerId("WarpEarR"));
+
+            NativeAutoFaceBridge.generateMotion(
+                    resolver,
+                    (id, m) -> {},
+                    runtime,
+                    "model-1",
+                    source,
+                    model,
+                    new AutoFaceMotionRequest(
+                            assignments, new ParameterId("ParamAngleX"), new ParameterId("ParamAngleY"), false));
+
+            assertEquals(4, state.lastEvaluators.size());
+            final FakeEvaluator faceEval = state.lastEvaluators.get(0);
+            final FakeEvaluator leftEarEval = state.lastEvaluators.get(1);
+            final FakeEvaluator rightEarEval = state.lastEvaluators.get(2);
+            final FakeEvaluator mouthEval = state.lastEvaluators.get(3);
+
+            assertEquals(List.of(), faceEval.retargetHistory, "FACE evaluator must not be retargeted");
+            assertEquals(List.of(FakeMotionSlot.FACE), leftEarEval.retargetHistory, "LEFT_EAR must retarget to FACE");
+            assertEquals(List.of(FakeMotionSlot.FACE), rightEarEval.retargetHistory, "RIGHT_EAR must retarget to FACE");
+            assertEquals(List.of(), mouthEval.retargetHistory, "non-ear evaluator must not be retargeted");
+
+            final AutoFace.MotionSliderState adjusted = NativeAutoFaceBridge.adjustMotionSliders(
+                    resolver,
+                    (id, m) -> {},
+                    runtime,
+                    "model-1",
+                    source,
+                    model,
+                    new AutoFace.MotionSliderAdjustmentRequest(Map.of(AutoFace.MotionRegion.EAR, 20), Map.of()));
+            assertEquals(20, adjusted.xIntensities().get(AutoFace.MotionRegion.EAR));
+            assertEquals(FakeMotionSlot.FACE, leftEarEval.retargetedSlot);
+            assertEquals(FakeMotionSlot.FACE, rightEarEval.retargetedSlot);
+        } finally {
+            NativeAutoFaceBridge.clearSessions();
+            restoreDataDirProperty(previous);
+        }
+    }
+
+    private static void setupOnnxFiles(final Path tempDir) throws Exception {
+        System.setProperty(NativeAutoFaceBridge.DATA_DIR_PROPERTY, tempDir.toString());
+        final Path aiDir = tempDir.resolve("data/AI");
+        Files.createDirectories(aiDir);
+        Files.writeString(aiDir.resolve("face_deformer_xy.onnx"), "stub-xy");
+        Files.writeString(aiDir.resolve("face_deformer_4corner.onnx"), "stub-4corner");
+    }
+
+    private static void restoreDataDirProperty(final String previous) {
+        if (previous == null) {
+            System.clearProperty(NativeAutoFaceBridge.DATA_DIR_PROPERTY);
+        } else {
+            System.setProperty(NativeAutoFaceBridge.DATA_DIR_PROPERTY, previous);
+        }
+    }
+
     private static void assertDivisions(final Object holder, final int bx, final int by, final int cx, final int cy) {
         assertTrue(holder instanceof FakeDeformerDivisions, "expected FakeDeformerDivisions holder");
         final FakeDeformerDivisions div = (FakeDeformerDivisions) holder;
@@ -805,6 +1097,13 @@ final class NativeAutoFaceBridgeTest {
                 StaticSelector.classSelector(
                         "cubism.editor-model.parameter.class", EditorTestFixtures.internal(FakeParameter.class)),
                 EditorTestFixtures.method(
+                        "cubism.editor-model.parameter.source", FakeParameter.class, "source", "()Ljava/lang/Object;"),
+                EditorTestFixtures.method(
+                        "cubism.editor-model.parameter-source.guid",
+                        FakeParameterSource.class,
+                        "guid",
+                        "()Ljava/lang/Object;"),
+                EditorTestFixtures.method(
                         "cubism.editor-model.parameter.id", FakeParameter.class, "getId", "()Ljava/lang/Object;"),
                 EditorTestFixtures.method(
                         "cubism.editor-model.deformer.source", FakeDeformer.class, "source", "()Ljava/lang/Object;"),
@@ -815,6 +1114,16 @@ final class NativeAutoFaceBridgeTest {
                         FakeDeformerSource.class,
                         "id",
                         "()Ljava/lang/Object;"),
+                EditorTestFixtures.method(
+                        "cubism.editor-model.parameter-controllable-source.handler",
+                        FakeDeformerSource.class,
+                        "handler",
+                        "()Ljava/lang/Object;"),
+                EditorTestFixtures.method(
+                        "cubism.editor-model.parameter-controllable-handler.create-undo-for-all-edit",
+                        FakeDeformerHandler.class,
+                        "createUndoForAllEdit",
+                        "(Ljava/lang/String;)Ljava/lang/Object;"),
                 EditorTestFixtures.method(
                         "cubism.editor-model.deformer-source.guid",
                         FakeDeformerSource.class,
@@ -830,6 +1139,16 @@ final class NativeAutoFaceBridgeTest {
                         FakeKeyformGrid.class,
                         "bindings",
                         "()Ljava/util/List;"),
+                EditorTestFixtures.method(
+                        "cubism.editor-model.keyform-grid.add-key",
+                        FakeKeyformGrid.class,
+                        "addKey",
+                        "(FLjava/lang/Object;)V"),
+                EditorTestFixtures.method(
+                        "cubism.editor-model.keyform-grid.remove-all-key",
+                        FakeKeyformGrid.class,
+                        "removeAllKey",
+                        "(Ljava/lang/Object;Ljava/lang/Object;)V"),
                 EditorTestFixtures.method(
                         "cubism.editor-model.keyform-binding.parameter-id",
                         FakeKeyformBinding.class,
@@ -938,6 +1257,16 @@ final class NativeAutoFaceBridgeTest {
                         "create",
                         "(Ljava/util/Map;Ljava/lang/Object;Z)Ljava/util/List;"),
                 EditorTestFixtures.method(
+                        "cubism.editor-model.auto-face-motion-evaluator.target-slot",
+                        FakeEvaluator.class,
+                        "targetSlot",
+                        "()" + EditorTestFixtures.type(FakeMotionSlot.class)),
+                EditorTestFixtures.method(
+                        "cubism.editor-model.auto-face-motion-evaluator.retarget-slot",
+                        FakeEvaluator.class,
+                        "retargetSlot",
+                        "(" + EditorTestFixtures.type(FakeMotionSlot.class) + ")V"),
+                EditorTestFixtures.method(
                         "cubism.editor-model.auto-face-motion-slider-pair.x-slider",
                         FakeSliderPair.class,
                         "getXSlider",
@@ -1039,7 +1368,12 @@ final class NativeAutoFaceBridgeTest {
         int editEndCount;
         int evaluatorFactoryCreateCount;
         int motionApplyCount;
+        int allEditUndoCount;
+        int modelRefreshCount;
+        int modelRefreshCountAtApply;
+        boolean lastApplySucceeded;
         Map<?, ?> lastDivisionsMap = Map.of();
+        List<FakeEvaluator> lastEvaluators = List.of();
         Set<EditorRefreshRequirement> lastRefreshRequirements = Set.of();
         final List<FakeSlot> appliedSlots = new ArrayList<>();
         final List<Object> applySlotEditObjects = new ArrayList<>();
@@ -1126,6 +1460,7 @@ final class NativeAutoFaceBridgeTest {
     }
 
     public static final class FakeEditObject extends FakeSimpleUndo {
+        final List<Runnable> undoActions = new ArrayList<>();
         final List<Object> functionListeners = new ArrayList<>();
 
         public FakeEditObject(final FakeHostUndoState state) {
@@ -1136,8 +1471,19 @@ final class NativeAutoFaceBridgeTest {
             state.undoAddCount++;
             if (undo instanceof FakeAutoFaceDeformerSliderUndo sliderUndo) {
                 state.admittedSliderUndos.add(sliderUndo);
+            } else if (undo instanceof FakeAllEditUndo allEditUndo) {
+                state.allEditUndoCount++;
+                undoActions.add(allEditUndo::undo);
             }
             return state.acceptUndo;
+        }
+
+        void undoAll() {
+            for (int i = undoActions.size() - 1; i >= 0; i--) {
+                undoActions.get(i).run();
+            }
+            undoActions.clear();
+            fireUndo();
         }
 
         public Object addFunctionListener(final Object listener) {
@@ -1148,7 +1494,16 @@ final class NativeAutoFaceBridgeTest {
     }
 
     public static final class FakeModelSource {
+        private final FakeHostUndoState state;
         int updateInstancesCount;
+
+        public FakeModelSource() {
+            this(null);
+        }
+
+        public FakeModelSource(final FakeHostUndoState state) {
+            this.state = state;
+        }
 
         public List<FakePart> getParts() {
             return List.of(
@@ -1160,6 +1515,9 @@ final class NativeAutoFaceBridgeTest {
 
         public void updateInstances() {
             updateInstancesCount++;
+            if (state != null) {
+                state.modelRefreshCount++;
+            }
         }
     }
 
@@ -1297,23 +1655,47 @@ final class NativeAutoFaceBridgeTest {
         }
     }
 
+    public static final class FakeParameterSource {
+        private final String guid;
+
+        public FakeParameterSource(final String guid) {
+            this.guid = guid;
+        }
+
+        public Object guid() {
+            return guid;
+        }
+    }
+
     public static final class FakeParameter {
         private final FakeId id;
+        private final FakeParameterSource source;
 
         public FakeParameter(final String id) {
             this.id = new FakeId(id);
+            this.source = new FakeParameterSource(id);
         }
 
         public Object getId() {
             return id;
         }
+
+        public Object source() {
+            return source;
+        }
     }
 
     public static final class FakeKeyformBinding {
         private final FakeId parameterId;
+        private final List<Float> keys;
 
         public FakeKeyformBinding(final FakeId parameterId) {
+            this(parameterId, List.of(-30f, 0f, 30f));
+        }
+
+        public FakeKeyformBinding(final FakeId parameterId, final List<Float> keys) {
             this.parameterId = parameterId;
+            this.keys = new ArrayList<>(keys);
         }
 
         public Object parameterId() {
@@ -1321,15 +1703,87 @@ final class NativeAutoFaceBridgeTest {
         }
 
         public List<Float> keys() {
-            return List.of(-30f, 0f, 30f);
+            return keys;
         }
     }
 
     public static final class FakeKeyformGrid {
         final List<FakeKeyformBinding> bindings = new ArrayList<>();
+        int addKeyCount;
+        int removeAllKeyCount;
 
         public List<FakeKeyformBinding> bindings() {
             return bindings;
+        }
+
+        public void addKey(final float key, final Object paramGuid) {
+            addKeyCount++;
+            final String id = String.valueOf(paramGuid);
+            FakeKeyformBinding binding = bindingFor(id);
+            if (binding == null) {
+                binding = new FakeKeyformBinding(new FakeId(id), List.of());
+                bindings.add(binding);
+            }
+            if (!binding.keys.contains(key)) {
+                binding.keys.add(key);
+                binding.keys.sort(Float::compare);
+            }
+        }
+
+        public void removeAllKey(final Object parameterSet, final Object paramGuid) {
+            removeAllKeyCount++;
+            final String id = String.valueOf(paramGuid);
+            bindings.removeIf(b -> id.equals(b.parameterId.getValue()));
+        }
+
+        FakeKeyformBinding bindingFor(final String paramId) {
+            for (final FakeKeyformBinding b : bindings) {
+                if (paramId.equals(b.parameterId.getValue())) {
+                    return b;
+                }
+            }
+            return null;
+        }
+
+        List<FakeKeyformBinding> snapshot() {
+            final List<FakeKeyformBinding> copy = new ArrayList<>();
+            for (final FakeKeyformBinding b : bindings) {
+                copy.add(new FakeKeyformBinding(b.parameterId, b.keys));
+            }
+            return copy;
+        }
+
+        void restore(final List<FakeKeyformBinding> snapshot) {
+            bindings.clear();
+            for (final FakeKeyformBinding b : snapshot) {
+                bindings.add(new FakeKeyformBinding(b.parameterId, b.keys));
+            }
+        }
+    }
+
+    public static final class FakeAllEditUndo {
+        private final FakeKeyformGrid grid;
+        private final List<FakeKeyformBinding> snapshot;
+
+        public FakeAllEditUndo(final FakeKeyformGrid grid) {
+            this.grid = grid;
+            this.snapshot = grid.snapshot();
+        }
+
+        public void undo() {
+            grid.restore(snapshot);
+        }
+    }
+
+    public static final class FakeDeformerHandler {
+        private final FakeKeyformGrid grid;
+
+        public FakeDeformerHandler(final FakeKeyformGrid grid) {
+            this.grid = grid;
+        }
+
+        public Object createUndoForAllEdit(final String label) {
+            return new FakeAllEditUndo(grid);
         }
     }
 
@@ -1353,6 +1807,7 @@ final class NativeAutoFaceBridgeTest {
         private final String guid;
         private final FakeId id;
         final FakeKeyformGrid keyformGrid = new FakeKeyformGrid();
+        private final FakeDeformerHandler handler = new FakeDeformerHandler(keyformGrid);
 
         public FakeDeformerSource(final String guid, final String id) {
             this.guid = guid;
@@ -1369,6 +1824,10 @@ final class NativeAutoFaceBridgeTest {
 
         public Object keyformGrid() {
             return keyformGrid;
+        }
+
+        public Object handler() {
+            return handler;
         }
     }
 
@@ -1470,14 +1929,47 @@ final class NativeAutoFaceBridgeTest {
         public void apply(final FakeMotionSlot[] slots, final Object edit) {
             if (activeState != null) {
                 activeState.motionApplyCount++;
+                activeState.modelRefreshCountAtApply = activeState.modelRefreshCount;
             }
+            // Mirror native Cubism: silently return if any assigned deformer lacks [-30, 0, 30] bindings.
+            final String xId = ((FakeId) context.xParam.getId()).getValue();
+            final String yId = ((FakeId) context.yParam.getId()).getValue();
+            boolean allReady = true;
             for (final FakeDeformer deformer : context.model.deformers) {
                 final FakeDeformerSource src = (FakeDeformerSource) deformer.source();
-                if (src.keyformGrid.bindings.isEmpty()) {
-                    src.keyformGrid.bindings.add(new FakeKeyformBinding((FakeId) context.xParam.getId()));
-                    src.keyformGrid.bindings.add(new FakeKeyformBinding((FakeId) context.yParam.getId()));
+                final FakeKeyformBinding xb = src.keyformGrid.bindingFor(xId);
+                final FakeKeyformBinding yb = src.keyformGrid.bindingFor(yId);
+                if (xb == null
+                        || yb == null
+                        || !List.of(-30f, 0f, 30f).equals(xb.keys())
+                        || !List.of(-30f, 0f, 30f).equals(yb.keys())) {
+                    allReady = false;
+                    break;
                 }
             }
+            if (activeState != null) {
+                activeState.lastApplySucceeded = allReady;
+            }
+        }
+    }
+
+    public static final class FakeEvaluator {
+        private final FakeMotionSlot targetSlot;
+        FakeMotionSlot retargetedSlot;
+        final List<FakeMotionSlot> retargetHistory = new ArrayList<>();
+
+        public FakeEvaluator(final FakeMotionSlot targetSlot) {
+            this.targetSlot = targetSlot;
+            this.retargetedSlot = targetSlot;
+        }
+
+        public FakeMotionSlot targetSlot() {
+            return targetSlot;
+        }
+
+        public void retargetSlot(final FakeMotionSlot newSlot) {
+            this.retargetedSlot = newSlot;
+            this.retargetHistory.add(newSlot);
         }
     }
 
@@ -1502,10 +1994,16 @@ final class NativeAutoFaceBridgeTest {
         public static final FakeEvaluatorFactory INSTANCE = new FakeEvaluatorFactory();
 
         public List<Object> create(final Map<?, ?> sliders, final Object context, final boolean fourCorners) {
+            final List<FakeEvaluator> created = List.of(
+                    new FakeEvaluator(FakeMotionSlot.FACE),
+                    new FakeEvaluator(FakeMotionSlot.LEFT_EAR),
+                    new FakeEvaluator(FakeMotionSlot.RIGHT_EAR),
+                    new FakeEvaluator(FakeMotionSlot.MOUTH));
             if (activeState != null) {
                 activeState.evaluatorFactoryCreateCount++;
+                activeState.lastEvaluators = created;
             }
-            return List.of(new Object());
+            return new ArrayList<>(created);
         }
     }
 

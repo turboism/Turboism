@@ -189,7 +189,7 @@ public final class VerifiedPartPackageImportOrchestrator {
                     .invoke(companion, exportData, modelSource, target.parentPart(), target.insertIndex(), groupUndo);
             sites.filePartPackageModelReinit().invoke(model);
 
-            sites.filePartPackageCompanionWrapRootDeformer()
+            final Object wrappedRootDeformer = sites.filePartPackageCompanionWrapRootDeformer()
                     .invoke(
                             companion,
                             insertedObjects,
@@ -201,7 +201,9 @@ public final class VerifiedPartPackageImportOrchestrator {
                             target.insertIndex(),
                             exportData,
                             clipboardContext);
-            sites.filePartPackageModelReinit().invoke(model);
+            if (wrappedRootDeformer != null) {
+                sites.filePartPackageModelReinit().invoke(model);
+            }
 
             final Object deformerUndo = sites.filePartPackageModelHandlerApplyDeformersStatic()
                     .invokeStatic(
@@ -532,7 +534,6 @@ public final class VerifiedPartPackageImportOrchestrator {
 
         for (int i = copyObjects.size() - 1; i >= 0; i--) {
             final Object obj = copyObjects.get(i);
-            sites.filePartPackageObjectSetup().invoke(obj, modelSource);
             if (sites.filePartPackageArtMeshSourceClass().isInstance(obj)) {
                 if (sameDocument) {
                     sites.filePartPackageTextureBinderApply().invoke(textureBinder, obj, modelSource);

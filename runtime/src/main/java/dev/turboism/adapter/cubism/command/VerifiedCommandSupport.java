@@ -8,8 +8,10 @@ import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.contract.StaticSelector;
 import dev.turboism.mapping.verification.resolver.VerifiedClassCheck;
 import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMethodCallSite;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
@@ -565,6 +567,45 @@ final class VerifiedCommandSupport implements AutoCloseable {
         return null;
     }
 
+    boolean applyModelingReflection(
+            final VerifiedMemberResolver modelingCommandResolver,
+            final ModelingContext context,
+            final List<?> selected,
+            final Object groupUndo,
+            final boolean reflectH,
+            final boolean reflectV,
+            final ModelingReflectionSettingCustomizer customizer) {
+        final GeneratedCommandKeyformCallSites bundle = keyformCallSites(modelingCommandResolver);
+        final VerifiedMethodCallSite controllableGuid = bundle.modelingControllableGuid();
+        final List<Object> targetGuids = new ArrayList<>(selected.size());
+        for (Object obj : selected) {
+            if (obj == null) {
+                continue;
+            }
+            final Object guid = controllableGuid.invoke(obj);
+            if (guid != null) {
+                targetGuids.add(guid);
+            }
+        }
+        if (targetGuids.isEmpty()) {
+            return false;
+        }
+        final Object reflectData = bundle.modelingReflectionReflectDataCtor().construct(context.model());
+        final Object setting = bundle.modelingReflectionSettingCtor().construct(context.editMode());
+        final Object mainSetting = bundle.modelingReflectionSettingMainSetting().invoke(setting);
+        if (mainSetting == null) {
+            return false;
+        }
+        bundle.modelingReflectionMainSettingSetReflectH().invoke(mainSetting, reflectH);
+        bundle.modelingReflectionMainSettingSetReflectV().invoke(mainSetting, reflectV);
+        if (customizer != null && !customizer.customize(bundle, setting, mainSetting)) {
+            return false;
+        }
+        final Object reflection = bundle.modelingReflectionInstance().readStatic();
+        bundle.modelingReflectionApply().invoke(reflection, reflectData, setting, targetGuids, groupUndo);
+        return true;
+    }
+
     static void requireResolvable(final VerifiedMemberResolver owner, final String... aliases) {
         for (String alias : aliases) {
             final StaticSelector selector = owner.verifiedSelector(alias);
@@ -642,6 +683,11 @@ final class VerifiedCommandSupport implements AutoCloseable {
     @FunctionalInterface
     interface ModelingEditAction {
         boolean execute(ModelingContext context, List<?> selected, Object groupUndo);
+    }
+
+    @FunctionalInterface
+    interface ModelingReflectionSettingCustomizer {
+        boolean customize(GeneratedCommandKeyformCallSites bundle, Object setting, Object mainSetting);
     }
 
     record ModelingContext(

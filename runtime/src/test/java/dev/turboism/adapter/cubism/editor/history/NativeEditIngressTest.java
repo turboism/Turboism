@@ -525,6 +525,7 @@ class NativeEditIngressTest {
         all.add(StaticSelector.classSelector("cubism.editor-model.warp-source.class", internal(WarpDouble.class)));
         all.add(StaticSelector.classSelector(
                 "cubism.editor-model.rotation-source.class", internal(RotationDouble.class)));
+        all.add(StaticSelector.classSelector("cubism.editor-model.glue-source.class", internal(PartId.class)));
         all.add(method(
                 "cubism.editor-model.parameter-controllable-source.id",
                 ControllableSource.class,
@@ -1269,7 +1270,6 @@ class NativeEditIngressTest {
         }
         all.add(StaticSelector.classSelector(
                 "cubism.editor-model.art-mesh-source.class", internal(MutableControllableMesh.class)));
-        all.add(StaticSelector.classSelector("cubism.editor-model.glue-source.class", internal(PartId.class)));
         all.add(StaticSelector.classSelector(
                 "cubism.editor-history.semantic.keyform-grid-undo.class", internal(KeyFormGridCommitEntry.class)));
         all.add(method(

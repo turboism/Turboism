@@ -71,6 +71,15 @@ public final class EditorAliasAccess extends EditorAliasProjectionSupport implem
     }
 
     /**
+     * Binds optional hierarchy edit access used for Alias Part-membership relation capture.
+     *
+     * @param hierarchyEditAccess optional hierarchy edit access
+     */
+    public void bindHierarchyEditAccess(final EditorObjectHierarchyEditAccess hierarchyEditAccess) {
+        this.hierarchyEditAccess = hierarchyEditAccess;
+    }
+
+    /**
      * Creates a new editor alias access instance.
      *
      * @param resolver resolver

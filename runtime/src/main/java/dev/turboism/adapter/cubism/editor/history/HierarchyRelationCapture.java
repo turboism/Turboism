@@ -218,28 +218,14 @@ public final class HierarchyRelationCapture {
 
     private static void validateParenting(
             final ObjectType childType, final ObjectType parentType, final boolean parentIsDeformer) {
-        if (parentIsDeformer) {
-            if (!isDeformerChild(childType)
-                    || (parentType != ObjectType.WARP_DEFORMER && parentType != ObjectType.ROTATION_DEFORMER)) {
-                throw new IllegalArgumentException("invalid Deformer parent for " + childType.historyType());
-            }
-            return;
+        final HistoryRelationChange.Kind kind = parentIsDeformer
+                ? HistoryRelationChange.Kind.DEFORMER_PARENT
+                : HistoryRelationChange.Kind.PART_MEMBERSHIP;
+        if (!kind.isLegalRelation(childType.historyType(), parentType.historyType())) {
+            throw new IllegalArgumentException(
+                    (parentIsDeformer ? "invalid Deformer parent for " : "invalid Part parent for ")
+                            + childType.historyType());
         }
-        if (parentType != ObjectType.PART || !isPartChild(childType)) {
-            throw new IllegalArgumentException("invalid Part parent for " + childType.historyType());
-        }
-    }
-
-    private static boolean isPartChild(final ObjectType type) {
-        return type == ObjectType.PART
-                || type == ObjectType.ART_MESH
-                || type == ObjectType.ART_PATH
-                || type == ObjectType.WARP_DEFORMER
-                || type == ObjectType.ROTATION_DEFORMER;
-    }
-
-    private static boolean isDeformerChild(final ObjectType type) {
-        return type == ObjectType.ART_MESH || type == ObjectType.WARP_DEFORMER || type == ObjectType.ROTATION_DEFORMER;
     }
 
     private static void requireActive(
@@ -260,6 +246,18 @@ public final class HierarchyRelationCapture {
                     }
                     case WARP_DEFORMER, ROTATION_DEFORMER ->
                         sites.modelSourceAllDeformers().invoke(modelSource);
+                    case GLUE -> {
+                        if (!sites.hasModelSourceAllGlues()) {
+                            throw unavailable("Editor " + role + " source collection is unavailable.");
+                        }
+                        yield sites.modelSourceAllGlues().invoke(modelSource);
+                    }
+                    case ALIAS -> {
+                        if (!sites.hasModelSourceAllAliases()) {
+                            throw unavailable("Editor " + role + " source collection is unavailable.");
+                        }
+                        yield sites.modelSourceAllAliases().invoke(modelSource);
+                    }
                 };
         if (!(raw instanceof List<?> sources)) {
             throw unavailable("Editor " + role + " source collection is unavailable.");
@@ -385,6 +383,12 @@ public final class HierarchyRelationCapture {
         if (sites.rotationSourceClass().isInstance(source)) {
             return ObjectType.ROTATION_DEFORMER;
         }
+        if (sites.hasGlueSourceClass() && sites.glueSourceClass().isInstance(source)) {
+            return ObjectType.GLUE;
+        }
+        if (sites.hasAliasSourceClass() && sites.aliasSourceClass().isInstance(source)) {
+            return ObjectType.ALIAS;
+        }
         throw unavailable("Editor hierarchy source has an unsupported exact type.");
     }
 
@@ -453,7 +457,9 @@ public final class HierarchyRelationCapture {
         ART_MESH("ART_MESH"),
         ART_PATH("ART_PATH"),
         WARP_DEFORMER("WARP_DEFORMER"),
-        ROTATION_DEFORMER("ROTATION_DEFORMER");
+        ROTATION_DEFORMER("ROTATION_DEFORMER"),
+        GLUE("GLUE"),
+        ALIAS("ALIAS");
 
         private final String historyType;
 
@@ -748,10 +754,11 @@ public final class HierarchyRelationCapture {
             final HistoryRelationChange.Endpoint after,
             final HistoryRelationChange.Kind kind) {
         if (child.id().isEmpty() || child.displayName().isEmpty()) return false;
+        if (!kind.isLegalChildType(child.type())) return false;
         if (after.state() != HistoryRelationChange.State.TARGET) return false;
         final HistoryTarget newTarget = after.target().orElseThrow();
         if (newTarget.id().isEmpty() || newTarget.displayName().isEmpty()) return false;
-        if (!legalParent(kind, newTarget.type())) return false;
+        if (!kind.isLegalParentType(newTarget.type())) return false;
         if (sameTargetAsChild(child, newTarget)) return false;
         if (before.state() == HistoryRelationChange.State.ROOT) {
             // A child without a direct Deformer parent is exactly at root; an undocumented root
@@ -761,20 +768,13 @@ public final class HierarchyRelationCapture {
         if (before.state() != HistoryRelationChange.State.TARGET) return false;
         final HistoryTarget oldTarget = before.target().orElseThrow();
         if (oldTarget.id().isEmpty() || oldTarget.displayName().isEmpty()) return false;
-        if (!legalParent(kind, oldTarget.type())) return false;
+        if (!kind.isLegalParentType(oldTarget.type())) return false;
         if (sameTargetAsChild(child, oldTarget)) return false;
         return !sameEndpointIdentity(before, after);
     }
 
     private static boolean sameTargetAsChild(final HistoryTarget child, final HistoryTarget target) {
         return child.type().equals(target.type()) && child.id().equals(target.id());
-    }
-
-    private static boolean legalParent(final HistoryRelationChange.Kind kind, final String type) {
-        return switch (kind) {
-            case PART_MEMBERSHIP -> "PART".equals(type);
-            case DEFORMER_PARENT -> "WARP_DEFORMER".equals(type) || "ROTATION_DEFORMER".equals(type);
-        };
     }
 
     private static boolean sameEndpointIdentity(
@@ -801,7 +801,7 @@ public final class HierarchyRelationCapture {
         if (oldTarget.displayName().isEmpty() || newTarget.displayName().isEmpty()) {
             return "history.relation.name-unavailable";
         }
-        if (!legalParent(kind, oldTarget.type()) || !legalParent(kind, newTarget.type())) {
+        if (!kind.isLegalParentType(oldTarget.type()) || !kind.isLegalParentType(newTarget.type())) {
             return "history.relation.endpoint-unverified";
         }
         if (sameEndpointIdentity(before, after)) return "history.relation.identity-unchanged";

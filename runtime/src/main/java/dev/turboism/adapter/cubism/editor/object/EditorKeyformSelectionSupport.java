@@ -1,7 +1,11 @@
 package dev.turboism.adapter.cubism.editor.object;
 
 import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.model.AliasAuthoringSnapshot;
+import dev.turboism.sdk.cubism.model.AliasAuthoringSnapshot.Form;
+import dev.turboism.sdk.cubism.model.AliasKeyformValues;
 import dev.turboism.sdk.cubism.model.Color;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -11,6 +15,7 @@ import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -440,5 +445,98 @@ public final class EditorKeyformSelectionSupport {
             handles.floatColorSetAlpha().invoke(nativeColor, Float.valueOf(color.alpha()));
             return null;
         });
+    }
+
+    record PlannedAliasEdit(Object nativeForm, Form before, AliasKeyformValues edit) {}
+
+    record AliasBatchPlan(List<PlannedAliasEdit> edits, AliasAuthoringSnapshot nextSnapshot) {
+        boolean isEmpty() {
+            return edits.isEmpty();
+        }
+    }
+
+    static AliasBatchPlan planAliasBatch(
+            final AliasAuthoringSnapshot before,
+            final List<AliasKeyformValues> input,
+            final Optional<String> defaultGuid,
+            final Set<String> morphFormGuids,
+            final List<AxisView> axisViews,
+            final List<CellView> cellViews,
+            final String defaultEditDeniedMessage,
+            final Function<String, Object> resolveNativeForm) {
+        final var seen = new HashSet<String>();
+        final var planned = new ArrayList<PlannedAliasEdit>(input.size());
+        final var nextByGuid = new HashMap<String, Form>();
+        for (final AliasKeyformValues edit : input) {
+            final Selection sel = select(
+                    axisViews,
+                    cellViews,
+                    morphFormGuids,
+                    EditorAliasAccess.toCoordinateViews(edit.coordinates()),
+                    "Alias",
+                    true);
+            if (!sel.formGuid().equals(edit.formGuid())) {
+                throw new IllegalArgumentException("edit formGuid does not match grid cell form");
+            }
+            if (!seen.add(sel.formGuid())) {
+                throw new IllegalArgumentException("duplicate keyform target in batch: " + sel.formGuid());
+            }
+            requireNotDefaultForm(defaultGuid, sel.formGuid(), defaultEditDeniedMessage);
+            final Object nativeForm = resolveNativeForm.apply(sel.formGuid());
+            final Form oldForm = EditorAliasAccess.findForm(before, sel.formGuid());
+            final Form nextForm = new Form(
+                    sel.formGuid(),
+                    edit.opacity().orElse(oldForm.opacity()),
+                    edit.drawOrder().isPresent() ? edit.drawOrder() : oldForm.drawOrder(),
+                    edit.multiplyColor().isPresent() ? edit.multiplyColor() : oldForm.multiplyColor(),
+                    edit.screenColor().isPresent() ? edit.screenColor() : oldForm.screenColor());
+            if (!nextForm.equals(oldForm)) {
+                planned.add(new PlannedAliasEdit(nativeForm, oldForm, edit));
+                nextByGuid.put(sel.formGuid(), nextForm);
+            }
+        }
+        if (planned.isEmpty()) {
+            return new AliasBatchPlan(List.of(), before);
+        }
+        final AliasAuthoringSnapshot nextSnap = new AliasAuthoringSnapshot(
+                before.aliasId(),
+                before.sourceGuid(),
+                before.referenceObjectGuid(),
+                before.useOffscreen(),
+                before.axes(),
+                before.cells(),
+                before.forms().stream()
+                        .map(f -> nextByGuid.getOrDefault(f.formGuid(), f))
+                        .toList(),
+                before.morphKeys());
+        return new AliasBatchPlan(List.copyOf(planned), nextSnap);
+    }
+
+    static void applyAliasBatch(
+            final List<PlannedAliasEdit> planned,
+            final BiConsumer<Object, Float> setOpacity,
+            final BiConsumer<Object, Integer> setDrawOrder,
+            final BiConsumer<Object, Color> setMultiplyColor,
+            final BiConsumer<Object, Color> setScreenColor) {
+        for (final PlannedAliasEdit item : planned) {
+            item.edit().opacity().ifPresent(v -> setOpacity.accept(item.nativeForm(), Float.valueOf(v)));
+            item.edit().drawOrder().ifPresent(v -> setDrawOrder.accept(item.nativeForm(), Integer.valueOf(v)));
+            item.edit().multiplyColor().ifPresent(c -> setMultiplyColor.accept(item.nativeForm(), c));
+            item.edit().screenColor().ifPresent(c -> setScreenColor.accept(item.nativeForm(), c));
+        }
+    }
+
+    static void restoreAliasBatch(
+            final List<PlannedAliasEdit> planned,
+            final BiConsumer<Object, Float> setOpacity,
+            final BiConsumer<Object, Integer> setDrawOrder,
+            final BiConsumer<Object, Color> setMultiplyColor,
+            final BiConsumer<Object, Color> setScreenColor) {
+        for (final PlannedAliasEdit item : planned) {
+            setOpacity.accept(item.nativeForm(), Float.valueOf(item.before().opacity()));
+            item.before().drawOrder().ifPresent(v -> setDrawOrder.accept(item.nativeForm(), Integer.valueOf(v)));
+            item.before().multiplyColor().ifPresent(c -> setMultiplyColor.accept(item.nativeForm(), c));
+            item.before().screenColor().ifPresent(c -> setScreenColor.accept(item.nativeForm(), c));
+        }
     }
 }

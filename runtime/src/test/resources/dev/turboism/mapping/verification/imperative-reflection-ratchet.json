@@ -30,7 +30,6 @@
       "dev/turboism/adapter/cubism/mesh/NativeArtMeshTopologyWrite": 2,
       "dev/turboism/adapter/cubism/mesh/NativeAutoMeshWrite": 3,
       "dev/turboism/adapter/cubism/mesh/NativeMeshMirrorCounterpartOps": 3,
-      "dev/turboism/adapter/cubism/mesh/NativeMeshMirrorGeometryOps": 3,
       "dev/turboism/adapter/cubism/mesh/PopupMeshUndoContract": 1,
       "dev/turboism/adapter/cubism/mesh/RuntimeMeshEditUiService": 3,
       "dev/turboism/adapter/cubism/physics/PhysicsEditorCoordinator": 1,

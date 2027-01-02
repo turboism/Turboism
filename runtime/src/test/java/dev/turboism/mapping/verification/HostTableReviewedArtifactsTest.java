@@ -500,6 +500,458 @@ final class HostTableReviewedArtifactsTest {
         }
     }
 
+    @Test
+    void animationDeserializationAndResourceRebindContractsMatchAllReviewedCubismJars() throws Exception {
+        final Map<String, HostTableJarVerifier.JarInventory> inventoriesByVersion = loadReviewedInventories();
+        try {
+            final ObjectMapper mapper = new ObjectMapper();
+            final Path projectRoot = EditorSelectorContractTestPaths.projectRoot();
+
+            int versionsVerified = 0;
+            int rebindVersions = 0;
+            int verifyDefaultVersions = 0;
+            int mainFrameCtrlVersions = 0;
+
+            for (final Map.Entry<String, HostTableJarVerifier.JarInventory> entry : inventoriesByVersion.entrySet()) {
+                final String version = entry.getKey();
+                final HostTableJarVerifier.JarInventory inventory = entry.getValue();
+
+                final Path recordPath = projectRoot.resolve(
+                        "build/generated/verification/cubism-" + version + "-editor-file-commands.json");
+                assertTrue(Files.isRegularFile(recordPath), "Missing verification record: " + recordPath);
+                final JsonNode recordRoot = mapper.readTree(Files.readString(recordPath));
+                final Map<String, JsonNode> selectorsByAlias = new LinkedHashMap<>();
+                for (final JsonNode selector : recordRoot.path("selectors")) {
+                    final String alias = selector.path("alias").asText("");
+                    if (!alias.isEmpty()) {
+                        selectorsByAlias.put(alias, selector);
+                    }
+                }
+
+                // 1. Verify required 5.0.00+ selectors exist in record and JAR with exact signatures.
+                final List<String> requiredAllVersionAliases = List.of(
+                        "cubism.editor-command.file.animation.file-resolver.create",
+                        "cubism.editor-command.file.animation.file-resolver.companion",
+                        "cubism.editor-command.file.animation.file-resolver.key",
+                        "cubism.editor-command.file.animation.file-resolver.set-saved-file",
+                        "cubism.editor-command.file.animation.file-resolver.set-current-file",
+                        "cubism.editor-command.file.animation.file-resolver.set-skip-all",
+                        "cubism.editor-command.file.animation.file-resolver.set-interactive",
+                        "cubism.editor-command.file.animation.setup",
+                        "cubism.editor-command.file.resource-group.children",
+                        "cubism.editor-command.file.resource-group.add-entry",
+                        "cubism.editor-command.file.resource-group.remove",
+                        "cubism.editor-command.file.resource.file-base");
+                for (final String alias : requiredAllVersionAliases) {
+                    final JsonNode sel = selectorsByAlias.get(alias);
+                    assertTrue(sel != null, "Missing selector " + alias + " in Cubism " + version);
+                    assertSelectorPresentInJar(inventory, version, sel);
+                }
+
+                final JsonNode resolverCreate =
+                        selectorsByAlias.get("cubism.editor-command.file.animation.file-resolver.create");
+                final JsonNode resolverCompanion =
+                        selectorsByAlias.get("cubism.editor-command.file.animation.file-resolver.companion");
+                final JsonNode resolverKey =
+                        selectorsByAlias.get("cubism.editor-command.file.animation.file-resolver.key");
+                final JsonNode resolverSetSkipAll =
+                        selectorsByAlias.get("cubism.editor-command.file.animation.file-resolver.set-skip-all");
+                final JsonNode resolverSetInteractive =
+                        selectorsByAlias.get("cubism.editor-command.file.animation.file-resolver.set-interactive");
+                final JsonNode resourceFileBase = selectorsByAlias.get("cubism.editor-command.file.resource.file-base");
+
+                final String resolverOwner =
+                        resolverCreate.path("ownerInternalName").asText("");
+                final String companionFieldName =
+                        resolverCompanion.path("memberName").asText("");
+                final String companionFieldDesc =
+                        resolverCompanion.path("descriptor").asText("");
+                final String keyOwner = resolverKey.path("ownerInternalName").asText("");
+                final String keyMethodName = resolverKey.path("memberName").asText("");
+                final String keyMethodDesc = resolverKey.path("descriptor").asText("");
+                final String resourceBaseOwner =
+                        resourceFileBase.path("ownerInternalName").asText("");
+
+                // 2. Verify ACResource_File.deserialize reads XmlReader.getClientProperty, resolves key via
+                //    companion.key(), checks instanceof resolverOwner, and throws RuntimeException("Illegal state :_")
+                //    if absent.
+                final byte[] resourceBaseBytes = inventory.readClassBytes(resourceBaseOwner);
+                assertTrue(
+                        resourceBaseBytes != null && resourceBaseBytes.length > 0,
+                        "Missing " + resourceBaseOwner + " in Cubism " + version);
+                final boolean[] sawGetClientProperty = {false};
+                final boolean[] sawCompanionRead = {false};
+                final boolean[] sawKeyCall = {false};
+                final boolean[] sawResolverInstanceOf = {false};
+                final boolean[] sawIllegalStateLiteral = {false};
+                final boolean[] sawRuntimeExceptionInit = {false};
+                new ClassReader(resourceBaseBytes)
+                        .accept(
+                                new ClassVisitor(Opcodes.ASM9) {
+                                    @Override
+                                    public MethodVisitor visitMethod(
+                                            final int access,
+                                            final String name,
+                                            final String desc,
+                                            final String signature,
+                                            final String[] exceptions) {
+                                        if (!"deserialize".equals(name)
+                                                || !"(Lorg/jdom/Element;Lcom/live2d/serialize/XmlReader;)V"
+                                                        .equals(desc)) {
+                                            return null;
+                                        }
+                                        return new MethodVisitor(Opcodes.ASM9) {
+                                            @Override
+                                            public void visitMethodInsn(
+                                                    final int opcode,
+                                                    final String owner,
+                                                    final String mName,
+                                                    final String mDesc,
+                                                    final boolean isInterface) {
+                                                if ("com/live2d/serialize/XmlReader".equals(owner)
+                                                        && "getClientProperty".equals(mName)
+                                                        && "()Ljava/util/HashMap;".equals(mDesc)) {
+                                                    sawGetClientProperty[0] = true;
+                                                }
+                                                if (keyOwner.equals(owner)
+                                                        && keyMethodName.equals(mName)
+                                                        && keyMethodDesc.equals(mDesc)) {
+                                                    sawKeyCall[0] = true;
+                                                }
+                                                if ("java/lang/RuntimeException".equals(owner)
+                                                        && "<init>".equals(mName)
+                                                        && "(Ljava/lang/String;)V".equals(mDesc)) {
+                                                    sawRuntimeExceptionInit[0] = true;
+                                                }
+                                            }
+
+                                            @Override
+                                            public void visitFieldInsn(
+                                                    final int opcode,
+                                                    final String owner,
+                                                    final String fName,
+                                                    final String fDesc) {
+                                                if (opcode == Opcodes.GETSTATIC
+                                                        && resolverOwner.equals(owner)
+                                                        && companionFieldName.equals(fName)
+                                                        && companionFieldDesc.equals(fDesc)) {
+                                                    sawCompanionRead[0] = true;
+                                                }
+                                            }
+
+                                            @Override
+                                            public void visitTypeInsn(final int opcode, final String type) {
+                                                if (opcode == Opcodes.INSTANCEOF && resolverOwner.equals(type)) {
+                                                    sawResolverInstanceOf[0] = true;
+                                                }
+                                            }
+
+                                            @Override
+                                            public void visitLdcInsn(final Object value) {
+                                                if ("Illegal state :_".equals(value)) {
+                                                    sawIllegalStateLiteral[0] = true;
+                                                }
+                                            }
+                                        };
+                                    }
+                                },
+                                ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+                assertTrue(
+                        sawGetClientProperty[0],
+                        resourceBaseOwner + "#deserialize must call XmlReader#getClientProperty in " + version);
+                assertTrue(
+                        sawCompanionRead[0] && sawKeyCall[0],
+                        resourceBaseOwner + "#deserialize must resolve file-resolver key via companion in " + version);
+                assertTrue(
+                        sawResolverInstanceOf[0],
+                        resourceBaseOwner + "#deserialize must check instanceof " + resolverOwner + " in " + version);
+                assertTrue(
+                        sawIllegalStateLiteral[0] && sawRuntimeExceptionInit[0],
+                        resourceBaseOwner + "#deserialize must throw RuntimeException(\"Illegal state :_\") in "
+                                + version);
+
+                // 3. Verify file-resolver non-interactive skip-all short-circuit and main-frame lookup version split.
+                final byte[] resolverBytes = inventory.readClassBytes(resolverOwner);
+                assertTrue(
+                        resolverBytes != null && resolverBytes.length > 0,
+                        "Missing " + resolverOwner + " in Cubism " + version);
+                final String skipAllMethodName =
+                        resolverSetSkipAll.path("memberName").asText("");
+                final String interactiveMethodName =
+                        resolverSetInteractive.path("memberName").asText("");
+                final String[] skipAllField = {null};
+                final String[] interactiveField = {null};
+                final boolean[] sawMainFrameCtrlInResolver = {false};
+                final List<String> resolveMethodsChecked = new ArrayList<>();
+                new ClassReader(resolverBytes)
+                        .accept(
+                                new ClassVisitor(Opcodes.ASM9) {
+                                    @Override
+                                    public MethodVisitor visitMethod(
+                                            final int access,
+                                            final String name,
+                                            final String desc,
+                                            final String signature,
+                                            final String[] exceptions) {
+                                        if (skipAllMethodName.equals(name) && "(Z)V".equals(desc)) {
+                                            return new MethodVisitor(Opcodes.ASM9) {
+                                                @Override
+                                                public void visitFieldInsn(
+                                                        final int opcode,
+                                                        final String owner,
+                                                        final String fName,
+                                                        final String fDesc) {
+                                                    if (opcode == Opcodes.PUTFIELD
+                                                            && resolverOwner.equals(owner)
+                                                            && "Z".equals(fDesc)) {
+                                                        skipAllField[0] = fName;
+                                                    }
+                                                }
+                                            };
+                                        }
+                                        if (interactiveMethodName.equals(name) && "(Z)V".equals(desc)) {
+                                            return new MethodVisitor(Opcodes.ASM9) {
+                                                @Override
+                                                public void visitFieldInsn(
+                                                        final int opcode,
+                                                        final String owner,
+                                                        final String fName,
+                                                        final String fDesc) {
+                                                    if (opcode == Opcodes.PUTFIELD
+                                                            && resolverOwner.equals(owner)
+                                                            && "Z".equals(fDesc)) {
+                                                        interactiveField[0] = fName;
+                                                    }
+                                                }
+                                            };
+                                        }
+                                        return null;
+                                    }
+                                },
+                                ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+                assertTrue(
+                        skipAllField[0] != null && interactiveField[0] != null,
+                        "Expected boolean fields written by set-skip-all and set-interactive in " + version);
+                assertTrue(
+                        !skipAllField[0].equals(interactiveField[0]),
+                        "set-skip-all and set-interactive must write distinct boolean fields in " + version);
+
+                new ClassReader(resolverBytes)
+                        .accept(
+                                new ClassVisitor(Opcodes.ASM9) {
+                                    @Override
+                                    public MethodVisitor visitMethod(
+                                            final int access,
+                                            final String name,
+                                            final String desc,
+                                            final String signature,
+                                            final String[] exceptions) {
+                                        if (!"(Ljava/io/File;)Ljava/io/File;".equals(desc)) {
+                                            return null;
+                                        }
+                                        return new MethodVisitor(Opcodes.ASM9) {
+                                            private boolean sawSkipAllRead;
+                                            private boolean sawSkipAllLiteral;
+
+                                            @Override
+                                            public void visitFieldInsn(
+                                                    final int opcode,
+                                                    final String owner,
+                                                    final String fName,
+                                                    final String fDesc) {
+                                                if (opcode == Opcodes.GETFIELD
+                                                        && resolverOwner.equals(owner)
+                                                        && skipAllField[0].equals(fName)
+                                                        && "Z".equals(fDesc)) {
+                                                    sawSkipAllRead = true;
+                                                }
+                                            }
+
+                                            @Override
+                                            public void visitLdcInsn(final Object value) {
+                                                if (value instanceof String s && s.contains("skip all recovered")) {
+                                                    sawSkipAllLiteral = true;
+                                                }
+                                            }
+
+                                            @Override
+                                            public void visitMethodInsn(
+                                                    final int opcode,
+                                                    final String owner,
+                                                    final String mName,
+                                                    final String mDesc,
+                                                    final boolean isInterface) {
+                                                if ("getMainFrameCtrl".equals(mName)) {
+                                                    sawMainFrameCtrlInResolver[0] = true;
+                                                }
+                                            }
+
+                                            @Override
+                                            public void visitEnd() {
+                                                if (sawSkipAllRead && sawSkipAllLiteral) {
+                                                    resolveMethodsChecked.add(name);
+                                                }
+                                            }
+                                        };
+                                    }
+                                },
+                                ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+                assertTrue(
+                        !resolveMethodsChecked.isEmpty(),
+                        "Expected file-resolver resolve method to check skip-all short-circuit in " + version);
+                if (sawMainFrameCtrlInResolver[0]) {
+                    mainFrameCtrlVersions++;
+                }
+
+                // 4. Verify importSceneRebindResources presence (5.0.03-5.3.05 = 18/21).
+                final JsonNode rebindSel =
+                        selectorsByAlias.get("cubism.editor-command.file.import-scene.rebind-resources");
+                final boolean expectRebind = version.compareTo("5.0.03") >= 0;
+                assertEquals(
+                        expectRebind,
+                        rebindSel != null,
+                        "import-scene.rebind-resources presence mismatch in Cubism " + version);
+                if (rebindSel != null) {
+                    assertSelectorPresentInJar(inventory, version, rebindSel);
+                    rebindVersions++;
+                }
+
+                // 5. Verify CAnimation.verify$default presence and native call site (5.3.00-5.3.05 = 6/6).
+                final JsonNode verifyDefaultSel =
+                        selectorsByAlias.get("cubism.editor-command.file.animation.verify-default");
+                final boolean expectVerifyDefault = version.compareTo("5.3.00") >= 0;
+                assertEquals(
+                        expectVerifyDefault,
+                        verifyDefaultSel != null,
+                        "animation.verify-default presence mismatch in Cubism " + version);
+                if (verifyDefaultSel != null) {
+                    assertSelectorPresentInJar(inventory, version, verifyDefaultSel);
+                    final JsonNode importInstanceSel =
+                            selectorsByAlias.get("cubism.editor-command.file.import-scene.instance");
+                    assertTrue(importInstanceSel != null, "Missing import-scene.instance in " + version);
+                    final String importOwner =
+                            importInstanceSel.path("ownerInternalName").asText("");
+                    final String verifyOwner =
+                            verifyDefaultSel.path("ownerInternalName").asText("");
+                    final String verifyName =
+                            verifyDefaultSel.path("memberName").asText("");
+                    final String verifyDesc =
+                            verifyDefaultSel.path("descriptor").asText("");
+                    final byte[] importBytes = inventory.readClassBytes(importOwner);
+                    assertTrue(importBytes != null && importBytes.length > 0, "Missing " + importOwner);
+                    final boolean[] nativeCallsVerifyDefault = {false};
+                    new ClassReader(importBytes)
+                            .accept(
+                                    new ClassVisitor(Opcodes.ASM9) {
+                                        @Override
+                                        public MethodVisitor visitMethod(
+                                                final int access,
+                                                final String name,
+                                                final String desc,
+                                                final String signature,
+                                                final String[] exceptions) {
+                                            return new MethodVisitor(Opcodes.ASM9) {
+                                                @Override
+                                                public void visitMethodInsn(
+                                                        final int opcode,
+                                                        final String owner,
+                                                        final String mName,
+                                                        final String mDesc,
+                                                        final boolean isInterface) {
+                                                    if (opcode == Opcodes.INVOKESTATIC
+                                                            && verifyOwner.equals(owner)
+                                                            && verifyName.equals(mName)
+                                                            && verifyDesc.equals(mDesc)) {
+                                                        nativeCallsVerifyDefault[0] = true;
+                                                    }
+                                                }
+                                            };
+                                        }
+                                    },
+                                    ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+                    assertTrue(
+                            nativeCallsVerifyDefault[0],
+                            "Expected native " + importOwner + " to call " + verifyOwner + "#" + verifyName
+                                    + " in Cubism " + version);
+                    verifyDefaultVersions++;
+                }
+
+                versionsVerified++;
+            }
+
+            assertEquals(ReviewedHostArtifacts.all().size(), versionsVerified);
+            assertEquals(18, rebindVersions, "Expected importSceneRebindResources in 18 versions (5.0.03-5.3.05)");
+            assertEquals(6, verifyDefaultVersions, "Expected CAnimation.verify$default in 6 versions (5.3.00-5.3.05)");
+            assertEquals(
+                    12,
+                    mainFrameCtrlVersions,
+                    "Expected getMainFrameCtrl reference in file-resolver across 5.1.02-5.3.05 (12 versions)");
+        } finally {
+            closeAll(inventoriesByVersion);
+        }
+    }
+
+    private static void assertSelectorPresentInJar(
+            final HostTableJarVerifier.JarInventory inventory, final String version, final JsonNode selector)
+            throws IOException {
+        final String alias = selector.path("alias").asText("");
+        final String kind = selector.path("kind").asText("");
+        final String owner = selector.path("ownerInternalName").asText("");
+        final String member = selector.path("memberName").asText("");
+        final String descriptor = selector.path("descriptor").asText("");
+        final int requiredFlags = selector.path("requiredAccessFlags").asInt(0);
+        final byte[] classBytes = inventory.readClassBytes(owner);
+        assertTrue(
+                classBytes != null && classBytes.length > 0,
+                "Missing owner " + owner + " for " + alias + " in Cubism " + version);
+        if ("class".equals(kind)) {
+            return;
+        }
+        final boolean[] found = {false};
+        new ClassReader(classBytes)
+                .accept(
+                        new ClassVisitor(Opcodes.ASM9) {
+                            @Override
+                            public FieldVisitor visitField(
+                                    final int access,
+                                    final String name,
+                                    final String desc,
+                                    final String signature,
+                                    final Object value) {
+                                if ("field".equals(kind)
+                                        && member.equals(name)
+                                        && descriptor.equals(desc)
+                                        && (access & requiredFlags) == requiredFlags) {
+                                    found[0] = true;
+                                }
+                                return null;
+                            }
+
+                            @Override
+                            public MethodVisitor visitMethod(
+                                    final int access,
+                                    final String name,
+                                    final String desc,
+                                    final String signature,
+                                    final String[] exceptions) {
+                                if (("method".equals(kind)
+                                                || "static_method".equals(kind)
+                                                || "constructor".equals(kind))
+                                        && member.equals(name)
+                                        && descriptor.equals(desc)
+                                        && (access & requiredFlags) == requiredFlags) {
+                                    found[0] = true;
+                                }
+                                return null;
+                            }
+                        },
+                        ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        assertTrue(
+                found[0],
+                "Missing " + kind + " " + owner + "#" + member + descriptor + " (flags=" + requiredFlags + ") for "
+                        + alias + " in Cubism " + version);
+    }
+
     private static final class UiDependencyScanner extends MethodVisitor {
         private final String version;
         private final String methodLabel;

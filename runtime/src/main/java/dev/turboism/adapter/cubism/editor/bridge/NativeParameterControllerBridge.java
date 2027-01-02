@@ -474,7 +474,7 @@ public final class NativeParameterControllerBridge extends ParameterControllerWr
     }
 
     @Override
-    void upsertControllerOnEdt(
+    String upsertControllerOnEdt(
             final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
             final String identity,
@@ -482,8 +482,7 @@ public final class NativeParameterControllerBridge extends ParameterControllerWr
             final Object track,
             final Object model,
             final ParameterControllers.ControllerSpec spec) {
-        final ParameterControllerCrudAndOrderOps.PreparedUpsertController prepared =
-                crudAndOrderOps.prepareUpsertController(resolver, scene, track, spec);
+        final var prepared = crudAndOrderOps.prepareUpsertController(resolver, scene, track, spec);
         final String[] resultGuid = new String[1];
         final String subjectId = identity + ":parameter-controller:"
                 + (spec.controllerGuid() != null ? spec.controllerGuid() : spec.name());
@@ -501,6 +500,7 @@ public final class NativeParameterControllerBridge extends ParameterControllerWr
                         .afterCommit(() -> authoringRuntime.notifyCommitted(subjectId, UPSERT_ACTION_NAME))
                         .build());
         modelGuard.requireCurrent(identity, model);
+        return resultGuid[0];
     }
 
     /**

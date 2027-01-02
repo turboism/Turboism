@@ -147,7 +147,7 @@ final class HostHandlesDeclarativeGateTest {
             "dev/turboism/adapter/cubism/optimization/");
     /** Converged packages with zero exemptions across Track 2, Track 2b, and Track 3b. */
     private static final Set<String> CONVERGED_DECLARATIVE_PREFIXES =
-            Set.of("dev/turboism/adapter/cubism/optimization/");
+            Set.of("dev/turboism/adapter/cubism/optimization/", "dev/turboism/adapter/cubism/temporarydeform/");
     /** Host-classloader Kotlin Function* callback bridges cannot statically implement host-only interfaces. */
     private static final Set<String> ALLOWED_HOT_PATH_HOST_CALLBACK_PROXY_CLASSES = Set.of(
             "dev/turboism/adapter/cubism/mesh/NativeArtMeshTopologyWrite",

@@ -249,6 +249,76 @@ class PartMembershipDecoderTest {
     }
 
     @Test
+    void gluePartMoveDecodesAndCoalescesToFullRelation() {
+        final GroupEntry group = new GroupEntry("Move Glue");
+        group.children.add(PartChildEntry.leave(new PartSourceDouble("PartA"), new GlueDouble("EyeGlue")));
+        group.children.add(PartChildEntry.join(new PartSourceDouble("PartB"), new GlueDouble("EyeGlue")));
+
+        final NativeHistoryDecodeResult result = decode(group);
+
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, result.outcome(), result.diagnosticId());
+        final HistoryEntryDetail detail = result.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, detail.detailLevel());
+        assertTrue(detail.degradationCode().isEmpty());
+        assertEquals("GLUE", detail.targets().get(0).type());
+        assertEquals("glue-1", detail.targets().get(0).id().orElseThrow());
+        assertEquals("EyeGlue", detail.targets().get(0).displayName().orElseThrow());
+        final HistoryRelationChange relation =
+                detail.changes().get(0).relation().orElseThrow();
+        assertEquals(HistoryRelationChange.Kind.PART_MEMBERSHIP, relation.kind());
+        assertEquals("PartA", relation.before().target().orElseThrow().id().orElseThrow());
+        assertEquals("PartB", relation.after().target().orElseThrow().id().orElseThrow());
+
+        final GroupEntry handlerGroup = new GroupEntry("Move Glue Handler");
+        handlerGroup.children.add(
+                HandlerPartChildEntry.leave(new PartSourceDouble("PartA"), new GlueDouble("EyeGlue")));
+        handlerGroup.children.add(HandlerPartChildEntry.join(new PartSourceDouble("PartB"), new GlueDouble("EyeGlue")));
+        final NativeHistoryDecodeResult handlerResult = decode(handlerGroup);
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, handlerResult.outcome(), handlerResult.diagnosticId());
+        assertEquals(
+                HistoryAction.DetailLevel.FULL,
+                handlerResult.detail().orElseThrow().detailLevel());
+        assertEquals(
+                "GLUE", handlerResult.detail().orElseThrow().targets().get(0).type());
+    }
+
+    @Test
+    void aliasPartMoveDecodesWhenAdmittedAndFailsClosedOnOlderHostsWithoutAliasAlias() {
+        final GroupEntry group = new GroupEntry("Move Alias");
+        group.children.add(PartChildEntry.leave(new PartSourceDouble("PartA"), new AliasDouble("HairAlias")));
+        group.children.add(PartChildEntry.join(new PartSourceDouble("PartB"), new AliasDouble("HairAlias")));
+
+        final NativeHistoryDecodeResult admitted =
+                new NativeHistoryDecoderRegistry().decode(resolver(selectors(true)), group, group.presentationName());
+
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, admitted.outcome(), admitted.diagnosticId());
+        final HistoryEntryDetail detail = admitted.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, detail.detailLevel());
+        assertTrue(detail.degradationCode().isEmpty());
+        assertEquals("ALIAS", detail.targets().get(0).type());
+        assertEquals("alias-1", detail.targets().get(0).id().orElseThrow());
+        assertEquals("HairAlias", detail.targets().get(0).displayName().orElseThrow());
+        final HistoryRelationChange relation =
+                detail.changes().get(0).relation().orElseThrow();
+        assertEquals("PartA", relation.before().target().orElseThrow().id().orElseThrow());
+        assertEquals("PartB", relation.after().target().orElseThrow().id().orElseThrow());
+
+        final PartChildEntry legacyAliasEntry =
+                PartChildEntry.join(new PartSourceDouble("PartB"), new AliasDouble("HairAlias"));
+        final NativeHistoryDecodeResult legacyAlias =
+                new NativeHistoryDecoderRegistry().decode(resolver(selectors(false)), legacyAliasEntry, "Add Part");
+        assertEquals(NativeHistoryDecodeResult.Outcome.FAILED, legacyAlias.outcome());
+        assertEquals("history.detail.part-membership-target-unavailable", legacyAlias.diagnosticId());
+
+        final PartChildEntry legacyGlueEntry =
+                PartChildEntry.join(new PartSourceDouble("PartB"), new GlueDouble("EyeGlue"));
+        final NativeHistoryDecodeResult legacyGlue =
+                new NativeHistoryDecoderRegistry().decode(resolver(selectors(false)), legacyGlueEntry, "Add Part");
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, legacyGlue.outcome(), legacyGlue.diagnosticId());
+        assertEquals("GLUE", legacyGlue.detail().orElseThrow().targets().get(0).type());
+    }
+
+    @Test
     void theDecoderIsNotAdmittedWithoutItsOwnSelectorFamily() {
         final PartChildEntry entry = PartChildEntry.join(new PartSourceDouble("PartB"), new ArtMeshDouble("BodyMesh"));
 
@@ -277,6 +347,10 @@ class PartMembershipDecoderTest {
     }
 
     private static List<StaticSelector> selectors() {
+        return selectors(true);
+    }
+
+    private static List<StaticSelector> selectors(final boolean includeAliasClass) {
         final ArrayList<StaticSelector> all = new ArrayList<>(groupSelectors());
         all.add(StaticSelector.classSelector(
                 "cubism.editor-history.semantic.part-membership.class", internal(PartChildEntry.class)));
@@ -326,6 +400,11 @@ class PartMembershipDecoderTest {
         all.add(StaticSelector.classSelector("cubism.editor-model.warp-source.class", internal(WarpDouble.class)));
         all.add(StaticSelector.classSelector(
                 "cubism.editor-model.rotation-source.class", internal(RotationDouble.class)));
+        all.add(StaticSelector.classSelector("cubism.editor-model.glue-source.class", internal(GlueDouble.class)));
+        if (includeAliasClass) {
+            all.add(StaticSelector.classSelector(
+                    "cubism.editor-model.alias-source.class", internal(AliasDouble.class)));
+        }
         all.add(method(
                 "cubism.editor-model.parameter-controllable-source.id",
                 Controllable.class,
@@ -400,6 +479,18 @@ class PartMembershipDecoderTest {
     public static final class RotationDouble extends Controllable {
         RotationDouble(final String localName) {
             super(localName, "rotation-1");
+        }
+    }
+
+    public static final class GlueDouble extends Controllable {
+        GlueDouble(final String localName) {
+            super(localName, "glue-1");
+        }
+    }
+
+    public static final class AliasDouble extends Controllable {
+        AliasDouble(final String localName) {
+            super(localName, "alias-1");
         }
     }
 

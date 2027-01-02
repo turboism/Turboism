@@ -155,11 +155,26 @@ final class SwingMovieEditorUndoDecoder {
 
     void registerExactRoutes(final SwingUndoDecoderRegistry.Tier2RouteRegistrar registrar) {
         registrar.register(EFFECT_CLASS, EFFECT_ALIASES, this::decodeEffectMembership);
-        registrar.registerContextual(SCENE_CLASS, SCENE_ALIASES, this::decodeSceneBounds);
+        registrar.registerContextual(
+                SCENE_CLASS,
+                SCENE_ALIASES,
+                this::decodeSceneBounds,
+                (resolver, edit, collector) ->
+                        readField(resolver, SCENE_TARGET, edit).ifPresent(collector::recordIdentity));
         registrar.register(GROUP_MEMBER_CLASS, GROUP_MEMBER_ALIASES, this::decodeGroupMembership);
-        registrar.registerContextual(EFFECT_SETTINGS_CLASS, EFFECT_SETTINGS_ALIASES, this::decodeEffectSettings);
+        registrar.registerContextual(
+                EFFECT_SETTINGS_CLASS,
+                EFFECT_SETTINGS_ALIASES,
+                this::decodeEffectSettings,
+                (resolver, edit, collector) ->
+                        readField(resolver, EFFECT_SETTINGS_TRACK, edit).ifPresent(collector::recordIdentity));
         registrar.register(GROUP_REORDER_CLASS, GROUP_REORDER_ALIASES, this::decodeGroupReorder);
-        registrar.registerContextual(TEXT_TRACK_CLASS, TEXT_TRACK_ALIASES, this::decodeTextTrack);
+        registrar.registerContextual(
+                TEXT_TRACK_CLASS,
+                TEXT_TRACK_ALIASES,
+                this::decodeTextTrack,
+                (resolver, edit, collector) ->
+                        readField(resolver, TEXT_TRACK_TARGET, edit).ifPresent(collector::recordIdentity));
     }
 
     Optional<HistoryEntryDetail> decode(final VerifiedMemberResolver resolver, final Object edit, final String label) {

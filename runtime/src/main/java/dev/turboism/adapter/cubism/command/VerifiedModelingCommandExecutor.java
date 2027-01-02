@@ -8,7 +8,6 @@ import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.mapping.verification.EditorCommandModelingVerificationManifest;
 import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
 import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
-import dev.turboism.mapping.verification.resolver.VerifiedMethodCallSite;
 import dev.turboism.sdk.cubism.command.EditorCanvasSettingsRequest;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorModelingReflectionRequest;
@@ -300,39 +299,8 @@ final class VerifiedModelingCommandExecutor implements VerifiedParameterizedComm
                         modeling,
                         request.commandId(),
                         "Reflect",
-                        (context, selected, groupUndo) -> {
-                            final GeneratedCommandKeyformCallSites bundle = support.keyformCallSites(modeling);
-                            final VerifiedMethodCallSite controllableGuid = bundle.modelingControllableGuid();
-                            final List<Object> targetGuids = new ArrayList<>(selected.size());
-                            for (Object obj : selected) {
-                                if (obj == null) {
-                                    continue;
-                                }
-                                final Object guid = controllableGuid.invoke(obj);
-                                if (guid != null) {
-                                    targetGuids.add(guid);
-                                }
-                            }
-                            if (targetGuids.isEmpty()) {
-                                return false;
-                            }
-                            final Object reflectData =
-                                    bundle.modelingReflectionReflectDataCtor().construct(context.model());
-                            final Object setting =
-                                    bundle.modelingReflectionSettingCtor().construct(context.editMode());
-                            final Object mainSetting = bundle.modelingReflectionSettingMainSetting()
-                                    .invoke(setting);
-                            if (mainSetting == null) {
-                                return false;
-                            }
-                            bundle.modelingReflectionMainSettingSetReflectH().invoke(mainSetting, reflectH);
-                            bundle.modelingReflectionMainSettingSetReflectV().invoke(mainSetting, reflectV);
-                            final Object reflection =
-                                    bundle.modelingReflectionInstance().readStatic();
-                            bundle.modelingReflectionApply()
-                                    .invoke(reflection, reflectData, setting, targetGuids, groupUndo);
-                            return true;
-                        },
+                        (context, selected, groupUndo) -> support.applyModelingReflection(
+                                modeling, context, selected, groupUndo, reflectH, reflectV, null),
                         Aliases.MODELING_CONTROLLABLE_GUID,
                         Aliases.MODELING_REFLECTION_INSTANCE,
                         Aliases.MODELING_REFLECTION_REFLECT_DATA_CTOR,

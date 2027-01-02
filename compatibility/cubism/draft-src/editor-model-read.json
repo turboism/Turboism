@@ -10053,6 +10053,18 @@
         "template": 8
       }
     ],
+    "cubism.editor-model.auto-face-motion-evaluator.target-slot": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.auto-face-motion-evaluator.retarget-slot": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
     "cubism.editor-model.auto-face-motion-slider-pair.x-slider": [
       {
         "versions": "5.0.00-",

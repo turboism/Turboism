@@ -1538,6 +1538,112 @@ final class SwingUndoLazyPostStateCacheTest {
     }
 
     @Test
+    void compoundEditWithRepeatedSameTargetWithholdsEarlierChildAndUpgradesToTruePostStateAfterUndo() throws Exception {
+        final DynamicClassLoader loader = new DynamicClassLoader();
+        final VerifiedMemberResolver resolver =
+                EditorSwingHistorySliceLoader.loadForVersion(VERSION, loader).orElseThrow();
+
+        final StaticSelector compoundClassSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.COMPOUND_EDIT_CLASS_ALIAS);
+        final StaticSelector compoundEditsSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.COMPOUND_EDIT_EDITS_FIELD_ALIAS);
+        final StaticSelector startClassSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_START_EDIT_CLASS_ALIAS);
+        final StaticSelector startTrackSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_START_EDIT_TRACK_ALIAS);
+        final StaticSelector startBeforeSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_START_EDIT_BEFORE_ALIAS);
+        final StaticSelector startAfterSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_START_EDIT_AFTER_ALIAS);
+        final StaticSelector startMethodSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_TRACK_START_METHOD_ALIAS);
+
+        final Class<?> trackType = defineBeanWithMethods(
+                loader, startMethodSel.ownerInternalName(), Map.of(startMethodSel.memberName(), "()I"));
+        final Object track = trackType.getDeclaredConstructor().newInstance();
+        // Final live track start after step 1 (10 -> 40) and step 2 (40 -> 90)
+        setField(track, startMethodSel.memberName() + "_val", 90);
+
+        final Class<?> compoundClass = defineUndoEditWithFields(
+                loader, compoundClassSel.ownerInternalName(), "Compound", List.of(compoundEditsSel));
+        final Class<?> startEditClass = defineUndoEditWithFields(
+                loader,
+                startClassSel.ownerInternalName(),
+                "Start",
+                List.of(startTrackSel, startBeforeSel, startAfterSel));
+
+        final Object step1 = startEditClass.getDeclaredConstructor().newInstance();
+        setField(step1, startTrackSel.memberName(), track);
+        setField(step1, startBeforeSel.memberName(), 10);
+
+        final Object step2 = startEditClass.getDeclaredConstructor().newInstance();
+        setField(step2, startTrackSel.memberName(), track);
+        setField(step2, startBeforeSel.memberName(), 40);
+
+        final Object compound = compoundClass.getDeclaredConstructor().newInstance();
+        setField(compound, compoundEditsSel.memberName(), new java.util.ArrayList<>(List.of(step1, step2)));
+
+        final SwingUndoDecoderRegistry registry = new SwingUndoDecoderRegistry();
+
+        // 1) ADD_EDIT_TIP: earlier writer suppressed to PARTIAL (lazyPostStatePending=true), later writer FULL
+        final SwingUndoDecoderRegistry.SwingDecodeResult tipDecoded =
+                registry.decode(resolver, compound, SwingUndoDecodeContext.ADD_EDIT_TIP);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, tipDecoded.detail().detailLevel());
+        assertTrue(tipDecoded.lazyPostStatePending());
+        final List<HistoryEntryDetail> tipChildren =
+                tipDecoded.detail().group().orElseThrow().children();
+        assertEquals(2, tipChildren.size());
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, tipChildren.get(0).detailLevel());
+        assertEquals(Optional.of("10"), tipChildren.get(0).changes().get(0).before());
+        assertEquals(Optional.empty(), tipChildren.get(0).changes().get(0).after());
+        assertEquals(HistoryAction.DetailLevel.FULL, tipChildren.get(1).detailLevel());
+        assertEquals(Optional.of("40"), tipChildren.get(1).changes().get(0).before());
+        assertEquals(Optional.of("90"), tipChildren.get(1).changes().get(0).after());
+
+        EditorHistoryMetadataRegistry.registerObservedSwing(compound, tipDecoded);
+        final EditorHistoryMetadataRegistry.EntryMetadata preUndoMeta =
+                EditorHistoryMetadataRegistry.metadata(compound);
+        assertTrue(EditorHistorySnapshotSupport.swingObservedUsable(
+                resolver, compound, preUndoMeta.observedSwing().orElseThrow(), false, false));
+
+        // 2) Host undo() populates real after fields (step2: 90, step1: 40) and bumps swing undo generation
+        setField(step2, startAfterSel.memberName(), 90);
+        ((UndoableEdit) step2).undo();
+        setField(step1, startAfterSel.memberName(), 40);
+        ((UndoableEdit) step1).undo();
+        ((UndoableEdit) compound).undo();
+        EditorHistoryMetadataRegistry.recordSwingUndoTransition();
+
+        final boolean transitionObserved =
+                preUndoMeta.observedSwingUndoGeneration() != EditorHistoryMetadataRegistry.swingUndoGeneration();
+        assertTrue(transitionObserved);
+        assertFalse(
+                EditorHistorySnapshotSupport.swingObservedUsable(
+                        resolver, compound, preUndoMeta.observedSwing().orElseThrow(), false, transitionObserved),
+                "compound with withheld earlier writer must invalidate after undo() to refresh true post-state");
+
+        // 3) Re-decode under SNAPSHOT_PROJECTION upgrades compound to FULL with accurate intermediate value 40
+        final SwingUndoDecoderRegistry.SwingDecodeResult postUndoDecoded =
+                registry.decode(resolver, compound, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        EditorHistoryMetadataRegistry.cacheSwingDecode(compound, postUndoDecoded);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult upgraded =
+                EditorHistoryMetadataRegistry.observedSwing(compound).orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, upgraded.detail().detailLevel());
+        assertFalse(upgraded.lazyPostStatePending());
+        assertTrue(upgraded.detail().degradationCode().isEmpty());
+        final List<HistoryEntryDetail> upgradedChildren =
+                upgraded.detail().group().orElseThrow().children();
+        assertEquals(2, upgradedChildren.size());
+        assertEquals(HistoryAction.DetailLevel.FULL, upgradedChildren.get(0).detailLevel());
+        assertEquals(Optional.of("10"), upgradedChildren.get(0).changes().get(0).before());
+        assertEquals(Optional.of("40"), upgradedChildren.get(0).changes().get(0).after());
+        assertEquals(HistoryAction.DetailLevel.FULL, upgradedChildren.get(1).detailLevel());
+        assertEquals(Optional.of("40"), upgradedChildren.get(1).changes().get(0).before());
+        assertEquals(Optional.of("90"), upgradedChildren.get(1).changes().get(0).after());
+    }
+
+    @Test
     void swingSnapshotInvalidatesCachedPartialOnUndoTransitionAndUpgradesToFullWithoutStackPointerChange()
             throws Exception {
         final DynamicClassLoader loader = new DynamicClassLoader();
