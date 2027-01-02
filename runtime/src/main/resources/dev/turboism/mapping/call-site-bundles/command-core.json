@@ -671,9 +671,14 @@
       "alias": "cubism.editor-command.file.media.sound-track",
       "optional": true
     },
-    "fileMediaSoundTrackDefaultVolume": {
+    "fileMediaSoundTrackEntryClippedEndFrame": {
       "kind": "method",
-      "alias": "cubism.editor-command.file.media.sound-track.default-volume",
+      "alias": "cubism.editor-command.file.media.sound-track-entry.clipped-end-frame",
+      "optional": true
+    },
+    "fileMediaSoundTrackEntryClippedStartFrame": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.media.sound-track-entry.clipped-start-frame",
       "optional": true
     },
     "fileMediaSoundTrackEntryEffectiveStartFrame": {
