@@ -434,12 +434,67 @@ def strip_assistant_coauthor_trailers(message):
     return cleaned_effective + tail, removed
 
 
+BINARY_PROBE_BYTES = 8192
+_PERSONAL_USERS = "(?:raintrap341|raintrap|" + "r" + "ain" + ")"
+_LOCAL_SSH_KEY_NAME = "id_ed25519_" + "turboism_arch_rebuild"
+_SECRET_RULE_ANCHORS = (
+    ("PRIVATE KEY-----",),
+    ("ghp_", "gho_", "ghu_", "ghs_", "ghr_"),
+    ("github_pat_",),
+    ("AKIA",),
+    ("xox",),
+    ("sk-",),
+    ("AIza",),
+)
+_SECRET_RULE_GATES = tuple(
+    (anchors, rx, name)
+    for anchors, (rx, name) in zip(_SECRET_RULE_ANCHORS, SECRET_RULES, strict=True)
+)
+_LOCAL_MACHINE_RULE_GATES = (
+    (("/home/",), re.compile(r"/home/" + _PERSONAL_USERS + r"(?!\w)"), "local-machine-home"),
+    (
+        ("Users/", "Users\\"),
+        re.compile(r"[\\/]Users[\\/]" + _PERSONAL_USERS + r"(?:[\\/]|$)"),
+        "local-machine-home",
+    ),
+    (
+        ("/workspace/projects/" + "turboism",),
+        re.compile(r"/workspace/projects/" + "turboism" + r"(?:/|$)"),
+        "local-machine-workspace",
+    ),
+    (
+        ("@172.17.0.1",),
+        re.compile(_PERSONAL_USERS + r"@172\.17\.0\.1"),
+        "local-machine-ssh-host",
+    ),
+)
+
+
+def _decode_scannable_text(data):
+    """Return decoded text for non-binary blobs, or None when binary bytes appear without a BOM."""
+    for bom, encoding in _BOM_ENCODINGS:
+        if data.startswith(bom):
+            return data.decode(encoding, errors="replace")
+    if b"\x00" in data[:BINARY_PROBE_BYTES]:
+        return None
+    return data.decode("utf-8", errors="replace")
+
+
+def _match_gated_rules(text, gates):
+    """Run each compiled regex only when one of its required literal anchors appears in text."""
+    return [
+        name
+        for anchors, rx, name in gates
+        if any(anchor in text for anchor in anchors) and rx.search(text)
+    ]
+
+
 def scan_content(data):
     """Secret-value signature rules over blob text; binaries are skipped."""
-    text, had_bom = _decode_text(data)
-    if not had_bom and b"\x00" in data[:8192]:
+    text = _decode_scannable_text(data)
+    if text is None:
         return []
-    return [name for rx, name in SECRET_RULES if rx.search(text)]
+    return _match_gated_rules(text, _SECRET_RULE_GATES)
 
 
 def scan_repository_content(path, data):
@@ -449,26 +504,11 @@ def scan_repository_content(path, data):
     usernames and repository worktree paths are rejected from every tracked
     text file so local validation evidence cannot silently return.
     """
-    rules = scan_content(data)
-    text, had_bom = _decode_text(data)
-    if not had_bom and b"\x00" in data[:8192]:
-        return rules
-    # The developer's account spellings, longest-first so the wider handle wins
-    # over its prefix. Bare handles legitimately appear in history (About and
-    # sponsor links), so only local-machine path/host shapes are gated.
-    personal_users = "(?:raintrap341|raintrap|" + "r" + "ain" + ")"
-    if re.search(r"/home/" + personal_users + r"(?!\w)", text):
-        rules.append("local-machine-home")
-    # The \Users\ spelling of the developer home is absent from reachable
-    # history, so it can be rejected outright. \home\rain and the
-    # Java-escaped \\Users\\rain already exist in history and --all has
-    # no baseline, so gating those spellings needs a history rewrite.
-    if re.search(r"[\\/]Users[\\/]" + personal_users + r"(?:[\\/]|$)", text):
-        rules.append("local-machine-home")
-    if re.search(r"/workspace/projects/" + "turboism" + r"(?:/|$)", text):
-        rules.append("local-machine-workspace")
-    if re.search(personal_users + r"@172\.17\.0\.1", text):
-        rules.append("local-machine-ssh-host")
-    if "id_ed25519_" + "turboism_arch_rebuild" in text:
+    text = _decode_scannable_text(data)
+    if text is None:
+        return []
+    rules = _match_gated_rules(text, _SECRET_RULE_GATES)
+    rules.extend(_match_gated_rules(text, _LOCAL_MACHINE_RULE_GATES))
+    if _LOCAL_SSH_KEY_NAME in text:
         rules.append("local-machine-ssh-key-name")
     return rules
