@@ -56,7 +56,11 @@ This is a **development-only** source-repository plugin. It is not currently dis
 ## How to use
 
 1. Open a model document in Cubism Editor.
-2. Open **Turboism -> Shape Paste Workbench...** (or trigger `Shape Paste Workbench` / quick capture & paste actions from Command Palette).
+2. Open **Turboism -> Shape Paste Workbench...** (or trigger any of these registered commands from the `Turboism` menu or Command Palette):
+   - `dev.turboism.plugin.shape-paste-workbench.open-workbench`: Open the non-modal Shape Paste Workbench dialog.
+   - `dev.turboism.plugin.shape-paste-workbench.capture-selection`: Capture the current selection into a headless shape copy session.
+   - `dev.turboism.plugin.shape-paste-workbench.apply-last-preset`: Apply the last-used preset onto the current selection.
+   - `dev.turboism.plugin.shape-paste-workbench.apply-mirror-positions`: Apply horizontal mirror positions-only paste onto the current selection.
 3. Capture a source shape snapshot from the current selection or searchable list.
 4. Pick a preset or customize the 11 attribute flags, mirror axis/options, and blend weight.
 5. Select one or more target objects and click **Apply Paste (Single Undo)**.

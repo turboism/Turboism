@@ -4,7 +4,7 @@
   "id": "dev.turboism.plugin.viewport-solo-bar",
   "name": "Viewport Solo Bar",
   "version": "0.70.20",
-  "description": "Adds an event-driven solo toggle bar above the modeling canvas with live target counts and Dim/Hide background presets.",
+  "description": "Adds an event-driven solo toggle bar and non-destructive Rest Pose / Active Pose preview strip above the modeling canvas with live target counts, Dim/Hide background presets, and zero-Undo Rest Pose toggling.",
   "entrypoints": [ "dev.turboism.plugin.viewportsolobar.ViewportSoloBarPlugin" ],
   "turboismApi": "[0.70.20,)",
   "authors": [ {
@@ -21,11 +21,11 @@
   "permissions": [ {
     "id": "turboism.action.register",
     "scope": "application",
-    "reason": "Register global solo toggle, target update, and Dim/Hide preset actions and shortcuts."
+    "reason": "Register global solo toggle, target update, Dim/Hide preset, and Rest Pose preview toggle/exit actions and shortcuts."
   }, {
     "id": "turboism.ui.toolbar.main.contribute",
     "scope": "application",
-    "reason": "Mount the declarative viewport solo strip above the modeling canvas."
+    "reason": "Mount the declarative viewport solo and Rest Pose preview strips above the modeling canvas."
   }, {
     "id": "turboism.ui.status.notify",
     "scope": "application",
@@ -33,7 +33,7 @@
   }, {
     "id": "turboism.cubism.model.read",
     "scope": "application",
-    "reason": "Read active modeling-view solo state and display-control availability."
+    "reason": "Read active modeling-view solo state, display-control availability, and parameter values/defaults for Rest Pose preview."
   }, {
     "id": "turboism.cubism.model.write",
     "scope": "application",
@@ -49,11 +49,11 @@
   }, {
     "id": "turboism.cubism.project.read",
     "scope": "application",
-    "reason": "Observe document switches and closes to refresh or hide the viewport solo strip."
+    "reason": "Observe document switches, saves, and closes to refresh/hide strips and restore Active Pose before persistence."
   }, {
     "id": "turboism.event.subscribe",
     "scope": "application",
-    "reason": "Subscribe to solo-state, selection, and document lifecycle events for purely event-driven refresh."
+    "reason": "Subscribe to solo-state, selection, parameter, and document/file lifecycle events for purely event-driven refresh and Rest Pose auto-exit."
   } ],
   "capabilities": [ "cubism.model.read", "cubism.model.write", "ui.status.notify", "ui.toolbar.main.contribute" ],
   "environment": {

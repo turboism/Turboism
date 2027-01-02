@@ -592,6 +592,7 @@ public final class McpDocumentFileDomain {
                 || command == EditorFileCommand.REIMPORT_PSD
                 || command == EditorFileCommand.IMPORT_MOTION
                 || command == EditorFileCommand.EXPORT_MOTION
+                || command == EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION
                 || command == EditorFileCommand.EXPORT_MODEL_PART_PACKAGE
                 || command == EditorFileCommand.IMPORT_MODEL_PART_PACKAGE
                 || command == EditorFileCommand.EXPORT_EMBEDDED_MODEL

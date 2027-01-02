@@ -317,9 +317,10 @@ def case_version_token_in_declared_type(root: Path) -> None:
 
 
 def case_version_token_in_new_production_roots(root: Path) -> None:
-    """core-contract/persistence-core/compatibility-policy/event-processor are production roots too."""
+    """core-contract/core-io/persistence-core/compatibility-policy/event-processor are production roots too."""
     for module in (
         "core/contract",
+        "core/io",
         "core/persistence",
         "core/compatibility-policy",
         "core/event-processor",
@@ -331,7 +332,7 @@ def case_version_token_in_new_production_roots(root: Path) -> None:
         )
     result = run(root, "naming")
     assert result.returncode == 1, "new production roots must be scanned"
-    assert result.stdout.count("encodes a Cubism version") == 4
+    assert result.stdout.count("encodes a Cubism version") == 5
 
 
 def case_retired_asset_token(root: Path) -> None:

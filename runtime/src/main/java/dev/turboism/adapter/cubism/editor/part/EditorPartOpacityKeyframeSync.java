@@ -1,13 +1,14 @@
 package dev.turboism.adapter.cubism.editor.part;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
-import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
-import dev.turboism.adapter.cubism.editor.object.*;
-import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
+import dev.turboism.adapter.cubism.editor.object.EditorModelObjectLifecycleSupport;
+import dev.turboism.adapter.cubism.editor.object.EditorNativeObjectRef;
+import dev.turboism.adapter.cubism.editor.object.EditorNativeSources;
+import dev.turboism.adapter.cubism.editor.object.EditorObjectHierarchyEditAccess;
+import dev.turboism.adapter.cubism.editor.object.EditorPartAuthoringReadAccess;
+import dev.turboism.adapter.cubism.editor.object.EditorReviewedGeneration;
+import dev.turboism.adapter.cubism.editor.part.EditorPartOpacityAccess.PartBinding;
 import dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents;
-import dev.turboism.mapping.callsite.CallSiteScope;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
-import dev.turboism.mapping.verification.selector.EditorPartKeyformSelectorContract;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.model.AlphaComposition;
 import dev.turboism.sdk.cubism.model.BlendMode;
@@ -30,48 +31,26 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.function.BooleanSupplier;
-import java.util.function.Function;
 
-/** Part keyform, binding lookup, and opacity keyframe sync helpers for {@link EditorPartOpacityAccess}. */
-abstract class EditorPartOpacityKeyframeSync {
+/** Part view and keyform projection collaborator for {@link EditorPartOpacityAccess}. */
+final class EditorPartOpacityKeyframeSync {
 
-    static final CallSiteScope<GeneratedEditorPartCallSites> PART_CALL_SITES = new CallSiteScope<>(
-            GeneratedEditorPartCallSites::bind,
-            GeneratedEditorPartCallSites::isClosed,
-            GeneratedEditorPartCallSites::close);
+    private final EditorPartOpacityContext context;
+    private final EditorPartOpacityReadSupport readSupport;
+    private final EditorPartOpacityWriteOps writeOps;
 
-    static <T> T withPartCallSites(
-            final VerifiedMemberResolver targetResolver, final Function<GeneratedEditorPartCallSites, T> action) {
-        return PART_CALL_SITES.withHandles(targetResolver, action);
+    EditorPartOpacityKeyframeSync(
+            final EditorPartOpacityContext context,
+            final EditorPartOpacityReadSupport readSupport,
+            final EditorPartOpacityWriteOps writeOps) {
+        this.context = Objects.requireNonNull(context, "context");
+        this.readSupport = Objects.requireNonNull(readSupport, "readSupport");
+        this.writeOps = Objects.requireNonNull(writeOps, "writeOps");
     }
 
-    static final String ACTION_NAME = "Turboism: Set Part Opacity";
-    static final String NAME_ACTION_NAME = "Turboism: Set Part Name";
-    static final String SHORT_NAME_ACTION_NAME = "Turboism: Set Part Short Name";
-    static final String VISIBILITY_ACTION_NAME = "Turboism: Set Part Visibility";
-    static final String LOCK_ACTION_NAME = "Turboism: Set Part Lock";
-    static final String COLOR_ACTION_NAME = "Turboism: Set Part Edit Color";
-    static final String SKETCH_ACTION_NAME = "Turboism: Set Part Sketch";
-    static final String ORDER_ACTION_NAME = "Turboism: Set Part Default Order";
-    static final String ID_ACTION_NAME = "Turboism: Set Part ID";
-    static final String MASK_ACTION_NAME = "Turboism: Set Part Clipping Masks";
-    static final String ALPHA_ACTION_NAME = "Turboism: Set Part Alpha Composition";
-    static final String COLOR_COMPOSITION_ACTION_NAME = "Turboism: Set Part Color Composition";
-    static final String MULTIPLY_COLOR_ACTION_NAME = "Turboism: Set Part Multiply Color";
-    static final String SCREEN_COLOR_ACTION_NAME = "Turboism: Set Part Screen Color";
-    static final String USE_OFFSCREEN_ACTION_NAME = "Turboism: Set Part Use Offscreen";
-    static final String INVERT_CLIPPING_MASK_ACTION_NAME = "Turboism: Set Part Invert Clipping Mask";
-    static final String ENABLE_DRAW_ORDER_GROUP_ACTION_NAME = "Turboism: Set Part Enable Draw Order Group";
-
-    VerifiedMemberResolver resolver;
-    EditorModelGuard modelGuard;
-    EditorPartStructureAccess structureAccess;
-    MorphTargetOwnerLookup morphTargetAccess;
-    EditorObjectHierarchyEditAccess hierarchyEditAccess;
-    EditorAuthoringWriter authoringWriter;
-    EditorObjectBindingReadAccess bindingReads;
-    volatile ModelObjectLifecycleEvents modelObjectLifecycleEvents;
+    Parts createParts(final String identity, final Object source, final Object model) {
+        return new EditorParts(identity, source, model);
+    }
 
     final class EditorParts implements Parts {
         private final String identity;
@@ -86,8 +65,8 @@ abstract class EditorPartOpacityKeyframeSync {
 
         @Override
         public List<Part> all() {
-            modelGuard.requireCurrent(identity, model);
-            return bindings(identity, source, model).stream()
+            context.modelGuard().requireCurrent(identity, model);
+            return readSupport.bindings(identity, source, model).stream()
                     .map(value ->
                             (Part) new EditorPart(identity, source, model, value.id(), value.source(), value.part()))
                     .toList();
@@ -95,8 +74,8 @@ abstract class EditorPartOpacityKeyframeSync {
 
         @Override
         public Part find(final PartId id) {
-            modelGuard.requireCurrent(identity, model);
-            final PartBinding value = binding(identity, source, model, Objects.requireNonNull(id, "id"));
+            context.modelGuard().requireCurrent(identity, model);
+            final PartBinding value = readSupport.binding(identity, source, model, Objects.requireNonNull(id, "id"));
             return new EditorPart(identity, source, model, value.id(), value.source(), value.part());
         }
 
@@ -108,14 +87,14 @@ abstract class EditorPartOpacityKeyframeSync {
             final Optional<String> requestedName =
                     id == null ? Optional.empty() : EditorModelObjectLifecycleSupport.nonBlankName(id.value());
             return EditorModelObjectLifecycleSupport.runCreate(
-                    modelObjectLifecycleEvents,
+                    context.modelObjectLifecycleEvents(),
                     ModelObjectKind.PART,
                     parentRef,
                     requestedName,
                     () -> EditorHostThread.dispatch("Cubism Parts", () -> {
-                        modelGuard.requireCurrent(identity, model);
-                        final PartId created = structureAccess.add(identity, source, model, id, parentId);
-                        final PartBinding value = binding(source, model, created);
+                        context.modelGuard().requireCurrent(identity, model);
+                        final PartId created = context.structureAccess().add(identity, source, model, id, parentId);
+                        final PartBinding value = readSupport.binding(source, model, created);
                         return new EditorPart(identity, source, model, value.id(), value.source(), value.part());
                     }),
                     created -> new ModelObjectReference(
@@ -133,27 +112,28 @@ abstract class EditorPartOpacityKeyframeSync {
             Objects.requireNonNull(id, "id");
             Optional<ModelObjectReference> parentRef = Optional.empty();
             Optional<String> requestedName = Optional.empty();
-            if (modelObjectLifecycleEvents != null && !modelObjectLifecycleEvents.isActiveOnCurrentThread()) {
+            final ModelObjectLifecycleEvents events = context.modelObjectLifecycleEvents();
+            if (events != null && !events.isActiveOnCurrentThread()) {
                 final EditorPartCopyMetadataResolver.CopySourceMetadata metadata =
                         EditorPartCopyMetadataResolver.resolve(
-                                resolver,
+                                context.resolver(),
                                 id,
-                                () -> bindings(identity, source, model),
-                                nameAuthorized(),
-                                EditorPartOpacityKeyframeSync.this::name,
-                                treeAuthorized());
+                                () -> readSupport.bindings(identity, source, model),
+                                context.nameAuthorized(),
+                                readSupport::name,
+                                context.treeAuthorized());
                 parentRef = metadata.parent();
                 requestedName = metadata.requestedName();
             }
             return EditorModelObjectLifecycleSupport.runCreate(
-                    modelObjectLifecycleEvents,
+                    events,
                     ModelObjectKind.PART,
                     parentRef,
                     requestedName,
                     () -> EditorHostThread.dispatch("Cubism Parts", () -> {
-                        modelGuard.requireCurrent(identity, model);
-                        final PartId copied = structureAccess.copy(identity, source, model, id);
-                        final PartBinding value = binding(source, model, copied);
+                        context.modelGuard().requireCurrent(identity, model);
+                        final PartId copied = context.structureAccess().copy(identity, source, model, id);
+                        final PartBinding value = readSupport.binding(source, model, copied);
                         return new EditorPart(identity, source, model, value.id(), value.source(), value.part());
                     }),
                     created -> new ModelObjectReference(
@@ -165,12 +145,12 @@ abstract class EditorPartOpacityKeyframeSync {
         public void remove(final PartId id) {
             Objects.requireNonNull(id, "id");
             EditorModelObjectLifecycleSupport.runDelete(
-                    modelObjectLifecycleEvents,
+                    context.modelObjectLifecycleEvents(),
                     ModelObjectKind.PART,
                     new ModelObjectReference(ModelObjectKind.PART, id.value()),
                     () -> EditorHostThread.dispatch("Cubism Parts", () -> {
-                        modelGuard.requireCurrent(identity, model);
-                        structureAccess.remove(identity, source, model, id);
+                        context.modelGuard().requireCurrent(identity, model);
+                        context.structureAccess().remove(identity, source, model, id);
                         return null;
                     }));
         }
@@ -178,7 +158,7 @@ abstract class EditorPartOpacityKeyframeSync {
         @Override
         public Part create(final String name, final Part parent, final int index) {
             return EditorModelObjectLifecycleSupport.runCreate(
-                    modelObjectLifecycleEvents,
+                    context.modelObjectLifecycleEvents(),
                     ModelObjectKind.PART,
                     EditorModelObjectLifecycleSupport.parentRef(parent),
                     EditorModelObjectLifecycleSupport.nonBlankName(name),
@@ -198,24 +178,27 @@ abstract class EditorPartOpacityKeyframeSync {
                     .map(EditorModelObjectLifecycleSupport::nonBlankName)
                     .toList();
             return EditorModelObjectLifecycleSupport.runCreateMany(
-                    modelObjectLifecycleEvents,
+                    context.modelObjectLifecycleEvents(),
                     ModelObjectKind.PART,
                     parents,
                     requestedNames,
                     () -> EditorHostThread.dispatch("Create sibling Parts", () -> {
-                        modelGuard.requireCurrent(identity, model);
+                        context.modelGuard().requireCurrent(identity, model);
                         final Object parentSource = EditorNativeSources.nativeSourceOf(parent, "Part parent");
-                        requirePartSourceCurrent(source, model, parentSource);
-                        final var created =
-                                hierarchyEditAccess.createPartSources(identity, source, model, checked, parentSource);
+                        readSupport.requirePartSourceCurrent(source, model, parentSource);
+                        final var created = context.hierarchyEditAccess()
+                                .createPartSources(identity, source, model, checked, parentSource);
                         final var current = new IdentityHashMap<Object, PartBinding>();
-                        for (var value : bindings(source, model)) current.put(value.source(), value);
+                        for (var value : readSupport.bindings(source, model)) {
+                            current.put(value.source(), value);
+                        }
                         return created.stream()
                                 .map(item -> {
                                     final PartBinding value = current.get(item.source());
-                                    if (value == null)
-                                        throw EditorPartOpacityReadSupport.unavailable(
+                                    if (value == null) {
+                                        throw EditorPartOpacityContext.unavailable(
                                                 "Created Part is absent after the batch instance update.");
+                                    }
                                     return (Part) new EditorPart(
                                             identity, source, model, value.id(), value.source(), value.part());
                                 })
@@ -227,17 +210,17 @@ abstract class EditorPartOpacityKeyframeSync {
         }
 
         private Part createOnEdt(final String name, final Part parent, final int index) {
-            modelGuard.requireCurrent(identity, model);
+            context.modelGuard().requireCurrent(identity, model);
             final Object parentSource = EditorNativeSources.nativeSourceOf(parent, "Part parent");
-            requirePartSourceCurrent(source, model, parentSource);
+            readSupport.requirePartSourceCurrent(source, model, parentSource);
             final EditorObjectHierarchyEditAccess.CreatedSource created =
-                    hierarchyEditAccess.createPartSource(identity, source, model, name, parentSource, index);
-            return bindings(source, model).stream()
+                    context.hierarchyEditAccess().createPartSource(identity, source, model, name, parentSource, index);
+            return readSupport.bindings(source, model).stream()
                     .filter(value -> value.source() == created.source())
                     .findFirst()
                     .map(value ->
                             (Part) new EditorPart(identity, source, model, value.id(), value.source(), value.part()))
-                    .orElseThrow(() -> EditorPartOpacityReadSupport.unavailable(
+                    .orElseThrow(() -> EditorPartOpacityContext.unavailable(
                             "Created Part is absent after the Editor instance update."));
         }
 
@@ -245,7 +228,7 @@ abstract class EditorPartOpacityKeyframeSync {
         public void remove(final Part part) {
             Objects.requireNonNull(part, "part");
             EditorModelObjectLifecycleSupport.runDelete(
-                    modelObjectLifecycleEvents,
+                    context.modelObjectLifecycleEvents(),
                     ModelObjectKind.PART,
                     EditorModelObjectLifecycleSupport.objectRef(
                             part, ModelObjectKind.PART, () -> part.id().value()),
@@ -257,10 +240,10 @@ abstract class EditorPartOpacityKeyframeSync {
 
         private void removeOnEdt(final Part part) {
             Objects.requireNonNull(part, "part");
-            modelGuard.requireCurrent(identity, model);
+            context.modelGuard().requireCurrent(identity, model);
             final Object nodeSource = EditorNativeSources.nativeSourceOf(part, "Part");
-            requirePartSourceCurrent(source, model, nodeSource);
-            hierarchyEditAccess.remove(identity, source, model, nodeSource, "Part");
+            readSupport.requirePartSourceCurrent(source, model, nodeSource);
+            context.hierarchyEditAccess().remove(identity, source, model, nodeSource, "Part");
         }
     }
 
@@ -270,17 +253,6 @@ abstract class EditorPartOpacityKeyframeSync {
         private final Object source;
         private final Object model;
         private final PartId id;
-
-        @Override
-        public ModelObjectReference rawLifecycleReference() {
-            return new ModelObjectReference(ModelObjectKind.PART, id.value());
-        }
-
-        @Override
-        public Object nativeSource() {
-            return expectedSource;
-        }
-
         private final Object expectedSource;
         private final Object expectedPart;
 
@@ -299,8 +271,18 @@ abstract class EditorPartOpacityKeyframeSync {
             this.expectedPart = expectedPart;
         }
 
+        @Override
+        public ModelObjectReference rawLifecycleReference() {
+            return new ModelObjectReference(ModelObjectKind.PART, id.value());
+        }
+
+        @Override
+        public Object nativeSource() {
+            return expectedSource;
+        }
+
         private PartBinding current() {
-            return requireCurrentPart(identity, source, model, id, expectedSource, expectedPart);
+            return readSupport.requireCurrentPart(identity, source, model, id, expectedSource, expectedPart);
         }
 
         @Override
@@ -311,34 +293,35 @@ abstract class EditorPartOpacityKeyframeSync {
 
         @Override
         public String guid() {
-            return EditorPartReadHelpers.readPartGuid(resolver, current().source());
+            return EditorPartReadHelpers.readPartGuid(
+                    context.resolver(), current().source());
         }
 
         @Override
         public int index() {
             final PartBinding value = current();
-            requireTreeAuthorization();
-            return EditorPartOpacityReadSupport.partIndex(bindings(identity, source, model), value.source());
+            context.requireTreeAuthorization();
+            return EditorPartOpacityReadSupport.partIndex(
+                    readSupport.bindings(identity, source, model), value.source());
         }
 
         @Override
         public Optional<PartId> parentId() {
             final PartBinding value = current();
-            requireTreeAuthorization();
-            final List<PartBinding> parts = bindings(identity, source, model);
-            final int parent = EditorPartOpacityKeyframeSync.this.parentIndex(parts, value.source());
+            context.requireTreeAuthorization();
+            final List<PartBinding> parts = readSupport.bindings(identity, source, model);
+            final int parent = readSupport.parentIndex(parts, value.source());
             return parent < 0 ? Optional.empty() : Optional.of(parts.get(parent).id());
         }
 
         @Override
         public List<PartId> childIds() {
             final PartBinding value = current();
-            requireTreeAuthorization();
-            final List<PartBinding> parts = bindings(identity, source, model);
+            context.requireTreeAuthorization();
+            final List<PartBinding> parts = readSupport.bindings(identity, source, model);
             final int index = EditorPartOpacityReadSupport.partIndex(parts, value.source());
             return parts.stream()
-                    .filter(candidate ->
-                            EditorPartOpacityKeyframeSync.this.parentIndex(parts, candidate.source()) == index)
+                    .filter(candidate -> readSupport.parentIndex(parts, candidate.source()) == index)
                     .map(PartBinding::id)
                     .toList();
         }
@@ -346,10 +329,10 @@ abstract class EditorPartOpacityKeyframeSync {
         @Override
         public List<String> paletteChildIds() {
             final PartBinding value = current();
-            requireTreeAuthorization();
+            context.requireTreeAuthorization();
             try {
-                final Object raw = EditorPartOpacityKeyframeSync.withPartCallSites(
-                        resolver, sites -> sites.partSourceChildren().invoke(value.source()));
+                final Object raw =
+                        context.part(sites -> sites.partSourceChildren().invoke(value.source()));
                 if (!(raw instanceof List<?> rawChildren) || rawChildren.isEmpty()) {
                     return List.of();
                 }
@@ -358,8 +341,8 @@ abstract class EditorPartOpacityKeyframeSync {
                     if (child == null) {
                         continue;
                     }
-                    final String childId = EditorPartReadHelpers.resolveMixedChildId(
-                            resolver, child, EditorPartOpacityKeyframeSync.this::partId);
+                    final String childId =
+                            EditorPartReadHelpers.resolveMixedChildId(context.resolver(), child, readSupport::partId);
                     if (childId != null && !childId.isEmpty()) {
                         ids.add(childId);
                     }
@@ -372,18 +355,18 @@ abstract class EditorPartOpacityKeyframeSync {
 
         @Override
         public String name() {
-            return EditorPartOpacityKeyframeSync.this.name(current());
+            return readSupport.name(current());
         }
 
         @Override
         public MorphTargets morphTargets() {
             current();
-            return morphTargetAccess.morphTargets(identity, source, model, expectedSource);
+            return context.morphTargetAccess().morphTargets(identity, source, model, expectedSource);
         }
 
         @Override
         public Optional<String> shortName() {
-            return EditorPartOpacityKeyframeSync.this.shortName(current());
+            return readSupport.shortName(current());
         }
 
         @Override
@@ -395,27 +378,28 @@ abstract class EditorPartOpacityKeyframeSync {
         }
 
         private void setShortNameOnEdt(final Optional<String> value) {
-            requireBasicSettingsWriteAuthorization();
+            context.requireBasicSettingsWriteAuthorization();
             final Optional<String> requested = Objects.requireNonNull(value, "value");
             if (requested.filter(String::isBlank).isPresent()) {
                 throw new IllegalArgumentException("short name must not be blank");
             }
             final PartBinding current = current();
-            if (EditorPartOpacityKeyframeSync.this.shortName(current).equals(requested)) return;
-            writePartSource(
+            if (readSupport.shortName(current).equals(requested)) {
+                return;
+            }
+            writeOps.writePartSource(
                     source,
                     current,
-                    SHORT_NAME_ACTION_NAME,
-                    () -> EditorPartOpacityKeyframeSync.withPartCallSites(
-                            resolver,
+                    EditorPartOpacityContext.SHORT_NAME_ACTION_NAME,
+                    () -> context.part(
                             sites -> sites.partSourceSetLocalName().invoke(current.source(), requested.orElse(null))),
-                    () -> EditorPartOpacityKeyframeSync.this.shortName(current).equals(requested));
+                    () -> readSupport.shortName(current).equals(requested));
             current();
         }
 
         @Override
         public boolean visible() {
-            return booleanSetting(
+            return readSupport.booleanSetting(
                     current(),
                     "cubism.editor-model.parameter-controllable-source.visible",
                     "Editor Part visibility is invalid.");
@@ -430,18 +414,18 @@ abstract class EditorPartOpacityKeyframeSync {
         }
 
         private void setVisibleOnEdt(final boolean value) {
-            requireBasicSettingsWriteAuthorization();
+            context.requireBasicSettingsWriteAuthorization();
             final PartBinding current = current();
-            if (visible() == value) return;
-            writePartSource(
+            if (visible() == value) {
+                return;
+            }
+            writeOps.writePartSource(
                     source,
                     current,
-                    VISIBILITY_ACTION_NAME,
-                    () -> EditorPartOpacityKeyframeSync.withPartCallSites(
-                            resolver,
-                            sites -> sites.parameterControllableSourceSetVisible()
-                                    .invoke(current.source(), Boolean.valueOf(value))),
-                    () -> booleanSetting(
+                    EditorPartOpacityContext.VISIBILITY_ACTION_NAME,
+                    () -> context.part(sites -> sites.parameterControllableSourceSetVisible()
+                            .invoke(current.source(), Boolean.valueOf(value))),
+                    () -> readSupport.booleanSetting(
                                     current,
                                     "cubism.editor-model.parameter-controllable-source.visible",
                                     "Editor Part visibility is invalid.")
@@ -451,7 +435,7 @@ abstract class EditorPartOpacityKeyframeSync {
 
         @Override
         public boolean visibleInHierarchy() {
-            return booleanSetting(
+            return readSupport.booleanSetting(
                     current(),
                     "cubism.editor-model.parameter-controllable-source.visible-in-hierarchy",
                     "Editor Part effective visibility is invalid.");
@@ -459,7 +443,7 @@ abstract class EditorPartOpacityKeyframeSync {
 
         @Override
         public boolean locked() {
-            return booleanSetting(
+            return readSupport.booleanSetting(
                     current(),
                     "cubism.editor-model.parameter-controllable-source.locked",
                     "Editor Part lock state is invalid.");
@@ -474,18 +458,18 @@ abstract class EditorPartOpacityKeyframeSync {
         }
 
         private void setLockedOnEdt(final boolean value) {
-            requireBasicSettingsWriteAuthorization();
+            context.requireBasicSettingsWriteAuthorization();
             final PartBinding current = current();
-            if (locked() == value) return;
-            writePartSource(
+            if (locked() == value) {
+                return;
+            }
+            writeOps.writePartSource(
                     source,
                     current,
-                    LOCK_ACTION_NAME,
-                    () -> EditorPartOpacityKeyframeSync.withPartCallSites(
-                            resolver,
-                            sites -> sites.parameterControllableSourceSetLocked()
-                                    .invoke(current.source(), Boolean.valueOf(value))),
-                    () -> booleanSetting(
+                    EditorPartOpacityContext.LOCK_ACTION_NAME,
+                    () -> context.part(sites -> sites.parameterControllableSourceSetLocked()
+                            .invoke(current.source(), Boolean.valueOf(value))),
+                    () -> readSupport.booleanSetting(
                                     current,
                                     "cubism.editor-model.parameter-controllable-source.locked",
                                     "Editor Part lock state is invalid.")
@@ -495,7 +479,7 @@ abstract class EditorPartOpacityKeyframeSync {
 
         @Override
         public boolean lockedInHierarchy() {
-            return booleanSetting(
+            return readSupport.booleanSetting(
                     current(),
                     "cubism.editor-model.parameter-controllable-source.locked-in-hierarchy",
                     "Editor Part effective lock state is invalid.");
@@ -503,7 +487,7 @@ abstract class EditorPartOpacityKeyframeSync {
 
         @Override
         public Optional<Color> editColor() {
-            return EditorPartOpacityKeyframeSync.this.editColor(current());
+            return readSupport.editColor(current());
         }
 
         @Override
@@ -515,33 +499,32 @@ abstract class EditorPartOpacityKeyframeSync {
         }
 
         private void setEditColorOnEdt(final Optional<Color> value) {
-            requireBasicSettingsWriteAuthorization();
+            context.requireBasicSettingsWriteAuthorization();
             final Optional<Color> requested = Objects.requireNonNull(value, "value");
             final PartBinding current = current();
-            if (EditorPartOpacityKeyframeSync.this.editColor(current).equals(requested)) return;
+            if (readSupport.editColor(current).equals(requested)) {
+                return;
+            }
             final Object hostColor = requested
-                    .map(color -> EditorPartOpacityKeyframeSync.withPartCallSites(
-                            resolver,
-                            sites -> sites.colorCreate()
-                                    .construct(
-                                            Float.valueOf(color.red()),
-                                            Float.valueOf(color.green()),
-                                            Float.valueOf(color.blue()),
-                                            Float.valueOf(color.alpha()))))
+                    .map(color -> context.part(sites -> sites.colorCreate()
+                            .construct(
+                                    Float.valueOf(color.red()),
+                                    Float.valueOf(color.green()),
+                                    Float.valueOf(color.blue()),
+                                    Float.valueOf(color.alpha()))))
                     .orElse(null);
-            writePartSource(
+            writeOps.writePartSource(
                     source,
                     current,
-                    COLOR_ACTION_NAME,
-                    () -> EditorPartOpacityKeyframeSync.withPartCallSites(
-                            resolver, sites -> sites.partSourceSetEditColor().invoke(current.source(), hostColor)),
-                    () -> EditorPartOpacityKeyframeSync.this.editColor(current).equals(requested));
+                    EditorPartOpacityContext.COLOR_ACTION_NAME,
+                    () -> context.part(sites -> sites.partSourceSetEditColor().invoke(current.source(), hostColor)),
+                    () -> readSupport.editColor(current).equals(requested));
             current();
         }
 
         @Override
         public boolean sketch() {
-            return booleanSetting(
+            return readSupport.booleanSetting(
                     current(), "cubism.editor-model.part-source.sketch", "Editor Part sketch state is invalid.");
         }
 
@@ -554,17 +537,18 @@ abstract class EditorPartOpacityKeyframeSync {
         }
 
         private void setSketchOnEdt(final boolean value) {
-            requireBasicSettingsWriteAuthorization();
+            context.requireBasicSettingsWriteAuthorization();
             final PartBinding current = current();
-            if (sketch() == value) return;
-            writePartSource(
+            if (sketch() == value) {
+                return;
+            }
+            writeOps.writePartSource(
                     source,
                     current,
-                    SKETCH_ACTION_NAME,
-                    () -> EditorPartOpacityKeyframeSync.withPartCallSites(
-                            resolver,
+                    EditorPartOpacityContext.SKETCH_ACTION_NAME,
+                    () -> context.part(
                             sites -> sites.partSourceSetSketch().invoke(current.source(), Boolean.valueOf(value))),
-                    () -> booleanSetting(
+                    () -> readSupport.booleanSetting(
                                     current,
                                     "cubism.editor-model.part-source.sketch",
                                     "Editor Part sketch state is invalid.")
@@ -574,7 +558,7 @@ abstract class EditorPartOpacityKeyframeSync {
 
         @Override
         public int defaultOrder() {
-            return EditorPartOpacityKeyframeSync.this.defaultOrder(current());
+            return readSupport.defaultOrder(current());
         }
 
         @Override
@@ -586,70 +570,67 @@ abstract class EditorPartOpacityKeyframeSync {
         }
 
         private void setDefaultOrderOnEdt(final int value) {
-            requireBasicSettingsWriteAuthorization();
+            context.requireBasicSettingsWriteAuthorization();
             final PartBinding current = current();
-            if (EditorPartOpacityKeyframeSync.this.defaultOrder(current) == value) return;
-            writePartSource(
+            if (readSupport.defaultOrder(current) == value) {
+                return;
+            }
+            writeOps.writePartSource(
                     source,
                     current,
-                    ORDER_ACTION_NAME,
-                    () -> EditorPartOpacityKeyframeSync.withPartCallSites(
-                            resolver,
-                            sites ->
-                                    sites.partSourceSetDefaultOrder().invoke(current.source(), Integer.valueOf(value))),
-                    () -> EditorPartOpacityKeyframeSync.this.defaultOrder(current) == value);
+                    EditorPartOpacityContext.ORDER_ACTION_NAME,
+                    () -> context.part(sites ->
+                            sites.partSourceSetDefaultOrder().invoke(current.source(), Integer.valueOf(value))),
+                    () -> readSupport.defaultOrder(current) == value);
             current();
         }
 
         @Override
         public void setName(final String name) {
             EditorModelObjectLifecycleSupport.runRename(
-                    modelObjectLifecycleEvents,
+                    context.modelObjectLifecycleEvents(),
                     ModelObjectKind.PART,
                     new ModelObjectReference(ModelObjectKind.PART, id.value()),
                     name,
-                    () -> EditorPartOpacityKeyframeSync.this.setName(
-                            identity, source, model, id, expectedSource, expectedPart, name));
+                    () -> writeOps.setName(identity, source, model, id, expectedSource, expectedPart, name));
         }
 
         @Override
         public List<ArtMeshId> maskIds() {
-            return EditorPartOpacityKeyframeSync.this.maskIds(identity, source, model, current());
+            return readSupport.maskIds(identity, source, model, current());
         }
 
         @Override
         public void setId(final PartId newId) {
             final PartId checked = Objects.requireNonNull(newId, "id");
             EditorModelObjectLifecycleSupport.runSetId(
-                    modelObjectLifecycleEvents,
+                    context.modelObjectLifecycleEvents(),
                     ModelObjectKind.PART,
                     new ModelObjectReference(ModelObjectKind.PART, id.value()),
                     checked.value(),
-                    () -> EditorPartOpacityKeyframeSync.this.setPartId(
+                    () -> writeOps.setPartId(
                             identity, source, model, id, expectedSource, expectedPart, checked.value()));
         }
 
         @Override
         public void setMaskIds(final List<ArtMeshId> masks) {
-            EditorPartOpacityKeyframeSync.this.setPartMaskIds(
-                    identity, source, model, id, expectedSource, expectedPart, masks);
+            writeOps.setPartMaskIds(identity, source, model, id, expectedSource, expectedPart, masks);
         }
 
         @Override
         public AlphaComposition alphaComposition() {
-            return EditorPartOpacityKeyframeSync.this.alphaComposition(current());
+            return readSupport.alphaComposition(current());
         }
 
         @Override
         public void setAlphaComposition(final AlphaComposition composition) {
-            EditorPartOpacityKeyframeSync.this.setPartAlphaComposition(
-                    identity, source, model, id, expectedSource, expectedPart, composition);
+            writeOps.setPartAlphaComposition(identity, source, model, id, expectedSource, expectedPart, composition);
         }
 
         @Override
         public void setParent(final Part parent, final int index) {
             EditorModelObjectLifecycleSupport.runReparent(
-                    modelObjectLifecycleEvents,
+                    context.modelObjectLifecycleEvents(),
                     ModelObjectKind.PART,
                     new ModelObjectReference(ModelObjectKind.PART, id.value()),
                     EditorModelObjectLifecycleSupport.parentRef(parent),
@@ -662,38 +643,38 @@ abstract class EditorPartOpacityKeyframeSync {
         private void setParentOnEdt(final Part parent, final int index) {
             current();
             final Object parentSource = EditorNativeSources.nativeSourceOf(parent, "Part parent");
-            requirePartSourceCurrent(source, model, parentSource);
-            hierarchyEditAccess.setParent(identity, source, model, expectedSource, parentSource, false, index, "Part");
+            readSupport.requirePartSourceCurrent(source, model, parentSource);
+            context.hierarchyEditAccess()
+                    .setParent(identity, source, model, expectedSource, parentSource, false, index, "Part");
             current();
         }
 
         @Override
         public float getOpacity() {
-            return opacity(current().part());
+            return readSupport.opacity(current().part());
         }
 
         @Override
         public int parentIndex() {
             final PartBinding value = current();
-            requireTreeAuthorization();
-            return EditorPartOpacityKeyframeSync.this.parentIndex(source, model, value.source());
+            context.requireTreeAuthorization();
+            return readSupport.parentIndex(source, model, value.source());
         }
 
         @Override
         public void setOpacity(final float opacity) {
-            EditorPartOpacityKeyframeSync.this.setOpacity(
-                    identity, source, model, id, expectedSource, expectedPart, opacity);
+            writeOps.setOpacity(identity, source, model, id, expectedSource, expectedPart, opacity);
         }
 
         @Override
         public boolean useOffscreen() {
-            return extendedPartBoolean(
+            return readSupport.extendedPartBoolean(
                     current(), "cubism.editor-model.part-source.use-offscreen", "Part offscreen drawing");
         }
 
         @Override
         public void setUseOffscreen(final boolean value) {
-            setExtendedPartBoolean(
+            writeOps.setExtendedPartBoolean(
                     identity,
                     source,
                     model,
@@ -702,20 +683,20 @@ abstract class EditorPartOpacityKeyframeSync {
                     expectedPart,
                     "cubism.editor-model.part-source.use-offscreen",
                     "cubism.editor-model.part-source.set-use-offscreen",
-                    USE_OFFSCREEN_ACTION_NAME,
+                    EditorPartOpacityContext.USE_OFFSCREEN_ACTION_NAME,
                     "Part offscreen drawing",
                     value);
         }
 
         @Override
         public boolean invertClippingMask() {
-            return extendedPartBoolean(
+            return readSupport.extendedPartBoolean(
                     current(), "cubism.editor-model.part-source.invert-clipping-mask", "Part invert clipping mask");
         }
 
         @Override
         public void setInvertClippingMask(final boolean value) {
-            setExtendedPartBoolean(
+            writeOps.setExtendedPartBoolean(
                     identity,
                     source,
                     model,
@@ -724,14 +705,14 @@ abstract class EditorPartOpacityKeyframeSync {
                     expectedPart,
                     "cubism.editor-model.part-source.invert-clipping-mask",
                     "cubism.editor-model.part-source.set-invert-clipping-mask",
-                    INVERT_CLIPPING_MASK_ACTION_NAME,
+                    EditorPartOpacityContext.INVERT_CLIPPING_MASK_ACTION_NAME,
                     "Part invert clipping mask",
                     value);
         }
 
         @Override
         public boolean enableDrawOrderGroup() {
-            return booleanSetting(
+            return readSupport.booleanSetting(
                     current(),
                     "cubism.editor-model.part-source.enable-draw-order-group",
                     "Editor Part draw-order group state is invalid.");
@@ -746,18 +727,18 @@ abstract class EditorPartOpacityKeyframeSync {
         }
 
         private void setEnableDrawOrderGroupOnEdt(final boolean value) {
-            requireBasicSettingsWriteAuthorization();
+            context.requireBasicSettingsWriteAuthorization();
             final PartBinding current = current();
-            if (enableDrawOrderGroup() == value) return;
-            writePartSource(
+            if (enableDrawOrderGroup() == value) {
+                return;
+            }
+            writeOps.writePartSource(
                     source,
                     current,
-                    ENABLE_DRAW_ORDER_GROUP_ACTION_NAME,
-                    () -> EditorPartOpacityKeyframeSync.withPartCallSites(
-                            resolver,
-                            sites -> sites.partSourceSetEnableDrawOrderGroup()
-                                    .invoke(current.source(), Boolean.valueOf(value))),
-                    () -> booleanSetting(
+                    EditorPartOpacityContext.ENABLE_DRAW_ORDER_GROUP_ACTION_NAME,
+                    () -> context.part(sites ->
+                            sites.partSourceSetEnableDrawOrderGroup().invoke(current.source(), Boolean.valueOf(value))),
+                    () -> readSupport.booleanSetting(
                                     current,
                                     "cubism.editor-model.part-source.enable-draw-order-group",
                                     "Editor Part draw-order group state is invalid.")
@@ -767,64 +748,67 @@ abstract class EditorPartOpacityKeyframeSync {
 
         @Override
         public Color multiplyColor() {
-            return partFormColor(current(), "cubism.editor-model.part-form.multiply-color", "Part multiply color");
+            return readSupport.partFormColor(
+                    current(), "cubism.editor-model.part-form.multiply-color", "Part multiply color");
         }
 
         @Override
         public void setMultiplyColor(final Color color) {
-            setPartFormColor(identity, source, model, id, expectedSource, expectedPart, color, true);
+            writeOps.setPartFormColor(identity, source, model, id, expectedSource, expectedPart, color, true);
         }
 
         @Override
         public Color screenColor() {
-            return partFormColor(current(), "cubism.editor-model.part-form.screen-color", "Part screen color");
+            return readSupport.partFormColor(
+                    current(), "cubism.editor-model.part-form.screen-color", "Part screen color");
         }
 
         @Override
         public void setScreenColor(final Color color) {
-            setPartFormColor(identity, source, model, id, expectedSource, expectedPart, color, false);
+            writeOps.setPartFormColor(identity, source, model, id, expectedSource, expectedPart, color, false);
         }
 
         @Override
         public BlendMode blendMode() {
-            return partBlendMode(current());
+            return readSupport.partBlendMode(current());
         }
 
         @Override
         public ColorComposition colorComposition() {
-            return partColorComposition(current());
+            return readSupport.partColorComposition(current());
         }
 
         @Override
         public void setColorComposition(final ColorComposition composition) {
-            setPartColorComposition(identity, source, model, id, expectedSource, expectedPart, composition);
+            writeOps.setPartColorComposition(identity, source, model, id, expectedSource, expectedPart, composition);
         }
 
         @Override
         public List<ParameterBinding> getParameterBindings() {
             final PartBinding current = current();
-            if (!partKeyformReadAuthorized()) {
+            if (!context.partKeyformReadAuthorized()) {
                 throw new UnsupportedOperationException(
                         "Part parameter bindings require Cubism 5.3+ verified host evidence.");
             }
-            if (bindingReads == null) {
+            if (context.bindingReads() == null) {
                 throw new UnsupportedOperationException("Part parameter binding read access is unavailable.");
             }
-            return bindingReads.parameterBindings(
-                    identity, source, model, current.source(), ParameterBindingTarget.part(current.id()));
+            return context.bindingReads()
+                    .parameterBindings(
+                            identity, source, model, current.source(), ParameterBindingTarget.part(current.id()));
         }
 
         @Override
         public OrdinaryKeyformWriteSupport ordinaryKeyformWriteSupport() {
             current();
-            final boolean reviewed = EditorReviewedGeneration.admits(resolver);
-            final boolean writerReady = partKeyformWriteAuthorized();
+            final boolean reviewed = EditorReviewedGeneration.admits(context.resolver());
+            final boolean writerReady = context.partKeyformWriteAuthorized();
             return new OrdinaryKeyformWriteSupport(
-                    resolver.cubismVersion(),
+                    context.resolver().cubismVersion(),
                     reviewed ? OrdinaryKeyformWriteSupport.Check.PRESENT : OrdinaryKeyformWriteSupport.Check.ABSENT,
                     writerReady ? OrdinaryKeyformWriteSupport.Check.PRESENT : OrdinaryKeyformWriteSupport.Check.ABSENT,
                     OrdinaryKeyformWriteSupport.Check.UNKNOWN,
-                    authoringWriter != null
+                    context.authoringWriter() != null
                             ? OrdinaryKeyformWriteSupport.Check.PRESENT
                             : OrdinaryKeyformWriteSupport.Check.ABSENT,
                     OrdinaryKeyformWriteSupport.Check.UNKNOWN);
@@ -834,259 +818,34 @@ abstract class EditorPartOpacityKeyframeSync {
         public PartAuthoringSnapshot authoringSnapshot() {
             return EditorHostThread.dispatch("Part authoring snapshot read", () -> {
                 final PartBinding current = current();
-                if (!partKeyformReadAuthorized()) {
+                if (!context.partKeyformReadAuthorized()) {
                     throw new UnsupportedOperationException(
                             "Part authoring snapshots require Cubism 5.3+ verified host evidence.");
                 }
-                return new EditorPartAuthoringReadAccess(resolver).read(current.id(), current.source());
+                return new EditorPartAuthoringReadAccess(context.resolver()).read(current.id(), current.source());
             });
         }
 
         @Override
         public PartKeyform ordinaryKeyform(final List<PartAuthoringSnapshot.Coordinate> coordinates) {
             return EditorPartKeyformAccess.open(
-                    resolver, id, () -> current().source(), coordinates, partKeyformWriter(source, () -> current()));
+                    context.resolver(),
+                    id,
+                    () -> current().source(),
+                    coordinates,
+                    writeOps.partKeyformWriter(source, () -> current()));
         }
 
         @Override
         public void setOrdinaryKeyformValues(
                 final PartAuthoringSnapshot expected, final List<PartKeyformValues> edits) {
             EditorPartKeyformAccess.writeValues(
-                    resolver,
+                    context.resolver(),
                     id,
                     () -> current().source(),
                     expected,
                     edits,
-                    partKeyformWriter(source, () -> current()));
+                    writeOps.partKeyformWriter(source, () -> current()));
         }
     }
-
-    public record PartBinding(PartId id, Object source, Object part) {}
-
-    void requireProjectionAuthorization() {
-        if (!opacityAuthorized() && !nameAuthorized() && !treeAuthorized() && !basicSettingsReadAuthorized()) {
-            throw new UnsupportedOperationException("Part access is unavailable without exact verified host evidence.");
-        }
-    }
-
-    boolean partKeyformReadAuthorized() {
-        return EditorReviewedGeneration.admits(resolver)
-                && resolver.authorizesFeature(
-                        EditorPartKeyformSelectorContract.ADAPTER_SLICE_ID,
-                        EditorPartKeyformSelectorContract.CAPABILITY_ID,
-                        EditorPartKeyformSelectorContract.READ_ALIASES);
-    }
-
-    boolean partKeyformWriteAuthorized() {
-        return EditorReviewedGeneration.admits(resolver)
-                && resolver.authorizesFeature(
-                        EditorPartKeyformSelectorContract.ADAPTER_SLICE_ID,
-                        EditorPartKeyformSelectorContract.CAPABILITY_ID,
-                        EditorPartKeyformSelectorContract.REQUIRED_ALIASES);
-    }
-
-    abstract BlendMode partBlendMode(final PartBinding binding);
-
-    abstract ColorComposition partColorComposition(final PartBinding binding);
-
-    abstract void setPartColorComposition(
-            final String identity,
-            final Object source,
-            final Object model,
-            final PartId id,
-            final Object expectedSource,
-            final Object expectedPart,
-            final ColorComposition composition);
-
-    abstract boolean nameAuthorized();
-
-    abstract boolean treeAuthorized();
-
-    abstract boolean basicSettingsReadAuthorized();
-
-    abstract List<PartBinding> bindings(final String identity, final Object source, final Object model);
-
-    abstract PartBinding binding(final String identity, final Object source, final Object model, final PartId id);
-
-    abstract List<PartBinding> bindings(final Object source, final Object model);
-
-    abstract PartBinding binding(final Object source, final Object model, final PartId id);
-
-    abstract PartId partId(final Object partSource);
-
-    abstract float opacity(final Object part);
-
-    abstract String name(final PartBinding binding);
-
-    abstract Optional<String> shortName(final PartBinding binding);
-
-    abstract boolean booleanSetting(final PartBinding binding, final String alias, final String message);
-
-    abstract int defaultOrder(final PartBinding binding);
-
-    abstract Optional<Color> editColor(final PartBinding binding);
-
-    abstract void setName(
-            final String identity,
-            final Object source,
-            final Object model,
-            final PartId id,
-            final Object expectedSource,
-            final Object expectedPart,
-            final String requestedName);
-
-    abstract void setOpacity(
-            final String identity,
-            final Object source,
-            final Object model,
-            final PartId id,
-            final Object expectedSource,
-            final Object expectedPart,
-            final float opacity);
-
-    /**
-     * Set part id.
-     *
-     * @param model the model
-     * @param expectedPart the expected part
-     * @param expectedSource the expected source
-     * @param identity the identity
-     * @param requestedId the requested id
-     * @param source the source
-     * @param id the id
-     */
-    public abstract void setPartId(
-            final String identity,
-            final Object source,
-            final Object model,
-            final PartId id,
-            final Object expectedSource,
-            final Object expectedPart,
-            final String requestedId);
-
-    /**
-     * Set part mask ids.
-     *
-     * @param source the source
-     * @param id the id
-     * @param model the model
-     * @param masks the masks
-     * @param expectedPart the expected part
-     * @param expectedSource the expected source
-     * @param identity the identity
-     */
-    public abstract void setPartMaskIds(
-            final String identity,
-            final Object source,
-            final Object model,
-            final PartId id,
-            final Object expectedSource,
-            final Object expectedPart,
-            final List<ArtMeshId> masks);
-
-    /**
-     * Set part alpha composition.
-     *
-     * @param expectedPart the expected part
-     * @param expectedSource the expected source
-     * @param identity the identity
-     * @param source the source
-     * @param id the id
-     * @param model the model
-     * @param composition the composition
-     */
-    public abstract void setPartAlphaComposition(
-            final String identity,
-            final Object source,
-            final Object model,
-            final PartId id,
-            final Object expectedSource,
-            final Object expectedPart,
-            final AlphaComposition composition);
-
-    /**
-     * Mask ids.
-     *
-     * @param model the model
-     * @param binding the binding
-     * @param identity the identity
-     * @param source the source
-     * @return the mask ids
-     */
-    public abstract List<ArtMeshId> maskIds(
-            final String identity, final Object source, final Object model, final PartBinding binding);
-
-    /**
-     * Binding.
-     *
-     * @param binding the binding
-     * @return the alpha composition
-     */
-    public abstract AlphaComposition alphaComposition(final PartBinding binding);
-
-    abstract boolean extendedPartBoolean(final PartBinding binding, final String alias, final String featureLabel);
-
-    abstract void setExtendedPartBoolean(
-            final String identity,
-            final Object source,
-            final Object model,
-            final PartId id,
-            final Object expectedSource,
-            final Object expectedPart,
-            final String readAlias,
-            final String writeAlias,
-            final String actionName,
-            final String featureLabel,
-            final boolean value);
-
-    abstract Color partFormColor(final PartBinding binding, final String formColorAlias, final String featureLabel);
-
-    abstract void setPartFormColor(
-            final String identity,
-            final Object source,
-            final Object model,
-            final PartId id,
-            final Object expectedSource,
-            final Object expectedPart,
-            final Color color,
-            final boolean multiply);
-
-    abstract void requirePartInspector5302Authorization();
-
-    abstract PartBinding requireCurrentPart(
-            final String identity,
-            final Object source,
-            final Object model,
-            final PartId id,
-            final Object expectedSource,
-            final Object expectedPart);
-
-    abstract int parentIndex(final Object source, final Object model, final Object partSource);
-
-    abstract int parentIndex(final List<PartBinding> parts, final Object partSource);
-
-    abstract void requirePartSourceCurrent(final Object source, final Object model, final Object partSource);
-
-    abstract void requireTreeAuthorization();
-
-    abstract void requireBasicSettingsWriteAuthorization();
-
-    abstract boolean opacityAuthorized();
-
-    abstract EditorPartKeyformAccess.Writer partKeyformWriter(
-            final Object modelSource, final java.util.function.Supplier<PartBinding> currentSupplier);
-
-    abstract void writePartSource(
-            final Object source,
-            final PartBinding current,
-            final String actionName,
-            final Runnable mutation,
-            final BooleanSupplier verifyApplied);
-
-    abstract void writePartInspector(
-            final Object source,
-            final PartBinding current,
-            final String actionName,
-            final Runnable mutation,
-            final BooleanSupplier verifyApplied);
 }

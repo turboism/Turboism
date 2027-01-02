@@ -586,20 +586,22 @@ final class ParameterControllerLifecycleEventsTest {
                 guid, "CtrlA", ParameterControllerKind.SINGLE_POINT, true, List.of(), null);
     }
 
-    private static final class RecordingDispatchSupport extends ParameterControllerWriteDispatchSupport {
+    private static final class RecordingDispatchSupport {
+        final VerifiedMemberResolver resolver = minimalResolver();
         final AtomicInteger hostMutationCount = new AtomicInteger();
-        final ParameterControllerPointOps pointOps;
-        final ParameterControllerLineOps lineOps;
-        final ParameterControllerCrudAndOrderOps crudAndOrderOps;
+        final ParameterControllerWriteDispatchSupport delegate;
         boolean failNextHostMutation;
 
         RecordingDispatchSupport(final ParameterControllerLifecycleEvents lifecycleEvents) {
-            super(minimalResolver());
-            final NativeParameterControllerBridge delegateBridge = new NativeParameterControllerBridge(this.resolver);
-            this.pointOps = new ParameterControllerPointOps(delegateBridge);
-            this.lineOps = new ParameterControllerLineOps(delegateBridge);
-            this.crudAndOrderOps = new ParameterControllerCrudAndOrderOps(delegateBridge);
-            bindLifecycleEvents(lifecycleEvents);
+            final ParameterControllerHostSupport hostSupport =
+                    new ParameterControllerHostSupport(new ParameterControllerContext(resolver));
+            final ParameterControllerAuthoringOps authoringOps = new ParameterControllerAuthoringOps(hostSupport);
+            this.delegate = new ParameterControllerWriteDispatchSupport(
+                    hostSupport,
+                    authoringOps,
+                    new RecordingWriteExecutor(),
+                    modelSource -> new ParameterControllerHostSupport.SceneAndTrack(new Object(), new Object()));
+            this.delegate.bindLifecycleEvents(lifecycleEvents);
         }
 
         private static VerifiedMemberResolver minimalResolver() {
@@ -616,24 +618,148 @@ final class ParameterControllerLifecycleEventsTest {
                     ParameterControllerLifecycleEventsTest.class.getClassLoader());
         }
 
-        @Override
-        SceneAndTrack requireModelSceneAndTrack(final VerifiedMemberResolver resolver, final Object modelSource) {
-            return new SceneAndTrack(new Object(), new Object());
+        String upsertPoint(
+                final dev.turboism.adapter.cubism.editor.host.EditorModelGuard modelGuard,
+                final PhysicsAuthoringRuntime authoringRuntime,
+                final String identity,
+                final Object modelSource,
+                final Object model,
+                final ParameterControllers.PointSpec spec) {
+            return delegate.upsertPoint(modelGuard, authoringRuntime, identity, modelSource, model, spec);
         }
 
-        @Override
-        ParameterControllerPointOps pointOps() {
-            return pointOps;
+        void movePoint(
+                final dev.turboism.adapter.cubism.editor.host.EditorModelGuard modelGuard,
+                final PhysicsAuthoringRuntime authoringRuntime,
+                final String identity,
+                final Object modelSource,
+                final Object model,
+                final String pointGuid,
+                final ParameterControllers.PointPosition position) {
+            delegate.movePoint(modelGuard, authoringRuntime, identity, modelSource, model, pointGuid, position);
         }
 
-        @Override
-        ParameterControllerLineOps lineOps() {
-            return lineOps;
+        void removePoint(
+                final dev.turboism.adapter.cubism.editor.host.EditorModelGuard modelGuard,
+                final PhysicsAuthoringRuntime authoringRuntime,
+                final String identity,
+                final Object modelSource,
+                final Object model,
+                final String pointGuid) {
+            delegate.removePoint(modelGuard, authoringRuntime, identity, modelSource, model, pointGuid);
         }
 
-        @Override
-        ParameterControllerCrudAndOrderOps crudAndOrderOps() {
-            return crudAndOrderOps;
+        void upsertController(
+                final dev.turboism.adapter.cubism.editor.host.EditorModelGuard modelGuard,
+                final PhysicsAuthoringRuntime authoringRuntime,
+                final String identity,
+                final Object modelSource,
+                final Object model,
+                final ParameterControllers.ControllerSpec spec) {
+            delegate.upsertController(modelGuard, authoringRuntime, identity, modelSource, model, spec);
+        }
+
+        void upsertControllerForTrack(
+                final dev.turboism.adapter.cubism.editor.host.EditorModelGuard modelGuard,
+                final PhysicsAuthoringRuntime authoringRuntime,
+                final String identity,
+                final String trackGuid,
+                final Object scene,
+                final Object track,
+                final Object model,
+                final ParameterControllers.ControllerSpec spec) {
+            delegate.upsertControllerForTrack(
+                    modelGuard, authoringRuntime, identity, trackGuid, scene, track, model, spec);
+        }
+
+        void removeController(
+                final dev.turboism.adapter.cubism.editor.host.EditorModelGuard modelGuard,
+                final PhysicsAuthoringRuntime authoringRuntime,
+                final String identity,
+                final Object modelSource,
+                final Object model,
+                final String markerId) {
+            delegate.removeController(modelGuard, authoringRuntime, identity, modelSource, model, markerId);
+        }
+
+        void removeControllerForTrack(
+                final dev.turboism.adapter.cubism.editor.host.EditorModelGuard modelGuard,
+                final PhysicsAuthoringRuntime authoringRuntime,
+                final String identity,
+                final String trackGuid,
+                final Object scene,
+                final Object track,
+                final Object model,
+                final String markerId) {
+            delegate.removeControllerForTrack(
+                    modelGuard, authoringRuntime, identity, trackGuid, scene, track, model, markerId);
+        }
+
+        void importJson(
+                final dev.turboism.adapter.cubism.editor.host.EditorModelGuard modelGuard,
+                final PhysicsAuthoringRuntime authoringRuntime,
+                final String identity,
+                final Object modelSource,
+                final Object model,
+                final String json) {
+            delegate.importJson(modelGuard, authoringRuntime, identity, modelSource, model, json);
+        }
+
+        String convertToLineController(
+                final dev.turboism.adapter.cubism.editor.host.EditorModelGuard modelGuard,
+                final PhysicsAuthoringRuntime authoringRuntime,
+                final String identity,
+                final Object modelSource,
+                final Object model,
+                final String startControllerGuid,
+                final String endControllerGuid) {
+            return delegate.convertToLineController(
+                    modelGuard, authoringRuntime, identity, modelSource, model, startControllerGuid, endControllerGuid);
+        }
+
+        List<String> splitLineController(
+                final dev.turboism.adapter.cubism.editor.host.EditorModelGuard modelGuard,
+                final PhysicsAuthoringRuntime authoringRuntime,
+                final String identity,
+                final Object modelSource,
+                final Object model,
+                final String lineControllerGuid) {
+            return delegate.splitLineController(
+                    modelGuard, authoringRuntime, identity, modelSource, model, lineControllerGuid);
+        }
+
+        String reverseLineControllerDirection(
+                final dev.turboism.adapter.cubism.editor.host.EditorModelGuard modelGuard,
+                final PhysicsAuthoringRuntime authoringRuntime,
+                final String identity,
+                final Object modelSource,
+                final Object model,
+                final String lineControllerGuid) {
+            return delegate.reverseLineControllerDirection(
+                    modelGuard, authoringRuntime, identity, modelSource, model, lineControllerGuid);
+        }
+
+        void setCalculationOrder(
+                final dev.turboism.adapter.cubism.editor.host.EditorModelGuard modelGuard,
+                final PhysicsAuthoringRuntime authoringRuntime,
+                final String identity,
+                final Object modelSource,
+                final Object model,
+                final List<ParameterControllers.CalculationOrderUpdate> order) {
+            delegate.setCalculationOrder(modelGuard, authoringRuntime, identity, modelSource, model, order);
+        }
+
+        void setCalculationOrderForScene(
+                final dev.turboism.adapter.cubism.editor.host.EditorModelGuard modelGuard,
+                final PhysicsAuthoringRuntime authoringRuntime,
+                final String identity,
+                final ScopeKind scopeKind,
+                final String subjectId,
+                final Object scene,
+                final Object model,
+                final List<ParameterControllers.CalculationOrderUpdate> order) {
+            delegate.setCalculationOrderForScene(
+                    modelGuard, authoringRuntime, identity, scopeKind, subjectId, scene, model, order);
         }
 
         private void recordOrFail() {
@@ -644,126 +770,128 @@ final class ParameterControllerLifecycleEventsTest {
             hostMutationCount.incrementAndGet();
         }
 
-        @Override
-        String upsertPointOnEdt(
-                final dev.turboism.adapter.cubism.editor.host.EditorModelGuard modelGuard,
-                final PhysicsAuthoringRuntime authoringRuntime,
-                final String identity,
-                final Object track,
-                final Object model,
-                final ParameterControllers.PointSpec spec) {
-            recordOrFail();
-            return spec.pointGuid() != null ? spec.pointGuid() : "generated-point-1";
-        }
+        private final class RecordingWriteExecutor implements ParameterControllerWriteDispatchSupport.WriteExecutor {
+            @Override
+            public String upsertPointOnEdt(
+                    final dev.turboism.adapter.cubism.editor.host.EditorModelGuard modelGuard,
+                    final PhysicsAuthoringRuntime authoringRuntime,
+                    final String identity,
+                    final Object track,
+                    final Object model,
+                    final ParameterControllers.PointSpec spec) {
+                recordOrFail();
+                return spec.pointGuid() != null ? spec.pointGuid() : "generated-point-1";
+            }
 
-        @Override
-        void movePointOnEdt(
-                final dev.turboism.adapter.cubism.editor.host.EditorModelGuard modelGuard,
-                final PhysicsAuthoringRuntime authoringRuntime,
-                final String identity,
-                final Object track,
-                final Object model,
-                final String pointGuid,
-                final ParameterControllers.PointPosition position) {
-            recordOrFail();
-        }
+            @Override
+            public void movePointOnEdt(
+                    final dev.turboism.adapter.cubism.editor.host.EditorModelGuard modelGuard,
+                    final PhysicsAuthoringRuntime authoringRuntime,
+                    final String identity,
+                    final Object track,
+                    final Object model,
+                    final String pointGuid,
+                    final ParameterControllers.PointPosition position) {
+                recordOrFail();
+            }
 
-        @Override
-        void removePointOnEdt(
-                final dev.turboism.adapter.cubism.editor.host.EditorModelGuard modelGuard,
-                final PhysicsAuthoringRuntime authoringRuntime,
-                final String identity,
-                final Object track,
-                final Object model,
-                final String pointGuid) {
-            recordOrFail();
-        }
+            @Override
+            public void removePointOnEdt(
+                    final dev.turboism.adapter.cubism.editor.host.EditorModelGuard modelGuard,
+                    final PhysicsAuthoringRuntime authoringRuntime,
+                    final String identity,
+                    final Object track,
+                    final Object model,
+                    final String pointGuid) {
+                recordOrFail();
+            }
 
-        @Override
-        String upsertControllerOnEdt(
-                final dev.turboism.adapter.cubism.editor.host.EditorModelGuard modelGuard,
-                final PhysicsAuthoringRuntime authoringRuntime,
-                final String identity,
-                final Object scene,
-                final Object track,
-                final Object model,
-                final ParameterControllers.ControllerSpec spec) {
-            recordOrFail();
-            return spec.controllerGuid() != null ? spec.controllerGuid() : "generated-ctrl-1";
-        }
+            @Override
+            public String upsertControllerOnEdt(
+                    final dev.turboism.adapter.cubism.editor.host.EditorModelGuard modelGuard,
+                    final PhysicsAuthoringRuntime authoringRuntime,
+                    final String identity,
+                    final Object scene,
+                    final Object track,
+                    final Object model,
+                    final ParameterControllers.ControllerSpec spec) {
+                recordOrFail();
+                return spec.controllerGuid() != null ? spec.controllerGuid() : "generated-ctrl-1";
+            }
 
-        @Override
-        void removeControllerOnEdt(
-                final dev.turboism.adapter.cubism.editor.host.EditorModelGuard modelGuard,
-                final PhysicsAuthoringRuntime authoringRuntime,
-                final String identity,
-                final Object scene,
-                final Object track,
-                final Object model,
-                final String markerId) {
-            recordOrFail();
-        }
+            @Override
+            public void removeControllerOnEdt(
+                    final dev.turboism.adapter.cubism.editor.host.EditorModelGuard modelGuard,
+                    final PhysicsAuthoringRuntime authoringRuntime,
+                    final String identity,
+                    final Object scene,
+                    final Object track,
+                    final Object model,
+                    final String markerId) {
+                recordOrFail();
+            }
 
-        @Override
-        void importJsonOnEdt(
-                final dev.turboism.adapter.cubism.editor.host.EditorModelGuard modelGuard,
-                final PhysicsAuthoringRuntime authoringRuntime,
-                final String identity,
-                final Object track,
-                final Object model,
-                final String json) {
-            recordOrFail();
-        }
+            @Override
+            public void importJsonOnEdt(
+                    final dev.turboism.adapter.cubism.editor.host.EditorModelGuard modelGuard,
+                    final PhysicsAuthoringRuntime authoringRuntime,
+                    final String identity,
+                    final Object track,
+                    final Object model,
+                    final String json) {
+                recordOrFail();
+            }
 
-        @Override
-        String convertToLineControllerOnEdt(
-                final dev.turboism.adapter.cubism.editor.host.EditorModelGuard modelGuard,
-                final PhysicsAuthoringRuntime authoringRuntime,
-                final String identity,
-                final Object scene,
-                final Object track,
-                final Object model,
-                final String startControllerGuid,
-                final String endControllerGuid) {
-            recordOrFail();
-            return "line-ctrl-1";
-        }
+            @Override
+            public String convertToLineControllerOnEdt(
+                    final dev.turboism.adapter.cubism.editor.host.EditorModelGuard modelGuard,
+                    final PhysicsAuthoringRuntime authoringRuntime,
+                    final String identity,
+                    final Object scene,
+                    final Object track,
+                    final Object model,
+                    final String startControllerGuid,
+                    final String endControllerGuid) {
+                recordOrFail();
+                return "line-ctrl-1";
+            }
 
-        @Override
-        List<String> splitLineControllerOnEdt(
-                final dev.turboism.adapter.cubism.editor.host.EditorModelGuard modelGuard,
-                final PhysicsAuthoringRuntime authoringRuntime,
-                final String identity,
-                final Object scene,
-                final Object track,
-                final Object model,
-                final String lineControllerGuid) {
-            recordOrFail();
-            return List.of("split-left", "split-right");
-        }
+            @Override
+            public List<String> splitLineControllerOnEdt(
+                    final dev.turboism.adapter.cubism.editor.host.EditorModelGuard modelGuard,
+                    final PhysicsAuthoringRuntime authoringRuntime,
+                    final String identity,
+                    final Object scene,
+                    final Object track,
+                    final Object model,
+                    final String lineControllerGuid) {
+                recordOrFail();
+                return List.of("split-left", "split-right");
+            }
 
-        @Override
-        String reverseLineControllerDirectionOnEdt(
-                final dev.turboism.adapter.cubism.editor.host.EditorModelGuard modelGuard,
-                final PhysicsAuthoringRuntime authoringRuntime,
-                final String identity,
-                final Object scene,
-                final Object track,
-                final Object model,
-                final String lineControllerGuid) {
-            recordOrFail();
-            return "reversed-line-1";
-        }
+            @Override
+            public String reverseLineControllerDirectionOnEdt(
+                    final dev.turboism.adapter.cubism.editor.host.EditorModelGuard modelGuard,
+                    final PhysicsAuthoringRuntime authoringRuntime,
+                    final String identity,
+                    final Object scene,
+                    final Object track,
+                    final Object model,
+                    final String lineControllerGuid) {
+                recordOrFail();
+                return "reversed-line-1";
+            }
 
-        @Override
-        void setCalculationOrderOnEdt(
-                final dev.turboism.adapter.cubism.editor.host.EditorModelGuard modelGuard,
-                final PhysicsAuthoringRuntime authoringRuntime,
-                final String identity,
-                final Object scene,
-                final Object model,
-                final List<ParameterControllers.CalculationOrderUpdate> order) {
-            recordOrFail();
+            @Override
+            public void setCalculationOrderOnEdt(
+                    final dev.turboism.adapter.cubism.editor.host.EditorModelGuard modelGuard,
+                    final PhysicsAuthoringRuntime authoringRuntime,
+                    final String identity,
+                    final Object scene,
+                    final Object model,
+                    final List<ParameterControllers.CalculationOrderUpdate> order) {
+                recordOrFail();
+            }
         }
     }
 }
