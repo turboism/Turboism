@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.net.httpserver.HttpServer;
+import dev.turboism.delivery.http.HttpConnectionFactory;
 import dev.turboism.test.concurrent.Await;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -315,7 +316,7 @@ final class HttpUpdateTransportTest {
         return value.getBytes(java.nio.charset.StandardCharsets.UTF_8);
     }
 
-    private static final class LateConnectionFactory implements HttpUpdateTransport.ConnectionFactory {
+    private static final class LateConnectionFactory implements HttpConnectionFactory {
         private final FakeConnection connection;
         private final CountDownLatch openStarted = new CountDownLatch(1);
         private final CountDownLatch release = new CountDownLatch(1);

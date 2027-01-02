@@ -6,7 +6,7 @@ import dev.turboism.core.descriptor.DescriptorParseException;
 import dev.turboism.core.descriptor.PluginDescriptorParser;
 import dev.turboism.core.plugin.PluginJarContract;
 import dev.turboism.distribution.PluginJarPreflight;
-import dev.turboism.runtime.json.RuntimeJson;
+import dev.turboism.pluginmanagement.update.PluginJsonSupport;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import java.io.IOException;
 import java.io.InputStream;
@@ -31,7 +31,7 @@ import java.util.jar.JarFile;
  */
 public final class FirstPartyMetadataVerificationCli {
 
-    private static final ObjectMapper JSON = RuntimeJson.standard();
+    private static final ObjectMapper JSON = PluginJsonSupport.standard();
 
     private FirstPartyMetadataVerificationCli() {}
 

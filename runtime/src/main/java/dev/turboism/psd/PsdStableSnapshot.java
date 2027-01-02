@@ -146,7 +146,11 @@ final class PsdStableSnapshot {
             final FileMetadata beforeMetadata,
             final long limit)
             throws IOException {
-        final Path stage = TempFiles.createPathIn(live.getParent(), "revision-", ".psd");
+        final Path revisionDirectory = TempFiles.createPrivateDirectoryIn(live.getParent(), "revision-");
+        final Path liveFileName = live.getFileName();
+        final String safeStageName = PsdFileNames.safePsdName(
+                liveFileName == null ? null : liveFileName.toString(), PsdFileNames.DEFAULT_EXTERNAL_EDIT_NAME);
+        final Path stage = TempFiles.createPrivateFileIn(revisionDirectory, safeStageName);
         // Revalidate the allocation after stage allocation, before opening either data stream.
         allocation.validatedPath();
         final Digest copied;
@@ -158,6 +162,7 @@ final class PsdStableSnapshot {
         if (copied.size() != before.size()) {
             throw new IOException("PSD changed while staging; retry before any native mutation");
         }
+        TempFiles.syncLastModifiedTimeQuietly(stage, before.lastModifiedTime());
         final BasicFileAttributes staged = inspect(stage, limit);
         if (staged.size() != copied.size() || !stage.toRealPath().equals(stage)) {
             throw new IOException("PSD stage identity or size changed");

@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.edit;
 
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
+import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.sdk.cubism.edit.CancelSource;
 import dev.turboism.sdk.cubism.edit.DeformerOps;
 import dev.turboism.sdk.cubism.edit.EditCancelledException;
@@ -48,6 +49,8 @@ final class RuntimeEditSession implements EditSession {
     private final EditSessionOpenResult openResult;
     private final EditSessionUiLock uiLock;
     private final HistorySnapshot historyBefore;
+    private final PluginEventOwnerKey owner;
+    private final EditSessionLifecycleEvents.UndoCancelSubscription undoCancelSubscription;
 
     private final AtomicReference<EditSessionState> state = new AtomicReference<>(EditSessionState.OPEN);
     private volatile CancelSource cancelSource;
@@ -67,7 +70,9 @@ final class RuntimeEditSession implements EditSession {
             final DocumentId document,
             final EditSessionOptions options,
             final EditSessionUiLock uiLock,
-            final HistorySnapshot historyBefore) {
+            final HistorySnapshot historyBefore,
+            final PluginEventOwnerKey owner,
+            final EditSessionLifecycleEvents.UndoCancelSubscription undoCancelSubscription) {
         this.manager = Objects.requireNonNull(manager, "manager");
         this.binding = Objects.requireNonNull(binding, "binding");
         this.editToken = Objects.requireNonNull(editToken, "editToken");
@@ -75,6 +80,8 @@ final class RuntimeEditSession implements EditSession {
         this.options = Objects.requireNonNull(options, "options");
         this.uiLock = Objects.requireNonNull(uiLock, "uiLock");
         this.historyBefore = Objects.requireNonNull(historyBefore, "historyBefore");
+        this.owner = owner;
+        this.undoCancelSubscription = undoCancelSubscription;
         this.openResult = new EditSessionOpenResult(document, options);
         final EditSessionOps ops = new EditSessionOps(this);
         this.parameterKeys = new SessionParameterKeyOps(ops);
@@ -217,6 +224,20 @@ final class RuntimeEditSession implements EditSession {
 
     EditSessionOptions options() {
         return options;
+    }
+
+    PluginEventOwnerKey owner() {
+        return owner;
+    }
+
+    EditSessionLifecycleEvents.UndoCancelSubscription undoCancelSubscription() {
+        return undoCancelSubscription;
+    }
+
+    void closeUndoCancelSubscription() {
+        if (undoCancelSubscription != null) {
+            undoCancelSubscription.close();
+        }
     }
 
     void markCancelled(final CancelSource source) {

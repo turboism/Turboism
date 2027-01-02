@@ -795,6 +795,18 @@
         ":testing:test-support"
       ]
     },
+    ":plugins:viewport-temp-snapshot-bar": {
+      "annotationProcessor": [
+        ":event-processor"
+      ],
+      "compileOnly": [
+        ":sdk"
+      ],
+      "testImplementation": [
+        ":sdk",
+        ":testing:test-support"
+      ]
+    },
     ":plugins:virtual-bone-deformer": {
       "annotationProcessor": [
         ":event-processor"
@@ -1215,6 +1227,13 @@
         "dev.turboism.plugin.viewportsolobar.ui"
       ]
     },
+    ":plugins:viewport-temp-snapshot-bar": {
+      "packageCycles": [],
+      "packages": [
+        "dev.turboism.plugin.viewporttempsnapshotbar",
+        "dev.turboism.plugin.viewporttempsnapshotbar.ui"
+      ]
+    },
     ":plugins:virtual-bone-deformer": {
       "packageCycles": [],
       "packages": [
@@ -1367,6 +1386,14 @@
       ],
       [
         "dev.turboism.core",
+        "dev.turboism.runtime"
+      ],
+      [
+        "dev.turboism.delivery",
+        "dev.turboism.core"
+      ],
+      [
+        "dev.turboism.delivery",
         "dev.turboism.runtime"
       ],
       [
@@ -1675,6 +1702,10 @@
       ],
       [
         "dev.turboism.pluginmanagement",
+        "dev.turboism.delivery"
+      ],
+      [
+        "dev.turboism.pluginmanagement",
         "dev.turboism.distribution"
       ],
       [
@@ -1927,6 +1958,10 @@
       ],
       [
         "dev.turboism.update",
+        "dev.turboism.delivery"
+      ],
+      [
+        "dev.turboism.update",
         "dev.turboism.internal"
       ],
       [
@@ -1984,6 +2019,7 @@
       "dev.turboism.cleanup",
       "dev.turboism.config",
       "dev.turboism.core",
+      "dev.turboism.delivery",
       "dev.turboism.diagnostics",
       "dev.turboism.distribution",
       "dev.turboism.exportsettings",

@@ -7,12 +7,19 @@ import dev.turboism.mapping.verification.VerifiedFieldHandle;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
+import dev.turboism.sdk.cubism.history.HistoryAction;
+import dev.turboism.sdk.cubism.history.HistoryChange;
+import dev.turboism.sdk.cubism.history.HistoryEditContext;
+import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
+import dev.turboism.sdk.cubism.history.HistoryOrigin;
+import dev.turboism.sdk.cubism.history.HistoryTarget;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
@@ -28,6 +35,15 @@ import java.util.function.Function;
 final class HistoryDecoderRuntime implements AutoCloseable {
 
     private static final String MISSING_HANDLE_MESSAGE = "Verified host selector is unavailable in the access plan.";
+
+    static final String POST_STATE_UNAVAILABLE = "history.detail.post-state-unavailable";
+    static final HistoryEditContext OBJECT_CONTEXT =
+            new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of());
+
+    record BoundedString(String value, boolean truncated, boolean invalid) {
+        static final BoundedString EMPTY = new BoundedString("", false, false);
+        static final BoundedString INVALID = new BoundedString("", false, true);
+    }
 
     private record ActiveScope(VerifiedMemberResolver resolver, HistoryDecoderRuntime handles) {}
 
@@ -355,6 +371,66 @@ final class HistoryDecoderRuntime implements AutoCloseable {
             throw missing(alias);
         }
         return resolver;
+    }
+
+    BoundedString readGuid(final Object guid) {
+        if (guid == null) {
+            return BoundedString.EMPTY;
+        }
+        if (!core.hasGuidValue()) {
+            throw missing("cubism.editor-model.guid.value");
+        }
+        final Object raw = core.guidValue().invoke(guid);
+        if (!(raw instanceof String text)) {
+            return BoundedString.INVALID;
+        }
+        return boundText(text);
+    }
+
+    static Object resolvePostState(final Object target, final Object redo, final boolean mayReadLiveTarget) {
+        if (redo != null) {
+            return redo;
+        }
+        return mayReadLiveTarget ? target : null;
+    }
+
+    static NativeHistoryDecodeResult targetWithoutPostState(final String label, final HistoryTarget target) {
+        return NativeHistoryDecodeResult.decoded(new HistoryEntryDetail(
+                label,
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(target),
+                List.of(),
+                Optional.empty(),
+                Optional.of(POST_STATE_UNAVAILABLE)));
+    }
+
+    static HistoryChange setChange(final String property, final String before, final String after) {
+        return new HistoryChange(
+                HistoryChange.Operation.SET,
+                Optional.of(0),
+                Optional.of(property),
+                Optional.of(before),
+                Optional.of(after),
+                OBJECT_CONTEXT);
+    }
+
+    static BoundedString readBoundedString(final Object value) {
+        if (value == null) {
+            return BoundedString.EMPTY;
+        }
+        if (!(value instanceof String text)) {
+            return BoundedString.INVALID;
+        }
+        return boundText(text);
+    }
+
+    static BoundedString boundText(final String text) {
+        final String trimmed = text.trim();
+        if (trimmed.length() <= NativeHistoryDecodeContext.MAX_STRING_LENGTH) {
+            return new BoundedString(trimmed, false, false);
+        }
+        return new BoundedString(trimmed.substring(0, NativeHistoryDecodeContext.MAX_STRING_LENGTH), true, false);
     }
 
     static VerifiedAccessException missing(final String alias) {
