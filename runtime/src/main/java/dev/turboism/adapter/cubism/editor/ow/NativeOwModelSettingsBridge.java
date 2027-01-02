@@ -1,18 +1,11 @@
 package dev.turboism.adapter.cubism.editor.ow;
 
-import dev.turboism.core.io.AtomicMoves;
-import dev.turboism.core.io.png.FastPngEncoder;
+import dev.turboism.adapter.cubism.editor.ow.texture.OwTextureImageSupport;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostTableHandleBinder;
 import dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService;
-import java.awt.AlphaComposite;
-import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
-import java.io.BufferedOutputStream;
-import java.io.File;
-import java.io.IOException;
-import java.io.OutputStream;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.lang.ref.ReferenceQueue;
@@ -26,7 +19,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
-import javax.imageio.ImageIO;
 
 /**
  * Dual-generation runtime bridge for {@link OwModelSettingsService} backed by
@@ -320,6 +312,18 @@ public final class NativeOwModelSettingsBridge implements OwModelSettingsService
         return updateTextureSettingsWithPath(request.mipmapEnabled(), request.textureIndex(), null);
     }
 
+    private record EdgeColorPrepareSnapshot(
+            boolean supported, Object project, Object model, Object textureEntry, String filePath, Path baseDir) {}
+
+    private record TextureUpdatePrepareSnapshot(
+            TextureSettingsSnapshot unsupportedSnapshot,
+            Object project,
+            Object model,
+            Object textureEntry,
+            int slot,
+            String originalFilePath,
+            Path baseDir) {}
+
     /**
      * Package-private overload invoked by {@code CubismFacadeImpl} after resolving a
      * capability-scoped {@link dev.turboism.sdk.ui.UserFileHandle} to a verified local path.
@@ -331,33 +335,93 @@ public final class NativeOwModelSettingsBridge implements OwModelSettingsService
      */
     public TextureSettingsSnapshot updateTextureSettingsWithPath(
             final Boolean mipmapEnabled, final Integer textureIndex, final Path replacementTexturePath) {
-        return OwViewerSessionKernel.onHostThread(OP_UPDATE_TEXTURE, () -> {
+        if (replacementTexturePath == null) {
+            return OwViewerSessionKernel.onHostThread(OP_UPDATE_TEXTURE, () -> {
+                final NativeOwWindowController.LiveOwSession session =
+                        OwViewerSessionKernel.requireLoadedProjectSession(sessionSupplier, SERVICE_NAME);
+                final Object model = OwViewerSessionKernel.requireLoadedModel(
+                        session.project(), profile.projectModelGetter(), SERVICE_NAME);
+                if (!profile.textureSettingsSupported()) {
+                    return new TextureSettingsSnapshot(false, TEXTURE_UNSUPPORTED_REASON, readTextures(model));
+                }
+                if (mipmapEnabled != null) {
+                    OwViewerSessionKernel.invokeOptional(
+                            model, profile.modelUpdateMipmapMethod(), new Class<?>[] {boolean.class}, new Object[] {
+                                mipmapEnabled
+                            });
+                }
+                OwViewerSessionKernel.invokeZeroArgOrNull(model, profile.modelUpdateMethod());
+                OwViewerSessionKernel.markProjectDirty(session.project(), profile.projectDirtySetter());
+                OwViewerSessionKernel.notifyLifecycleWaiters();
+                return new TextureSettingsSnapshot(true, "", readTextures(model));
+            });
+        }
+
+        // Phase 1 (EDT): validate session/model/slot and capture consistency snapshot.
+        final int requestedSlot = textureIndex == null ? 0 : textureIndex;
+        final TextureUpdatePrepareSnapshot prepared = OwViewerSessionKernel.onHostThread(OP_UPDATE_TEXTURE, () -> {
             final NativeOwWindowController.LiveOwSession session =
                     OwViewerSessionKernel.requireLoadedProjectSession(sessionSupplier, SERVICE_NAME);
             final Object model = OwViewerSessionKernel.requireLoadedModel(
                     session.project(), profile.projectModelGetter(), SERVICE_NAME);
             if (!profile.textureSettingsSupported()) {
-                return new TextureSettingsSnapshot(false, TEXTURE_UNSUPPORTED_REASON, readTextures(model));
+                return new TextureUpdatePrepareSnapshot(
+                        new TextureSettingsSnapshot(false, TEXTURE_UNSUPPORTED_REASON, readTextures(model)),
+                        null,
+                        null,
+                        null,
+                        requestedSlot,
+                        "",
+                        null);
             }
+            final Object tex = resolveTextureEntry(model, requestedSlot);
+            final String originalFilePath = OwViewerSessionKernel.asString(
+                    OwViewerSessionKernel.invokeZeroArgOrNull(tex, profile.textureFilePathGetter()));
+            final Path baseDir = requireProjectBaseDir(session.project());
+            return new TextureUpdatePrepareSnapshot(
+                    null, session.project(), model, tex, requestedSlot, originalFilePath, baseDir);
+        });
+        if (prepared.unsupportedSnapshot() != null) {
+            return prepared.unsupportedSnapshot();
+        }
+
+        // Phase 2 (caller thread — off EDT when invoked from non-EDT; inline if already on EDT):
+        // validate replacement file, compute relative path, decode PNG to TYPE_INT_ARGB, and
+        // build CWritableImage in memory when host binding is available.
+        final Path normalized = replacementTexturePath.toAbsolutePath().normalize();
+        if (!Files.isRegularFile(normalized)) {
+            throw new IllegalArgumentException("Replacement texture file does not exist: " + normalized);
+        }
+        final String relativePath = relativizeToBaseDir(prepared.baseDir(), normalized);
+        final BufferedImage decodedImage = tryReadImageAsArgb(normalized);
+        final Object prebuiltWritableImage = decodedImage != null ? tryCreateWritableImageInMemory(decodedImage) : null;
+
+        // Phase 3 (EDT): re-verify session/model/slot consistency, commit path + GPU upload + model update.
+        return OwViewerSessionKernel.onHostThread(OP_UPDATE_TEXTURE, () -> {
+            final NativeOwWindowController.LiveOwSession session =
+                    OwViewerSessionKernel.requireLoadedProjectSession(sessionSupplier, SERVICE_NAME);
+            final Object model = OwViewerSessionKernel.requireLoadedModel(
+                    session.project(), profile.projectModelGetter(), SERVICE_NAME);
+            final Object currentTex = verifyTextureSlotUnchanged(
+                    session.project(),
+                    model,
+                    prepared.project(),
+                    prepared.model(),
+                    prepared.textureEntry(),
+                    prepared.slot(),
+                    prepared.originalFilePath(),
+                    "updating texture settings");
             if (mipmapEnabled != null) {
                 OwViewerSessionKernel.invokeOptional(
                         model, profile.modelUpdateMipmapMethod(), new Class<?>[] {boolean.class}, new Object[] {
                             mipmapEnabled
                         });
             }
-            if (replacementTexturePath != null) {
-                final Path normalized = replacementTexturePath.toAbsolutePath().normalize();
-                if (!Files.isRegularFile(normalized)) {
-                    throw new IllegalArgumentException("Replacement texture file does not exist: " + normalized);
-                }
-                final Path baseDir = requireProjectBaseDir(session.project());
-                final String relativePath = relativizeToBaseDir(baseDir, normalized);
-                final Object tex = resolveTextureEntry(model, textureIndex == null ? 0 : textureIndex);
-                OwViewerSessionKernel.invokeRequired(
-                        tex, profile.textureFilePathSetter(), new Class<?>[] {String.class}, new Object[] {relativePath
-                        });
-                reloadGpuTexture(tex, normalized);
-            }
+            OwViewerSessionKernel.invokeRequired(
+                    currentTex, profile.textureFilePathSetter(), new Class<?>[] {String.class}, new Object[] {
+                        relativePath
+                    });
+            reloadGpuTextureWithPreparedImage(currentTex, normalized, prebuiltWritableImage);
             OwViewerSessionKernel.invokeZeroArgOrNull(model, profile.modelUpdateMethod());
             OwViewerSessionKernel.markProjectDirty(session.project(), profile.projectDirtySetter());
             OwViewerSessionKernel.notifyLifecycleWaiters();
@@ -370,32 +434,92 @@ public final class NativeOwModelSettingsBridge implements OwModelSettingsService
         Objects.requireNonNull(request, "request");
         final int textureIndex = request.textureIndex();
         final int extendPixels = request.effectiveExtendPixels();
+
+        // Phase 1 (EDT): validate session/capability/slot and capture consistency snapshot.
+        final EdgeColorPrepareSnapshot prepared =
+                OwViewerSessionKernel.onHostThread(OP_EXTEND_TEXTURE_EDGE_COLOR, () -> {
+                    final NativeOwWindowController.LiveOwSession session =
+                            OwViewerSessionKernel.requireLoadedProjectSession(sessionSupplier, SERVICE_NAME);
+                    final Object model = OwViewerSessionKernel.requireLoadedModel(
+                            session.project(), profile.projectModelGetter(), SERVICE_NAME);
+                    if (!profile.edgeColorExtensionSupported()) {
+                        return new EdgeColorPrepareSnapshot(false, null, null, null, "", null);
+                    }
+                    final Object tex = resolveTextureEntry(model, textureIndex);
+                    final String filePath = OwViewerSessionKernel.asString(
+                            OwViewerSessionKernel.invokeZeroArgOrNull(tex, profile.textureFilePathGetter()));
+                    if (filePath.isBlank()) {
+                        throw new IllegalStateException(
+                                "OW texture entry at index " + textureIndex + " has no filePath.");
+                    }
+                    final Path baseDir = requireProjectBaseDir(session.project());
+                    return new EdgeColorPrepareSnapshot(true, session.project(), model, tex, filePath, baseDir);
+                });
+        if (!prepared.supported()) {
+            return new TextureEdgeColorExtendResult(
+                    false, EDGE_COLOR_UNSUPPORTED_REASON, textureIndex, "", extendPixels, false);
+        }
+
+        // Phase 2 (caller thread — off EDT when invoked from non-EDT; inline if already on EDT):
+        // verify path under baseDir, decode PNG as TYPE_INT_ARGB, extend edge color, write atomically,
+        // and construct CWritableImage in memory.
+        final Path targetFile = resolveVerifiedTextureFileUnderBaseDir(prepared.baseDir(), prepared.filePath());
+        final BufferedImage argbImage = readPngAsArgb(targetFile);
+        invokeNativeEdgeColorExtension(argbImage, extendPixels);
+        writePngAtomically(targetFile, argbImage);
+        final Object prebuiltWritableImage = tryCreateWritableImageInMemory(argbImage);
+
+        // Phase 3 (EDT): re-verify session/model/slot consistency and atomically upload GPU texture.
         return OwViewerSessionKernel.onHostThread(OP_EXTEND_TEXTURE_EDGE_COLOR, () -> {
             final NativeOwWindowController.LiveOwSession session =
                     OwViewerSessionKernel.requireLoadedProjectSession(sessionSupplier, SERVICE_NAME);
             final Object model = OwViewerSessionKernel.requireLoadedModel(
                     session.project(), profile.projectModelGetter(), SERVICE_NAME);
-            if (!profile.edgeColorExtensionSupported()) {
-                return new TextureEdgeColorExtendResult(
-                        false, EDGE_COLOR_UNSUPPORTED_REASON, textureIndex, "", extendPixels, false);
-            }
-            final Object tex = resolveTextureEntry(model, textureIndex);
-            final String filePath = OwViewerSessionKernel.asString(
-                    OwViewerSessionKernel.invokeZeroArgOrNull(tex, profile.textureFilePathGetter()));
-            if (filePath.isBlank()) {
-                throw new IllegalStateException("OW texture entry at index " + textureIndex + " has no filePath.");
-            }
-            final Path baseDir = requireProjectBaseDir(session.project());
-            final Path targetFile = resolveVerifiedTextureFileUnderBaseDir(baseDir, filePath);
-            final BufferedImage argbImage = readPngAsArgb(targetFile);
-            invokeNativeEdgeColorExtension(argbImage, extendPixels);
-            writePngAtomically(targetFile, argbImage);
-            reloadGpuTexture(tex, targetFile, argbImage);
+            final Object currentTex = verifyTextureSlotUnchanged(
+                    session.project(),
+                    model,
+                    prepared.project(),
+                    prepared.model(),
+                    prepared.textureEntry(),
+                    textureIndex,
+                    prepared.filePath(),
+                    "extending texture edge color");
+            reloadGpuTextureWithPreparedImage(currentTex, targetFile, prebuiltWritableImage);
             OwViewerSessionKernel.invokeZeroArgOrNull(model, profile.modelUpdateMethod());
             OwViewerSessionKernel.markProjectDirty(session.project(), profile.projectDirtySetter());
             OwViewerSessionKernel.notifyLifecycleWaiters();
-            return new TextureEdgeColorExtendResult(true, "", textureIndex, filePath, extendPixels, true);
+            return new TextureEdgeColorExtendResult(true, "", textureIndex, prepared.filePath(), extendPixels, true);
         });
+    }
+
+    private Object verifyTextureSlotUnchanged(
+            final Object currentProject,
+            final Object currentModel,
+            final Object expectedProject,
+            final Object expectedModel,
+            final Object expectedTextureEntry,
+            final int textureIndex,
+            final String expectedFilePath,
+            final String operationDescription) {
+        if (currentProject != expectedProject || currentModel != expectedModel) {
+            throw new IllegalStateException("OWViewer project or model changed while " + operationDescription
+                    + " at index " + textureIndex + ".");
+        }
+        final Object currentTex;
+        try {
+            currentTex = resolveTextureEntry(currentModel, textureIndex);
+        } catch (IllegalArgumentException | IllegalStateException failure) {
+            throw new IllegalStateException(
+                    "OWViewer texture slot changed while " + operationDescription + " at index " + textureIndex + ".",
+                    failure);
+        }
+        final String currentFilePath = OwViewerSessionKernel.asString(
+                OwViewerSessionKernel.invokeZeroArgOrNull(currentTex, profile.textureFilePathGetter()));
+        if (currentTex != expectedTextureEntry || !expectedFilePath.equals(currentFilePath)) {
+            throw new IllegalStateException(
+                    "OWViewer texture slot changed while " + operationDescription + " at index " + textureIndex + ".");
+        }
+        return currentTex;
     }
 
     private Object resolveTextureEntry(final Object model, final int slot) {
@@ -424,70 +548,17 @@ public final class NativeOwModelSettingsBridge implements OwModelSettingsService
     }
 
     static String relativizeToBaseDir(final Path baseDir, final Path targetFile) {
-        Objects.requireNonNull(baseDir, "baseDir");
-        Objects.requireNonNull(targetFile, "targetFile");
-        final Path normalizedBase = baseDir.toAbsolutePath().normalize();
-        final Path normalizedTarget = targetFile.toAbsolutePath().normalize();
-        if (!Objects.equals(normalizedBase.getRoot(), normalizedTarget.getRoot())) {
-            throw new IllegalArgumentException(
-                    "Replacement texture path cannot be relativized against project baseDir (different root): "
-                            + normalizedTarget
-                            + " (baseDir="
-                            + normalizedBase
-                            + ")");
-        }
-        try {
-            return normalizedBase.relativize(normalizedTarget).toString().replace('\\', '/');
-        } catch (IllegalArgumentException failure) {
-            throw new IllegalArgumentException(
-                    "Replacement texture path cannot be relativized against project baseDir: "
-                            + normalizedTarget
-                            + " (baseDir="
-                            + normalizedBase
-                            + ")",
-                    failure);
-        }
+        return OwTextureImageSupport.relativizeToBaseDir(baseDir, targetFile);
     }
 
     static Path resolveVerifiedTextureFileUnderBaseDir(final Path baseDir, final String textureFilePath) {
-        Objects.requireNonNull(baseDir, "baseDir");
-        if (textureFilePath == null || textureFilePath.isBlank()) {
-            throw new IllegalArgumentException("Texture filePath must not be blank.");
-        }
-        final Path normalizedBase = baseDir.toAbsolutePath().normalize();
-        final Path resolved = new File(normalizedBase.toFile(), textureFilePath)
-                .toPath()
-                .toAbsolutePath()
-                .normalize();
-        if (!resolved.startsWith(normalizedBase)) {
-            throw new IllegalArgumentException("Texture path resolves outside project baseDir: " + textureFilePath);
-        }
-        if (!Files.isRegularFile(resolved)) {
-            throw new IllegalArgumentException("Texture file does not exist or is not a regular file: " + resolved);
-        }
-        try {
-            final Path realBase = normalizedBase.toRealPath();
-            final Path realTarget = resolved.toRealPath();
-            if (!realTarget.startsWith(realBase)) {
-                throw new IllegalArgumentException(
-                        "Texture file real path escapes project baseDir: " + textureFilePath);
-            }
-            return realTarget;
-        } catch (IOException failure) {
-            throw new IllegalStateException("Failed to verify texture path under baseDir: " + resolved, failure);
-        }
+        return OwTextureImageSupport.resolveVerifiedTextureFileUnderBaseDir(baseDir, textureFilePath);
     }
 
-    private void reloadGpuTexture(final Object textureEntry, final Path textureFile) {
-        reloadGpuTexture(textureEntry, textureFile, null);
-    }
-
-    private void reloadGpuTexture(
-            final Object textureEntry, final Path textureFile, final BufferedImage inMemoryImage) {
-        Object writableImage = inMemoryImage != null ? tryCreateWritableImageInMemory(inMemoryImage) : null;
-        if (writableImage == null) {
-            writableImage = loadWritableImageFromDisk(textureFile);
-        }
+    private void reloadGpuTextureWithPreparedImage(
+            final Object textureEntry, final Path textureFile, final Object prebuiltWritableImage) {
+        final Object writableImage =
+                prebuiltWritableImage != null ? prebuiltWritableImage : loadWritableImageFromDisk(textureFile);
         final Object imageResource = createImageResource(writableImage);
         final Object gpuTexture = OwViewerSessionKernel.invokeZeroArgOrNull(textureEntry, profile.textureGpuGetter());
         if (gpuTexture == null) {
@@ -550,19 +621,8 @@ public final class NativeOwModelSettingsBridge implements OwModelSettingsService
         }
     }
 
-    private static BufferedImage ensureIntArgb(final BufferedImage image) {
-        if (image.getType() == BufferedImage.TYPE_INT_ARGB) {
-            return image;
-        }
-        final BufferedImage argb = new BufferedImage(image.getWidth(), image.getHeight(), BufferedImage.TYPE_INT_ARGB);
-        final Graphics2D g = argb.createGraphics();
-        try {
-            g.setComposite(AlphaComposite.Src);
-            g.drawImage(image, 0, 0, null);
-        } finally {
-            g.dispose();
-        }
-        return argb;
+    static BufferedImage ensureIntArgb(final BufferedImage image) {
+        return OwTextureImageSupport.ensureIntArgb(image);
     }
 
     private Object createImageResource(final Object writableImage) {
@@ -603,61 +663,16 @@ public final class NativeOwModelSettingsBridge implements OwModelSettingsService
                 null);
     }
 
-    private static BufferedImage readPngAsArgb(final Path textureFile) {
-        final BufferedImage decoded;
-        try {
-            decoded = ImageIO.read(textureFile.toFile());
-        } catch (IOException failure) {
-            throw new IllegalStateException("Failed to read texture PNG: " + textureFile, failure);
-        }
-        if (decoded == null) {
-            throw new IllegalStateException("Unsupported or unreadable texture image: " + textureFile);
-        }
-        if (decoded.getType() == BufferedImage.TYPE_INT_ARGB || decoded.getType() == BufferedImage.TYPE_4BYTE_ABGR) {
-            return decoded;
-        }
-        final BufferedImage argb =
-                new BufferedImage(decoded.getWidth(), decoded.getHeight(), BufferedImage.TYPE_INT_ARGB);
-        final Graphics2D g = argb.createGraphics();
-        try {
-            g.setComposite(AlphaComposite.Src);
-            g.drawImage(decoded, 0, 0, null);
-        } finally {
-            g.dispose();
-        }
-        return argb;
+    static BufferedImage readPngAsArgb(final Path textureFile) {
+        return OwTextureImageSupport.readPngAsArgb(textureFile);
+    }
+
+    private static BufferedImage tryReadImageAsArgb(final Path textureFile) {
+        return OwTextureImageSupport.tryReadImageAsArgb(textureFile);
     }
 
     static void writePngAtomically(final Path targetFile, final BufferedImage image) {
-        final Path parent = targetFile.getParent();
-        if (parent == null) {
-            throw new IllegalStateException("Texture target file has no parent directory: " + targetFile);
-        }
-        Path tempFile = null;
-        try {
-            tempFile = Files.createTempFile(parent, ".turboism-edge-color-", ".png");
-            try (OutputStream out = new BufferedOutputStream(Files.newOutputStream(tempFile))) {
-                if (!FastPngEncoder.writeLosslessIfSupported(image, out) && !ImageIO.write(image, "png", out)) {
-                    throw new IllegalStateException("No PNG ImageIO writer available for texture write-back.");
-                }
-            }
-            AtomicMoves.move(
-                    tempFile,
-                    targetFile,
-                    AtomicMoves.Atomicity.FALLBACK_NON_ATOMIC,
-                    AtomicMoves.ExistingTarget.REPLACE_EXISTING);
-            tempFile = null;
-        } catch (IOException failure) {
-            throw new IllegalStateException("Failed to atomically write extended texture PNG: " + targetFile, failure);
-        } finally {
-            if (tempFile != null) {
-                try {
-                    Files.deleteIfExists(tempFile);
-                } catch (IOException ignored) {
-                    // Best-effort cleanup of temp file after failure.
-                }
-            }
-        }
+        OwTextureImageSupport.writePngAtomically(targetFile, image);
     }
 
     private Object resolveV2PhysicsEntry(final Object project) {

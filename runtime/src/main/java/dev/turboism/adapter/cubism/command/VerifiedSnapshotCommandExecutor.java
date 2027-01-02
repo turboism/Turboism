@@ -8,6 +8,9 @@ import dev.turboism.adapter.cubism.command.csv.CsvParameterReplaceSupport.Planne
 import dev.turboism.adapter.cubism.command.export.AnimationDeserializeContextSupport;
 import dev.turboism.adapter.cubism.command.export.EmbeddedModelExportOrchestrator;
 import dev.turboism.adapter.cubism.command.export.NizimaThreeBundleZipExporter;
+import dev.turboism.adapter.cubism.command.motion.SceneImportOrchestrator;
+import dev.turboism.adapter.cubism.command.motion.SceneImportOrchestrator.Precheck;
+import dev.turboism.adapter.cubism.command.motion.SceneImportOrchestrator.TargetContext;
 import dev.turboism.adapter.cubism.editor.EditorMocExportAccess;
 import dev.turboism.adapter.cubism.editor.EditorMocExportBundleLayout;
 import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
@@ -56,6 +59,8 @@ final class VerifiedSnapshotCommandExecutor {
             VerifiedMotionCommandExecutor.REPLACE_MODEL_HOST_RESOLVE_LABEL;
     static final String REPLACE_MODEL_RESOURCE_HOST_RESOLVE_LABEL =
             VerifiedMotionCommandExecutor.REPLACE_MODEL_RESOURCE_HOST_RESOLVE_LABEL;
+    static final String SCENE_IMPORT_PRECHECK_LABEL = SceneImportOrchestrator.PRECHECK_LABEL;
+    static final String SCENE_IMPORT_COMMIT_LABEL = SceneImportOrchestrator.COMMIT_LABEL;
 
     private final VerifiedEditorFileCommandOperations ops;
     private final CsvParameterReplaceSupport csvSupport;
@@ -698,36 +703,31 @@ final class VerifiedSnapshotCommandExecutor {
                 command.options().orElse(null) instanceof EditorSceneImportOptions sceneOptions
                         ? sceneOptions
                         : EditorSceneImportOptions.defaults();
-        final Object sceneDoc = ops.activeSceneDocument();
-        if (sceneDoc == null) return invalidState(command);
-        final Object content = ops.sceneContext.animationContent(sceneDoc);
-        if (content == null) return invalidState(command);
-        final Object targetAnimation = ops.sceneContext.animation(sceneDoc);
-        if (targetAnimation == null) return invalidState(command);
-        final Object targetResourceManager =
-                importSites.animationResourceManager().invoke(targetAnimation);
-        if (targetResourceManager == null) return failed(command);
-        final Object targetRootGroup = importSites.resourceManagerRootGroup().invoke(targetResourceManager);
-        if (targetRootGroup == null) return failed(command);
-        final Object editMode = importSites.sceneDocEditMode().invoke(sceneDoc);
-        if (editMode == null) return failed(command);
-        if (Boolean.TRUE.equals(importSites.sceneEditModeIsEditing().invoke(editMode))) {
-            return invalidState(command);
+        // Phase 1 (short EDT): validate the active scene document, animation resource root,
+        // edit mode, and static host singletons before a worker thread reads and deserializes .can3.
+        final Precheck precheck = SceneImportOrchestrator.runPrecheckOnEdt(() -> {
+            final TargetContext target = validateSceneTarget(command, importSites, null, null);
+            if (target.earlyResult() != null) return Precheck.failure(target.earlyResult());
+            final Object importer = importSites.importSceneInstance().readStatic();
+            final Object serializer = importSites.serializeInstance().readStatic();
+            final Object newGuidMode = importSites.copyParamModeNewGuid().readStatic();
+            final Object undoFactory = importSites.undoFactoryInstance().readStatic();
+            if (importer == null || serializer == null || newGuidMode == null || undoFactory == null) {
+                return Precheck.failure(unavailable(command));
+            }
+            return Precheck.ready(target.sceneDoc(), target.content(), importer, serializer, newGuidMode, undoFactory);
+        });
+        if (precheck.earlyResult() != null) {
+            return precheck.earlyResult();
         }
-        final Object importer = importSites.importSceneInstance().readStatic();
-        final Object serializer = importSites.serializeInstance().readStatic();
-        final Object newGuidMode = importSites.copyParamModeNewGuid().readStatic();
-        final Object undoFactory = importSites.undoFactoryInstance().readStatic();
-        if (importer == null || serializer == null || newGuidMode == null || undoFactory == null) {
-            return unavailable(command);
-        }
+
+        // Phase 2 (calling worker thread, off-EDT): check .can3 format version, read XML,
+        // deserialize animation scenes with non-interactive file resolver, and apply filtering.
         final List<Object> sourceScenes;
         try {
             final Integer hostFormatVersion = AnimationDeserializeContextSupport.resolveHostFormatVersion(
                     importSites.constantsInstance(), importSites.formatVersion());
-            if (hostFormatVersion == null) {
-                return failed(command);
-            }
+            if (hostFormatVersion == null) return failed(command);
             final long sourceFormatVersion = AnimationDeserializeContextSupport.readCan3FormatBuildVersion(
                     importSites.archiveFormatInstance(),
                     importSites.archiveFormatTagMainXml(),
@@ -737,14 +737,10 @@ final class VerifiedSnapshotCommandExecutor {
                     importSites.archiveReaderFirstByTag(),
                     importSites.archiveReaderClose(),
                     command.file());
-            if (sourceFormatVersion > hostFormatVersion.longValue()) {
-                return failed(command);
-            }
+            if (sourceFormatVersion > hostFormatVersion.longValue()) return failed(command);
             final java.io.File sourceFile = command.file().toFile();
-            final Object xmlDoc = importSites.serializeGetXmlFromFile().invoke(serializer, sourceFile);
-            if (xmlDoc == null) {
-                return failed(command);
-            }
+            final Object xmlDoc = importSites.serializeGetXmlFromFile().invoke(precheck.serializer(), sourceFile);
+            if (xmlDoc == null) return failed(command);
             final HashMap<Object, Object> clientProperty = AnimationDeserializeContextSupport.buildClientProperty(
                     importSites.animationFileResolverCompanion(),
                     importSites.animationFileResolverKey(),
@@ -754,7 +750,8 @@ final class VerifiedSnapshotCommandExecutor {
                     importSites.animationFileResolverSetSavedFile(),
                     importSites.animationFileResolverSetCurrentFile(),
                     sourceFile);
-            final Object deserialized = importSites.serializeReadXml().invoke(serializer, xmlDoc, clientProperty);
+            final Object deserialized =
+                    importSites.serializeReadXml().invoke(precheck.serializer(), xmlDoc, clientProperty);
             if (deserialized == null || !importSites.animationClass().isInstance(deserialized)) {
                 return failed(command);
             }
@@ -764,18 +761,10 @@ final class VerifiedSnapshotCommandExecutor {
                         .animationVerifyDefault()
                         .invokeStatic(deserialized, Boolean.TRUE, null, Integer.valueOf(2), null);
             }
-            final Object rawScenes = importSites.animationScenes().invoke(deserialized);
-            if (!(rawScenes instanceof List<?> sceneList) || sceneList.isEmpty()) {
-                return invalidState(command);
-            }
-            final List<Object> validated = new ArrayList<>(sceneList.size());
-            for (final Object scene : sceneList) {
-                if (scene == null) {
-                    return failed(command);
-                }
-                validated.add(scene);
-            }
-            sourceScenes = List.copyOf(validated);
+            sourceScenes = SceneImportOrchestrator.validateSourceScenes(
+                    importSites.animationScenes().invoke(deserialized));
+            if (sourceScenes == null) return failed(command);
+            if (sourceScenes.isEmpty()) return invalidState(command);
         } catch (RuntimeException failure) {
             return failed(command);
         }
@@ -787,12 +776,57 @@ final class VerifiedSnapshotCommandExecutor {
                     importSites.guidValue(),
                     sourceScenes,
                     options);
-            if (selectedScenes == null) {
-                return failed(command);
-            }
+            if (selectedScenes == null) return failed(command);
         } catch (RuntimeException failure) {
             return failed(command);
         }
+
+        // Phase 3 (short EDT): re-verify active scene document/content identity and edit mode,
+        // then rebind resources, deep-copy scenes, commit one composite Undo group, and refresh.
+        return SceneImportOrchestrator.runCommitOnEdt(
+                () -> commitImportedScenesOnEdt(command, importSites, options, precheck, selectedScenes));
+    }
+
+    private TargetContext validateSceneTarget(
+            final ResolvedEditorFileCommand command,
+            final GeneratedSceneImportCallSites importSites,
+            final Object expectedSceneDoc,
+            final Object expectedContent) {
+        final Object sceneDoc = ops.activeSceneDocument();
+        if (sceneDoc == null || (expectedSceneDoc != null && sceneDoc != expectedSceneDoc)) {
+            return TargetContext.failure(invalidState(command));
+        }
+        final Object content = ops.sceneContext.animationContent(sceneDoc);
+        if (content == null || (expectedContent != null && content != expectedContent)) {
+            return TargetContext.failure(invalidState(command));
+        }
+        final Object targetAnimation = ops.sceneContext.animation(sceneDoc);
+        if (targetAnimation == null) return TargetContext.failure(invalidState(command));
+        final Object targetResourceManager =
+                importSites.animationResourceManager().invoke(targetAnimation);
+        if (targetResourceManager == null) return TargetContext.failure(failed(command));
+        final Object targetRootGroup = importSites.resourceManagerRootGroup().invoke(targetResourceManager);
+        if (targetRootGroup == null) return TargetContext.failure(failed(command));
+        final Object editMode = importSites.sceneDocEditMode().invoke(sceneDoc);
+        if (editMode == null) return TargetContext.failure(failed(command));
+        if (Boolean.TRUE.equals(importSites.sceneEditModeIsEditing().invoke(editMode))) {
+            return TargetContext.failure(invalidState(command));
+        }
+        return TargetContext.ready(sceneDoc, content, targetResourceManager, targetRootGroup, editMode);
+    }
+
+    private EditorCommandResult commitImportedScenesOnEdt(
+            final ResolvedEditorFileCommand command,
+            final GeneratedSceneImportCallSites importSites,
+            final EditorSceneImportOptions options,
+            final Precheck precheck,
+            final List<Object> selectedScenes) {
+        final TargetContext target = validateSceneTarget(command, importSites, precheck.sceneDoc(), precheck.content());
+        if (target.earlyResult() != null) return target.earlyResult();
+        final Object content = target.content();
+        final Object targetResourceManager = target.targetResourceManager();
+        final Object targetRootGroup = target.targetRootGroup();
+        final Object editMode = target.editMode();
         final boolean openImportedScenes = options.openImportedScenes();
         final Set<Object> existingSceneDocs = AnimationDeserializeContextSupport.snapshotIdentityList(
                 importSites.animationContentSceneDocs(), content);
@@ -801,41 +835,27 @@ final class VerifiedSnapshotCommandExecutor {
         boolean editBegun = false;
         try {
             final Object groupUndo = importSites.sceneEditModeBeginEdit().invoke(editMode, IMPORT_SCENE_UNDO_LABEL);
-            if (groupUndo == null) {
-                return failed(command);
-            }
+            if (groupUndo == null) return failed(command);
             editBegun = true;
-            final List<Object> copiedScenes = new ArrayList<>(selectedScenes.size());
-            for (final Object sourceScene : selectedScenes) {
-                importSites.importSceneRebindResources().invoke(importer, sourceScene, content);
-                final Object copyParam = importSites.copyParamCreate().construct(newGuidMode, Boolean.FALSE);
-                if (copyParam == null) {
-                    throw new IllegalStateException("Copy parameter constructor returned null");
-                }
-                final Object copyCallback = ops.resolver.createFunctionalArgumentProxy(
-                        COPY_PARAM_DRIVE,
-                        0,
-                        ignored -> importSites.sceneSourceDeepCopy().invoke(sourceScene, copyParam));
-                final Object copiedScene = importSites.copyParamDrive().invoke(copyParam, copyCallback);
-                if (copiedScene == null) {
-                    throw new IllegalStateException("Scene deep copy returned null");
-                }
-                AnimationDeserializeContextSupport.applySceneTagSuffixIfPresent(
-                        importSites.sceneSourceTag(),
-                        importSites.sceneSourceSetTag(),
-                        copiedScene,
-                        options.tagSuffix());
-                copiedScenes.add(copiedScene);
-            }
-            final List<Object> immutableCopiedScenes = List.copyOf(copiedScenes);
+            final List<Object> immutableCopiedScenes = SceneImportOrchestrator.rebindAndDeepCopyScenes(
+                    selectedScenes,
+                    precheck.importer(),
+                    content,
+                    precheck.newGuidMode(),
+                    options.tagSuffix(),
+                    importSites.importSceneRebindResources(),
+                    importSites.copyParamCreate(),
+                    importSites.copyParamDrive(),
+                    supplier ->
+                            ops.resolver.createFunctionalArgumentProxy(COPY_PARAM_DRIVE, 0, ignored -> supplier.get()),
+                    importSites.sceneSourceDeepCopy(),
+                    importSites.sceneSourceTag(),
+                    importSites.sceneSourceSetTag());
             final List<Object> immutableAddedResources =
                     List.copyOf(AnimationDeserializeContextSupport.collectAddedEntries(
                             importSites.resourceGroupChildren(), targetRootGroup, existingResourceEntries));
-            for (final Object copiedScene : immutableCopiedScenes) {
-                importSites
-                        .animationContentAddScene()
-                        .invoke(content, copiedScene, Boolean.valueOf(openImportedScenes));
-            }
+            SceneImportOrchestrator.addScenes(
+                    importSites.animationContentAddScene(), content, immutableCopiedScenes, openImportedScenes);
             final List<Object> trackedAddedDocs =
                     new ArrayList<>(AnimationDeserializeContextSupport.collectAddedEntries(
                             importSites.animationContentSceneDocs(), content, existingSceneDocs));
@@ -860,44 +880,37 @@ final class VerifiedSnapshotCommandExecutor {
                         immutableAddedResources);
                 final Set<Object> beforeRedo = AnimationDeserializeContextSupport.snapshotIdentityList(
                         importSites.animationContentSceneDocs(), content);
-                for (final Object copiedScene : immutableCopiedScenes) {
-                    importSites
-                            .animationContentAddScene()
-                            .invoke(content, copiedScene, Boolean.valueOf(openImportedScenes));
-                }
+                SceneImportOrchestrator.addScenes(
+                        importSites.animationContentAddScene(), content, immutableCopiedScenes, openImportedScenes);
                 trackedAddedDocs.clear();
                 trackedAddedDocs.addAll(AnimationDeserializeContextSupport.collectAddedEntries(
                         importSites.animationContentSceneDocs(), content, beforeRedo));
             };
-            final Object redoProxy =
-                    ops.resolver.createFunctionalArgumentProxy(FILE_UNDO_FACTORY_CREATE, 2, ignored -> {
-                        redoAction.run();
-                        return null;
-                    });
-            final Object undoProxy =
-                    ops.resolver.createFunctionalArgumentProxy(FILE_UNDO_FACTORY_CREATE, 3, ignored -> {
-                        undoAction.run();
-                        return null;
-                    });
-            final Object updatedProxy =
-                    ops.resolver.createFunctionalArgumentProxy(FILE_UNDO_FACTORY_CREATE, 4, ignored -> {
-                        refreshAnimationScenesAndDirty(importSites, content);
-                        return null;
-                    });
-            final Object undoable = importSites
-                    .undoFactoryCreate()
-                    .invoke(undoFactory, IMPORT_SCENE_UNDO_LABEL, Boolean.FALSE, redoProxy, undoProxy, updatedProxy);
-            if (undoable == null) {
-                throw new IllegalStateException("Animation undo factory returned null undoable");
-            }
-            final Object accepted = importSites.groupUndoAddEdit().invoke(groupUndo, undoable, Boolean.TRUE);
-            EditorAuthoringWrite.requireUndoAccepted(accepted, IMPORT_SCENE_UNDO_LABEL);
-            final Object ended = importSites.sceneEditModeEndEdit().invoke(editMode, Boolean.FALSE, null);
-            if (!Boolean.TRUE.equals(ended)) {
-                throw new IllegalStateException("Animation endEdit did not commit undo group");
-            }
+            final Runnable refreshAction = () -> SceneImportOrchestrator.refreshAnimationScenesAndDirty(
+                    importSites.animationContentCompletePack(),
+                    importSites.completePackUpdateManager(),
+                    importSites.updateManagerUpdateScene(),
+                    importSites.animationContentUpdateLastModified(),
+                    content);
+            SceneImportOrchestrator.commitUndoGroup(
+                    editMode,
+                    groupUndo,
+                    precheck.undoFactory(),
+                    IMPORT_SCENE_UNDO_LABEL,
+                    redoAction,
+                    undoAction,
+                    refreshAction,
+                    (argIndex, action) ->
+                            ops.resolver.createFunctionalArgumentProxy(FILE_UNDO_FACTORY_CREATE, argIndex, ignored -> {
+                                action.run();
+                                return null;
+                            }),
+                    importSites.undoFactoryCreate(),
+                    importSites.groupUndoAddEdit(),
+                    importSites.sceneEditModeEndEdit(),
+                    accepted -> EditorAuthoringWrite.requireUndoAccepted(accepted, IMPORT_SCENE_UNDO_LABEL));
             editBegun = false;
-            refreshAnimationScenesAndDirty(importSites, content);
+            refreshAction.run();
             return executed(command);
         } catch (RuntimeException failure) {
             AnimationDeserializeContextSupport.rollbackAddedSceneDocs(
@@ -913,30 +926,12 @@ final class VerifiedSnapshotCommandExecutor {
                     targetRootGroup,
                     existingResourceEntries);
             if (editBegun) {
-                cancelOpenAnimationEdit(importSites, editMode);
+                SceneImportOrchestrator.cancelOpenAnimationEdit(
+                        () -> Boolean.TRUE.equals(
+                                importSites.sceneEditModeIsEditing().invoke(editMode)),
+                        () -> importSites.sceneEditModeEndEdit().invoke(editMode, Boolean.TRUE, null));
             }
             return failed(command);
-        }
-    }
-
-    private void refreshAnimationScenesAndDirty(final GeneratedSceneImportCallSites importSites, final Object content) {
-        final Object completePack = importSites.animationContentCompletePack().invoke(content);
-        if (completePack != null) {
-            final Object updateManager = importSites.completePackUpdateManager().invoke(completePack);
-            if (updateManager != null) {
-                importSites.updateManagerUpdateScene().invoke(updateManager, content);
-            }
-        }
-        importSites.animationContentUpdateLastModified().invoke(content);
-    }
-
-    private void cancelOpenAnimationEdit(final GeneratedSceneImportCallSites importSites, final Object editMode) {
-        try {
-            if (Boolean.TRUE.equals(importSites.sceneEditModeIsEditing().invoke(editMode))) {
-                importSites.sceneEditModeEndEdit().invoke(editMode, Boolean.TRUE, null);
-            }
-        } catch (RuntimeException ignored) {
-            // Best-effort cleanup before reporting FAILED.
         }
     }
 

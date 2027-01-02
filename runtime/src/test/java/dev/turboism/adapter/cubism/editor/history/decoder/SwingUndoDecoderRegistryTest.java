@@ -1121,6 +1121,49 @@ final class SwingUndoDecoderRegistryTest {
         assertTrue(cellPartialResult.tier2());
         assertEquals(
                 HistoryAction.DetailLevel.PARTIAL, cellPartialResult.detail().detailLevel());
+        assertTrue(cellPartialResult.lazyPostStatePending());
+
+        final String unsetToken = HistoryVocabulary.encodeValueToken("UNSET");
+        final Object cellUndoneNullAfter = cellClass.getDeclaredConstructor().newInstance();
+        setField(cellUndoneNullAfter, cellRowSel.memberName(), 3);
+        setField(cellUndoneNullAfter, cellColSel.memberName(), 1);
+        setField(cellUndoneNullAfter, cellBeforeSel.memberName(), "OldVal");
+        setField(cellUndoneNullAfter, cellAfterSel.memberName(), null);
+        ((AbstractUndoableEdit) cellUndoneNullAfter).undo();
+        final SwingUndoDecoderRegistry.SwingDecodeResult cellUndoneResult =
+                registry.decode(resolver, cellUndoneNullAfter);
+        assertTrue(cellUndoneResult.tier2());
+        assertEquals(HistoryAction.DetailLevel.FULL, cellUndoneResult.detail().detailLevel());
+        assertFalse(cellUndoneResult.lazyPostStatePending());
+        assertEquals(
+                Optional.of("OldVal"),
+                cellUndoneResult.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of(unsetToken),
+                cellUndoneResult.detail().changes().get(0).after());
+
+        final Object cellBlankBefore = cellClass.getDeclaredConstructor().newInstance();
+        setField(cellBlankBefore, cellRowSel.memberName(), 3);
+        setField(cellBlankBefore, cellColSel.memberName(), 1);
+        setField(cellBlankBefore, cellBeforeSel.memberName(), "");
+        setField(cellBlankBefore, cellAfterSel.memberName(), "NewVal");
+        final SwingUndoDecoderRegistry.SwingDecodeResult cellBlankBeforeResult =
+                registry.decode(resolver, cellBlankBefore);
+        assertEquals(
+                HistoryAction.DetailLevel.FULL, cellBlankBeforeResult.detail().detailLevel());
+        assertEquals(
+                Optional.of(unsetToken),
+                cellBlankBeforeResult.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of("NewVal"),
+                cellBlankBeforeResult.detail().changes().get(0).after());
+
+        final Object cellDead = cellClass.getDeclaredConstructor().newInstance();
+        ((AbstractUndoableEdit) cellDead).die();
+        final SwingUndoDecoderRegistry.SwingDecodeResult cellDeadResult = registry.decode(resolver, cellDead);
+        assertTrue(cellDeadResult.tier2());
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, cellDeadResult.detail().detailLevel());
+        assertFalse(cellDeadResult.lazyPostStatePending());
 
         // 6) SwingLegacyUiUndoDecoder: verify all 41 legacy-ui edit classes have verified field selectors
         // and decode cleanly to Tier-2 (FULL when populated, PARTIAL when all reference fields are null)
@@ -5289,6 +5332,234 @@ final class SwingUndoDecoderRegistryTest {
     }
 
     @Test
+    void animeAttrDecoderMapsFadeOptionKeysAndEncodesValidNullsWhileDegradingFailures() throws Exception {
+        final DynamicClassLoader loader = new DynamicClassLoader();
+        final VerifiedMemberResolver resolver =
+                EditorSwingHistorySliceLoader.loadForVersion("5.3.05", loader).orElseThrow();
+        final SwingUndoDecoderRegistry registry = new SwingUndoDecoderRegistry();
+
+        final StaticSelector animeAttrClass =
+                resolver.verifiedSelector("cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-e.class");
+        final StaticSelector animeAttrTarget =
+                resolver.verifiedSelector("cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-e.attr");
+        final StaticSelector animeAttrProp =
+                resolver.verifiedSelector("cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-e.property");
+        final StaticSelector animeAttrBefore =
+                resolver.verifiedSelector("cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-e.before");
+        final StaticSelector animeAttrAfter =
+                resolver.verifiedSelector("cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-e.after");
+
+        final StaticSelector movieAttrIdSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_ATTR_ID_ALIAS);
+        final StaticSelector movieAttrNameSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_ATTR_NAME_ALIAS);
+        final Class<?> attrIdType = defineThrowingToStringHostIdSubclass(
+                loader, resolver, internalFromDescriptor(returnDescriptor(movieAttrIdSel.descriptor())));
+        final Class<?> mvAttrType = defineThrowingToStringBeanWithGetters(
+                loader,
+                internalFromDescriptor(animeAttrTarget.descriptor()),
+                Map.of(
+                        movieAttrIdSel.memberName(),
+                        returnDescriptor(movieAttrIdSel.descriptor()),
+                        movieAttrNameSel.memberName(),
+                        returnDescriptor(movieAttrNameSel.descriptor())));
+        final Object mvAttr = instantiateBean(
+                mvAttrType,
+                Map.of(
+                        movieAttrIdSel.memberName(),
+                        instantiateHostId(attrIdType, resolver, "ParamAngleX"),
+                        movieAttrNameSel.memberName(),
+                        "Angle X"));
+
+        final Class<?> animeAttrEditType = defineUndoEditWithFields(
+                loader,
+                animeAttrClass.ownerInternalName(),
+                "Anime Attr Fade",
+                List.of(animeAttrTarget, animeAttrProp, animeAttrBefore, animeAttrAfter));
+
+        final String unset = HistoryVocabulary.encodeValueToken("UNSET");
+
+        // 1) OPTION_KEY_FADE_IN_MSEC: first-time set (null -> 500), modify (500 -> 1000), clear (1000 -> null)
+        final Object fadeInSet = animeAttrEditType.getDeclaredConstructor().newInstance();
+        setField(fadeInSet, animeAttrTarget.memberName(), mvAttr);
+        setField(fadeInSet, animeAttrProp.memberName(), "OPTION_KEY_FADE_IN_MSEC");
+        setField(fadeInSet, animeAttrBefore.memberName(), null);
+        setField(fadeInSet, animeAttrAfter.memberName(), 500);
+        final SwingUndoDecoderRegistry.SwingDecodeResult fadeInSetRes = registry.decode(resolver, fadeInSet);
+        assertTrue(fadeInSetRes.tier2());
+        assertEquals(HistoryAction.DetailLevel.FULL, fadeInSetRes.detail().detailLevel());
+        assertEquals(Optional.empty(), fadeInSetRes.detail().degradationCode());
+        assertEquals(
+                Optional.of("attrFadeInMsec"),
+                fadeInSetRes.detail().changes().get(0).property());
+        assertEquals(Optional.of(unset), fadeInSetRes.detail().changes().get(0).before());
+        assertEquals(Optional.of("500"), fadeInSetRes.detail().changes().get(0).after());
+
+        final Object fadeInModify = animeAttrEditType.getDeclaredConstructor().newInstance();
+        setField(fadeInModify, animeAttrTarget.memberName(), mvAttr);
+        setField(fadeInModify, animeAttrProp.memberName(), "OPTION_KEY_FADE_IN_MSEC");
+        setField(fadeInModify, animeAttrBefore.memberName(), 500);
+        setField(fadeInModify, animeAttrAfter.memberName(), 1000);
+        final SwingUndoDecoderRegistry.SwingDecodeResult fadeInModifyRes = registry.decode(resolver, fadeInModify);
+        assertTrue(fadeInModifyRes.tier2());
+        assertEquals(HistoryAction.DetailLevel.FULL, fadeInModifyRes.detail().detailLevel());
+        assertEquals(Optional.empty(), fadeInModifyRes.detail().degradationCode());
+        assertEquals(
+                Optional.of("attrFadeInMsec"),
+                fadeInModifyRes.detail().changes().get(0).property());
+        assertEquals(
+                Optional.of("500"), fadeInModifyRes.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of("1000"), fadeInModifyRes.detail().changes().get(0).after());
+
+        final Object fadeInClear = animeAttrEditType.getDeclaredConstructor().newInstance();
+        setField(fadeInClear, animeAttrTarget.memberName(), mvAttr);
+        setField(fadeInClear, animeAttrProp.memberName(), "OPTION_KEY_FADE_IN_MSEC");
+        setField(fadeInClear, animeAttrBefore.memberName(), 1000);
+        setField(fadeInClear, animeAttrAfter.memberName(), null);
+        final SwingUndoDecoderRegistry.SwingDecodeResult fadeInClearRes = registry.decode(resolver, fadeInClear);
+        assertTrue(fadeInClearRes.tier2());
+        assertEquals(HistoryAction.DetailLevel.FULL, fadeInClearRes.detail().detailLevel());
+        assertEquals(Optional.empty(), fadeInClearRes.detail().degradationCode());
+        assertEquals(
+                Optional.of("attrFadeInMsec"),
+                fadeInClearRes.detail().changes().get(0).property());
+        assertEquals(
+                Optional.of("1000"), fadeInClearRes.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of(unset), fadeInClearRes.detail().changes().get(0).after());
+
+        // 2) OPTION_KEY_FADE_OUT_MSEC: first-time set, modify, clear, and both-unset (null -> null)
+        final Object fadeOutSet = animeAttrEditType.getDeclaredConstructor().newInstance();
+        setField(fadeOutSet, animeAttrTarget.memberName(), mvAttr);
+        setField(fadeOutSet, animeAttrProp.memberName(), "OPTION_KEY_FADE_OUT_MSEC");
+        setField(fadeOutSet, animeAttrBefore.memberName(), null);
+        setField(fadeOutSet, animeAttrAfter.memberName(), 250);
+        final SwingUndoDecoderRegistry.SwingDecodeResult fadeOutSetRes = registry.decode(resolver, fadeOutSet);
+        assertTrue(fadeOutSetRes.tier2());
+        assertEquals(HistoryAction.DetailLevel.FULL, fadeOutSetRes.detail().detailLevel());
+        assertEquals(Optional.empty(), fadeOutSetRes.detail().degradationCode());
+        assertEquals(
+                Optional.of("attrFadeOutMsec"),
+                fadeOutSetRes.detail().changes().get(0).property());
+        assertEquals(Optional.of(unset), fadeOutSetRes.detail().changes().get(0).before());
+        assertEquals(Optional.of("250"), fadeOutSetRes.detail().changes().get(0).after());
+
+        final Object fadeOutModify = animeAttrEditType.getDeclaredConstructor().newInstance();
+        setField(fadeOutModify, animeAttrTarget.memberName(), mvAttr);
+        setField(fadeOutModify, animeAttrProp.memberName(), "OPTION_KEY_FADE_OUT_MSEC");
+        setField(fadeOutModify, animeAttrBefore.memberName(), 250);
+        setField(fadeOutModify, animeAttrAfter.memberName(), 750);
+        final SwingUndoDecoderRegistry.SwingDecodeResult fadeOutModifyRes = registry.decode(resolver, fadeOutModify);
+        assertTrue(fadeOutModifyRes.tier2());
+        assertEquals(HistoryAction.DetailLevel.FULL, fadeOutModifyRes.detail().detailLevel());
+        assertEquals(
+                Optional.of("attrFadeOutMsec"),
+                fadeOutModifyRes.detail().changes().get(0).property());
+        assertEquals(
+                Optional.of("250"), fadeOutModifyRes.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of("750"), fadeOutModifyRes.detail().changes().get(0).after());
+
+        final Object fadeOutClear = animeAttrEditType.getDeclaredConstructor().newInstance();
+        setField(fadeOutClear, animeAttrTarget.memberName(), mvAttr);
+        setField(fadeOutClear, animeAttrProp.memberName(), "OPTION_KEY_FADE_OUT_MSEC");
+        setField(fadeOutClear, animeAttrBefore.memberName(), 750);
+        setField(fadeOutClear, animeAttrAfter.memberName(), null);
+        final SwingUndoDecoderRegistry.SwingDecodeResult fadeOutClearRes = registry.decode(resolver, fadeOutClear);
+        assertTrue(fadeOutClearRes.tier2());
+        assertEquals(HistoryAction.DetailLevel.FULL, fadeOutClearRes.detail().detailLevel());
+        assertEquals(
+                Optional.of("attrFadeOutMsec"),
+                fadeOutClearRes.detail().changes().get(0).property());
+        assertEquals(
+                Optional.of("750"), fadeOutClearRes.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of(unset), fadeOutClearRes.detail().changes().get(0).after());
+
+        final Object fadeOutBothUnset =
+                animeAttrEditType.getDeclaredConstructor().newInstance();
+        setField(fadeOutBothUnset, animeAttrTarget.memberName(), mvAttr);
+        setField(fadeOutBothUnset, animeAttrProp.memberName(), "OPTION_KEY_FADE_OUT_MSEC");
+        setField(fadeOutBothUnset, animeAttrBefore.memberName(), null);
+        setField(fadeOutBothUnset, animeAttrAfter.memberName(), null);
+        final SwingUndoDecoderRegistry.SwingDecodeResult fadeOutBothUnsetRes =
+                registry.decode(resolver, fadeOutBothUnset);
+        assertTrue(fadeOutBothUnsetRes.tier2());
+        assertEquals(
+                HistoryAction.DetailLevel.FULL, fadeOutBothUnsetRes.detail().detailLevel());
+        assertEquals(
+                Optional.of("attrFadeOutMsec"),
+                fadeOutBothUnsetRes.detail().changes().get(0).property());
+        assertEquals(
+                Optional.of(unset),
+                fadeOutBothUnsetRes.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of(unset),
+                fadeOutBothUnsetRes.detail().changes().get(0).after());
+
+        // 3) Unknown host option key falls back to attrValue
+        final Object unknownKeyEdit = animeAttrEditType.getDeclaredConstructor().newInstance();
+        setField(unknownKeyEdit, animeAttrTarget.memberName(), mvAttr);
+        setField(unknownKeyEdit, animeAttrProp.memberName(), "OPTION_KEY_UNKNOWN_FUTURE");
+        setField(unknownKeyEdit, animeAttrBefore.memberName(), null);
+        setField(unknownKeyEdit, animeAttrAfter.memberName(), 42);
+        final SwingUndoDecoderRegistry.SwingDecodeResult unknownKeyRes = registry.decode(resolver, unknownKeyEdit);
+        assertTrue(unknownKeyRes.tier2());
+        assertEquals(HistoryAction.DetailLevel.FULL, unknownKeyRes.detail().detailLevel());
+        assertEquals(
+                Optional.of("attrValue"),
+                unknownKeyRes.detail().changes().get(0).property());
+        assertEquals(Optional.of(unset), unknownKeyRes.detail().changes().get(0).before());
+        assertEquals(Optional.of("42"), unknownKeyRes.detail().changes().get(0).after());
+
+        // 4) Non-scalar opaque object degrades to PARTIAL with history.swing.anime.attr-partial
+        final Object nonScalarEdit = animeAttrEditType.getDeclaredConstructor().newInstance();
+        setField(nonScalarEdit, animeAttrTarget.memberName(), mvAttr);
+        setField(nonScalarEdit, animeAttrProp.memberName(), "OPTION_KEY_FADE_IN_MSEC");
+        setField(nonScalarEdit, animeAttrBefore.memberName(), null);
+        setField(nonScalarEdit, animeAttrAfter.memberName(), new Object());
+        final SwingUndoDecoderRegistry.SwingDecodeResult nonScalarRes = registry.decode(resolver, nonScalarEdit);
+        assertTrue(nonScalarRes.tier2());
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, nonScalarRes.detail().detailLevel());
+        assertEquals(
+                Optional.of("history.swing.anime.attr-partial"),
+                nonScalarRes.detail().degradationCode());
+        assertEquals(
+                Optional.of("attrFadeInMsec"),
+                nonScalarRes.detail().changes().get(0).property());
+        assertEquals(Optional.of(unset), nonScalarRes.detail().changes().get(0).before());
+        assertEquals(Optional.empty(), nonScalarRes.detail().changes().get(0).after());
+
+        // 5) Field read failure (missing field on edit class) degrades to PARTIAL and never encodes UNSET
+        final DynamicClassLoader brokenLoader = new DynamicClassLoader();
+        final VerifiedMemberResolver brokenResolver = EditorSwingHistorySliceLoader.loadForVersion(
+                        "5.3.05", brokenLoader)
+                .orElseThrow();
+        final Class<?> brokenAttrEditType = defineUndoEditWithFields(
+                brokenLoader,
+                animeAttrClass.ownerInternalName(),
+                "Broken Anime Attr",
+                List.of(animeAttrTarget, animeAttrProp));
+        final Object brokenEdit = brokenAttrEditType.getDeclaredConstructor().newInstance();
+        setField(brokenEdit, animeAttrProp.memberName(), "OPTION_KEY_FADE_IN_MSEC");
+        final SwingUndoDecoderSupport.FieldReadResult failedRead =
+                SwingUndoDecoderSupport.readFieldNullable(brokenResolver, animeAttrBefore.alias(), brokenEdit);
+        assertFalse(failedRead.readable());
+        final SwingUndoDecoderRegistry.SwingDecodeResult brokenRes = registry.decode(brokenResolver, brokenEdit);
+        assertTrue(brokenRes.tier2());
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, brokenRes.detail().detailLevel());
+        assertEquals(
+                Optional.of("history.swing.anime.attr-partial"),
+                brokenRes.detail().degradationCode());
+        assertEquals(
+                Optional.of("attrFadeInMsec"),
+                brokenRes.detail().changes().get(0).property());
+        assertEquals(Optional.empty(), brokenRes.detail().changes().get(0).before());
+        assertEquals(Optional.empty(), brokenRes.detail().changes().get(0).after());
+    }
+
+    @Test
     void coreStateDecoderFormatsCoreStateFamiliesAndRecursiveDefaultSummary() throws Exception {
         final DynamicClassLoader loader = new DynamicClassLoader();
         final VerifiedMemberResolver resolver =
@@ -6419,6 +6690,628 @@ final class SwingUndoDecoderRegistryTest {
         TestCompoundEdit(final List<Object> children) {
             this.children = children;
             end();
+        }
+    }
+
+    @Test
+    void sceneBlendingAddEditTipWithNullAfterReturnsPartialLazyPending() {
+        final VerifiedMemberResolver resolver = sceneBlendingResolver(true);
+        final TestSceneBlendingSource before = new TestSceneBlendingSource(
+                new TestSbGuid("SB_GUID_1"),
+                List.of(new TestSbPlaylist(
+                        new TestSbGuid("PL_1"), "Intro", List.of(new TestSbPlaylistItem(new TestSbGuid("SCENE_1"))))),
+                List.of(new TestSbSceneGroup(
+                        new TestSbGuid("SG_1"),
+                        "DefaultGroup",
+                        List.of(new TestSbSceneGroupItem(new TestSbGuid("SCENE_1"), TestSbBlendType.OVERWRITE, 1.0f)))),
+                new TestSbGuid("PL_1"),
+                new TestSbGuid("SG_1"));
+        final TestSceneBlendingEdit edit = new TestSceneBlendingEdit("Edit Scene Blending", before, before, null);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult result =
+                registry.decode(resolver, edit, SwingUndoDecoderRegistry.SwingUndoDecodeContext.ADD_EDIT_TIP);
+        assertTrue(result.tier2());
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, result.detail().detailLevel());
+        assertTrue(result.lazyPostStatePending());
+        assertEquals(
+                Optional.of("history.swing.scene-blending.settings-partial"),
+                result.detail().degradationCode());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("SCENE_BLENDING_SETTINGS_SUMMARY", "1", "1")),
+                result.detail().changes().get(0).before());
+        assertTrue(result.detail().changes().get(0).after().isEmpty());
+    }
+
+    @Test
+    void sceneBlendingStructuredFieldDiffCoversAllNonCountAndSelectionEdits() {
+        final VerifiedMemberResolver resolver = sceneBlendingResolver(true);
+
+        // 1) Playlist rename
+        final TestSceneBlendingSource plRenameBefore = new TestSceneBlendingSource(
+                new TestSbGuid("SB_1"),
+                List.of(new TestSbPlaylist(
+                        new TestSbGuid("PL_1"), "Intro", List.of(new TestSbPlaylistItem(new TestSbGuid("S_1"))))),
+                List.of(),
+                new TestSbGuid("PL_1"),
+                null);
+        final TestSceneBlendingSource plRenameAfter = new TestSceneBlendingSource(
+                new TestSbGuid("SB_1"),
+                List.of(new TestSbPlaylist(
+                        new TestSbGuid("PL_1"), "MainLoop", List.of(new TestSbPlaylistItem(new TestSbGuid("S_1"))))),
+                List.of(),
+                new TestSbGuid("PL_1"),
+                null);
+        final SwingUndoDecoderRegistry.SwingDecodeResult plRenameRes = registry.decode(
+                resolver, new TestSceneBlendingEdit("Rename Playlist", plRenameAfter, plRenameBefore, plRenameAfter));
+        assertFullNonEmptyDiff(plRenameRes, "sceneBlendingPlaylistName", "Intro", "MainLoop");
+
+        // 2) Scene group rename
+        final TestSceneBlendingSource sgRenameBefore = new TestSceneBlendingSource(
+                new TestSbGuid("SB_1"),
+                List.of(),
+                List.of(new TestSbSceneGroup(
+                        new TestSbGuid("SG_1"),
+                        "IdleGroup",
+                        List.of(new TestSbSceneGroupItem(new TestSbGuid("S_1"), TestSbBlendType.OVERWRITE, 1.0f)))),
+                null,
+                new TestSbGuid("SG_1"));
+        final TestSceneBlendingSource sgRenameAfter = new TestSceneBlendingSource(
+                new TestSbGuid("SB_1"),
+                List.of(),
+                List.of(new TestSbSceneGroup(
+                        new TestSbGuid("SG_1"),
+                        "TalkGroup",
+                        List.of(new TestSbSceneGroupItem(new TestSbGuid("S_1"), TestSbBlendType.OVERWRITE, 1.0f)))),
+                null,
+                new TestSbGuid("SG_1"));
+        final SwingUndoDecoderRegistry.SwingDecodeResult sgRenameRes = registry.decode(
+                resolver, new TestSceneBlendingEdit("Rename Group", sgRenameAfter, sgRenameBefore, sgRenameAfter));
+        assertFullNonEmptyDiff(sgRenameRes, "sceneBlendingSceneGroupName", "IdleGroup", "TalkGroup");
+
+        // 3) Playlist item removal
+        final TestSceneBlendingSource plRemoveBefore = new TestSceneBlendingSource(
+                new TestSbGuid("SB_1"),
+                List.of(new TestSbPlaylist(
+                        new TestSbGuid("PL_1"),
+                        "Intro",
+                        List.of(
+                                new TestSbPlaylistItem(new TestSbGuid("S_1")),
+                                new TestSbPlaylistItem(new TestSbGuid("S_2"))))),
+                List.of(),
+                null,
+                null);
+        final TestSceneBlendingSource plRemoveAfter = new TestSceneBlendingSource(
+                new TestSbGuid("SB_1"),
+                List.of(new TestSbPlaylist(
+                        new TestSbGuid("PL_1"), "Intro", List.of(new TestSbPlaylistItem(new TestSbGuid("S_1"))))),
+                List.of(),
+                null,
+                null);
+        final SwingUndoDecoderRegistry.SwingDecodeResult plRemoveRes = registry.decode(
+                resolver, new TestSceneBlendingEdit("Remove Item", plRemoveAfter, plRemoveBefore, plRemoveAfter));
+        assertFullDiffPropertyPresent(plRemoveRes, "sceneBlendingPlaylistItems");
+
+        // 4) Playlist item reorder
+        final TestSceneBlendingSource plReorderAfter = new TestSceneBlendingSource(
+                new TestSbGuid("SB_1"),
+                List.of(new TestSbPlaylist(
+                        new TestSbGuid("PL_1"),
+                        "Intro",
+                        List.of(
+                                new TestSbPlaylistItem(new TestSbGuid("S_2")),
+                                new TestSbPlaylistItem(new TestSbGuid("S_1"))))),
+                List.of(),
+                null,
+                null);
+        final SwingUndoDecoderRegistry.SwingDecodeResult plReorderRes = registry.decode(
+                resolver, new TestSceneBlendingEdit("Reorder Item", plReorderAfter, plRemoveBefore, plReorderAfter));
+        assertFullDiffPropertyPresent(plReorderRes, "sceneBlendingPlaylistItems");
+
+        // 5) Scene group item reorder & removal
+        final TestSceneBlendingSource sgItemsBefore = new TestSceneBlendingSource(
+                new TestSbGuid("SB_1"),
+                List.of(),
+                List.of(new TestSbSceneGroup(
+                        new TestSbGuid("SG_1"),
+                        "BlendGroup",
+                        List.of(
+                                new TestSbSceneGroupItem(new TestSbGuid("S_1"), TestSbBlendType.OVERWRITE, 1.0f),
+                                new TestSbSceneGroupItem(new TestSbGuid("S_2"), TestSbBlendType.ADDITIVE, 0.5f)))),
+                null,
+                null);
+        final TestSceneBlendingSource sgItemsReordered = new TestSceneBlendingSource(
+                new TestSbGuid("SB_1"),
+                List.of(),
+                List.of(new TestSbSceneGroup(
+                        new TestSbGuid("SG_1"),
+                        "BlendGroup",
+                        List.of(
+                                new TestSbSceneGroupItem(new TestSbGuid("S_2"), TestSbBlendType.ADDITIVE, 0.5f),
+                                new TestSbSceneGroupItem(new TestSbGuid("S_1"), TestSbBlendType.OVERWRITE, 1.0f)))),
+                null,
+                null);
+        final SwingUndoDecoderRegistry.SwingDecodeResult sgReorderRes = registry.decode(
+                resolver, new TestSceneBlendingEdit("Reorder SG", sgItemsReordered, sgItemsBefore, sgItemsReordered));
+        assertFullDiffPropertyPresent(sgReorderRes, "sceneBlendingSceneGroupItems");
+
+        // 6) Scene group item blend type switch (OVERWRITE <-> ADDITIVE)
+        final TestSceneBlendingSource blendTypeAfter = new TestSceneBlendingSource(
+                new TestSbGuid("SB_1"),
+                List.of(),
+                List.of(new TestSbSceneGroup(
+                        new TestSbGuid("SG_1"),
+                        "BlendGroup",
+                        List.of(
+                                new TestSbSceneGroupItem(new TestSbGuid("S_1"), TestSbBlendType.ADDITIVE, 1.0f),
+                                new TestSbSceneGroupItem(new TestSbGuid("S_2"), TestSbBlendType.OVERWRITE, 0.5f)))),
+                null,
+                null);
+        final SwingUndoDecoderRegistry.SwingDecodeResult blendTypeRes = registry.decode(
+                resolver, new TestSceneBlendingEdit("Change Type", blendTypeAfter, sgItemsBefore, blendTypeAfter));
+        assertFullNonEmptyDiff(
+                blendTypeRes,
+                "sceneBlendingItemBlendType",
+                HistoryVocabulary.encodeValueToken("SCENE_BLENDING_BLEND_TYPE_OVERWRITE"),
+                HistoryVocabulary.encodeValueToken("SCENE_BLENDING_BLEND_TYPE_ADDITIVE"));
+
+        // 7) Scene group item weight float change
+        final TestSceneBlendingSource weightAfter = new TestSceneBlendingSource(
+                new TestSbGuid("SB_1"),
+                List.of(),
+                List.of(new TestSbSceneGroup(
+                        new TestSbGuid("SG_1"),
+                        "BlendGroup",
+                        List.of(
+                                new TestSbSceneGroupItem(new TestSbGuid("S_1"), TestSbBlendType.OVERWRITE, 0.35f),
+                                new TestSbSceneGroupItem(new TestSbGuid("S_2"), TestSbBlendType.ADDITIVE, 0.5f)))),
+                null,
+                null);
+        final SwingUndoDecoderRegistry.SwingDecodeResult weightRes = registry.decode(
+                resolver, new TestSceneBlendingEdit("Change Weight", weightAfter, sgItemsBefore, weightAfter));
+        assertFullNonEmptyDiff(weightRes, "sceneBlendingItemWeight", "1.0", "0.35");
+
+        // 8) Selected playlist / scene group change
+        final TestSceneBlendingSource selAfter = new TestSceneBlendingSource(
+                new TestSbGuid("SB_1"),
+                plRenameBefore.getPlaylists(),
+                sgRenameBefore.getSceneGroups(),
+                new TestSbGuid("PL_2"),
+                new TestSbGuid("SG_2"));
+        final TestSceneBlendingSource selBefore = new TestSceneBlendingSource(
+                new TestSbGuid("SB_1"),
+                plRenameBefore.getPlaylists(),
+                sgRenameBefore.getSceneGroups(),
+                new TestSbGuid("PL_1"),
+                new TestSbGuid("SG_1"));
+        final SwingUndoDecoderRegistry.SwingDecodeResult selRes =
+                registry.decode(resolver, new TestSceneBlendingEdit("Select", selAfter, selBefore, selAfter));
+        assertFullDiffPropertyPresent(selRes, "sceneBlendingSelectedPlaylist");
+        assertFullDiffPropertyPresent(selRes, "sceneBlendingSelectedSceneGroup");
+    }
+
+    @Test
+    void sceneBlendingDegradesSafelyOnMissingOptionalAliasesAndCollectionOverLimits() {
+        // A) Missing optional granular alias authorization degrades safely to summary without throwing
+        final VerifiedMemberResolver minimalResolver = sceneBlendingResolver(false);
+        final TestSceneBlendingSource before = new TestSceneBlendingSource(
+                new TestSbGuid("SB_1"),
+                List.of(new TestSbPlaylist(new TestSbGuid("PL_1"), "Old", List.of())),
+                List.of(),
+                new TestSbGuid("PL_1"),
+                null);
+        final TestSceneBlendingSource after = new TestSceneBlendingSource(
+                new TestSbGuid("SB_1"),
+                List.of(new TestSbPlaylist(new TestSbGuid("PL_1"), "New", List.of())),
+                List.of(),
+                new TestSbGuid("PL_2"),
+                null);
+        final SwingUndoDecoderRegistry.SwingDecodeResult minimalRes =
+                registry.decode(minimalResolver, new TestSceneBlendingEdit("Rename", after, before, after));
+        assertTrue(minimalRes.tier2());
+        assertEquals(HistoryAction.DetailLevel.FULL, minimalRes.detail().detailLevel());
+        assertEquals(1, minimalRes.detail().changes().size());
+        assertEquals(
+                Optional.of("sceneBlendingSettings"),
+                minimalRes.detail().changes().get(0).property());
+
+        // B) Exceeding traversal limit (>64 playlists) and change limit (>16) with very long names (>256 chars)
+        final VerifiedMemberResolver fullResolver = sceneBlendingResolver(true);
+        final List<TestSbPlaylist> manyBefore = new ArrayList<>();
+        final List<TestSbPlaylist> manyAfter = new ArrayList<>();
+        final String longPrefix = "P".repeat(300);
+        for (int i = 0; i < 80; i++) {
+            final TestSbGuid guid = new TestSbGuid("PL_" + i);
+            manyBefore.add(new TestSbPlaylist(guid, longPrefix + "_before_" + i, List.of()));
+            manyAfter.add(new TestSbPlaylist(guid, longPrefix + "_after_" + i, List.of()));
+        }
+        final TestSceneBlendingSource bigBefore =
+                new TestSceneBlendingSource(new TestSbGuid("SB_BIG"), manyBefore, List.of(), null, null);
+        final TestSceneBlendingSource bigAfter =
+                new TestSceneBlendingSource(new TestSbGuid("SB_BIG"), manyAfter, List.of(), null, null);
+        final SwingUndoDecoderRegistry.SwingDecodeResult bigRes =
+                registry.decode(fullResolver, new TestSceneBlendingEdit("Batch Rename", bigAfter, bigBefore, bigAfter));
+        assertTrue(bigRes.tier2());
+        assertEquals(HistoryAction.DetailLevel.FULL, bigRes.detail().detailLevel());
+        assertTrue(bigRes.detail().changes().size() <= SwingSceneBlendingUndoDecoder.MAX_CHANGES);
+        assertTrue(bigRes.detail().changes().stream()
+                .anyMatch(c -> c.after()
+                        .map(v -> v.startsWith("@hv:SCENE_BLENDING_CHANGES_TRUNCATED("))
+                        .orElse(false)));
+        for (final HistoryChange change : bigRes.detail().changes()) {
+            assertTrue(change.before().map(s -> s.length() <= 256).orElse(true));
+            assertTrue(change.after().map(s -> s.length() <= 256).orElse(true));
+        }
+    }
+
+    @Test
+    void sceneBlendingReadOnlyAliasesExistAcrossAll21ReviewedCubismVersions() {
+        final List<String> expectedAliases = List.of(
+                EditorSwingHistorySliceLoader.SCENE_BLENDING_EDIT_CLASS_ALIAS,
+                EditorSwingHistorySliceLoader.SCENE_BLENDING_EDIT_TARGET_ALIAS,
+                EditorSwingHistorySliceLoader.SCENE_BLENDING_EDIT_BEFORE_ALIAS,
+                EditorSwingHistorySliceLoader.SCENE_BLENDING_EDIT_AFTER_ALIAS,
+                EditorSwingHistorySliceLoader.SCENE_BLENDING_SOURCE_GUID_ALIAS,
+                EditorSwingHistorySliceLoader.SCENE_BLENDING_GUID_UUID_STRING_ALIAS,
+                EditorSwingHistorySliceLoader.SCENE_BLENDING_SOURCE_PLAYLISTS_ALIAS,
+                EditorSwingHistorySliceLoader.SCENE_BLENDING_SOURCE_SCENE_GROUPS_ALIAS,
+                EditorSwingHistorySliceLoader.SCENE_BLENDING_SOURCE_SELECTED_PLAYLIST_ALIAS,
+                EditorSwingHistorySliceLoader.SCENE_BLENDING_SOURCE_SELECTED_SCENE_GROUP_ALIAS,
+                EditorSwingHistorySliceLoader.SCENE_BLENDING_PLAYLIST_DATA_GUID_ALIAS,
+                EditorSwingHistorySliceLoader.SCENE_BLENDING_PLAYLIST_DATA_NAME_ALIAS,
+                EditorSwingHistorySliceLoader.SCENE_BLENDING_PLAYLIST_DATA_LIST_ALIAS,
+                EditorSwingHistorySliceLoader.SCENE_BLENDING_PLAYLIST_ITEM_DATA_GUID_ALIAS,
+                EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_DATA_GUID_ALIAS,
+                EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_DATA_NAME_ALIAS,
+                EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_DATA_LIST_ALIAS,
+                EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_ITEM_DATA_SCENE_GUID_ALIAS,
+                EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_ITEM_DATA_TYPE_ALIAS,
+                EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_ITEM_DATA_WEIGHT_ALIAS,
+                EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_ITEM_TYPE_OVERWRITE_ALIAS,
+                EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_ITEM_TYPE_ADDITIVE_ALIAS);
+        final List<String> versions = List.copyOf(
+                dev.turboism.mapping.verification.DeformerLifecycleVerificationManifest.reviewedCubismVersions());
+        assertEquals(21, versions.size());
+        final DynamicClassLoader loader = new DynamicClassLoader();
+        for (final String version : versions) {
+            final VerifiedMemberResolver resolver = EditorSwingHistorySliceLoader.loadForVersion(version, loader)
+                    .orElseThrow();
+            for (final String alias : expectedAliases) {
+                assertTrue(
+                        resolver.hasAlias(alias),
+                        "Missing verified Scene Blending alias " + alias + " in Cubism " + version);
+            }
+        }
+    }
+
+    private static void assertFullNonEmptyDiff(
+            final SwingUndoDecoderRegistry.SwingDecodeResult result,
+            final String expectedProperty,
+            final String expectedBefore,
+            final String expectedAfter) {
+        assertTrue(result.tier2());
+        assertEquals(HistoryAction.DetailLevel.FULL, result.detail().detailLevel());
+        assertFalse(result.lazyPostStatePending());
+        final HistoryChange matched = result.detail().changes().stream()
+                .filter(c -> Optional.of(expectedProperty).equals(c.property()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("Expected change for property " + expectedProperty));
+        assertEquals(Optional.of(expectedBefore), matched.before());
+        assertEquals(Optional.of(expectedAfter), matched.after());
+        assertNotEquals(matched.before(), matched.after());
+    }
+
+    private static void assertFullDiffPropertyPresent(
+            final SwingUndoDecoderRegistry.SwingDecodeResult result, final String expectedProperty) {
+        assertTrue(result.tier2());
+        assertEquals(HistoryAction.DetailLevel.FULL, result.detail().detailLevel());
+        assertFalse(result.lazyPostStatePending());
+        final HistoryChange matched = result.detail().changes().stream()
+                .filter(c -> Optional.of(expectedProperty).equals(c.property()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("Expected change for property " + expectedProperty));
+        assertTrue(matched.before().isPresent());
+        assertTrue(matched.after().isPresent());
+        assertNotEquals(matched.before(), matched.after());
+    }
+
+    private static VerifiedMemberResolver sceneBlendingResolver(final boolean includeOptionalGranularAliases) {
+        final String sourceDesc = "L" + EditorTestFixtures.internal(TestSceneBlendingSource.class) + ";";
+        final String guidDesc = "L" + EditorTestFixtures.internal(TestSbGuid.class) + ";";
+        final String blendTypeDesc = "L" + EditorTestFixtures.internal(TestSbBlendType.class) + ";";
+        final List<StaticSelector> selectors = new ArrayList<>(List.of(
+                StaticSelector.classSelector(
+                        EditorSwingHistorySliceLoader.SCENE_BLENDING_EDIT_CLASS_ALIAS,
+                        EditorTestFixtures.internal(TestSceneBlendingEdit.class)),
+                StaticSelector.field(
+                        EditorSwingHistorySliceLoader.SCENE_BLENDING_EDIT_TARGET_ALIAS,
+                        EditorTestFixtures.internal(TestSceneBlendingEdit.class),
+                        "b",
+                        sourceDesc,
+                        StaticSelector.ACCESS_PUBLIC),
+                StaticSelector.field(
+                        EditorSwingHistorySliceLoader.SCENE_BLENDING_EDIT_BEFORE_ALIAS,
+                        EditorTestFixtures.internal(TestSceneBlendingEdit.class),
+                        "c",
+                        sourceDesc,
+                        StaticSelector.ACCESS_PUBLIC),
+                StaticSelector.field(
+                        EditorSwingHistorySliceLoader.SCENE_BLENDING_EDIT_AFTER_ALIAS,
+                        EditorTestFixtures.internal(TestSceneBlendingEdit.class),
+                        "d",
+                        sourceDesc,
+                        StaticSelector.ACCESS_PUBLIC),
+                EditorTestFixtures.method(
+                        EditorSwingHistorySliceLoader.SCENE_BLENDING_SOURCE_GUID_ALIAS,
+                        TestSceneBlendingSource.class,
+                        "getGuid",
+                        "()" + guidDesc),
+                EditorTestFixtures.method(
+                        EditorSwingHistorySliceLoader.SCENE_BLENDING_GUID_UUID_STRING_ALIAS,
+                        TestSbGuid.class,
+                        "getUuidString",
+                        "()Ljava/lang/String;"),
+                EditorTestFixtures.method(
+                        EditorSwingHistorySliceLoader.SCENE_BLENDING_SOURCE_PLAYLISTS_ALIAS,
+                        TestSceneBlendingSource.class,
+                        "getPlaylists",
+                        "()Ljava/util/List;"),
+                EditorTestFixtures.method(
+                        EditorSwingHistorySliceLoader.SCENE_BLENDING_SOURCE_SCENE_GROUPS_ALIAS,
+                        TestSceneBlendingSource.class,
+                        "getSceneGroups",
+                        "()Ljava/util/List;")));
+        if (includeOptionalGranularAliases) {
+            selectors.addAll(List.of(
+                    EditorTestFixtures.method(
+                            EditorSwingHistorySliceLoader.SCENE_BLENDING_SOURCE_SELECTED_PLAYLIST_ALIAS,
+                            TestSceneBlendingSource.class,
+                            "getSelectedPlaylistGuid",
+                            "()" + guidDesc),
+                    EditorTestFixtures.method(
+                            EditorSwingHistorySliceLoader.SCENE_BLENDING_SOURCE_SELECTED_SCENE_GROUP_ALIAS,
+                            TestSceneBlendingSource.class,
+                            "getSelectedSceneGroupGuid",
+                            "()" + guidDesc),
+                    EditorTestFixtures.method(
+                            EditorSwingHistorySliceLoader.SCENE_BLENDING_PLAYLIST_DATA_GUID_ALIAS,
+                            TestSbPlaylist.class,
+                            "getGuid",
+                            "()" + guidDesc),
+                    EditorTestFixtures.method(
+                            EditorSwingHistorySliceLoader.SCENE_BLENDING_PLAYLIST_DATA_NAME_ALIAS,
+                            TestSbPlaylist.class,
+                            "getName",
+                            "()Ljava/lang/String;"),
+                    EditorTestFixtures.method(
+                            EditorSwingHistorySliceLoader.SCENE_BLENDING_PLAYLIST_DATA_LIST_ALIAS,
+                            TestSbPlaylist.class,
+                            "getList",
+                            "()Ljava/util/List;"),
+                    EditorTestFixtures.method(
+                            EditorSwingHistorySliceLoader.SCENE_BLENDING_PLAYLIST_ITEM_DATA_GUID_ALIAS,
+                            TestSbPlaylistItem.class,
+                            "getGuid",
+                            "()" + guidDesc),
+                    EditorTestFixtures.method(
+                            EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_DATA_GUID_ALIAS,
+                            TestSbSceneGroup.class,
+                            "getGuid",
+                            "()" + guidDesc),
+                    EditorTestFixtures.method(
+                            EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_DATA_NAME_ALIAS,
+                            TestSbSceneGroup.class,
+                            "getName",
+                            "()Ljava/lang/String;"),
+                    EditorTestFixtures.method(
+                            EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_DATA_LIST_ALIAS,
+                            TestSbSceneGroup.class,
+                            "getList",
+                            "()Ljava/util/List;"),
+                    EditorTestFixtures.method(
+                            EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_ITEM_DATA_SCENE_GUID_ALIAS,
+                            TestSbSceneGroupItem.class,
+                            "getSceneGuid",
+                            "()" + guidDesc),
+                    EditorTestFixtures.method(
+                            EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_ITEM_DATA_TYPE_ALIAS,
+                            TestSbSceneGroupItem.class,
+                            "getType",
+                            "()" + blendTypeDesc),
+                    EditorTestFixtures.method(
+                            EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_ITEM_DATA_WEIGHT_ALIAS,
+                            TestSbSceneGroupItem.class,
+                            "getWeight",
+                            "()F"),
+                    new StaticSelector(
+                            EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_ITEM_TYPE_OVERWRITE_ALIAS,
+                            EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_ITEM_TYPE_OVERWRITE_ALIAS,
+                            StaticSelector.Kind.FIELD,
+                            EditorTestFixtures.internal(TestSbBlendType.class),
+                            "OVERWRITE",
+                            blendTypeDesc,
+                            StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC,
+                            0),
+                    new StaticSelector(
+                            EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_ITEM_TYPE_ADDITIVE_ALIAS,
+                            EditorSwingHistorySliceLoader.SCENE_BLENDING_SCENE_GROUP_ITEM_TYPE_ADDITIVE_ALIAS,
+                            StaticSelector.Kind.FIELD,
+                            EditorTestFixtures.internal(TestSbBlendType.class),
+                            "ADDITIVE",
+                            blendTypeDesc,
+                            StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC,
+                            0)));
+        }
+        return TestVerifiedResolvers.create(
+                "5.3.05",
+                EditorSwingHistorySliceLoader.ADAPTER_SLICE_ID,
+                Set.of(EditorSwingHistorySliceLoader.CAPABILITY_SWING_SEMANTIC_READ),
+                Map.of(EditorSwingHistorySliceLoader.CAPABILITY_SWING_SEMANTIC_READ, List.of()),
+                selectors,
+                SwingUndoDecoderRegistryTest.class.getClassLoader());
+    }
+
+    public static final class TestSbGuid {
+        private final String uuid;
+
+        TestSbGuid(final String uuid) {
+            this.uuid = uuid;
+        }
+
+        public String getUuidString() {
+            return uuid;
+        }
+    }
+
+    public static final class TestSbBlendType {
+        public static final TestSbBlendType OVERWRITE = new TestSbBlendType();
+        public static final TestSbBlendType ADDITIVE = new TestSbBlendType();
+    }
+
+    public static final class TestSbPlaylistItem {
+        private final TestSbGuid guid;
+
+        TestSbPlaylistItem(final TestSbGuid guid) {
+            this.guid = guid;
+        }
+
+        public TestSbGuid getGuid() {
+            return guid;
+        }
+    }
+
+    public static final class TestSbPlaylist {
+        private final TestSbGuid guid;
+        private final String name;
+        private final List<TestSbPlaylistItem> list;
+
+        TestSbPlaylist(final TestSbGuid guid, final String name, final List<TestSbPlaylistItem> list) {
+            this.guid = guid;
+            this.name = name;
+            this.list = list;
+        }
+
+        public TestSbGuid getGuid() {
+            return guid;
+        }
+
+        public String getName() {
+            return name;
+        }
+
+        public List<TestSbPlaylistItem> getList() {
+            return list;
+        }
+    }
+
+    public static final class TestSbSceneGroupItem {
+        private final TestSbGuid sceneGuid;
+        private final TestSbBlendType type;
+        private final float weight;
+
+        TestSbSceneGroupItem(final TestSbGuid sceneGuid, final TestSbBlendType type, final float weight) {
+            this.sceneGuid = sceneGuid;
+            this.type = type;
+            this.weight = weight;
+        }
+
+        public TestSbGuid getSceneGuid() {
+            return sceneGuid;
+        }
+
+        public TestSbBlendType getType() {
+            return type;
+        }
+
+        public float getWeight() {
+            return weight;
+        }
+    }
+
+    public static final class TestSbSceneGroup {
+        private final TestSbGuid guid;
+        private final String name;
+        private final List<TestSbSceneGroupItem> list;
+
+        TestSbSceneGroup(final TestSbGuid guid, final String name, final List<TestSbSceneGroupItem> list) {
+            this.guid = guid;
+            this.name = name;
+            this.list = list;
+        }
+
+        public TestSbGuid getGuid() {
+            return guid;
+        }
+
+        public String getName() {
+            return name;
+        }
+
+        public List<TestSbSceneGroupItem> getList() {
+            return list;
+        }
+    }
+
+    public static final class TestSceneBlendingSource {
+        private final TestSbGuid guid;
+        private final List<TestSbPlaylist> playlists;
+        private final List<TestSbSceneGroup> sceneGroups;
+        private final TestSbGuid selectedPlaylistGuid;
+        private final TestSbGuid selectedSceneGroupGuid;
+
+        TestSceneBlendingSource(
+                final TestSbGuid guid,
+                final List<TestSbPlaylist> playlists,
+                final List<TestSbSceneGroup> sceneGroups,
+                final TestSbGuid selectedPlaylistGuid,
+                final TestSbGuid selectedSceneGroupGuid) {
+            this.guid = guid;
+            this.playlists = playlists;
+            this.sceneGroups = sceneGroups;
+            this.selectedPlaylistGuid = selectedPlaylistGuid;
+            this.selectedSceneGroupGuid = selectedSceneGroupGuid;
+        }
+
+        public TestSbGuid getGuid() {
+            return guid;
+        }
+
+        public List<TestSbPlaylist> getPlaylists() {
+            return playlists;
+        }
+
+        public List<TestSbSceneGroup> getSceneGroups() {
+            return sceneGroups;
+        }
+
+        public TestSbGuid getSelectedPlaylistGuid() {
+            return selectedPlaylistGuid;
+        }
+
+        public TestSbGuid getSelectedSceneGroupGuid() {
+            return selectedSceneGroupGuid;
+        }
+    }
+
+    public static final class TestSceneBlendingEdit extends AbstractUndoableEdit {
+        private final String label;
+        public TestSceneBlendingSource b;
+        public TestSceneBlendingSource c;
+        public TestSceneBlendingSource d;
+
+        TestSceneBlendingEdit(
+                final String label,
+                final TestSceneBlendingSource target,
+                final TestSceneBlendingSource before,
+                final TestSceneBlendingSource after) {
+            this.label = label;
+            this.b = target;
+            this.c = before;
+            this.d = after;
+        }
+
+        @Override
+        public String getPresentationName() {
+            return label;
         }
     }
 }
