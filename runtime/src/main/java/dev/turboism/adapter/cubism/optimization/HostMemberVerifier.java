@@ -5,15 +5,16 @@ import dev.turboism.mapping.verification.jar.ArtifactJarSession;
 import dev.turboism.mapping.verification.jar.StaticSelectorVerifier;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.lang.reflect.Modifier;
 import java.util.ArrayDeque;
 import java.util.Deque;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.jar.JarFile;
 
 /**
@@ -151,11 +152,14 @@ public final class HostMemberVerifier {
 
         private final JarFile jar;
         private final ClassLoader fallbackLoader;
-        private final Map<String, StaticSelectorVerifier.ClassMetadata> cache = new HashMap<>();
+        private final Map<String, StaticSelectorVerifier.ClassMetadata> jarMetadataCache;
+        private final Map<String, StaticSelectorVerifier.ClassMetadata> fallbackCache = new ConcurrentHashMap<>();
+        private final Set<String> missingClasses = ConcurrentHashMap.newKeySet();
 
         private BytecodeInspector(final JarFile jar, final ClassLoader fallbackLoader) {
             this.jar = Objects.requireNonNull(jar, "jar");
             this.fallbackLoader = fallbackLoader;
+            this.jarMetadataCache = ArtifactJarSession.metadataCache(this.jar);
         }
 
         /**
@@ -302,25 +306,57 @@ public final class HostMemberVerifier {
         }
 
         private StaticSelectorVerifier.ClassMetadata inspect(final String internalName) throws IOException {
-            if (cache.containsKey(internalName)) {
-                return cache.get(internalName);
+            final StaticSelectorVerifier.ClassMetadata cached = jarMetadataCache.get(internalName);
+            if (cached != null) {
+                return cached;
             }
-            final byte[] bytes = readBytes(internalName);
-            if (bytes == null) {
-                cache.put(internalName, null);
+            final StaticSelectorVerifier.ClassMetadata fallbackCached = fallbackCache.get(internalName);
+            if (fallbackCached != null) {
+                return fallbackCached;
+            }
+            if (missingClasses.contains(internalName)) {
                 return null;
             }
-            final StaticSelectorVerifier.ClassMetadata parsed = StaticSelectorVerifier.parseClassMetadata(bytes);
-            cache.put(internalName, parsed);
-            return parsed;
-        }
-
-        private byte[] readBytes(final String internalName) throws IOException {
-            final String entryName = internalName + CLASS_SUFFIX;
-            final byte[] fromJar = ArtifactJarSession.readClassBytes(jar, entryName);
+            final StaticSelectorVerifier.ClassMetadata fromJar = inspectFromJar(internalName);
             if (fromJar != null) {
                 return fromJar;
             }
+            final byte[] fallbackBytes = readFallbackBytes(internalName);
+            if (fallbackBytes == null) {
+                missingClasses.add(internalName);
+                return null;
+            }
+            final StaticSelectorVerifier.ClassMetadata parsed =
+                    StaticSelectorVerifier.parseClassMetadata(fallbackBytes);
+            final StaticSelectorVerifier.ClassMetadata existing = fallbackCache.putIfAbsent(internalName, parsed);
+            return existing != null ? existing : parsed;
+        }
+
+        private StaticSelectorVerifier.ClassMetadata inspectFromJar(final String internalName) throws IOException {
+            try {
+                return jarMetadataCache.computeIfAbsent(internalName, key -> {
+                    try {
+                        final byte[] bytes = ArtifactJarSession.readClassBytesReadOnly(jar, key + CLASS_SUFFIX);
+                        if (bytes == null) {
+                            return null;
+                        }
+                        final StaticSelectorVerifier.ClassMetadata parsed =
+                                StaticSelectorVerifier.parseClassMetadata(bytes);
+                        if (!key.equals(parsed.internalName())) {
+                            throw new IOException("Class entry name does not match class metadata owner");
+                        }
+                        return parsed;
+                    } catch (IOException ioe) {
+                        throw new UncheckedIOException(ioe);
+                    }
+                });
+            } catch (UncheckedIOException wrapped) {
+                throw wrapped.getCause();
+            }
+        }
+
+        private byte[] readFallbackBytes(final String internalName) throws IOException {
+            final String entryName = internalName + CLASS_SUFFIX;
             if (fallbackLoader != null) {
                 try (InputStream stream = fallbackLoader.getResourceAsStream(entryName)) {
                     if (stream != null) {

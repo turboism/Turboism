@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.bootstrap.contributor.ExportSettingsHookContributor;
-import dev.turboism.exportsettings.ProtectedExportChooserProfile;
+import dev.turboism.exportsettings.host.ProtectedExportChooserProfile;
 import dev.turboism.mapping.verification.compat.CompatibilityResolution;
 import dev.turboism.mapping.verification.compat.HostIdentityProbe;
 import dev.turboism.mapping.verification.contract.CubismHostIdentity;

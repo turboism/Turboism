@@ -10,8 +10,9 @@ import dev.turboism.mapping.verification.contract.HostArtifactDigest;
 import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
 import dev.turboism.mapping.verification.jar.ArtifactJarSession;
 import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
+import dev.turboism.mapping.verification.jar.StaticSelectorVerifier;
 import java.io.IOException;
-import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -20,8 +21,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
-import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 
 /**
@@ -55,16 +58,22 @@ public final class ReviewedHostContract {
     /** Bindings retained for one process; a launch resolves a fixed set of hook contracts. */
     private static final int MAX_CACHED_RESOLUTIONS = 128;
 
+    /** Concrete unmodifiable list classes produced by {@link List#of} and {@link List#copyOf}. */
+    private static final Class<?> IMMUTABLE_LIST_12 = List.of(Boolean.TRUE).getClass();
+
+    private static final Class<?> IMMUTABLE_LIST_N = List.of().getClass();
+
     /**
      * Resolutions already computed in this process, keyed by canonical artifact path, artifact
      * digest and the exact candidate list, so a repeated admission check reads no archive.
      */
-    private static final Map<ResolutionKey, Resolution<?>> RESOLUTIONS = new LinkedHashMap<>(32, 0.75f, true) {
-        @Override
-        protected boolean removeEldestEntry(final Map.Entry<ResolutionKey, Resolution<?>> eldest) {
-            return size() > MAX_CACHED_RESOLUTIONS;
-        }
-    };
+    private static final ConcurrentHashMap<ResolutionKey, Resolution<?>> RESOLUTIONS = new ConcurrentHashMap<>(32);
+
+    /** Insertion-order eviction queue bounding {@link #RESOLUTIONS} without locking reads. */
+    private static final ConcurrentLinkedQueue<ResolutionKey> RESOLUTION_ORDER = new ConcurrentLinkedQueue<>();
+
+    /** Approximate entry count bounding {@link #RESOLUTIONS} to {@link #MAX_CACHED_RESOLUTIONS}. */
+    private static final AtomicInteger RESOLUTION_SIZE = new AtomicInteger();
 
     /**
      * Identity of one resolution: the artifact's canonical path and digest plus the candidate list.
@@ -527,7 +536,7 @@ public final class ReviewedHostContract {
     private static ResolutionKey resolutionKey(final Path artifact, final List<?> candidates) {
         try {
             return new ResolutionKey(
-                    artifact.toRealPath(), HostArtifactDigestCache.cached(artifact), List.copyOf(candidates));
+                    artifact.toRealPath(), HostArtifactDigestCache.cached(artifact), immutableCandidates(candidates));
         } catch (IOException | RuntimeException unreadable) {
             return null;
         }
@@ -536,24 +545,63 @@ public final class ReviewedHostContract {
     private static ResolutionKey resolutionKey(
             final Path artifact, final HostArtifactDigest digest, final List<?> candidates) {
         try {
-            return new ResolutionKey(artifact.toRealPath(), digest, List.copyOf(candidates));
+            return new ResolutionKey(artifact.toRealPath(), digest, immutableCandidates(candidates));
         } catch (IOException | RuntimeException unreadable) {
             return null;
         }
     }
 
+    private static List<?> immutableCandidates(final List<?> candidates) {
+        final Class<?> listClass = candidates.getClass();
+        if (listClass == IMMUTABLE_LIST_12 || listClass == IMMUTABLE_LIST_N) {
+            return candidates;
+        }
+        return List.copyOf(candidates);
+    }
+
     // Cache keys bind each ResolutionKey to its matching Resolution<T> type.
     @SuppressWarnings("unchecked")
     private static <T> Resolution<T> cachedResolution(final ResolutionKey key) {
-        synchronized (RESOLUTIONS) {
-            return (Resolution<T>) RESOLUTIONS.get(key);
-        }
+        return (Resolution<T>) RESOLUTIONS.get(key);
     }
 
     private static <T> void storeResolution(final ResolutionKey key, final Resolution<T> resolution) {
-        synchronized (RESOLUTIONS) {
-            RESOLUTIONS.put(key, resolution);
+        if (RESOLUTIONS.putIfAbsent(key, resolution) != null) {
+            return;
         }
+        RESOLUTION_ORDER.offer(key);
+        if (RESOLUTION_SIZE.incrementAndGet() > MAX_CACHED_RESOLUTIONS) {
+            evictOverflowResolutions();
+        }
+    }
+
+    private static void evictOverflowResolutions() {
+        while (RESOLUTION_SIZE.get() > MAX_CACHED_RESOLUTIONS) {
+            final ResolutionKey eldest = RESOLUTION_ORDER.poll();
+            if (eldest == null) {
+                break;
+            }
+            if (RESOLUTIONS.remove(eldest) != null) {
+                RESOLUTION_SIZE.decrementAndGet();
+            }
+        }
+    }
+
+    /** Returns the current number of cached resolutions (test seam). */
+    static int cachedResolutionCountForTests() {
+        return RESOLUTIONS.size();
+    }
+
+    /** Returns the configured maximum number of cached resolutions (test seam). */
+    static int maxCachedResolutionsForTests() {
+        return MAX_CACHED_RESOLUTIONS;
+    }
+
+    /** Clears cached resolutions for deterministic unit tests (test seam). */
+    static void clearResolutionsForTests() {
+        RESOLUTIONS.clear();
+        RESOLUTION_ORDER.clear();
+        RESOLUTION_SIZE.set(0);
     }
 
     // Identity-probe seam permits deterministic replacement-during-inspection tests.
@@ -743,8 +791,12 @@ public final class ReviewedHostContract {
      */
     private static String firstMissingTarget(final JarFile jar, final List<String> targets) {
         for (final String owner : targets) {
-            if (jar.getJarEntry(owner + ".class") == null) {
-                return owner + " absent";
+            try {
+                if (!ArtifactJarSession.hasClassEntry(jar, owner + ".class")) {
+                    return owner + " absent";
+                }
+            } catch (IOException failure) {
+                throw new UncheckedIOException(failure);
             }
         }
         return null;
@@ -775,23 +827,71 @@ public final class ReviewedHostContract {
 
     private static String firstMissingRequiredMethod(
             final JarFile jar, final List<MethodSignatureSpec> requiredMethods) {
+        if (requiredMethods.isEmpty()) {
+            return null;
+        }
+        final Map<String, List<MethodSignatureSpec>> byOwner = new LinkedHashMap<>();
         for (final MethodSignatureSpec required : requiredMethods) {
-            final byte[] bytes = readClassEntry(jar, required.owner());
-            if (bytes == null) {
-                return required.owner() + " method contract unreadable";
-            }
-            final boolean present;
+            byOwner.computeIfAbsent(required.owner(), ignored -> new ArrayList<>())
+                    .add(required);
+        }
+        final Map<String, StaticSelectorVerifier.ClassMetadata> metadataCache = ArtifactJarSession.metadataCache(jar);
+        for (final Map.Entry<String, List<MethodSignatureSpec>> entry : byOwner.entrySet()) {
+            final String owner = entry.getKey();
+            final List<MethodSignatureSpec> ownerMethods = entry.getValue();
+            final StaticSelectorVerifier.ClassMetadata metadata;
             try {
-                present = ReviewedMethodShape.declaresMethod(
-                        bytes, required.owner(), required.method(), required.descriptor());
+                metadata = metadataCache.computeIfAbsent(owner, key -> {
+                    final byte[] bytes = readClassEntry(jar, key);
+                    if (bytes == null) {
+                        return null;
+                    }
+                    try {
+                        final StaticSelectorVerifier.ClassMetadata parsed =
+                                StaticSelectorVerifier.parseClassMetadata(bytes);
+                        if (!key.equals(parsed.internalName())) {
+                            throw new OwnerMismatchException();
+                        }
+                        return parsed;
+                    } catch (IOException failure) {
+                        throw new UncheckedIOException(failure);
+                    }
+                });
+            } catch (OwnerMismatchException mismatch) {
+                final MethodSignatureSpec first = ownerMethods.get(0);
+                return first.owner() + "#" + first.method() + first.descriptor() + " absent";
             } catch (RuntimeException failure) {
-                return required.owner() + " method contract unreadable";
+                return owner + " method contract unreadable";
             }
-            if (!present) {
-                return required.owner() + "#" + required.method() + required.descriptor() + " absent";
+            if (metadata == null) {
+                return owner + " method contract unreadable";
+            }
+            for (final MethodSignatureSpec required : ownerMethods) {
+                if (!declaresMethod(metadata, required.method(), required.descriptor())) {
+                    return required.owner() + "#" + required.method() + required.descriptor() + " absent";
+                }
             }
         }
         return null;
+    }
+
+    private static boolean declaresMethod(
+            final StaticSelectorVerifier.ClassMetadata metadata, final String method, final String descriptor) {
+        final List<StaticSelectorVerifier.MemberMetadata> declared =
+                metadata.methodsByName().get(method);
+        if (declared == null) {
+            return false;
+        }
+        for (final StaticSelectorVerifier.MemberMetadata candidate : declared) {
+            if (descriptor.equals(candidate.descriptor())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static final class OwnerMismatchException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
     }
 
     /**
@@ -831,12 +931,8 @@ public final class ReviewedHostContract {
     }
 
     private static byte[] readClassEntry(final JarFile jar, final String owner) {
-        final JarEntry entry = jar.getJarEntry(owner + ".class");
-        if (entry == null) {
-            return null;
-        }
-        try (InputStream input = jar.getInputStream(entry)) {
-            return input.readAllBytes();
+        try {
+            return ArtifactJarSession.readClassBytesReadOnly(jar, owner + ".class");
         } catch (IOException | RuntimeException failure) {
             return null;
         }

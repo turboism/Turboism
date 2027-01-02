@@ -5,9 +5,15 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.editor.EditorTestFixtures;
+import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecoderRegistry;
+import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderRegistry;
+import dev.turboism.adapter.cubism.editor.history.decoder.TestKotlinMutableProperty;
 import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
+import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.contract.StaticSelector;
 import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
 import dev.turboism.sdk.cubism.history.HistoryAction;
@@ -23,10 +29,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import javax.swing.undo.AbstractUndoableEdit;
 import javax.swing.undo.UndoManager;
 import javax.swing.undo.UndoableEdit;
+import kotlin.reflect.KMutableProperty1;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -1689,6 +1698,179 @@ final class SwingUndoIngressTest {
     }
 
     @Test
+    void bridgeWrapperWithLazyPropertyUndoDecodesFullAtAddEditTipAndUpgradesSnapshotAfterUndo() throws Exception {
+        final VerifiedMemberResolver swingResolver = TestVerifiedResolvers.create(
+                "5.3.05",
+                EditorSwingHistorySliceLoader.ADAPTER_SLICE_ID,
+                Set.of(
+                        EditorSwingHistorySliceLoader.CAPABILITY_SWING_INGRESS,
+                        EditorSwingHistorySliceLoader.CAPABILITY_SWING_SEMANTIC_READ),
+                Map.of(
+                        EditorSwingHistorySliceLoader.CAPABILITY_SWING_INGRESS, List.of(),
+                        EditorSwingHistorySliceLoader.CAPABILITY_SWING_SEMANTIC_READ, List.of()),
+                List.of(
+                        StaticSelector.classSelector(
+                                EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS,
+                                EditorTestFixtures.internal(IngressTestUndoManager.class)),
+                        EditorTestFixtures.method(
+                                EditorSwingHistorySliceLoader.MANAGER_EDITS_ALIAS,
+                                IngressTestUndoManager.class,
+                                "editsList",
+                                "()Ljava/util/List;"),
+                        EditorTestFixtures.method(
+                                EditorSwingHistorySliceLoader.MANAGER_CAN_UNDO_ALIAS,
+                                IngressTestUndoManager.class,
+                                "canUndo",
+                                "()Z"),
+                        EditorTestFixtures.method(
+                                EditorSwingHistorySliceLoader.MANAGER_CAN_REDO_ALIAS,
+                                IngressTestUndoManager.class,
+                                "canRedo",
+                                "()Z"),
+                        StaticSelector.classSelector(
+                                EditorSwingHistorySliceLoader.NATIVE_BRIDGE_CLASS_ALIAS,
+                                EditorTestFixtures.internal(IngressBridgeWrapperEdit.class)),
+                        StaticSelector.field(
+                                EditorSwingHistorySliceLoader.NATIVE_BRIDGE_WRAPPED_FIELD_ALIAS,
+                                EditorTestFixtures.internal(IngressBridgeWrapperEdit.class),
+                                "a",
+                                "L" + EditorTestFixtures.internal(IngressPropertyUndo.class) + ";",
+                                StaticSelector.ACCESS_PUBLIC)),
+                SwingUndoIngressTest.class.getClassLoader());
+
+        final VerifiedMemberResolver nativeResolver = TestVerifiedResolvers.create(
+                "5.3.05",
+                EditorHistorySemanticSelectorContract.ADAPTER_SLICE_ID,
+                Set.of(EditorHistorySemanticSelectorContract.CAPABILITY_ID),
+                Map.of(EditorHistorySemanticSelectorContract.CAPABILITY_ID, List.of()),
+                List.of(
+                        StaticSelector.classSelector(
+                                "cubism.editor-history.semantic.property.class",
+                                EditorTestFixtures.internal(IngressPropertyUndo.class)),
+                        EditorTestFixtures.method(
+                                "cubism.editor-history.semantic.property.name",
+                                IngressPropertyUndo.class,
+                                "getName",
+                                "()Ljava/lang/String;"),
+                        EditorTestFixtures.method(
+                                "cubism.editor-history.semantic.property.object",
+                                IngressPropertyUndo.class,
+                                "getObj",
+                                "()Ljava/lang/Object;"),
+                        EditorTestFixtures.method(
+                                "cubism.editor-history.semantic.property.property",
+                                IngressPropertyUndo.class,
+                                "getProperty",
+                                "()Lkotlin/reflect/KMutableProperty1;"),
+                        EditorTestFixtures.method(
+                                "cubism.editor-history.semantic.property.can-redo",
+                                IngressPropertyUndo.class,
+                                "getCanRedo",
+                                "()Z"),
+                        EditorTestFixtures.method(
+                                "cubism.editor-history.semantic.property.previous",
+                                IngressPropertyUndo.class,
+                                "getPrevValue",
+                                "()Ljava/lang/Object;"),
+                        EditorTestFixtures.method(
+                                "cubism.editor-history.semantic.property.post",
+                                IngressPropertyUndo.class,
+                                "getPostValue",
+                                "()Ljava/lang/Object;"),
+                        StaticSelector.classSelector(
+                                "cubism.editor-model.parameter-source.class",
+                                EditorTestFixtures.internal(IngressParamSource.class)),
+                        EditorTestFixtures.method(
+                                "cubism.editor-model.parameter-source.id",
+                                IngressParamSource.class,
+                                "getId",
+                                EditorTestFixtures.desc(IngressHostId.class)),
+                        EditorTestFixtures.method(
+                                "cubism.editor-model.parameter-source.name",
+                                IngressParamSource.class,
+                                "getName",
+                                "()Ljava/lang/String;"),
+                        EditorTestFixtures.method(
+                                "cubism.editor-model.id.value",
+                                IngressHostId.class,
+                                "getValue",
+                                "()Ljava/lang/String;")),
+                SwingUndoIngressTest.class.getClassLoader());
+
+        final IngressTestUndoManager swingManager = new IngressTestUndoManager();
+        final List<PublishedCall> published = new ArrayList<>();
+        final List<Runnable> drains = new ArrayList<>();
+        final EditorHistorySnapshotProvider snapshotProvider =
+                new EditorHistorySnapshotProvider(() -> Optional.of(nativeResolver), () -> 11L);
+
+        try (NativeHistoryDecoderRegistry nativeDecoders = new NativeHistoryDecoderRegistry();
+                SwingUndoIngress ingress = new SwingUndoIngress(
+                        swingResolver,
+                        snapshotProvider,
+                        (op, origin, subject, label) -> published.add(new PublishedCall(op, origin, subject, label)),
+                        drains::add,
+                        nativeDecoders,
+                        () -> Optional.of(nativeResolver))) {
+            ingress.attach();
+
+            final KMutableProperty1<IngressParamSource, String> nameProp =
+                    new TestKotlinMutableProperty<>("name", IngressParamSource::getName);
+
+            // 1) ADD_EDIT_TIP via SwingUndoIngress decodes bridged lazy PropertyUndo directly to FULL
+            final IngressParamSource tipParam = new IngressParamSource(new IngressHostId("ParamTip"), "TipAfter");
+            final IngressBridgeWrapperEdit tipBridge =
+                    new IngressBridgeWrapperEdit(new IngressPropertyUndo("Rename", tipParam, nameProp, "TipBefore"));
+            swingManager.addEdit(tipBridge);
+            SwingUndoBridge.ingress().accept(swingManager, tipBridge);
+            drains.remove(0).run();
+
+            final SwingUndoDecoderRegistry.SwingDecodeResult tipObserved =
+                    EditorHistoryMetadataRegistry.observedSwing(tipBridge).orElseThrow();
+            assertEquals(HistoryAction.DetailLevel.FULL, tipObserved.detail().detailLevel());
+            assertFalse(tipObserved.lazyPostStatePending());
+            assertEquals(
+                    Optional.of("TipBefore"),
+                    tipObserved.detail().changes().get(0).before());
+            assertEquals(
+                    Optional.of("TipAfter"),
+                    tipObserved.detail().changes().get(0).after());
+
+            // 2) Pre-existing bridged edit projected via SNAPSHOT_PROJECTION caches PARTIAL(lazyPostStatePending=true),
+            // then upgrades to FULL once undo() runs and SwingUndoIngress bumps SWING_UNDO_GENERATION
+            final IngressParamSource snapParam = new IngressParamSource(new IngressHostId("ParamSnap"), "SnapAfter");
+            final IngressBridgeWrapperEdit snapBridge =
+                    new IngressBridgeWrapperEdit(new IngressPropertyUndo("Rename", snapParam, nameProp, "SnapBefore"));
+            swingManager.addEdit(snapBridge);
+
+            final HistorySnapshot beforeUndo = snapshotProvider.swingSnapshot(swingManager, swingResolver);
+            assertEquals(2, beforeUndo.entries().size());
+            final HistoryEntryDetail snapBeforeUndo =
+                    beforeUndo.entries().get(1).detail();
+            assertEquals(HistoryAction.DetailLevel.PARTIAL, snapBeforeUndo.detailLevel());
+            assertEquals(Optional.of("history.detail.post-state-unavailable"), snapBeforeUndo.degradationCode());
+            assertTrue(EditorHistoryMetadataRegistry.observedSwing(snapBridge)
+                    .orElseThrow()
+                    .lazyPostStatePending());
+
+            swingManager.undo();
+            SwingUndoBridge.ingress().accept(swingManager, SwingUndoBridge.OP_UNDO);
+            drains.remove(0).run();
+
+            final HistorySnapshot afterUndo = snapshotProvider.swingSnapshot(swingManager, swingResolver);
+            final HistoryEntryDetail snapAfterUndo = afterUndo.entries().get(1).detail();
+            assertEquals(HistoryAction.DetailLevel.FULL, snapAfterUndo.detailLevel());
+            assertTrue(snapAfterUndo.degradationCode().isEmpty());
+            assertEquals(
+                    Optional.of("SnapBefore"), snapAfterUndo.changes().get(0).before());
+            assertEquals(
+                    Optional.of("SnapAfter"), snapAfterUndo.changes().get(0).after());
+            assertFalse(EditorHistoryMetadataRegistry.observedSwing(snapBridge)
+                    .orElseThrow()
+                    .lazyPostStatePending());
+        }
+    }
+
+    @Test
     void compoundAndManagerResolveRecursivelyAcrossSwingAndNativeChildrenAndGuardLimits() {
         // 1) 4-level nested SWING.COMPOUND / SWING.MANAGER with Tier-2 Swing target preserves shared subjectId
         final HistoryEntryDetail level4Swing = groupDetail(
@@ -2051,6 +2233,142 @@ final class SwingUndoIngressTest {
 
         Class<?> define(final String binaryName, final byte[] bytes) {
             return defineClass(binaryName, bytes, 0, bytes.length);
+        }
+    }
+
+    public static final class IngressTestUndoManager extends UndoManager {
+        public List<UndoableEdit> editsList() {
+            return List.copyOf(edits);
+        }
+
+        @Override
+        public synchronized boolean canUndo() {
+            return super.canUndo();
+        }
+
+        @Override
+        public synchronized boolean canRedo() {
+            return super.canRedo();
+        }
+    }
+
+    public static final class IngressHostId {
+        private final String value;
+
+        IngressHostId(final String value) {
+            this.value = value;
+        }
+
+        public String getValue() {
+            return value;
+        }
+    }
+
+    public static final class IngressParamSource {
+        private final IngressHostId id;
+        private final String name;
+
+        IngressParamSource(final IngressHostId id, final String name) {
+            this.id = id;
+            this.name = name;
+        }
+
+        public IngressHostId getId() {
+            return id;
+        }
+
+        public String getName() {
+            return name;
+        }
+    }
+
+    public static final class IngressPropertyUndo {
+        private final String name;
+        private final IngressParamSource obj;
+        private final KMutableProperty1<IngressParamSource, String> property;
+        private final String prevValue;
+        private String postValue;
+        private boolean canRedo;
+
+        IngressPropertyUndo(
+                final String name,
+                final IngressParamSource obj,
+                final KMutableProperty1<IngressParamSource, String> property,
+                final String prevValue) {
+            this.name = name;
+            this.obj = obj;
+            this.property = property;
+            this.prevValue = prevValue;
+            this.postValue = prevValue;
+            this.canRedo = false;
+        }
+
+        public String getName() {
+            return name;
+        }
+
+        public Object getObj() {
+            return obj;
+        }
+
+        public KMutableProperty1<?, ?> getProperty() {
+            return property;
+        }
+
+        public boolean getCanRedo() {
+            return canRedo;
+        }
+
+        public Object getPrevValue() {
+            return prevValue;
+        }
+
+        public Object getPostValue() {
+            return postValue;
+        }
+
+        void performUndo() {
+            this.postValue = obj.getName();
+            this.canRedo = true;
+        }
+
+        void performRedo() {
+            this.canRedo = false;
+        }
+    }
+
+    public static final class IngressBridgeWrapperEdit extends AbstractUndoableEdit {
+        public final IngressPropertyUndo a;
+
+        IngressBridgeWrapperEdit(final IngressPropertyUndo wrapped) {
+            this.a = wrapped;
+        }
+
+        @Override
+        public void undo() {
+            super.undo();
+            a.performUndo();
+        }
+
+        @Override
+        public void redo() {
+            super.redo();
+            a.performRedo();
+        }
+
+        @Override
+        public boolean canUndo() {
+            return !a.getCanRedo();
+        }
+
+        @Override
+        public boolean canRedo() {
+            return a.getCanRedo();
+        }
+
+        @Override
+        public String getPresentationName() {
+            return "Bridged Property Edit";
         }
     }
 }

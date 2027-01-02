@@ -7,7 +7,7 @@
       "dev/turboism/adapter/cubism/archive/HostArchiveExtensionCodec": 12,
       "dev/turboism/adapter/cubism/backup/VerifiedAutoBackupHostOperations": 2,
       "dev/turboism/adapter/cubism/bytecode/ui/SlidableIntDragFix": 1,
-      "dev/turboism/adapter/cubism/command/PsdModelImporter": 35,
+      "dev/turboism/adapter/cubism/command/PsdModelImporter": 33,
       "dev/turboism/adapter/cubism/command/VerifiedAnimationEffectCommandExecutor": 2,
       "dev/turboism/adapter/cubism/command/VerifiedModelingKeyformCommandExecutor": 2,
       "dev/turboism/adapter/cubism/customtree/CustomTreeAdapterCore": 7,

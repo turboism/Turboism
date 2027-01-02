@@ -251,6 +251,63 @@ class VerifiedHookInstallerSupportTest {
     }
 
     @Test
+    void weaveSourceVerifyClassAndTargetAvoidReferenceReadsAndFailClosedWhenMissing(
+            @org.junit.jupiter.api.io.TempDir final Path tempDir) throws Exception {
+        final String presentOwner = "synthetic/zero/Present";
+        final String missingOwner = "synthetic/zero/Missing";
+        final Path hostJar = tempDir.resolve("weave-zero-copy.jar");
+        try (var out = new java.util.jar.JarOutputStream(java.nio.file.Files.newOutputStream(hostJar))) {
+            out.putNextEntry(new java.util.jar.JarEntry(presentOwner + ".class"));
+            out.write(classBytes(Target.class));
+            out.closeEntry();
+        }
+        final Instrumentation emptyInstrumentation = (Instrumentation) java.lang.reflect.Proxy.newProxyInstance(
+                VerifiedHookInstallerSupportTest.class.getClassLoader(),
+                new Class<?>[] {Instrumentation.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "isRetransformClassesSupported", "isModifiableClass" -> true;
+                    case "getAllLoadedClasses" -> new Class<?>[0];
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+        final InstallContext context = new InstallContext(
+                emptyInstrumentation,
+                hostJar,
+                getClass().getClassLoader(),
+                new dev.turboism.config.RuntimeStartupConfig(false, false, false, false),
+                Runtime.version().feature());
+        final ClassFileTransformer noop = new ClassFileTransformer() {};
+        try (var session = dev.turboism.mapping.verification.jar.ArtifactJarSession.open();
+                var handle = dev.turboism.mapping.verification.jar.ArtifactJarSession.openJar(hostJar)) {
+            final WeaveSource source = new WeaveSource("zero-copy-test", context, handle.jar());
+            HookInstallCostProbe.begin();
+
+            source.verifyClass(presentOwner);
+            final WeaveTarget lazy = source.target(presentOwner, noop, 1, () -> 0, () -> null);
+            assertTrue(lazy.isLazyLoadTarget());
+            final WeaveTarget external = source.target(presentOwner, hostJar, noop, 1, () -> 0, () -> null);
+            assertTrue(external.isLazyLoadTarget());
+            final WeaveTarget verified = source.targetVerifiedEntry(presentOwner, noop, 1, () -> 0, () -> null);
+            assertTrue(verified.isLazyLoadTarget());
+
+            assertEquals(
+                    0L,
+                    HookInstallCostProbe.referenceReads(),
+                    "verifyClass and target existence checks must not incur referenceReads or clone byte[]");
+
+            final NullPointerException missingVerify =
+                    assertThrows(NullPointerException.class, () -> source.verifyClass(missingOwner));
+            assertTrue(missingVerify.getMessage().contains("missing jar entry: " + missingOwner + ".class"));
+            final NullPointerException missingTarget = assertThrows(
+                    NullPointerException.class, () -> source.target(missingOwner, noop, 1, () -> 0, () -> null));
+            assertTrue(missingTarget.getMessage().contains("missing jar entry: " + missingOwner + ".class"));
+            final NullPointerException missingExternal = assertThrows(
+                    NullPointerException.class,
+                    () -> source.target(missingOwner, hostJar, noop, 1, () -> 0, () -> null));
+            assertTrue(missingExternal.getMessage().contains("missing jar entry: " + missingOwner + ".class"));
+        }
+    }
+
+    @Test
     void isAdmittedOrExpectedLoaderPrioritizesAdmittedLoaderAndRejectsNullLoader() {
         final ClassLoader admitted = new FixtureLoader();
         final ClassLoader expected = new FixtureLoader();

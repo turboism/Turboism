@@ -64,7 +64,7 @@ def reviewed_versions(repo_root: Path) -> list[str]:
 
 
 def collect_table_paths(repo_root: Path) -> list[Path]:
-    """Return all 57 host mapping JSON table paths in deterministic order."""
+    """Return all host mapping JSON table paths (target-classes, host-symbols, base-tables, shards) in deterministic order."""
     target_dir = repo_root / TARGET_CLASSES_REL
     if not target_dir.is_dir():
         raise HostTableSchemaError(f"missing target-classes directory: {target_dir}")
@@ -73,25 +73,31 @@ def collect_table_paths(repo_root: Path) -> list[Path]:
     if not host_symbols.is_file():
         raise HostTableSchemaError(f"missing host-symbols table: {host_symbols}")
     paths.append(host_symbols)
+    mapping_root = repo_root / class_pins.MAPPING_DIR_REL
+    for subdir_name in ("base-tables", "host-symbols"):
+        subdir = mapping_root / subdir_name
+        if subdir.is_dir():
+            paths.extend(sorted(subdir.glob("*.json")))
     return paths
 
 
 def validate_all_tables(repo_root: Path) -> list[Path]:
-    """Validate every host mapping table against schema v2; raise on any error."""
+    """Validate every host mapping table against schema v2/v3; raise on any error."""
     versions = reviewed_versions(repo_root)
     paths = collect_table_paths(repo_root)
+    mapping_root = repo_root / class_pins.MAPPING_DIR_REL
     errors: list[str] = []
     for path in paths:
         rel = path.relative_to(repo_root).as_posix()
         try:
             doc = read_json(path, object_pairs_hook=_reject_duplicate_keys)
-            class_pins.expand(doc, versions, require_v2=True)
+            class_pins.expand(doc, versions, require_v2=True, mapping_root=mapping_root)
         except (OSError, ValueError, json.JSONDecodeError, class_pins.ClassPinError) as exc:
             errors.append(f"{rel}: {exc}")
     if errors:
         detail = "\n  ".join(errors)
         raise HostTableSchemaError(
-            f"host table schema v2 validation failed ({len(errors)} error(s)):\n  {detail}"
+            f"host table schema v2/v3 validation failed ({len(errors)} error(s)):\n  {detail}"
         )
     return paths
 
@@ -115,9 +121,16 @@ def render_host_name_binding(repo_root: Path, table_name: str, class_name: str) 
     table_path = repo_root / table_rel
     if not table_path.is_file():
         raise HostTableSchemaError(f"missing configured host-name table: {table_rel}")
+    mapping_root = repo_root / class_pins.MAPPING_DIR_REL
     doc = read_json(table_path, object_pairs_hook=_reject_duplicate_keys)
-    expanded_values = class_pins.expand_values(doc, versions)
-    defaults = doc[class_pins.VALUES_KEY][class_pins.DEFAULT_KEY]
+    expanded_values = class_pins.expand_values(doc, versions, mapping_root=mapping_root)
+    defaults: dict[str, object] = {}
+    if isinstance(doc.get(class_pins.VALUES_KEY), dict) and isinstance(
+        doc[class_pins.VALUES_KEY].get(class_pins.DEFAULT_KEY), dict
+    ):
+        defaults.update(doc[class_pins.VALUES_KEY][class_pins.DEFAULT_KEY])
+    elif expanded_values:
+        defaults.update(expanded_values[versions[-1]])
 
     # Identify keys that vary across reviewed versions.
     varying_keys: set[str] = set()
@@ -230,10 +243,42 @@ def _java_string_literal(value: str) -> str:
     return f'"{escaped}"'
 
 
+def _collect_merged_value_defaults(
+    doc: dict[str, object], mapping_root: Path, visiting: set[str] | None = None
+) -> dict[str, str]:
+    """Collect baseline ``values.default`` entries after expanding any v3 ``includes``."""
+    seen = set() if visiting is None else set(visiting)
+    merged: dict[str, str] = {}
+    includes = doc.get(class_pins.INCLUDES_KEY)
+    if isinstance(includes, list):
+        for rel_inc in includes:
+            if not isinstance(rel_inc, str) or rel_inc in seen:
+                continue
+            inc_path = mapping_root / rel_inc
+            if not inc_path.is_file():
+                continue
+            inc_doc = read_json(inc_path, object_pairs_hook=_reject_duplicate_keys)
+            if isinstance(inc_doc, dict):
+                merged.update(
+                    _collect_merged_value_defaults(inc_doc, mapping_root, seen | {rel_inc})
+                )
+    values = doc.get(class_pins.VALUES_KEY)
+    if isinstance(values, dict):
+        defaults = values.get(class_pins.DEFAULT_KEY)
+        if isinstance(defaults, dict):
+            for key, value in defaults.items():
+                if isinstance(key, str) and isinstance(value, str):
+                    merged[key] = value
+    return merged
+
+
 def render_host_table_versions(repo_root: Path) -> str:
-    """Render ``dev.turboism.internal.HostTableVersions`` from all schema v2 host tables."""
-    paths = collect_table_paths(repo_root)
+    """Render ``dev.turboism.internal.HostTableVersions`` from all schema v2/v3 host tables."""
+    target_dir = repo_root / TARGET_CLASSES_REL
     host_symbols_path = repo_root / HOST_SYMBOLS_REL
+    mapping_root = repo_root / class_pins.MAPPING_DIR_REL
+    paths = sorted(target_dir.glob("*.json"))
+    paths.append(host_symbols_path)
     table_entries: list[str] = []
     value_entries: list[str] = []
 
@@ -246,17 +291,14 @@ def render_host_table_versions(repo_root: Path) -> str:
                 f"            Map.entry({_java_string_literal(table_name)}, "
                 f"ReviewedVersions.since({_java_string_literal(supported_since)}))"
             )
-        values = doc.get(class_pins.VALUES_KEY)
-        if isinstance(values, dict):
-            defaults = values.get(class_pins.DEFAULT_KEY)
-            if isinstance(defaults, dict):
-                for key, value in sorted(defaults.items()):
-                    if key.endswith(".supportedSince") and isinstance(value, str):
-                        composite = f"{table_name}:{key}"
-                        value_entries.append(
-                            f"            Map.entry({_java_string_literal(composite)}, "
-                            f"ReviewedVersions.since({_java_string_literal(value)}))"
-                        )
+        defaults = _collect_merged_value_defaults(doc, mapping_root)
+        for key, value in sorted(defaults.items()):
+            if key.endswith(".supportedSince"):
+                composite = f"{table_name}:{key}"
+                value_entries.append(
+                    f"            Map.entry({_java_string_literal(composite)}, "
+                    f"ReviewedVersions.since({_java_string_literal(value)}))"
+                )
 
     lines: list[str] = [
         "package dev.turboism.internal;",

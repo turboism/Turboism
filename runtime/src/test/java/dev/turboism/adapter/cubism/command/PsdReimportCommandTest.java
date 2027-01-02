@@ -472,6 +472,80 @@ class PsdReimportCommandTest {
     }
 
     @Test
+    void verifiedEditorCommandAdapterDispatchesOpenPsdOffEdtAndCommitsOnEdt() throws Exception {
+        final SyntheticCubismHost host = compileSyntheticHost(tempDir.resolve("host-classes-open-psd-edt"), true);
+        try (URLClassLoader ignored = host.loader) {
+            final Path psd = tempDir.resolve("new-model-character.psd");
+            Files.writeString(psd, "8BPS-new-model-data");
+            host.setLayeredImageDimensions(6000, 3000);
+
+            final AtomicBoolean edtResponsiveDuringParse = new AtomicBoolean(false);
+            host.setOnParse(() -> {
+                final CountDownLatch probe = new CountDownLatch(1);
+                SwingUtilities.invokeLater(probe::countDown);
+                try {
+                    edtResponsiveDuringParse.set(probe.await(2, TimeUnit.SECONDS));
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            });
+
+            final VerifiedEditorCommandAdapter adapter = host.adapter("5.3.05");
+            final EditorCommandResult result = adapter.execute(new ResolvedEditorFileCommand(
+                    EditorFileCommand.OPEN, psd, EditorOverwritePolicy.REJECT_EXISTING, false, Optional.empty()));
+
+            assertEquals(EditorCommandResult.Status.EXECUTED, result.status());
+            assertFalse(host.parsedOnEdt(), "CPsdDocument parsing must execute off the Swing EDT");
+            assertFalse(host.constructedOnEdt(), "CLayeredImage construction must execute off the Swing EDT");
+            assertTrue(edtResponsiveDuringParse.get(), "Swing EDT must remain responsive during off-EDT PSD parse");
+            assertTrue(host.importOnEdt(), "CEPsdImport_Import must execute on the Swing EDT");
+            assertTrue(host.openModelDocumentOnEdt(), "openModelDocument must execute on the Swing EDT");
+            assertTrue(host.paletteRefreshOnEdt(), "palette refresh must execute on the Swing EDT");
+            assertEquals(4, host.lastPreviewReductionRatio());
+            assertEquals(1, host.openModelDocumentCount());
+            assertEquals(0, host.nativeOpenModelCount());
+        }
+    }
+
+    @Test
+    void verifiedEditorCommandAdapterOpenPsdAbortsWithInvalidStateWhenAppDisappearsDuringOffEdtParse()
+            throws Exception {
+        final SyntheticCubismHost host = compileSyntheticHost(tempDir.resolve("host-classes-open-psd-stale"), true);
+        try (URLClassLoader ignored = host.loader) {
+            final Path psd = tempDir.resolve("stale-open.psd");
+            Files.writeString(psd, "8BPS-stale-open-data");
+
+            host.setOnParse(host::clearAppInstance);
+            final VerifiedEditorCommandAdapter adapter = host.adapter("5.3.05");
+            final EditorCommandResult result = adapter.execute(new ResolvedEditorFileCommand(
+                    EditorFileCommand.OPEN, psd, EditorOverwritePolicy.REJECT_EXISTING, false, Optional.empty()));
+
+            assertEquals(EditorCommandResult.Status.INVALID_STATE, result.status());
+            assertEquals(0, host.importCallCount());
+            assertEquals(0, host.openModelDocumentCount());
+            assertEquals(0, host.nativeOpenModelCount());
+        }
+    }
+
+    @Test
+    void verifiedEditorCommandAdapterDispatchesNonPsdOpenOnEdt() throws Exception {
+        final SyntheticCubismHost host = compileSyntheticHost(tempDir.resolve("host-classes-open-non-psd-edt"), true);
+        try (URLClassLoader ignored = host.loader) {
+            final VerifiedEditorCommandAdapter adapter = host.adapter("5.3.05");
+            for (final String fileName : List.of("model.cmo3", "scene.can3")) {
+                final Path file = tempDir.resolve(fileName);
+                Files.writeString(file, "dummy-content");
+                final EditorCommandResult result = adapter.execute(new ResolvedEditorFileCommand(
+                        EditorFileCommand.OPEN, file, EditorOverwritePolicy.REJECT_EXISTING, false, Optional.empty()));
+                assertEquals(EditorCommandResult.Status.EXECUTED, result.status(), fileName);
+                assertTrue(host.nativeOpenModelOnEdt(), "fileOpenModel must execute on the Swing EDT for " + fileName);
+            }
+            assertEquals(2, host.nativeOpenModelCount());
+            assertEquals(0, host.openModelDocumentCount());
+        }
+    }
+
+    @Test
     void addAsNewLayeredImageAbortsWithInvalidStateWhenDocumentSwitchesOrEditStartsDuringOffEdtParse()
             throws Exception {
         final SyntheticCubismHost host = compileSyntheticHost(tempDir.resolve("host-classes-stale-guard"));
@@ -1021,6 +1095,8 @@ class PsdReimportCommandTest {
                     public final SyntheticCompletePack completePack = new SyntheticCompletePack();
                     public int openModelDocumentCount;
                     public int nativeOpenModelCount;
+                    public boolean openModelDocumentOnEdt;
+                    public boolean nativeOpenModelOnEdt;
                     public SyntheticHostApp(SyntheticViewContext vc) { this.viewContext = vc; }
                     public static SyntheticHostApp instance() { return INSTANCE; }
                     public SyntheticViewContext currentViewContext() { return viewContext; }
@@ -1028,9 +1104,11 @@ class PsdReimportCommandTest {
                     public SyntheticCompletePack getCompletePack() { return completePack; }
                     public void openModel(File f, boolean b) {
                         nativeOpenModelCount++;
+                        nativeOpenModelOnEdt = SwingUtilities.isEventDispatchThread();
                     }
                     public void openModelDocument(String n, CModelSource s, File f, boolean b, a p) {
                         openModelDocumentCount++;
+                        openModelDocumentOnEdt = SwingUtilities.isEventDispatchThread();
                     }
                     public static class SyntheticCompletePack {
                         public boolean parameterUpdated;
@@ -1664,6 +1742,22 @@ class PsdReimportCommandTest {
 
         int openModelDocumentCount() throws Exception {
             return appClass.getField("openModelDocumentCount").getInt(app);
+        }
+
+        boolean openModelDocumentOnEdt() throws Exception {
+            return appClass.getField("openModelDocumentOnEdt").getBoolean(app);
+        }
+
+        boolean nativeOpenModelOnEdt() throws Exception {
+            return appClass.getField("nativeOpenModelOnEdt").getBoolean(app);
+        }
+
+        void clearAppInstance() {
+            try {
+                appClass.getField("INSTANCE").set(null, null);
+            } catch (Exception failure) {
+                throw new RuntimeException(failure);
+            }
         }
 
         void setEditing(final boolean editing) throws Exception {

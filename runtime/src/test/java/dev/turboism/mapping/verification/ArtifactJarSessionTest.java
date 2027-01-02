@@ -444,6 +444,92 @@ class ArtifactJarSessionTest {
     }
 
     @Test
+    void hasClassEntryReadOnlyBytesAndMetadataCacheShareSingleReadAndParseConcurrently() throws Exception {
+        final String owner = "synthetic/concurrent/SharedTarget";
+        final Path jar = tempDir.resolve("concurrent-shared.jar");
+        final org.objectweb.asm.ClassWriter writer = new org.objectweb.asm.ClassWriter(0);
+        writer.visit(
+                org.objectweb.asm.Opcodes.V17,
+                org.objectweb.asm.Opcodes.ACC_PUBLIC | org.objectweb.asm.Opcodes.ACC_FINAL,
+                owner,
+                null,
+                "java/lang/Object",
+                null);
+        writer.visitField(org.objectweb.asm.Opcodes.ACC_PRIVATE, "count", "I", null, null)
+                .visitEnd();
+        final var mv = writer.visitMethod(org.objectweb.asm.Opcodes.ACC_PUBLIC, "tick", "(I)V", null, null);
+        mv.visitCode();
+        mv.visitInsn(org.objectweb.asm.Opcodes.RETURN);
+        mv.visitMaxs(0, 2);
+        mv.visitEnd();
+        writer.visitEnd();
+        try (JarOutputStream output = new JarOutputStream(Files.newOutputStream(jar))) {
+            output.putNextEntry(new JarEntry(owner + ".class"));
+            output.write(writer.toByteArray());
+            output.closeEntry();
+        }
+
+        try (ArtifactJarSession session = ArtifactJarSession.open();
+                ArtifactJarSession.JarHandle handle = ArtifactJarSession.openJar(jar)) {
+            final JarFile jarFile = handle.jar();
+            assertTrue(ArtifactJarSession.hasClassEntry(jarFile, owner + ".class"));
+            org.junit.jupiter.api.Assertions.assertFalse(
+                    ArtifactJarSession.hasClassEntry(jarFile, "synthetic/concurrent/Missing.class"));
+            org.junit.jupiter.api.Assertions.assertEquals(
+                    0,
+                    ArtifactJarSession.classByteStreamReads(jar),
+                    "hasClassEntry must not decompress or read JAR streams");
+
+            final long parsesBefore = StaticSelectorVerifier.parseCountForTests();
+            final ArtifactJarSession.Scope scope = ArtifactJarSession.capture();
+            final int workerCount = 6;
+            final java.util.concurrent.CountDownLatch startGate = new java.util.concurrent.CountDownLatch(1);
+            final java.util.concurrent.ExecutorService pool =
+                    java.util.concurrent.Executors.newFixedThreadPool(workerCount);
+            final java.util.List<java.util.concurrent.Future<Void>> futures = new java.util.ArrayList<>(workerCount);
+            try {
+                for (int i = 0; i < workerCount; i++) {
+                    futures.add(pool.submit(() -> {
+                        startGate.await();
+                        try (ArtifactJarSession ignored = ArtifactJarSession.join(scope)) {
+                            final var inspector =
+                                    dev.turboism.adapter.cubism.optimization.HostMemberVerifier.bytecodeInspector(
+                                            jarFile, null);
+                            inspector.requireMethod(owner, "tick", "(I)V");
+                            inspector.requireField(owner, "count", "I");
+                            inspector.requireFinal(owner, "not final: ");
+                            assertSame(
+                                    ArtifactJarSession.metadataCache(jarFile),
+                                    ArtifactJarSession.metadataCache(jar),
+                                    "metadataCache(JarFile) must share the active session archive cache");
+                            return null;
+                        }
+                    }));
+                }
+                startGate.countDown();
+                for (final java.util.concurrent.Future<Void> future : futures) {
+                    future.get(10, java.util.concurrent.TimeUnit.SECONDS);
+                }
+            } finally {
+                pool.shutdownNow();
+            }
+
+            final byte[] ro1 = ArtifactJarSession.readClassBytesReadOnly(jarFile, owner + ".class");
+            final byte[] ro2 = ArtifactJarSession.readClassBytesReadOnly(jarFile, owner + ".class");
+            assertSame(ro1, ro2, "readClassBytesReadOnly must return cached byte[] without cloning");
+
+            org.junit.jupiter.api.Assertions.assertEquals(
+                    1,
+                    ArtifactJarSession.classByteStreamReads(jar),
+                    "concurrent inspectors must decompress each class entry at most once");
+            org.junit.jupiter.api.Assertions.assertEquals(
+                    1L,
+                    StaticSelectorVerifier.parseCountForTests() - parsesBefore,
+                    "concurrent inspectors must parse each class metadata at most once");
+        }
+    }
+
+    @Test
     void handoffTransfersOpenArchiveAcrossThreadsAndClosesOnClaimExit() throws Exception {
         final Path archive = writeJar("handoff.jar", "entry.txt", "v1");
         final JarFile premainJar;

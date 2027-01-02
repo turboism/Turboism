@@ -1,7 +1,7 @@
 package dev.turboism.bootstrap;
 
 import dev.turboism.compatibility.policy.ReviewedReleaseTable;
-import dev.turboism.exportsettings.ProtectedExportChooserProfile;
+import dev.turboism.exportsettings.host.ProtectedExportChooserProfile;
 import dev.turboism.mapping.verification.compat.CompatibilityResolution;
 import dev.turboism.mapping.verification.compat.HostIdentityProbe;
 import dev.turboism.mapping.verification.contract.CubismHostIdentity;

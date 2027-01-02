@@ -1,13 +1,17 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.contract.StaticSelector;
 import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
@@ -239,6 +243,75 @@ class HistoryDecoderCallSitesTest {
         assertTrue(selfOpened.isClosed());
     }
 
+    @Test
+    void safeInvokeAndSafeReadFieldReturnNullOnNullReceiverMissingAliasOrRuntimeException() {
+        final String owner = HostFixture.class.getName().replace('.', '/');
+        final VerifiedMemberResolver resolver = TestVerifiedResolvers.create(
+                "adapter.history.decoder.safe-helpers",
+                Set.of("history.decoder"),
+                List.of(
+                        method("test.ok", owner, "value", "()Ljava/lang/Object;"),
+                        method("test.boom", owner, "boom", "()Ljava/lang/Object;"),
+                        field("test.field", owner, "fieldValue", "Ljava/lang/Object;")),
+                HistoryDecoderCallSitesTest.class.getClassLoader());
+        final HostFixture fixture = new HostFixture();
+
+        assertEquals("ok", HistoryDecoderRuntime.safeInvoke(resolver, "test.ok", fixture));
+        assertNull(HistoryDecoderRuntime.safeInvoke(resolver, "test.ok", null));
+        assertNull(HistoryDecoderRuntime.safeInvoke(resolver, "test.missing", fixture));
+        assertNull(HistoryDecoderRuntime.safeInvoke(resolver, "test.boom", fixture));
+
+        assertEquals("field-ok", HistoryDecoderRuntime.safeReadField(resolver, "test.field", fixture));
+        assertNull(HistoryDecoderRuntime.safeReadField(resolver, "test.field", null));
+        assertNull(HistoryDecoderRuntime.safeReadField(resolver, "test.missing", fixture));
+        assertNull(HistoryDecoderRuntime.safeReadField(resolver, "test.field", "wrong-receiver"));
+
+        try (HistoryDecoderRuntime handles = HistoryDecoderRuntime.open(resolver)) {
+            assertEquals("ok", HistoryDecoderRuntime.safeInvoke(handles, "test.ok", fixture));
+            assertNull(HistoryDecoderRuntime.safeInvoke(handles, "test.ok", null));
+            assertNull(HistoryDecoderRuntime.safeInvoke(handles, "test.missing", fixture));
+            assertNull(HistoryDecoderRuntime.safeInvoke(handles, "test.boom", fixture));
+        }
+    }
+
+    @Test
+    void summarizeFormScopeReturnsNullWhenMapMissingAndSummarizesValidScopes() {
+        final String owner = HostFixture.class.getName().replace('.', '/');
+        final VerifiedMemberResolver resolver = TestVerifiedResolvers.create(
+                "adapter.history.decoder.form-scope",
+                Set.of("history.decoder"),
+                List.of(
+                        method(
+                                "cubism.editor-model.form-animation-set.form-map",
+                                owner,
+                                "formMap",
+                                "(Ljava/lang/Boolean;)Ljava/lang/Object;"),
+                        method(
+                                "cubism.editor-model.form-key-forms.keyframes",
+                                owner,
+                                "keyframes",
+                                "()Ljava/util/List;")),
+                HistoryDecoderCallSitesTest.class.getClassLoader());
+
+        final HostFixture emptyFixture = new HostFixture();
+        try (HistoryDecoderRuntime handles = HistoryDecoderRuntime.open(resolver)) {
+            assertNull(HistoryDecoderRuntime.summarizeFormScope(resolver, handles, emptyFixture, Boolean.FALSE));
+
+            final Map<String, Object> globalMap = new LinkedHashMap<>();
+            globalMap.put("a", List.of("k1", "k2"));
+            globalMap.put("b", Map.of("k3", "v3"));
+            globalMap.put("c", emptyFixture);
+            emptyFixture.globalMap = globalMap;
+
+            final HistoryDecoderRuntime.FormScopeSummary summary =
+                    HistoryDecoderRuntime.summarizeFormScope(resolver, handles, emptyFixture, Boolean.FALSE);
+            assertNotNull(summary);
+            assertEquals(3, summary.targets());
+            assertEquals(5, summary.keyframes());
+            assertFalse(summary.truncated());
+        }
+    }
+
     private static StaticSelector method(
             final String alias, final String owner, final String name, final String descriptor) {
         return new StaticSelector(
@@ -252,7 +325,23 @@ class HistoryDecoderCallSitesTest {
                 StaticSelector.ACCESS_STATIC);
     }
 
+    private static StaticSelector field(
+            final String alias, final String owner, final String name, final String descriptor) {
+        return new StaticSelector(
+                alias,
+                alias,
+                StaticSelector.Kind.FIELD,
+                owner,
+                name,
+                descriptor,
+                StaticSelector.ACCESS_PUBLIC,
+                StaticSelector.ACCESS_STATIC);
+    }
+
     public static final class HostFixture {
+        public Object fieldValue = "field-ok";
+        public Object globalMap;
+
         public Object obj() {
             return null;
         }
@@ -263,6 +352,22 @@ class HistoryDecoderCallSitesTest {
 
         public float num() {
             return 0.0F;
+        }
+
+        public Object value() {
+            return "ok";
+        }
+
+        public Object boom() {
+            throw new IllegalStateException("boom");
+        }
+
+        public Object formMap(final Boolean isLocal) {
+            return Boolean.TRUE.equals(isLocal) ? "not-a-map" : globalMap;
+        }
+
+        public List<String> keyframes() {
+            return List.of("f1", "f2");
         }
     }
 }

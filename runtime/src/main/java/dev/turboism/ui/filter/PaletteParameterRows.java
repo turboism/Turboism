@@ -31,18 +31,6 @@ final class PaletteParameterRows {
 
     private PaletteParameterRows() {}
 
-    static final String APP_INSTANCE = "cubism.editor-model.app-controller.instance";
-
-    static final String APP_MAIN_FRAME = "cubism.editor-model.app-controller.main-frame";
-
-    static final String MAIN_FRAME_PARAMETER_PALETTE = "cubism.editor-model.main-frame.parameter-palette";
-
-    static final String PARAMETER_PALETTE_VIEW = "cubism.editor-model.parameter-palette.view";
-
-    static final String PARAMETER_VIEW_OPERATION = "cubism.editor-model.parameter-palette-view.operation";
-
-    static final String PARAMETER_OPERATION_ROWS = "cubism.editor-model.parameter-operation.rows";
-
     /** Resolves the parameter viewport from exact row bindings, never from an unrelated JTree. */
     static JComponent findParameterRowsRoot(final PaletteFilterHostOperations host) {
         final dev.turboism.ui.appearance.control.PaletteAppearanceCoordinator source = host.parameterRows;

@@ -1,6 +1,10 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
+import dev.turboism.adapter.cubism.command.modeling.EditorCommandLifecycleHooks;
+import dev.turboism.adapter.cubism.command.modeling.VerifiedConvertIdLifecycleSupport;
+import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.mapping.verification.EditorCommandExtendedVerificationManifest;
 import dev.turboism.mapping.verification.resolver.VerifiedConstructorCallSite;
 import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
@@ -16,10 +20,12 @@ import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
 import dev.turboism.sdk.cubism.command.EditorShowViewerRequest;
 import dev.turboism.sdk.cubism.command.EditorValidateDeformerDialogRequest;
 import dev.turboism.sdk.cubism.command.EditorValidateParameterMappingDialogRequest;
+import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.DeformerValidationReport;
 import dev.turboism.sdk.cubism.model.ModelStatistics;
 import dev.turboism.sdk.cubism.model.ParameterMappingReport;
+import dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent;
 import java.awt.GraphicsEnvironment;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -142,6 +148,10 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
     private final VerifiedMemberResolver extendedCommandResolver;
     private final Supplier<CubismModel> activeModelSupplier;
     private final BooleanSupplier headlessChecker;
+    private volatile EditorCommandLifecycleHooks.ModelObjectLifecycle modelObjectLifecycle;
+    private volatile ParameterStructureLifecycleEvents parameterStructureLifecycleEvents;
+    private volatile Supplier<String> modelIdentitySupplier;
+    private volatile EditorCommandLifecycleHooks.ModelingCommandLifecycle modelingCommandLifecycle;
 
     VerifiedValidationAndToolsCommandExecutor(
             final VerifiedCommandSupport support, final VerifiedMemberResolver extendedCommandResolver) {
@@ -164,6 +174,29 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
         this.extendedCommandResolver = extendedCommandResolver;
         this.activeModelSupplier = activeModelSupplier;
         this.headlessChecker = headlessChecker == null ? GraphicsEnvironment::isHeadless : headlessChecker;
+    }
+
+    void bindModelObjectLifecycle(final EditorCommandLifecycleHooks.ModelObjectLifecycle lifecycle) {
+        this.modelObjectLifecycle = lifecycle;
+    }
+
+    void bindParameterStructureLifecycleEvents(
+            final ParameterStructureLifecycleEvents events, final Supplier<String> modelIdentitySupplier) {
+        this.parameterStructureLifecycleEvents = Objects.requireNonNull(events, "events");
+        this.modelIdentitySupplier = modelIdentitySupplier;
+    }
+
+    void bindModelingCommandLifecycle(final EditorCommandLifecycleHooks.ModelingCommandLifecycle lifecycle) {
+        this.modelingCommandLifecycle = lifecycle;
+    }
+
+    private EditorCommandResult executeWithModelingLifecycle(
+            final ModelingCommandLifecycleEvent.Operation operation,
+            final Optional<String> detail,
+            final String commandId,
+            final Supplier<EditorCommandResult> action) {
+        return EditorCommandLifecycleHooks.executeWithModelingLifecycle(
+                modelingCommandLifecycle, operation, detail, commandId, action);
     }
 
     @Override
@@ -347,8 +380,71 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
                     convertCallSite));
         }
         if (plannedChanges.isEmpty()) {
-            return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
+            return DeferredSemanticLifecycleScope.enterIfPresent(
+                    () -> new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId()),
+                    EditorCommandResult::executed);
         }
+        return VerifiedConvertIdLifecycleSupport.execute(
+                request,
+                plannedChanges,
+                PlannedIdChange::scope,
+                changes -> extractParameterIds(extended, changes),
+                modelObjectLifecycle,
+                adaptParameterStructureLifecycle(parameterStructureLifecycleEvents),
+                resolveModelIdentity(context.modelSource()),
+                () -> applyPlannedIdChanges(extended, context, request, plannedChanges));
+    }
+
+    static EditorCommandLifecycleHooks.ParameterStructureLifecycle adaptParameterStructureLifecycle(
+            final ParameterStructureLifecycleEvents events) {
+        if (events == null) {
+            return null;
+        }
+        return new EditorCommandLifecycleHooks.ParameterStructureLifecycle() {
+            @Override
+            public Optional<String> veto(
+                    final dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.Operation operation,
+                    final String modelIdentity,
+                    final List<ParameterId> parameterIds,
+                    final Optional<String> detail) {
+                return events.veto(operation, modelIdentity, parameterIds, Optional.empty(), detail);
+            }
+
+            @Override
+            public void before(
+                    final dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.Operation operation,
+                    final String modelIdentity,
+                    final List<ParameterId> parameterIds,
+                    final Optional<String> detail) {
+                events.before(operation, modelIdentity, parameterIds, Optional.empty(), detail);
+            }
+
+            @Override
+            public void on(
+                    final dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.Operation operation,
+                    final String modelIdentity,
+                    final List<ParameterId> parameterIds,
+                    final Optional<String> detail) {
+                events.on(operation, modelIdentity, parameterIds, Optional.empty(), detail);
+            }
+
+            @Override
+            public void after(
+                    final dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.Operation operation,
+                    final String modelIdentity,
+                    final List<ParameterId> parameterIds,
+                    final Optional<String> detail,
+                    final boolean succeeded) {
+                events.after(operation, modelIdentity, parameterIds, Optional.empty(), detail, succeeded);
+            }
+        };
+    }
+
+    private EditorCommandResult applyPlannedIdChanges(
+            final VerifiedMemberResolver extended,
+            final VerifiedCommandSupport.ModelingContext context,
+            final EditorConvertIdModelRequest request,
+            final List<PlannedIdChange> plannedChanges) {
         final List<PlannedIdChange> appliedChanges = new ArrayList<>(plannedChanges.size());
         final Set<EditorConvertIdModelRequest.TargetScope> modifiedScopes =
                 EnumSet.noneOf(EditorConvertIdModelRequest.TargetScope.class);
@@ -395,6 +491,34 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
                         refreshPanelsAfterIdConversion(extended, context.viewContext(), modifiedScopes);
                     }
                 });
+    }
+
+    private List<ParameterId> extractParameterIds(
+            final VerifiedMemberResolver extended, final List<PlannedIdChange> parameterChanges) {
+        final GeneratedCommandExtendedCallSites extendedSites = support.extendedCallSites(extended);
+        final List<ParameterId> ids = new ArrayList<>(parameterChanges.size());
+        for (PlannedIdChange change : parameterChanges) {
+            final Object raw = extendedSites.extendedIdGetIdString().invoke(change.oldId());
+            if (raw instanceof String idString && !idString.isBlank()) {
+                ids.add(new ParameterId(idString));
+            }
+        }
+        return List.copyOf(ids);
+    }
+
+    private String resolveModelIdentity(final Object modelSource) {
+        final Supplier<String> supplier = this.modelIdentitySupplier;
+        if (supplier != null) {
+            try {
+                final String identity = supplier.get();
+                if (identity != null && !identity.isBlank()) {
+                    return identity;
+                }
+            } catch (final RuntimeException ignored) {
+                // Fall back to process-local model identity when the canonical supplier is unavailable.
+            }
+        }
+        return "editor-model:" + Integer.toHexString(System.identityHashCode(modelSource));
     }
 
     private Map<EditorConvertIdModelRequest.TargetScope, List<?>> loadModelScopeItems(
@@ -627,29 +751,36 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
                     beforeSnapshot.stream().map(TrackCursorSnapshot::guid).toList();
             final List<Object> expectedGuids = extractParameterGuids(extended, parameters);
             if (currentGuids.equals(expectedGuids)) {
-                return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
+                return DeferredSemanticLifecycleScope.enterIfPresent(
+                        () -> new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId()),
+                        EditorCommandResult::executed);
             }
-            return support.executeCanvasSimpleUndoEdit(
-                    context,
+            return executeWithModelingLifecycle(
+                    ModelingCommandLifecycleEvent.Operation.REORGANIZE_VIEWER_TRACK_CURSOR_SETTINGS,
+                    Optional.of("parameters=" + parameters.size()),
                     request.commandId(),
-                    "Reorganize Track Cursor Settings",
-                    undoRegistrar -> {
-                        undoRegistrar.admit(viewerSetting);
-                        support.extendedCallSites(extended)
-                                .extendedViewerSettingReorganize()
-                                .invoke(viewerSetting, parameters);
-                    },
-                    () -> {
-                        final List<TrackCursorSnapshot> afterSnapshot =
-                                readViewerSettingSnapshot(extended, viewerSetting);
-                        if (!beforeSnapshot.equals(afterSnapshot)) {
-                            throw new VerifiedTypedEditorCommandOperations.RollbackFailed(
-                                    "showViewer reorganize rollback unverified: expected " + beforeSnapshot.size()
-                                            + " track cursor settings matching pre-edit state, observed "
-                                            + afterSnapshot.size(),
-                                    null);
-                        }
-                    });
+                    () -> support.executeCanvasSimpleUndoEdit(
+                            context,
+                            request.commandId(),
+                            "Reorganize Track Cursor Settings",
+                            undoRegistrar -> {
+                                undoRegistrar.admit(viewerSetting);
+                                support.extendedCallSites(extended)
+                                        .extendedViewerSettingReorganize()
+                                        .invoke(viewerSetting, parameters);
+                            },
+                            () -> {
+                                final List<TrackCursorSnapshot> afterSnapshot =
+                                        readViewerSettingSnapshot(extended, viewerSetting);
+                                if (!beforeSnapshot.equals(afterSnapshot)) {
+                                    throw new VerifiedTypedEditorCommandOperations.RollbackFailed(
+                                            "showViewer reorganize rollback unverified: expected "
+                                                    + beforeSnapshot.size()
+                                                    + " track cursor settings matching pre-edit state, observed "
+                                                    + afterSnapshot.size(),
+                                            null);
+                                }
+                            }));
         }
         if (extended == null
                 || !extended.authorizesFeature(

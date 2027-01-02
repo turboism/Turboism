@@ -2,6 +2,8 @@ package dev.turboism.mapping.verification;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import dev.turboism.adapter.cubism.optimization.modelupdate.ModelUpdateSkipTarget;
 import dev.turboism.adapter.cubism.optimization.modelupdate.incremental.IncrementalUpdateTarget;
 import dev.turboism.mapping.schema.HostTableValidator;
@@ -985,7 +987,8 @@ final class HostTableJarVerifier {
         final JsonNode sidecarRoot = memberBindingsPath != null ? MAPPER.readTree(memberBindingsPath.toFile()) : null;
         final JsonNode sidecarTablesNode = sidecarRoot != null ? sidecarRoot.path("tables") : null;
         final JsonNode sidecarCatalogNode = sidecarRoot != null ? sidecarRoot.path("catalog") : null;
-        final JsonNode hostSymbolsTable = hostSymbolsPath != null ? MAPPER.readTree(hostSymbolsPath.toFile()) : null;
+        final JsonNode hostSymbolsTable =
+                hostSymbolsPath != null ? readAndExpandHostTable(hostSymbolsPath, allVersions) : null;
 
         final Map<MissingKey, List<String>> missingByKey = new LinkedHashMap<>();
         final Set<String> missingDescriptorMembers = new TreeSet<>();
@@ -1085,7 +1088,7 @@ final class HostTableJarVerifier {
         for (Path tablePath : targetClassTablePaths) {
             verifyTable(
                     tablePath,
-                    MAPPER.readTree(tablePath.toFile()),
+                    readAndExpandHostTable(tablePath, allVersions),
                     symbolsNode,
                     hostSymbolsTable,
                     sidecarTablesNode,
@@ -1150,7 +1153,9 @@ final class HostTableJarVerifier {
         final JsonNode sidecarRoot = memberBindingsPath != null ? MAPPER.readTree(memberBindingsPath.toFile()) : null;
         final JsonNode sidecarTables = sidecarRoot != null ? sidecarRoot.path("tables") : null;
         final JsonNode sidecarCatalog = sidecarRoot != null ? sidecarRoot.path("catalog") : null;
-        final JsonNode hostSymbolsRoot = hostSymbolsPath != null ? MAPPER.readTree(hostSymbolsPath.toFile()) : null;
+        final List<String> allVersions = List.copyOf(inventoriesByVersion.keySet());
+        final JsonNode hostSymbolsRoot =
+                hostSymbolsPath != null ? readAndExpandHostTable(hostSymbolsPath, allVersions) : null;
         final Map<String, Path> targetTablesByName = indexByFileName(targetClassTablePaths);
 
         // Build per-version reverse lookup from resolved catalog class -> catalog identity contract spec.
@@ -1184,7 +1189,7 @@ final class HostTableJarVerifier {
 
             final Path sharedTargetTable = targetTablesByName.get(tableName);
             final JsonNode sharedTargetRoot =
-                    sharedTargetTable != null ? MAPPER.readTree(sharedTargetTable.toFile()) : null;
+                    sharedTargetTable != null ? readAndExpandHostTable(sharedTargetTable, allVersions) : null;
             final JsonNode sharedSidecarTable =
                     sidecarTables != null && sidecarTables.isObject() ? sidecarTables.get(tableName) : null;
 
@@ -1329,7 +1334,8 @@ final class HostTableJarVerifier {
                 catalogPath != null ? MAPPER.readTree(catalogPath.toFile()).path("symbols") : null;
         final JsonNode sidecarRoot = memberBindingsPath != null ? MAPPER.readTree(memberBindingsPath.toFile()) : null;
         final JsonNode sidecarTables = sidecarRoot != null ? sidecarRoot.path("tables") : null;
-        final JsonNode hostSymbolsRoot = hostSymbolsPath != null ? MAPPER.readTree(hostSymbolsPath.toFile()) : null;
+        final JsonNode hostSymbolsRoot =
+                hostSymbolsPath != null ? readAndExpandHostTable(hostSymbolsPath, versions) : null;
         final Map<String, Path> targetTablesByName = indexByFileName(targetClassTablePaths);
 
         int tablesChecked = 0;
@@ -1350,7 +1356,7 @@ final class HostTableJarVerifier {
 
             final Path sharedTargetTable = targetTablesByName.get(tableName);
             final JsonNode sharedTargetRoot =
-                    sharedTargetTable != null ? MAPPER.readTree(sharedTargetTable.toFile()) : null;
+                    sharedTargetTable != null ? readAndExpandHostTable(sharedTargetTable, versions) : null;
             final JsonNode sharedSidecarTable =
                     sidecarTables != null && sidecarTables.isObject() ? sidecarTables.get(tableName) : null;
 
@@ -1659,7 +1665,8 @@ final class HostTableJarVerifier {
         final JsonNode sidecarRoot = memberBindingsPath != null ? MAPPER.readTree(memberBindingsPath.toFile()) : null;
         final JsonNode sidecarTablesNode = sidecarRoot != null ? sidecarRoot.path("tables") : null;
         final JsonNode sidecarCatalogNode = sidecarRoot != null ? sidecarRoot.path("catalog") : null;
-        final JsonNode hostSymbolsTable = hostSymbolsPath != null ? MAPPER.readTree(hostSymbolsPath.toFile()) : null;
+        final JsonNode hostSymbolsTable =
+                hostSymbolsPath != null ? readAndExpandHostTable(hostSymbolsPath, allVersions) : null;
 
         final Map<MissingKey, List<String>> missingByKey = new LinkedHashMap<>();
         final Set<String> missingDescriptorMembers = new TreeSet<>();
@@ -1758,7 +1765,7 @@ final class HostTableJarVerifier {
         for (Path tablePath : targetClassTablePaths) {
             verifyTableSidecarOffline(
                     tablePath,
-                    MAPPER.readTree(tablePath.toFile()),
+                    readAndExpandHostTable(tablePath, allVersions),
                     symbolsNode,
                     hostSymbolsTable,
                     sidecarTablesNode,
@@ -4248,6 +4255,211 @@ final class HostTableJarVerifier {
             String reason,
             ClassIdentityContract classContract,
             boolean skipped) {}
+
+    private static JsonNode readAndExpandHostTable(final Path tablePath, final Collection<String> allVersions)
+            throws IOException {
+        final JsonNode raw = MAPPER.readTree(tablePath.toFile());
+        final JsonNode includesNode = raw.get("includes");
+        if (includesNode == null || !includesNode.isArray() || includesNode.isEmpty()) {
+            return raw;
+        }
+        final Path mappingRoot = resolveMappingRoot(tablePath);
+        return expandHostTableNode(tablePath, raw, mappingRoot, allVersions, new LinkedHashSet<>());
+    }
+
+    private static ObjectNode expandHostTableNode(
+            final Path tablePath,
+            final JsonNode raw,
+            final Path mappingRoot,
+            final Collection<String> allVersions,
+            final Set<Path> visiting)
+            throws IOException {
+        final Path normalized = tablePath.toAbsolutePath().normalize();
+        if (!visiting.add(normalized)) {
+            throw new IllegalStateException("Circular host table include detected at " + normalized);
+        }
+        try {
+            final List<JsonNode> expandedIncludes = new ArrayList<>();
+            final JsonNode includesNode = raw.get("includes");
+            if (includesNode != null && includesNode.isArray()) {
+                for (final JsonNode inc : includesNode) {
+                    if (inc == null || !inc.isTextual()) {
+                        continue;
+                    }
+                    final Path incPath = mappingRoot.resolve(inc.asText()).normalize();
+                    final JsonNode incRaw = MAPPER.readTree(incPath.toFile());
+                    final JsonNode incIncludes = incRaw.get("includes");
+                    if (incIncludes != null && incIncludes.isArray() && !incIncludes.isEmpty()) {
+                        expandedIncludes.add(expandHostTableNode(incPath, incRaw, mappingRoot, allVersions, visiting));
+                    } else {
+                        expandedIncludes.add(incRaw);
+                    }
+                }
+            }
+
+            final ObjectNode merged = MAPPER.createObjectNode();
+            if (raw.has("format")) {
+                merged.set("format", raw.get("format"));
+            }
+            if (raw.has("schemaVersion")) {
+                merged.set("schemaVersion", raw.get("schemaVersion"));
+            }
+            if (raw.has("supportedSince")) {
+                merged.set("supportedSince", raw.get("supportedSince"));
+            }
+
+            // Merge default classes in include order + local default
+            final LinkedHashSet<String> mergedDefaultClasses = new LinkedHashSet<>();
+            for (final JsonNode inc : expandedIncludes) {
+                addStringArray(inc.get("default"), mergedDefaultClasses);
+            }
+            addStringArray(raw.get("default"), mergedDefaultClasses);
+            final ArrayNode defaultArray = MAPPER.createArrayNode();
+            for (final String cls : mergedDefaultClasses) {
+                defaultArray.add(cls);
+            }
+            merged.set("default", defaultArray);
+
+            // Merge per-version class overrides
+            final ObjectNode mergedOverrides = MAPPER.createObjectNode();
+            for (final String version : allVersions) {
+                final LinkedHashSet<String> versionClasses = new LinkedHashSet<>();
+                for (final JsonNode inc : expandedIncludes) {
+                    addClassesForVersion(inc, version, versionClasses);
+                }
+                addClassesForVersion(raw, version, versionClasses);
+                if (!new ArrayList<>(versionClasses).equals(new ArrayList<>(mergedDefaultClasses))) {
+                    final ArrayNode arr = MAPPER.createArrayNode();
+                    for (final String cls : versionClasses) {
+                        arr.add(cls);
+                    }
+                    mergedOverrides.set(version, arr);
+                }
+            }
+            if (!mergedOverrides.isEmpty()) {
+                merged.set("overrides", mergedOverrides);
+            }
+
+            // Merge values.default and per-version values.overrides
+            final Map<String, JsonNode> mergedDefaultValues = new LinkedHashMap<>();
+            for (final JsonNode inc : expandedIncludes) {
+                final JsonNode incVals = inc.path("values").path("default");
+                if (incVals.isObject()) {
+                    incVals.fields().forEachRemaining(e -> mergedDefaultValues.put(e.getKey(), e.getValue()));
+                }
+            }
+            final JsonNode localDefVals = raw.path("values").path("default");
+            if (localDefVals.isObject()) {
+                localDefVals.fields().forEachRemaining(e -> mergedDefaultValues.put(e.getKey(), e.getValue()));
+            }
+
+            final ObjectNode mergedValueOverrides = MAPPER.createObjectNode();
+            for (final String version : allVersions) {
+                final Map<String, JsonNode> versionVals = new LinkedHashMap<>();
+                for (final JsonNode inc : expandedIncludes) {
+                    addValuesForVersion(inc, version, versionVals);
+                }
+                addValuesForVersion(raw, version, versionVals);
+                final ObjectNode diff = MAPPER.createObjectNode();
+                for (final Map.Entry<String, JsonNode> entry : versionVals.entrySet()) {
+                    final JsonNode defVal = mergedDefaultValues.get(entry.getKey());
+                    if (!Objects.equals(defVal, entry.getValue())) {
+                        diff.set(entry.getKey(), entry.getValue());
+                    }
+                }
+                for (final String defKey : mergedDefaultValues.keySet()) {
+                    if (!versionVals.containsKey(defKey)) {
+                        diff.putNull(defKey);
+                    }
+                }
+                if (!diff.isEmpty()) {
+                    mergedValueOverrides.set(version, diff);
+                }
+            }
+            if (!mergedDefaultValues.isEmpty() || !mergedValueOverrides.isEmpty()) {
+                final ObjectNode valuesObj = MAPPER.createObjectNode();
+                final ObjectNode defObj = MAPPER.createObjectNode();
+                mergedDefaultValues.forEach(defObj::set);
+                valuesObj.set("default", defObj);
+                if (!mergedValueOverrides.isEmpty()) {
+                    valuesObj.set("overrides", mergedValueOverrides);
+                }
+                merged.set("values", valuesObj);
+            }
+            return merged;
+        } finally {
+            visiting.remove(normalized);
+        }
+    }
+
+    private static void addStringArray(final JsonNode arrayNode, final Set<String> target) {
+        if (arrayNode != null && arrayNode.isArray()) {
+            for (final JsonNode item : arrayNode) {
+                if (item != null && item.isTextual()) {
+                    target.add(item.asText());
+                }
+            }
+        }
+    }
+
+    private static void addClassesForVersion(final JsonNode tableNode, final String version, final Set<String> target) {
+        final JsonNode overrides = tableNode.get("overrides");
+        if (overrides != null && overrides.isObject()) {
+            final Iterator<Map.Entry<String, JsonNode>> it = overrides.fields();
+            while (it.hasNext()) {
+                final Map.Entry<String, JsonNode> entry = it.next();
+                if (matchesVersionSpec(version, entry.getKey())) {
+                    addStringArray(entry.getValue(), target);
+                    return;
+                }
+            }
+        }
+        addStringArray(tableNode.get("default"), target);
+    }
+
+    private static void addValuesForVersion(
+            final JsonNode tableNode, final String version, final Map<String, JsonNode> target) {
+        final JsonNode valuesNode = tableNode.get("values");
+        if (valuesNode == null || !valuesNode.isObject()) {
+            return;
+        }
+        final JsonNode defNode = valuesNode.get("default");
+        if (defNode != null && defNode.isObject()) {
+            defNode.fields().forEachRemaining(e -> target.put(e.getKey(), e.getValue()));
+        }
+        final JsonNode overrides = valuesNode.get("overrides");
+        if (overrides != null && overrides.isObject()) {
+            final Iterator<Map.Entry<String, JsonNode>> it = overrides.fields();
+            while (it.hasNext()) {
+                final Map.Entry<String, JsonNode> entry = it.next();
+                if (matchesVersionSpec(version, entry.getKey())
+                        && entry.getValue().isObject()) {
+                    entry.getValue().fields().forEachRemaining(kv -> {
+                        if (kv.getValue() == null || kv.getValue().isNull()) {
+                            target.remove(kv.getKey());
+                        } else {
+                            target.put(kv.getKey(), kv.getValue());
+                        }
+                    });
+                }
+            }
+        }
+    }
+
+    private static Path resolveMappingRoot(final Path tableFile) {
+        Path cur = tableFile.toAbsolutePath().normalize().getParent();
+        while (cur != null) {
+            if (Files.isRegularFile(cur.resolve("host-class-catalog.json"))) {
+                return cur;
+            }
+            final Path candidate = cur.resolve("dev/turboism/mapping");
+            if (Files.isRegularFile(candidate.resolve("host-class-catalog.json"))) {
+                return candidate;
+            }
+            cur = cur.getParent();
+        }
+        return tableFile.toAbsolutePath().normalize().getParent();
+    }
 
     private record MissingKey(String tableName, String entryKey, String className) {}
 }

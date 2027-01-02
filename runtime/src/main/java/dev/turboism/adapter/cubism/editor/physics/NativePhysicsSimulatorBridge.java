@@ -48,7 +48,6 @@ public final class NativePhysicsSimulatorBridge {
     static final String UPDATE_MODEL_INSTANCES = "updateModelInstances";
 
     static final String PHYSICS_SETTINGS_SOURCE_CLASS = "com.live2d.cubism.doc.gameData.physics.CPhysicsSettingsSource";
-    static final String PHYSICS_SETTINGS_SET_CLASS = "com.live2d.cubism.doc.gameData.physics.CPhysicsSettingsSourceSet";
     static final String PHYSICS_SETTING_ID_CLASS = "com.live2d.cubism.doc.model.id.CPhysicsSettingId";
     static final String PARAMETER_SET_CLASS = "com.live2d.cubism.doc.model.param.CParameterSet";
     static final String PARAMETER_GUID_CLASS = "com.live2d.type.CParameterGuid";
@@ -59,8 +58,6 @@ public final class NativePhysicsSimulatorBridge {
     static final String GET_ID = "getId";
     static final String ID_STRING = "getIdString";
     static final String GET_NAME = "getName";
-    static final String SET_NAME = "setName";
-    static final String SET_ENABLE = "setEnable";
     static final String GET_ENABLE = "getEnable";
     static final String GET_GUID = "getGuid";
     static final String GUID_VALUE = "getUuidString";
@@ -73,10 +70,8 @@ public final class NativePhysicsSimulatorBridge {
     static final String GET_VERTICES = "getVertices";
     static final String GET_TOTAL_ANGLE = "getTotalAngle";
     static final String GET_PARAMETERS = "getParameters";
-    static final String GET_DEFAULT_VALUE = "getDefaultValue";
     static final String GET_MIN_VALUE = "getMinValue";
     static final String GET_MAX_VALUE = "getMaxValue";
-    static final String GET_VALUE = "getValue";
     static final String GET_TYPE = "getType";
     static final String GET_WEIGHT = "getWeight";
     static final String IS_REVERSE = "isReverse";
@@ -119,9 +114,6 @@ public final class NativePhysicsSimulatorBridge {
     static final int DEFAULT_CALCULATION_FPS = 120;
 
     static final String UNAVAILABLE = "Native Physics Simulator service is unavailable";
-
-    /** Sentinel distinguishing an absent arity overload from a host method that returned null. */
-    private static final Object MISSING = new Object();
 
     private static final System.Logger LOGGER = System.getLogger(NativePhysicsSimulatorBridge.class.getName());
     private static final String DEFAULT_MODEL_IDENTITY = "active-model";

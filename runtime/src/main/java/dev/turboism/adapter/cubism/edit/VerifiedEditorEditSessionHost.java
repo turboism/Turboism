@@ -667,6 +667,7 @@ public final class VerifiedEditorEditSessionHost implements EditorEditSessionHos
                                 case "cubism.editor-model.part-form.multiply-color" -> h.partFormMultiplyColor();
                                 case "cubism.editor-model.part-form.opacity" -> h.partFormOpacity();
                                 case "cubism.editor-model.part-form.screen-color" -> h.partFormScreenColor();
+                                case "cubism.editor-model.part-form.set-draw-order" -> h.partFormSetDrawOrder();
                                 case "cubism.editor-model.part-form.set-opacity" -> h.partFormSetOpacity();
                                 case "cubism.editor-model.part-handler.add-part-child" -> h.partHandlerAddPartChild();
                                 case "cubism.editor-model.part-id.value" -> h.partIdValue();

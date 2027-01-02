@@ -3,7 +3,7 @@ package dev.turboism.bootstrap.installer;
 import dev.turboism.adapter.cubism.bytecode.export.ProtectedExportChooserRedirectTransformer;
 import dev.turboism.bootstrap.HookInstallSession;
 import dev.turboism.bootstrap.VerifiedHookInstallerSupport;
-import dev.turboism.exportsettings.ProtectedExportChooserProfile;
+import dev.turboism.exportsettings.host.ProtectedExportChooserProfile;
 import dev.turboism.mapping.verification.contract.StaticSelector;
 import java.lang.instrument.Instrumentation;
 import java.lang.reflect.Modifier;

@@ -179,7 +179,9 @@ def r1_target_class_tables(root: Path) -> tuple[set[str], list[str]]:
             problems.append(f"{r1_TARGET_CLASSES_DIR}/{pin.name}: top-level object expected")
             continue
         try:
-            flat = class_pins.expand(document, ordered_admitted)
+            flat = class_pins.expand(
+                document, ordered_admitted, mapping_root=root / class_pins.MAPPING_DIR_REL
+            )
         except class_pins.ClassPinError as exc:
             problems.append(f"{r1_TARGET_CLASSES_DIR}/{pin.name}: {exc}")
             continue

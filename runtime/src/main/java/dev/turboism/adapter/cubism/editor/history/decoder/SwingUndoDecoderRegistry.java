@@ -51,6 +51,7 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
     static final int MAX_CHILDREN = 64;
     static final int MAX_NODES = 128;
     private static final String DEFAULT_PRESENTATION_NAME = "History entry";
+    private static final String POST_STATE_UNAVAILABLE_CODE = "history.detail.post-state-unavailable";
 
     /**
      * Execution context governing whether Tier-2 Swing undo decoders may invoke authorized
@@ -359,13 +360,14 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
 
             if (isExactInstance(resolver, EditorSwingHistorySliceLoader.NATIVE_BRIDGE_CLASS_ALIAS, edit)) {
                 final Optional<HistoryEntryDetail> bridged =
-                        decodeNativeBridge(resolver, edit, label, label, budget, depth);
+                        decodeNativeBridge(resolver, edit, label, label, context, budget, depth);
                 if (bridged.isPresent()) {
                     final HistoryEntryDetail detail = bridged.orElseThrow();
                     final boolean limited = detail.degradationCode()
                             .filter("history.swing.depth-or-node-limit"::equals)
                             .isPresent();
-                    return new SwingDecodeResult(label, significant, domain, detail, !limited);
+                    final boolean lazyPostStatePending = !limited && containsPendingPostState(detail, 0);
+                    return new SwingDecodeResult(label, significant, domain, detail, !limited, lazyPostStatePending);
                 }
             }
 
@@ -557,6 +559,7 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
             final Object edit,
             final String bridgeLabel,
             final String fallbackLabel,
+            final SwingUndoDecodeContext context,
             final DecodeBudget budget,
             final int depth) {
         if (!authorized(
@@ -588,9 +591,28 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
         if (activeNativeResolver.isEmpty()) {
             return Optional.empty();
         }
-        final NativeHistoryDecodeResult decoded =
-                nativeDecoders.decode(activeNativeResolver.orElseThrow(), wrapped, bridgeLabel);
+        final NativeHistoryDecodeResult decoded = nativeDecoders.decode(
+                activeNativeResolver.orElseThrow(), wrapped, bridgeLabel, context.allowLiveTargetPostState());
         return decoded.detail();
+    }
+
+    private static boolean containsPendingPostState(final HistoryEntryDetail detail, final int depth) {
+        if (detail == null || depth > MAX_DEPTH) {
+            return false;
+        }
+        if (detail.degradationCode().filter(POST_STATE_UNAVAILABLE_CODE::equals).isPresent()) {
+            return true;
+        }
+        final Optional<HistoryGroup> group = detail.group();
+        if (group.isEmpty()) {
+            return false;
+        }
+        for (final HistoryEntryDetail child : group.orElseThrow().children()) {
+            if (containsPendingPostState(child, depth + 1)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private Optional<CompoundProjection> projectChildGroup(

@@ -83,6 +83,7 @@ final class AsmVisitorContractCoverageTest {
      * production class initialization.
      */
     private static final Map<String, Set<String>> COMPANION_EMITTER_UNIT_CONTRACTS = Map.ofEntries(
+            Map.entry("bytecode/ui/ObjectContextMenuTransformerSupport.java", Set.of("object-context-menu")),
             Map.entry(
                     "customtree/CustomTreeBytecodeWeaver.java",
                     Set.of("deformer-tree-custom-object", "parts-tree-custom-object")),

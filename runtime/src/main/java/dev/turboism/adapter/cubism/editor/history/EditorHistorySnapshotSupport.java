@@ -135,7 +135,7 @@ final class EditorHistorySnapshotSupport {
                 .isPresent()) {
             return false;
         }
-        if (cached.lazyPostStatePending()) {
+        if (cached.lazyPostStatePending() || containsPendingPostState(cached.detail())) {
             if (undoObservedSinceCache) {
                 return false;
             }

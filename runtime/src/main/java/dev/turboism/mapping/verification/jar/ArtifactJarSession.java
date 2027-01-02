@@ -142,10 +142,44 @@ public final class ArtifactJarSession implements AutoCloseable {
     }
 
     /**
-     * Package-private read-only zero-copy access to cached entry bytes for trusted verification
-     * callers that never mutate the returned array.
+     * Checks whether {@code entryName} exists in {@code jar} without decompressing or cloning entry
+     * bytes.
+     *
+     * <p>When {@code jar} belongs to the active {@link ArtifactJarSession}, already-cached entries
+     * resolve in-memory without touching the archive central directory.</p>
+     *
+     * @param jar open archive to inspect
+     * @param entryName JAR entry path (e.g. {@code com/example/Foo.class})
+     * @return {@code true} when {@code entryName} exists in {@code jar}
+     * @throws IOException when the cached archive is closed
      */
-    static byte[] readClassBytesReadOnly(final JarFile jar, final String entryName) throws IOException {
+    public static boolean hasClassEntry(final JarFile jar, final String entryName) throws IOException {
+        Objects.requireNonNull(jar, "jar");
+        Objects.requireNonNull(entryName, "entryName");
+        final Binding active = CURRENT.get();
+        if (active != null) {
+            final CachedArchive cached = active.state.findByJar(jar);
+            if (cached != null) {
+                return cached.hasClassEntry(entryName);
+            }
+        }
+        return jar.getJarEntry(entryName) != null;
+    }
+
+    /**
+     * Read-only zero-copy access to cached entry bytes for trusted verification callers (such as
+     * ASM/classfile header parsing, method-shape comparison, and byte attestation) that never
+     * mutate the returned array.
+     *
+     * <p>Callers MUST NOT modify the returned {@code byte[]} or expose it to untrusted or mutating
+     * code. Returns {@code null} when {@code entryName} does not exist in {@code jar}.</p>
+     *
+     * @param jar open archive to read from
+     * @param entryName JAR entry path (e.g. {@code com/example/Foo.class})
+     * @return read-only entry bytes, or {@code null} if absent
+     * @throws IOException when reading the entry from the archive fails
+     */
+    public static byte[] readClassBytesReadOnly(final JarFile jar, final String entryName) throws IOException {
         Objects.requireNonNull(jar, "jar");
         Objects.requireNonNull(entryName, "entryName");
         final Binding active = CURRENT.get();
@@ -301,10 +335,37 @@ public final class ArtifactJarSession implements AutoCloseable {
     }
 
     /**
+     * Returns the session-scoped thread-safe class-metadata cache for {@code jar}, or a fresh
+     * {@link ConcurrentHashMap} when no session is active or {@code jar} is not session-managed.
+     *
+     * <p>The returned map stores only verified classfile metadata parsed from {@code jar} and does
+     * not permit {@code null} keys or values.</p>
+     *
+     * @param jar open archive whose session metadata cache should be returned
+     * @return session-scoped {@link ConcurrentHashMap} of parsed class metadata keyed by internal name
+     */
+    public static Map<String, StaticSelectorVerifier.ClassMetadata> metadataCache(final JarFile jar) {
+        Objects.requireNonNull(jar, "jar");
+        final Binding active = CURRENT.get();
+        if (active != null) {
+            final CachedArchive cached = active.state.findByJar(jar);
+            if (cached != null) {
+                return cached.metadataCache;
+            }
+        }
+        return new ConcurrentHashMap<>();
+    }
+
+    /**
      * Returns the session-scoped class-metadata map for {@code artifact}, or a fresh map when no
      * session is active.
+     *
+     * @param artifact path to the host JAR artifact
+     * @return mutable class-metadata cache for {@code artifact}
+     * @throws IOException if the artifact cannot be resolved
      */
-    static Map<String, StaticSelectorVerifier.ClassMetadata> metadataCache(final Path artifact) throws IOException {
+    public static Map<String, StaticSelectorVerifier.ClassMetadata> metadataCache(final Path artifact)
+            throws IOException {
         final Binding active = CURRENT.get();
         if (active == null) {
             return new HashMap<>();
@@ -823,6 +884,16 @@ public final class ArtifactJarSession implements AutoCloseable {
         private CachedArchive(final ArchiveStamp stamp, final JarFile jar) {
             this.stamp = stamp;
             this.jar = jar;
+        }
+
+        private boolean hasClassEntry(final String entryName) throws IOException {
+            if (closed) {
+                throw new IOException("Cached artifact archive is closed");
+            }
+            if (classBytesCache.containsKey(entryName)) {
+                return true;
+            }
+            return jar.getJarEntry(entryName) != null;
         }
 
         private byte[] readClassBytes(final String entryName) throws IOException {

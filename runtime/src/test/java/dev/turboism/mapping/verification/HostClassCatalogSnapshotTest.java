@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import dev.turboism.core.io.Sha256;
+import dev.turboism.internal.HostTableVersions;
 import dev.turboism.mapping.verification.contract.ReviewedResourceTable;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -38,7 +39,7 @@ class HostClassCatalogSnapshotTest {
      * digest and requires an explicit reviewed snapshot update.</p>
      */
     private static final String ALL_TABLES_SNAPSHOT_SHA256 =
-            "6595e468b1bf4ea23dc8f4b8bed77f595251fa256bd296dd7d747e81790dc427";
+            "9bce73dd651e3304371d90ca6b64d6a8e71930196ab093d43ae2a75aefb6734e";
 
     private static final String RAW_LIVE2D_PREFIX = "com/live2d/";
 
@@ -192,6 +193,61 @@ class HostClassCatalogSnapshotTest {
         assertEquals("c", ReviewedResourceTable.hostSymbol("nativePhysicsParameterOverview.rowDataField"));
         assertEquals("d", ReviewedResourceTable.hostSymbol("nativeDeformPathBridge.pointRefInitMethod"));
         assertEquals("f", ReviewedResourceTable.hostSymbol("nativeDeformPathBridge.pointRefClearMethod"));
+    }
+
+    @Test
+    void domainHostSymbolLookupMatchesAggregatedHostSymbols() {
+        assertEquals(
+                ReviewedResourceTable.hostSymbol("nativePhysicsParameterOverview.rowValueGetter"),
+                ReviewedResourceTable.domainHostSymbol(
+                        "physics-presets", "nativePhysicsParameterOverview.rowValueGetter"));
+        assertEquals(
+                ReviewedResourceTable.hostSymbol("5.3.05", "modelingGuide.cModelClass"),
+                ReviewedResourceTable.domainHostSymbol("modeling-guide", "5.3.05", "modelingGuide.cModelClass"));
+        assertTrue(ReviewedResourceTable.optionalDomainHostSymbol("modeling-guide", "5.3.05", "nonexistent.key")
+                .isEmpty());
+        assertEquals(
+                ReviewedResourceTable.hostSymbolValues("sceneBlending.animationGetter"),
+                ReviewedResourceTable.domainHostSymbolValues("scene-blending", "sceneBlending.animationGetter"));
+    }
+
+    @Test
+    void v3ParentSupportedVersionsMatchGeneratedBindingsAndIncludedTablesDoNotNarrowParentRange() throws Exception {
+        final Set<String> runtimeHostSymbolsVersions = ReviewedResourceTable.supportedVersions("host-symbols");
+        assertEquals(
+                runtimeHostSymbolsVersions,
+                HostTableVersions.supportedVersions("host-symbols"),
+                "Generated HostTableVersions must include host-symbols matching ReviewedResourceTable");
+        assertFalse(
+                HostTableVersions.supportedVersions("host-symbols", "modelingSelection.supportedSince")
+                        .isEmpty(),
+                "Generated HostTableVersions must include modelingSelection.supportedSince from included shards");
+
+        final Path mappingDir = Path.of("src/main/resources/dev/turboism/mapping");
+        final List<Path> v3Parents = new ArrayList<>();
+        v3Parents.add(mappingDir.resolve("host-symbols.json"));
+        try (Stream<Path> files = Files.list(TARGET_CLASSES_DIR)) {
+            files.filter(p -> p.toString().endsWith(".json")).sorted().forEach(v3Parents::add);
+        }
+        for (final Path parentFile : v3Parents) {
+            final JsonNode parentDoc = MAPPER.readTree(Files.readString(parentFile));
+            final JsonNode includes = parentDoc.get("includes");
+            if (includes == null || !includes.isArray()) {
+                continue;
+            }
+            for (final JsonNode inc : includes) {
+                final Path includedFile = mappingDir.resolve(inc.asText());
+                final JsonNode includedDoc = MAPPER.readTree(Files.readString(includedFile));
+                assertFalse(
+                        includedDoc.has("supportedSince")
+                                && !includedDoc.get("supportedSince").isNull(),
+                        "Included table "
+                                + inc.asText()
+                                + " referenced by "
+                                + parentFile.getFileName()
+                                + " must not declare supportedSince (parent supportedVersions is not intersected)");
+            }
+        }
     }
 
     private static List<String> scanValuesForRawLive2dPaths(

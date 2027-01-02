@@ -744,4 +744,114 @@ class ReviewedHostContractTest {
                 assertInstanceOf(Refused.class, ReviewedHostContract.resolve(alteredJar, List.of(candidate)));
         assertTrue(refused.reason().contains("shape mismatch"), refused.reason());
     }
+
+    @Test
+    void requiredMethodsGroupByOwnerAndReuseSessionCacheWithFailClosedOwnerCheck() throws Exception {
+        final String owner = "feature/GroupedOwner";
+        final ClassWriter writer = new ClassWriter(0);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, owner, null, "java/lang/Object", null);
+        for (final String method : List.of("alpha", "beta", "gamma")) {
+            final var mv = writer.visitMethod(Opcodes.ACC_PUBLIC, method, "()V", null, null);
+            mv.visitCode();
+            mv.visitInsn(Opcodes.RETURN);
+            mv.visitMaxs(0, 1);
+            mv.visitEnd();
+        }
+        writer.visitEnd();
+
+        final Path jar =
+                hostJar(REVIEWED_VERSION, REVIEWED_BUILD, Map.of(owner + ".class", writer.toByteArray()), Map.of());
+        final List<MethodSignatureSpec> requiredMethods = List.of(
+                new MethodSignatureSpec(owner, "alpha", "()V"),
+                new MethodSignatureSpec(owner, "beta", "()V"),
+                new MethodSignatureSpec(owner, "gamma", "()V"));
+        final Candidate<String> candidate =
+                new Candidate<>(REVIEWED_VERSION, "grouped", List.of(owner), List.of(), requiredMethods);
+
+        ReviewedHostContract.clearResolutionsForTests();
+        try (var session = dev.turboism.mapping.verification.jar.ArtifactJarSession.open();
+                var handle = dev.turboism.mapping.verification.jar.ArtifactJarSession.openJar(jar)) {
+            final Bound<String> bound =
+                    assertInstanceOf(Bound.class, ReviewedHostContract.resolve(jar, List.of(candidate)));
+            assertEquals(REVIEWED_VERSION, bound.sourceVersion());
+            assertTrue(
+                    dev.turboism.mapping.verification.jar.ArtifactJarSession.metadataCache(handle.jar())
+                            .containsKey(owner),
+                    "firstMissingRequiredMethod must populate session metadataCache for owner");
+        }
+
+        // Tampered class entry whose internal name does not match the JAR entry path must fail closed.
+        final ClassWriter mismatchedWriter = new ClassWriter(0);
+        mismatchedWriter.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "feature/Impostor", null, "java/lang/Object", null);
+        final var mv = mismatchedWriter.visitMethod(Opcodes.ACC_PUBLIC, "alpha", "()V", null, null);
+        mv.visitCode();
+        mv.visitInsn(Opcodes.RETURN);
+        mv.visitMaxs(0, 1);
+        mv.visitEnd();
+        mismatchedWriter.visitEnd();
+
+        final Path tamperedJar = hostJar(
+                REVIEWED_VERSION, REVIEWED_BUILD, Map.of(owner + ".class", mismatchedWriter.toByteArray()), Map.of());
+        final Refused<?> tamperedRefused = assertInstanceOf(
+                Refused.class,
+                ReviewedHostContract.resolve(
+                        tamperedJar,
+                        List.of(new Candidate<>(
+                                REVIEWED_VERSION,
+                                "grouped",
+                                List.of(owner),
+                                List.of(),
+                                List.of(new MethodSignatureSpec(owner, "alpha", "()V"))))));
+        assertTrue(tamperedRefused.reason().contains("absent"), tamperedRefused.reason());
+    }
+
+    @Test
+    void resolutionsCacheHandlesConcurrentBindingAndBoundedEviction() throws Exception {
+        ReviewedHostContract.clearResolutionsForTests();
+        final Path jar = hostJar(REVIEWED_VERSION, REVIEWED_BUILD, targetClasses(), Map.of());
+        final List<Candidate<String>> immutableCandidates = List.of(candidate(REVIEWED_VERSION));
+
+        // Concurrent bindings against the same artifact and immutable candidate list.
+        final int threads = 8;
+        final var pool = java.util.concurrent.Executors.newFixedThreadPool(threads);
+        final var gate = new java.util.concurrent.CountDownLatch(1);
+        final List<java.util.concurrent.Future<Resolution<String>>> futures = new java.util.ArrayList<>(threads);
+        try {
+            for (int i = 0; i < threads; i++) {
+                futures.add(pool.submit(() -> {
+                    gate.await();
+                    return ReviewedHostContract.resolve(jar, immutableCandidates);
+                }));
+            }
+            gate.countDown();
+            for (final var future : futures) {
+                final Bound<String> bound =
+                        assertInstanceOf(Bound.class, future.get(10, java.util.concurrent.TimeUnit.SECONDS));
+                assertEquals(REVIEWED_VERSION, bound.sourceVersion());
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+        assertEquals(1, ReviewedHostContract.cachedResolutionCountForTests());
+
+        // Mutable candidate lists must be defensively copied so subsequent mutation does not alias cache keys.
+        final List<Candidate<String>> mutable = new java.util.ArrayList<>(immutableCandidates);
+        final Bound<String> fromMutable = assertInstanceOf(Bound.class, ReviewedHostContract.resolve(jar, mutable));
+        assertEquals(REVIEWED_VERSION, fromMutable.sourceVersion());
+        mutable.clear();
+        assertInstanceOf(Refused.class, ReviewedHostContract.resolve(jar, mutable));
+
+        // Exceeding MAX_CACHED_RESOLUTIONS must bound the cache size cleanly.
+        final int limit = ReviewedHostContract.maxCachedResolutionsForTests();
+        for (int i = 0; i < limit + 32; i++) {
+            final List<Candidate<String>> distinct =
+                    List.of(new Candidate<>(REVIEWED_VERSION, "contract-" + i, List.of("feature/One", "feature/Two")));
+            final Bound<String> bound = assertInstanceOf(Bound.class, ReviewedHostContract.resolve(jar, distinct));
+            assertEquals("contract-" + i, bound.contract());
+        }
+        assertTrue(
+                ReviewedHostContract.cachedResolutionCountForTests() <= limit,
+                "RESOLUTIONS cache must stay bounded by MAX_CACHED_RESOLUTIONS: "
+                        + ReviewedHostContract.cachedResolutionCountForTests());
+    }
 }

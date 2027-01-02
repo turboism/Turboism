@@ -20,7 +20,6 @@ import java.util.Optional;
  */
 final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
 
-    private static final String POST_STATE_UNAVAILABLE = "history.detail.post-state-unavailable";
     private static final String ORIGINAL_SHAPE_NO_CHANGE = "history.detail.original-shape-no-change";
     private static final String UNDOABLE_CAN_REDO = "cubism.editor-history.semantic.undoable.can-redo";
 
@@ -141,7 +140,7 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
             final HistoryDecoderRuntime handles,
             final Object entry,
             final WriterFootprint.TargetCollector collector) {
-        final Object controller = safeInvoke(resolver, handles, AUTO_FACE_OBJ, entry);
+        final Object controller = HistoryDecoderRuntime.safeInvoke(handles, AUTO_FACE_OBJ, entry);
         if (controller == null) {
             collector.withholdSelf();
             return;
@@ -154,7 +153,7 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
             final HistoryDecoderRuntime handles,
             final Object entry,
             final WriterFootprint.TargetCollector collector) {
-        final Object deformer = safeInvoke(resolver, handles, ORIGINAL_SHAPE_DEFORMER, entry);
+        final Object deformer = HistoryDecoderRuntime.safeInvoke(handles, ORIGINAL_SHAPE_DEFORMER, entry);
         if (deformer == null) {
             collector.withholdSelf();
             return;
@@ -208,7 +207,7 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
             }
             final HistoryTarget target = new HistoryTarget("AUTO_FACE_DEFORMER", Optional.empty(), Optional.empty());
             if (after.isEmpty()) {
-                return postStateUnavailable(label, target);
+                return HistoryDecoderRuntime.targetWithoutPostState(label, target);
             }
             return NativeHistoryDecodeResult.decoded(SemanticHistoryDetailFactory.set(
                     label,
@@ -223,16 +222,18 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
 
     private static NativeHistoryDecodeResult decodeAutoYureManager(
             final VerifiedMemberResolver resolver, final Object entry, final String label) {
-        final Object rawDeformer = safeInvoke(resolver, AUTO_YURE_MANAGER_DEFORMER, entry);
-        final Object rawSource = rawDeformer == null ? null : safeInvoke(resolver, WARP_DEFORMER_SOURCE, rawDeformer);
+        final Object rawDeformer = HistoryDecoderRuntime.safeInvoke(resolver, AUTO_YURE_MANAGER_DEFORMER, entry);
+        final Object rawSource = rawDeformer == null
+                ? null
+                : HistoryDecoderRuntime.safeInvoke(resolver, WARP_DEFORMER_SOURCE, rawDeformer);
         final Optional<HistoryTarget> resolved = safeResolveModelTarget(resolver, rawSource);
         final Optional<String> paramId = resolveParameterId(resolver, entry);
         final HistoryTarget target =
                 resolved.orElseGet(() -> new HistoryTarget("AUTO_YURE", paramId, Optional.empty()));
         final String property = resolved.isPresent() ? "autoYureConfig" : "config";
 
-        final Object rawBefore = safeInvoke(resolver, AUTO_YURE_MANAGER_UNDO_STATUS, entry);
-        final Object rawAfter = safeInvoke(resolver, AUTO_YURE_MANAGER_REDO_STATUS, entry);
+        final Object rawBefore = HistoryDecoderRuntime.safeInvoke(resolver, AUTO_YURE_MANAGER_UNDO_STATUS, entry);
+        final Object rawAfter = HistoryDecoderRuntime.safeInvoke(resolver, AUTO_YURE_MANAGER_REDO_STATUS, entry);
         final Optional<String> before = summarizeAutoYureConfig(resolver, rawBefore, paramId);
         final Optional<String> after = summarizeAutoYureConfig(resolver, rawAfter, paramId);
 
@@ -248,18 +249,20 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
 
     private static NativeHistoryDecodeResult decodeAutoYureStatus(
             final VerifiedMemberResolver resolver, final Object entry, final String label) {
-        final Object rawParamGuid = safeInvoke(resolver, AUTO_YURE_STATUS_PARAM, entry);
+        final Object rawParamGuid = HistoryDecoderRuntime.safeInvoke(resolver, AUTO_YURE_STATUS_PARAM, entry);
         final String guid = rawParamGuid == null
                 ? ""
-                : ModelTargetProjection.semanticString(safeInvoke(resolver, GUID_VALUE, rawParamGuid));
+                : ModelTargetProjection.semanticString(
+                        HistoryDecoderRuntime.safeInvoke(resolver, GUID_VALUE, rawParamGuid));
         final HistoryTarget target =
                 new HistoryTarget("AUTO_YURE", guid.isEmpty() ? Optional.empty() : Optional.of(guid), Optional.empty());
 
-        final Object rawExtensions = safeInvoke(resolver, AUTO_YURE_STATUS_TARGET_EXTENSIONS, entry);
+        final Object rawExtensions =
+                HistoryDecoderRuntime.safeInvoke(resolver, AUTO_YURE_STATUS_TARGET_EXTENSIONS, entry);
         final Optional<Integer> targetCount =
                 rawExtensions instanceof List<?> list ? Optional.of(list.size()) : Optional.empty();
-        final Object rawBefore = safeInvoke(resolver, AUTO_YURE_STATUS_UNDO_CONFIG, entry);
-        final Object rawAfter = safeInvoke(resolver, AUTO_YURE_STATUS_REDO_CONFIG, entry);
+        final Object rawBefore = HistoryDecoderRuntime.safeInvoke(resolver, AUTO_YURE_STATUS_UNDO_CONFIG, entry);
+        final Object rawAfter = HistoryDecoderRuntime.safeInvoke(resolver, AUTO_YURE_STATUS_REDO_CONFIG, entry);
         final Optional<String> before = summarizeAutoYureStatusConfig(resolver, rawBefore, targetCount);
         final Optional<String> after = summarizeAutoYureStatusConfig(resolver, rawAfter, targetCount);
 
@@ -276,13 +279,13 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
     private static NativeHistoryDecodeResult decodeOriginalShape(
             final Object entry, final String label, final NativeHistoryDecodeContext context) {
         final VerifiedMemberResolver resolver = context.resolver();
-        final Object rawDeformerSource = safeInvoke(resolver, ORIGINAL_SHAPE_DEFORMER, entry);
+        final Object rawDeformerSource = HistoryDecoderRuntime.safeInvoke(resolver, ORIGINAL_SHAPE_DEFORMER, entry);
         final Optional<HistoryTarget> resolved = safeResolveModelTarget(resolver, rawDeformerSource);
         final HistoryTarget target =
                 resolved.orElseGet(() -> new HistoryTarget("DEFORMER", Optional.empty(), Optional.empty()));
 
-        final Object rawBefore = safeReadField(resolver, ORIGINAL_SHAPE_UNDO_BACKUP, entry);
-        final Object rawAfter = safeReadField(resolver, ORIGINAL_SHAPE_REDO_BACKUP, entry);
+        final Object rawBefore = HistoryDecoderRuntime.safeReadField(resolver, ORIGINAL_SHAPE_UNDO_BACKUP, entry);
+        final Object rawAfter = HistoryDecoderRuntime.safeReadField(resolver, ORIGINAL_SHAPE_REDO_BACKUP, entry);
         final LiveReadResult postState;
         if (rawAfter != null) {
             postState = LiveReadResult.present(rawAfter);
@@ -294,7 +297,7 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
             postState = LiveReadResult.unavailable();
         }
         if (postState.status() == LiveReadStatus.UNAVAILABLE) {
-            return postStateUnavailable(label, target);
+            return HistoryDecoderRuntime.targetWithoutPostState(label, target);
         }
         final HistoryEditContext editContext =
                 new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of());
@@ -320,7 +323,7 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
         }
         final Optional<String> after = summarizeOriginalShapeBackup(resolver, postState.shape());
         if (after.isEmpty()) {
-            return postStateUnavailable(label, target);
+            return HistoryDecoderRuntime.targetWithoutPostState(label, target);
         }
         if (rawBefore == null) {
             return NativeHistoryDecodeResult.decoded(new HistoryEntryDetail(
@@ -412,35 +415,24 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
         }
     }
 
-    private static NativeHistoryDecodeResult postStateUnavailable(final String label, final HistoryTarget target) {
-        return NativeHistoryDecodeResult.decoded(new HistoryEntryDetail(
-                label,
-                HistoryAction.DetailLevel.PARTIAL,
-                HistoryOrigin.hostUnattributed(),
-                List.of(target),
-                List.of(),
-                Optional.empty(),
-                Optional.of(POST_STATE_UNAVAILABLE)));
-    }
-
     private static Optional<String> summarizeAutoYureConfig(
             final VerifiedMemberResolver resolver, final Object config, final Optional<String> paramId) {
         if (config == null) {
             return Optional.empty();
         }
         final List<String> parts = new ArrayList<>(4);
-        final Object sync = safeInvoke(resolver, AUTO_YURE_CONFIG_SYNC, config);
+        final Object sync = HistoryDecoderRuntime.safeInvoke(resolver, AUTO_YURE_CONFIG_SYNC, config);
         if (sync instanceof Boolean b) {
             parts.add(HistoryVocabulary.encodeValueToken("AUTO_YURE_SYNC", HistoryVocabulary.encodeBoolean(b)));
         }
-        final Object rawRootDir = safeInvoke(resolver, AUTO_YURE_CONFIG_ROOT_DIR, config);
+        final Object rawRootDir = HistoryDecoderRuntime.safeInvoke(resolver, AUTO_YURE_CONFIG_ROOT_DIR, config);
         if (rawRootDir != null) {
             parts.add(HistoryVocabulary.encodeValueToken(
                     "AUTO_YURE_ROOT",
                     HistoryEnumValueEncoder.encodeOrUnknown(
                             HistoryEnumValueEncoder.Domain.YURE_ROOT_DIRECTION, rawRootDir)));
         }
-        final Object flip = safeInvoke(resolver, AUTO_YURE_CONFIG_FLIP, config);
+        final Object flip = HistoryDecoderRuntime.safeInvoke(resolver, AUTO_YURE_CONFIG_FLIP, config);
         if (flip instanceof Boolean b) {
             parts.add(HistoryVocabulary.encodeValueToken("AUTO_YURE_FLIP", HistoryVocabulary.encodeBoolean(b)));
         }
@@ -454,26 +446,26 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
             return Optional.empty();
         }
         final List<String> parts = new ArrayList<>();
-        final Object enabled = safeInvoke(resolver, AUTO_YURE_STATUS_CONFIG_ENABLED, config);
+        final Object enabled = HistoryDecoderRuntime.safeInvoke(resolver, AUTO_YURE_STATUS_CONFIG_ENABLED, config);
         if (enabled instanceof Boolean b) {
             parts.add(HistoryVocabulary.encodeValueToken("AUTO_YURE_ENABLED", HistoryVocabulary.encodeBoolean(b)));
         }
-        final Object sync = safeInvoke(resolver, AUTO_YURE_STATUS_CONFIG_SYNC, config);
+        final Object sync = HistoryDecoderRuntime.safeInvoke(resolver, AUTO_YURE_STATUS_CONFIG_SYNC, config);
         if (sync instanceof Boolean b) {
             parts.add(HistoryVocabulary.encodeValueToken("AUTO_YURE_SYNC", HistoryVocabulary.encodeBoolean(b)));
         }
-        final Object rawRootDir = safeInvoke(resolver, AUTO_YURE_STATUS_CONFIG_ROOT_DIR, config);
+        final Object rawRootDir = HistoryDecoderRuntime.safeInvoke(resolver, AUTO_YURE_STATUS_CONFIG_ROOT_DIR, config);
         if (rawRootDir != null) {
             parts.add(HistoryVocabulary.encodeValueToken(
                     "AUTO_YURE_ROOT",
                     HistoryEnumValueEncoder.encodeOrUnknown(
                             HistoryEnumValueEncoder.Domain.YURE_ROOT_DIRECTION, rawRootDir)));
         }
-        final Object flip = safeInvoke(resolver, AUTO_YURE_STATUS_CONFIG_FLIP, config);
+        final Object flip = HistoryDecoderRuntime.safeInvoke(resolver, AUTO_YURE_STATUS_CONFIG_FLIP, config);
         if (flip instanceof Boolean b) {
             parts.add(HistoryVocabulary.encodeValueToken("AUTO_YURE_FLIP", HistoryVocabulary.encodeBoolean(b)));
         }
-        final Object entries = safeInvoke(resolver, AUTO_YURE_STATUS_CONFIG_ENTRIES, config);
+        final Object entries = HistoryDecoderRuntime.safeInvoke(resolver, AUTO_YURE_STATUS_CONFIG_ENTRIES, config);
         if (entries instanceof List<?> list) {
             parts.add(HistoryVocabulary.encodeValueToken("AUTO_YURE_ENTRIES", Integer.toString(list.size())));
         }
@@ -488,24 +480,26 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
             return Optional.empty();
         }
         final List<String> parts = new ArrayList<>(4);
-        final Object available = safeInvoke(resolver, ORIGINAL_SHAPE_BACKUP_AVAILABLE, backup);
+        final Object available = HistoryDecoderRuntime.safeInvoke(resolver, ORIGINAL_SHAPE_BACKUP_AVAILABLE, backup);
         if (available instanceof Boolean b) {
             parts.add(
                     HistoryVocabulary.encodeValueToken("ORIGINAL_SHAPE_AVAILABLE", HistoryVocabulary.encodeBoolean(b)));
         }
-        final Object autoRefresh = safeInvoke(resolver, ORIGINAL_SHAPE_BACKUP_AUTO_REFRESH, backup);
+        final Object autoRefresh =
+                HistoryDecoderRuntime.safeInvoke(resolver, ORIGINAL_SHAPE_BACKUP_AUTO_REFRESH, backup);
         if (autoRefresh instanceof Boolean b) {
             parts.add(HistoryVocabulary.encodeValueToken(
                     "ORIGINAL_SHAPE_AUTO_REFRESH", HistoryVocabulary.encodeBoolean(b)));
         }
-        final Object rawMethod = safeInvoke(resolver, ORIGINAL_SHAPE_BACKUP_CREATION_METHOD, backup);
+        final Object rawMethod =
+                HistoryDecoderRuntime.safeInvoke(resolver, ORIGINAL_SHAPE_BACKUP_CREATION_METHOD, backup);
         if (rawMethod != null) {
             parts.add(HistoryVocabulary.encodeValueToken(
                     "ORIGINAL_SHAPE_METHOD",
                     HistoryEnumValueEncoder.encodeOrUnknown(
                             HistoryEnumValueEncoder.Domain.ORIGINAL_SHAPE_METHOD, rawMethod)));
         }
-        final Object positions = safeInvoke(resolver, ORIGINAL_SHAPE_BACKUP_POSITIONS, backup);
+        final Object positions = HistoryDecoderRuntime.safeInvoke(resolver, ORIGINAL_SHAPE_BACKUP_POSITIONS, backup);
         if (positions instanceof float[] coords) {
             parts.add(HistoryVocabulary.encodeValueToken("ORIGINAL_SHAPE_POSITIONS", Integer.toString(coords.length)));
         }
@@ -523,15 +517,16 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
     }
 
     private static Optional<String> resolveParameterId(final VerifiedMemberResolver resolver, final Object entry) {
-        final Object rawParam = safeInvoke(resolver, AUTO_YURE_MANAGER_PARAMETER, entry);
+        final Object rawParam = HistoryDecoderRuntime.safeInvoke(resolver, AUTO_YURE_MANAGER_PARAMETER, entry);
         if (rawParam == null) {
             return Optional.empty();
         }
-        final Object rawId = safeInvoke(resolver, PARAMETER_ID, rawParam);
+        final Object rawId = HistoryDecoderRuntime.safeInvoke(resolver, PARAMETER_ID, rawParam);
         if (rawId == null) {
             return Optional.empty();
         }
-        final String id = ModelTargetProjection.semanticString(safeInvoke(resolver, ID_VALUE, rawId));
+        final String id =
+                ModelTargetProjection.semanticString(HistoryDecoderRuntime.safeInvoke(resolver, ID_VALUE, rawId));
         return id.isEmpty() ? Optional.empty() : Optional.of(id);
     }
 
@@ -560,46 +555,6 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
                         resolver, EditorHistorySemanticSelectorContract.DEFORMER_ORIGINAL_SHAPE_REQUIRED_ALIASES)
                 && HistoryDecoderRuntime.withHandles(
                         resolver, handles -> handles.isExactClass(ORIGINAL_SHAPE_CLASS, entry));
-    }
-
-    private static Object safeInvoke(final VerifiedMemberResolver resolver, final String alias, final Object receiver) {
-        if (receiver == null || !resolver.hasAlias(alias)) {
-            return null;
-        }
-        try {
-            return HistoryDecoderRuntime.withHandles(
-                    resolver, handles -> safeInvoke(resolver, handles, alias, receiver));
-        } catch (RuntimeException unavailable) {
-            return null;
-        }
-    }
-
-    private static Object safeInvoke(
-            final VerifiedMemberResolver resolver,
-            final HistoryDecoderRuntime handles,
-            final String alias,
-            final Object receiver) {
-        if (receiver == null || !resolver.hasAlias(alias)) {
-            return null;
-        }
-        try {
-            return handles.catalogMethod(alias).invoke(receiver);
-        } catch (RuntimeException unavailable) {
-            return null;
-        }
-    }
-
-    private static Object safeReadField(
-            final VerifiedMemberResolver resolver, final String alias, final Object receiver) {
-        if (receiver == null || !resolver.hasAlias(alias)) {
-            return null;
-        }
-        try {
-            return HistoryDecoderRuntime.withHandles(
-                    resolver, handles -> handles.catalogField(alias).read(receiver));
-        } catch (RuntimeException unavailable) {
-            return null;
-        }
     }
 
     private static Optional<HistoryTarget> safeResolveModelTarget(

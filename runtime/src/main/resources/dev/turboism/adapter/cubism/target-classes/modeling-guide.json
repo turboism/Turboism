@@ -1,7 +1,8 @@
 {
-  "format": "turboism.host-table/v2",
-  "schemaVersion": 2,
-  "default": [ "@cubism.view.context.canvasController", "@cubism.view.context.actionManager.guideOwner", "@cubism.view.context.actionManager.N", "@cubism.doc.modeling.ui.guide.CGuide_Modeling", "@cubism.doc.modeling.ui.guide.CGuide_Modeling.GuideType", "@cubism.doc.modeling.ui.guide.CGuidesSetting", "@type.CGuideGuid", "@cubism.doc.model.CModelSource", "@cubism.view.context.CEViewContext_ModelingView", "@graphics.CImageCanvas", "@graphics3d.a.d", "@cubism.view.context.CEViewContext", "@cubism.doc.modeling.ui.guide.a" ],
+  "format": "turboism.host-table/v3",
+  "schemaVersion": 3,
+  "includes": [ "base-tables/cubism-model-source.json", "base-tables/cubism-view-context.json" ],
+  "default": [ "@cubism.view.context.canvasController", "@cubism.view.context.actionManager.guideOwner", "@cubism.view.context.actionManager.N", "@cubism.doc.modeling.ui.guide.CGuide_Modeling", "@cubism.doc.modeling.ui.guide.CGuide_Modeling.GuideType", "@cubism.doc.modeling.ui.guide.CGuidesSetting", "@type.CGuideGuid", "@cubism.view.context.CEViewContext_ModelingView", "@graphics.CImageCanvas", "@graphics3d.a.d", "@cubism.doc.modeling.ui.guide.a" ],
   "values": {
     "default": {
       "actionViewMethod": "ae",

@@ -84,7 +84,6 @@ public final class MatrixScratchBridge implements AutoCloseable {
 
     private static final String ENTITY_OWNER = "com/live2d/graphics3d/entity/GEntity";
     private static final String COMPONENTS_OWNER = "com/live2d/graphics3d/entity/Components";
-    private static final String VECTOR3_OWNER = "com/live2d/graphics3d/type/GVector3";
     private static final String GET_ENTITY_METHOD = "getEntity";
     private static final String GET_ENTITY_DESCRIPTOR = "()L" + ENTITY_OWNER + ";";
     private static final String GET_COMPONENTS_METHOD = "getComponents";
@@ -97,41 +96,19 @@ public final class MatrixScratchBridge implements AutoCloseable {
     private static final String LIST_SIZE_DESCRIPTOR = "()I";
     private static final String LIST_GET_METHOD = "get";
     private static final String LIST_GET_DESCRIPTOR = "(I)Ljava/lang/Object;";
-    private static final String GET_PARENT_METHOD = "getParentEntity";
-    private static final String GET_PARENT_DESCRIPTOR = "()L" + ENTITY_OWNER + ";";
     private static final String GET_TRANSFORM_METHOD = "getTransform";
     private static final String GET_TRANSFORM_DESCRIPTOR = "()L" + MatrixScratchTransformer.OWNER + ";";
-    private static final String GET_POSITION_METHOD = "getPosition";
-    private static final String GET_EULER_METHOD = "getEulerAngles";
-    private static final String GET_SCALE_METHOD = "getScale";
-    private static final String VECTOR3_DESCRIPTOR = "()L" + VECTOR3_OWNER + ";";
-    private static final String STATIC_MATRIX_DESCRIPTOR = "L" + MatrixScratchTransformer.MATRIX + ";";
-    private static final String MATRIX_CONSTRUCTOR_DESCRIPTOR = "()V";
     private static final String MATRIX_DATA_METHOD = OptimizationMeshHostNames.MATRIX_DATA_METHOD;
     private static final String MATRIX_DATA_DESCRIPTOR = "()[F";
-    private static final String VECTOR_X_METHOD = "getX";
-    private static final String VECTOR_Y_METHOD = "getY";
-    private static final String VECTOR_Z_METHOD = "getZ";
-    private static final String FLOAT_GETTER_DESCRIPTOR = "()F";
 
     private static final String OBJECT_INTERNAL = "java/lang/Object";
     private static final String OBJECT_ARRAY_DESCRIPTOR = "[Ljava/lang/Object;";
     private static final String INT_ARRAY_INTERNAL = "[I";
-    private static final String VAR_HANDLE_INTERNAL = "java/lang/invoke/VarHandle";
-    private static final String VAR_HANDLE_DESCRIPTOR = "L" + VAR_HANDLE_INTERNAL + ";";
-    private static final String FLOAT_INTERNAL = "java/lang/Float";
-    private static final String FLOAT_TO_RAW_BITS_METHOD = "floatToRawIntBits";
-    private static final String FLOAT_TO_RAW_BITS_DESCRIPTOR = "(F)I";
     private static final String CONSTRUCTOR_NAME = "<init>";
     private static final String VOID_DESCRIPTOR = "()V";
     private static final String BI_PREDICATE_INTERNAL = "java/util/function/BiPredicate";
     private static final String BI_FUNCTION_INTERNAL = "java/util/function/BiFunction";
     private static final String FUNCTION_INTERNAL = "java/util/function/Function";
-    private static final String CONSUMER_INTERNAL = "java/util/function/Consumer";
-    private static final String ACCESSOR_VAR_FIELD = "STATIC_MATRIX";
-    private static final String READ_NODE_METHOD = "readNode";
-    private static final String READ_NODE_DESCRIPTOR =
-            "(L" + MatrixScratchTransformer.OWNER + ";" + OBJECT_ARRAY_DESCRIPTOR + ")Z";
     private static final String TEST_METHOD = "test";
     private static final String TEST_DESCRIPTOR = "(Ljava/lang/Object;Ljava/lang/Object;)Z";
     private static final String FUNCTION_APPLY_METHOD = "apply";
@@ -139,19 +116,9 @@ public final class MatrixScratchBridge implements AutoCloseable {
     private static final String BI_FUNCTION_APPLY_DESCRIPTOR =
             "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;";
 
-    private static final float DEGREES_TO_RADIANS = (float) (Math.PI / 180.0);
     private static final float ZERO_F = 0.0f;
     private static final float ONE_F = 1.0f;
-    private static final int MATRIX_DIM = 4;
     static final int MATRIX_LENGTH = 16;
-    private static final int COL_0_OFFSET = 0;
-    private static final int COL_1_OFFSET = 4;
-    private static final int COL_2_OFFSET = 8;
-    private static final int COL_3_OFFSET = 12;
-    private static final int ROW_0 = 0;
-    private static final int ROW_1 = 1;
-    private static final int ROW_2 = 2;
-    private static final int ROW_3 = 3;
 
     static final int PACKET_BITS_INDEX = 0;
     static final int PACKET_STATIC_DATA_INDEX = 1;

@@ -91,10 +91,8 @@ public final class EditOverlayBridge implements AutoCloseable {
     private static final float BLACK_CORNER_SCALE = 1.0f;
     private static final int STEP_2D = 2;
     private static final int COORD_STRIDE = 2;
-    private static final int COLOR_STRIDE = 4;
     private static final int WEIGHT_MAP_INDICES_PER_CELL = 12;
     private static final int MAJOR_LINE_INDEX_FACTOR = 4;
-    private static final float WEIGHT_NEIGHBOR_DIVISOR = 4.0f;
     private static final float ZERO_F = 0.0f;
     private static final float ONE_F = 1.0f;
     private static final float WEIGHT_UNSET = Float.NaN;

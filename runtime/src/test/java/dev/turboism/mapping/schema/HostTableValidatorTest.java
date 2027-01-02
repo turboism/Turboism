@@ -1,6 +1,5 @@
 package dev.turboism.mapping.schema;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -22,9 +21,11 @@ class HostTableValidatorTest {
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final Path RESOURCES_ROOT = Path.of("src/main/resources");
     private static final Path TARGET_CLASSES_DIR = RESOURCES_ROOT.resolve("dev/turboism/adapter/cubism/target-classes");
-    private static final Path HOST_SYMBOLS_PATH = RESOURCES_ROOT.resolve("dev/turboism/mapping/host-symbols.json");
-    private static final Path HOST_CATALOG_PATH =
-            RESOURCES_ROOT.resolve("dev/turboism/mapping/host-class-catalog.json");
+    private static final Path MAPPING_DIR = RESOURCES_ROOT.resolve("dev/turboism/mapping");
+    private static final Path BASE_TABLES_DIR = MAPPING_DIR.resolve("base-tables");
+    private static final Path HOST_SYMBOLS_DIR = MAPPING_DIR.resolve("host-symbols");
+    private static final Path HOST_SYMBOLS_PATH = MAPPING_DIR.resolve("host-symbols.json");
+    private static final Path HOST_CATALOG_PATH = MAPPING_DIR.resolve("host-class-catalog.json");
 
     private static List<String> reviewedVersions() {
         return ReviewedHostArtifacts.all().stream()
@@ -52,7 +53,27 @@ class HostTableValidatorTest {
             }
         }
         allTables.put("host-symbols.json", MAPPER.readTree(Files.readString(HOST_SYMBOLS_PATH)));
-        assertEquals(82, allTables.size(), "Expected 81 target-classes tables + host-symbols.json");
+        if (Files.isDirectory(BASE_TABLES_DIR)) {
+            try (Stream<Path> files = Files.list(BASE_TABLES_DIR)) {
+                for (final Path file : files.filter(p -> p.toString().endsWith(".json"))
+                        .sorted()
+                        .toList()) {
+                    allTables.put(
+                            "base-tables/" + file.getFileName().toString(), MAPPER.readTree(Files.readString(file)));
+                }
+            }
+        }
+        if (Files.isDirectory(HOST_SYMBOLS_DIR)) {
+            try (Stream<Path> files = Files.list(HOST_SYMBOLS_DIR)) {
+                for (final Path file : files.filter(p -> p.toString().endsWith(".json"))
+                        .sorted()
+                        .toList()) {
+                    allTables.put(
+                            "host-symbols/" + file.getFileName().toString(), MAPPER.readTree(Files.readString(file)));
+                }
+            }
+        }
+        assertTrue(allTables.size() >= 82, "Expected at least 81 target-classes tables + host-symbols.json");
 
         final List<SchemaValidationError> errors = validator.validateAll(allTables);
         assertTrue(errors.isEmpty(), "Host table validation errors: " + errors);
@@ -408,5 +429,243 @@ class HostTableValidatorTest {
         assertTrue(
                 overlapErrors.stream().anyMatch(e -> e.code().equals("HOST_TABLE_OVERLAPPING_OVERRIDE")),
                 "Expected leading-zero equivalent versions 5.0.00 and 5.00.0 to overlap, got: " + overlapErrors);
+    }
+
+    @Test
+    void validatesV3IncludesAndRejectsV2Includes() throws Exception {
+        final HostTableValidator validator =
+                new HostTableValidator(reviewedVersions(), Set.of("sym.base", "sym.local"));
+
+        final JsonNode base = MAPPER.readTree("""
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": ["@sym.base"],
+                  "values": {
+                    "default": {
+                      "baseKey": "baseVal"
+                    }
+                  }
+                }
+                """);
+        final JsonNode validV3 = MAPPER.readTree("""
+                {
+                  "format": "turboism.host-table/v3",
+                  "schemaVersion": 3,
+                  "includes": ["base-tables/base.json"],
+                  "default": ["@sym.local"],
+                  "values": {
+                    "default": {
+                      "baseKey": "localOverride",
+                      "localKey": "localVal"
+                    }
+                  }
+                }
+                """);
+        final Map<String, JsonNode> tables = new LinkedHashMap<>();
+        tables.put("base-tables/base.json", base);
+        tables.put("consumer.json", validV3);
+
+        final List<SchemaValidationError> validErrors = validator.validateAll(tables);
+        assertTrue(validErrors.isEmpty(), "Expected valid v3 includes graph to pass: " + validErrors);
+
+        final JsonNode invalidV2WithIncludes = MAPPER.readTree("""
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "includes": ["base-tables/base.json"],
+                  "default": ["@sym.local"]
+                }
+                """);
+        final List<SchemaValidationError> v2Errors = validator.validate(invalidV2WithIncludes, "v2-includes.json");
+        assertTrue(
+                v2Errors.stream().anyMatch(e -> e.code().equals("HOST_TABLE_UNKNOWN_FIELD")),
+                "Expected v2 table with includes to be rejected, got: " + v2Errors);
+    }
+
+    @Test
+    void rejectsDirectAndIndirectIncludeCyclesUnknownIncludesDuplicateIncludesAndCrossShardValueConflicts()
+            throws Exception {
+        final HostTableValidator validator = new HostTableValidator(reviewedVersions(), Set.of("sym.a", "sym.b"));
+
+        // Direct self-cycle
+        final Map<String, JsonNode> selfCycle = new LinkedHashMap<>();
+        selfCycle.put("base-tables/self.json", MAPPER.readTree("""
+                {
+                  "format": "turboism.host-table/v3",
+                  "schemaVersion": 3,
+                  "includes": ["base-tables/self.json"],
+                  "default": ["@sym.a"]
+                }
+                """));
+        final List<SchemaValidationError> selfCycleErrors = validator.validateAll(selfCycle);
+        assertTrue(
+                selfCycleErrors.stream().anyMatch(e -> e.code().equals("HOST_TABLE_CYCLIC_INCLUDE")),
+                "Expected direct cycle error, got: " + selfCycleErrors);
+
+        // Indirect cycle A -> B -> A
+        final Map<String, JsonNode> indirectCycle = new LinkedHashMap<>();
+        indirectCycle.put("base-tables/a.json", MAPPER.readTree("""
+                {
+                  "format": "turboism.host-table/v3",
+                  "schemaVersion": 3,
+                  "includes": ["base-tables/b.json"],
+                  "default": ["@sym.a"]
+                }
+                """));
+        indirectCycle.put("base-tables/b.json", MAPPER.readTree("""
+                {
+                  "format": "turboism.host-table/v3",
+                  "schemaVersion": 3,
+                  "includes": ["base-tables/a.json"],
+                  "default": ["@sym.b"]
+                }
+                """));
+        final List<SchemaValidationError> indirectErrors = validator.validateAll(indirectCycle);
+        assertTrue(
+                indirectErrors.stream().anyMatch(e -> e.code().equals("HOST_TABLE_CYCLIC_INCLUDE")),
+                "Expected indirect cycle error, got: " + indirectErrors);
+
+        // Unknown include + duplicate include
+        final Map<String, JsonNode> badIncludes = new LinkedHashMap<>();
+        badIncludes.put("base-tables/ok.json", MAPPER.readTree("""
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": ["@sym.a"]
+                }
+                """));
+        badIncludes.put("consumer.json", MAPPER.readTree("""
+                {
+                  "format": "turboism.host-table/v3",
+                  "schemaVersion": 3,
+                  "includes": ["base-tables/ok.json", "base-tables/ok.json", "base-tables/missing.json"],
+                  "default": []
+                }
+                """));
+        final List<SchemaValidationError> badIncludeErrors = validator.validateAll(badIncludes);
+        assertTrue(
+                badIncludeErrors.stream().anyMatch(e -> e.code().equals("HOST_TABLE_DUPLICATE_INCLUDE")),
+                "Expected duplicate include error, got: " + badIncludeErrors);
+        assertTrue(
+                badIncludeErrors.stream().anyMatch(e -> e.code().equals("HOST_TABLE_UNKNOWN_INCLUDE")),
+                "Expected unknown include error, got: " + badIncludeErrors);
+
+        // Cross-shard duplicate values key conflict
+        final Map<String, JsonNode> conflictTables = new LinkedHashMap<>();
+        conflictTables.put("host-symbols/shard-a.json", MAPPER.readTree("""
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": ["@sym.a"],
+                  "values": {
+                    "default": {
+                      "sharedKey": "valA"
+                    }
+                  }
+                }
+                """));
+        conflictTables.put("host-symbols/shard-b.json", MAPPER.readTree("""
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": ["@sym.b"],
+                  "values": {
+                    "default": {
+                      "sharedKey": "valB"
+                    }
+                  }
+                }
+                """));
+        conflictTables.put("host-symbols.json", MAPPER.readTree("""
+                {
+                  "format": "turboism.host-table/v3",
+                  "schemaVersion": 3,
+                  "includes": ["host-symbols/shard-a.json", "host-symbols/shard-b.json"],
+                  "default": []
+                }
+                """));
+        final List<SchemaValidationError> conflictErrors = validator.validateAll(conflictTables);
+        assertTrue(
+                conflictErrors.stream().anyMatch(e -> e.code().equals("HOST_TABLE_CONFLICTING_INCLUDE_VALUE")),
+                "Expected cross-shard values key conflict error, got: " + conflictErrors);
+    }
+
+    @Test
+    void allowEmptyGuardrailRemainsStrictForClassOnlyTablesAndPermitsIncludesOrValuesTables() throws Exception {
+        final HostTableValidator validator = new HostTableValidator(reviewedVersions(), Set.of("sym.a"));
+
+        final JsonNode emptyDefaultClassOnly = MAPPER.readTree("""
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": []
+                }
+                """);
+        final List<SchemaValidationError> emptyDefaultErrors =
+                validator.validate(emptyDefaultClassOnly, "empty-default.json");
+        assertTrue(
+                emptyDefaultErrors.stream()
+                        .anyMatch(e -> e.code().equals("HOST_TABLE_EMPTY_CLASSES")
+                                && e.path().equals("default")),
+                "Expected HOST_TABLE_EMPTY_CLASSES for class-only empty default, got: " + emptyDefaultErrors);
+
+        final JsonNode emptyOverrideClassOnly = MAPPER.readTree("""
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": ["@sym.a"],
+                  "overrides": {
+                    "5.0.00": []
+                  }
+                }
+                """);
+        assertTrue(
+                validator
+                        .validate(emptyOverrideClassOnly, "empty-override.json")
+                        .isEmpty(),
+                "Empty override array should be permitted for version ranges where default classes do not exist");
+
+        final JsonNode valuesOnlyTable = MAPPER.readTree("""
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": [],
+                  "overrides": {
+                    "5.0.00": []
+                  },
+                  "values": {
+                    "default": {
+                      "k": "v"
+                    }
+                  }
+                }
+                """);
+        assertTrue(
+                validator.validate(valuesOnlyTable, "values-only.json").isEmpty(),
+                "Values-only table should allow empty default/override arrays");
+
+        final Map<String, JsonNode> includesTables = new LinkedHashMap<>();
+        includesTables.put("base-tables/base.json", MAPPER.readTree("""
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": ["@sym.a"]
+                }
+                """));
+        includesTables.put("v3-consumer.json", MAPPER.readTree("""
+                {
+                  "format": "turboism.host-table/v3",
+                  "schemaVersion": 3,
+                  "includes": ["base-tables/base.json"],
+                  "default": [],
+                  "overrides": {
+                    "5.0.00": []
+                  }
+                }
+                """));
+        assertTrue(
+                validator.validateAll(includesTables).isEmpty(),
+                "v3 table with includes should allow empty local default/override arrays");
     }
 }

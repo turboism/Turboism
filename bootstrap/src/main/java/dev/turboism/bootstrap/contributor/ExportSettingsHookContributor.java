@@ -6,8 +6,8 @@ import dev.turboism.bootstrap.HostClassLocator;
 import dev.turboism.bootstrap.installer.VerifiedExportSettingsHookInstaller;
 import dev.turboism.bootstrap.installer.VerifiedProtectedExportHookInstaller;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.exportsettings.ExportSettingsHostProfile;
-import dev.turboism.exportsettings.ProtectedExportChooserProfile;
+import dev.turboism.exportsettings.host.ExportSettingsHostProfile;
+import dev.turboism.exportsettings.host.ProtectedExportChooserProfile;
 import dev.turboism.kernel.KernelRuntime;
 import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 

@@ -283,6 +283,8 @@ abstract class BlendShapeHostSupport {
 
     Supplier<EditorAuthoringTransactionCoordinator.Binding> binding;
 
+    Supplier<EditorObjectReadCore.ReadSnapshotState> readSnapshot;
+
     String parameterGuid() {
         return text(call(GUID, call(PARAMETER_GUID, parameter)));
     }

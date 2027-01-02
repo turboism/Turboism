@@ -33,6 +33,8 @@ import org.objectweb.asm.Opcodes;
 final class ParameterControllerBakeReviewedArtifactsTest {
 
     private static final String BAKE_UTILS_INTERNAL = "com/live2d/cubism/doc/animation/paramCtrl/ParamCtrlBakeUtils";
+    private static final String RETIRED_MODAL_REFRESH_ALIAS =
+            "cubism.editor-model.param-ctrl-bake-utils.refresh-preview-cache";
     private static final List<String> BAKE_AND_PREVIEW_ALIASES = List.of(
             "cubism.editor-model.param-ctrl-bake-utils.instance",
             "cubism.editor-model.param-ctrl-bake-utils.bake-groups",
@@ -40,7 +42,7 @@ final class ParameterControllerBakeReviewedArtifactsTest {
             "cubism.editor-model.param-ctrl-bake-utils.clear-preview-cache",
             "cubism.editor-model.param-ctrl-bake-utils.preview-cache-frame",
             "cubism.editor-model.param-ctrl-bake-utils.preview-cache-range",
-            "cubism.editor-model.param-ctrl-bake-utils.refresh-preview-cache",
+            "cubism.editor-model.param-ctrl-bake-utils.refresh-preview-cache-frame",
             "cubism.editor-model.editor-window-holder.instance",
             "cubism.editor-model.editor-window-holder.active-frame");
 
@@ -66,6 +68,10 @@ final class ParameterControllerBakeReviewedArtifactsTest {
                 new StaticVerificationCli().verify(recordPath, artifact).allSelectorsVerified(),
                 version + " editor-model verification record must verify cleanly");
 
+        assertFalse(
+                hasSelector(record, RETIRED_MODAL_REFRESH_ALIAS),
+                version + " must not authorize retired modal " + RETIRED_MODAL_REFRESH_ALIAS);
+
         final boolean supportsParamCtrl = version.startsWith("5.2.") || version.startsWith("5.3.");
         try (var jar = new JarFile(artifact.toFile())) {
             if (!supportsParamCtrl) {
@@ -79,7 +85,7 @@ final class ParameterControllerBakeReviewedArtifactsTest {
                 return;
             }
 
-            // 5.2.00 through 5.3.05: all 9 aliases must be verified and present in the JAR.
+            // 5.2.00 through 5.3.05: all 9 active aliases must be verified and present in the JAR.
             for (final String alias : BAKE_AND_PREVIEW_ALIASES) {
                 assertTrue(hasSelector(record, alias), version + " must authorize " + alias);
             }
@@ -91,8 +97,8 @@ final class ParameterControllerBakeReviewedArtifactsTest {
                     selector(record, "cubism.editor-model.param-ctrl-bake-utils.preview-cache-frame");
             final StaticSelector rangeSel =
                     selector(record, "cubism.editor-model.param-ctrl-bake-utils.preview-cache-range");
-            final StaticSelector refreshSel =
-                    selector(record, "cubism.editor-model.param-ctrl-bake-utils.refresh-preview-cache");
+            final StaticSelector refreshFrameSel =
+                    selector(record, "cubism.editor-model.param-ctrl-bake-utils.refresh-preview-cache-frame");
             final StaticSelector holderFrameSel =
                     selector(record, "cubism.editor-model.editor-window-holder.active-frame");
 
@@ -102,7 +108,9 @@ final class ParameterControllerBakeReviewedArtifactsTest {
             assertTrue(declared.contains(clearSel.memberName() + clearSel.descriptor()), version + " clear cache");
             assertTrue(declared.contains(frameSel.memberName() + frameSel.descriptor()), version + " frame cache");
             assertTrue(declared.contains(rangeSel.memberName() + rangeSel.descriptor()), version + " range cache");
-            assertTrue(declared.contains(refreshSel.memberName() + refreshSel.descriptor()), version + " refresh");
+            assertTrue(
+                    declared.contains(refreshFrameSel.memberName() + refreshFrameSel.descriptor()),
+                    version + " headless per-frame refresh");
 
             final String expectedFrameCall = holderFrameSel.ownerInternalName()
                     + "."
@@ -120,12 +128,28 @@ final class ParameterControllerBakeReviewedArtifactsTest {
                             .anyMatch(c -> c.matches("com/live2d/util/a[EG]\\.c\\(\\)Lcom/live2d/util/a[EG]\\$c;")),
                     version + " bake method must contain synchronous headless invokeNow() branch");
 
-            // Refresh preview cache also checks B.H() (CFrame).
-            final Set<String> refreshCalls =
-                    methodCalls(bakeUtilsBytes, refreshSel.memberName(), refreshSel.descriptor());
-            assertTrue(
-                    refreshCalls.contains(expectedFrameCall),
-                    version + " refreshPreviewCache must guard against active CFrame via " + expectedFrameCall);
+            // Headless per-frame refresh (ParamCtrlBakeUtils.a(scene.a, int):PreviewFrameCache) must never
+            // reference CFrame (com/live2d/util/B.H), progress/modal helpers (com/live2d/util/aE, aG),
+            // modal window (com/live2d/ui/window/m), javax/swing/Timer, or permanent keyframes (CMutableSequence).
+            final Set<String> refreshFrameRefs = methodBytecodeReferences(
+                    bakeUtilsBytes, refreshFrameSel.memberName(), refreshFrameSel.descriptor());
+            assertFalse(
+                    refreshFrameRefs.contains(expectedFrameCall)
+                            || refreshFrameRefs.stream().anyMatch(r -> r.contains("com/live2d/util/B.H")),
+                    version + " refresh-preview-cache-frame must not reference CFrame (com/live2d/util/B.H)");
+            assertFalse(
+                    refreshFrameRefs.stream()
+                            .anyMatch(r -> r.contains("com/live2d/util/aE") || r.contains("com/live2d/util/aG")),
+                    version + " refresh-preview-cache-frame must not reference modal progress helpers (aE/aG)");
+            assertFalse(
+                    refreshFrameRefs.stream().anyMatch(r -> r.contains("com/live2d/ui/window/m")),
+                    version + " refresh-preview-cache-frame must not reference modal window com/live2d/ui/window/m");
+            assertFalse(
+                    refreshFrameRefs.stream().anyMatch(r -> r.contains("javax/swing/Timer")),
+                    version + " refresh-preview-cache-frame must not reference javax/swing/Timer");
+            assertFalse(
+                    refreshFrameRefs.stream().anyMatch(r -> r.contains("CMutableSequence")),
+                    version + " refresh-preview-cache-frame must not write permanent keyframes (CMutableSequence)");
 
             // Preview cache query & clear methods never write permanent keyframes.
             for (final StaticSelector nonDestructive : List.of(clearSel, frameSel, rangeSel)) {
@@ -207,5 +231,52 @@ final class ParameterControllerBakeReviewedArtifactsTest {
                         },
                         ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
         return calls;
+    }
+
+    private static Set<String> methodBytecodeReferences(
+            final byte[] bytes, final String target, final String targetDescriptor) {
+        final Set<String> refs = new HashSet<>();
+        new ClassReader(bytes)
+                .accept(
+                        new ClassVisitor(Opcodes.ASM9) {
+                            @Override
+                            public MethodVisitor visitMethod(
+                                    final int access,
+                                    final String name,
+                                    final String descriptor,
+                                    final String signature,
+                                    final String[] exceptions) {
+                                if (!name.equals(target) || !descriptor.equals(targetDescriptor)) {
+                                    return null;
+                                }
+                                return new MethodVisitor(Opcodes.ASM9) {
+                                    @Override
+                                    public void visitMethodInsn(
+                                            final int opcode,
+                                            final String owner,
+                                            final String name,
+                                            final String descriptor,
+                                            final boolean isInterface) {
+                                        refs.add(owner + "." + name + descriptor);
+                                    }
+
+                                    @Override
+                                    public void visitFieldInsn(
+                                            final int opcode,
+                                            final String owner,
+                                            final String name,
+                                            final String descriptor) {
+                                        refs.add(owner + "." + name + ":" + descriptor);
+                                    }
+
+                                    @Override
+                                    public void visitTypeInsn(final int opcode, final String type) {
+                                        refs.add(type);
+                                    }
+                                };
+                            }
+                        },
+                        ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        return refs;
     }
 }

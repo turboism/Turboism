@@ -154,7 +154,7 @@ public final class VerifiedAnimationAccelerationInstaller implements AutoCloseab
             throws Exception {
         verifyDependencies(target, source);
         final List<String> owners = target.rewrittenOwners();
-        final Map<String, byte[]> references = new LinkedHashMap<>();
+        final Map<String, byte[]> references = new LinkedHashMap<>(owners.size());
         for (final String internalName : owners) {
             references.put(internalName, source.referenceBytes(internalName));
         }
@@ -162,7 +162,7 @@ public final class VerifiedAnimationAccelerationInstaller implements AutoCloseab
                 new AnimationAccelerationTransformer(source.loader(), source.artifact(), references, target);
         final List<WeaveTarget> weaveTargets = new ArrayList<>(owners.size());
         for (final String internalName : owners) {
-            weaveTargets.add(source.target(
+            weaveTargets.add(source.targetVerifiedEntry(
                     internalName,
                     transformer,
                     transformer.expectedMatchesFor(internalName),
