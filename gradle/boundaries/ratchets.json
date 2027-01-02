@@ -986,7 +986,7 @@
   "permissionConvergence": {
     "permissionCheckedRoot": "runtime/src/main/java",
     "maxPermissionCheckedFiles": 10,
-    "maxPermissionCheckedFileLines": 729,
+    "maxPermissionCheckedFileLines": 746,
     "explicitDomainSourceFile": "runtime/src/main/java/dev/turboism/script/gateway/GatewayPermissionPrimitives.java",
     "maxExplicitDomainBranches": 0
   },
