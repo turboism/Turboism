@@ -325,7 +325,7 @@ public final class EditorObjectInspectorAccess extends EditorObjectInspectorRead
                 "Turboism: Set Glue Name",
                 "cubism.glue.name.set",
                 "name",
-                original == null ? "<unset>" : (String) original,
+                original == null ? UNSET_HISTORY_VALUE : (String) original,
                 requested,
                 () -> {
                     handles().glueSourceSetLocalName().invoke(value.source(), requested);
