@@ -1,10 +1,9 @@
 package dev.turboism.adapter.cubism.bytecode.ui;
 
-import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.util.function.BiFunction;
-import java.util.function.BooleanSupplier;
+import java.util.function.UnaryOperator;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
@@ -56,48 +55,38 @@ final class ObjectContextMenuTransformerSupport {
         }
     }
 
-    static byte[] rewriteInstanceMethod(
-            final byte[] classfileBuffer,
-            final ClassLoader expectedClassLoader,
-            final String methodName,
-            final String descriptor,
-            final MethodVisitorFactory methodVisitorFactory,
-            final BooleanSupplier shouldEmit) {
-        return AdapterBytecode.rewriteClass(
-                classfileBuffer,
-                expectedClassLoader,
-                writer -> new ClassVisitor(Opcodes.ASM9, writer) {
-                    private int classVersion;
+    static UnaryOperator<ClassVisitor> instanceMethodVisitor(
+            final String methodName, final String descriptor, final MethodVisitorFactory methodVisitorFactory) {
+        return writer -> new ClassVisitor(Opcodes.ASM9, writer) {
+            private int classVersion;
 
-                    @Override
-                    public void visit(
-                            final int version,
-                            final int access,
-                            final String name,
-                            final String signature,
-                            final String superName,
-                            final String[] interfaces) {
-                        this.classVersion = version;
-                        super.visit(version, access, name, signature, superName, interfaces);
-                    }
+            @Override
+            public void visit(
+                    final int version,
+                    final int access,
+                    final String name,
+                    final String signature,
+                    final String superName,
+                    final String[] interfaces) {
+                this.classVersion = version;
+                super.visit(version, access, name, signature, superName, interfaces);
+            }
 
-                    @Override
-                    public MethodVisitor visitMethod(
-                            final int access,
-                            final String name,
-                            final String methodDescriptor,
-                            final String signature,
-                            final String[] exceptions) {
-                        final MethodVisitor delegate =
-                                super.visitMethod(access, name, methodDescriptor, signature, exceptions);
-                        if ((access & Opcodes.ACC_STATIC) != 0
-                                || !methodName.equals(name)
-                                || !descriptor.equals(methodDescriptor)) {
-                            return delegate;
-                        }
-                        return methodVisitorFactory.wrap(delegate, classVersion);
-                    }
-                },
-                shouldEmit);
+            @Override
+            public MethodVisitor visitMethod(
+                    final int access,
+                    final String name,
+                    final String methodDescriptor,
+                    final String signature,
+                    final String[] exceptions) {
+                final MethodVisitor delegate = super.visitMethod(access, name, methodDescriptor, signature, exceptions);
+                if ((access & Opcodes.ACC_STATIC) != 0
+                        || !methodName.equals(name)
+                        || !descriptor.equals(methodDescriptor)) {
+                    return delegate;
+                }
+                return methodVisitorFactory.wrap(delegate, classVersion);
+            }
+        };
     }
 }

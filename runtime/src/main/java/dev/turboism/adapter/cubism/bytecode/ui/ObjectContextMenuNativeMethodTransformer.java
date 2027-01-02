@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.bytecode.ui;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.BytecodeContractTable;
@@ -64,59 +65,58 @@ public final class ObjectContextMenuNativeMethodTransformer implements ClassFile
 
     private byte[] transformMatched(final String className, final byte[] classfileBuffer) {
         final int[] returnPoints = {0};
-        final byte[] transformed = ObjectContextMenuTransformerSupport.rewriteInstanceMethod(
+        final byte[] transformed = AdapterBytecode.rewriteClass(
                 classfileBuffer,
                 expectedClassLoader,
-                methodName,
-                descriptor,
-                (delegate, classVersion) -> new MethodVisitor(Opcodes.ASM9, delegate) {
-                    @Override
-                    public void visitInsn(final int opcode) {
-                        if (opcode == Opcodes.ARETURN) {
-                            emitAugmentation();
-                            returnPoints[0]++;
-                        }
-                        super.visitInsn(opcode);
-                    }
+                ObjectContextMenuTransformerSupport.instanceMethodVisitor(
+                        methodName, descriptor, (delegate, classVersion) -> new MethodVisitor(Opcodes.ASM9, delegate) {
+                            @Override
+                            public void visitInsn(final int opcode) {
+                                if (opcode == Opcodes.ARETURN) {
+                                    emitAugmentation();
+                                    returnPoints[0]++;
+                                }
+                                super.visitInsn(opcode);
+                            }
 
-                    private void emitAugmentation() {
-                        final org.objectweb.asm.Label tryStart = new org.objectweb.asm.Label();
-                        final org.objectweb.asm.Label tryEnd = new org.objectweb.asm.Label();
-                        final org.objectweb.asm.Label callbackMissing = new org.objectweb.asm.Label();
-                        final org.objectweb.asm.Label handler = new org.objectweb.asm.Label();
-                        final org.objectweb.asm.Label complete = new org.objectweb.asm.Label();
-                        super.visitTryCatchBlock(tryStart, tryEnd, handler, "java/lang/Throwable");
-                        super.visitLabel(tryStart);
-                        super.visitInsn(Opcodes.DUP);
-                        SlotBridgeEmitter.emitGetSlot(mv, classVersion, PROPERTY_PREFIX + location.name());
-                        super.visitTypeInsn(Opcodes.CHECKCAST, "java/util/function/BiFunction");
-                        super.visitInsn(Opcodes.DUP);
-                        super.visitJumpInsn(Opcodes.IFNULL, callbackMissing);
-                        super.visitInsn(Opcodes.SWAP);
-                        super.visitVarInsn(Opcodes.ALOAD, 0);
-                        super.visitMethodInsn(
-                                Opcodes.INVOKEINTERFACE,
-                                "java/util/function/BiFunction",
-                                "apply",
-                                "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
-                                true);
-                        super.visitInsn(Opcodes.SWAP);
-                        super.visitInsn(Opcodes.POP);
-                        super.visitTypeInsn(
-                                Opcodes.CHECKCAST,
-                                Type.getReturnType(descriptor).getInternalName());
-                        super.visitJumpInsn(Opcodes.GOTO, tryEnd);
-                        super.visitLabel(callbackMissing);
-                        super.visitInsn(Opcodes.POP);
-                        super.visitInsn(Opcodes.POP);
-                        super.visitLabel(tryEnd);
-                        super.visitJumpInsn(Opcodes.GOTO, complete);
-                        super.visitLabel(handler);
-                        super.visitInsn(Opcodes.POP);
-                        super.visitInsn(Opcodes.ACONST_NULL);
-                        super.visitLabel(complete);
-                    }
-                },
+                            private void emitAugmentation() {
+                                final org.objectweb.asm.Label tryStart = new org.objectweb.asm.Label();
+                                final org.objectweb.asm.Label tryEnd = new org.objectweb.asm.Label();
+                                final org.objectweb.asm.Label callbackMissing = new org.objectweb.asm.Label();
+                                final org.objectweb.asm.Label handler = new org.objectweb.asm.Label();
+                                final org.objectweb.asm.Label complete = new org.objectweb.asm.Label();
+                                super.visitTryCatchBlock(tryStart, tryEnd, handler, "java/lang/Throwable");
+                                super.visitLabel(tryStart);
+                                super.visitInsn(Opcodes.DUP);
+                                SlotBridgeEmitter.emitGetSlot(mv, classVersion, PROPERTY_PREFIX + location.name());
+                                super.visitTypeInsn(Opcodes.CHECKCAST, "java/util/function/BiFunction");
+                                super.visitInsn(Opcodes.DUP);
+                                super.visitJumpInsn(Opcodes.IFNULL, callbackMissing);
+                                super.visitInsn(Opcodes.SWAP);
+                                super.visitVarInsn(Opcodes.ALOAD, 0);
+                                super.visitMethodInsn(
+                                        Opcodes.INVOKEINTERFACE,
+                                        "java/util/function/BiFunction",
+                                        "apply",
+                                        "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
+                                        true);
+                                super.visitInsn(Opcodes.SWAP);
+                                super.visitInsn(Opcodes.POP);
+                                super.visitTypeInsn(
+                                        Opcodes.CHECKCAST,
+                                        Type.getReturnType(descriptor).getInternalName());
+                                super.visitJumpInsn(Opcodes.GOTO, tryEnd);
+                                super.visitLabel(callbackMissing);
+                                super.visitInsn(Opcodes.POP);
+                                super.visitInsn(Opcodes.POP);
+                                super.visitLabel(tryEnd);
+                                super.visitJumpInsn(Opcodes.GOTO, complete);
+                                super.visitLabel(handler);
+                                super.visitInsn(Opcodes.POP);
+                                super.visitInsn(Opcodes.ACONST_NULL);
+                                super.visitLabel(complete);
+                            }
+                        }),
                 () -> returnPoints[0] == 1);
         if (transformed != null) {
             dev.turboism.runtime.log.RuntimeDiagnostics.info(
