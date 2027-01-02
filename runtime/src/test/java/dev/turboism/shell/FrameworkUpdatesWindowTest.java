@@ -90,6 +90,72 @@ class FrameworkUpdatesWindowTest {
         fail("Timed out waiting for UI state");
     }
 
+    /**
+     * Resizes {@code frame} to {@code expectedSize} and waits until X11/window-manager
+     * {@code ConfigureNotify} round-trips have settled without reverting the frame or content pane.
+     */
+    private static void awaitFrameSizeSettled(final javax.swing.JFrame frame, final java.awt.Dimension expectedSize)
+            throws Exception {
+        final java.awt.Container root = edt(frame::getContentPane);
+        final BlockingQueue<java.awt.Dimension> resizeEvents = new LinkedBlockingQueue<>();
+        final java.awt.event.ComponentListener listener = new java.awt.event.ComponentAdapter() {
+            @Override
+            public void componentResized(final java.awt.event.ComponentEvent event) {
+                resizeEvents.offer(frame.getSize());
+            }
+        };
+        edt(() -> {
+            frame.addComponentListener(listener);
+            root.addComponentListener(listener);
+            if (!frame.getSize().equals(expectedSize)) {
+                frame.setSize(expectedSize);
+            }
+            return null;
+        });
+        try {
+            final long deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            final long quietMillis = 150L;
+            while (System.nanoTime() < deadlineNanos) {
+                java.awt.Toolkit.getDefaultToolkit().sync();
+                SwingSync.flushEdt();
+                final java.awt.Dimension eventSize = resizeEvents.poll(quietMillis, TimeUnit.MILLISECONDS);
+                if (eventSize != null) {
+                    resizeEvents.clear();
+                    edt(() -> {
+                        if (!frame.getSize().equals(expectedSize)) {
+                            frame.setSize(expectedSize);
+                        }
+                        return null;
+                    });
+                    continue;
+                }
+                final boolean settled = edt(() -> {
+                    frame.validate();
+                    frame.getRootPane().validate();
+                    root.validate();
+                    if (!frame.getSize().equals(expectedSize)) {
+                        frame.setSize(expectedSize);
+                        return false;
+                    }
+                    final java.awt.Insets insets = frame.getInsets();
+                    return root.getWidth() == expectedSize.width - insets.left - insets.right
+                            && root.getHeight() == expectedSize.height - insets.top - insets.bottom;
+                });
+                if (settled && resizeEvents.isEmpty()) {
+                    return;
+                }
+            }
+            fail("Timed out waiting for frame size to settle at " + expectedSize + " (actual=" + edt(frame::getSize)
+                    + ")");
+        } finally {
+            edt(() -> {
+                frame.removeComponentListener(listener);
+                root.removeComponentListener(listener);
+                return null;
+            });
+        }
+    }
+
     private final class Fixture implements AutoCloseable {
         final AtomicLong nanos = new AtomicLong();
         final FakeFramework framework = new FakeFramework();
@@ -982,17 +1048,7 @@ class FrameworkUpdatesWindowTest {
                 return laid;
             });
             final java.awt.Dimension minSize = edt(frame::getMinimumSize);
-            final boolean needsResize = edt(() -> !frame.getSize().equals(minSize));
-            if (needsResize) {
-                SwingSync.awaitComponentResized(
-                        frame.getContentPane(), () -> frame.setSize(minSize), SwingSync.DEFAULT_TIMEOUT);
-                // Waits for X11 window manager ConfigureNotify round-trip before snapshotting bounds.
-                await(() -> edt(() -> frame.getSize().equals(minSize)));
-            }
-            java.awt.Toolkit.getDefaultToolkit().sync();
-            SwingSync.flushEdt();
-            java.awt.Toolkit.getDefaultToolkit().sync();
-            SwingSync.flushEdt();
+            awaitFrameSizeSettled(frame, minSize);
             final java.awt.Container root = edt(frame::getContentPane);
             final java.awt.Rectangle[] initialBounds = edt(() -> {
                 frame.validate();
