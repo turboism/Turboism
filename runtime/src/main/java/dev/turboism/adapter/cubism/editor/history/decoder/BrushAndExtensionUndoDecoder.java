@@ -133,8 +133,9 @@ final class BrushAndExtensionUndoDecoder implements NativeHistoryDecoder {
         }
         final Object brush = handles.structure().artPathBrushAddRemoveBrush().invoke(entry);
         final String id = brush == null ? "" : readGuid(handles, brush, BRUSH_GUID);
-        final String name =
-                brush == null ? "" : ModelTargetProjection.semanticString(safeInvoke(handles, BRUSH_NAME, brush));
+        final String name = brush == null
+                ? ""
+                : ModelTargetProjection.semanticString(HistoryDecoderRuntime.safeInvoke(handles, BRUSH_NAME, brush));
         return buildAddOrRemove(
                 label,
                 isAdd,
@@ -214,18 +215,10 @@ final class BrushAndExtensionUndoDecoder implements NativeHistoryDecoder {
     }
 
     private static String readGuid(final HistoryDecoderRuntime handles, final Object owner, final String guidAlias) {
-        final Object rawGuid = safeInvoke(handles, guidAlias, owner);
+        final Object rawGuid = HistoryDecoderRuntime.safeInvoke(handles, guidAlias, owner);
         if (rawGuid == null) {
             return "";
         }
-        return ModelTargetProjection.semanticString(safeInvoke(handles, GUID_VALUE, rawGuid));
-    }
-
-    private static Object safeInvoke(final HistoryDecoderRuntime handles, final String alias, final Object receiver) {
-        try {
-            return handles.catalogMethod(alias).invoke(receiver);
-        } catch (RuntimeException unavailable) {
-            return null;
-        }
+        return ModelTargetProjection.semanticString(HistoryDecoderRuntime.safeInvoke(handles, GUID_VALUE, rawGuid));
     }
 }

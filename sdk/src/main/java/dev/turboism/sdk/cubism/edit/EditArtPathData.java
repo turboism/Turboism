@@ -15,13 +15,15 @@ import java.util.Optional;
  *
  * <p>Official Live2D External API 1.1.0 defines no wire payload for ArtPath objects, so external
  * API routes still reject ArtPath targets while typed {@link EditSession} callers can inspect
- * verified ArtPath metadata.</p>
+ * verified ArtPath metadata. Direct construction enforces {@code drawOrder} in {@code [0, 1000]}
+ * and {@code opacity} in {@code [0.0, 100.0]} percent; runtime read paths clamp any out-of-range
+ * Cubism host form values into these bounds with a warning diagnostic.</p>
  *
  * @param name the name
  * @param parentId the parent ID
  * @param parentDeformerId the parent deformer ID
- * @param drawOrder the draw order
- * @param opacity the opacity
+ * @param drawOrder the draw order in {@code [0, 1000]}
+ * @param opacity the opacity percentage in {@code [0.0, 100.0]} ({@code 100.0} = fully opaque)
  * @param brushGuid the brush guid
  * @param curveType the curve type
  * @param controlPointCount the control point count
@@ -192,13 +194,14 @@ public record EditArtPathData(
     }
 
     /**
-     * Validates non-null fields, finite opacity, and non-negative control-point count.
+     * Validates non-null fields, draw order in {@code [0, 1000]}, opacity percentage in
+     * {@code [0.0, 100.0]}, and non-negative control-point count.
      *
      * @param name ArtPath display name
      * @param parentId containing Part ID, or empty when attached to the root part
      * @param parentDeformerId parent Deformer ID, or empty when undeformed
-     * @param drawOrder ArtPath draw order
-     * @param opacity finite ArtPath opacity
+     * @param drawOrder ArtPath draw order in {@code [0, 1000]}
+     * @param opacity ArtPath opacity percentage in {@code [0.0, 100.0]} ({@code 100.0} = fully opaque)
      * @param brushGuid assigned brush GUID, or empty when unset
      * @param curveType curve algorithm name, or empty when unavailable
      * @param controlPointCount non-negative control-point count
@@ -214,8 +217,11 @@ public record EditArtPathData(
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(parentId, "parentId");
         Objects.requireNonNull(parentDeformerId, "parentDeformerId");
-        if (!Double.isFinite(opacity)) {
-            throw new IllegalArgumentException("opacity must be finite");
+        if (drawOrder < 0 || drawOrder > 1000) {
+            throw new IllegalArgumentException("drawOrder must be in [0, 1000], got: " + drawOrder);
+        }
+        if (!Double.isFinite(opacity) || opacity < 0.0 || opacity > 100.0) {
+            throw new IllegalArgumentException("opacity must be in [0.0, 100.0] percent, got: " + opacity);
         }
         Objects.requireNonNull(brushGuid, "brushGuid");
         Objects.requireNonNull(curveType, "curveType");

@@ -1,0 +1,5 @@
+{
+  "format": "turboism.host-table/v2",
+  "schemaVersion": 2,
+  "default": [ "@graphics3d.GCamera", "@graphics3d.component.GLineRenderer", "@graphics3d.component.GMeshRenderer", "@graphics3d.component.GTransform", "@graphics3d.material.GMaterial", "@graphics3d.mesh.a", "@graphics3d.shader.GShader", "@graphics3d.type.GMatrix44" ]
+}

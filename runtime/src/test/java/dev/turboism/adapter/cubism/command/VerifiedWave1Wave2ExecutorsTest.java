@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
@@ -2656,7 +2657,12 @@ class VerifiedWave1Wave2ExecutorsTest {
         assertEquals(null, host.modelTrackA.mouthFormAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_IN));
         assertEquals(null, host.modelTrackA.readOnlyAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_IN));
         host.undoManager.undo();
-        assertEquals(null, host.modelTrackA.mouthOpenAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_IN));
+        assertEquals(
+                EditorFadeSettingRequest.INHERIT_MILLIS,
+                host.modelTrackA.mouthOpenAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_IN));
+        assertEquals(
+                EditorFadeSettingRequest.INHERIT_MILLIS,
+                host.modelTrackA.mouthOpenAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_OUT));
         host.undoManager.redo();
         assertEquals(120, host.modelTrackA.mouthOpenAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_IN));
 
@@ -2742,7 +2748,12 @@ class VerifiedWave1Wave2ExecutorsTest {
         host.targetScene1.undoManager.undo();
         assertEquals(10, host.targetScene1.movieInfo.fadeIn);
         assertEquals(20, host.targetScene1.movieInfo.fadeOut);
-        assertEquals(null, host.targetScene1.modelTrackA.mouthOpenAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_IN));
+        assertEquals(
+                EditorFadeSettingRequest.INHERIT_MILLIS,
+                host.targetScene1.modelTrackA.mouthOpenAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_IN));
+        assertEquals(
+                EditorFadeSettingRequest.INHERIT_MILLIS,
+                host.targetScene1.modelTrackA.mouthOpenAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_OUT));
         host.targetScene1.undoManager.redo();
         assertEquals(250, host.targetScene1.movieInfo.fadeIn);
         assertEquals(500, host.targetScene1.movieInfo.fadeOut);
@@ -3033,6 +3044,146 @@ class VerifiedWave1Wave2ExecutorsTest {
                 EditorCommandResult.Status.UNAVAILABLE,
                 noSlice.execute(new EditorLipSyncRequest("HeroModel", false, false))
                         .status());
+    }
+
+    @Test
+    void fadeSettingAndReflectFadeUndoAndRollbackRestoreSentinelForUnsetAndPreserveNonNullValues() {
+        final FakeAnimationHost host = new FakeAnimationHost();
+        final VerifiedEditorCommandAdapter adapter53 = host.adapter("5.3.05");
+
+        // FakeAttr.setOptionParam enforces Kotlin non-null parameter contract matching ICMvAttr.setOptionParam.
+        assertThrows(NullPointerException.class, () -> host.modelTrackA.mouthOpenAttr.setOptionParam(null, 100));
+        assertThrows(
+                NullPointerException.class,
+                () -> host.modelTrackA.mouthOpenAttr.setOptionParam(FakeEffectCompanion.KEY_FADE_IN, null));
+
+        // 1. Parameter-level FADE_SETTING with initial null options: undo restores INHERIT_MILLIS (-1).
+        host.editMode.selector.selectedGuids.clear();
+        host.editMode.selector.selectedGuids.add(host.modelTrackA.getGuid());
+        host.sceneSource.timelineInfo.activeTrack = host.modelTrackA;
+        host.sceneSource.timelineInfo.selectedAttrs.clear();
+        host.sceneSource.timelineInfo.selectedAttrs.add(host.modelTrackA.mouthOpenAttr);
+        assertEquals(null, host.modelTrackA.mouthOpenAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_IN));
+        assertEquals(null, host.modelTrackA.mouthOpenAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_OUT));
+
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorFadeSettingRequest(
+                                180, 260, EditorFadeSettingRequest.FadeScope.SELECTED_PARAMETERS))
+                        .status());
+        assertEquals(180, host.modelTrackA.mouthOpenAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_IN));
+        assertEquals(260, host.modelTrackA.mouthOpenAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_OUT));
+
+        host.undoManager.undo();
+        assertEquals(
+                EditorFadeSettingRequest.INHERIT_MILLIS,
+                host.modelTrackA.mouthOpenAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_IN));
+        assertEquals(
+                EditorFadeSettingRequest.INHERIT_MILLIS,
+                host.modelTrackA.mouthOpenAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_OUT));
+
+        // 2. Parameter-level FADE_SETTING failure rollback when initial options are null:
+        // mouthFormAttr has null options; fail on fadeOut write after fadeIn was written and verify rollback to -1.
+        host.sceneSource.timelineInfo.selectedAttrs.clear();
+        host.sceneSource.timelineInfo.selectedAttrs.add(host.modelTrackA.mouthFormAttr);
+        assertEquals(null, host.modelTrackA.mouthFormAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_IN));
+        assertEquals(null, host.modelTrackA.mouthFormAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_OUT));
+        final int undoPosBeforeParamFail = host.undoManager.pos;
+        host.modelTrackA.mouthFormAttr.failNextSetOptionKey = FakeEffectCompanion.KEY_FADE_OUT;
+        assertEquals(
+                EditorCommandResult.Status.FAILED,
+                adapter53
+                        .execute(new EditorFadeSettingRequest(
+                                210, 320, EditorFadeSettingRequest.FadeScope.SELECTED_PARAMETERS))
+                        .status());
+        assertEquals(undoPosBeforeParamFail, host.undoManager.pos, "undo position must roll back on param failure");
+        assertEquals(
+                EditorFadeSettingRequest.INHERIT_MILLIS,
+                host.modelTrackA.mouthFormAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_IN));
+        assertEquals(
+                EditorFadeSettingRequest.INHERIT_MILLIS,
+                host.modelTrackA.mouthFormAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_OUT));
+
+        // 3. Parameter-level FADE_SETTING with non-null previous values (0, positive ms, -1): undo restores verbatim.
+        host.modelTrackA.mouthOpenAttr.setOptionParam(FakeEffectCompanion.KEY_FADE_IN, 0);
+        host.modelTrackA.mouthOpenAttr.setOptionParam(FakeEffectCompanion.KEY_FADE_OUT, 450);
+        host.modelTrackA.mouthFormAttr.setOptionParam(
+                FakeEffectCompanion.KEY_FADE_IN, EditorFadeSettingRequest.INHERIT_MILLIS);
+        host.modelTrackA.mouthFormAttr.setOptionParam(FakeEffectCompanion.KEY_FADE_OUT, "275");
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorFadeSettingRequest(
+                                500, 600, EditorFadeSettingRequest.FadeScope.ALL_TRACK_PARAMETERS))
+                        .status());
+        assertEquals(500, host.modelTrackA.mouthOpenAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_IN));
+        assertEquals(600, host.modelTrackA.mouthOpenAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_OUT));
+        assertEquals(500, host.modelTrackA.mouthFormAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_IN));
+        assertEquals(600, host.modelTrackA.mouthFormAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_OUT));
+
+        host.undoManager.undo();
+        assertEquals(0, host.modelTrackA.mouthOpenAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_IN));
+        assertEquals(450, host.modelTrackA.mouthOpenAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_OUT));
+        assertEquals(
+                EditorFadeSettingRequest.INHERIT_MILLIS,
+                host.modelTrackA.mouthFormAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_IN));
+        assertEquals("275", host.modelTrackA.mouthFormAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_OUT));
+
+        // 4. Cross-scene REFLECT_FADE multi-scene failure rollback when target attrs start as null and non-null.
+        host.movieInfo.fadeIn = 300;
+        host.movieInfo.fadeOut = 400;
+        host.modelTrackA.mouthOpenAttr.setOptionParam(FakeEffectCompanion.KEY_FADE_IN, 150);
+        host.modelTrackA.mouthOpenAttr.setOptionParam(FakeEffectCompanion.KEY_FADE_OUT, 250);
+        host.modelTrackA.mouthFormAttr.setOptionParam(FakeEffectCompanion.KEY_FADE_IN, 350);
+        host.modelTrackA.mouthFormAttr.setOptionParam(FakeEffectCompanion.KEY_FADE_OUT, 450);
+
+        // Scene2: mouthOpenAttr unset (null), mouthFormAttr has non-null (0, 90).
+        assertEquals(null, host.targetScene1.modelTrackA.mouthOpenAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_IN));
+        assertEquals(
+                null, host.targetScene1.modelTrackA.mouthOpenAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_OUT));
+        host.targetScene1.modelTrackA.mouthFormAttr.setOptionParam(FakeEffectCompanion.KEY_FADE_IN, 0);
+        host.targetScene1.modelTrackA.mouthFormAttr.setOptionParam(FakeEffectCompanion.KEY_FADE_OUT, 90);
+
+        // Scene3: mouthOpenAttr unset (null), fails on fadeOut write after fadeIn is written.
+        assertEquals(null, host.targetScene2.modelTrackA.mouthOpenAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_IN));
+        assertEquals(
+                null, host.targetScene2.modelTrackA.mouthOpenAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_OUT));
+        host.targetScene2.modelTrackA.mouthOpenAttr.failNextSetOptionKey = FakeEffectCompanion.KEY_FADE_OUT;
+
+        final int s1UndoBefore = host.targetScene1.undoManager.pos;
+        final int s2UndoBefore = host.targetScene2.undoManager.pos;
+        final int s1SceneFadeInBefore = host.targetScene1.movieInfo.fadeIn;
+        final int s1SceneFadeOutBefore = host.targetScene1.movieInfo.fadeOut;
+        final int s2SceneFadeInBefore = host.targetScene2.movieInfo.fadeIn;
+        final int s2SceneFadeOutBefore = host.targetScene2.movieInfo.fadeOut;
+
+        assertEquals(
+                EditorCommandResult.Status.FAILED,
+                adapter53
+                        .execute(new EditorReflectFadeRequest(true, true, Optional.of("HeroModel"), List.of()))
+                        .status());
+
+        assertEquals(s1UndoBefore, host.targetScene1.undoManager.pos, "committed Scene2 undo pos must roll back");
+        assertEquals(s2UndoBefore, host.targetScene2.undoManager.pos, "failed Scene3 undo pos must roll back");
+        assertEquals(s1SceneFadeInBefore, host.targetScene1.movieInfo.fadeIn);
+        assertEquals(s1SceneFadeOutBefore, host.targetScene1.movieInfo.fadeOut);
+        assertEquals(s2SceneFadeInBefore, host.targetScene2.movieInfo.fadeIn);
+        assertEquals(s2SceneFadeOutBefore, host.targetScene2.movieInfo.fadeOut);
+        assertEquals(
+                EditorFadeSettingRequest.INHERIT_MILLIS,
+                host.targetScene1.modelTrackA.mouthOpenAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_IN));
+        assertEquals(
+                EditorFadeSettingRequest.INHERIT_MILLIS,
+                host.targetScene1.modelTrackA.mouthOpenAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_OUT));
+        assertEquals(0, host.targetScene1.modelTrackA.mouthFormAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_IN));
+        assertEquals(90, host.targetScene1.modelTrackA.mouthFormAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_OUT));
+        assertEquals(
+                EditorFadeSettingRequest.INHERIT_MILLIS,
+                host.targetScene2.modelTrackA.mouthOpenAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_IN));
+        assertEquals(
+                EditorFadeSettingRequest.INHERIT_MILLIS,
+                host.targetScene2.modelTrackA.mouthOpenAttr.getOptionParam(FakeEffectCompanion.KEY_FADE_OUT));
     }
 
     @Test
@@ -9257,6 +9408,7 @@ class VerifiedWave1Wave2ExecutorsTest {
         private final FakeAttrId id;
         private final boolean editable;
         final Map<String, Object> options = new java.util.HashMap<>();
+        String failNextSetOptionKey;
         private final Object defaultValue;
         final java.util.TreeMap<Integer, Object> frameValues = new java.util.TreeMap<>();
         final FakeMutableSequence valueData = new FakeMutableSequence();
@@ -9306,11 +9458,13 @@ class VerifiedWave1Wave2ExecutorsTest {
         }
 
         public void setOptionParam(final String key, final Object value) {
-            if (value == null) {
-                options.remove(key);
-            } else {
-                options.put(key, value);
+            Objects.requireNonNull(key, "key");
+            Objects.requireNonNull(value, "value");
+            if (key.equals(failNextSetOptionKey)) {
+                failNextSetOptionKey = null;
+                throw new IllegalStateException("Simulated setOptionParam failure for " + key);
             }
+            options.put(key, value);
         }
 
         AttrSnapshot snapshot() {

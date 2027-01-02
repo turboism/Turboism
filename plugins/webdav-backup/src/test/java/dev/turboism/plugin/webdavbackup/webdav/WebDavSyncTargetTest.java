@@ -16,8 +16,12 @@ import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import org.junit.jupiter.api.AfterEach;
@@ -825,6 +829,45 @@ class WebDavSyncTargetTest {
                 incomplete.getMessage().contains("incomplete")
                         || incomplete.getMessage().contains("exhausted"),
                 "truncated stream must fail closed, got: " + incomplete.getMessage());
+    }
+
+    @Test
+    void verifyAsyncSucceedsAndCancelsInFlightRequestPromptly() throws Exception {
+        try (WebDavSyncTarget target =
+                new WebDavSyncTarget(config(true, 0, 0, "/async-ok", "", ""), diagnostics::add)) {
+            target.verifyAsync().get(5, TimeUnit.SECONDS);
+            assertTrue(requests.contains("MKCOL /async-ok"));
+            assertTrue(requests.contains("PROPFIND /async-ok"));
+        }
+
+        final CountDownLatch requestReceived = new CountDownLatch(1);
+        final CountDownLatch releaseServer = new CountDownLatch(1);
+        server.createContext("/slow-probe", exchange -> {
+            requestReceived.countDown();
+            try {
+                releaseServer.await(10, TimeUnit.SECONDS);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            } finally {
+                exchange.close();
+            }
+        });
+
+        try (WebDavSyncTarget slowTarget =
+                new WebDavSyncTarget(config(true, 0, 0, "/slow-probe", "", ""), diagnostics::add)) {
+            final CompletableFuture<Void> future = slowTarget.verifyAsync();
+            assertTrue(requestReceived.await(5, TimeUnit.SECONDS), "probe request should reach server");
+            assertFalse(future.isDone(), "probe must remain in flight while server hangs");
+
+            final long cancelStartNanos = System.nanoTime();
+            assertTrue(future.cancel(true), "verifyAsync future must be cancelable");
+            assertTrue(future.isCancelled(), "future must report cancelled immediately");
+            assertThrows(CancellationException.class, future::join);
+            final long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - cancelStartNanos);
+            assertTrue(elapsedMs < 2000L, "cancellation must complete promptly without waiting for timeout");
+        } finally {
+            releaseServer.countDown();
+        }
     }
 
     private long countMethod(final String method) {

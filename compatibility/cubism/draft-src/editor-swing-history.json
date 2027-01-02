@@ -590,13 +590,13 @@
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-b.slot-3.opaque": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-b.slot-3.before": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-b.slot-4.opaque": [
+    "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-b.slot-4.after": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -2054,6 +2054,12 @@
         "template": 1
       }
     ],
+    "cubism.editor-swing-history.legacy-ui.point-shape-fill.get-stroke-color": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-swing-history.legacy-ui.registry.lookup": [
       {
         "versions": "5.0.00-5.3.05",
@@ -3021,6 +3027,12 @@
       }
     ],
     "cubism.editor-swing-history.summary.draw-data.target-base-data-id": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.summary.i-color.get-color": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
