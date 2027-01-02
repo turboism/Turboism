@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.editor.history.SwingUndoBridge;
 import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderRegistry.SwingUndoDecodeContext;
 import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
 import dev.turboism.mapping.verification.StaticSelector;
@@ -161,6 +162,60 @@ final class SwingUndoLazyPostStateDecoderTest {
         assertEquals(
                 Optional.of(HistoryVocabulary.encodeValueToken("MOVIE_TRACK_BOUNDS", "41", "51", "61")),
                 postUndoSnapshot.detail().changes().get(0).after());
+
+        // 4) After redo() resets canRedo() to false, SNAPSHOT_PROJECTION still preserves FULL via weak identity set
+        ((UndoableEdit) edit).redo();
+        assertFalse(((UndoableEdit) edit).canRedo());
+        final SwingUndoDecoderRegistry.SwingDecodeResult postRedoSnapshot =
+                registry.decode(resolver, edit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.FULL, postRedoSnapshot.detail().detailLevel());
+        assertFalse(postRedoSnapshot.lazyPostStatePending());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("MOVIE_TRACK_BOUNDS", "41", "51", "61")),
+                postRedoSnapshot.detail().changes().get(0).after());
+
+        // 5) Hook-marked undo() followed directly by redo() or die() (no intermediate snapshot while canRedo()==true)
+        final Object hookRedoEdit = editClass.getDeclaredConstructor().newInstance();
+        setField(hookRedoEdit, trackFieldSel.memberName(), track);
+        setField(hookRedoEdit, beforeStartSel.memberName(), 10);
+        setField(hookRedoEdit, beforeOffsetSel.memberName(), 20);
+        setField(hookRedoEdit, beforeDurSel.memberName(), 30);
+        setField(hookRedoEdit, afterStartSel.memberName(), 42);
+        setField(hookRedoEdit, afterOffsetSel.memberName(), 52);
+        setField(hookRedoEdit, afterDurSel.memberName(), 62);
+        ((UndoableEdit) hookRedoEdit).undo();
+        SwingUndoBridge.markLazyPrimitiveAfterPopulated(hookRedoEdit);
+        ((UndoableEdit) hookRedoEdit).redo();
+        assertFalse(((UndoableEdit) hookRedoEdit).canRedo());
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult hookRedoSnapshot =
+                registry.decode(resolver, hookRedoEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.FULL, hookRedoSnapshot.detail().detailLevel());
+        assertFalse(hookRedoSnapshot.lazyPostStatePending());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("MOVIE_TRACK_BOUNDS", "42", "52", "62")),
+                hookRedoSnapshot.detail().changes().get(0).after());
+
+        final Object hookDieEdit = editClass.getDeclaredConstructor().newInstance();
+        setField(hookDieEdit, trackFieldSel.memberName(), track);
+        setField(hookDieEdit, beforeStartSel.memberName(), 10);
+        setField(hookDieEdit, beforeOffsetSel.memberName(), 20);
+        setField(hookDieEdit, beforeDurSel.memberName(), 30);
+        setField(hookDieEdit, afterStartSel.memberName(), 43);
+        setField(hookDieEdit, afterOffsetSel.memberName(), 53);
+        setField(hookDieEdit, afterDurSel.memberName(), 63);
+        ((UndoableEdit) hookDieEdit).undo();
+        SwingUndoBridge.markLazyPrimitiveAfterPopulated(hookDieEdit);
+        ((UndoableEdit) hookDieEdit).die();
+        assertFalse(((UndoableEdit) hookDieEdit).canRedo());
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult hookDieSnapshot =
+                registry.decode(resolver, hookDieEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.FULL, hookDieSnapshot.detail().detailLevel());
+        assertFalse(hookDieSnapshot.lazyPostStatePending());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("MOVIE_TRACK_BOUNDS", "43", "53", "63")),
+                hookDieSnapshot.detail().changes().get(0).after());
     }
 
     @Test
@@ -324,11 +379,26 @@ final class SwingUndoLazyPostStateDecoderTest {
 
         setField(durEdit, durAfterSel.memberName(), 240);
         ((UndoableEdit) durEdit).undo();
-        assertEquals(
-                HistoryAction.DetailLevel.FULL,
-                registry.decode(resolver, durEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION)
-                        .detail()
-                        .detailLevel());
+        final SwingUndoDecoderRegistry.SwingDecodeResult durPostUndo =
+                registry.decode(resolver, durEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.FULL, durPostUndo.detail().detailLevel());
+        assertFalse(durPostUndo.lazyPostStatePending());
+        assertEquals(Optional.of("240"), durPostUndo.detail().changes().get(0).after());
+
+        ((UndoableEdit) durEdit).redo();
+        assertFalse(((UndoableEdit) durEdit).canRedo());
+        final SwingUndoDecoderRegistry.SwingDecodeResult durPostRedo =
+                registry.decode(resolver, durEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.FULL, durPostRedo.detail().detailLevel());
+        assertFalse(durPostRedo.lazyPostStatePending());
+        assertEquals(Optional.of("240"), durPostRedo.detail().changes().get(0).after());
+
+        ((UndoableEdit) durEdit).die();
+        final SwingUndoDecoderRegistry.SwingDecodeResult durPostDie =
+                registry.decode(resolver, durEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.FULL, durPostDie.detail().detailLevel());
+        assertFalse(durPostDie.lazyPostStatePending());
+        assertEquals(Optional.of("240"), durPostDie.detail().changes().get(0).after());
 
         // B) Movie track start edit (a/g -> getStart())
         final StaticSelector startClassSel =
@@ -357,6 +427,25 @@ final class SwingUndoLazyPostStateDecoderTest {
                 registry.decode(resolver, startEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
         assertEquals(HistoryAction.DetailLevel.PARTIAL, startPreUndo.detail().detailLevel());
         assertTrue(startPreUndo.lazyPostStatePending());
+
+        // Hook-marked undo() -> redo() -> die() without intermediate snapshot while canRedo() == true
+        setField(startEdit, startAfterSel.memberName(), 75);
+        ((UndoableEdit) startEdit).undo();
+        SwingUndoBridge.markLazyPrimitiveAfterPopulated(startEdit);
+        ((UndoableEdit) startEdit).redo();
+        assertFalse(((UndoableEdit) startEdit).canRedo());
+        final SwingUndoDecoderRegistry.SwingDecodeResult startPostRedo =
+                registry.decode(resolver, startEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.FULL, startPostRedo.detail().detailLevel());
+        assertFalse(startPostRedo.lazyPostStatePending());
+        assertEquals(Optional.of("75"), startPostRedo.detail().changes().get(0).after());
+
+        ((UndoableEdit) startEdit).die();
+        final SwingUndoDecoderRegistry.SwingDecodeResult startPostDie =
+                registry.decode(resolver, startEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.FULL, startPostDie.detail().detailLevel());
+        assertFalse(startPostDie.lazyPostStatePending());
+        assertEquals(Optional.of("75"), startPostDie.detail().changes().get(0).after());
 
         // C) Movie range edit (f/c/a)
         final StaticSelector rangeClassSel = resolver.verifiedSelector(
@@ -440,6 +529,31 @@ final class SwingUndoLazyPostStateDecoderTest {
         assertEquals(
                 Optional.of("history.swing.movie-editor.scene-partial"),
                 rangePreUndo.detail().degradationCode());
+
+        // Hook-marked undo() -> redo() -> die() for movie scene bounds edit (f/c/a)
+        setField(rangeEdit, rangeAfterDurSel.memberName(), 300);
+        setField(rangeEdit, rangeAfterStartSel.memberName(), 10);
+        setField(rangeEdit, rangeAfterEndSel.memberName(), 250);
+        ((UndoableEdit) rangeEdit).undo();
+        SwingUndoBridge.markLazyPrimitiveAfterPopulated(rangeEdit);
+        ((UndoableEdit) rangeEdit).redo();
+        assertFalse(((UndoableEdit) rangeEdit).canRedo());
+        final SwingUndoDecoderRegistry.SwingDecodeResult rangePostRedo =
+                registry.decode(resolver, rangeEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.FULL, rangePostRedo.detail().detailLevel());
+        assertFalse(rangePostRedo.lazyPostStatePending());
+        assertEquals(
+                Optional.of("300,10,250"),
+                rangePostRedo.detail().changes().get(0).after());
+
+        ((UndoableEdit) rangeEdit).die();
+        final SwingUndoDecoderRegistry.SwingDecodeResult rangePostDie =
+                registry.decode(resolver, rangeEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.FULL, rangePostDie.detail().detailLevel());
+        assertFalse(rangePostDie.lazyPostStatePending());
+        assertEquals(
+                Optional.of("300,10,250"),
+                rangePostDie.detail().changes().get(0).after());
     }
 
     @Test

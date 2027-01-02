@@ -327,6 +327,9 @@ public final class EditorSwingHistorySliceLoader {
     /** Verified editor-swing-history constant {@code MOVIE_BOUNDS_EDIT_AFTER_OFFSET_ALIAS}. */
     public static final String MOVIE_BOUNDS_EDIT_AFTER_OFFSET_ALIAS =
             "cubism.editor-swing-history.movie-track.bounds-edit.after-offset";
+    /** Verified editor-swing-history constant {@code MOVIE_BOUNDS_EDIT_UNDO_ALIAS}. */
+    public static final String MOVIE_BOUNDS_EDIT_UNDO_ALIAS =
+            "cubism.editor-swing-history.movie-track.bounds-edit.undo";
 
     /** Verified editor-swing-history constant {@code MOVIE_DURATION_EDIT_CLASS_ALIAS}. */
     public static final String MOVIE_DURATION_EDIT_CLASS_ALIAS =
@@ -340,6 +343,9 @@ public final class EditorSwingHistorySliceLoader {
     /** Verified editor-swing-history constant {@code MOVIE_DURATION_EDIT_AFTER_ALIAS}. */
     public static final String MOVIE_DURATION_EDIT_AFTER_ALIAS =
             "cubism.editor-swing-history.movie-track.duration-edit.after";
+    /** Verified editor-swing-history constant {@code MOVIE_DURATION_EDIT_UNDO_ALIAS}. */
+    public static final String MOVIE_DURATION_EDIT_UNDO_ALIAS =
+            "cubism.editor-swing-history.movie-track.duration-edit.undo";
 
     /** Verified editor-swing-history constant {@code MOVIE_MARKER_EDIT_CLASS_ALIAS}. */
     public static final String MOVIE_MARKER_EDIT_CLASS_ALIAS =
@@ -392,6 +398,8 @@ public final class EditorSwingHistorySliceLoader {
     /** Verified editor-swing-history constant {@code MOVIE_START_EDIT_AFTER_ALIAS}. */
     public static final String MOVIE_START_EDIT_AFTER_ALIAS =
             "cubism.editor-swing-history.movie-track.start-edit.after";
+    /** Verified editor-swing-history constant {@code MOVIE_START_EDIT_UNDO_ALIAS}. */
+    public static final String MOVIE_START_EDIT_UNDO_ALIAS = "cubism.editor-swing-history.movie-track.start-edit.undo";
 
     /** Verified editor-swing-history constant {@code MOVIE_TRACK_ID_ALIAS}. */
     public static final String MOVIE_TRACK_ID_ALIAS = "cubism.editor-swing-history.movie-track.track.id";
@@ -401,6 +409,9 @@ public final class EditorSwingHistorySliceLoader {
     /** Verified editor-swing-history constant {@code MOVIE_EDITOR_SCENE_MOVIE_INFO_ALIAS}. */
     public static final String MOVIE_EDITOR_SCENE_MOVIE_INFO_ALIAS =
             "cubism.editor-swing-history.movie-editor.scene.movie-info";
+    /** Verified editor-swing-history constant {@code MOVIE_EDITOR_SCENE_BOUNDS_EDIT_UNDO_ALIAS}. */
+    public static final String MOVIE_EDITOR_SCENE_BOUNDS_EDIT_UNDO_ALIAS =
+            "cubism.editor-swing-history.movie-editor.scene-bounds-edit.undo";
 
     /** Verified editor-swing-history constant {@code MOVIE_EDITOR_MOVIE_INFO_DURATION_ALIAS}. */
     public static final String MOVIE_EDITOR_MOVIE_INFO_DURATION_ALIAS =
@@ -537,6 +548,13 @@ public final class EditorSwingHistorySliceLoader {
             TABLE_PARAM_DIALOG_BATCH_CHECK_INVOKE_ALIAS,
             TABLE_PARAM_DIALOG_BATCH_UNCHECK_CLASS_ALIAS,
             TABLE_PARAM_DIALOG_BATCH_UNCHECK_INVOKE_ALIAS);
+
+    /** Verified editor-swing-history constant {@code LAZY_PRIMITIVE_AFTER_UNDO_HOOK_ALIASES}. */
+    public static final Set<String> LAZY_PRIMITIVE_AFTER_UNDO_HOOK_ALIASES = Set.of(
+            MOVIE_START_EDIT_UNDO_ALIAS,
+            MOVIE_DURATION_EDIT_UNDO_ALIAS,
+            MOVIE_BOUNDS_EDIT_UNDO_ALIAS,
+            MOVIE_EDITOR_SCENE_BOUNDS_EDIT_UNDO_ALIAS);
 
     /** Verified editor-swing-history constant {@code MANAGER_INTERFACE_READ_ALIASES}. */
     public static final Set<String> MANAGER_INTERFACE_READ_ALIASES = Set.of(
