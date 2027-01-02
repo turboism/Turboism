@@ -10,6 +10,7 @@ import dev.turboism.sdk.cubism.service.clipmask.CubismClipMaskService;
 import dev.turboism.sdk.cubism.service.query.ModelHierarchyQueryService;
 import dev.turboism.sdk.cubism.service.query.SelectionQueryService;
 import dev.turboism.sdk.cubism.service.read.CubismReadCapabilityService;
+import dev.turboism.sdk.plugin.PluginService;
 import dev.turboism.sdk.ui.surface.HostPanelSurfaceService;
 import dev.turboism.sdk.ui.table.HostTableSurfaceService;
 import java.util.Objects;
@@ -75,5 +76,29 @@ public record CubismServicesBundle(
         cubismClipMaskService = Objects.requireNonNull(cubismClipMaskService, "cubismClipMaskService");
         editorCommandService = Objects.requireNonNull(editorCommandService, "editorCommandService");
         backupService = Objects.requireNonNull(backupService, "backupService");
+    }
+
+    /**
+     * Installs every assembled Cubism SDK service slot into {@code directory}.
+     *
+     * @param directory plugin service directory registrar
+     */
+    @SuppressWarnings("deprecation") // Installs deprecated PhysicsEditorService for plugin compatibility
+    public void registerServices(final ServiceDirectoryRegistrar directory) {
+        Objects.requireNonNull(directory, "directory");
+        directory.installWhenPresent(PluginService.SELECTION_QUERY, this::selectionQueryService);
+        directory.installWhenPresent(PluginService.MODEL_HIERARCHY_QUERY, this::modelHierarchyQueryService);
+        directory.installWhenPresent(PluginService.CUBISM_READ, this::cubismReadCapabilityService);
+        directory.install(PluginService.MODEL_OBJECTS, this::modelObjectService, ModelObjectService::unavailable);
+        directory.install(
+                PluginService.MODEL_SELECTION, this::modelSelectionService, ModelSelectionService::unavailable);
+        directory.installWhenPresent(PluginService.CUBISM_CLIP_MASKS, this::cubismClipMaskService);
+        directory.install(PluginService.PHYSICS_EDITOR, this::physicsEditorService, PhysicsEditorService::unavailable);
+        directory.install(
+                PluginService.HOST_TABLE_SURFACES, this::hostTableSurfaceService, HostTableSurfaceService::unavailable);
+        directory.install(
+                PluginService.HOST_PANEL_SURFACES, this::hostPanelSurfaceService, HostPanelSurfaceService::unavailable);
+        directory.install(PluginService.EDITOR_COMMANDS, this::editorCommandService, EditorCommandService::unavailable);
+        directory.install(PluginService.BACKUP, this::backupService, EditorAutoBackupService::unavailable);
     }
 }
