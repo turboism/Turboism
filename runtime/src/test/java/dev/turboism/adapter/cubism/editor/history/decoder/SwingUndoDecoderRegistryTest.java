@@ -4231,6 +4231,216 @@ final class SwingUndoDecoderRegistryTest {
         return loader.define(internalName.replace('/', '.'), cw.toByteArray());
     }
 
+    private static Class<?> defineThrowingGettersSubclass(
+            final DynamicClassLoader loader,
+            final String internalName,
+            final String superInternalName,
+            final Map<String, String> throwingGetters) {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, superInternalName, null);
+        emitDefaultCtor(cw, superInternalName);
+        emitThrowingToString(cw);
+        for (final Map.Entry<String, String> entry : throwingGetters.entrySet()) {
+            final MethodVisitor mv =
+                    cw.visitMethod(Opcodes.ACC_PUBLIC, entry.getKey(), "()" + entry.getValue(), null, null);
+            mv.visitCode();
+            mv.visitTypeInsn(Opcodes.NEW, "java/lang/IllegalStateException");
+            mv.visitInsn(Opcodes.DUP);
+            mv.visitLdcInsn(entry.getKey() + " exploded");
+            mv.visitMethodInsn(
+                    Opcodes.INVOKESPECIAL, "java/lang/IllegalStateException", "<init>", "(Ljava/lang/String;)V", false);
+            mv.visitInsn(Opcodes.ATHROW);
+            mv.visitMaxs(0, 0);
+            mv.visitEnd();
+        }
+        cw.visitEnd();
+        return loader.define(internalName.replace('/', '.'), cw.toByteArray());
+    }
+
+    @Test
+    void movieEditorEffectMembershipDecodesEffectIdentityAndParentTrackContext() throws Exception {
+        final DynamicClassLoader loader = new DynamicClassLoader();
+        final VerifiedMemberResolver resolver =
+                EditorSwingHistorySliceLoader.loadForVersion("5.3.05", loader).orElseThrow();
+
+        final StaticSelector effectEditClassSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-effect-c.class");
+        final StaticSelector effectTrackSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-effect-c.track");
+        final StaticSelector effectObjSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-effect-c.effect");
+        final StaticSelector effectIndexSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-effect-c.index");
+        final StaticSelector effectAddedSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-effect-c.added");
+
+        final StaticSelector trackIdSel = resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_TRACK_ID_ALIAS);
+        final StaticSelector trackNameSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_TRACK_NAME_ALIAS);
+        final String trackIdRet = returnDescriptor(trackIdSel.descriptor());
+        final Class<?> trackIdType =
+                defineThrowingToStringHostIdSubclass(loader, resolver, internalFromDescriptor(trackIdRet));
+        final Class<?> trackType = defineThrowingToStringBeanWithGetters(
+                loader,
+                trackNameSel.ownerInternalName(),
+                Map.of(trackNameSel.memberName(), "Ljava/lang/String;", trackIdSel.memberName(), trackIdRet));
+
+        final StaticSelector effectIdSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_EFFECT_ID_ALIAS);
+        final StaticSelector effectNameSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_EFFECT_NAME_ALIAS);
+        final String effectIdRet = returnDescriptor(effectIdSel.descriptor());
+        final Class<?> effectIdType =
+                defineThrowingToStringHostIdSubclass(loader, resolver, internalFromDescriptor(effectIdRet));
+        final Class<?> effectType = defineThrowingToStringBeanWithGetters(
+                loader,
+                effectNameSel.ownerInternalName(),
+                Map.of(effectNameSel.memberName(), "Ljava/lang/String;", effectIdSel.memberName(), effectIdRet));
+        final Class<?> throwingEffectType = defineThrowingGettersSubclass(
+                loader,
+                effectNameSel.ownerInternalName() + "$Throwing",
+                effectNameSel.ownerInternalName(),
+                Map.of(effectNameSel.memberName(), "Ljava/lang/String;", effectIdSel.memberName(), effectIdRet));
+
+        final Class<?> effectEditClass = defineUndoEditWithFields(
+                loader,
+                effectEditClassSel.ownerInternalName(),
+                "Raw Effect Membership Edit",
+                List.of(effectTrackSel, effectObjSel, effectIndexSel, effectAddedSel));
+
+        final Object parentTrack = trackType.getDeclaredConstructor().newInstance();
+        setField(parentTrack, "f_" + trackNameSel.memberName(), "Main Video Track");
+        setField(parentTrack, "f_" + trackIdSel.memberName(), instantiateHostId(trackIdType, resolver, "Track_42"));
+
+        final Object effect = effectType.getDeclaredConstructor().newInstance();
+        setField(effect, "f_" + effectNameSel.memberName(), "Gaussian Blur");
+        setField(effect, "f_" + effectIdSel.memberName(), instantiateHostId(effectIdType, resolver, "Effect_7"));
+
+        // 1) ADD effect with parent track context (throwing toString on all host objects)
+        final Object addEdit = effectEditClass.getDeclaredConstructor().newInstance();
+        setField(addEdit, effectTrackSel.memberName(), parentTrack);
+        setField(addEdit, effectObjSel.memberName(), effect);
+        setField(addEdit, effectIndexSel.memberName(), 2);
+        setField(addEdit, effectAddedSel.memberName(), true);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult addResult = registry.decode(resolver, addEdit);
+        assertTrue(addResult.tier2());
+        assertEquals("SWING.MOVIE_EDITOR", addResult.domain());
+        assertEquals(HistoryAction.DetailLevel.FULL, addResult.detail().detailLevel());
+        assertEquals(2, addResult.detail().targets().size());
+        assertEquals("MOVIE_EFFECT", addResult.detail().targets().get(0).type());
+        assertEquals(
+                Optional.of("Effect_7"), addResult.detail().targets().get(0).id());
+        assertEquals(
+                Optional.of("Gaussian Blur"),
+                addResult.detail().targets().get(0).displayName());
+        assertEquals("MOVIE_TRACK", addResult.detail().targets().get(1).type());
+        assertEquals(
+                Optional.of("Track_42"), addResult.detail().targets().get(1).id());
+        assertEquals(
+                Optional.of("Main Video Track"),
+                addResult.detail().targets().get(1).displayName());
+        assertEquals(1, addResult.detail().changes().size());
+        assertEquals(
+                HistoryChange.Operation.ADD, addResult.detail().changes().get(0).operation());
+        assertEquals(Optional.of(0), addResult.detail().changes().get(0).targetIndex());
+        assertEquals(
+                Optional.of("effectIndex"), addResult.detail().changes().get(0).property());
+        assertEquals(Optional.empty(), addResult.detail().changes().get(0).before());
+        assertEquals(Optional.of("2"), addResult.detail().changes().get(0).after());
+
+        // 2) REMOVE effect with parent track context
+        final Object removeEdit = effectEditClass.getDeclaredConstructor().newInstance();
+        setField(removeEdit, effectTrackSel.memberName(), parentTrack);
+        setField(removeEdit, effectObjSel.memberName(), effect);
+        setField(removeEdit, effectIndexSel.memberName(), 2);
+        setField(removeEdit, effectAddedSel.memberName(), false);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult removeResult = registry.decode(resolver, removeEdit);
+        assertTrue(removeResult.tier2());
+        assertEquals(HistoryAction.DetailLevel.FULL, removeResult.detail().detailLevel());
+        assertEquals(2, removeResult.detail().targets().size());
+        assertEquals("MOVIE_EFFECT", removeResult.detail().targets().get(0).type());
+        assertEquals(
+                Optional.of("Effect_7"), removeResult.detail().targets().get(0).id());
+        assertEquals(
+                Optional.of("Gaussian Blur"),
+                removeResult.detail().targets().get(0).displayName());
+        assertEquals("MOVIE_TRACK", removeResult.detail().targets().get(1).type());
+        assertEquals(
+                HistoryChange.Operation.REMOVE,
+                removeResult.detail().changes().get(0).operation());
+        assertEquals(Optional.of("2"), removeResult.detail().changes().get(0).before());
+        assertEquals(Optional.empty(), removeResult.detail().changes().get(0).after());
+
+        // 3) Valid effect with null parent track -> FULL with only primary MOVIE_EFFECT target
+        final Object noTrackEdit = effectEditClass.getDeclaredConstructor().newInstance();
+        setField(noTrackEdit, effectObjSel.memberName(), effect);
+        setField(noTrackEdit, effectIndexSel.memberName(), 0);
+        setField(noTrackEdit, effectAddedSel.memberName(), true);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult noTrackResult = registry.decode(resolver, noTrackEdit);
+        assertTrue(noTrackResult.tier2());
+        assertEquals(HistoryAction.DetailLevel.FULL, noTrackResult.detail().detailLevel());
+        assertEquals(1, noTrackResult.detail().targets().size());
+        assertEquals("MOVIE_EFFECT", noTrackResult.detail().targets().get(0).type());
+        assertEquals(
+                Optional.of("Effect_7"), noTrackResult.detail().targets().get(0).id());
+        assertEquals(
+                Optional.of("Gaussian Blur"),
+                noTrackResult.detail().targets().get(0).displayName());
+
+        // 4) Null EFFECT_EFFECT with non-null parent track -> PARTIAL without copying parent track identity
+        final Object nullEffectEdit = effectEditClass.getDeclaredConstructor().newInstance();
+        setField(nullEffectEdit, effectTrackSel.memberName(), parentTrack);
+        setField(nullEffectEdit, effectIndexSel.memberName(), 1);
+        setField(nullEffectEdit, effectAddedSel.memberName(), true);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult nullEffectResult = registry.decode(resolver, nullEffectEdit);
+        assertTrue(nullEffectResult.tier2());
+        assertEquals(
+                HistoryAction.DetailLevel.PARTIAL, nullEffectResult.detail().detailLevel());
+        assertEquals(
+                Optional.of("history.swing.movie-editor.effect-partial"),
+                nullEffectResult.detail().degradationCode());
+        assertEquals(2, nullEffectResult.detail().targets().size());
+        assertEquals("MOVIE_EFFECT", nullEffectResult.detail().targets().get(0).type());
+        assertEquals(
+                Optional.empty(), nullEffectResult.detail().targets().get(0).id());
+        assertEquals(
+                Optional.empty(), nullEffectResult.detail().targets().get(0).displayName());
+        assertEquals("MOVIE_TRACK", nullEffectResult.detail().targets().get(1).type());
+        assertEquals(
+                Optional.of("Track_42"),
+                nullEffectResult.detail().targets().get(1).id());
+
+        // 5) Throwing effect getters -> PARTIAL without copying parent track identity
+        final Object throwingEffectEdit =
+                effectEditClass.getDeclaredConstructor().newInstance();
+        setField(throwingEffectEdit, effectTrackSel.memberName(), parentTrack);
+        setField(
+                throwingEffectEdit,
+                effectObjSel.memberName(),
+                throwingEffectType.getDeclaredConstructor().newInstance());
+        setField(throwingEffectEdit, effectIndexSel.memberName(), 1);
+        setField(throwingEffectEdit, effectAddedSel.memberName(), false);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult throwingEffectResult =
+                registry.decode(resolver, throwingEffectEdit);
+        assertTrue(throwingEffectResult.tier2());
+        assertEquals(
+                HistoryAction.DetailLevel.PARTIAL, throwingEffectResult.detail().detailLevel());
+        assertEquals(
+                Optional.of("history.swing.movie-editor.effect-partial"),
+                throwingEffectResult.detail().degradationCode());
+        assertEquals(
+                "MOVIE_EFFECT", throwingEffectResult.detail().targets().get(0).type());
+        assertEquals(
+                Optional.empty(), throwingEffectResult.detail().targets().get(0).id());
+        assertEquals(
+                Optional.empty(), throwingEffectResult.detail().targets().get(0).displayName());
+    }
+
     @Test
     void movieEditorEffectSettingsDecodesFullAndPartialWithoutLeakingToString() throws Exception {
         final DynamicClassLoader loader = new DynamicClassLoader();
