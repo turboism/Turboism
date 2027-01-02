@@ -457,6 +457,25 @@ final class SessionOpsContractTest {
                 fixture.access.callsOf("cubism.editor-model.model-handler.remove-objects");
         assertEquals(1, removed.size());
         assertEquals(List.of(fixture.mesh), removed.get(0).arguments().get(0));
+        assertEquals(Boolean.FALSE, removed.get(0).arguments().get(2));
+        assertTrue(fixture.access.called("cubism.editor-model.undo.add"));
+        assertRefreshRan(fixture.access);
+    }
+
+    @Test
+    void deleteObjectWithReflectMotionOnChildrenPassesTrueToHost() throws EditSessionException {
+        final Fixture fixture = new Fixture();
+        final EditSession session = fixture.open();
+
+        assertTrue(session.partObjects()
+                .deleteObject(new PartObjectOps.DeleteObject(
+                        new ModelObjectReference(ModelObjectKind.ART_MESH, "mesh1"), true)));
+
+        final List<FakeOpsAccess.Call> removed =
+                fixture.access.callsOf("cubism.editor-model.model-handler.remove-objects");
+        assertEquals(1, removed.size());
+        assertEquals(List.of(fixture.mesh), removed.get(0).arguments().get(0));
+        assertEquals(Boolean.TRUE, removed.get(0).arguments().get(2));
         assertTrue(fixture.access.called("cubism.editor-model.undo.add"));
         assertRefreshRan(fixture.access);
     }
@@ -524,6 +543,7 @@ final class SessionOpsContractTest {
                 fixture.access.callsOf("cubism.editor-model.model-handler.remove-objects");
         assertEquals(1, removed.size());
         assertEquals(List.of(fixture.artPath), removed.get(0).arguments().get(0));
+        assertEquals(Boolean.FALSE, removed.get(0).arguments().get(2));
         assertTrue(fixture.access.called("cubism.editor-model.undo.add"));
         assertRefreshRan(fixture.access);
     }
