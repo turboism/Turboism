@@ -48,8 +48,10 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -616,6 +618,492 @@ final class SynchronousEventContractConsistencyTest {
                 bridgedDomainEvents.size(),
                 Integer.parseInt(bridgedCountMatcher.group(1)),
                 "docs/architecture/EVENT_CONTRACTS.md Permission Alignment bridged domain event count must match catalog");
+
+        verifyEventCoverageDeliverySections(
+                coverageText, expectedInterceptEvents, expectedLifecycleBarriers, expectedSyncObservations);
+        verifyEventContractsDeliveryAndInventorySections(
+                contractsText, expectedInterceptEvents, expectedLifecycleBarriers, expectedSyncObservations);
+    }
+
+    private static void verifyEventCoverageDeliverySections(
+            final String coverageText,
+            final Set<Class<?>> expectedInterceptEvents,
+            final Set<Class<?>> expectedLifecycleBarriers,
+            final Set<Class<?>> expectedSyncObservations)
+            throws Exception {
+        final String docPath = "sdk/event-coverage.md";
+        final SdkConcreteEventCounts sdkCounts = discoverAllSdkConcreteEvents();
+        assertEquals(
+                expectedInterceptEvents,
+                sdkCounts.interceptEvents(),
+                "SDK reflection scan for SYNCHRONOUS_INTERCEPT must match runtime catalog");
+        assertEquals(
+                expectedLifecycleBarriers,
+                sdkCounts.lifecycleBarrierEvents(),
+                "SDK reflection scan for SYNCHRONOUS_LIFECYCLE_BARRIER must match runtime catalog");
+        assertEquals(
+                expectedSyncObservations,
+                sdkCounts.observationEvents(),
+                "SDK reflection scan for SYNCHRONOUS_OBSERVATION must match runtime catalog");
+
+        final String deliverySectionHeading = "## Synchronous delivery contracts vs asynchronous observations";
+        final int deliveryStart = coverageText.indexOf(deliverySectionHeading);
+        assertTrue(deliveryStart >= 0, docPath + " must contain section '" + deliverySectionHeading + "'");
+        final String deliverySection = sliceUntil(coverageText, deliveryStart, "\n## ");
+
+        final Matcher summaryMatcher = Pattern.compile(
+                        "(\\d+)\\s+synchronous types and\\s+(\\d+)\\s+asynchronous types")
+                .matcher(deliverySection);
+        assertTrue(
+                summaryMatcher.find(),
+                docPath
+                        + " section '"
+                        + deliverySectionHeading
+                        + "' must declare '<N> synchronous types and <M> asynchronous types'");
+        final int declaredSyncTotal = Integer.parseInt(summaryMatcher.group(1));
+        final int declaredAsyncTotal = Integer.parseInt(summaryMatcher.group(2));
+        assertEquals(
+                sdkCounts.syncEvents().size(),
+                declaredSyncTotal,
+                () -> docPath
+                        + " section '"
+                        + deliverySectionHeading
+                        + "' synchronous summary count mismatch: expected "
+                        + sdkCounts.syncEvents().size()
+                        + " but found "
+                        + declaredSyncTotal);
+        assertEquals(
+                sdkCounts.asyncEvents().size(),
+                declaredAsyncTotal,
+                () -> docPath
+                        + " section '"
+                        + deliverySectionHeading
+                        + "' asynchronous summary count mismatch: expected "
+                        + sdkCounts.asyncEvents().size()
+                        + " but found "
+                        + declaredAsyncTotal);
+
+        final Set<String> expectedTransformFamilyNames = new TreeSet<>();
+        for (final Class<? extends EventBus.TurboismEvent> transformBefore : EXPECTED_TRANSFORM_BEFORE_TYPES) {
+            expectedTransformFamilyNames.add(transformBefore.getEnclosingClass().getSimpleName());
+        }
+        final Set<String> expectedBeforeVetoNames = toEventDisplayNames(sdkCounts.beforeVetoEvents());
+        final Set<String> expectedObservationNames = toEventDisplayNames(sdkCounts.observationEvents());
+
+        // SYNCHRONOUS_INTERCEPT bullet
+        final String interceptBullet = extractSectionBetween(
+                docPath,
+                deliverySection,
+                "- **Synchronous intercept (`SYNCHRONOUS_INTERCEPT`,",
+                "\n- **Synchronous lifecycle barriers");
+        final int declaredInterceptCount = requireSingleInt(
+                docPath,
+                "SYNCHRONOUS_INTERCEPT",
+                interceptBullet,
+                Pattern.compile("\\(`SYNCHRONOUS_INTERCEPT`,\\s*(\\d+)\\s+types\\)"));
+        assertEquals(
+                sdkCounts.interceptEvents().size(),
+                declaredInterceptCount,
+                () -> docPath
+                        + " section 'SYNCHRONOUS_INTERCEPT' count mismatch: expected "
+                        + sdkCounts.interceptEvents().size()
+                        + " but found "
+                        + declaredInterceptCount);
+        final int declaredPreVetoCount = requireSingleInt(
+                docPath, "SYNCHRONOUS_INTERCEPT", interceptBullet, Pattern.compile("\\b(\\d+)\\s+pre-veto states\\b"));
+        assertEquals(
+                expectedBeforeVetoNames.size(),
+                declaredPreVetoCount,
+                () -> docPath
+                        + " section 'SYNCHRONOUS_INTERCEPT' pre-veto count mismatch: expected "
+                        + expectedBeforeVetoNames.size()
+                        + " but found "
+                        + declaredPreVetoCount);
+        final Set<String> listedInterceptBeforeVeto =
+                extractMatches(interceptBullet, Pattern.compile("`([A-Z][A-Za-z0-9_]*Event\\.BeforeVeto)`"));
+        assertExactEventSet(
+                docPath, "SYNCHRONOUS_INTERCEPT (BeforeVeto list)", expectedBeforeVetoNames, listedInterceptBeforeVeto);
+        final Set<String> listedTransformFamilies =
+                extractMatches(interceptBullet, Pattern.compile("`([A-Z][A-Za-z0-9_]*Event)`"));
+        listedTransformFamilies.remove("CancellableEvent");
+        assertExactEventSet(
+                docPath,
+                "SYNCHRONOUS_INTERCEPT (transform families)",
+                expectedTransformFamilyNames,
+                listedTransformFamilies);
+        final Set<String> listedInterceptBefore =
+                extractMatches(interceptBullet, Pattern.compile("`([A-Z][A-Za-z0-9_]*Event\\.Before)`"));
+        assertExactEventSet(
+                docPath,
+                "SYNCHRONOUS_INTERCEPT (direct Before states)",
+                Set.of("PluginConfigChangedEvent.Before"),
+                listedInterceptBefore);
+
+        // SYNCHRONOUS_LIFECYCLE_BARRIER bullet
+        final String barrierBullet = extractSectionBetween(
+                docPath,
+                deliverySection,
+                "- **Synchronous lifecycle barriers (`SYNCHRONOUS_LIFECYCLE_BARRIER`,",
+                "\n- **Synchronous read-only observations");
+        final int declaredBarrierCount = requireSingleInt(
+                docPath,
+                "SYNCHRONOUS_LIFECYCLE_BARRIER",
+                barrierBullet,
+                Pattern.compile("\\(`SYNCHRONOUS_LIFECYCLE_BARRIER`,\\s*(\\d+)\\s+types\\)"));
+        assertEquals(
+                sdkCounts.lifecycleBarrierEvents().size(),
+                declaredBarrierCount,
+                () -> docPath
+                        + " section 'SYNCHRONOUS_LIFECYCLE_BARRIER' count mismatch: expected "
+                        + sdkCounts.lifecycleBarrierEvents().size()
+                        + " but found "
+                        + declaredBarrierCount);
+
+        // SYNCHRONOUS_OBSERVATION bullet
+        final String observationBullet = extractSectionBetween(
+                docPath,
+                deliverySection,
+                "- **Synchronous read-only observations (`SYNCHRONOUS_OBSERVATION`,",
+                "\n- **Asynchronous observations");
+        final int declaredObservationCount = requireSingleInt(
+                docPath,
+                "SYNCHRONOUS_OBSERVATION",
+                observationBullet,
+                Pattern.compile("\\(`SYNCHRONOUS_OBSERVATION`,\\s*(\\d+)\\s+types\\)"));
+        assertEquals(
+                expectedObservationNames.size(),
+                declaredObservationCount,
+                () -> docPath
+                        + " section 'SYNCHRONOUS_OBSERVATION' count mismatch: expected "
+                        + expectedObservationNames.size()
+                        + " but found "
+                        + declaredObservationCount);
+        final Set<String> listedObservationEvents =
+                extractMatches(observationBullet, Pattern.compile("`([A-Z][A-Za-z0-9_]*Event\\.Before)`"));
+        assertExactEventSet(docPath, "SYNCHRONOUS_OBSERVATION", expectedObservationNames, listedObservationEvents);
+
+        // ASYNC bullet
+        final String asyncBullet = extractSectionBetween(
+                docPath, deliverySection, "- **Asynchronous observations (`ASYNC`,", "\n- For the ");
+        final int declaredAsyncBulletCount =
+                requireSingleInt(docPath, "ASYNC", asyncBullet, Pattern.compile("\\(`ASYNC`,\\s*(\\d+)\\s+types\\)"));
+        assertEquals(
+                sdkCounts.asyncEvents().size(),
+                declaredAsyncBulletCount,
+                () -> docPath
+                        + " section 'ASYNC' count mismatch: expected "
+                        + sdkCounts.asyncEvents().size()
+                        + " but found "
+                        + declaredAsyncBulletCount);
+
+        // BeforeVeto detail bullet
+        final String beforeVetoDetail = extractSectionBetween(docPath, deliverySection, "\n- For the ", null);
+        final int declaredBeforeVetoDetailCount = requireSingleInt(
+                docPath,
+                "BeforeVeto details",
+                beforeVetoDetail,
+                Pattern.compile("For the (\\d+) `BeforeVeto` states:"));
+        assertEquals(
+                expectedBeforeVetoNames.size(),
+                declaredBeforeVetoDetailCount,
+                () -> docPath
+                        + " section 'BeforeVeto details' count mismatch: expected "
+                        + expectedBeforeVetoNames.size()
+                        + " but found "
+                        + declaredBeforeVetoDetailCount);
+        final Set<String> listedBeforeVetoDetails =
+                extractMatches(beforeVetoDetail, Pattern.compile("`([A-Z][A-Za-z0-9_]*Event\\.BeforeVeto)`"));
+        assertExactEventSet(docPath, "BeforeVeto details", expectedBeforeVetoNames, listedBeforeVetoDetails);
+    }
+
+    private static void verifyEventContractsDeliveryAndInventorySections(
+            final String contractsText,
+            final Set<Class<?>> expectedInterceptEvents,
+            final Set<Class<?>> expectedLifecycleBarriers,
+            final Set<Class<?>> expectedSyncObservations) {
+        final String docPath = "docs/architecture/EVENT_CONTRACTS.md";
+        final Set<String> expectedInterceptNames = toEventDisplayNames(expectedInterceptEvents);
+        final Set<String> expectedBeforeVetoNames = new TreeSet<>();
+        for (final Class<?> eventType : expectedInterceptEvents) {
+            if ("BeforeVeto".equals(eventType.getSimpleName())) {
+                expectedBeforeVetoNames.add(eventDisplayName(eventType));
+            }
+        }
+        final Set<String> expectedObservationNames = toEventDisplayNames(expectedSyncObservations);
+
+        // Line 14: SYNCHRONOUS_INTERCEPT bullet
+        final String interceptBullet = extractSectionBetween(
+                docPath,
+                contractsText,
+                "- **Cancellable / transformable `Before` (`DeliveryMode.SYNCHRONOUS_INTERCEPT`,",
+                "\n  - **Synchronous lifecycle barrier");
+        final int declaredInterceptCount = requireSingleInt(
+                docPath,
+                "Tier 1 Before (SYNCHRONOUS_INTERCEPT)",
+                interceptBullet,
+                Pattern.compile("\\(`DeliveryMode\\.SYNCHRONOUS_INTERCEPT`,\\s*(\\d+)\\s+types\\)"));
+        assertEquals(
+                expectedInterceptNames.size(),
+                declaredInterceptCount,
+                () -> docPath
+                        + " section 'Tier 1 Before (SYNCHRONOUS_INTERCEPT)' count mismatch: expected "
+                        + expectedInterceptNames.size()
+                        + " but found "
+                        + declaredInterceptCount);
+        final int declaredPreVetoCount = requireSingleInt(
+                docPath,
+                "Tier 1 Before (SYNCHRONOUS_INTERCEPT)",
+                interceptBullet,
+                Pattern.compile("\\b(\\d+)\\s+pre-veto states\\b"));
+        assertEquals(
+                expectedBeforeVetoNames.size(),
+                declaredPreVetoCount,
+                () -> docPath
+                        + " section 'Tier 1 Before (SYNCHRONOUS_INTERCEPT)' pre-veto count mismatch: expected "
+                        + expectedBeforeVetoNames.size()
+                        + " but found "
+                        + declaredPreVetoCount);
+        final Set<String> listedInterceptEvents =
+                extractMatches(interceptBullet, Pattern.compile("`([A-Z][A-Za-z0-9_]*Event\\.(?:Before|BeforeVeto))`"));
+        assertExactEventSet(
+                docPath, "Tier 1 Before (SYNCHRONOUS_INTERCEPT)", expectedInterceptNames, listedInterceptEvents);
+
+        // Line 15: SYNCHRONOUS_LIFECYCLE_BARRIER bullet
+        final String barrierBullet = extractSectionBetween(
+                docPath,
+                contractsText,
+                "- **Synchronous lifecycle barrier phases (`DeliveryMode.SYNCHRONOUS_LIFECYCLE_BARRIER`,",
+                "\n  - **Observational `Before`");
+        final int declaredBarrierCount = requireSingleInt(
+                docPath,
+                "Tier 1 Before (SYNCHRONOUS_LIFECYCLE_BARRIER)",
+                barrierBullet,
+                Pattern.compile("\\(`DeliveryMode\\.SYNCHRONOUS_LIFECYCLE_BARRIER`,\\s*(\\d+)\\s+types\\)"));
+        assertEquals(
+                expectedLifecycleBarriers.size(),
+                declaredBarrierCount,
+                () -> docPath
+                        + " section 'Tier 1 Before (SYNCHRONOUS_LIFECYCLE_BARRIER)' count mismatch: expected "
+                        + expectedLifecycleBarriers.size()
+                        + " but found "
+                        + declaredBarrierCount);
+
+        // Line 16: SYNCHRONOUS_OBSERVATION bullet
+        final String observationBullet = extractSectionBetween(
+                docPath,
+                contractsText,
+                "- **Observational `Before` (`DeliveryMode.SYNCHRONOUS_OBSERVATION`,",
+                "\n- **`On`**");
+        final int declaredObservationCount = requireSingleInt(
+                docPath,
+                "Tier 1 Before (SYNCHRONOUS_OBSERVATION)",
+                observationBullet,
+                Pattern.compile("\\(`DeliveryMode\\.SYNCHRONOUS_OBSERVATION`,\\s*(\\d+)\\s+types\\)"));
+        assertEquals(
+                expectedObservationNames.size(),
+                declaredObservationCount,
+                () -> docPath
+                        + " section 'Tier 1 Before (SYNCHRONOUS_OBSERVATION)' count mismatch: expected "
+                        + expectedObservationNames.size()
+                        + " but found "
+                        + declaredObservationCount);
+        final Set<String> listedObservationEvents =
+                extractMatches(observationBullet, Pattern.compile("`([A-Z][A-Za-z0-9_]*Event\\.Before)`"));
+        assertExactEventSet(
+                docPath, "Tier 1 Before (SYNCHRONOUS_OBSERVATION)", expectedObservationNames, listedObservationEvents);
+
+        // Line 31: Synchronous veto short-circuit section
+        final String vetoSection =
+                extractSectionBetween(docPath, contractsText, "#### Synchronous veto short-circuit", "\n#### ");
+        final int declaredVetoTotal = requireSingleInt(
+                docPath,
+                "Synchronous veto short-circuit",
+                vetoSection,
+                Pattern.compile("\\ball (\\d+) synchronous veto/transform paths\\b"));
+        assertEquals(
+                expectedInterceptNames.size(),
+                declaredVetoTotal,
+                () -> docPath
+                        + " section 'Synchronous veto short-circuit' total count mismatch: expected "
+                        + expectedInterceptNames.size()
+                        + " but found "
+                        + declaredVetoTotal);
+        final int declaredVetoPreVetoCount = requireSingleInt(
+                docPath,
+                "Synchronous veto short-circuit",
+                vetoSection,
+                Pattern.compile("\\bthe (\\d+) pre-veto states\\b"));
+        assertEquals(
+                expectedBeforeVetoNames.size(),
+                declaredVetoPreVetoCount,
+                () -> docPath
+                        + " section 'Synchronous veto short-circuit' pre-veto count mismatch: expected "
+                        + expectedBeforeVetoNames.size()
+                        + " but found "
+                        + declaredVetoPreVetoCount);
+        final Set<String> listedVetoSectionBeforeVeto =
+                extractMatches(vetoSection, Pattern.compile("`([A-Z][A-Za-z0-9_]*Event\\.BeforeVeto)`"));
+        assertExactEventSet(
+                docPath, "Synchronous veto short-circuit", expectedBeforeVetoNames, listedVetoSectionBeforeVeto);
+
+        // Line 47: Complete Tier 1 Inventory heading count vs table row count
+        final Matcher tier1HeadingMatcher = Pattern.compile(
+                        "^#### Complete Tier 1 Inventory \\((\\d+) families\\)$", Pattern.MULTILINE)
+                .matcher(contractsText);
+        assertTrue(
+                tier1HeadingMatcher.find(),
+                docPath + " must contain heading '#### Complete Tier 1 Inventory (<N> families)'");
+        final int declaredTier1Families = Integer.parseInt(tier1HeadingMatcher.group(1));
+        final String tier1TableSection = sliceUntil(contractsText, tier1HeadingMatcher.end(), "\n### ");
+        final long actualTier1TableRows =
+                tier1TableSection.lines().filter(line -> line.startsWith("| `")).count();
+        assertEquals(
+                actualTier1TableRows,
+                declaredTier1Families,
+                () -> docPath
+                        + " section 'Complete Tier 1 Inventory' heading count mismatch: table has "
+                        + actualTier1TableRows
+                        + " rows but heading declares "
+                        + declaredTier1Families);
+    }
+
+    private record SdkConcreteEventCounts(
+            Set<Class<?>> syncEvents,
+            Set<Class<?>> asyncEvents,
+            Set<Class<?>> interceptEvents,
+            Set<Class<?>> beforeVetoEvents,
+            Set<Class<?>> lifecycleBarrierEvents,
+            Set<Class<?>> observationEvents) {}
+
+    private static SdkConcreteEventCounts discoverAllSdkConcreteEvents() throws Exception {
+        final Path sdkSourceRoot = locateDirectory("sdk/src/main/java");
+        final Set<Class<?>> syncEvents = new LinkedHashSet<>();
+        final Set<Class<?>> asyncEvents = new LinkedHashSet<>();
+        final Set<Class<?>> interceptEvents = new LinkedHashSet<>();
+        final Set<Class<?>> beforeVetoEvents = new LinkedHashSet<>();
+        final Set<Class<?>> lifecycleBarrierEvents = new LinkedHashSet<>();
+        final Set<Class<?>> observationEvents = new LinkedHashSet<>();
+
+        try (Stream<Path> files = Files.walk(sdkSourceRoot)) {
+            final Set<String> eventClasses = new TreeSet<>();
+            files.filter(path -> Files.isRegularFile(path)
+                            && path.getFileName().toString().endsWith("Event.java"))
+                    .forEach(path -> {
+                        final String relative =
+                                sdkSourceRoot.relativize(path).toString().replace('\\', '/');
+                        eventClasses.add(relative.substring(0, relative.length() - ".java".length())
+                                .replace('/', '.'));
+                    });
+            for (final String className : eventClasses) {
+                final Class<?> root =
+                        Class.forName(className, false, SynchronousEventContractConsistencyTest.class.getClassLoader());
+                for (final Class<?> candidate : collectConcreteEventTypes(root)) {
+                    final var mode = dev.turboism.sdk.event.TurboismEvent.declaredDeliveryMode(candidate);
+                    assertTrue(
+                            mode.isPresent(),
+                            () -> "Concrete SDK TurboismEvent must declare @TurboismEvent.Delivery: "
+                                    + candidate.getName());
+                    switch (mode.get()) {
+                        case SYNCHRONOUS_INTERCEPT -> {
+                            syncEvents.add(candidate);
+                            interceptEvents.add(candidate);
+                            if ("BeforeVeto".equals(candidate.getSimpleName())) {
+                                beforeVetoEvents.add(candidate);
+                            }
+                        }
+                        case SYNCHRONOUS_LIFECYCLE_BARRIER -> {
+                            syncEvents.add(candidate);
+                            lifecycleBarrierEvents.add(candidate);
+                        }
+                        case SYNCHRONOUS_OBSERVATION -> {
+                            syncEvents.add(candidate);
+                            observationEvents.add(candidate);
+                        }
+                        case ASYNC -> asyncEvents.add(candidate);
+                    }
+                }
+            }
+        }
+        return new SdkConcreteEventCounts(
+                syncEvents, asyncEvents, interceptEvents, beforeVetoEvents, lifecycleBarrierEvents, observationEvents);
+    }
+
+    private static Set<String> toEventDisplayNames(final Set<Class<?>> eventTypes) {
+        final Set<String> names = new TreeSet<>();
+        for (final Class<?> eventType : eventTypes) {
+            names.add(eventDisplayName(eventType));
+        }
+        return names;
+    }
+
+    private static String eventDisplayName(final Class<?> eventType) {
+        final Class<?> enclosing = eventType.getEnclosingClass();
+        return enclosing != null
+                ? enclosing.getSimpleName() + "." + eventType.getSimpleName()
+                : eventType.getSimpleName();
+    }
+
+    private static String extractSectionBetween(
+            final String docPath, final String text, final String startMarker, final String endMarker) {
+        final int start = text.indexOf(startMarker);
+        assertTrue(start >= 0, () -> docPath + " missing expected section marker: " + startMarker);
+        if (endMarker == null) {
+            return text.substring(start);
+        }
+        final int end = text.indexOf(endMarker, start + startMarker.length());
+        assertTrue(
+                end >= 0,
+                () -> docPath
+                        + " missing expected end boundary '"
+                        + endMarker
+                        + "' after section marker '"
+                        + startMarker
+                        + "'");
+        return text.substring(start, end);
+    }
+
+    private static String sliceUntil(final String text, final int start, final String nextBoundary) {
+        final int end = text.indexOf(nextBoundary, start);
+        return end >= 0 ? text.substring(start, end) : text.substring(start);
+    }
+
+    private static int requireSingleInt(
+            final String docPath, final String sectionName, final String sectionText, final Pattern pattern) {
+        final Matcher matcher = pattern.matcher(sectionText);
+        assertTrue(
+                matcher.find(),
+                () -> docPath + " section '" + sectionName + "' missing numeric count matching " + pattern.pattern());
+        return Integer.parseInt(matcher.group(1));
+    }
+
+    private static Set<String> extractMatches(final String text, final Pattern pattern) {
+        final Set<String> matches = new TreeSet<>();
+        final Matcher matcher = pattern.matcher(text);
+        while (matcher.find()) {
+            matches.add(matcher.group(1));
+        }
+        return matches;
+    }
+
+    private static void assertExactEventSet(
+            final String docPath, final String sectionName, final Set<String> expected, final Set<String> actual) {
+        final Set<String> missing = new TreeSet<>(expected);
+        missing.removeAll(actual);
+        final Set<String> extra = new TreeSet<>(actual);
+        extra.removeAll(expected);
+        assertTrue(
+                missing.isEmpty() && extra.isEmpty(),
+                () -> docPath
+                        + " section '"
+                        + sectionName
+                        + "' event set mismatch (expected "
+                        + expected.size()
+                        + ", actual "
+                        + actual.size()
+                        + "): missing="
+                        + missing
+                        + ", extra="
+                        + extra);
     }
 
     @Test
@@ -725,5 +1213,16 @@ final class SynchronousEventContractConsistencyTest {
             }
         }
         throw new IllegalStateException("Unable to locate " + relativePath + " from " + cwd);
+    }
+
+    private static Path locateDirectory(final String relativePath) {
+        final Path cwd = Path.of("").toAbsolutePath().normalize();
+        for (Path dir = cwd; dir != null; dir = dir.getParent()) {
+            final Path candidate = dir.resolve(relativePath);
+            if (Files.isDirectory(candidate)) {
+                return candidate;
+            }
+        }
+        throw new IllegalStateException("Unable to locate directory " + relativePath + " from " + cwd);
     }
 }

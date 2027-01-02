@@ -28,7 +28,7 @@ Every concrete SDK `TurboismEvent` class declares an explicit `@TurboismEvent.De
 
 #### Synchronous veto short-circuit
 
-Every `CancellableEvent` `Before` / `BeforeVeto` state shares one cancelled-path contract: `cancel(reason)` is terminal for that invocation. The runtime then publishes **no phase of any family** for it — no `Before`, no `On`, and no `After`, including derived `ProjectDocumentLifecycleEvent` and `CubismOperationLifecycleEvent` phases — and runs no legacy plugin hook. This covers all fifty synchronous veto/transform paths: the thirteen Layer 1 object transform `Before` states, `PluginConfigChangedEvent.Before`, and the thirty-six pre-veto states (`ProjectFileLifecycleEvent.BeforeVeto`, `EditorExitEvent.BeforeVeto`, `ActionInvocationEvent.BeforeVeto`, `BackupLifecycleEvent.BeforeVeto`, `DocumentArchiveLifecycleEvent.BeforeVeto`, `ExportLifecycleEvent.BeforeVeto`, `ImportLifecycleEvent.BeforeVeto`, `ExternalAppLinkLifecycleEvent.BeforeVeto`, `HistoryLifecycleEvent.BeforeVeto`, `EditorClipboardLifecycleEvent.BeforeVeto`, `TextureAtlasLifecycleEvent.BeforeVeto`, `EditSessionLifecycleEvent.BeforeVeto`, `TemporaryDeformLifecycleEvent.BeforeVeto`, `ModelObjectLifecycleEvent.BeforeVeto`, `AuthoringTransactionLifecycleEvent.BeforeVeto`, `PhysicsSettingsLifecycleEvent.BeforeVeto`, `PhysicsSimulatorLifecycleEvent.BeforeVeto`, `PhysicsBakeLifecycleEvent.BeforeVeto`, `ModelTemplateLifecycleEvent.BeforeVeto`, `MeshEditLifecycleEvent.BeforeVeto`, `PsdTextureReplaceLifecycleEvent.BeforeVeto`, `AnimationResourceLifecycleEvent.BeforeVeto`, `ParameterControllerLifecycleEvent.BeforeVeto`, `ParameterStructureLifecycleEvent.BeforeVeto`, `ShapeCopyPasteLifecycleEvent.BeforeVeto`, `AnimationParameterBookmarkLifecycleEvent.BeforeVeto`, `AnimationParameterGroupLifecycleEvent.BeforeVeto`, `OwViewerLifecycleEvent.BeforeVeto`, `MirrorRelationLifecycleEvent.BeforeVeto`, `DeformBrushLifecycleEvent.BeforeVeto`, `ModelingGuideLifecycleEvent.BeforeVeto`, `ArtMeshMirrorLifecycleEvent.BeforeVeto`, `ModelingTempSnapshotLifecycleEvent.BeforeVeto`, `ModelingSoloLifecycleEvent.BeforeVeto`, `ModelingCommandLifecycleEvent.BeforeVeto`, `WorkspaceLifecycleEvent.BeforeVeto`).
+Every `CancellableEvent` `Before` / `BeforeVeto` state shares one cancelled-path contract: `cancel(reason)` is terminal for that invocation. The runtime then publishes **no phase of any family** for it — no `Before`, no `On`, and no `After`, including derived `ProjectDocumentLifecycleEvent` and `CubismOperationLifecycleEvent` phases — and runs no legacy plugin hook. This covers all 50 synchronous veto/transform paths: the 13 Layer 1 object transform `Before` states, `PluginConfigChangedEvent.Before`, and the 36 pre-veto states (`ProjectFileLifecycleEvent.BeforeVeto`, `EditorExitEvent.BeforeVeto`, `ActionInvocationEvent.BeforeVeto`, `BackupLifecycleEvent.BeforeVeto`, `DocumentArchiveLifecycleEvent.BeforeVeto`, `ExportLifecycleEvent.BeforeVeto`, `ImportLifecycleEvent.BeforeVeto`, `ExternalAppLinkLifecycleEvent.BeforeVeto`, `HistoryLifecycleEvent.BeforeVeto`, `EditorClipboardLifecycleEvent.BeforeVeto`, `TextureAtlasLifecycleEvent.BeforeVeto`, `EditSessionLifecycleEvent.BeforeVeto`, `TemporaryDeformLifecycleEvent.BeforeVeto`, `ModelObjectLifecycleEvent.BeforeVeto`, `AuthoringTransactionLifecycleEvent.BeforeVeto`, `PhysicsSettingsLifecycleEvent.BeforeVeto`, `PhysicsSimulatorLifecycleEvent.BeforeVeto`, `PhysicsBakeLifecycleEvent.BeforeVeto`, `ModelTemplateLifecycleEvent.BeforeVeto`, `MeshEditLifecycleEvent.BeforeVeto`, `PsdTextureReplaceLifecycleEvent.BeforeVeto`, `AnimationResourceLifecycleEvent.BeforeVeto`, `ParameterControllerLifecycleEvent.BeforeVeto`, `ParameterStructureLifecycleEvent.BeforeVeto`, `ShapeCopyPasteLifecycleEvent.BeforeVeto`, `AnimationParameterBookmarkLifecycleEvent.BeforeVeto`, `AnimationParameterGroupLifecycleEvent.BeforeVeto`, `OwViewerLifecycleEvent.BeforeVeto`, `MirrorRelationLifecycleEvent.BeforeVeto`, `DeformBrushLifecycleEvent.BeforeVeto`, `ModelingGuideLifecycleEvent.BeforeVeto`, `ArtMeshMirrorLifecycleEvent.BeforeVeto`, `ModelingTempSnapshotLifecycleEvent.BeforeVeto`, `ModelingSoloLifecycleEvent.BeforeVeto`, `ModelingCommandLifecycleEvent.BeforeVeto`, `WorkspaceLifecycleEvent.BeforeVeto`).
 
 An `After` therefore always has its matching `Before`, which is why subscribers that react to `After` must still check `succeeded()` or `confirmed()`: an operation the host rejects or fails *after* the `Before` phase is published as a paired `After` with `succeeded=false` or `confirmed=false`, and that outcome means the document surface did not change. For `BackupLifecycleEvent`, whose `After(BackupCompletedEvent)` contract requires a non-null completion for backward compatibility, a non-fatal failure after `Before` closes the lifecycle with a paired `BackupLifecycleEvent.Failed` terminal event (carrying a sanitized, bounded `failureSummary`) instead of `On`, `After`, or `BackupCompletedEvent`.
 
@@ -109,9 +109,10 @@ This boundary is an exception, not a gap. Every event family that brackets a con
 
 Single-point events report immutable facts, telemetry samples, state snapshots, or value/input payloads. They intentionally do **not** declare artificial `Before` / `On` / `After` wrappers.
 
-#### EventBus-Deliverable Single-Point Events (`implements TurboismEvent`, 20 types)
+#### EventBus-Deliverable Single-Point Events (`implements TurboismEvent`, 22 types)
 
 - **State / Snapshot / Domain Facts**:
+  - `DocumentArchiveSettingsChangedEvent` (`dev.turboism.sdk.cubism.archive`)
   - `BackupCompletedEvent` (`dev.turboism.sdk.cubism.backup`)
   - `CubismActivityChangedEvent` (`dev.turboism.sdk.cubism.event`)
   - `ExternalAppLinkStateChangedEvent` (`dev.turboism.sdk.cubism.event`)
@@ -119,6 +120,7 @@ Single-point events report immutable facts, telemetry samples, state snapshots, 
   - `MirrorConflictEvent` (`dev.turboism.sdk.cubism.mirror`) — published on `EventBus` and bridged asynchronously to `MirrorRelationListener`
   - `MirrorParametersAutoMappedEvent` (`dev.turboism.sdk.cubism.mirror`) — published on `EventBus` and bridged asynchronously to `MirrorRelationListener`
   - `MirrorRelationHealthEvent` (`dev.turboism.sdk.cubism.mirror`) — published on `EventBus` and bridged asynchronously to `MirrorRelationListener`
+  - `ModelingSoloStateChangedEvent` (`dev.turboism.sdk.cubism.modeling`)
   - `PreviewFocusEvent` (`dev.turboism.sdk.cubism.preview`) — retained on `EventBus` alongside `RuntimePreviewFrameService.subscribeFocusChanges`
   - `RecentPreviewCapturedEvent` (`dev.turboism.sdk.cubism.recentpreview`)
   - `RecentPreviewDeletedEvent` (`dev.turboism.sdk.cubism.recentpreview`)
@@ -134,13 +136,14 @@ Single-point events report immutable facts, telemetry samples, state snapshots, 
   - `CubismLogBatchEvent` (`dev.turboism.sdk.runtime`)
   - `PluginCustomEvent` (`dev.turboism.sdk.event`) — contracted cross-plugin envelope event; declarative Java subscriptions must specify both non-blank `providerId` and `eventId` via `@SubscribeEvent(providerId = "...", eventId = "...")` (or subscribe imperatively via `EventBus.subscribeCustom(providerId, eventId, ...)`). Bare `@SubscribeEvent` subscriptions on `PluginCustomEvent`, partial/blank topic attributes, and topic attributes on non-`PluginCustomEvent` parameters are rejected at compile time by `SubscribeEventProcessor` and at runtime by `GeneratedSubscriberCatalogLoader` and `EntrypointSubscriberCatalog`.
 
-#### Value / Input Payload Carriers (Non-`EventBus`, 3 types)
+#### Value / Input Payload Carriers (Non-`EventBus`, 4 types)
 
 These types are callback/payload carriers rather than `EventBus` events:
 
 - `UiActionEvent` (`dev.turboism.sdk.action`) — action execution payload passed to `ActionHandler`
 - `CubismOperationEvent` (`dev.turboism.sdk.cubism.event`) — operation snapshot carried inside `CubismOperationLifecycleEvent`
 - `TemporaryDeformPointerEvent` (`dev.turboism.sdk.cubism.temporarydeform`) — pointer callback payload for `TemporaryDeformSession`
+- `CanvasPointerEvent` (`dev.turboism.sdk.ui`) — immutable pointer event in Cubism modeling canvas coordinates
 
 ## 2. Delivery Guarantees and Lifecycle Semantics
 
