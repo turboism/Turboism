@@ -95209,7 +95209,7 @@
             "AUTO_BLEND_4_CORNER": {
               "annotation": "ModelingCommandLifecycleEvent.Operation",
               "has_default": false,
-              "order": 4,
+              "order": 3,
               "value": [
                 "dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent$Operation",
                 "AUTO_BLEND_4_CORNER"
@@ -95218,7 +95218,7 @@
             "DISPLAY_MULTI_PASTE_SHAPE_DIALOG": {
               "annotation": "ModelingCommandLifecycleEvent.Operation",
               "has_default": false,
-              "order": 11,
+              "order": 10,
               "value": [
                 "dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent$Operation",
                 "DISPLAY_MULTI_PASTE_SHAPE_DIALOG"
@@ -95227,7 +95227,7 @@
             "EDIT_EXTENSION_INTERPOLATION": {
               "annotation": "ModelingCommandLifecycleEvent.Operation",
               "has_default": false,
-              "order": 5,
+              "order": 4,
               "value": [
                 "dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent$Operation",
                 "EDIT_EXTENSION_INTERPOLATION"
@@ -95236,7 +95236,7 @@
             "EDIT_MULTIKEY": {
               "annotation": "ModelingCommandLifecycleEvent.Operation",
               "has_default": false,
-              "order": 8,
+              "order": 7,
               "value": [
                 "dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent$Operation",
                 "EDIT_MULTIKEY"
@@ -95245,7 +95245,7 @@
             "EDIT_MULTIKEY_FOR_ARTPATH": {
               "annotation": "ModelingCommandLifecycleEvent.Operation",
               "has_default": false,
-              "order": 9,
+              "order": 8,
               "value": [
                 "dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent$Operation",
                 "EDIT_MULTIKEY_FOR_ARTPATH"
@@ -95254,7 +95254,7 @@
             "EDIT_REVERSE_ALL_KEYS": {
               "annotation": "ModelingCommandLifecycleEvent.Operation",
               "has_default": false,
-              "order": 7,
+              "order": 6,
               "value": [
                 "dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent$Operation",
                 "EDIT_REVERSE_ALL_KEYS"
@@ -95263,7 +95263,7 @@
             "INVERSION_OF_MOVEMENT": {
               "annotation": "ModelingCommandLifecycleEvent.Operation",
               "has_default": false,
-              "order": 6,
+              "order": 5,
               "value": [
                 "dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent$Operation",
                 "INVERSION_OF_MOVEMENT"
@@ -95272,7 +95272,7 @@
             "MODELING_MERGE_POINTS": {
               "annotation": "ModelingCommandLifecycleEvent.Operation",
               "has_default": false,
-              "order": 3,
+              "order": 13,
               "value": [
                 "dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent$Operation",
                 "MODELING_MERGE_POINTS"
@@ -95299,7 +95299,7 @@
             "OPEN_PARAMETER_BOOKMARK_SETTING": {
               "annotation": "ModelingCommandLifecycleEvent.Operation",
               "has_default": false,
-              "order": 12,
+              "order": 11,
               "value": [
                 "dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent$Operation",
                 "OPEN_PARAMETER_BOOKMARK_SETTING"
@@ -95308,7 +95308,7 @@
             "REORGANIZE_VIEWER_TRACK_CURSOR_SETTINGS": {
               "annotation": "ModelingCommandLifecycleEvent.Operation",
               "has_default": false,
-              "order": 13,
+              "order": 12,
               "value": [
                 "dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent$Operation",
                 "REORGANIZE_VIEWER_TRACK_CURSOR_SETTINGS"
@@ -95326,7 +95326,7 @@
             "SHOW_MORPH_TARGET_CONSTRAINT_EDIT_DIALOG": {
               "annotation": "ModelingCommandLifecycleEvent.Operation",
               "has_default": false,
-              "order": 10,
+              "order": 9,
               "value": [
                 "dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent$Operation",
                 "SHOW_MORPH_TARGET_CONSTRAINT_EDIT_DIALOG"

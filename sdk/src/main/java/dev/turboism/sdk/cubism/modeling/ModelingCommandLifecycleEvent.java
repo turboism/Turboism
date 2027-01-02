@@ -47,8 +47,6 @@ public sealed interface ModelingCommandLifecycleEvent extends TurboismEvent
         RESIZE_MODEL_DOCUMENT,
         /** Reflecting selected modeling objects across an axis ({@code MODELING_REFLECTION}). */
         MODELING_REFLECTION,
-        /** Merging selected points in modeling mode ({@code MODELING_MERGE_POINTS}). */
-        MODELING_MERGE_POINTS,
         /** Automatically synthesizing four-corner keyform blends ({@code AUTO_BLEND_4_CORNER}). */
         AUTO_BLEND_4_CORNER,
         /** Applying extended interpolation to keyforms ({@code EDIT_EXTENSION_INTERPOLATION}). */
@@ -68,7 +66,9 @@ public sealed interface ModelingCommandLifecycleEvent extends TurboismEvent
         /** Updating parameter bookmark settings ({@code OPEN_PARAMETER_BOOKMARK_SETTING}). */
         OPEN_PARAMETER_BOOKMARK_SETTING,
         /** Reorganizing viewer track cursor settings via {@code SHOW_VIEWER}. */
-        REORGANIZE_VIEWER_TRACK_CURSOR_SETTINGS
+        REORGANIZE_VIEWER_TRACK_CURSOR_SETTINGS,
+        /** Merging selected points in modeling mode ({@code MODELING_MERGE_POINTS}). */
+        MODELING_MERGE_POINTS
     }
 
     /**
