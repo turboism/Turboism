@@ -247,6 +247,7 @@ TASK_PLUGIN_ALIASES = {
     "project-inspector": "project-inspector",
     "project-work-time": "project-work-time",
     "recent-project-board": "recent-project-board",
+    "shape-paste-workbench": "shape-paste-workbench",
     "skinning-weight-tools": "skinning-weight-tools",
     "texture-atlas-stats": "texture-atlas-stats",
     "viewport-solo-bar": "viewport-solo-bar",
