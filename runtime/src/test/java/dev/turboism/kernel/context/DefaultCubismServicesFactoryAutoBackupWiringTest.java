@@ -52,15 +52,16 @@ class DefaultCubismServicesFactoryAutoBackupWiringTest {
         final RuntimeHostAdapters hostAdapters = connectedHostAdapters(connected);
 
         // Test-only dependency injection lives in DefaultCubismServicesFactoryTestSupport.
-        final DefaultCubismServicesFactory factory = DefaultCubismServicesFactoryTestSupport.withEditorCommands(
-                hostAdapters,
-                unavailableModelAccess(),
-                new ParameterLifecycleCoordinator(),
-                new PartLifecycleCoordinator(),
-                new EditorObjectLifecycleCoordinator(),
-                new PhysicsEditorCoordinator(),
-                EditorCommandAdapter.unavailable(),
-                EditorFileCommandResolver.unavailable());
+        final dev.turboism.kernel.context.capability.DefaultCubismServicesFactory factory =
+                DefaultCubismServicesFactoryTestSupport.buildWithEditorCommands(
+                        hostAdapters,
+                        unavailableModelAccess(),
+                        new ParameterLifecycleCoordinator(),
+                        new PartLifecycleCoordinator(),
+                        new EditorObjectLifecycleCoordinator(),
+                        new PhysicsEditorCoordinator(),
+                        EditorCommandAdapter.unavailable(),
+                        EditorFileCommandResolver.unavailable());
 
         assertSame(
                 connected,
@@ -70,15 +71,16 @@ class DefaultCubismServicesFactoryAutoBackupWiringTest {
 
     @Test
     void convenienceConstructorKeepsSafeModeForTheSafeModeBundle() {
-        final DefaultCubismServicesFactory factory = DefaultCubismServicesFactoryTestSupport.withEditorCommands(
-                RuntimeHostAdapters.safeMode(),
-                unavailableModelAccess(),
-                new ParameterLifecycleCoordinator(),
-                new PartLifecycleCoordinator(),
-                new EditorObjectLifecycleCoordinator(),
-                new PhysicsEditorCoordinator(),
-                EditorCommandAdapter.unavailable(),
-                EditorFileCommandResolver.unavailable());
+        final dev.turboism.kernel.context.capability.DefaultCubismServicesFactory factory =
+                DefaultCubismServicesFactoryTestSupport.buildWithEditorCommands(
+                        RuntimeHostAdapters.safeMode(),
+                        unavailableModelAccess(),
+                        new ParameterLifecycleCoordinator(),
+                        new PartLifecycleCoordinator(),
+                        new EditorObjectLifecycleCoordinator(),
+                        new PhysicsEditorCoordinator(),
+                        EditorCommandAdapter.unavailable(),
+                        EditorFileCommandResolver.unavailable());
 
         assertSame(
                 AutoBackupAdapter.SafeMode.INSTANCE,
