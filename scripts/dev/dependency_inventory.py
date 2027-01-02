@@ -38,13 +38,30 @@ import re
 import sys
 from pathlib import Path
 
-_SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
+_SCRIPTS_PATH = next(
+    (p for p in Path(__file__).resolve().parents if (p / "turboism_dev").is_dir()),
+    None,
+)
+if _SCRIPTS_PATH is None:
+    raise ValueError(f"no scripts/turboism_dev directory above {Path(__file__).resolve()}")
+_SCRIPTS_DIR = str(_SCRIPTS_PATH)
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 
 from turboism_dev.java_source import strip_java_comments_and_strings as strip_comments_and_strings
 
-ROOT = Path(__file__).resolve().parents[2]
+_ROOT_CANDIDATE = next(
+    (
+        p
+        for p in Path(__file__).resolve().parents
+        if (p / "gradle/common-java.gradle.kts").is_file()
+        or ((p / "settings.gradle.kts").is_file() and (p / "scripts").is_dir())
+    ),
+    None,
+)
+if _ROOT_CANDIDATE is None:
+    raise ValueError(f"no Turboism repository root above {Path(__file__).resolve()}")
+ROOT: Path = _ROOT_CANDIDATE
 INVENTORY = ROOT / "docs/architecture/dependency-inventory.json"
 RUNTIME_SOURCES = ROOT / "runtime/src/main/java"
 PLUGINS_DIR = ROOT / "plugins"

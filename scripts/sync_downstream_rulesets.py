@@ -48,12 +48,12 @@ from ruleset_reporting import (
     render_remediation_summary,
 )
 
-DEFAULT_CONFIG_PATH = (
-    Path(__file__).resolve().parents[1] / "tooling" / "rulesets" / "downstream-rulesets.json"
-)
-MAIN_RULESET_CONFIG_PATH = (
-    Path(__file__).resolve().parents[1] / "tooling" / "rulesets" / "main-ruleset.json"
-)
+_MARKER = "gradle/common-java.gradle.kts"
+_REPO_ROOT = next((p for p in Path(__file__).resolve().parents if (p / _MARKER).is_file()), None)
+if _REPO_ROOT is None:
+    raise ValueError(f"no Turboism repository root above {Path(__file__).resolve()}")
+DEFAULT_CONFIG_PATH = _REPO_ROOT / "tooling" / "rulesets" / "downstream-rulesets.json"
+MAIN_RULESET_CONFIG_PATH = _REPO_ROOT / "tooling" / "rulesets" / "main-ruleset.json"
 DEFAULT_API_BASE = "https://api.github.com"
 API_VERSION = "2022-11-28"
 VALID_MERGE_QUEUE_GROUPING_STRATEGIES = frozenset({"ALLGREEN", "HEADGREEN"})

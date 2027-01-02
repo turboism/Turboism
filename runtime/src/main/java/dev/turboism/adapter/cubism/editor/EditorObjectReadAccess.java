@@ -102,6 +102,15 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
         this.meshEditLifecycleEvents = Objects.requireNonNull(events, "events");
     }
 
+    void bindParameterStructureLifecycleEvents(
+            final dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents events) {
+        this.parameterStructureLifecycleEvents = Objects.requireNonNull(events, "events");
+    }
+
+    void bindEventBrokerSupplier(final Supplier<dev.turboism.core.event.RuntimeEventBroker> supplier) {
+        this.eventBrokerSupplier = supplier == null ? () -> null : supplier;
+    }
+
     EditorObjectReadAccess(
             final VerifiedMemberResolver resolver,
             final EditorCurrentGuard currentGuard,
@@ -492,16 +501,26 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
             refsById.put(ref.id(), ref);
         }
         final ArrayList<EditorObjectHierarchyEditAccess.RenameTarget> targets = new ArrayList<>(batch.size());
+        final ArrayList<EditorModelObjectLifecycleSupport.BatchTargetRequest> requests = new ArrayList<>(batch.size());
         for (dev.turboism.sdk.cubism.model.DeformerRename rename : batch) {
             final EditorObjectReadCore.DeformerRef ref =
                     refsById.get(rename.deformerId().value());
             if (ref == null) {
                 throw unavailable("Rename target Deformer is outside the active model.");
             }
+            final ModelObjectKind kind =
+                    ref.kind() == Kind.ROTATION ? ModelObjectKind.ROTATION_DEFORMER : ModelObjectKind.WARP_DEFORMER;
             targets.add(new EditorObjectHierarchyEditAccess.RenameTarget(
                     ref.id(), ref.source(), rename.expectedName(), rename.replacementName()));
+            requests.add(new EditorModelObjectLifecycleSupport.BatchTargetRequest(
+                    kind,
+                    new ModelObjectReference(kind, ref.id()),
+                    EditorModelObjectLifecycleSupport.nonBlankName(rename.replacementName())));
         }
-        hierarchyEditAccess.renameAll(identity, modelSource, model, targets, "Deformer");
+        EditorModelObjectLifecycleSupport.runRenameBatch(
+                modelObjectLifecycleEvents,
+                requests,
+                () -> hierarchyEditAccess.renameAll(identity, modelSource, model, targets, "Deformer"));
     }
 
     /**
@@ -592,43 +611,24 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
             }
         }
 
-        final ArrayList<EditorObjectBatchRenameAccess.ObjectRenameTarget> targets = new ArrayList<>(batch.size());
-        for (dev.turboism.sdk.cubism.model.rename.ObjectRename rename : batch) {
-            final Object targetSource =
-                    switch (rename.kind()) {
-                        case PART -> {
-                            final Object partSource = partsById.get(rename.objectId());
-                            if (partSource == null) {
-                                throw unavailable("Rename target Part is outside the active model.");
-                            }
-                            yield partSource;
-                        }
-                        case DEFORMER -> {
-                            final EditorObjectReadCore.DeformerRef ref = deformersById.get(rename.objectId());
-                            if (ref == null) {
-                                throw unavailable("Rename target Deformer is outside the active model.");
-                            }
-                            yield ref.source();
-                        }
-                        case ART_MESH -> {
-                            final EditorObjectReadCore.ObjectRef ref = artMeshesById.get(rename.objectId());
-                            if (ref == null) {
-                                throw unavailable("Rename target ArtMesh is outside the active model.");
-                            }
-                            yield ref.source();
-                        }
-                        case PARAMETER -> {
-                            final Object paramSource = parameterSourcesById.get(rename.objectId());
-                            if (paramSource == null) {
-                                throw unavailable("Rename target Parameter is outside the active model.");
-                            }
-                            yield paramSource;
-                        }
-                    };
-            targets.add(new EditorObjectBatchRenameAccess.ObjectRenameTarget(
-                    rename.kind(), rename.objectId(), targetSource, rename.expectedName(), rename.replacementName()));
-        }
-        batchRenames.renameObjects(identity, modelSource, model, targets);
+        final List<
+                        dev.turboism.adapter.cubism.editor.object.rename.EditorModelObjectBatchRenameLifecycleSupport
+                                .BatchRenameItem>
+                items = dev.turboism.adapter.cubism.editor.object.rename.EditorModelObjectBatchRenameLifecycleSupport
+                        .resolveBatchItems(
+                                batch,
+                                partsById,
+                                deformersById,
+                                artMeshesById,
+                                parameterSourcesById,
+                                EditorObjectReadCore::unavailable);
+        ModelObjectLifecyclePortAdapter.runHeterogeneousRenameBatch(
+                modelObjectLifecycleEvents,
+                parameterStructureLifecycleEvents,
+                eventBrokerSupplier.get(),
+                identity,
+                items,
+                effectiveTargets -> batchRenames.renameObjects(identity, modelSource, model, effectiveTargets));
     }
 
     public Deformers deformers(final String identity, final Object source, final Object model) {
@@ -656,7 +656,22 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
             final Object modelSource,
             final Object model,
             final List<ClipMaskReplacement> replacements) {
-        clipMasks.replaceArtMeshClipMasks(identity, modelSource, model, replacements);
+        final List<ClipMaskReplacement> batch = List.copyOf(Objects.requireNonNull(replacements, "replacements"));
+        if (batch.isEmpty()) {
+            throw new IllegalArgumentException("replacements must not be empty");
+        }
+        final List<EditorModelObjectLifecycleSupport.BatchTargetRequest> requests = batch.stream()
+                .map(replacement -> new EditorModelObjectLifecycleSupport.BatchTargetRequest(
+                        ModelObjectKind.ART_MESH,
+                        new ModelObjectReference(
+                                ModelObjectKind.ART_MESH,
+                                replacement.targetArtMeshId().value()),
+                        Optional.empty()))
+                .toList();
+        EditorModelObjectLifecycleSupport.runReplaceClipMasks(
+                modelObjectLifecycleEvents,
+                requests,
+                () -> clipMasks.replaceArtMeshClipMasks(identity, modelSource, model, batch));
     }
 
     void shiftDrawOrders(
@@ -687,7 +702,15 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
             final int resolved = shift.resolve(original);
             targets.add(new EditorObjectWriteAccess.DrawOrderShiftTarget(ref.source(), form, original, resolved));
         }
-        writes.shiftDrawOrders(modelSource, targets);
+        final List<EditorModelObjectLifecycleSupport.BatchTargetRequest> requests = batch.stream()
+                .map(shift -> new EditorModelObjectLifecycleSupport.BatchTargetRequest(
+                        ModelObjectKind.ART_MESH,
+                        new ModelObjectReference(
+                                ModelObjectKind.ART_MESH, shift.artMeshId().value()),
+                        Optional.empty()))
+                .toList();
+        EditorModelObjectLifecycleSupport.runShiftDrawOrders(
+                modelObjectLifecycleEvents, requests, () -> writes.shiftDrawOrders(modelSource, targets));
     }
 
     List<ParameterBinding> parameterBindings(

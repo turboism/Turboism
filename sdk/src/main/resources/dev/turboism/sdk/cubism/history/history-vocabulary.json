@@ -1188,6 +1188,41 @@
     "operations": [ "SET" ],
     "i18nKey": "history.property.physics-settings"
   }, {
+    "name": "physicsEnabled",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.physics-enabled"
+  }, {
+    "name": "physicsInputs",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.physics-inputs"
+  }, {
+    "name": "physicsOutputs",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.physics-outputs"
+  }, {
+    "name": "physicsVertices",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.physics-vertices"
+  }, {
+    "name": "physicsTotalAngle",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.physics-total-angle"
+  }, {
+    "name": "physicsPositionNormalization",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.physics-position-normalization"
+  }, {
+    "name": "physicsAngleNormalization",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.physics-angle-normalization"
+  }, {
     "name": "physicsSettingsSet",
     "category": "SWING_TIER2",
     "operations": [ "SET" ],
@@ -2731,6 +2766,10 @@
     "name": "MOVIE_SCENE_FADE",
     "arity": 2,
     "i18nKey": "history.value.movie-scene.fade"
+  }, {
+    "name": "PHYSICS_NORMALIZATION_RANGE",
+    "arity": 3,
+    "i18nKey": "history.value.physics.normalization-range"
   }, {
     "name": "PHYSICS_PRESET_SUMMARY",
     "arity": 3,

@@ -146,6 +146,11 @@ public final class WarpAltMirrorHookContributor implements HookContributor {
     }
 
     @Override
+    public boolean hasPrecaptureTargets() {
+        return false;
+    }
+
+    @Override
     public Set<String> runtimeHookIds() {
         return Set.of("warp-alt-mirror");
     }
