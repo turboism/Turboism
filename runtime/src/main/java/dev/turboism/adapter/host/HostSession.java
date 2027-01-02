@@ -942,10 +942,6 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
         return gate.closeRequested();
     }
 
-    boolean closeRequestedForTest() {
-        return closeRequested();
-    }
-
     boolean acceptingCallsForTest() {
         return coordinators.dynamic().acceptingCallsForTest();
     }

@@ -17,6 +17,7 @@ import static dev.turboism.gradle.internal.boundary.BoundaryJsonSchema.requireEx
 import static dev.turboism.gradle.internal.boundary.BoundaryJsonSchema.requireList;
 import static dev.turboism.gradle.internal.boundary.BoundaryJsonSchema.requireMap;
 import static dev.turboism.gradle.internal.boundary.BoundaryJsonSchema.requireNonBlankString;
+import static dev.turboism.gradle.internal.boundary.BoundaryJsonSchema.requireNonNegativeInt;
 import static dev.turboism.gradle.internal.boundary.BoundaryJsonSchema.requireObject;
 import static dev.turboism.gradle.internal.boundary.BoundaryJsonSchema.requirePositiveInt;
 import static dev.turboism.gradle.internal.boundary.BoundaryJsonSchema.requireSchemaVersion;
@@ -241,7 +242,7 @@ public final class BoundaryConfigLoader {
                     requirePositiveInt(pc, "maxPermissionCheckedFiles", pcSource),
                     requirePositiveInt(pc, "maxPermissionCheckedFileLines", pcSource),
                     requireNonBlankString(pc, "explicitDomainSourceFile", pcSource),
-                    requirePositiveInt(pc, "maxExplicitDomainBranches", pcSource));
+                    requireNonNegativeInt(pc, "maxExplicitDomainBranches", pcSource));
         }
 
         return new RatchetsConfig(

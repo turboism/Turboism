@@ -559,12 +559,12 @@ final class CubismModelGatewayPermissionExhaustiveTest {
                 final boolean expectedReadOnly;
                 if (method.getReturnType() == void.class) {
                     expectedReadOnly = false;
+                } else if (method.getReturnType() == Registration.class && !isValueType) {
+                    expectedReadOnly = false;
                 } else if (manifestReadOnly != null) {
                     expectedReadOnly = manifestReadOnly;
                 } else if (isValueType) {
                     expectedReadOnly = true;
-                } else if (method.getReturnType() == Registration.class) {
-                    expectedReadOnly = false;
                 } else if (isPureBuilder) {
                     expectedReadOnly = true;
                 } else {
@@ -1582,6 +1582,28 @@ final class CubismModelGatewayPermissionExhaustiveTest {
         final JsonNode root = JSON.readTree(manifestPath.toFile());
         final Map<String, Boolean> byOwnerMethod = new HashMap<>();
         final Map<String, Boolean> byOwnerMethodDesc = new HashMap<>();
+
+        final dev.turboism.permissions.SdkPermissionPolicyContract policy =
+                dev.turboism.permissions.SdkPermissionPolicyContract.loadDefault();
+        for (final dev.turboism.permissions.SdkPermissionPolicyContract.ServicePolicy svc :
+                policy.servicesByApi().values()) {
+            final String owner = svc.api().getName().replace('.', '/');
+            for (final dev.turboism.permissions.ServiceGate row : svc.serviceGateRows()) {
+                byOwnerMethod.put(
+                        owner + "#" + row.method(), row.access() != dev.turboism.permissions.ServiceGate.Access.WRITE);
+            }
+        }
+        for (final dev.turboism.permissions.SdkPermissionPolicyContract.CubismEntityPolicy entity :
+                policy.cubismEntitiesByApi().values()) {
+            final String owner = entity.api().getName().replace('.', '/');
+            for (final dev.turboism.permissions.SdkPermissionPolicyContract.CubismEntityMethodPolicy mp :
+                    entity.methods()) {
+                byOwnerMethod.put(
+                        owner + "#" + mp.method(),
+                        mp.access() == dev.turboism.permissions.ServiceGate.Access.READ || mp.readOnlyProbe());
+            }
+        }
+
         for (final JsonNode entry : root.path("entries")) {
             final String owner = entry.path("owner").asText();
             final String method = entry.path("method").asText();

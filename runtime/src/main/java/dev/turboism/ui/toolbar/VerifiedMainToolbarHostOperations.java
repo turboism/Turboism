@@ -1,11 +1,9 @@
 package dev.turboism.ui.toolbar;
 
-import dev.turboism.core.reflect.HostKotlinInterop;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.toolbar.MainToolbarRegistry;
-import dev.turboism.ui.host.EdtDispatch;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -22,8 +20,6 @@ public final class VerifiedMainToolbarHostOperations implements MainToolbarHostO
      * gap caused by shrinking only plugin buttons to 28×28.
      */
     private static final int NATIVE_BUTTON_SIZE = 32;
-
-    private static final String ICON_BUTTON_CREATE = "cubism.ui-main-toolbar.icon-button.create";
 
     private final VerifiedMemberResolver resolver;
     private final EditorUiPluginResourceRegistry resources;
@@ -66,9 +62,11 @@ public final class VerifiedMainToolbarHostOperations implements MainToolbarHostO
         Objects.requireNonNull(anchor, "anchor");
         if (anchor == MainToolbarRegistry.Anchor.HOST_BRUSH_SELECTION_TOOL) {
             if (!modelingAuthorized()) return Optional.empty();
-            return onEdt(() -> Optional.of(new NativeAnchor(resolveBrushButton())));
+            return VerifiedVerticalToolbarHostOperations.onEdt(
+                    "main-toolbar", () -> Optional.of(new NativeAnchor(resolveBrushButton())));
         }
-        return onEdt(() -> Optional.of(new NativeAnchor(resolveHomeButton())));
+        return VerifiedVerticalToolbarHostOperations.onEdt(
+                "main-toolbar", () -> Optional.of(new NativeAnchor(resolveHomeButton())));
     }
 
     private boolean modelingAuthorized() {
@@ -78,7 +76,7 @@ public final class VerifiedMainToolbarHostOperations implements MainToolbarHostO
 
     @Override
     public Registration onRebuild(final Runnable rebuild) {
-        return onEdt(() -> {
+        return VerifiedVerticalToolbarHostOperations.onEdt("main-toolbar", () -> {
             final ToolbarLifecycleWatch watch = new ToolbarLifecycleWatch(
                     this::toolbarIdentity,
                     () -> {
@@ -128,7 +126,7 @@ public final class VerifiedMainToolbarHostOperations implements MainToolbarHostO
     @Override
     public Optional<Registration> addModelingButton(final ModelingToolbarContributionDescriptor contribution) {
         if (!modelingAuthorized()) return Optional.empty();
-        return onEdt(() -> {
+        return VerifiedVerticalToolbarHostOperations.onEdt("main-toolbar", () -> {
             final Object anchor = contribution.placement().anchor().isPresent()
                     ? anchor(contribution.placement().anchor().orElseThrow())
                             .map(value -> ((NativeAnchor) value).widget())
@@ -167,7 +165,7 @@ public final class VerifiedMainToolbarHostOperations implements MainToolbarHostO
                             "modeling-tool",
                             "activation failed: " + failure.getClass().getSimpleName());
                 }
-                return kotlinUnit();
+                return VerifiedVerticalToolbarHostOperations.kotlinUnit(resolver);
             });
             final Object button = modelingHandles.modelingToolToggleCreate().construct(icons.get(0), callback);
             final Object peer = handles.abstractButtonGetJAbstractButton().invoke(button);
@@ -193,7 +191,7 @@ public final class VerifiedMainToolbarHostOperations implements MainToolbarHostO
             final AtomicBoolean closed = new AtomicBoolean();
             final Runnable synchronize = () -> {
                 if (closed.get()) return;
-                onEdt(() -> {
+                VerifiedVerticalToolbarHostOperations.onEdt("main-toolbar", () -> {
                     final boolean selected = modeling.isActive(
                             descriptor.pluginId(), descriptor.pluginGeneration(), descriptor.toolId());
                     try (GeneratedUiToolbarCallSites syncHandles = GeneratedUiToolbarCallSites.bind(resolver)) {
@@ -240,7 +238,7 @@ public final class VerifiedMainToolbarHostOperations implements MainToolbarHostO
                 if (!closed.compareAndSet(false, true)) return;
                 state.close();
                 nativeState.close();
-                onEdtEventually(() -> {
+                VerifiedVerticalToolbarHostOperations.onEdtEventually("main-toolbar", () -> {
                     // Registrations own activation leases. Reconciliation only replaces the widget;
                     // removing an old generation's widget must not deactivate a newer registration.
                     try (GeneratedUiToolbarCallSites closeHandles = GeneratedUiToolbarCallSites.bind(resolver)) {
@@ -292,7 +290,8 @@ public final class VerifiedMainToolbarHostOperations implements MainToolbarHostO
         buttons.forEach(button -> button.addChangeListener(listener));
         return () -> {
             if (!disposed.compareAndSet(false, true)) return;
-            onEdtEventually(() -> buttons.forEach(button -> button.removeChangeListener(listener)));
+            VerifiedVerticalToolbarHostOperations.onEdtEventually(
+                    "main-toolbar", () -> buttons.forEach(button -> button.removeChangeListener(listener)));
         };
     }
 
@@ -335,7 +334,8 @@ public final class VerifiedMainToolbarHostOperations implements MainToolbarHostO
         Objects.requireNonNull(contribution, "contribution");
         Objects.requireNonNull(anchor, "anchor");
         Objects.requireNonNull(action, "action");
-        return onEdt(() -> installButton(contribution, anchor, action));
+        return VerifiedVerticalToolbarHostOperations.onEdt(
+                "main-toolbar", () -> installButton(contribution, anchor, action));
     }
 
     private Registration installButton(
@@ -362,16 +362,8 @@ public final class VerifiedMainToolbarHostOperations implements MainToolbarHostO
                     ? contribution.icons().dark().get()
                     : contribution.icons().normal();
             final Icon normal = icon(contribution.pluginId(), normalPath);
-            final Object callback =
-                    resolver.createFunctionalConstructorArgumentProxy(ICON_BUTTON_CREATE, 1, ignored -> {
-                        action.run();
-                        return kotlinUnit();
-                    });
-            final Object button = handles.iconButtonCreate().construct(normal, callback);
-            handles.widgetSetName().invoke(button, nativeId);
-            handles.widgetSetTooltip().invoke(button, contribution.tooltip());
-            handles.widgetSetPrefWidth().invoke(button, NATIVE_BUTTON_SIZE);
-            handles.widgetSetPrefHeight().invoke(button, NATIVE_BUTTON_SIZE);
+            final Object button = VerifiedVerticalToolbarHostOperations.createNativeIconButton(
+                    resolver, handles, normal, nativeId, contribution.tooltip(), NATIVE_BUTTON_SIZE, action);
             contribution
                     .icons()
                     .hover()
@@ -391,7 +383,7 @@ public final class VerifiedMainToolbarHostOperations implements MainToolbarHostO
                 if (!closed.compareAndSet(false, true)) {
                     return;
                 }
-                onEdtEventually(() -> {
+                VerifiedVerticalToolbarHostOperations.onEdtEventually("main-toolbar", () -> {
                     try (GeneratedUiToolbarCallSites closeHandles = GeneratedUiToolbarCallSites.bind(resolver)) {
                         closeHandles.containerRemove().invoke(container, button);
                         installedParents.remove(button);
@@ -482,35 +474,14 @@ public final class VerifiedMainToolbarHostOperations implements MainToolbarHostO
         return ToolbarIconLoader.load(resources, pluginId, path);
     }
 
-    private Object kotlinUnit() {
-        return HostKotlinInterop.kotlinUnit(resolver.hostClassLoader(), "toolbar callback");
-    }
-
     private void refresh(final GeneratedUiToolbarCallSites handles, final Object container) {
         handles.widgetRevalidate().invoke(container);
         handles.widgetRepaint().invoke(container);
-    }
-
-    private static <T> T onEdt(final Operation<T> operation) {
-        return EdtDispatch.call("main-toolbar EDT operation", operation::run);
-    }
-
-    /**
-     * Idempotent removal work: on acceptance timeout the task stays queued and still runs
-     * exactly once when the EDT drains, so a closed contribution is never orphaned.
-     */
-    private static void onEdtEventually(final Runnable operation) {
-        EdtDispatch.runEventually("main-toolbar EDT removal", operation);
     }
 
     private record NativeAnchor(Object widget) implements AnchorHandle {
         private NativeAnchor {
             Objects.requireNonNull(widget, "widget");
         }
-    }
-
-    @FunctionalInterface
-    private interface Operation<T> {
-        T run();
     }
 }

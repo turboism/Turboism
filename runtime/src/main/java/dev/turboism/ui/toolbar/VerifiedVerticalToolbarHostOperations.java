@@ -41,6 +41,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import javax.imageio.ImageIO;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -141,13 +142,13 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
     public Registration attach(final VerticalToolbarContributionDescriptor descriptor, final Consumer<String> click) {
         Objects.requireNonNull(descriptor, "descriptor");
         Objects.requireNonNull(click, "click");
-        return onEdt(() -> install(descriptor, click));
+        return onEdt("vertical-toolbar", () -> install(descriptor, click));
     }
 
     @Override
     public Registration onRebuild(final Runnable reconcile) {
         Objects.requireNonNull(reconcile, "reconcile");
-        return onEdt(() -> {
+        return onEdt("vertical-toolbar", () -> {
             final JComponent[] lastMainRoot = {currentMainRootOrNull()};
             final JComponent[] lastCanvas = {lastMainRoot[0] == null ? null : canvasContainer(lastMainRoot[0])};
             final boolean[] lastDark = {isDarkUi()};
@@ -217,7 +218,7 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
                 // Headless test environments drive reconcile directly.
             }
             UIManager.addPropertyChangeListener(themeListener);
-            return () -> onEdtEventually(() -> {
+            return () -> onEdtEventually("vertical-toolbar", () -> {
                 closed[0] = true;
                 try {
                     Toolkit.getDefaultToolkit().removeAWTEventListener(structureListener);
@@ -265,7 +266,7 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
 
     private JComponent currentMainRootOrNull() {
         try {
-            return jComponent(mainContainer());
+            return jComponent(resolver, mainContainer());
         } catch (RuntimeException ignored) {
             return null;
         }
@@ -380,7 +381,7 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
 
     private Registration install(final VerticalToolbarContributionDescriptor descriptor, final Consumer<String> click) {
         final Object mainContainer = mainContainer();
-        final JComponent root = jComponent(mainContainer);
+        final JComponent root = jComponent(resolver, mainContainer);
         final JComponent canvasContainer = canvasContainer(root);
         if (canvasContainer == null) {
             throw new IllegalStateException("Cubism modeling canvas container is unavailable");
@@ -417,8 +418,14 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
                 }
                 click.accept(actionId);
             };
-            final Object nativeButton = nativeButton(descriptor.pluginId(), button, nativeId, wrappedClick);
-            final JComponent anchor = jComponent(nativeButton);
+            final Object nativeButton = createNativeIconButton(
+                    resolver,
+                    icon(descriptor.pluginId(), button.iconResourcePath()),
+                    nativeId,
+                    button.tooltipKey(),
+                    BUTTON_SIZE,
+                    () -> wrappedClick.accept(button.actionId()));
+            final JComponent anchor = jComponent(resolver, nativeButton);
             anchor.setAlignmentX(Component.CENTER_ALIGNMENT);
             anchor.putClientProperty(FLYOUT_ANCHOR, new FlyoutAnchor(anchor, right));
             strip.add(anchor);
@@ -463,7 +470,7 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
                                     : host.getLayout().getClass().getSimpleName())
                             + " showing=" + host.isShowing());
 
-            return () -> onEdtEventually(() -> {
+            return () -> onEdtEventually("vertical-toolbar", () -> {
                 rightDock.unregisterTabs(registeredTabs);
                 rightDock.stripSlots().remove(strip);
                 rightDock.refreshStripGroupDividers();
@@ -488,7 +495,7 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
         host.revalidate();
         host.repaint();
 
-        return () -> onEdtEventually(() -> {
+        return () -> onEdtEventually("vertical-toolbar", () -> {
             host.remove(strip);
             host.revalidate();
             host.repaint();
@@ -603,11 +610,14 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
         return false;
     }
 
-    private JComponent jComponent(final Object widget) {
-        final Object value;
+    static JComponent jComponent(final VerifiedMemberResolver resolver, final Object widget) {
         try (GeneratedUiToolbarCallSites handles = GeneratedUiToolbarCallSites.bind(resolver)) {
-            value = handles.widgetJComponent().invoke(widget);
+            return jComponent(handles, widget);
         }
+    }
+
+    static JComponent jComponent(final GeneratedUiToolbarCallSites handles, final Object widget) {
+        final Object value = handles.widgetJComponent().invoke(widget);
         if (!(value instanceof JComponent component)) {
             throw new IllegalStateException("Cubism widget JComponent is unavailable");
         }
@@ -635,27 +645,40 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
     }
 
     /** Builds a native Cubism CIconButton (host hover/pressed visuals) and wires the click. */
-    private Object nativeButton(
-            final String pluginId,
-            final VerticalToolbarContribution.ToolButton button,
+    static Object createNativeIconButton(
+            final VerifiedMemberResolver resolver,
+            final Icon icon,
             final String nativeId,
-            final Consumer<String> click) {
-        final Object callback = resolver.createFunctionalConstructorArgumentProxy(ICON_BUTTON_CREATE, 1, ignored -> {
-            click.accept(button.actionId());
-            return kotlinUnit();
-        });
+            final String tooltip,
+            final int buttonSize,
+            final Runnable onClick) {
         try (GeneratedUiToolbarCallSites handles = GeneratedUiToolbarCallSites.bind(resolver)) {
-            final Object nativeButton =
-                    handles.iconButtonCreate().construct(icon(pluginId, button.iconResourcePath()), callback);
-            handles.widgetSetName().invoke(nativeButton, nativeId);
-            handles.widgetSetTooltip().invoke(nativeButton, button.tooltipKey());
-            handles.widgetSetPrefWidth().invoke(nativeButton, BUTTON_SIZE);
-            handles.widgetSetPrefHeight().invoke(nativeButton, BUTTON_SIZE);
-            return nativeButton;
+            return createNativeIconButton(resolver, handles, icon, nativeId, tooltip, buttonSize, onClick);
         }
     }
 
-    private Object kotlinUnit() {
+    /** Builds a native Cubism CIconButton within an existing verified call-site scope. */
+    static Object createNativeIconButton(
+            final VerifiedMemberResolver resolver,
+            final GeneratedUiToolbarCallSites handles,
+            final Icon icon,
+            final String nativeId,
+            final String tooltip,
+            final int buttonSize,
+            final Runnable onClick) {
+        final Object callback = resolver.createFunctionalConstructorArgumentProxy(ICON_BUTTON_CREATE, 1, ignored -> {
+            onClick.run();
+            return kotlinUnit(resolver);
+        });
+        final Object nativeButton = handles.iconButtonCreate().construct(icon, callback);
+        handles.widgetSetName().invoke(nativeButton, nativeId);
+        handles.widgetSetTooltip().invoke(nativeButton, tooltip);
+        handles.widgetSetPrefWidth().invoke(nativeButton, buttonSize);
+        handles.widgetSetPrefHeight().invoke(nativeButton, buttonSize);
+        return nativeButton;
+    }
+
+    static Object kotlinUnit(final VerifiedMemberResolver resolver) {
         return HostKotlinInterop.kotlinUnit(resolver.hostClassLoader(), "toolbar callback");
     }
 
@@ -849,20 +872,15 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
         }
     }
 
-    private static <T> T onEdt(final Operation<T> operation) {
-        return EdtDispatch.call("vertical-toolbar EDT operation", operation::run);
+    static <T> T onEdt(final String scope, final Supplier<T> operation) {
+        return EdtDispatch.call(scope + " EDT operation", operation::get);
     }
 
     /**
      * Idempotent removal work: on acceptance timeout the task stays queued and still runs
      * exactly once when the EDT drains, so a closed contribution is never orphaned.
      */
-    private static void onEdtEventually(final Runnable operation) {
-        EdtDispatch.runEventually("vertical-toolbar EDT removal", operation);
-    }
-
-    @FunctionalInterface
-    private interface Operation<T> {
-        T run();
+    static void onEdtEventually(final String scope, final Runnable operation) {
+        EdtDispatch.runEventually(scope + " EDT removal", operation);
     }
 }

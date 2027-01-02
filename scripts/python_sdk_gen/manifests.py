@@ -3,12 +3,30 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from python_sdk_gen.constants import ROOT
 from python_sdk_gen.jvm_types import AdmittedMember, JvmType
+from python_sdk_gen.permission_policy import (
+    PermissionPolicyDerivedManifests,
+)
+from python_sdk_gen.permission_policy import (
+    load_permission_policy_manifests as _load_permission_policy_manifests_impl,
+)
+from python_sdk_gen.permission_policy import (
+    load_unprivileged_static_param_types as _load_unprivileged_static_param_types_impl,
+)
+from python_sdk_gen.permission_policy import (
+    merge_read_only_manifest_with_policy as _merge_read_only_manifest_with_policy_impl,
+)
+from python_sdk_gen.permission_policy import (
+    serialize_static_permission_manifest as serialize_static_permission_manifest,
+)
+from python_sdk_gen.permission_policy import (
+    validate_thread_affinity_manifest as validate_thread_affinity_manifest,
+)
 from sdk_api_baseline_common import ACC_ENUM, ACC_INTERFACE
 from sdk_api_baseline_model import ClassInfo
 
@@ -264,12 +282,6 @@ DEFAULT_PERMISSION_POLICY_PATH = (
     / "permissions"
     / "sdk-permission-policy.json"
 )
-_CORE_PRIVILEGED_CONTEXT_TYPES = frozenset(
-    {
-        "dev.turboism.sdk.plugin.PluginContext",
-        "dev.turboism.sdk.plugin.PluginServiceDirectory",
-    }
-)
 _CUBISM_INTERNAL_PREFIX = "dev/turboism/sdk/cubism/"
 _PURE_BUILDER_FORBIDDEN_PARAM_TYPES = frozenset(
     {
@@ -300,6 +312,7 @@ class ReadOnlyManifest:
     by_owner_method: dict[tuple[str, str], bool]
     by_owner_method_descriptor: dict[tuple[str, str, str], bool]
     source_path: Path | None = None
+    policy_by_owner_method: dict[tuple[str, str], bool] = field(default_factory=dict)
 
     def lookup(
         self,
@@ -315,6 +328,8 @@ class ReadOnlyManifest:
         base_key = (owner_internal, method_name)
         if base_key in self.by_owner_method:
             return self.by_owner_method[base_key], (owner_internal, method_name, None)
+        if base_key in self.policy_by_owner_method:
+            return self.policy_by_owner_method[base_key], None
         return None, None
 
     def all_keys(self) -> set[tuple[str, str, str | None]]:
@@ -435,46 +450,35 @@ class StaticPermissionManifest:
         return keys
 
 
-def load_static_permission_manifest(
-    path: Path = DEFAULT_STATIC_PERMISSION_MANIFEST_PATH,
+def _parse_static_permission_entries(
+    entries: list[Any],
+    source_label: str,
+    source_path: Path | None = None,
 ) -> StaticPermissionManifest:
-    """Load and validate a declarative JSON static-method permission manifest."""
-    raw = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(raw, dict):
-        raise ValueError(f"Static permission manifest {path} must be a JSON object")
-    if raw.get("schemaVersion") != 1:
-        raise ValueError(
-            f"Unsupported static permission manifest schemaVersion in {path}: "
-            f"{raw.get('schemaVersion')!r}"
-        )
-    entries = raw.get("entries")
-    if not isinstance(entries, list):
-        raise ValueError(f"Static permission manifest {path} must contain an 'entries' array")
-
     by_owner_method: dict[tuple[str, str], StaticPermissionEntry] = {}
     by_owner_method_arity: dict[tuple[str, str, int], StaticPermissionEntry] = {}
 
     for idx, raw_entry in enumerate(entries):
         if not isinstance(raw_entry, dict):
             raise ValueError(
-                f"Static permission manifest {path} entry #{idx} must be a JSON object"
+                f"Static permission manifest {source_label} entry #{idx} must be a JSON object"
             )
         owner = raw_entry.get("owner")
         method = raw_entry.get("method")
         if not isinstance(owner, str) or not owner.startswith("dev/turboism/sdk/"):
             raise ValueError(
-                f"Static permission manifest {path} entry #{idx} has invalid owner: {owner!r}"
+                f"Static permission manifest {source_label} entry #{idx} has invalid owner: {owner!r}"
             )
         if not isinstance(method, str) or not method:
             raise ValueError(
-                f"Static permission manifest {path} entry #{idx} has invalid method: {method!r}"
+                f"Static permission manifest {source_label} entry #{idx} has invalid method: {method!r}"
             )
         arg_count = raw_entry.get("argCount")
         if arg_count is not None and (
             not isinstance(arg_count, int) or isinstance(arg_count, bool) or arg_count < 0
         ):
             raise ValueError(
-                f"Static permission manifest {path} entry #{idx} has invalid argCount: {arg_count!r}"
+                f"Static permission manifest {source_label} entry #{idx} has invalid argCount: {arg_count!r}"
             )
         req_all = raw_entry.get("requiredAllPermissions", [])
         req_any = raw_entry.get("requiredAnyPermissions", [])
@@ -482,23 +486,23 @@ def load_static_permission_manifest(
         read_only = raw_entry.get("readOnly", True)
         if not isinstance(req_all, list) or not all(isinstance(p, str) and p for p in req_all):
             raise ValueError(
-                f"Static permission manifest {path} entry #{idx} has invalid requiredAllPermissions"
+                f"Static permission manifest {source_label} entry #{idx} has invalid requiredAllPermissions"
             )
         if not isinstance(req_any, list) or not all(isinstance(p, str) and p for p in req_any):
             raise ValueError(
-                f"Static permission manifest {path} entry #{idx} has invalid requiredAnyPermissions"
+                f"Static permission manifest {source_label} entry #{idx} has invalid requiredAnyPermissions"
             )
         if not isinstance(deny_in_narrowed, bool):
             raise ValueError(
-                f"Static permission manifest {path} entry #{idx} has non-boolean denyInNarrowed"
+                f"Static permission manifest {source_label} entry #{idx} has non-boolean denyInNarrowed"
             )
         if not isinstance(read_only, bool):
             raise ValueError(
-                f"Static permission manifest {path} entry #{idx} has non-boolean readOnly"
+                f"Static permission manifest {source_label} entry #{idx} has non-boolean readOnly"
             )
         if not deny_in_narrowed and not req_all and not req_any:
             raise ValueError(
-                f"Static permission manifest {path} entry #{idx} ({owner}#{method}) must declare "
+                f"Static permission manifest {source_label} entry #{idx} ({owner}#{method}) must declare "
                 "requiredAllPermissions, requiredAnyPermissions, or denyInNarrowed=true"
             )
         parsed = StaticPermissionEntry(
@@ -526,41 +530,33 @@ def load_static_permission_manifest(
     return StaticPermissionManifest(
         by_owner_method=by_owner_method,
         by_owner_method_arity=by_owner_method_arity,
-        source_path=path,
+        source_path=source_path,
     )
+
+
+def load_static_permission_manifest(
+    path: Path = DEFAULT_STATIC_PERMISSION_MANIFEST_PATH,
+) -> StaticPermissionManifest:
+    """Load and validate a declarative JSON static-method permission manifest."""
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        raise ValueError(f"Static permission manifest {path} must be a JSON object")
+    if raw.get("schemaVersion") != 1:
+        raise ValueError(
+            f"Unsupported static permission manifest schemaVersion in {path}: "
+            f"{raw.get('schemaVersion')!r}"
+        )
+    entries = raw.get("entries")
+    if not isinstance(entries, list):
+        raise ValueError(f"Static permission manifest {path} must contain an 'entries' array")
+    return _parse_static_permission_entries(entries, str(path), source_path=path)
 
 
 def load_unprivileged_static_param_types(
     path: Path = DEFAULT_PERMISSION_POLICY_PATH,
 ) -> frozenset[str]:
     """Load unprivileged SDK static/constructor parameter types from sdk-permission-policy.json."""
-    raw = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(raw, dict):
-        raise ValueError(f"Permission policy {path} must be a JSON object")
-    value_types = raw.get("unprivilegedValueTypes")
-    infra_types = raw.get("unprivilegedInfrastructureTypes")
-    if not isinstance(value_types, list) or not all(isinstance(t, str) and t for t in value_types):
-        raise ValueError(
-            f"Permission policy {path} must declare non-empty 'unprivilegedValueTypes'"
-        )
-    if not isinstance(infra_types, list) or not all(isinstance(t, str) and t for t in infra_types):
-        raise ValueError(
-            f"Permission policy {path} must declare non-empty 'unprivilegedInfrastructureTypes'"
-        )
-    top_level_services: set[str] = set(_CORE_PRIVILEGED_CONTEXT_TYPES)
-    services = raw.get("services", [])
-    if isinstance(services, list):
-        for entry in services:
-            if isinstance(entry, dict) and entry.get("topLevelService") is True:
-                api = entry.get("api")
-                if isinstance(api, str) and api:
-                    top_level_services.add(api)
-
-    allowed: set[str] = {name.replace(".", "/") for name in value_types}
-    for name in infra_types:
-        if name not in top_level_services:
-            allowed.add(name.replace(".", "/"))
-    return frozenset(allowed)
+    return _load_unprivileged_static_param_types_impl(path)
 
 
 def _is_throwable_class(cls: ClassInfo, by_name: dict[str, ClassInfo]) -> bool:
@@ -713,6 +709,71 @@ class ThreadAffinityManifest:
         return keys
 
 
+def _parse_thread_affinity_entries(
+    entries: list[Any],
+    source_label: str,
+    source_path: Path | None = None,
+) -> ThreadAffinityManifest:
+    by_owner_method: dict[tuple[str, str], str] = {}
+    by_owner_method_descriptor: dict[tuple[str, str, str], str] = {}
+
+    for idx, entry in enumerate(entries):
+        if not isinstance(entry, dict):
+            raise ValueError(
+                f"Thread-affinity manifest {source_label} entry #{idx} must be a JSON object"
+            )
+        owner = entry.get("owner")
+        method = entry.get("method")
+        affinity = entry.get("affinity")
+        descriptor = entry.get("descriptor")
+        if not isinstance(owner, str) or not owner.startswith("dev/turboism/sdk/"):
+            raise ValueError(
+                f"Thread-affinity manifest {source_label} entry #{idx} has invalid 'owner': {owner!r}"
+            )
+        if not isinstance(method, str) or not method:
+            raise ValueError(
+                f"Thread-affinity manifest {source_label} entry #{idx} has invalid 'method': {method!r}"
+            )
+        if not isinstance(affinity, str) or affinity not in _VALID_THREAD_AFFINITIES:
+            raise ValueError(
+                f"Thread-affinity manifest {source_label} entry #{idx} has invalid 'affinity': "
+                f"{affinity!r} (expected one of {sorted(_VALID_THREAD_AFFINITIES)})"
+            )
+        if descriptor is not None:
+            if not isinstance(descriptor, str) or not descriptor.startswith("("):
+                raise ValueError(
+                    f"Thread-affinity manifest {source_label} entry #{idx} has invalid 'descriptor': "
+                    f"{descriptor!r}"
+                )
+            exact_key = (owner, method, descriptor)
+            if exact_key in by_owner_method_descriptor:
+                raise ValueError(
+                    f"Duplicate thread-affinity manifest entry in {source_label}: "
+                    f"{owner}#{method}{descriptor}"
+                )
+            by_owner_method_descriptor[exact_key] = affinity
+        else:
+            base_key = (owner, method)
+            if base_key in by_owner_method:
+                raise ValueError(
+                    f"Duplicate thread-affinity manifest entry in {source_label}: {owner}#{method}"
+                )
+            by_owner_method[base_key] = affinity
+
+    for owner, method, descriptor in by_owner_method_descriptor:
+        if (owner, method) in by_owner_method:
+            raise ValueError(
+                f"Ambiguous thread-affinity manifest entries in {source_label}: {owner}#{method} has both "
+                f"descriptor-less and descriptor-specific ({descriptor}) entries"
+            )
+
+    return ThreadAffinityManifest(
+        by_owner_method=by_owner_method,
+        by_owner_method_descriptor=by_owner_method_descriptor,
+        source_path=source_path,
+    )
+
+
 def load_thread_affinity_manifest(
     path: Path = DEFAULT_THREAD_AFFINITY_MANIFEST_PATH,
 ) -> ThreadAffinityManifest:
@@ -728,102 +789,45 @@ def load_thread_affinity_manifest(
     entries = raw.get("entries")
     if not isinstance(entries, list):
         raise ValueError(f"Thread-affinity manifest {path} must contain an 'entries' array")
+    return _parse_thread_affinity_entries(entries, str(path), source_path=path)
 
-    by_owner_method: dict[tuple[str, str], str] = {}
-    by_owner_method_descriptor: dict[tuple[str, str, str], str] = {}
 
-    for idx, entry in enumerate(entries):
-        if not isinstance(entry, dict):
-            raise ValueError(f"Thread-affinity manifest {path} entry #{idx} must be a JSON object")
-        owner = entry.get("owner")
-        method = entry.get("method")
-        affinity = entry.get("affinity")
-        descriptor = entry.get("descriptor")
-        if not isinstance(owner, str) or not owner.startswith("dev/turboism/sdk/"):
-            raise ValueError(
-                f"Thread-affinity manifest {path} entry #{idx} has invalid 'owner': {owner!r}"
-            )
-        if not isinstance(method, str) or not method:
-            raise ValueError(
-                f"Thread-affinity manifest {path} entry #{idx} has invalid 'method': {method!r}"
-            )
-        if not isinstance(affinity, str) or affinity not in _VALID_THREAD_AFFINITIES:
-            raise ValueError(
-                f"Thread-affinity manifest {path} entry #{idx} has invalid 'affinity': "
-                f"{affinity!r} (expected one of {sorted(_VALID_THREAD_AFFINITIES)})"
-            )
-        if descriptor is not None:
-            if not isinstance(descriptor, str) or not descriptor.startswith("("):
-                raise ValueError(
-                    f"Thread-affinity manifest {path} entry #{idx} has invalid 'descriptor': "
-                    f"{descriptor!r}"
-                )
-            exact_key = (owner, method, descriptor)
-            if exact_key in by_owner_method_descriptor:
-                raise ValueError(
-                    f"Duplicate thread-affinity manifest entry in {path}: "
-                    f"{owner}#{method}{descriptor}"
-                )
-            by_owner_method_descriptor[exact_key] = affinity
-        else:
-            base_key = (owner, method)
-            if base_key in by_owner_method:
-                raise ValueError(
-                    f"Duplicate thread-affinity manifest entry in {path}: {owner}#{method}"
-                )
-            by_owner_method[base_key] = affinity
-
-    for owner, method, descriptor in by_owner_method_descriptor:
-        if (owner, method) in by_owner_method:
-            raise ValueError(
-                f"Ambiguous thread-affinity manifest entries in {path}: {owner}#{method} has both "
-                f"descriptor-less and descriptor-specific ({descriptor}) entries"
-            )
-
-    return ThreadAffinityManifest(
-        by_owner_method=by_owner_method,
-        by_owner_method_descriptor=by_owner_method_descriptor,
-        source_path=path,
+def load_permission_policy_manifests(
+    path: Path = DEFAULT_PERMISSION_POLICY_PATH,
+) -> PermissionPolicyDerivedManifests:
+    """Load and validate unified SDK permission policy rules for Python SDK generation."""
+    return _load_permission_policy_manifests_impl(
+        path,
+        parse_static_entries=_parse_static_permission_entries,
+        parse_thread_affinity_entries=_parse_thread_affinity_entries,
     )
 
 
-def validate_thread_affinity_manifest(
-    members: list[AdmittedMember],
-    manifest: ThreadAffinityManifest,
-    by_name: dict[str, ClassInfo] | None = None,
-) -> None:
-    """Validate that every thread-affinity manifest entry matches at least one admitted instance method."""
-    matched_keys: set[tuple[str, str, str | None]] = set()
-    for m in members:
-        if m.is_static or m.is_constructor or m.is_field_getter:
-            continue
-        if by_name is not None:
-            cls = by_name.get(m.owner_internal)
-            if cls is not None and (cls.is_record or bool(cls.access & ACC_ENUM)):
-                continue
-        _affinity, matched_key = manifest.lookup(m.owner_internal, m.name, m.descriptor)
-        if matched_key is not None:
-            matched_keys.add(matched_key)
-
-    stale_keys = sorted(
-        manifest.all_keys() - matched_keys,
-        key=lambda item: (item[0], item[1], item[2] or ""),
+def merge_read_only_manifest_with_policy(
+    manifest: ReadOnlyManifest,
+    policy: PermissionPolicyDerivedManifests,
+) -> ReadOnlyManifest:
+    """Merge supplemental read-only manifest with policy-derived classifications, failing closed on overlaps."""
+    return _merge_read_only_manifest_with_policy_impl(
+        manifest,
+        policy,
+        read_only_manifest_cls=ReadOnlyManifest,
     )
-    if stale_keys:
-        formatted_stale = "\n".join(
-            f"  - {owner}#{method}{desc or ''}" for owner, method, desc in stale_keys
-        )
-        raise ValueError(
-            f"Stale entries in thread-affinity manifest ({len(stale_keys)}):\n{formatted_stale}"
-        )
 
 
-_DEFAULT_READ_ONLY_MANIFEST = load_read_only_manifest(DEFAULT_READ_ONLY_MANIFEST_PATH)
-_DEFAULT_THREAD_AFFINITY_MANIFEST = load_thread_affinity_manifest(
-    DEFAULT_THREAD_AFFINITY_MANIFEST_PATH
+_DEFAULT_PERMISSION_POLICY = load_permission_policy_manifests(DEFAULT_PERMISSION_POLICY_PATH)
+_DEFAULT_READ_ONLY_MANIFEST = merge_read_only_manifest_with_policy(
+    load_read_only_manifest(DEFAULT_READ_ONLY_MANIFEST_PATH),
+    _DEFAULT_PERMISSION_POLICY,
 )
+_DEFAULT_THREAD_AFFINITY_MANIFEST = _DEFAULT_PERMISSION_POLICY.thread_affinity_manifest
 _READ_ONLY_OVERRIDES = frozenset(
-    key for key, value in _DEFAULT_READ_ONLY_MANIFEST.by_owner_method.items() if value
+    key
+    for key, value in {
+        **_DEFAULT_READ_ONLY_MANIFEST.policy_by_owner_method,
+        **_DEFAULT_READ_ONLY_MANIFEST.by_owner_method,
+    }.items()
+    if value
 )
 
 # Nested class names that were previously unique in a Python module and therefore
@@ -932,18 +936,19 @@ def classify_method_read_only(
         )
     if return_type.base_kind == "V" and return_type.array_dims == 0:
         return False, True, matched_key
+    if (
+        return_type.array_dims == 0
+        and return_type.base_kind == "L"
+        and return_type.internal_name == "dev/turboism/sdk/plugin/Registration"
+        and not owner_is_value_type
+    ):
+        return False, True, matched_key
     if manifest_value is not None:
         return manifest_value, True, matched_key
     if owner_is_value_type:
         return True, True, None
     if is_static and method_name in _PURE_STATIC_FACTORIES:
         return True, True, None
-    if (
-        return_type.array_dims == 0
-        and return_type.base_kind == "L"
-        and return_type.internal_name == "dev/turboism/sdk/plugin/Registration"
-    ):
-        return False, True, None
     if owner_is_pure_builder and _is_pure_memory_builder_method(params, return_type):
         return True, True, None
     if owner_internal.startswith(_CUBISM_INTERNAL_PREFIX):

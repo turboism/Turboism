@@ -1,10 +1,15 @@
 package dev.turboism.plugin.mcp.domain.animation;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.plugin.mcp.domain.common.McpFileGrantDomain;
 import dev.turboism.plugin.mcp.domain.common.McpToolCatalog;
+import dev.turboism.plugin.mcp.support.McpWriteAdmission;
 import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.plugin.mcp.transport.McpRequestRegistry;
 import dev.turboism.sdk.cubism.CubismFacade;
@@ -38,7 +43,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 final class McpOwModelSettingsToolsTest {
@@ -103,6 +110,102 @@ final class McpOwModelSettingsToolsTest {
         assertEquals(false, edgeDegraded.get("reloadedGpuTexture"));
     }
 
+    @Test
+    void textureUpdateAndEdgeColorUseDirectDispatchWithoutUiSchedulerWrapper() {
+        final Fixture f = new Fixture();
+
+        // Confirm UI-bound actions still route through uiScheduler.
+        f.uiDispatchCount.set(0);
+        final Map<?, ?> caps = f.call(McpOwModelSettingsTools.TOOL, Map.of("action", "capabilities"));
+        assertEquals(true, caps.get("ok"));
+        assertEquals(1, f.uiDispatchCount.get());
+
+        // Heavy texture actions must execute via execution.direct without uiScheduler.runOnUiThread.
+        final String texGrant = f.issueGrant("direct-tex", UserFileMode.READ, List.of("png"));
+        final FakeHandle grantedHandle = f.lastIssuedHandle;
+        f.uiDispatchCount.set(0);
+
+        final Map<?, ?> texWithGrant = f.call(
+                McpOwModelSettingsTools.TOOL,
+                Map.of("action", "update_textures", "textureIndex", 0, "grantId", texGrant));
+        assertEquals(true, texWithGrant.get("ok"));
+        assertEquals(0, f.uiDispatchCount.get());
+        assertEquals(UserFileHandleState.REVOKED, grantedHandle.state());
+
+        final Map<?, ?> texMipmapOnly =
+                f.call(McpOwModelSettingsTools.TOOL, Map.of("action", "update_textures", "mipmapEnabled", true));
+        assertEquals(true, texMipmapOnly.get("ok"));
+        assertEquals(0, f.uiDispatchCount.get());
+
+        final Map<?, ?> edgeColor =
+                f.call(McpOwModelSettingsTools.TOOL, Map.of("action", "extend_texture_edge_color", "textureIndex", 0));
+        assertEquals(true, edgeColor.get("ok"));
+        assertEquals(0, f.uiDispatchCount.get());
+    }
+
+    @Test
+    void directTextureActionsRespectCancellationWriteAdmissionAndReleaseFileLease() {
+        final Fixture f = new Fixture();
+        final McpRequestRegistry requests = new McpRequestRegistry();
+
+        // 1. Pre-cancelled request must abort before calling service.
+        final String cancelGrant = f.issueGrant("cancel-tex", UserFileMode.READ, List.of("png"));
+        f.service.lastReplacementHandle = null;
+        f.service.lastExtendPixels = 0;
+        try (McpRequestRegistry.Scope ignored = requests.enter("session-ms", 101)) {
+            assertTrue(requests.cancel("session-ms", 101));
+            assertThrows(
+                    CancellationException.class,
+                    () -> f.settingsCatalog.call(
+                            McpOwModelSettingsTools.TOOL,
+                            Map.of("action", "update_textures", "textureIndex", 0, "grantId", cancelGrant)));
+            assertThrows(
+                    CancellationException.class,
+                    () -> f.settingsCatalog.call(
+                            McpOwModelSettingsTools.TOOL,
+                            Map.of("action", "extend_texture_edge_color", "textureIndex", 0)));
+        }
+        assertNull(f.service.lastReplacementHandle);
+        assertEquals(0, f.service.lastExtendPixels);
+
+        // 2. Active McpWriteAdmission guard must still run on direct paths and release lease on denial.
+        final String admissionGrant = f.issueGrant("admit-tex", UserFileMode.READ, List.of("png"));
+        final FakeHandle admissionHandle = f.lastIssuedHandle;
+        final AtomicInteger admissionChecks = new AtomicInteger();
+        final Map<?, ?> deniedUpdate = McpWriteAdmission.scoped(
+                () -> {
+                    admissionChecks.incrementAndGet();
+                    throw new IllegalStateException("write-admission-denied");
+                },
+                () -> f.call(
+                        McpOwModelSettingsTools.TOOL,
+                        Map.of("action", "update_textures", "textureIndex", 0, "grantId", admissionGrant)));
+        final Map<?, ?> deniedEdge = McpWriteAdmission.scoped(
+                () -> {
+                    admissionChecks.incrementAndGet();
+                    throw new IllegalStateException("write-admission-denied");
+                },
+                () -> f.call(
+                        McpOwModelSettingsTools.TOOL,
+                        Map.of("action", "extend_texture_edge_color", "textureIndex", 0)));
+        assertEquals(2, admissionChecks.get());
+        assertEquals(false, deniedUpdate.get("ok"));
+        assertEquals(false, deniedEdge.get("ok"));
+        assertNull(f.service.lastReplacementHandle);
+        assertEquals(0, f.service.lastExtendPixels);
+        assertEquals(UserFileHandleState.REVOKED, admissionHandle.state());
+
+        // 3. Service exception must still release the file lease.
+        final String failureGrant = f.issueGrant("fail-tex", UserFileMode.READ, List.of("png"));
+        final FakeHandle failureHandle = f.lastIssuedHandle;
+        f.service.failNextUpdate = true;
+        final Map<?, ?> failedUpdate = f.call(
+                McpOwModelSettingsTools.TOOL,
+                Map.of("action", "update_textures", "textureIndex", 0, "grantId", failureGrant));
+        assertFalse(Boolean.TRUE.equals(failedUpdate.get("ok")));
+        assertEquals(UserFileHandleState.REVOKED, failureHandle.state());
+    }
+
     private static final class Fixture {
         public final FakeService service = new FakeService();
         CompletableFuture<UserFileRequestResult> pendingStage;
@@ -122,13 +225,15 @@ final class McpOwModelSettingsToolsTest {
                     }
                     throw new AssertionError("Unexpected UserFileAccessService call: " + method.getName());
                 });
-        final McpExecutionBridge execution = new McpExecutionBridge(directScheduler());
+        final AtomicInteger uiDispatchCount = new AtomicInteger();
+        final McpExecutionBridge execution = new McpExecutionBridge(directScheduler(uiDispatchCount));
         final McpFileGrantDomain grants = new McpFileGrantDomain(
                 userFiles, execution, Clock.fixed(Instant.parse("2026-10-24T00:00:00Z"), ZoneOffset.UTC));
         final McpOwModelSettingsTools tools = new McpOwModelSettingsTools(facade(service), grants, execution);
         final McpToolCatalog grantsCatalog = grants.tools();
         final McpToolCatalog settingsCatalog = tools.tools();
         int handleSeq;
+        FakeHandle lastIssuedHandle;
 
         Map<?, ?> call(final String toolName, final Map<String, Object> args) {
             final McpToolCatalog target = toolName.startsWith("turboism.files.") ? grantsCatalog : settingsCatalog;
@@ -144,6 +249,7 @@ final class McpOwModelSettingsToolsTest {
             req.put("purpose", "Test OW model settings grant");
             call(McpFileGrantDomain.REQUEST, req);
             final FakeHandle handle = new FakeHandle("th-" + (++handleSeq), mode);
+            lastIssuedHandle = handle;
             pendingStage.complete(
                     new UserFileRequestResult(UserFileRequestStatus.GRANTED, Optional.of(handle), Optional.empty()));
             final Map<?, ?> status = call(McpFileGrantDomain.STATUS, Map.of("operationId", opId));
@@ -161,16 +267,18 @@ final class McpOwModelSettingsToolsTest {
                     });
         }
 
-        private static UiScheduler directScheduler() {
+        private static UiScheduler directScheduler(final AtomicInteger uiDispatchCount) {
             return new UiScheduler() {
                 @Override
                 public Registration runOnUiThread(final Runnable runnable) {
+                    uiDispatchCount.incrementAndGet();
                     runnable.run();
                     return () -> {};
                 }
 
                 @Override
                 public Registration runOnUiThreadLater(final Runnable runnable, final Duration delay) {
+                    uiDispatchCount.incrementAndGet();
                     runnable.run();
                     return () -> {};
                 }
@@ -227,6 +335,7 @@ final class McpOwModelSettingsToolsTest {
     private static final class FakeService implements OwModelSettingsService {
         private boolean useOldBezier;
         boolean edgeColorSupported = true;
+        boolean failNextUpdate;
         int lastExtendPixels;
         UserFileHandle lastReplacementHandle;
 
@@ -273,6 +382,10 @@ final class McpOwModelSettingsToolsTest {
 
         @Override
         public TextureSettingsSnapshot updateTextureSettings(final TextureSettingsUpdateRequest request) {
+            if (failNextUpdate) {
+                failNextUpdate = false;
+                throw new IllegalStateException("synthetic texture update failure");
+            }
             lastReplacementHandle = request.replacementTexture();
             return new TextureSettingsSnapshot(
                     true,

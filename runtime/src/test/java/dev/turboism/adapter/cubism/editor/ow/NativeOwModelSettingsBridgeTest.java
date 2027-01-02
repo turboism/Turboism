@@ -34,7 +34,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.imageio.ImageIO;
+import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.objectweb.asm.ClassWriter;
@@ -594,6 +596,255 @@ final class NativeOwModelSettingsBridgeTest {
         }
     }
 
+    @Test
+    void extendTextureEdgeColorOffloadsIoAndComputeOffEdtWhileKeepingHostAndGpuOnEdt(@TempDir final Path tempDir)
+            throws Exception {
+        assertFalse(SwingUtilities.isEventDispatchThread());
+        final OwModelSettingsHostProfile profile = latestV2Profile();
+        final Path texturesDir = Files.createDirectories(tempDir.resolve("textures"));
+        final Path texPng = writeTestPng(texturesDir.resolve("tex_00.png"), 0x00112233);
+        final List<String> events = new ArrayList<>();
+        final List<String> threadLog = new ArrayList<>();
+        resetTextureHostFakes(events, threadLog);
+
+        final FakeModel model = new FakeModel(null, events, threadLog);
+        model.getTextures().set(0, new FakeTexture("textures/tex_00.png", events, threadLog));
+        final FakeV2Project project = new FakeV2Project(
+                model, new FakeV2AppProject(new FakeV2PhysicsEntry()), tempDir.toString(), events, threadLog);
+        final NativeOwWindowController.LiveOwSession session = new NativeOwWindowController.LiveOwSession(
+                new Object(), new Object(), project, new Object(), null, null);
+        final NativeOwModelSettingsBridge bridge = new NativeOwModelSettingsBridge(
+                () -> {
+                    threadLog.add("session.supply:edt=" + SwingUtilities.isEventDispatchThread());
+                    return session;
+                },
+                profile,
+                textureHostClassLoader(profile, true));
+
+        final TextureEdgeColorExtendResult result =
+                bridge.extendTextureEdgeColor(new TextureEdgeColorExtendRequest(0, 6));
+        assertTrue(result.supported());
+        assertTrue(result.reloadedGpuTexture());
+        assertEquals(6, result.extendPixels());
+
+        assertTrue(threadLog.contains("session.supply:edt=true"));
+        assertTrue(threadLog.contains("edgeColor.extend:edt=false"));
+        assertTrue(threadLog.contains("writableImage.fromBufferedImage:edt=false"));
+        assertTrue(threadLog.contains("imageResource.init:edt=true"));
+        assertTrue(threadLog.contains("gpuTexture.loadTexture:edt=true"));
+        assertTrue(threadLog.contains("gpuTexture.reinitTexture:edt=true"));
+        assertTrue(threadLog.contains("model.updateModel:edt=true"));
+        assertTrue(threadLog.contains("project.setDirty:edt=true"));
+        assertFalse(threadLog.contains("edgeColor.extend:edt=true"));
+        assertFalse(threadLog.contains("writableImage.fromBufferedImage:edt=true"));
+        assertFalse(threadLog.contains("gpuTexture.loadTexture:edt=false"));
+        assertFalse(threadLog.contains("model.updateModel:edt=false"));
+        final BufferedImage written = ImageIO.read(texPng.toFile());
+        assertEquals(0xFF445566, written.getRGB(0, 0));
+    }
+
+    @Test
+    void updateTextureSettingsWithReplacementPathOffloadsDecodeOffEdtWhileKeepingCommitOnEdt(
+            @TempDir final Path tempDir) throws Exception {
+        assertFalse(SwingUtilities.isEventDispatchThread());
+        final OwModelSettingsHostProfile profile = latestV2Profile();
+        final Path texturesDir = Files.createDirectories(tempDir.resolve("textures"));
+        final Path replacementPng = writeTestPng(texturesDir.resolve("tex_new.png"), 0x80FF0000);
+        final List<String> events = new ArrayList<>();
+        final List<String> threadLog = new ArrayList<>();
+        resetTextureHostFakes(events, threadLog);
+
+        final FakeModel model = new FakeModel(null, events, threadLog);
+        final FakeV2Project project = new FakeV2Project(
+                model, new FakeV2AppProject(new FakeV2PhysicsEntry()), tempDir.toString(), events, threadLog);
+        final NativeOwWindowController.LiveOwSession session = new NativeOwWindowController.LiveOwSession(
+                new Object(), new Object(), project, new Object(), null, null);
+        final NativeOwModelSettingsBridge bridge = new NativeOwModelSettingsBridge(
+                () -> {
+                    threadLog.add("session.supply:edt=" + SwingUtilities.isEventDispatchThread());
+                    return session;
+                },
+                profile,
+                textureHostClassLoader(profile, true));
+
+        final TextureSettingsSnapshot updated =
+                NativeOwModelSettingsBridge.updateTextureSettingsResolved(bridge, true, 0, replacementPng);
+        assertTrue(updated.textureSettingsSupported());
+        assertEquals("textures/tex_new.png", updated.textures().get(0).filePath());
+
+        assertTrue(threadLog.contains("session.supply:edt=true"));
+        assertTrue(threadLog.contains("writableImage.fromBufferedImage:edt=false"));
+        assertTrue(threadLog.contains("texture.setFilePath:edt=true"));
+        assertTrue(threadLog.contains("imageResource.init:edt=true"));
+        assertTrue(threadLog.contains("gpuTexture.loadTexture:edt=true"));
+        assertTrue(threadLog.contains("gpuTexture.reinitTexture:edt=true"));
+        assertTrue(threadLog.contains("model.updateModel:edt=true"));
+        assertTrue(threadLog.contains("project.setDirty:edt=true"));
+        assertFalse(events.stream().anyMatch(e -> e.startsWith("writableImage.load:")));
+        assertFalse(threadLog.contains("writableImage.fromBufferedImage:edt=true"));
+        assertFalse(threadLog.contains("gpuTexture.loadTexture:edt=false"));
+    }
+
+    @Test
+    void extendAndUpdateTextureSucceedWhenInvokedDirectlyOnEdtWithoutDeadlock(@TempDir final Path tempDir)
+            throws Exception {
+        final OwModelSettingsHostProfile profile = latestV2Profile();
+        final Path texturesDir = Files.createDirectories(tempDir.resolve("textures"));
+        final Path texPng = writeTestPng(texturesDir.resolve("tex_00.png"), 0x00112233);
+        final Path replacementPng = writeTestPng(texturesDir.resolve("tex_new.png"), 0xFF223344);
+        final List<String> events = new ArrayList<>();
+        resetTextureHostFakes(events);
+
+        final FakeModel model = new FakeModel(null, events);
+        model.getTextures().set(0, new FakeTexture("textures/tex_00.png", events));
+        final FakeV2Project project =
+                new FakeV2Project(model, new FakeV2AppProject(new FakeV2PhysicsEntry()), tempDir.toString(), events);
+        final NativeOwWindowController.LiveOwSession session = new NativeOwWindowController.LiveOwSession(
+                new Object(), new Object(), project, new Object(), null, null);
+        final NativeOwModelSettingsBridge bridge =
+                new NativeOwModelSettingsBridge(() -> session, profile, textureHostClassLoader(profile, true));
+
+        final AtomicReference<TextureEdgeColorExtendResult> edgeResult = new AtomicReference<>();
+        final AtomicReference<TextureSettingsSnapshot> updateResult = new AtomicReference<>();
+        SwingUtilities.invokeAndWait(() -> {
+            assertTrue(SwingUtilities.isEventDispatchThread());
+            edgeResult.set(bridge.extendTextureEdgeColor(new TextureEdgeColorExtendRequest(0, 4)));
+            updateResult.set(
+                    NativeOwModelSettingsBridge.updateTextureSettingsResolved(bridge, true, 0, replacementPng));
+        });
+
+        assertNotNull(edgeResult.get());
+        assertTrue(edgeResult.get().reloadedGpuTexture());
+        assertNotNull(updateResult.get());
+        assertEquals(
+                "textures/tex_new.png", updateResult.get().textures().get(0).filePath());
+        assertEquals(0xFF445566, ImageIO.read(texPng.toFile()).getRGB(0, 0));
+    }
+
+    @Test
+    void extendTextureEdgeColorRejectsStaleCommitWhenModelOrSlotChangesDuringPhase2(@TempDir final Path tempDir)
+            throws Exception {
+        final OwModelSettingsHostProfile profile = latestV2Profile();
+        final Path texturesDir = Files.createDirectories(tempDir.resolve("textures"));
+        writeTestPng(texturesDir.resolve("tex_00.png"), 0x00112233);
+        final List<String> events = new ArrayList<>();
+        resetTextureHostFakes(events);
+
+        final FakeModel initialModel = new FakeModel(null, events);
+        initialModel.getTextures().set(0, new FakeTexture("textures/tex_00.png", events));
+        final FakeV2Project initialProject = new FakeV2Project(
+                initialModel, new FakeV2AppProject(new FakeV2PhysicsEntry()), tempDir.toString(), events);
+        final FakeModel switchedModel = new FakeModel(null, events);
+        final FakeV2Project switchedProject = new FakeV2Project(
+                switchedModel, new FakeV2AppProject(new FakeV2PhysicsEntry()), tempDir.toString(), events);
+        final AtomicReference<NativeOwWindowController.LiveOwSession> activeSession =
+                new AtomicReference<>(new NativeOwWindowController.LiveOwSession(
+                        new Object(), new Object(), initialProject, new Object(), null, null));
+
+        final NativeOwModelSettingsBridge bridge =
+                new NativeOwModelSettingsBridge(activeSession::get, profile, textureHostClassLoader(profile, true));
+
+        // Case 1: Model/project switches while Phase 2 is running.
+        FakeEdgeColorHelper.onExtendHook = () -> activeSession.set(new NativeOwWindowController.LiveOwSession(
+                new Object(), new Object(), switchedProject, new Object(), null, null));
+        final IllegalStateException modelSwitchError = assertThrows(
+                IllegalStateException.class,
+                () -> bridge.extendTextureEdgeColor(new TextureEdgeColorExtendRequest(0, 4)));
+        assertTrue(modelSwitchError.getMessage().contains("changed"));
+        assertFalse(events.contains("gpuTexture.loadTexture"));
+        assertFalse(events.contains("model.updateModel"));
+        assertFalse(events.contains("project.setDirty:true"));
+
+        // Case 2: Same model, but texture slot filePath changes while Phase 2 is running.
+        events.clear();
+        resetTextureHostFakes(events);
+        final FakeTexture slot0 = new FakeTexture("textures/tex_00.png", events);
+        initialModel.getTextures().set(0, slot0);
+        activeSession.set(new NativeOwWindowController.LiveOwSession(
+                new Object(), new Object(), initialProject, new Object(), null, null));
+        FakeEdgeColorHelper.onExtendHook = () -> slot0.setFilePath("textures/other.png");
+        final IllegalStateException slotChangeError = assertThrows(
+                IllegalStateException.class,
+                () -> bridge.extendTextureEdgeColor(new TextureEdgeColorExtendRequest(0, 4)));
+        assertTrue(slotChangeError.getMessage().contains("changed"));
+        assertFalse(events.contains("gpuTexture.loadTexture"));
+        assertFalse(events.contains("model.updateModel"));
+        assertFalse(events.contains("project.setDirty:true"));
+    }
+
+    @Test
+    void updateTextureSettingsRejectsStaleCommitWhenModelOrSlotChangesDuringPhase2(@TempDir final Path tempDir)
+            throws Exception {
+        final OwModelSettingsHostProfile profile = latestV2Profile();
+        final Path texturesDir = Files.createDirectories(tempDir.resolve("textures"));
+        final Path replacementPng = writeTestPng(texturesDir.resolve("tex_new.png"), 0x80FF0000);
+        final List<String> events = new ArrayList<>();
+        resetTextureHostFakes(events);
+
+        final FakeModel initialModel = new FakeModel(null, events);
+        final FakeV2Project initialProject = new FakeV2Project(
+                initialModel, new FakeV2AppProject(new FakeV2PhysicsEntry()), tempDir.toString(), events);
+        final FakeModel switchedModel = new FakeModel(null, events);
+        final FakeV2Project switchedProject = new FakeV2Project(
+                switchedModel, new FakeV2AppProject(new FakeV2PhysicsEntry()), tempDir.toString(), events);
+        final AtomicReference<NativeOwWindowController.LiveOwSession> activeSession =
+                new AtomicReference<>(new NativeOwWindowController.LiveOwSession(
+                        new Object(), new Object(), initialProject, new Object(), null, null));
+
+        final NativeOwModelSettingsBridge bridge =
+                new NativeOwModelSettingsBridge(activeSession::get, profile, textureHostClassLoader(profile, true));
+
+        // Model switches during Phase 2 in-memory image construction.
+        TextureHostEventSink.onWritableImageFromBufferedImageHook =
+                () -> activeSession.set(new NativeOwWindowController.LiveOwSession(
+                        new Object(), new Object(), switchedProject, new Object(), null, null));
+        final IllegalStateException modelSwitchError = assertThrows(
+                IllegalStateException.class,
+                () -> NativeOwModelSettingsBridge.updateTextureSettingsResolved(bridge, true, 0, replacementPng));
+        assertTrue(modelSwitchError.getMessage().contains("changed"));
+        assertFalse(events.contains("texture.setFilePath:textures/tex_new.png"));
+        assertFalse(events.contains("gpuTexture.loadTexture"));
+        assertFalse(events.contains("model.updateModel"));
+        assertFalse(events.contains("project.setDirty:true"));
+
+        // Slot filePath changes during Phase 2.
+        events.clear();
+        resetTextureHostFakes(events);
+        final FakeTexture slot0 = new FakeTexture("textures/tex_00.png", events);
+        initialModel.getTextures().set(0, slot0);
+        activeSession.set(new NativeOwWindowController.LiveOwSession(
+                new Object(), new Object(), initialProject, new Object(), null, null));
+        TextureHostEventSink.onWritableImageFromBufferedImageHook = () -> slot0.setFilePath("textures/mutated.png");
+        final IllegalStateException slotChangeError = assertThrows(
+                IllegalStateException.class,
+                () -> NativeOwModelSettingsBridge.updateTextureSettingsResolved(bridge, true, 0, replacementPng));
+        assertTrue(slotChangeError.getMessage().contains("changed"));
+        assertFalse(events.contains("texture.setFilePath:textures/tex_new.png"));
+        assertFalse(events.contains("gpuTexture.loadTexture"));
+        assertFalse(events.contains("model.updateModel"));
+        assertFalse(events.contains("project.setDirty:true"));
+    }
+
+    @Test
+    void readPngAsArgbNormalizesFourByteAbgrOnceWithoutSecondCopyInEnsureIntArgb(@TempDir final Path tempDir)
+            throws Exception {
+        final Path png = tempDir.resolve("abgr.png");
+        final BufferedImage abgr = new BufferedImage(4, 4, BufferedImage.TYPE_4BYTE_ABGR);
+        abgr.setRGB(0, 0, 0x80123456);
+        abgr.setRGB(3, 3, 0xFFABCDEF);
+        assertTrue(ImageIO.write(abgr, "png", png.toFile()));
+
+        final BufferedImage rawDecoded = ImageIO.read(png.toFile());
+        assertNotNull(rawDecoded);
+        assertEquals(BufferedImage.TYPE_4BYTE_ABGR, rawDecoded.getType());
+
+        final BufferedImage normalized = NativeOwModelSettingsBridge.readPngAsArgb(png);
+        assertEquals(BufferedImage.TYPE_INT_ARGB, normalized.getType());
+        assertEquals(0x80123456, normalized.getRGB(0, 0));
+        assertEquals(0xFFABCDEF, normalized.getRGB(3, 3));
+        assertSame(normalized, NativeOwModelSettingsBridge.ensureIntArgb(normalized));
+    }
+
     private static Path writeTestPng(final Path target, final int argbPixel) throws Exception {
         Files.createDirectories(target.getParent());
         final BufferedImage img = new BufferedImage(4, 4, BufferedImage.TYPE_INT_ARGB);
@@ -603,8 +854,16 @@ final class NativeOwModelSettingsBridgeTest {
     }
 
     private static void resetTextureHostFakes(final List<String> events) {
+        resetTextureHostFakes(events, null);
+    }
+
+    private static void resetTextureHostFakes(final List<String> events, final List<String> threadLog) {
         TextureHostEventSink.events = events;
+        TextureHostEventSink.threadLog = threadLog;
+        TextureHostEventSink.onWritableImageFromBufferedImageHook = null;
         FakeEdgeColorHelper.events = events;
+        FakeEdgeColorHelper.threadLog = threadLog;
+        FakeEdgeColorHelper.onExtendHook = null;
         FakeEdgeColorHelper.lastExtendPixels = -1;
         FakeEdgeColorHelper.lastDefaultMask = -1;
     }
@@ -780,6 +1039,8 @@ final class NativeOwModelSettingsBridgeTest {
 
     public static final class TextureHostEventSink {
         static List<String> events;
+        static List<String> threadLog;
+        static Runnable onWritableImageFromBufferedImageHook;
 
         public static void onWritableImageLoad(final Object companion, final File file, final int defaultMask) {
             assertNotNull(companion);
@@ -787,6 +1048,9 @@ final class NativeOwModelSettingsBridgeTest {
             if (events != null) {
                 events.add(
                         "writableImage.load:" + file.toPath().toAbsolutePath().normalize());
+            }
+            if (threadLog != null) {
+                threadLog.add("writableImage.load:edt=" + SwingUtilities.isEventDispatchThread());
             }
         }
 
@@ -796,6 +1060,12 @@ final class NativeOwModelSettingsBridgeTest {
                 events.add(String.format(
                         "writableImage.fromBufferedImage:type=%d,rgb00=0x%08X", image.getType(), image.getRGB(0, 0)));
             }
+            if (threadLog != null) {
+                threadLog.add("writableImage.fromBufferedImage:edt=" + SwingUtilities.isEventDispatchThread());
+            }
+            if (onWritableImageFromBufferedImageHook != null) {
+                onWritableImageFromBufferedImageHook.run();
+            }
         }
 
         public static void onImageResourceInit(final Object image, final boolean unmanaged, final int defaultMask) {
@@ -803,6 +1073,9 @@ final class NativeOwModelSettingsBridgeTest {
             assertFalse(unmanaged);
             if (events != null) {
                 events.add("imageResource.init:mask=" + defaultMask);
+            }
+            if (threadLog != null) {
+                threadLog.add("imageResource.init:edt=" + SwingUtilities.isEventDispatchThread());
             }
         }
     }
@@ -872,17 +1145,22 @@ final class NativeOwModelSettingsBridgeTest {
 
     public static final class FakeGTexture2D {
         private final List<String> events;
+        private final List<String> threadLog;
         Object lastLoadedResource;
         int reinitCount;
 
-        FakeGTexture2D(final List<String> events) {
+        FakeGTexture2D(final List<String> events, final List<String> threadLog) {
             this.events = events;
+            this.threadLog = threadLog;
         }
 
         public void loadTexture(final Object resource) {
             this.lastLoadedResource = resource;
             if (events != null) {
                 events.add("gpuTexture.loadTexture");
+            }
+            if (threadLog != null) {
+                threadLog.add("gpuTexture.loadTexture:edt=" + SwingUtilities.isEventDispatchThread());
             }
         }
 
@@ -891,12 +1169,17 @@ final class NativeOwModelSettingsBridgeTest {
             if (events != null) {
                 events.add("gpuTexture.reinitTexture");
             }
+            if (threadLog != null) {
+                threadLog.add("gpuTexture.reinitTexture:edt=" + SwingUtilities.isEventDispatchThread());
+            }
         }
     }
 
     public static final class FakeEdgeColorHelper {
         public static final FakeEdgeColorHelper a = new FakeEdgeColorHelper();
         static List<String> events;
+        static List<String> threadLog;
+        static Runnable onExtendHook;
         static int lastExtendPixels = -1;
         static int lastDefaultMask = -1;
 
@@ -915,21 +1198,33 @@ final class NativeOwModelSettingsBridgeTest {
             if (events != null) {
                 events.add("edgeColor.extend:" + extendPixels);
             }
+            if (threadLog != null) {
+                threadLog.add("edgeColor.extend:edt=" + SwingUtilities.isEventDispatchThread());
+            }
+            if (onExtendHook != null) {
+                onExtendHook.run();
+            }
         }
     }
 
     public static final class FakeTexture {
         private String filePath;
         private final List<String> events;
+        private final List<String> threadLog;
         private FakeGTexture2D lazyTexture;
 
         FakeTexture(final String filePath) {
-            this(filePath, null);
+            this(filePath, null, null);
         }
 
         FakeTexture(final String filePath, final List<String> events) {
+            this(filePath, events, null);
+        }
+
+        FakeTexture(final String filePath, final List<String> events, final List<String> threadLog) {
             this.filePath = filePath;
             this.events = events;
+            this.threadLog = threadLog;
         }
 
         public String getFilePath() {
@@ -941,11 +1236,14 @@ final class NativeOwModelSettingsBridgeTest {
             if (events != null) {
                 events.add("texture.setFilePath:" + filePath);
             }
+            if (threadLog != null) {
+                threadLog.add("texture.setFilePath:edt=" + SwingUtilities.isEventDispatchThread());
+            }
         }
 
         public FakeGTexture2D getTexture() {
             if (lazyTexture == null) {
-                lazyTexture = new FakeGTexture2D(events);
+                lazyTexture = new FakeGTexture2D(events, threadLog);
             }
             return lazyTexture;
         }
@@ -955,6 +1253,7 @@ final class NativeOwModelSettingsBridgeTest {
         private final List<FakePart> parts = new ArrayList<>(List.of(new FakePart("PartHead", "Head", 1.0f)));
         private final List<FakeTexture> textures;
         private final List<String> events;
+        private final List<String> threadLog;
         private final Object sdkForJavaModel = new Object();
         private final FakeCoreModel coreModel = new FakeCoreModel();
         final Object modelSource = new Object();
@@ -966,17 +1265,25 @@ final class NativeOwModelSettingsBridgeTest {
         boolean partsReset;
 
         FakeModel() {
-            this(null, null);
+            this(null, null, null);
         }
 
         FakeModel(final FakeV1PhysicsSet physicsSettingSourceCopy) {
-            this(physicsSettingSourceCopy, null);
+            this(physicsSettingSourceCopy, null, null);
         }
 
         FakeModel(final FakeV1PhysicsSet physicsSettingSourceCopy, final List<String> events) {
+            this(physicsSettingSourceCopy, events, null);
+        }
+
+        FakeModel(
+                final FakeV1PhysicsSet physicsSettingSourceCopy,
+                final List<String> events,
+                final List<String> threadLog) {
             this.physicsSettingSourceCopy = physicsSettingSourceCopy;
             this.events = events;
-            this.textures = new ArrayList<>(List.of(new FakeTexture("textures/tex_00.png", events)));
+            this.threadLog = threadLog;
+            this.textures = new ArrayList<>(List.of(new FakeTexture("textures/tex_00.png", events, threadLog)));
         }
 
         public FakeCoreModel getModel() {
@@ -1048,6 +1355,9 @@ final class NativeOwModelSettingsBridgeTest {
             if (events != null) {
                 events.add("model.updateModel");
             }
+            if (threadLog != null) {
+                threadLog.add("model.updateModel:edt=" + SwingUtilities.isEventDispatchThread());
+            }
         }
 
         public void updateMipmap(final boolean enabled) {}
@@ -1118,10 +1428,11 @@ final class NativeOwModelSettingsBridgeTest {
         private final FakeV2AppProject appProject;
         private final String baseDir;
         private final List<String> events;
+        private final List<String> threadLog;
         boolean dirty;
 
         FakeV2Project(final FakeModel model, final FakeV2AppProject appProject) {
-            this(model, appProject, "/tmp/ow-project", null);
+            this(model, appProject, "/tmp/ow-project", null, null);
         }
 
         FakeV2Project(
@@ -1129,10 +1440,20 @@ final class NativeOwModelSettingsBridgeTest {
                 final FakeV2AppProject appProject,
                 final String baseDir,
                 final List<String> events) {
+            this(model, appProject, baseDir, events, null);
+        }
+
+        FakeV2Project(
+                final FakeModel model,
+                final FakeV2AppProject appProject,
+                final String baseDir,
+                final List<String> events,
+                final List<String> threadLog) {
             this.model = model;
             this.appProject = appProject;
             this.baseDir = baseDir;
             this.events = events;
+            this.threadLog = threadLog;
         }
 
         public String getBaseDir() {
@@ -1151,6 +1472,9 @@ final class NativeOwModelSettingsBridgeTest {
             this.dirty = dirty;
             if (events != null) {
                 events.add("project.setDirty:" + dirty);
+            }
+            if (threadLog != null) {
+                threadLog.add("project.setDirty:edt=" + SwingUtilities.isEventDispatchThread());
             }
         }
     }

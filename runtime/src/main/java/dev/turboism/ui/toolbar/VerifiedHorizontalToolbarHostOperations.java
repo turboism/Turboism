@@ -1,13 +1,11 @@
 package dev.turboism.ui.toolbar;
 
-import dev.turboism.core.reflect.HostKotlinInterop;
 import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.action.UiActionEvent;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.HorizontalToolbarContribution;
 import dev.turboism.sdk.ui.resource.UiIconRef;
 import dev.turboism.sdk.ui.toolbar.HorizontalPanelContribution;
-import dev.turboism.ui.host.EdtDispatch;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.net.URL;
@@ -34,8 +32,6 @@ import javax.swing.JPanel;
  * strips ({@link HorizontalPanelContribution}) with in-place diff updates.</p>
  */
 public final class VerifiedHorizontalToolbarHostOperations implements HorizontalToolbarHostOperations {
-
-    private static final String ICON_BUTTON_CREATE = "cubism.ui-main-toolbar.icon-button.create";
 
     private static final int STRIP_HEIGHT = 32;
     private static final int PANEL_STRIP_HEIGHT = 28;
@@ -93,9 +89,12 @@ public final class VerifiedHorizontalToolbarHostOperations implements Horizontal
         Objects.requireNonNull(descriptor, "descriptor");
         Objects.requireNonNull(action, "action");
         if (descriptor.isPanel()) {
-            return onEdt(() -> installPanelStrip(descriptor, action));
+            return VerifiedVerticalToolbarHostOperations.onEdt(
+                    "horizontal-toolbar", () -> installPanelStrip(descriptor, action));
         }
-        return onEdt(() -> installButtonStrip(descriptor, actionId -> action.accept(actionId, Optional.empty())));
+        return VerifiedVerticalToolbarHostOperations.onEdt(
+                "horizontal-toolbar",
+                () -> installButtonStrip(descriptor, actionId -> action.accept(actionId, Optional.empty())));
     }
 
     private JComponent resolveCanvasHost() {
@@ -105,7 +104,7 @@ public final class VerifiedHorizontalToolbarHostOperations implements Horizontal
                     .read(handles.mainFrameView()
                             .invoke(handles.appControllerMainFrame()
                                     .invoke(handles.appControllerInstance().invokeStatic())));
-            root = jComponent(handles, mainContainer);
+            root = VerifiedVerticalToolbarHostOperations.jComponent(handles, mainContainer);
         }
         final JComponent canvas = VerifiedVerticalToolbarHostOperations.canvasContainer(root);
         final JComponent host = canvas == null ? null : VerifiedVerticalToolbarHostOperations.canvasParent(root);
@@ -130,8 +129,14 @@ public final class VerifiedHorizontalToolbarHostOperations implements Horizontal
 
         for (final dev.turboism.sdk.ui.VerticalToolbarContribution.ToolButton button :
                 descriptor.contribution().buttons()) {
-            final Object nativeButton = nativeButton(descriptor.pluginId(), button, stripId + "." + button.id(), click);
-            strip.add(jComponent(nativeButton));
+            final Object nativeButton = VerifiedVerticalToolbarHostOperations.createNativeIconButton(
+                    resolver,
+                    icon(descriptor.pluginId(), button.iconResourcePath()),
+                    stripId + "." + button.id(),
+                    button.tooltipKey(),
+                    BUTTON_SIZE,
+                    () -> click.accept(button.actionId()));
+            strip.add(VerifiedVerticalToolbarHostOperations.jComponent(resolver, nativeButton));
             strip.add(Box.createHorizontalStrut(4));
         }
 
@@ -141,7 +146,7 @@ public final class VerifiedHorizontalToolbarHostOperations implements Horizontal
         host.revalidate();
         host.repaint();
 
-        return () -> onEdtEventually(() -> {
+        return () -> VerifiedVerticalToolbarHostOperations.onEdtEventually("horizontal-toolbar", () -> {
             host.remove(strip);
             host.revalidate();
             host.repaint();
@@ -181,7 +186,7 @@ public final class VerifiedHorizontalToolbarHostOperations implements Horizontal
                 if (!next.isPanel() || next.side() != side) {
                     return false;
                 }
-                return onEdt(() -> {
+                return VerifiedVerticalToolbarHostOperations.onEdt("horizontal-toolbar", () -> {
                     if (strip.getParent() != host) {
                         return false;
                     }
@@ -210,7 +215,7 @@ public final class VerifiedHorizontalToolbarHostOperations implements Horizontal
 
             @Override
             public void close() {
-                onEdtEventually(() -> {
+                VerifiedVerticalToolbarHostOperations.onEdtEventually("horizontal-toolbar", () -> {
                     host.remove(strip);
                     host.revalidate();
                     host.repaint();
@@ -219,66 +224,11 @@ public final class VerifiedHorizontalToolbarHostOperations implements Horizontal
         };
     }
 
-    private Object nativeButton(
-            final String pluginId,
-            final dev.turboism.sdk.ui.VerticalToolbarContribution.ToolButton button,
-            final String nativeId,
-            final Consumer<String> click) {
-        final Object callback = resolver.createFunctionalConstructorArgumentProxy(ICON_BUTTON_CREATE, 1, ignored -> {
-            click.accept(button.actionId());
-            return kotlinUnit();
-        });
-        try (GeneratedUiToolbarCallSites handles = GeneratedUiToolbarCallSites.bind(resolver)) {
-            final Object nativeButton =
-                    handles.iconButtonCreate().construct(icon(pluginId, button.iconResourcePath()), callback);
-            handles.widgetSetName().invoke(nativeButton, nativeId);
-            handles.widgetSetTooltip().invoke(nativeButton, button.tooltipKey());
-            handles.widgetSetPrefWidth().invoke(nativeButton, BUTTON_SIZE);
-            handles.widgetSetPrefHeight().invoke(nativeButton, BUTTON_SIZE);
-            return nativeButton;
-        }
-    }
-
-    private Object kotlinUnit() {
-        return HostKotlinInterop.kotlinUnit(resolver.hostClassLoader(), "toolbar callback");
-    }
-
-    private JComponent jComponent(final Object widget) {
-        try (GeneratedUiToolbarCallSites handles = GeneratedUiToolbarCallSites.bind(resolver)) {
-            return jComponent(handles, widget);
-        }
-    }
-
-    private JComponent jComponent(final GeneratedUiToolbarCallSites handles, final Object widget) {
-        final Object value = handles.widgetJComponent().invoke(widget);
-        if (!(value instanceof JComponent component)) {
-            throw new IllegalStateException("Cubism widget JComponent is unavailable");
-        }
-        return component;
-    }
-
     private Icon icon(final String pluginId, final String resourcePath) {
         final URL url = resources.resource(pluginId, resourcePath).orElse(null);
         if (url == null) {
             throw new IllegalStateException("horizontal-toolbar icon is unavailable: " + pluginId + ":" + resourcePath);
         }
         return new ImageIcon(url);
-    }
-
-    private static <T> T onEdt(final Operation<T> operation) {
-        return EdtDispatch.call("horizontal-toolbar EDT operation", operation::run);
-    }
-
-    /**
-     * Idempotent removal work: on acceptance timeout the task stays queued and still runs
-     * exactly once when the EDT drains, so a closed contribution is never orphaned.
-     */
-    private static void onEdtEventually(final Runnable operation) {
-        EdtDispatch.runEventually("horizontal-toolbar EDT removal", operation);
-    }
-
-    @FunctionalInterface
-    private interface Operation<T> {
-        T run();
     }
 }
