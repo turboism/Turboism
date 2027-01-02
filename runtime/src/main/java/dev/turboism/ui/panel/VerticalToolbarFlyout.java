@@ -214,6 +214,10 @@ final class VerticalToolbarFlyout {
             frameRoot.revalidate();
             frameRoot.repaint();
             dialog.setVisible(true);
+            if (dock != null && savedBounds.isEmpty()) {
+                // Reapplies stacked bounds after mapping so X11 window managers do not snap new dialogs to (0, 0).
+                relayoutFloatingWindows();
+            }
             dialog.toFront();
             return token;
         }
