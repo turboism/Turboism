@@ -499,6 +499,26 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
                 return new EditorCommandResult(EditorCommandResult.Status.REJECTED, request.commandId());
             }
         }
+        final boolean changingDescription = !Objects.equals(oldDescription, request.description());
+        if (changingDescription && events != null) {
+            final String effectiveOldId = oldId != null && !oldId.isBlank() ? oldId : request.groupId();
+            final String modelIdentity = resolveModelIdentity(context.modelSource());
+            final Optional<ParameterGroupId> groupId = Optional.of(new ParameterGroupId(effectiveOldId));
+            try {
+                return events.runVetoedLifecycle(
+                        ParameterStructureLifecycleEvent.Operation.SET_GROUP_DESCRIPTION,
+                        modelIdentity,
+                        List.of(),
+                        groupId,
+                        groupId,
+                        Optional.of(request.name()),
+                        PARAMETER_GROUP_UNDO_LABEL,
+                        writeAction,
+                        result -> result != null && result.executed());
+            } catch (final ParameterStructureVetoedException vetoed) {
+                return new EditorCommandResult(EditorCommandResult.Status.REJECTED, request.commandId());
+            }
+        }
         return DeferredSemanticLifecycleScope.enterIfPresent(
                 writeAction, result -> result != null && result.executed());
     }

@@ -49,6 +49,7 @@ final class McpPluginDevelopmentGuideTest {
             "MeshEditLifecycleEvent.BeforeVeto",
             "PsdTextureReplaceLifecycleEvent.BeforeVeto",
             "AnimationResourceLifecycleEvent.BeforeVeto",
+            "ParameterBindingLifecycleEvent.BeforeVeto",
             "ParameterControllerLifecycleEvent.BeforeVeto",
             "ParameterStructureLifecycleEvent.BeforeVeto",
             "ShapeCopyPasteLifecycleEvent.BeforeVeto",

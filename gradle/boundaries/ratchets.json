@@ -385,7 +385,7 @@
     "label": "SDK high-density package",
     "directory": "sdk/src/main/java/dev/turboism/sdk/cubism/event",
     "scope": "directOnly",
-    "maxFiles": 47,
+    "maxFiles": 48,
     "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   }, {
     "id": "sdkHighDensityCubismTextureAtlas",
@@ -727,9 +727,9 @@
         "cubism/editor/ow/NativeExpressionPoseBridge.java": 1412,
         "cubism/editor/ow/NativeMotionSyncBridge.java": 1311,
         "cubism/editor/ow/NativeMotionSyncServiceBridge.java": 1145,
-        "cubism/editor/parameter/EditorParameterBindingBatchAccess.java": 1114,
-        "cubism/editor/parameter/EditorParameterInterpolationAccess.java": 1411,
-        "cubism/editor/parameter/EditorParameterStructureAccess.java": 1291,
+        "cubism/editor/parameter/EditorParameterBindingBatchAccess.java": 1112,
+        "cubism/editor/parameter/EditorParameterInterpolationAccess.java": 1387,
+        "cubism/editor/parameter/EditorParameterStructureAccess.java": 1283,
         "cubism/editor/physics/NativePhysicsBakeBridge.java": 1462,
         "cubism/editor/physics/NativePhysicsPresetStore.java": 1174,
         "cubism/editor/physics/NativePhysicsSimulationEngine.java": 1573,

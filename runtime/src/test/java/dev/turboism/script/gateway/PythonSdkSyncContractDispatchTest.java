@@ -41,6 +41,7 @@ import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
 import dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ParameterBindingLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ParameterControllerLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ParameterValueEvent;
@@ -678,6 +679,25 @@ final class PythonSdkSyncContractDispatchTest {
                 assertTrue(cb.event().isCancelled());
                 assertEquals(
                         Optional.of("parameter-structure-vetoed"), cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
+            // 20b. ParameterBindingLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(ParameterBindingLifecycleEvent.BeforeVeto.class);
+            cancelReasonToApply.set("parameter-binding-vetoed");
+            try (var cb = ParameterBindingLifecycleEvent.BeforeVeto.openCallback(
+                    ParameterBindingLifecycleEvent.Operation.BIND,
+                    "model-1",
+                    List.of(new dev.turboism.sdk.cubism.id.ParameterId("ParamAngleX")),
+                    List.of(dev.turboism.sdk.cubism.model.ParameterBindingTarget.artMesh(
+                            new dev.turboism.sdk.cubism.id.ArtMeshId("ArtMesh1"))),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty())) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("parameter-binding-vetoed"), cb.event().cancellationReason());
             }
             assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
 
@@ -1460,6 +1480,15 @@ final class PythonSdkSyncContractDispatchTest {
                         ParameterStructureLifecycleEvent.Operation.CREATE_PARAMETER,
                         "model-1",
                         List.of(new dev.turboism.sdk.cubism.id.ParameterId("ParamNew")),
+                        Optional.empty(),
+                        Optional.empty()),
+                new ParameterBindingLifecycleEvent.Before(
+                        ParameterBindingLifecycleEvent.Operation.BIND,
+                        "model-1",
+                        List.of(new dev.turboism.sdk.cubism.id.ParameterId("ParamAngleX")),
+                        List.of(dev.turboism.sdk.cubism.model.ParameterBindingTarget.artMesh(
+                                new dev.turboism.sdk.cubism.id.ArtMeshId("ArtMesh1"))),
+                        Optional.empty(),
                         Optional.empty(),
                         Optional.empty()),
                 new dev.turboism.sdk.cubism.event.ShapeCopyPasteLifecycleEvent.Before(

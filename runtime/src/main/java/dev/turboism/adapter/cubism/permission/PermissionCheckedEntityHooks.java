@@ -41,7 +41,6 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.OptionalInt;
 import java.util.concurrent.CompletionStage;
 
 /** Custom permission, validation, unwrapping, and semantic-lifecycle hooks invoked by generated Cubism entity wrappers. */
@@ -561,11 +560,10 @@ final class PermissionCheckedEntityHooks {
             final ParameterDefinition definition) {
         facade.requireModelWrite("parameter.updateDefinition");
         final ParameterDefinition requested = Objects.requireNonNull(definition, "definition");
-        facade.runSemanticComparingTo(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_PARAMETER_DEFINITION,
                 delegate.id().value(),
-                () -> definitionState(delegate),
-                definitionState(requested),
                 () -> delegate.updateDefinition(requested));
     }
 
@@ -577,11 +575,10 @@ final class PermissionCheckedEntityHooks {
         facade.requireModelWrite("parameter.updateDefinition");
         final ParameterDefinition requested = Objects.requireNonNull(definition, "definition");
         final ParameterMetadata requestedMetadata = Objects.requireNonNull(metadata, "metadata");
-        facade.runSemanticComparingTo(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_PARAMETER_DEFINITION,
                 delegate.id().value(),
-                () -> definitionStateWithMetadata(delegate, requestedMetadata),
-                definitionStateWithMetadata(requested, requestedMetadata),
                 () -> delegate.updateDefinition(requested, requestedMetadata));
     }
 
@@ -661,55 +658,6 @@ final class PermissionCheckedEntityHooks {
                 checked.startFrame(),
                 checked.options(),
                 checked.commitToTrack());
-    }
-
-    private static List<?> definitionStateWithMetadata(final Parameter delegate, final ParameterMetadata metadata) {
-        return List.of(
-                delegate.id(),
-                delegate.name(),
-                delegate.type(),
-                delegate.repeat(),
-                delegate.getMinimumValue(),
-                delegate.getDefaultValue(),
-                delegate.getMaximumValue(),
-                metadata.decimalPlaces().isPresent() ? delegate.decimalPlaces() : OptionalInt.empty(),
-                metadata.description().isPresent() ? delegate.description() : Optional.empty());
-    }
-
-    private static List<?> definitionStateWithMetadata(
-            final ParameterDefinition definition, final ParameterMetadata metadata) {
-        return List.of(
-                definition.id(),
-                Optional.of(definition.name()),
-                definition.type(),
-                Optional.of(definition.repeat()),
-                definition.minimumValue(),
-                definition.defaultValue(),
-                definition.maximumValue(),
-                metadata.decimalPlaces(),
-                metadata.description());
-    }
-
-    private static List<?> definitionState(final Parameter delegate) {
-        return List.of(
-                delegate.id(),
-                delegate.name(),
-                delegate.type(),
-                delegate.repeat(),
-                delegate.getMinimumValue(),
-                delegate.getDefaultValue(),
-                delegate.getMaximumValue());
-    }
-
-    private static List<?> definitionState(final ParameterDefinition definition) {
-        return List.of(
-                definition.id(),
-                Optional.of(definition.name()),
-                definition.type(),
-                Optional.of(definition.repeat()),
-                definition.minimumValue(),
-                definition.defaultValue(),
-                definition.maximumValue());
     }
 
     private static AnimationAttribute unwrapAttribute(

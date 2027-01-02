@@ -1904,6 +1904,9 @@
       "eventType": "dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent$BeforeVeto",
       "permissions": [ "turboism.cubism.parameter-structure.intercept" ]
     }, {
+      "eventType": "dev.turboism.sdk.cubism.event.ParameterBindingLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.parameter-binding.intercept" ]
+    }, {
       "eventType": "dev.turboism.sdk.cubism.event.ParameterControllerLifecycleEvent$BeforeVeto",
       "permissions": [ "turboism.cubism.parameter-controller.intercept" ]
     }, {
@@ -2279,6 +2282,9 @@
       "permissions": [ "turboism.cubism.model.observe" ]
     }, {
       "eventType": "dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.ParameterBindingLifecycleEvent",
       "permissions": [ "turboism.cubism.model.observe" ]
     }, {
       "eventType": "dev.turboism.sdk.cubism.event.ParameterControllerLifecycleEvent",
@@ -6694,10 +6700,9 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemantic",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "SET_PARAMETER_DECIMAL_PLACES",
-        "subject": "id().value()",
-        "state": "delegate::decimalPlaces"
+        "subject": "id().value()"
       }
     }, {
       "method": "setDescription",
@@ -6705,10 +6710,9 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemantic",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "SET_PARAMETER_DESCRIPTION",
-        "subject": "id().value()",
-        "state": "delegate::description"
+        "subject": "id().value()"
       },
       "nonNullParams": [ {
         "index": 0,
@@ -6735,10 +6739,9 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemantic",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "COMBINE_PARAMETER",
-        "subject": "id().value()",
-        "state": "delegate::combinedWith"
+        "subject": "id().value()"
       }
     }, {
       "method": "uncombine",
@@ -6746,10 +6749,9 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemantic",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UNCOMBINE_PARAMETER",
-        "subject": "id().value()",
-        "state": "delegate::combinedWith"
+        "subject": "id().value()"
       }
     }, {
       "method": "isBlendShape",
@@ -7104,10 +7106,9 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemantic",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "SET_PARAMETER_GROUP_DESCRIPTION",
-        "subject": "delegate.id().value()",
-        "state": "delegate::description"
+        "subject": "delegate.id().value()"
       },
       "nonNullParams": [ {
         "index": 0,

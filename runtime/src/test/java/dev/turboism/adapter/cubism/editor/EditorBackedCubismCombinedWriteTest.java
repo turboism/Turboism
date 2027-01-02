@@ -8,13 +8,19 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
+import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureVetoedException;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -24,6 +30,103 @@ class EditorBackedCubismCombinedWriteTest {
     void clearHost() {
         Host.currentDocument = null;
         Host.mainFrame = null;
+    }
+
+    @Test
+    void combineAndUncombinePublishLifecycleEventsAndHonorBeforeVeto() {
+        final Fixture fixture = new Fixture();
+        Host.install(fixture);
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        final ParameterStructureLifecycleEvents lifecycleEvents = new ParameterStructureLifecycleEvents();
+        lifecycleEvents.attachEventBroker(broker);
+
+        final RuntimeEventBroker.Owner owner = broker.admit("plugin.param.combine.lifecycle");
+        final List<String> phases = new ArrayList<>();
+        final AtomicBoolean shouldVeto = new AtomicBoolean(true);
+        broker.subscribe(owner.key(), ParameterStructureLifecycleEvent.BeforeVeto.class, event -> {
+            phases.add("BEFORE_VETO:"
+                    + event.operation()
+                    + ":"
+                    + event.parameterIds().stream().map(ParameterId::value).toList());
+            if (shouldVeto.get()) {
+                event.cancel("vetoed-combine");
+            }
+        });
+        broker.subscribe(
+                owner.key(),
+                ParameterStructureLifecycleEvent.Before.class,
+                event -> phases.add("BEFORE:" + event.operation()));
+        broker.subscribe(
+                owner.key(), ParameterStructureLifecycleEvent.On.class, event -> phases.add("ON:" + event.operation()));
+        broker.subscribe(
+                owner.key(),
+                ParameterStructureLifecycleEvent.After.class,
+                event -> phases.add("AFTER:" + event.operation() + ":" + event.succeeded()));
+        owner.activate();
+
+        final var access = new EditorBackedCubismModelAccess(resolver(true), "session-a");
+        access.bindParameterStructureLifecycleEvents(lifecycleEvents);
+        final var first = access.active().parameters().find(new ParameterId("ParamA"));
+        final var second = access.active().parameters().find(new ParameterId("ParamB"));
+
+        // 1. Vetoed combineWith -> zero host mutation, zero semantic admission.
+        final AtomicBoolean semanticAdmitted = new AtomicBoolean(false);
+        assertThrows(ParameterStructureVetoedException.class, () -> {
+            DeferredSemanticLifecycleScope.withDeferredSemantic(
+                    admittedOutcome -> {
+                        semanticAdmitted.set(true);
+                        admittedOutcome.getAsBoolean();
+                    },
+                    () -> {
+                        first.combineWith(second.id());
+                        return null;
+                    });
+        });
+        assertFalse(semanticAdmitted.get());
+        assertEquals(Optional.empty(), first.combinedWith());
+        assertEquals(0, fixture.editMode.beginCalls);
+        assertEquals(List.of("BEFORE_VETO:COMBINE_PARAMETERS:[ParamA, ParamB]"), phases);
+
+        // 2. Admitted combineWith -> 4-phase lifecycle; idempotent repeat -> zero events.
+        phases.clear();
+        shouldVeto.set(false);
+        first.combineWith(second.id());
+        assertEquals(Optional.of(second.id()), first.combinedWith());
+        assertEquals(
+                List.of(
+                        "BEFORE_VETO:COMBINE_PARAMETERS:[ParamA, ParamB]",
+                        "BEFORE:COMBINE_PARAMETERS",
+                        "ON:COMBINE_PARAMETERS",
+                        "AFTER:COMBINE_PARAMETERS:true"),
+                phases);
+
+        phases.clear();
+        first.combineWith(second.id());
+        assertTrue(phases.isEmpty(), "idempotent combineWith must emit zero lifecycle events");
+
+        // 3. Vetoed uncombine -> remains combined.
+        phases.clear();
+        shouldVeto.set(true);
+        assertThrows(ParameterStructureVetoedException.class, second::uncombine);
+        assertEquals(Optional.of(second.id()), first.combinedWith());
+        assertEquals(List.of("BEFORE_VETO:UNCOMBINE_PARAMETERS:[ParamA, ParamB]"), phases);
+
+        // 4. Admitted uncombine -> 4-phase lifecycle; idempotent repeat -> zero events.
+        phases.clear();
+        shouldVeto.set(false);
+        second.uncombine();
+        assertEquals(Optional.empty(), first.combinedWith());
+        assertEquals(
+                List.of(
+                        "BEFORE_VETO:UNCOMBINE_PARAMETERS:[ParamA, ParamB]",
+                        "BEFORE:UNCOMBINE_PARAMETERS",
+                        "ON:UNCOMBINE_PARAMETERS",
+                        "AFTER:UNCOMBINE_PARAMETERS:true"),
+                phases);
+
+        phases.clear();
+        second.uncombine();
+        assertTrue(phases.isEmpty(), "idempotent uncombine must emit zero lifecycle events");
     }
 
     @Test

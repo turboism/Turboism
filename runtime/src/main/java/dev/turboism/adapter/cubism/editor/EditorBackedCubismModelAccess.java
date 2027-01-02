@@ -107,6 +107,13 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
         closeOwnedResources();
     }
 
+    @Override
+    public void bindParameterStructureLifecycleEvents(
+            final dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents events) {
+        super.bindParameterStructureLifecycleEvents(events);
+        this.parameterDefinitionWriteAccess.bindLifecycleEvents(events);
+    }
+
     /**
      * Creates a new {@code EditorBackedCubismModelAccess} instance.
      *

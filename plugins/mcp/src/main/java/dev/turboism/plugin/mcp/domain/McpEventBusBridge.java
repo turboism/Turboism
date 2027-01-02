@@ -13,6 +13,7 @@ import dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
 import dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ParameterBindingLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
 import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
@@ -79,6 +80,11 @@ public final class McpEventBusBridge implements AutoCloseable {
 
     private static final Set<String> MODELING_SOLO_RESOURCES = Set.of(McpModelingSoloDomain.SOLO_RESOURCE);
 
+    private static final Set<String> PARAMETER_BINDING_RESOURCES = Set.of(
+            McpDiagnosticsDomain.PARAMETER_BINDINGS,
+            McpParameterDomain.PARAMETERS_URI,
+            McpDiagnosticsDomain.MODEL_STATISTICS);
+
     private final List<Registration> registrations;
     private final AtomicBoolean closed = new AtomicBoolean();
 
@@ -142,6 +148,12 @@ public final class McpEventBusBridge implements AutoCloseable {
         });
         final Registration modelingSoloReg = eventBus.subscribe(
                 ModelingSoloStateChangedEvent.class, event -> broker.publishResourceUpdated(MODELING_SOLO_RESOURCES));
+        final Registration parameterBindingReg =
+                eventBus.subscribe(ParameterBindingLifecycleEvent.After.class, event -> {
+                    if (event.succeeded()) {
+                        broker.publishResourceUpdated(PARAMETER_BINDING_RESOURCES);
+                    }
+                });
         return new McpEventBusBridge(List.of(
                 documentReg,
                 historyReg,
@@ -152,7 +164,8 @@ public final class McpEventBusBridge implements AutoCloseable {
                 externalAppLifecycleReg,
                 pluginLifecycleReg,
                 owViewerLifecycleReg,
-                modelingSoloReg));
+                modelingSoloReg,
+                parameterBindingReg));
     }
 
     @Override

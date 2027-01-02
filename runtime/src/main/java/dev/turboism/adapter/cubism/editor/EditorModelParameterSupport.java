@@ -362,7 +362,8 @@ abstract class EditorModelParameterSupport extends EditorModelAccessSupport {
         }
     }
 
-    final class EditorParameter implements Parameter {
+    final class EditorParameter
+            implements Parameter, dev.turboism.core.event.DeferredSemanticLifecycleScope.VetoGuarded {
         private final String identity;
         private final Object model;
         private final ParameterId id;

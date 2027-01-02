@@ -35,6 +35,7 @@ import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
 import dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ParameterBindingLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ParameterControllerLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ParameterValueEvent;
@@ -144,6 +145,7 @@ public final class RuntimeEventContractCatalog {
             ShapeCopyPasteLifecycleEvent.class,
             ParameterControllerLifecycleEvent.class,
             ParameterStructureLifecycleEvent.class,
+            ParameterBindingLifecycleEvent.class,
             OwViewerLifecycleEvent.class,
             DocumentArchiveLifecycleEvent.class,
             WorkspaceLifecycleEvent.class,
@@ -218,6 +220,7 @@ public final class RuntimeEventContractCatalog {
             ShapeCopyPasteLifecycleEvent.class,
             ParameterControllerLifecycleEvent.class,
             ParameterStructureLifecycleEvent.class,
+            ParameterBindingLifecycleEvent.class,
             OwViewerLifecycleEvent.class,
             CubismActivityChangedEvent.class,
             HostInputActivityEvent.class,

@@ -155,6 +155,110 @@ class EditorParameterStructureAccessTest {
     }
 
     @Test
+    void parameterMetadataWritesPublishLifecycleEventsAndHonorBeforeVeto() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        try {
+            final dev.turboism.core.event.RuntimeEventBroker broker =
+                    dev.turboism.core.event.RuntimeEventBroker.synchronousOnly();
+            final dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents lifecycleEvents =
+                    new dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents();
+            lifecycleEvents.attachEventBroker(broker);
+            final var owner = broker.admit("plugin.param.metadata.lifecycle");
+            final List<String> phases = new ArrayList<>();
+            final java.util.concurrent.atomic.AtomicBoolean shouldVeto =
+                    new java.util.concurrent.atomic.AtomicBoolean(true);
+            broker.subscribe(
+                    owner.key(),
+                    dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.BeforeVeto.class,
+                    event -> {
+                        phases.add("BEFORE_VETO:" + event.operation());
+                        if (shouldVeto.get()) {
+                            event.cancel("vetoed-metadata-write");
+                        }
+                    });
+            broker.subscribe(
+                    owner.key(),
+                    dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.Before.class,
+                    event -> phases.add("BEFORE:" + event.operation()));
+            broker.subscribe(
+                    owner.key(),
+                    dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.On.class,
+                    event -> phases.add("ON:" + event.operation()));
+            broker.subscribe(
+                    owner.key(),
+                    dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.After.class,
+                    event -> phases.add("AFTER:" + event.operation() + ":" + event.succeeded()));
+            owner.activate();
+
+            final EditorBackedCubismModelAccess access = new EditorBackedCubismModelAccess(resolver(true), "session-a");
+            access.bindParameterStructureLifecycleEvents(lifecycleEvents);
+            final var parameter = access.active().parameters().find(new ParameterId("P1"));
+
+            // 1. Vetoed setDecimalPlaces -> zero mutation, zero semantic admission.
+            final java.util.concurrent.atomic.AtomicBoolean semanticAdmitted =
+                    new java.util.concurrent.atomic.AtomicBoolean(false);
+            assertThrows(
+                    dev.turboism.adapter.cubism.editor.parameter.ParameterStructureVetoedException.class,
+                    () -> dev.turboism.core.event.DeferredSemanticLifecycleScope.withDeferredSemantic(
+                            admittedOutcome -> {
+                                semanticAdmitted.set(true);
+                                admittedOutcome.getAsBoolean();
+                            },
+                            () -> {
+                                parameter.setDecimalPlaces(3);
+                                return null;
+                            }));
+            org.junit.jupiter.api.Assertions.assertFalse(semanticAdmitted.get());
+            assertEquals(java.util.OptionalInt.of(1), parameter.decimalPlaces());
+            assertEquals(0, fixture.editMode.edits.size());
+            assertEquals(List.of("BEFORE_VETO:SET_PARAMETER_DECIMAL_PLACES"), phases);
+
+            // 2. Admitted setDecimalPlaces -> 4-phase lifecycle; idempotent repeat -> zero events.
+            phases.clear();
+            shouldVeto.set(false);
+            parameter.setDecimalPlaces(3);
+            assertEquals(java.util.OptionalInt.of(3), parameter.decimalPlaces());
+            assertEquals(
+                    List.of(
+                            "BEFORE_VETO:SET_PARAMETER_DECIMAL_PLACES",
+                            "BEFORE:SET_PARAMETER_DECIMAL_PLACES",
+                            "ON:SET_PARAMETER_DECIMAL_PLACES",
+                            "AFTER:SET_PARAMETER_DECIMAL_PLACES:true"),
+                    phases);
+            phases.clear();
+            parameter.setDecimalPlaces(3);
+            assertTrue(phases.isEmpty(), "idempotent setDecimalPlaces must emit zero lifecycle events");
+
+            // 3. Vetoed & admitted setDescription + idempotent repeat.
+            phases.clear();
+            shouldVeto.set(true);
+            assertThrows(
+                    dev.turboism.adapter.cubism.editor.parameter.ParameterStructureVetoedException.class,
+                    () -> parameter.setDescription("Blocked"));
+            assertEquals(Optional.of(""), parameter.description());
+            assertEquals(List.of("BEFORE_VETO:SET_PARAMETER_DESCRIPTION"), phases);
+
+            phases.clear();
+            shouldVeto.set(false);
+            parameter.setDescription("Eye open ratio");
+            assertEquals(Optional.of("Eye open ratio"), parameter.description());
+            assertEquals(
+                    List.of(
+                            "BEFORE_VETO:SET_PARAMETER_DESCRIPTION",
+                            "BEFORE:SET_PARAMETER_DESCRIPTION",
+                            "ON:SET_PARAMETER_DESCRIPTION",
+                            "AFTER:SET_PARAMETER_DESCRIPTION:true"),
+                    phases);
+            phases.clear();
+            parameter.setDescription("Eye open ratio");
+            assertTrue(phases.isEmpty(), "idempotent setDescription must emit zero lifecycle events");
+        } finally {
+            Host.document = null;
+        }
+    }
+
+    @Test
     void updateDefinitionFailsClosedWithoutHostWriteWhenMetadataAliasMissing() {
         final Fixture fixture = new Fixture();
         Host.document = fixture.document;
@@ -869,6 +973,25 @@ class EditorParameterStructureAccessTest {
                         "On:RENAME_GROUP",
                         "After:RENAME_GROUP:true"),
                 phases);
+
+        // 5b. SET_GROUP_DESCRIPTION (admitted, idempotent no-op, and veto)
+        phases.clear();
+        group.setDescription("Folder description");
+        assertEquals(
+                List.of(
+                        "BeforeVeto:SET_GROUP_DESCRIPTION:[]:" + group.id().value() + ":",
+                        "Before:SET_GROUP_DESCRIPTION",
+                        "On:SET_GROUP_DESCRIPTION",
+                        "After:SET_GROUP_DESCRIPTION:true"),
+                phases);
+        phases.clear();
+        group.setDescription("Folder description");
+        assertTrue(phases.isEmpty(), "idempotent setDescription must emit zero lifecycle events");
+        shouldVeto.set(true);
+        phases.clear();
+        assertThrows(IllegalStateException.class, () -> group.setDescription("Blocked description"));
+        assertEquals(List.of("BeforeVeto:SET_GROUP_DESCRIPTION:[]:" + group.id().value() + ":"), phases);
+        shouldVeto.set(false);
 
         // 6. MOVE_PARAMETER
         phases.clear();

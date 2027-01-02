@@ -320,6 +320,19 @@ final class PermissionCheckedModelParametersDelegateSnapshotTest {
                 }
                 yield null;
             }
+            case "runVetoGuardedSemantic" -> {
+                final CubismOperation op = (CubismOperation) args[1];
+                @SuppressWarnings("unchecked")
+                final Supplier<Object> state = (Supplier<Object>) args[3];
+                final Runnable invocation = (Runnable) args[4];
+                final Object before = state.get();
+                invocation.run();
+                final Object after = state.get();
+                if (!Objects.equals(before, after)) {
+                    confirmedOperations.add(op);
+                }
+                yield null;
+            }
             case "runSemanticConfirmed" -> {
                 final CubismOperation op = (CubismOperation) args[0];
                 final Runnable invocation = (Runnable) args[2];

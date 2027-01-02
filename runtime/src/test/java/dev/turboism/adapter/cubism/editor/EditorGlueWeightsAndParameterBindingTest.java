@@ -11,8 +11,12 @@ import dev.turboism.adapter.cubism.editor.object.CoordinatorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.object.EditorGlueAuthoringReadAccess;
 import dev.turboism.adapter.cubism.editor.object.ObjectPackageTestBridge;
 import dev.turboism.adapter.cubism.editor.parameter.EditorParameterBindingAccess;
+import dev.turboism.adapter.cubism.editor.parameter.ParameterBindingLifecycleEvents;
+import dev.turboism.adapter.cubism.editor.parameter.ParameterBindingVetoedException;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -21,6 +25,7 @@ import dev.turboism.mapping.verification.selector.EditorGlueAuthoringReadSelecto
 import dev.turboism.mapping.verification.selector.EditorGlueWeightsSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorParameterBindingReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorParameterBindingWriteSelectorContract;
+import dev.turboism.sdk.cubism.event.ParameterBindingLifecycleEvent;
 import dev.turboism.sdk.cubism.history.HistoryEntry;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.id.ParameterBindingPointId;
@@ -49,6 +54,173 @@ final class EditorGlueWeightsAndParameterBindingTest {
 
     private static final String M = "cubism.editor-model.";
     private static final String H = "cubism.editor-history.semantic.";
+
+    @Test
+    void parameterBindingWritesEmitFourPhaseLifecycleAndHonorBeforeVeto() {
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        final ParameterBindingLifecycleEvents lifecycleEvents = new ParameterBindingLifecycleEvents();
+        lifecycleEvents.attachEventBroker(broker);
+        final RuntimeEventBroker.Owner owner = broker.admit("param.binding.lifecycle.test");
+        final java.util.concurrent.atomic.AtomicBoolean shouldVeto =
+                new java.util.concurrent.atomic.AtomicBoolean(true);
+        final List<String> phases = new ArrayList<>();
+        broker.subscribe(owner.key(), ParameterBindingLifecycleEvent.BeforeVeto.class, event -> {
+            phases.add("BeforeVeto:" + event.operation());
+            if (shouldVeto.get()) {
+                event.cancel("blocked-binding");
+            }
+        });
+        broker.subscribe(
+                owner.key(),
+                ParameterBindingLifecycleEvent.Before.class,
+                event -> phases.add("Before:" + event.operation()));
+        broker.subscribe(
+                owner.key(), ParameterBindingLifecycleEvent.On.class, event -> phases.add("On:" + event.operation()));
+        broker.subscribe(
+                owner.key(),
+                ParameterBindingLifecycleEvent.After.class,
+                event -> phases.add("After:" + event.operation() + ":" + event.succeeded()));
+        owner.activate();
+
+        EditorHostThread.dispatch("parameter binding lifecycle", () -> {
+            final BindingFixture fixture = new BindingFixture(true, lifecycleEvents);
+            BindingFixture.CURRENT = fixture;
+            try {
+                // 1. Vetoed bind -> zero mutation, zero semantic admission.
+                final java.util.concurrent.atomic.AtomicBoolean semanticAdmitted =
+                        new java.util.concurrent.atomic.AtomicBoolean(false);
+                assertThrows(ParameterBindingVetoedException.class, () -> {
+                    DeferredSemanticLifecycleScope.withDeferredSemantic(
+                            admittedOutcome -> {
+                                semanticAdmitted.set(true);
+                                admittedOutcome.getAsBoolean();
+                            },
+                            () -> {
+                                fixture.access.bind(
+                                        fixture.target,
+                                        List.of(
+                                                new ParameterBindingPoint(new ParameterBindingPointId("p0"), -1.0F),
+                                                new ParameterBindingPoint(new ParameterBindingPointId("p1"), 1.0F)));
+                                return null;
+                            });
+                });
+                assertFalse(semanticAdmitted.get());
+                assertTrue(fixture.glue.grid.bindings.isEmpty());
+                assertEquals(List.of("BeforeVeto:BIND"), phases);
+
+                // 2. Admitted bind -> 4-phase lifecycle; idempotent repeat -> zero events.
+                phases.clear();
+                shouldVeto.set(false);
+                fixture.access.bind(
+                        fixture.target,
+                        List.of(
+                                new ParameterBindingPoint(new ParameterBindingPointId("p0"), -1.0F),
+                                new ParameterBindingPoint(new ParameterBindingPointId("p1"), 1.0F)));
+                assertEquals(List.of("BeforeVeto:BIND", "Before:BIND", "On:BIND", "After:BIND:true"), phases);
+                phases.clear();
+                assertThrows(
+                        IllegalStateException.class,
+                        () -> fixture.access.bind(
+                                fixture.target,
+                                List.of(
+                                        new ParameterBindingPoint(new ParameterBindingPointId("p0"), -1.0F),
+                                        new ParameterBindingPoint(new ParameterBindingPointId("p1"), 1.0F))));
+                assertTrue(phases.isEmpty(), "rejected duplicate bind must emit zero lifecycle events");
+
+                // 3. Unbind so bindValues can be exercised cleanly (vetoed & admitted).
+                fixture.access.unbind(fixture.target);
+                phases.clear();
+                shouldVeto.set(true);
+                assertThrows(
+                        ParameterBindingVetoedException.class,
+                        () -> fixture.access.bindValues(fixture.target, List.of(-1.0F, 0.0F, 1.0F)));
+                assertEquals(List.of("BeforeVeto:BIND_VALUES"), phases);
+
+                phases.clear();
+                shouldVeto.set(false);
+                fixture.access.bindValues(fixture.target, List.of(-1.0F, 0.0F, 1.0F));
+                assertEquals(
+                        List.of(
+                                "BeforeVeto:BIND_VALUES",
+                                "Before:BIND_VALUES",
+                                "On:BIND_VALUES",
+                                "After:BIND_VALUES:true"),
+                        phases);
+
+                // 4. Vetoed & admitted createPoint.
+                phases.clear();
+                shouldVeto.set(true);
+                assertThrows(
+                        ParameterBindingVetoedException.class,
+                        () -> fixture.access.createPoint(
+                                fixture.target, new ParameterBindingPoint(new ParameterBindingPointId("p-new"), 0.5F)));
+                assertEquals(List.of("BeforeVeto:CREATE_POINT"), phases);
+
+                phases.clear();
+                shouldVeto.set(false);
+                fixture.access.createPoint(
+                        fixture.target, new ParameterBindingPoint(new ParameterBindingPointId("p-new"), 0.5F));
+                assertEquals(
+                        List.of(
+                                "BeforeVeto:CREATE_POINT",
+                                "Before:CREATE_POINT",
+                                "On:CREATE_POINT",
+                                "After:CREATE_POINT:true"),
+                        phases);
+
+                // 5. Vetoed & admitted movePoint.
+                phases.clear();
+                shouldVeto.set(true);
+                assertThrows(
+                        ParameterBindingVetoedException.class,
+                        () -> fixture.access.movePoint(fixture.target, fixture.pointIdForValue(0.5F), 0.25F));
+                assertEquals(List.of("BeforeVeto:MOVE_POINT"), phases);
+
+                phases.clear();
+                shouldVeto.set(false);
+                fixture.access.movePoint(fixture.target, fixture.pointIdForValue(0.5F), 0.25F);
+                assertEquals(
+                        List.of("BeforeVeto:MOVE_POINT", "Before:MOVE_POINT", "On:MOVE_POINT", "After:MOVE_POINT:true"),
+                        phases);
+
+                // 6. Vetoed & admitted deletePoint.
+                phases.clear();
+                shouldVeto.set(true);
+                assertThrows(
+                        ParameterBindingVetoedException.class,
+                        () -> fixture.access.deletePoint(fixture.target, fixture.pointIdForValue(0.25F)));
+                assertEquals(List.of("BeforeVeto:DELETE_POINT"), phases);
+
+                phases.clear();
+                shouldVeto.set(false);
+                fixture.access.deletePoint(fixture.target, fixture.pointIdForValue(0.25F));
+                assertEquals(
+                        List.of(
+                                "BeforeVeto:DELETE_POINT",
+                                "Before:DELETE_POINT",
+                                "On:DELETE_POINT",
+                                "After:DELETE_POINT:true"),
+                        phases);
+
+                // 7. Vetoed & admitted unbind + idempotent repeat.
+                phases.clear();
+                shouldVeto.set(true);
+                assertThrows(ParameterBindingVetoedException.class, () -> fixture.access.unbind(fixture.target));
+                assertEquals(List.of("BeforeVeto:UNBIND"), phases);
+
+                phases.clear();
+                shouldVeto.set(false);
+                fixture.access.unbind(fixture.target);
+                assertEquals(List.of("BeforeVeto:UNBIND", "Before:UNBIND", "On:UNBIND", "After:UNBIND:true"), phases);
+                phases.clear();
+                fixture.access.unbind(fixture.target);
+                assertTrue(phases.isEmpty(), "idempotent unbind must emit zero lifecycle events");
+            } finally {
+                BindingFixture.CURRENT = null;
+            }
+            return null;
+        });
+    }
 
     @Test
     void glueVertexBindingsCodecReadsWritesValidatesAndClears() {
@@ -362,6 +534,10 @@ final class EditorGlueWeightsAndParameterBindingTest {
         final EditorParameterBindingAccess access;
 
         BindingFixture(final boolean authorizeGlueWrite) {
+            this(authorizeGlueWrite, new ParameterBindingLifecycleEvents());
+        }
+
+        BindingFixture(final boolean authorizeGlueWrite, final ParameterBindingLifecycleEvents lifecycleEvents) {
             CURRENT = this;
             final Set<String> caps = new HashSet<>();
             caps.addAll(EditorGlueAuthoringReadSelectorContract.CAPABILITY_IDS);
@@ -520,7 +696,10 @@ final class EditorGlueWeightsAndParameterBindingTest {
                     (model, paramId) -> parameter,
                     coordinator,
                     () -> binding,
-                    new CoordinatorAuthoringWriter(coordinator, resolver, () -> binding));
+                    new CoordinatorAuthoringWriter(coordinator, resolver, () -> binding),
+                    null,
+                    lifecycleEvents,
+                    null);
         }
 
         public static BindingFixture instance() {

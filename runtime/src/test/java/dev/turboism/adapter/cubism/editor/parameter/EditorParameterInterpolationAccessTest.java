@@ -7,8 +7,11 @@ import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.object.CoordinatorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.object.EditorArtMeshAuthoringReadAccess;
 import dev.turboism.adapter.cubism.editor.transaction.*;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.mapping.verification.*;
 import dev.turboism.mapping.verification.selector.*;
+import dev.turboism.sdk.cubism.event.ParameterBindingLifecycleEvent;
 import dev.turboism.sdk.cubism.history.*;
 import dev.turboism.sdk.cubism.id.*;
 import dev.turboism.sdk.cubism.model.*;
@@ -24,6 +27,130 @@ class EditorParameterInterpolationAccessTest {
             new ParameterInterpolation(ParameterInterpolation.Method.ELLIPSE, 1, 1);
     static final ParameterInterpolation SNS =
             new ParameterInterpolation(ParameterInterpolation.Method.SNS_CURVE, 2, 1.25f);
+
+    @Test
+    void interpolationWritesPublishLifecycleEventsAndHonorBeforeVeto() {
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        final ParameterBindingLifecycleEvents lifecycleEvents = new ParameterBindingLifecycleEvents();
+        lifecycleEvents.attachEventBroker(broker);
+        final RuntimeEventBroker.Owner owner = broker.admit("param.interp.lifecycle.test");
+        final var shouldVeto = new java.util.concurrent.atomic.AtomicBoolean(true);
+        final List<String> phases = new ArrayList<>();
+        broker.subscribe(owner.key(), ParameterBindingLifecycleEvent.BeforeVeto.class, event -> {
+            phases.add("BeforeVeto:" + event.operation());
+            if (shouldVeto.get()) {
+                event.cancel("blocked-interp");
+            }
+        });
+        broker.subscribe(
+                owner.key(),
+                ParameterBindingLifecycleEvent.Before.class,
+                event -> phases.add("Before:" + event.operation()));
+        broker.subscribe(
+                owner.key(), ParameterBindingLifecycleEvent.On.class, event -> phases.add("On:" + event.operation()));
+        broker.subscribe(
+                owner.key(),
+                ParameterBindingLifecycleEvent.After.class,
+                event -> phases.add("After:" + event.operation() + ":" + event.succeeded()));
+        owner.activate();
+
+        final Fixture previousCurrent = CURRENT;
+        var meshFixture = EditorHostThread.dispatch("init mesh fixture", () -> new Fixture("5.3.02", ""));
+        CURRENT = meshFixture;
+        try {
+            var meshParam = new EditorParameterBindingAccess(
+                    meshFixture.resolver,
+                    "model",
+                    meshFixture,
+                    meshFixture,
+                    new ParameterId("ParamX"),
+                    (id, m) -> {},
+                    (id, ms, m, p, t) -> List.of(),
+                    (id, ms, m, t) -> meshFixture.source,
+                    (m, p) -> meshFixture.source.axes.get(0),
+                    meshFixture.coordinator,
+                    () -> meshFixture.binding,
+                    meshFixture.writer,
+                    null,
+                    lifecycleEvents,
+                    null);
+
+            // 1. Vetoed setInterpolation -> zero mutation, zero semantic admission.
+            final var semanticAdmitted = new java.util.concurrent.atomic.AtomicBoolean(false);
+            assertThrows(ParameterBindingVetoedException.class, () -> {
+                DeferredSemanticLifecycleScope.withDeferredSemantic(
+                        admittedOutcome -> {
+                            semanticAdmitted.set(true);
+                            admittedOutcome.getAsBoolean();
+                        },
+                        () -> {
+                            meshParam.setInterpolation(MESH, SNS);
+                            return null;
+                        });
+            });
+            assertFalse(semanticAdmitted.get());
+            assertEquals(
+                    ParameterInterpolation.Method.LINEAR,
+                    meshParam.interpolation(MESH).method());
+            assertEquals(List.of("BeforeVeto:SET_INTERPOLATION"), phases);
+
+            // 2. Admitted setInterpolation -> 4-phase lifecycle; idempotent repeat -> zero events.
+            phases.clear();
+            shouldVeto.set(false);
+            meshParam.setInterpolation(MESH, SNS);
+            assertEquals(SNS, meshParam.interpolation(MESH));
+            assertEquals(
+                    List.of(
+                            "BeforeVeto:SET_INTERPOLATION",
+                            "Before:SET_INTERPOLATION",
+                            "On:SET_INTERPOLATION",
+                            "After:SET_INTERPOLATION:true"),
+                    phases);
+
+            phases.clear();
+            meshParam.setInterpolation(MESH, SNS);
+            assertTrue(phases.isEmpty(), "idempotent setInterpolation must emit zero lifecycle events");
+
+            // 3. Batch setInterpolations: vetoed & admitted + idempotent repeat.
+            var meshBatch = new EditorParameterBindingBatchAccess(
+                    meshFixture.resolver,
+                    "model",
+                    meshFixture,
+                    meshFixture,
+                    (id, m) -> {},
+                    (id, ms, m, t) -> meshFixture.source,
+                    (m, p) -> p.value().equals("ParamX")
+                            ? meshFixture.source.axes.get(0)
+                            : meshFixture.source.axes.get(1),
+                    meshFixture.writer,
+                    meshFixture.coordinator,
+                    () -> meshFixture.binding,
+                    null,
+                    lifecycleEvents);
+
+            phases.clear();
+            shouldVeto.set(true);
+            assertThrows(
+                    ParameterBindingVetoedException.class,
+                    () -> meshBatch.setInterpolations(MESH, Map.of(new ParameterId("ParamX"), ELLIPSE)));
+            assertEquals(SNS, meshParam.interpolation(MESH));
+            assertEquals(List.of("BeforeVeto:SET_INTERPOLATIONS_BATCH"), phases);
+
+            phases.clear();
+            shouldVeto.set(false);
+            meshBatch.setInterpolations(MESH, Map.of(new ParameterId("ParamX"), ELLIPSE));
+            assertEquals(ELLIPSE, meshParam.interpolation(MESH));
+            assertEquals(
+                    List.of(
+                            "BeforeVeto:SET_INTERPOLATIONS_BATCH",
+                            "Before:SET_INTERPOLATIONS_BATCH",
+                            "On:SET_INTERPOLATIONS_BATCH",
+                            "After:SET_INTERPOLATIONS_BATCH:true"),
+                    phases);
+        } finally {
+            CURRENT = previousCurrent;
+        }
+    }
 
     @Test
     void combinedAxesRejectFinalBudgetBeforeMutationAndRollbackBothAxes() {
