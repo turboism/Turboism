@@ -144,6 +144,6 @@ public final class ParameterSyncStorage {
     }
 
     private static String sha256Hex(final String value) {
-        return dev.turboism.plugin.digest.PluginSha256.hex(value);
+        return dev.turboism.core.io.Sha256.hex(value);
     }
 }

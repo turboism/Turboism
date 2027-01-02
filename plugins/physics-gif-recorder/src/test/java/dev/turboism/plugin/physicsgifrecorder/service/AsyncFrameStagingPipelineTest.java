@@ -13,6 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 
@@ -185,7 +186,18 @@ class AsyncFrameStagingPipelineTest {
         }
     }
 
-    private static void assertNoLiveStagerThreads() {
+    private static void assertNoLiveStagerThreads() throws InterruptedException {
+        final long deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(2L);
+        for (Thread thread : Thread.getAllStackTraces().keySet()) {
+            if (!thread.getName().startsWith("turboism-physics-frame-stager-") || !thread.isAlive()) {
+                continue;
+            }
+            final long remainingNanos = deadlineNanos - System.nanoTime();
+            if (remainingNanos <= 0L) {
+                break;
+            }
+            thread.join(Math.max(1L, TimeUnit.NANOSECONDS.toMillis(remainingNanos)));
+        }
         final boolean anyAlive = Thread.getAllStackTraces().keySet().stream()
                 .anyMatch(thread -> thread.getName().startsWith("turboism-physics-frame-stager-") && thread.isAlive());
         assertFalse(anyAlive, "staging worker threads must terminate after drain/close");

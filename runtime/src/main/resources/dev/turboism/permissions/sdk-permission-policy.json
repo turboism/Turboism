@@ -108,6 +108,11 @@
       "operationId": "cubism.warp.alt-symmetry.native",
       "access": "READ"
     }, {
+      "method": "subscribeFallbackGestures",
+      "permissionId": "turboism.cubism.model.read",
+      "operationId": "cubism.warp.alt-symmetry.fallback-gestures",
+      "access": "READ"
+    }, {
       "method": "weightMirrorAppliedCount",
       "permissionId": null,
       "operationId": "cubism.warp.alt-symmetry.weight-applied",
@@ -1986,6 +1991,9 @@
     }, {
       "eventType": "dev.turboism.sdk.cubism.event.CubismActivityChangedEvent",
       "permissions": [ "turboism.cubism.project.read" ]
+    }, {
+      "eventType": "dev.turboism.sdk.ui.surface.HostInputActivityEvent",
+      "permissions": [ "turboism.ui.viewport.read" ]
     }, {
       "eventType": "dev.turboism.sdk.cubism.worktime.ProjectWorkTimeChangedEvent",
       "permissions": [ "turboism.cubism.project.read" ]

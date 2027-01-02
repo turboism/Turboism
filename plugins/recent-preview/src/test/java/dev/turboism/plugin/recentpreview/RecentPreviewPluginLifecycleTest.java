@@ -43,6 +43,7 @@ import dev.turboism.sdk.task.TaskOutcome;
 import dev.turboism.sdk.task.TaskProgress;
 import dev.turboism.sdk.task.TaskSubmission;
 import dev.turboism.sdk.task.TaskSubmissionStatus;
+import dev.turboism.sdk.ui.surface.HostInputActivityEvent;
 import dev.turboism.test.ui.FakeDirectUiScheduler;
 import dev.turboism.test.ui.SwingUiTest;
 import java.lang.reflect.Proxy;
@@ -113,8 +114,7 @@ final class RecentPreviewPluginLifecycleTest {
         plugin.init(context(file, renderers, captures, refreshes, List.of()));
         plugin.enable();
 
-        final java.awt.Component canvas = new javax.swing.JPanel();
-        pressMouseButton(canvas);
+        plugin.onHostInputActivity(new HostInputActivityEvent(true));
         plugin.onProjectDocumentLifecycle(new dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.After(
                 dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Operation.SWITCH_ACTIVE,
                 true,
@@ -124,7 +124,7 @@ final class RecentPreviewPluginLifecycleTest {
         assertTrue(plugin.hasPendingDeferredCapture(), "a document switch must arm the deferred capture while busy");
         assertEquals(0, captures[0], "held input must defer document-switch capture");
 
-        releaseMouseButton(canvas);
+        plugin.onHostInputActivity(new HostInputActivityEvent(false));
         awaitCaptures(captures, 1);
         plugin.shutdown();
     }
@@ -274,8 +274,7 @@ final class RecentPreviewPluginLifecycleTest {
         plugin.init(context(List.of(file), renderers, captures, refreshes, warnings, tasks));
         plugin.enable();
 
-        final java.awt.Component canvas = new javax.swing.JPanel();
-        pressMouseButton(canvas);
+        plugin.onHostInputActivity(new HostInputActivityEvent(true));
         plugin.onProjectFileBefore(new ProjectFileLifecycleEvent.Before(new ProjectFileOperation(
                 ProjectContentKind.MODEL,
                 ProjectFileOperationType.OPEN,
@@ -285,7 +284,7 @@ final class RecentPreviewPluginLifecycleTest {
         plugin.onProjectFileLifecycle(modelFileOn(ProjectFileOperationType.OPEN, "content-1", "One"));
         assertEquals(0, captures[0]);
         assertTrue(plugin.hasPendingDeferredCapture());
-        releaseMouseButton(canvas);
+        plugin.onHostInputActivity(new HostInputActivityEvent(false));
         awaitCaptures(captures, 1);
 
         plugin.onProjectFileBefore(new ProjectFileLifecycleEvent.Before(new ProjectFileOperation(
@@ -298,12 +297,12 @@ final class RecentPreviewPluginLifecycleTest {
 
         plugin.onHistoryLifecycle(new dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After(
                 dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.RECORD, true, 1, 1));
-        pressMouseButton(canvas);
+        plugin.onHostInputActivity(new HostInputActivityEvent(true));
         plugin.onProjectFileLifecycle(modelFileOn(ProjectFileOperationType.SAVE, "content-1", "One"));
         plugin.onProjectFileLifecycle(modelFileOn(ProjectFileOperationType.SAVE, "content-1", "One"));
         assertEquals(1, captures[0]);
         assertTrue(plugin.hasPendingDeferredCapture());
-        releaseMouseButton(canvas);
+        plugin.onHostInputActivity(new HostInputActivityEvent(false));
         awaitCaptures(captures, 2);
         plugin.shutdown();
 
@@ -338,13 +337,12 @@ final class RecentPreviewPluginLifecycleTest {
                 new RecordingCacheBroker()));
         plugin.enable();
 
-        final java.awt.Component canvas = new javax.swing.JPanel();
-        pressMouseButton(canvas);
+        plugin.onHostInputActivity(new HostInputActivityEvent(true));
         plugin.onProjectFileLifecycle(modelFileOn(ProjectFileOperationType.SAVE, "content-1", "One"));
         assertEquals(0, captures[0], "held mouse button must block deferred capture");
         assertTrue(plugin.hasPendingDeferredCapture());
 
-        releaseMouseButton(canvas);
+        plugin.onHostInputActivity(new HostInputActivityEvent(false));
         awaitCaptures(captures, 1);
         assertFalse(captureOnEdt[0], "deferred save capture must run off the EDT");
         plugin.shutdown();
@@ -506,47 +504,28 @@ final class RecentPreviewPluginLifecycleTest {
         final RecentPreviewPlugin plugin = new RecentPreviewPlugin();
         plugin.init(context(file, renderers, captures, refreshes, warnings));
         plugin.enable();
-        final javax.swing.JPanel canvas = new javax.swing.JPanel();
         try {
-            // Holding a key defers capture until KEY_RELEASED.
-            javax.swing.SwingUtilities.invokeAndWait(() -> plugin.onEditingInput(new java.awt.event.KeyEvent(
-                    canvas,
-                    java.awt.event.KeyEvent.KEY_PRESSED,
-                    System.currentTimeMillis(),
-                    0,
-                    java.awt.event.KeyEvent.VK_SPACE,
-                    ' ')));
+            // Active input defers capture until input becomes idle.
+            plugin.onHostInputActivity(new HostInputActivityEvent(true));
             plugin.onProjectFileLifecycle(modelFileOn(ProjectFileOperationType.SAVE, "content-1", "One"));
             assertEquals(0, captures[0], "held key must defer capture");
             assertTrue(plugin.hasPendingDeferredCapture());
 
-            javax.swing.SwingUtilities.invokeAndWait(() -> plugin.onEditingInput(new java.awt.event.KeyEvent(
-                    canvas,
-                    java.awt.event.KeyEvent.KEY_RELEASED,
-                    System.currentTimeMillis(),
-                    0,
-                    java.awt.event.KeyEvent.VK_SPACE,
-                    ' ')));
+            plugin.onHostInputActivity(new HostInputActivityEvent(false));
             awaitCaptures(captures, 1);
             awaitCondition(() -> !plugin.hasPendingDeferredCapture());
 
-            // Holding input and losing window focus clears active input and triggers capture.
+            // Active input followed by idle transition (e.g. window focus lost) triggers capture.
             plugin.onHistoryLifecycle(new dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After(
                     dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.RECORD, true, 1, 1));
-            pressMouseButton(canvas);
+            plugin.onHostInputActivity(new HostInputActivityEvent(true));
             plugin.onProjectFileLifecycle(modelFileOn(ProjectFileOperationType.SAVE, "content-1", "One"));
             assertEquals(1, captures[0], "held mouse button must defer capture until focus is lost");
             assertTrue(plugin.hasPendingDeferredCapture());
 
-            final java.awt.Window window = new java.awt.Window(null);
-            try {
-                javax.swing.SwingUtilities.invokeAndWait(() -> plugin.onEditingInput(
-                        new java.awt.event.WindowEvent(window, java.awt.event.WindowEvent.WINDOW_LOST_FOCUS)));
-                awaitCaptures(captures, 2);
-                awaitCondition(() -> !plugin.hasPendingDeferredCapture());
-            } finally {
-                window.dispose();
-            }
+            plugin.onHostInputActivity(new HostInputActivityEvent(false));
+            awaitCaptures(captures, 2);
+            awaitCondition(() -> !plugin.hasPendingDeferredCapture());
         } finally {
             plugin.disable();
         }
@@ -669,8 +648,7 @@ final class RecentPreviewPluginLifecycleTest {
             // A committed history edit marks the active document dirty so the next save refreshes once.
             plugin.onHistoryLifecycle(new dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After(
                     dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.UNDO, true, 1, 0));
-            final java.awt.Component canvas = new javax.swing.JPanel();
-            pressMouseButton(canvas);
+            plugin.onHostInputActivity(new HostInputActivityEvent(true));
             plugin.onProjectFileLifecycle(modelFileOn(ProjectFileOperationType.SAVE, "content-1", "One"));
             plugin.onProjectDocumentLifecycle(new dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.After(
                     dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Operation.SAVE,
@@ -678,7 +656,7 @@ final class RecentPreviewPluginLifecycleTest {
                     Optional.of("One"),
                     Optional.of(dev.turboism.sdk.cubism.DocumentKind.MODEL)));
             assertEquals(1, captures[0]);
-            releaseMouseButton(canvas);
+            plugin.onHostInputActivity(new HostInputActivityEvent(false));
             awaitCaptures(captures, 2);
             awaitCondition(() -> events.published.size() == 1);
             final RecentPreviewCapturedEvent published = (RecentPreviewCapturedEvent) events.published.get(0);
@@ -699,32 +677,6 @@ final class RecentPreviewPluginLifecycleTest {
     private static void awaitCaptures(final int[] captures, final int expected) {
         awaitCondition(() -> captures[0] >= expected);
         assertEquals(expected, captures[0]);
-    }
-
-    private static void pressMouseButton(final java.awt.Component canvas) throws Exception {
-        javax.swing.SwingUtilities.invokeAndWait(() -> canvas.dispatchEvent(new java.awt.event.MouseEvent(
-                canvas,
-                java.awt.event.MouseEvent.MOUSE_PRESSED,
-                System.currentTimeMillis(),
-                java.awt.event.InputEvent.BUTTON1_DOWN_MASK,
-                20,
-                20,
-                1,
-                false,
-                java.awt.event.MouseEvent.BUTTON1)));
-    }
-
-    private static void releaseMouseButton(final java.awt.Component canvas) throws Exception {
-        javax.swing.SwingUtilities.invokeAndWait(() -> canvas.dispatchEvent(new java.awt.event.MouseEvent(
-                canvas,
-                java.awt.event.MouseEvent.MOUSE_RELEASED,
-                System.currentTimeMillis(),
-                0,
-                20,
-                20,
-                1,
-                false,
-                java.awt.event.MouseEvent.BUTTON1)));
     }
 
     private static void awaitCondition(final java.util.function.BooleanSupplier condition) {
