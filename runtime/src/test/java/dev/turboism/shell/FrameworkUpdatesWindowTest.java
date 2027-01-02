@@ -1036,12 +1036,34 @@ class FrameworkUpdatesWindowTest {
                 return laid;
             });
             final java.awt.Dimension minSize = edt(frame::getMinimumSize);
-            final boolean needsResize = edt(() -> !frame.getSize().equals(minSize));
+            final java.awt.Insets initialInsets = edt(frame::getInsets);
+            final java.awt.Dimension initialInsetAdjusted = new java.awt.Dimension(
+                    minSize.width + initialInsets.left + initialInsets.right,
+                    minSize.height + initialInsets.top + initialInsets.bottom);
+            final boolean needsResize = edt(() -> {
+                final java.awt.Dimension current = frame.getSize();
+                return !current.equals(minSize) && !current.equals(initialInsetAdjusted);
+            });
             if (needsResize) {
                 SwingSync.awaitComponentResized(
                         frame.getContentPane(), () -> frame.setSize(minSize), SwingSync.DEFAULT_TIMEOUT);
                 SwingSync.awaitWindowManagerRoundTrip();
-                assertEquals(minSize, edt(frame::getSize));
+                final java.awt.Dimension settledSize = edt(frame::getSize);
+                final java.awt.Insets settledInsets = edt(frame::getInsets);
+                final java.awt.Dimension settledInsetAdjusted = new java.awt.Dimension(
+                        minSize.width + settledInsets.left + settledInsets.right,
+                        minSize.height + settledInsets.top + settledInsets.bottom);
+                assertTrue(
+                        settledSize.equals(minSize) || settledSize.equals(settledInsetAdjusted),
+                        () -> "expected frame size "
+                                + minSize
+                                + " or WM-inset-clamped "
+                                + settledInsetAdjusted
+                                + " but was "
+                                + settledSize
+                                + " (insets="
+                                + settledInsets
+                                + ")");
             }
             java.awt.Toolkit.getDefaultToolkit().sync();
             SwingSync.flushEdt();
