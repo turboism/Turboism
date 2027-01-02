@@ -6,6 +6,7 @@ import static dev.turboism.adapter.cubism.editor.history.decoder.basicdata.Basic
 import dev.turboism.adapter.cubism.editor.history.decoder.basicdata.BasicDataFieldCatalog;
 import dev.turboism.adapter.cubism.editor.history.decoder.basicdata.BasicDataFieldSpec;
 import dev.turboism.adapter.cubism.editor.history.decoder.basicdata.BasicDataPostState;
+import dev.turboism.adapter.cubism.editor.history.decoder.basicdata.BasicDataPropertyComparators;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
@@ -470,7 +471,7 @@ final class BasicDataUndoDecoder {
             final Object beforeCulling = readMember(resolver, handles, TOPOLOGY_CULLING, undo);
             final Object afterCulling =
                     readPost(resolver, handles, useLivePost, LIVE_CULLING, TOPOLOGY_CULLING, postHolder);
-            compareBoolean(changes, "culling", beforeCulling, afterCulling);
+            BasicDataPropertyComparators.compareBoolean(changes, "culling", beforeCulling, afterCulling);
         }
         if (changes.isEmpty()) {
             return NativeHistoryDecodeResult.noChange(DIAGNOSTIC_UNCHANGED);
@@ -529,39 +530,6 @@ final class BasicDataUndoDecoder {
                 List.copyOf(changes),
                 Optional.empty(),
                 degradation));
-    }
-
-    static void compareString(
-            final List<HistoryChange> changes, final String property, final Object beforeRaw, final Object afterRaw) {
-        final String before = ModelTargetProjection.semanticString(beforeRaw);
-        final String after = ModelTargetProjection.semanticString(afterRaw);
-        if (before.isEmpty() || after.isEmpty() || before.equals(after)) {
-            return;
-        }
-        changes.add(new HistoryChange(
-                HistoryChange.Operation.SET,
-                Optional.of(0),
-                Optional.of(property),
-                Optional.of(before),
-                Optional.of(after),
-                OBJECT_CONTEXT));
-    }
-
-    static void compareBoolean(
-            final List<HistoryChange> changes, final String property, final Object beforeRaw, final Object afterRaw) {
-        if (!(beforeRaw instanceof Boolean left) || !(afterRaw instanceof Boolean right)) {
-            return;
-        }
-        if (Objects.equals(left, right)) {
-            return;
-        }
-        changes.add(new HistoryChange(
-                HistoryChange.Operation.SET,
-                Optional.of(0),
-                Optional.of(property),
-                Optional.of(HistoryVocabulary.encodeBoolean(left)),
-                Optional.of(HistoryVocabulary.encodeBoolean(right)),
-                OBJECT_CONTEXT));
     }
 
     private static String formAnimationSummary(
@@ -954,7 +922,7 @@ final class BasicDataUndoDecoder {
                     final String property,
                     final Object beforeRaw,
                     final Object afterRaw) {
-                compareString(changes, property, beforeRaw, afterRaw);
+                BasicDataPropertyComparators.compareNullableName(changes, property, beforeRaw, afterRaw);
             }
         },
         NULLABLE_STRING {
@@ -980,7 +948,7 @@ final class BasicDataUndoDecoder {
                     final String property,
                     final Object beforeRaw,
                     final Object afterRaw) {
-                compareBoolean(changes, property, beforeRaw, afterRaw);
+                BasicDataPropertyComparators.compareBoolean(changes, property, beforeRaw, afterRaw);
             }
         },
         INTEGER {

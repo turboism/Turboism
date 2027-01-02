@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.editor.history.NativeHistoryOperations;
+import dev.turboism.adapter.cubism.editor.history.decoder.basicdata.BasicDataPropertyComparators;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -731,6 +732,103 @@ class BasicDataUndoDecoderTest {
                 detail.changes().isEmpty(),
                 "non-tip fallback must not fabricate property diffs from mutated live state");
         assertFalse(detail.detailLevel() == HistoryAction.DetailLevel.FULL);
+    }
+
+    @Test
+    void encodesEmptyBlankAndNullNameTransitionsAsUnsetWithFullDetail() {
+        final VerifiedMemberResolver resolver = fullResolver(true);
+        final String unset = HistoryVocabulary.encodeValueToken("UNSET");
+
+        for (final String emptyBefore : List.of("", "   ")) {
+            final PartSourceDouble target = new PartSourceDouble(new HostId("Part1"), "NewName", false, true);
+            final BaseBasicDataDouble undo = new BaseBasicDataDouble(target, emptyBefore, false, true);
+            final NativeHistoryDecodeResult result =
+                    decode(resolver, new SimpleEntryDouble(target, undo, null), "Rename Part", true);
+            assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, result.outcome());
+            final var detail = result.detail().orElseThrow();
+            assertEquals(HistoryAction.DetailLevel.FULL, detail.detailLevel());
+            assertChange(changesByProperty(detail.changes()), "name", unset, "NewName");
+        }
+
+        // null -> non-empty
+        final PartSourceDouble nullBeforeTarget = new PartSourceDouble(new HostId("Part2"), "Named", false, true);
+        final BaseBasicDataDouble nullBeforeUndo = new BaseBasicDataDouble(nullBeforeTarget, null, false, true);
+        final NativeHistoryDecodeResult nullBeforeResult =
+                decode(resolver, new SimpleEntryDouble(nullBeforeTarget, nullBeforeUndo, null), "Rename Part", true);
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, nullBeforeResult.outcome());
+        final var nullBeforeDetail = nullBeforeResult.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, nullBeforeDetail.detailLevel());
+        assertChange(changesByProperty(nullBeforeDetail.changes()), "name", unset, "Named");
+
+        // non-empty -> ""
+        final PartSourceDouble clearedTarget = new PartSourceDouble(new HostId("Part3"), "", false, true);
+        final BaseBasicDataDouble clearedUndo = new BaseBasicDataDouble(clearedTarget, "OldName", false, true);
+        final NativeHistoryDecodeResult clearedResult =
+                decode(resolver, new SimpleEntryDouble(clearedTarget, clearedUndo, null), "Clear Part Name", true);
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, clearedResult.outcome());
+        final var clearedDetail = clearedResult.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, clearedDetail.detailLevel());
+        assertChange(changesByProperty(clearedDetail.changes()), "name", "OldName", unset);
+
+        // non-empty -> null (ArtPathBrush payload)
+        final ArtPathBrushDouble brushTarget =
+                new ArtPathBrushDouble(new HostGuid("brush-guid-2"), null, TestEnum.SIMPLE, 1.0f);
+        final ArtPathBrushUndoDouble brushUndo =
+                new ArtPathBrushUndoDouble(brushTarget, "InkBrush", TestEnum.SIMPLE, 1.0f);
+        final NativeHistoryDecodeResult brushResult =
+                decode(resolver, new SimpleEntryDouble(brushTarget, brushUndo, null), "Clear Brush Name", true);
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, brushResult.outcome());
+        final var brushDetail = brushResult.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, brushDetail.detailLevel());
+        assertChange(changesByProperty(brushDetail.changes()), "name", "InkBrush", unset);
+    }
+
+    @Test
+    void skipsBothEmptyAndInvalidNameValuesAndPreservesUnsetNameInMultiFieldEdit() {
+        final VerifiedMemberResolver resolver = fullResolver(true);
+        final String unset = HistoryVocabulary.encodeValueToken("UNSET");
+
+        // Both sides empty / null / whitespace -> NO_CHANGE
+        final PartSourceDouble bothEmptyTarget = new PartSourceDouble(new HostId("PartEmpty"), "   ", false, true);
+        final BaseBasicDataDouble bothEmptyUndo = new BaseBasicDataDouble(bothEmptyTarget, null, false, true);
+        final NativeHistoryDecodeResult bothEmptyResult =
+                decode(resolver, new SimpleEntryDouble(bothEmptyTarget, bothEmptyUndo, null), "Edit Part", true);
+        assertEquals(NativeHistoryDecodeResult.Outcome.NO_CHANGE, bothEmptyResult.outcome());
+        assertEquals("history.detail.unchanged-basic-data", bothEmptyResult.diagnosticId());
+
+        // Control characters in before or after -> fail-closed skip (NO_CHANGE)
+        final PartSourceDouble controlAfterTarget =
+                new PartSourceDouble(new HostId("PartCtrl1"), "bad\u0000name", false, true);
+        final BaseBasicDataDouble controlAfterUndo = new BaseBasicDataDouble(controlAfterTarget, "Valid", false, true);
+        final NativeHistoryDecodeResult controlAfterResult =
+                decode(resolver, new SimpleEntryDouble(controlAfterTarget, controlAfterUndo, null), "Edit Part", true);
+        assertEquals(NativeHistoryDecodeResult.Outcome.NO_CHANGE, controlAfterResult.outcome());
+
+        final PartSourceDouble controlBeforeTarget =
+                new PartSourceDouble(new HostId("PartCtrl2"), "Valid", false, true);
+        final BaseBasicDataDouble controlBeforeUndo =
+                new BaseBasicDataDouble(controlBeforeTarget, "\u0000", false, true);
+        final NativeHistoryDecodeResult controlBeforeResult = decode(
+                resolver, new SimpleEntryDouble(controlBeforeTarget, controlBeforeUndo, null), "Edit Part", true);
+        assertEquals(NativeHistoryDecodeResult.Outcome.NO_CHANGE, controlBeforeResult.outcome());
+
+        // Non-String raw object -> fail-closed skip
+        final List<HistoryChange> rawChanges = new ArrayList<>();
+        BasicDataPropertyComparators.compareNullableName(rawChanges, "name", Integer.valueOf(42), "Valid");
+        BasicDataPropertyComparators.compareNullableName(rawChanges, "name", "Valid", new Object());
+        assertTrue(rawChanges.isEmpty(), "non-String raw values must fail closed without emitting changes");
+
+        // Multi-field edit preserves cleared name alongside locked toggle
+        final PartSourceDouble multiTarget = new PartSourceDouble(new HostId("PartMulti"), "", true, true);
+        final BaseBasicDataDouble multiUndo = new BaseBasicDataDouble(multiTarget, "BeforeName", false, true);
+        final NativeHistoryDecodeResult multiResult =
+                decode(resolver, new SimpleEntryDouble(multiTarget, multiUndo, null), "Edit Part", true);
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, multiResult.outcome());
+        final var multiDetail = multiResult.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, multiDetail.detailLevel());
+        final Map<String, HistoryChange> byProp = changesByProperty(multiDetail.changes());
+        assertChange(byProp, "name", "BeforeName", unset);
+        assertChange(byProp, "locked", HistoryVocabulary.encodeBoolean(false), HistoryVocabulary.encodeBoolean(true));
     }
 
     private static NativeHistoryDecodeResult decode(

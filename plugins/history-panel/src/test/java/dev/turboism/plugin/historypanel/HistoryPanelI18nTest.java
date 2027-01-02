@@ -975,6 +975,68 @@ class HistoryPanelI18nTest {
         }
     }
 
+    @Test
+    void rendersUnsetNameTransitionsInEnglishAndSimplifiedChinese() throws IOException {
+        final String unsetToken = HistoryVocabulary.encodeValueToken("UNSET");
+        final HistoryTarget partTarget = new HistoryTarget("PART", Optional.of("Part1"), Optional.of("NewName"));
+        final HistoryTarget clearedTarget = new HistoryTarget("PART", Optional.of("Part1"), Optional.empty());
+        final HistoryEditContext objectContext =
+                new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of());
+
+        final HistoryEntryDetail namedFromUnset = new HistoryEntryDetail(
+                "Rename Part",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(partTarget),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of("name"),
+                        Optional.of(unsetToken),
+                        Optional.of("NewName"),
+                        objectContext)),
+                Optional.empty(),
+                Optional.empty());
+        final HistoryEntryDetail clearedToUnset = new HistoryEntryDetail(
+                "Clear Part Name",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(clearedTarget),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of("name"),
+                        Optional.of("OldName"),
+                        Optional.of(unsetToken),
+                        objectContext)),
+                Optional.empty(),
+                Optional.empty());
+
+        for (final Map.Entry<String, String> localeCase :
+                Map.of("en", "Unset", "zh_Hans", "\u672a\u8bbe\u7f6e").entrySet()) {
+            final String id = localeCase.getKey();
+            final String expectedUnset = localeCase.getValue();
+            final Properties catalog = readCatalog(id);
+            final Locale locale = Locale.forLanguageTag(id.replace('_', '-'));
+            final PluginLocalization localization = new CatalogLocalization(locale, catalog);
+            final HistoryPanelService service = new HistoryPanelService(
+                    new EmptyHistory(), new NoopUiHost(), new NoopScheduler(), new NoopLogger(), localization);
+
+            final String setActionLabel = service.entryActionLabel(entryOf(namedFromUnset));
+            assertTrue(
+                    setActionLabel.contains(expectedUnset) && setActionLabel.contains("NewName"),
+                    "locale " + id + " failed to render UNSET -> NewName: " + setActionLabel);
+            assertFalse(setActionLabel.contains(unsetToken), "locale " + id + " leaked raw token: " + setActionLabel);
+
+            final String clearActionLabel = service.entryActionLabel(entryOf(clearedToUnset));
+            assertTrue(
+                    clearActionLabel.contains("OldName") && clearActionLabel.contains(expectedUnset),
+                    "locale " + id + " failed to render OldName -> UNSET: " + clearActionLabel);
+            assertFalse(
+                    clearActionLabel.contains(unsetToken), "locale " + id + " leaked raw token: " + clearActionLabel);
+        }
+    }
+
     private static HistoryEntryDetail deformerRelationDetail(
             final HistoryTarget child,
             final HistoryRelationChange.Endpoint before,

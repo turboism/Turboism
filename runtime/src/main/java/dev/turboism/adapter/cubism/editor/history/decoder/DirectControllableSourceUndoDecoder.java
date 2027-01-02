@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
+import dev.turboism.adapter.cubism.editor.history.decoder.basicdata.BasicDataPropertyComparators;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
 import dev.turboism.sdk.cubism.history.HistoryAction;
@@ -80,22 +81,22 @@ final class DirectControllableSourceUndoDecoder {
         }
         final HistoryDecoderRuntime handles = context.handles();
         final List<HistoryChange> changes = new ArrayList<>();
-        BasicDataUndoDecoder.compareString(
+        BasicDataPropertyComparators.compareString(
                 changes,
                 "id",
                 resolvedUndo.orElseThrow().id().orElse(null),
                 postTarget.id().orElse(null));
-        BasicDataUndoDecoder.compareString(
+        BasicDataPropertyComparators.compareNullableName(
                 changes,
                 "name",
                 handles.core().controllableSourceLocalName().invoke(undo),
                 handles.core().controllableSourceLocalName().invoke(post));
-        BasicDataUndoDecoder.compareBoolean(
+        BasicDataPropertyComparators.compareBoolean(
                 changes,
                 "visible",
                 handles.core().parameterControllableSourceVisible().invoke(undo),
                 handles.core().parameterControllableSourceVisible().invoke(post));
-        BasicDataUndoDecoder.compareBoolean(
+        BasicDataPropertyComparators.compareBoolean(
                 changes,
                 "locked",
                 handles.core().parameterControllableSourceLocked().invoke(undo),
