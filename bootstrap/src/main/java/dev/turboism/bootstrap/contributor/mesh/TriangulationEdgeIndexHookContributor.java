@@ -26,6 +26,11 @@ public final class TriangulationEdgeIndexHookContributor implements ReportedHook
     }
 
     @Override
+    public boolean hasPrecaptureTargets() {
+        return false;
+    }
+
+    @Override
     public boolean closesOnProcessExit() {
         return true;
     }

@@ -242,6 +242,88 @@ final class HookInstallSessionTest {
         assertEquals(List.of(CollisionTarget.class, OtherTarget.class), retransformed);
     }
 
+    @Test
+    void deferredParticipantSupportsParallelPrepareAndBuildsTransformersOnce() throws Exception {
+        final List<Class<?>> retransformed = new ArrayList<>();
+        final List<String> events = new ArrayList<>();
+        final Instrumentation instrumentation = (Instrumentation) Proxy.newProxyInstance(
+                HookInstallSessionTest.class.getClassLoader(),
+                new Class<?>[] {Instrumentation.class},
+                (proxy, method, arguments) -> switch (method.getName()) {
+                    case "isRetransformClassesSupported" -> true;
+                    case "getAllLoadedClasses" -> new Class<?>[] {CollisionTarget.class};
+                    case "isModifiableClass" -> true;
+                    case "addTransformer" -> {
+                        events.add("addTransformer");
+                        yield null;
+                    }
+                    case "removeTransformer" -> {
+                        events.add("removeTransformer");
+                        yield true;
+                    }
+                    case "retransformClasses" -> {
+                        retransformed.addAll(List.of((Class<?>[]) arguments[0]));
+                        yield null;
+                    }
+                    default -> Stubs.defaultValue(method.getReturnType());
+                });
+        final LoadedClassIndex snapshot = LoadedClassIndex.captureFresh(instrumentation);
+        final java.util.concurrent.atomic.AtomicInteger factoryCalls = new java.util.concurrent.atomic.AtomicInteger();
+        final HookInstallSession session = HookInstallSession.builder(
+                        instrumentation,
+                        CollisionTarget.class.getClassLoader(),
+                        List.of(CollisionTarget.class.getName()))
+                .loadedClasses(snapshot)
+                .transformerFactory(() -> {
+                    factoryCalls.incrementAndGet();
+                    events.add("buildTransformer");
+                    return List.of(new ClassFileTransformer() {});
+                })
+                .bridge(() -> events.add("installBridge"), () -> events.add("uninstallBridge"))
+                .afterRetransform(targets -> events.add("afterRetransform:" + targets.size()))
+                .restorePolicy(HookInstallSession.RestorePolicy.ALWAYS)
+                .build();
+
+        final List<dev.turboism.adapter.cubism.optimization.BatchRetransform.Participant> deferred = new ArrayList<>();
+        try (AutoCloseable ignored = dev.turboism.adapter.cubism.optimization.BatchRetransform.openWeaveSink(
+                new dev.turboism.adapter.cubism.optimization.BatchRetransform.WeaveSink() {
+                    @Override
+                    public void defer(
+                            final dev.turboism.adapter.cubism.optimization.BatchRetransform.Participant participant) {
+                        deferred.add(participant);
+                    }
+
+                    @Override
+                    public void afterWeave(final Runnable action) {}
+                })) {
+            session.install();
+        }
+
+        assertEquals(1, deferred.size());
+        final var participant = deferred.get(0);
+        assertTrue(participant.supportsParallelPrepare());
+
+        // prepareReadOnly must only build transformers, never touch bridges or Instrumentation.addTransformer.
+        participant.prepareReadOnly();
+        assertEquals(1, factoryCalls.get());
+        assertEquals(List.of("buildTransformer"), events);
+
+        // prepareAndRegister must reuse prepared transformers, install bridge, and register transformer.
+        final List<Class<?>> targets = participant.prepareAndRegister();
+        assertEquals(List.of(CollisionTarget.class), targets);
+        assertEquals(1, factoryCalls.get(), "transformerFactory must not be invoked twice");
+        assertEquals(List.of("buildTransformer", "installBridge", "addTransformer"), events);
+
+        participant.finishAfterRetransform();
+        assertEquals(List.of("buildTransformer", "installBridge", "addTransformer", "afterRetransform:1"), events);
+
+        // Rollback must reset state so a replay builds fresh transformers cleanly.
+        participant.resetAfterBatchRollback();
+        participant.weave();
+        assertEquals(2, factoryCalls.get());
+        session.close();
+    }
+
     private static Instrumentation fakeInstrumentation(
             final java.util.function.Supplier<Class<?>[]> loadedClasses,
             final Predicate<Class<?>> modifiable,

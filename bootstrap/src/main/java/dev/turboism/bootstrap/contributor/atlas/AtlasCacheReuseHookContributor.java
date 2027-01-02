@@ -32,6 +32,11 @@ public final class AtlasCacheReuseHookContributor implements ReportedHookContrib
     }
 
     @Override
+    public boolean hasPrecaptureTargets() {
+        return false;
+    }
+
+    @Override
     public boolean closesOnProcessExit() {
         return true;
     }

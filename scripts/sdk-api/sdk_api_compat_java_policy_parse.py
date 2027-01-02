@@ -7,7 +7,13 @@ import sys
 from pathlib import Path
 from typing import Any, TypeGuard
 
-_SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
+_SCRIPTS_PATH = next(
+    (p for p in Path(__file__).resolve().parents if (p / "turboism_dev").is_dir()),
+    None,
+)
+if _SCRIPTS_PATH is None:
+    raise ValueError(f"no scripts/turboism_dev directory above {Path(__file__).resolve()}")
+_SCRIPTS_DIR = str(_SCRIPTS_PATH)
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 

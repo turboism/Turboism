@@ -53,6 +53,11 @@ public abstract class AbstractAccelerationHookContributor implements ReportedHoo
     }
 
     @Override
+    public final boolean hasPrecaptureTargets() {
+        return false;
+    }
+
+    @Override
     public final boolean admitted(final HookEnvironment environment) {
         final boolean requested = environment.plan().choice(optimization).enabled();
         final boolean admitted = environment.startupPolicy() != null

@@ -5,9 +5,12 @@ import dev.turboism.bootstrap.installer.ui.VerifiedFileChooserHistoryHookInstall
 import dev.turboism.bootstrap.policy.HookContributor;
 import dev.turboism.bootstrap.policy.HookEnvironment;
 import dev.turboism.mapping.verification.HostArtifactDigest;
+import java.util.concurrent.atomic.AtomicReference;
 
 /** Declarative contributor for the verified file-chooser history hook. */
 public final class FileChooserHistoryHookContributor implements HookContributor {
+
+    private final AtomicReference<VerifiedFileChooserHistoryHookInstaller> activeInstaller = new AtomicReference<>();
 
     @Override
     public String id() {
@@ -16,7 +19,12 @@ public final class FileChooserHistoryHookContributor implements HookContributor 
 
     @Override
     public Phase phase() {
-        return Phase.RUNTIME_STARTED;
+        return Phase.HOST_RESOLVED;
+    }
+
+    @Override
+    public boolean hasPrecaptureTargets() {
+        return false;
     }
 
     @Override
@@ -36,7 +44,6 @@ public final class FileChooserHistoryHookContributor implements HookContributor 
 
     @Override
     public AutoCloseable install(final HookEnvironment environment) throws Exception {
-        final var runtime = environment.runtime().orElseThrow();
         final var host = environment.host().orElseThrow();
         final var profile = environment
                 .hostProfile(
@@ -45,13 +52,23 @@ public final class FileChooserHistoryHookContributor implements HookContributor 
                         FileChooserHistoryHostProfile::forReviewedVersion)
                 .orElseThrow(() -> new IllegalStateException("Unsupported file-chooser history host artifact"));
         final VerifiedFileChooserHistoryHookInstaller installer = new VerifiedFileChooserHistoryHookInstaller(
-                environment.instrumentation(),
-                host.classLoader(),
-                profile,
-                runtime.fileChooserHistoryService(),
-                environment.loadedClasses());
+                environment.instrumentation(), host.classLoader(), profile, environment.loadedClasses());
         installer.install();
+        activeInstaller.set(installer);
+        return () -> {
+            activeInstaller.compareAndSet(installer, null);
+            installer.close();
+        };
+    }
+
+    @Override
+    public void bind(final HookEnvironment environment) {
+        final VerifiedFileChooserHistoryHookInstaller installer = activeInstaller.get();
+        if (installer == null) {
+            return;
+        }
+        final var runtime = environment.runtime().orElseThrow();
+        installer.bind(runtime.fileChooserHistoryService());
         runtime.info("bootstrap", id() + " installation=COMPLETE");
-        return installer;
     }
 }

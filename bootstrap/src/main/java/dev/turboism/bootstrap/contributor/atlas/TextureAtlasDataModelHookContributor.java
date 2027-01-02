@@ -18,6 +18,11 @@ public final class TextureAtlasDataModelHookContributor implements HookContribut
     }
 
     @Override
+    public boolean hasPrecaptureTargets() {
+        return false;
+    }
+
+    @Override
     public boolean defersWeave() {
         return true;
     }

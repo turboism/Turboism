@@ -10,7 +10,18 @@ from pathlib import Path
 
 from turboism_release import changelog
 
-ROOT = Path(__file__).resolve().parents[2]
+_ROOT_CANDIDATE = next(
+    (
+        p
+        for p in Path(__file__).resolve().parents
+        if (p / "gradle/common-java.gradle.kts").is_file()
+        or ((p / "settings.gradle.kts").is_file() and (p / "scripts").is_dir())
+    ),
+    None,
+)
+if _ROOT_CANDIDATE is None:
+    raise ValueError(f"no Turboism repository root above {Path(__file__).resolve()}")
+ROOT: Path = _ROOT_CANDIDATE
 OUTPUT = ROOT / "distribution" / "beta-changelog.json"
 TAG = re.compile(r"v(\d+\.\d+\.\d+)(?:-beta\.[1-9]\d*)?")
 TAG_LIST = ("tag", "--list", "v*", "--format=%(refname:short) %(creatordate:short)")

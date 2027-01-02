@@ -12,13 +12,17 @@ import dev.turboism.ui.context.NativeObjectContextMenuBridge;
 import dev.turboism.ui.context.NativeParameterPointContextMenuBridge;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Declarative contributor for the object context-menu hook. The native
- * bridge registrations and both installers succeed or roll back as one unit,
- * matching the previous manual wiring.
+ * Declarative contributor for the object context-menu hook. The transformers
+ * install in {@link Phase#HOST_RESOLVED} with unbound no-op bridges, and the
+ * native bridge registrations bind in {@link Phase#RUNTIME_STARTED}; cleanup
+ * restores transformers before dropping the bridges.
  */
 public final class ObjectContextMenuHookContributor implements HookContributor {
+
+    private final AtomicReference<InstalledState> activeState = new AtomicReference<>();
 
     @Override
     public String id() {
@@ -27,7 +31,12 @@ public final class ObjectContextMenuHookContributor implements HookContributor {
 
     @Override
     public Phase phase() {
-        return Phase.RUNTIME_STARTED;
+        return Phase.HOST_RESOLVED;
+    }
+
+    @Override
+    public boolean hasPrecaptureTargets() {
+        return false;
     }
 
     @Override
@@ -47,7 +56,6 @@ public final class ObjectContextMenuHookContributor implements HookContributor {
 
     @Override
     public AutoCloseable install(final HookEnvironment environment) throws Exception {
-        final var runtime = environment.runtime().orElseThrow();
         final var host = environment.host().orElseThrow();
         final ObjectContextMenuHostProfile profile = environment
                 .hostProfile(
@@ -55,19 +63,15 @@ public final class ObjectContextMenuHookContributor implements HookContributor {
                         ObjectContextMenuHostProfile::forArtifact,
                         ObjectContextMenuHostProfile::forReviewedVersion)
                 .orElseThrow(() -> new IllegalStateException("Unsupported object context-menu host artifact"));
-        final var handler = runtime.hostAccess().objectContextMenuHandler();
-        if (handler == null) {
-            throw new IllegalStateException("Object context-menu runtime handler is unavailable");
-        }
-        final List<AutoCloseable> handles = new ArrayList<>(4);
-        try {
-            handles.add(NativeObjectContextMenuBridge.install(handler));
-            final var parameterPointHandler = runtime.hostAccess().parameterPointMenuHandler();
-            if (parameterPointHandler == null) {
-                throw new IllegalStateException("Parameter-point context-menu runtime handler is unavailable");
-            }
-            handles.add(NativeParameterPointContextMenuBridge.install(parameterPointHandler));
+        final ParameterPointContextMenuHostProfile parameterPointProfile = environment
+                .hostProfile(
+                        HostArtifactDigest.cached(host.artifact()),
+                        ParameterPointContextMenuHostProfile::forArtifact,
+                        ParameterPointContextMenuHostProfile::forReviewedVersion)
+                .orElseThrow(() -> new IllegalStateException("Unsupported parameter-point context-menu host artifact"));
 
+        final List<AutoCloseable> installers = new ArrayList<>(2);
+        try {
             final VerifiedObjectContextMenuHookInstaller installer = new VerifiedObjectContextMenuHookInstaller(
                     environment.instrumentation(),
                     profile.bindings().stream()
@@ -76,15 +80,8 @@ public final class ObjectContextMenuHookContributor implements HookContributor {
                     host.classLoader(),
                     environment.loadedClasses());
             installer.install();
-            handles.add(installer);
+            installers.add(installer);
 
-            final ParameterPointContextMenuHostProfile parameterPointProfile = environment
-                    .hostProfile(
-                            HostArtifactDigest.cached(host.artifact()),
-                            ParameterPointContextMenuHostProfile::forArtifact,
-                            ParameterPointContextMenuHostProfile::forReviewedVersion)
-                    .orElseThrow(
-                            () -> new IllegalStateException("Unsupported parameter-point context-menu host artifact"));
             final VerifiedParameterPointContextMenuHookInstaller parameterPointInstaller =
                     new VerifiedParameterPointContextMenuHookInstaller(
                             environment.instrumentation(),
@@ -92,13 +89,73 @@ public final class ObjectContextMenuHookContributor implements HookContributor {
                             host.classLoader(),
                             environment.loadedClasses());
             parameterPointInstaller.install();
-            handles.add(parameterPointInstaller);
+            installers.add(parameterPointInstaller);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            closeQuietly(handles);
+            closeQuietly(installers);
             throw failure;
         }
-        return () -> closeQuietly(handles);
+        final InstalledState state = new InstalledState(installers);
+        activeState.set(state);
+        return () -> {
+            activeState.compareAndSet(state, null);
+            state.close();
+        };
+    }
+
+    @Override
+    public void bind(final HookEnvironment environment) {
+        final InstalledState state = activeState.get();
+        if (state == null) {
+            return;
+        }
+        final var runtime = environment.runtime().orElseThrow();
+        final var handler = runtime.hostAccess().objectContextMenuHandler();
+        if (handler == null) {
+            throw new IllegalStateException("Object context-menu runtime handler is unavailable");
+        }
+        final var parameterPointHandler = runtime.hostAccess().parameterPointMenuHandler();
+        if (parameterPointHandler == null) {
+            throw new IllegalStateException("Parameter-point context-menu runtime handler is unavailable");
+        }
+        final List<AutoCloseable> bridges = new ArrayList<>(2);
+        try {
+            bridges.add(NativeObjectContextMenuBridge.install(handler));
+            bridges.add(NativeParameterPointContextMenuBridge.install(parameterPointHandler));
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            closeQuietly(bridges);
+            throw failure;
+        }
+        state.attachBridges(bridges);
+    }
+
+    private static final class InstalledState {
+        private final List<AutoCloseable> installers;
+        private final List<AutoCloseable> bridges = new ArrayList<>(2);
+        private boolean closed;
+
+        private InstalledState(final List<AutoCloseable> installers) {
+            this.installers = installers;
+        }
+
+        private synchronized void attachBridges(final List<AutoCloseable> nextBridges) {
+            if (closed) {
+                closeQuietly(nextBridges);
+                return;
+            }
+            bridges.addAll(nextBridges);
+        }
+
+        private synchronized void close() {
+            if (closed) {
+                return;
+            }
+            closed = true;
+            closeQuietly(installers);
+            closeQuietly(bridges);
+            bridges.clear();
+        }
     }
 
     private static void closeQuietly(final List<AutoCloseable> handles) {

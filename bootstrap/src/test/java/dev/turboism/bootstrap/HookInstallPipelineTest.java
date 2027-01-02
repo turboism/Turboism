@@ -1236,6 +1236,219 @@ class HookInstallPipelineTest {
                 "sibling serial prepareReadOnly must finish before earlier hook's prepareAndRegister runs: " + events);
     }
 
+    @Test
+    void defaultHasPrecaptureTargetsInvokesOverriddenPrecaptureTargetsAndSkipsEmptyRetransform() {
+        final List<List<Class<?>>> retransformCalls = new ArrayList<>();
+        final Instrumentation instrumentation = capturingInstrumentation(retransformCalls, null);
+        final HookEnvironment env =
+                HookEnvironment.builder().instrumentation(instrumentation).build();
+        final java.util.concurrent.atomic.AtomicInteger precaptureCalls =
+                new java.util.concurrent.atomic.AtomicInteger();
+        final HookContributor customContributor = new HookContributor() {
+            @Override
+            public String id() {
+                return "custom-precapture-only";
+            }
+
+            @Override
+            public Phase phase() {
+                return PHASE;
+            }
+
+            @Override
+            public boolean admitted(final HookEnvironment environment) {
+                return true;
+            }
+
+            @Override
+            public Collection<Class<?>> precaptureTargets(final HookEnvironment environment) {
+                precaptureCalls.incrementAndGet();
+                return List.of(FirstTarget.class);
+            }
+
+            @Override
+            public AutoCloseable install(final HookEnvironment environment) {
+                return () -> {};
+            }
+        };
+
+        assertTrue(
+                customContributor.hasPrecaptureTargets(),
+                "hasPrecaptureTargets must default to true so custom precaptureTargets overrides still run");
+        final List<HookContributor> installed =
+                pipeline(new FakeRetransform(events, true, false)).installPhase(List.of(customContributor), PHASE, env);
+
+        assertEquals(List.of(customContributor), installed);
+        assertEquals(
+                1,
+                precaptureCalls.get(),
+                "precaptureTargets must be invoked when hasPrecaptureTargets defaults to true");
+        assertEquals(List.of(List.of(FirstTarget.class)), retransformCalls);
+
+        // Verify a default-true contributor returning empty targets does not trigger retransformation.
+        retransformCalls.clear();
+        final HookContributor emptyDefaultContributor = new HookContributor() {
+            @Override
+            public String id() {
+                return "default-empty-precapture";
+            }
+
+            @Override
+            public Phase phase() {
+                return PHASE;
+            }
+
+            @Override
+            public boolean admitted(final HookEnvironment environment) {
+                return true;
+            }
+
+            @Override
+            public AutoCloseable install(final HookEnvironment environment) {
+                return () -> {};
+            }
+        };
+        assertTrue(emptyDefaultContributor.hasPrecaptureTargets());
+        pipeline(new FakeRetransform(events, true, false)).installPhase(List.of(emptyDefaultContributor), PHASE, env);
+        assertTrue(retransformCalls.isEmpty(), "empty precaptureTargets must not trigger retransformation");
+    }
+
+    @Test
+    void explicitFalseHasPrecaptureTargetsSkipsPrecapturePassWithoutInvokingPrecaptureTargets() {
+        final List<List<Class<?>>> retransformCalls = new ArrayList<>();
+        final Instrumentation instrumentation = capturingInstrumentation(retransformCalls, null);
+        final HookEnvironment env =
+                HookEnvironment.builder().instrumentation(instrumentation).build();
+        final java.util.concurrent.atomic.AtomicInteger precaptureCalls =
+                new java.util.concurrent.atomic.AtomicInteger();
+        final HookContributor optOutContributor = new HookContributor() {
+            @Override
+            public String id() {
+                return "explicit-no-precapture";
+            }
+
+            @Override
+            public Phase phase() {
+                return PHASE;
+            }
+
+            @Override
+            public boolean admitted(final HookEnvironment environment) {
+                return true;
+            }
+
+            @Override
+            public boolean hasPrecaptureTargets() {
+                return false;
+            }
+
+            @Override
+            public Collection<Class<?>> precaptureTargets(final HookEnvironment environment) {
+                precaptureCalls.incrementAndGet();
+                return List.of(FirstTarget.class);
+            }
+
+            @Override
+            public AutoCloseable install(final HookEnvironment environment) {
+                return () -> {};
+            }
+        };
+
+        assertFalse(optOutContributor.hasPrecaptureTargets());
+        final List<HookContributor> installed =
+                pipeline(new FakeRetransform(events, true, false)).installPhase(List.of(optOutContributor), PHASE, env);
+
+        assertEquals(List.of(optOutContributor), installed);
+        assertEquals(
+                0, precaptureCalls.get(), "precaptureTargets must not be invoked when hasPrecaptureTargets is false");
+        assertTrue(retransformCalls.isEmpty(), "no precapture retransformation should occur");
+    }
+
+    @Test
+    void participantWeaveForwardsParallelPrepareReadOnlyThroughPhasePool() {
+        final java.util.concurrent.CountDownLatch overlap = new java.util.concurrent.CountDownLatch(2);
+        final java.util.concurrent.atomic.AtomicBoolean sawConcurrency =
+                new java.util.concurrent.atomic.AtomicBoolean();
+        final java.util.List<String> prepareThreads = java.util.Collections.synchronizedList(new ArrayList<>());
+
+        final dev.turboism.adapter.cubism.optimization.BatchRetransform.Participant firstParticipant =
+                parallelParticipant("p1", FirstTarget.class, overlap, sawConcurrency, prepareThreads);
+        final dev.turboism.adapter.cubism.optimization.BatchRetransform.Participant secondParticipant =
+                parallelParticipant("p2", SecondTarget.class, overlap, sawConcurrency, prepareThreads);
+
+        final HookContributor first = FakeContributor.deferring("first", events, DeferredWeave.of(firstParticipant));
+        final HookContributor second = FakeContributor.deferring("second", events, DeferredWeave.of(secondParticipant));
+
+        final List<HookContributor> installed = pipeline(new FakeRetransform(events, true, false))
+                .installPhase(List.of(first, second), PHASE, environment());
+
+        assertEquals(List.of(first, second), installed);
+        assertTrue(sawConcurrency.get(), "ParticipantWeave must run prepareReadOnly concurrently on phase pool");
+        assertTrue(
+                prepareThreads.stream().allMatch(name -> name.startsWith("turboism-hook-phase")),
+                "ParticipantWeave prepareReadOnly must execute on shared phase pool: " + prepareThreads);
+        assertTrue(
+                events.indexOf("prepare-readonly:p1") < events.indexOf("prepare-register:p1"),
+                "prepareReadOnly must precede prepareAndRegister: " + events);
+        assertTrue(
+                events.indexOf("prepare-readonly:p2") < events.indexOf("prepare-register:p2"),
+                "prepareReadOnly must precede prepareAndRegister: " + events);
+    }
+
+    private dev.turboism.adapter.cubism.optimization.BatchRetransform.Participant parallelParticipant(
+            final String id,
+            final Class<?> target,
+            final java.util.concurrent.CountDownLatch overlap,
+            final java.util.concurrent.atomic.AtomicBoolean sawConcurrency,
+            final List<String> prepareThreads) {
+        return new dev.turboism.adapter.cubism.optimization.BatchRetransform.Participant() {
+            @Override
+            public Instrumentation instrumentation() {
+                return null;
+            }
+
+            @Override
+            public boolean supportsParallelPrepare() {
+                return true;
+            }
+
+            @Override
+            public void prepareReadOnly() {
+                prepareThreads.add(Thread.currentThread().getName());
+                events.add("prepare-readonly:" + id);
+                overlap.countDown();
+                try {
+                    if (overlap.await(5, java.util.concurrent.TimeUnit.SECONDS)) {
+                        sawConcurrency.set(true);
+                    }
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+
+            @Override
+            public List<Class<?>> prepareAndRegister() {
+                events.add("prepare-register:" + id);
+                return List.of(target);
+            }
+
+            @Override
+            public void finishAfterRetransform() {
+                events.add("finish:" + id);
+            }
+
+            @Override
+            public void weave() {
+                events.add("weave:" + id);
+            }
+
+            @Override
+            public void resetAfterBatchRollback() {
+                events.add("reset:" + id);
+            }
+        };
+    }
+
     private static final class ThirdTarget {}
 
     @FunctionalInterface

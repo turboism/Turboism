@@ -614,7 +614,7 @@ public final class McpVisualInspectDomain {
             int skippedHidden = 0;
             int skippedNoPixels = 0;
             final List<Drawable> allDrawables = model.drawables().all();
-            final McpTexturePixelBatch textureBatch = new McpTexturePixelBatch(model);
+            final McpTexturePixelBatch textureBatch = new McpTexturePixelBatch(model, allDrawables);
             for (int index = 0; index < allDrawables.size(); index++) {
                 final Drawable drawable = allDrawables.get(index);
                 final Optional<DeformerId> parent =

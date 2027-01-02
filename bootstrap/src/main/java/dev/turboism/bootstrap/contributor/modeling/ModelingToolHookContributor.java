@@ -25,6 +25,11 @@ public final class ModelingToolHookContributor implements HookContributor {
     }
 
     @Override
+    public boolean hasPrecaptureTargets() {
+        return false;
+    }
+
+    @Override
     public boolean defersWeave() {
         return true;
     }

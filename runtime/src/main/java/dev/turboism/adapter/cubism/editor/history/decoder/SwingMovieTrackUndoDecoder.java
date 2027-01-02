@@ -150,7 +150,10 @@ final class SwingMovieTrackUndoDecoder {
                         TRACK_START_LIVE_ALIASES,
                         "trackStart",
                         HistoryChange.Operation.MOVE,
-                        "history.swing.movie.start-partial")));
+                        "history.swing.movie.start-partial")),
+                (resolver, edit, collector) -> readField(
+                                resolver, EditorSwingHistorySliceLoader.MOVIE_START_EDIT_TRACK_ALIAS, edit)
+                        .ifPresent(collector::recordIdentity));
         registrar.registerContextual(
                 EditorSwingHistorySliceLoader.MOVIE_DURATION_EDIT_CLASS_ALIAS,
                 DURATION_ALIASES,
@@ -166,11 +169,17 @@ final class SwingMovieTrackUndoDecoder {
                         TRACK_DURATION_LIVE_ALIASES,
                         "trackDuration",
                         HistoryChange.Operation.SET,
-                        "history.swing.movie.duration-partial")));
+                        "history.swing.movie.duration-partial")),
+                (resolver, edit, collector) -> readField(
+                                resolver, EditorSwingHistorySliceLoader.MOVIE_DURATION_EDIT_TRACK_ALIAS, edit)
+                        .ifPresent(collector::recordIdentity));
         registrar.registerContextual(
                 EditorSwingHistorySliceLoader.MOVIE_BOUNDS_EDIT_CLASS_ALIAS,
                 BOUNDS_ALIASES,
-                (resolver, edit, label, context) -> Optional.of(decodeBounds(resolver, edit, label, context)));
+                (resolver, edit, label, context) -> Optional.of(decodeBounds(resolver, edit, label, context)),
+                (resolver, edit, collector) -> readField(
+                                resolver, EditorSwingHistorySliceLoader.MOVIE_BOUNDS_EDIT_TRACK_ALIAS, edit)
+                        .ifPresent(collector::recordIdentity));
         registrar.register(
                 EditorSwingHistorySliceLoader.MOVIE_MEMBERSHIP_EDIT_CLASS_ALIAS,
                 MEMBERSHIP_ALIASES,
@@ -191,11 +200,17 @@ final class SwingMovieTrackUndoDecoder {
         registrar.registerContextual(
                 EditorSwingHistorySliceLoader.MOVIE_MARKER_EDIT_CLASS_ALIAS,
                 MARKER_ALIASES,
-                (resolver, edit, label, context) -> Optional.of(decodeTrackState(resolver, edit, label, context)));
+                (resolver, edit, label, context) -> Optional.of(decodeTrackState(resolver, edit, label, context)),
+                (resolver, edit, collector) -> readField(
+                                resolver, EditorSwingHistorySliceLoader.MOVIE_MARKER_EDIT_TRACK_ALIAS, edit)
+                        .ifPresent(collector::recordIdentity));
         registrar.registerContextual(
                 EditorSwingHistorySliceLoader.MOVIE_ATTR_EDIT_CLASS_ALIAS,
                 ATTR_ALIASES,
-                (resolver, edit, label, context) -> Optional.of(decodeAttr(resolver, edit, label, context)));
+                (resolver, edit, label, context) -> Optional.of(decodeAttr(resolver, edit, label, context)),
+                (resolver, edit, collector) -> readField(
+                                resolver, EditorSwingHistorySliceLoader.MOVIE_ATTR_EDIT_TARGET_ALIAS, edit)
+                        .ifPresent(collector::recordIdentity));
     }
 
     Optional<HistoryEntryDetail> decode(final VerifiedMemberResolver resolver, final Object edit, final String label) {

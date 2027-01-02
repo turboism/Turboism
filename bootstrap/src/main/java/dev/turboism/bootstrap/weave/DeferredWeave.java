@@ -102,6 +102,16 @@ public interface DeferredWeave {
         }
 
         @Override
+        public boolean supportsParallelPrepare() {
+            return participant.supportsParallelPrepare();
+        }
+
+        @Override
+        public void prepareReadOnly() throws Exception {
+            participant.prepareReadOnly();
+        }
+
+        @Override
         public List<Class<?>> prepareAndRegister() throws Exception {
             return participant.prepareAndRegister();
         }

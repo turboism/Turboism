@@ -5,9 +5,12 @@ import dev.turboism.bootstrap.installer.lifecycle.VerifiedProjectLifecycleHookIn
 import dev.turboism.bootstrap.policy.HookContributor;
 import dev.turboism.bootstrap.policy.HookEnvironment;
 import dev.turboism.mapping.verification.HostArtifactDigest;
+import java.util.concurrent.atomic.AtomicReference;
 
 /** Declarative contributor for the verified project lifecycle hook. */
 public final class ProjectLifecycleHookContributor implements HookContributor {
+
+    private final AtomicReference<VerifiedProjectLifecycleHookInstaller> activeInstaller = new AtomicReference<>();
 
     @Override
     public String id() {
@@ -16,7 +19,12 @@ public final class ProjectLifecycleHookContributor implements HookContributor {
 
     @Override
     public Phase phase() {
-        return Phase.RUNTIME_STARTED;
+        return Phase.HOST_RESOLVED;
+    }
+
+    @Override
+    public boolean hasPrecaptureTargets() {
+        return false;
     }
 
     @Override
@@ -48,7 +56,6 @@ public final class ProjectLifecycleHookContributor implements HookContributor {
 
     @Override
     public AutoCloseable install(final HookEnvironment environment) throws Exception {
-        final var runtime = environment.runtime().orElseThrow();
         final var host = environment.host().orElseThrow();
         final var profile = environment
                 .hostProfile(
@@ -57,14 +64,25 @@ public final class ProjectLifecycleHookContributor implements HookContributor {
                         ProjectLifecycleHostProfile::forReviewedVersion)
                 .orElseThrow(() -> new IllegalStateException("Unsupported project lifecycle host artifact"));
         final VerifiedProjectLifecycleHookInstaller installer = new VerifiedProjectLifecycleHookInstaller(
-                environment.instrumentation(),
-                host.classLoader(),
-                profile,
-                runtime.hostAccess().projectFileLifecycle(),
-                runtime.hostAccess().editorLifecycleEvents(),
-                environment.loadedClasses());
+                environment.instrumentation(), host.classLoader(), profile, environment.loadedClasses());
         installer.install();
+        activeInstaller.set(installer);
+        return () -> {
+            activeInstaller.compareAndSet(installer, null);
+            installer.close();
+        };
+    }
+
+    @Override
+    public void bind(final HookEnvironment environment) {
+        final VerifiedProjectLifecycleHookInstaller installer = activeInstaller.get();
+        if (installer == null) {
+            return;
+        }
+        final var runtime = environment.runtime().orElseThrow();
+        installer.bind(
+                runtime.hostAccess().projectFileLifecycle(),
+                runtime.hostAccess().editorLifecycleEvents());
         runtime.info("bootstrap", id() + " installation=COMPLETE");
-        return installer;
     }
 }

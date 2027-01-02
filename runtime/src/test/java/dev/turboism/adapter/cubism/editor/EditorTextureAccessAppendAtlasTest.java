@@ -526,6 +526,111 @@ class EditorTextureAccessAppendAtlasTest {
     }
 
     @Test
+    void largeModelAppendResizeAndRollbackScanHostCollectionsConstantTimesPerStage() {
+        EditorHostThread.dispatch("largeModelAppendResizeAndRollbackScanHostCollectionsConstantTimesPerStage", () -> {
+            final Fixture fixture = new Fixture();
+            Host.document = fixture.document;
+            final TestTxHost txHost = new TestTxHost(fixture.document, fixture.source, fixture.model);
+            final EditorAuthoringTransactionCoordinator coordinator = new EditorAuthoringTransactionCoordinator(txHost);
+            final EditorTextureAccess access = createAccess(VERSION, true, coordinator);
+            final ModelTextures textures = access.textures(IDENTITY, fixture.source, fixture.model);
+
+            final int imageCount = 120;
+            final int meshCount = 600;
+            final List<HostModelImage> extraImages = new ArrayList<>(imageCount);
+            final List<ModelImagePlacement> placements = new ArrayList<>(imageCount);
+            for (int i = 0; i < imageCount; i++) {
+                final HostModelImage img = new HostModelImage("bulk-img-" + i, "Bulk " + i, 32, 32);
+                fixture.manager.allModelImages.add(img);
+                extraImages.add(img);
+                final int x = (i % 32) * 32;
+                final int y = (i / 32) * 32;
+                placements.add(new ModelImagePlacement(new ModelImageId("bulk-img-" + i), 0, x, y, 32, 32));
+            }
+            for (int i = 0; i < meshCount; i++) {
+                fixture.source.artMeshes.add(new HostArtMesh("bulk-mesh-" + i, extraImages.get(i % imageCount)));
+            }
+
+            // 1. Append pages on large model: constant collection reads per stage (NOT O(A) or O(P))
+            fixture.source.allArtMeshesReads = 0;
+            fixture.manager.allModelImagesReads = 0;
+            fixture.manager.textureAtlasesReads = 0;
+
+            final AtlasPageAppendPlan plan = new AtlasPageAppendPlan(1024, 1024, 1, List.of("Bulk Page"), placements);
+            final List<TextureAtlasId> createdIds = textures.appendTextureAtlasPages(plan);
+            assertEquals(1, createdIds.size());
+            assertEquals(
+                    2,
+                    fixture.source.allArtMeshesReads,
+                    "append must scan ALL_ART_MESHES once before and once in verifyAtlasApplied");
+            assertEquals(
+                    2,
+                    fixture.manager.allModelImagesReads,
+                    "append must scan ALL_MODEL_IMAGES once for placements and once for before-snapshot");
+            assertEquals(
+                    3,
+                    fixture.manager.textureAtlasesReads,
+                    "append must scan TEXTURE_ATLASES once for planning, once in verifyAtlasApplied header, and once in verifyAtlasApplied index");
+
+            // 2. Resize atlas on large model: constant collection reads per stage
+            fixture.source.allArtMeshesReads = 0;
+            fixture.manager.allModelImagesReads = 0;
+            fixture.manager.textureAtlasesReads = 0;
+
+            textures.resizeTextureAtlas(createdIds.get(0), 2048, 2048);
+            assertEquals(
+                    2,
+                    fixture.source.allArtMeshesReads,
+                    "resize must scan ALL_ART_MESHES once before and once in verifyResizeApplied");
+            assertEquals(
+                    0,
+                    fixture.manager.allModelImagesReads,
+                    "resize with all meshes on atlas regions must not scan ALL_MODEL_IMAGES");
+            assertEquals(
+                    4,
+                    fixture.manager.textureAtlasesReads,
+                    "resize must scan TEXTURE_ATLASES constant times (planning, before index, verify header, verify index)");
+
+            // 3. Rollback on large model with a deleted mesh: verifyAtlasRestored scans once
+            final HostModelImage rollbackImg = new HostModelImage("rollback-img", "Rollback", 32, 32);
+            fixture.manager.allModelImages.add(rollbackImg);
+            final HostArtMesh deletedMesh = new HostArtMesh("rollback-deleted-mesh", rollbackImg);
+            fixture.source.artMeshes.add(deletedMesh);
+
+            final AtlasPageAppendPlan rollbackPlan = new AtlasPageAppendPlan(
+                    512,
+                    512,
+                    1,
+                    List.of("Rollback Page"),
+                    List.of(new ModelImagePlacement(new ModelImageId("rollback-img"), 0, 0, 0, 32, 32)));
+            final var binding = new EditorAuthoringTransactionCoordinator.Binding(
+                    "test-plugin", "doc-1", 1L, "model-1", 1L, Thread.currentThread());
+
+            fixture.source.allArtMeshesReads = 0;
+            fixture.manager.allModelImagesReads = 0;
+            fixture.manager.textureAtlasesReads = 0;
+
+            final AuthoringTransactionResult<Void> rolledBack =
+                    coordinator.execute(binding, AuthoringTransactionOptions.of("Bulk Rollback"), () -> {
+                        textures.appendTextureAtlasPages(rollbackPlan);
+                        fixture.source.artMeshes.remove(deletedMesh);
+                        throw new RuntimeException("force rollback");
+                    });
+            assertEquals(AuthoringTransactionOutcome.ROLLED_BACK, rolledBack.outcome());
+            assertTrue(
+                    fixture.source.allArtMeshesReads <= 4,
+                    "rollback must scan ALL_ART_MESHES O(1) times (was " + fixture.source.allArtMeshesReads + ")");
+            assertTrue(
+                    fixture.manager.allModelImagesReads <= 3,
+                    "rollback ALL_MODEL_IMAGES scans must stay O(1), was: " + fixture.manager.allModelImagesReads);
+            assertTrue(
+                    fixture.manager.textureAtlasesReads <= 10,
+                    "rollback TEXTURE_ATLASES scans must stay O(1), was: " + fixture.manager.textureAtlasesReads);
+            return null;
+        });
+    }
+
+    @Test
     void rejectsWhenTotalPageCountExceeds32AcrossOldAndNew() {
         final Fixture fixture = new Fixture();
         Host.document = fixture.document;
@@ -1100,6 +1205,7 @@ class EditorTextureAccessAppendAtlasTest {
         final Model model = new Model();
         final List<HostArtMesh> artMeshes = new ArrayList<>();
         final Id guid = new Id("model-source-1");
+        int allArtMeshesReads;
         boolean instancesUpdated;
 
         public TextureManager textureManager() {
@@ -1115,6 +1221,7 @@ class EditorTextureAccessAppendAtlasTest {
         }
 
         public List<HostArtMesh> allArtMeshes() {
+            allArtMeshesReads++;
             return artMeshes;
         }
 
@@ -1133,6 +1240,8 @@ class EditorTextureAccessAppendAtlasTest {
         final List<HostModelImageGroup> modelImageGroups = new ArrayList<>();
         final List<HostTextureAtlas> textureAtlases = new ArrayList<>();
         final HostTextureManagerHandler handler = new HostTextureManagerHandler(this);
+        int allModelImagesReads;
+        int textureAtlasesReads;
         boolean atlasMode;
 
         TextureManager() {
@@ -1144,10 +1253,12 @@ class EditorTextureAccessAppendAtlasTest {
         }
 
         public List<HostModelImage> allModelImages() {
+            allModelImagesReads++;
             return allModelImages;
         }
 
         public List<HostTextureAtlas> textureAtlases() {
+            textureAtlasesReads++;
             return textureAtlases;
         }
 

@@ -5,12 +5,14 @@ import static dev.turboism.adapter.cubism.command.VerifiedEditorFileCommandOpera
 import dev.turboism.adapter.cubism.command.batch.BatchSceneExportPlanner;
 import dev.turboism.adapter.cubism.command.batch.GeneratedBatchSceneExportCallSites;
 import dev.turboism.adapter.cubism.command.motion.MotionExportNativeContract;
+import dev.turboism.core.io.AtomicMoves;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorModelTrackTarget;
 import dev.turboism.sdk.cubism.command.EditorMotionExportOptions;
 import dev.turboism.sdk.cubism.command.EditorMotionImportOptions;
+import dev.turboism.sdk.cubism.command.EditorOverwritePolicy;
 import dev.turboism.sdk.cubism.command.MtnMotionNormalizer;
 import dev.turboism.ui.host.EdtDispatch;
 import java.io.File;
@@ -19,6 +21,7 @@ import java.io.Reader;
 import java.io.StringReader;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -29,6 +32,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Headless runtime operations for the typed {@link dev.turboism.sdk.cubism.command.EditorFileCommand}
@@ -36,6 +40,10 @@ import java.util.Optional;
  * validates active document state, and resolves verified native selectors before mutating or writing.
  */
 final class VerifiedMotionCommandExecutor implements AutoCloseable {
+
+    static final String MOTION_EXPORT_HOST_LABEL = "Cubism motion export host serialize";
+    static final String MOTION_BATCH_PLAN_LABEL = "Cubism motion batch export plan";
+    static final String MOTION_BATCH_SCENE_LABEL = "Cubism motion batch export scene";
 
     private final VerifiedEditorFileCommandOperations ops;
     private final Map<VerifiedMemberResolver, GeneratedBatchSceneExportCallSites> batchExportCallSitesByResolver =
@@ -91,13 +99,24 @@ final class VerifiedMotionCommandExecutor implements AutoCloseable {
                         MOTION_EXPORT_JSON)) {
             return unavailable(command);
         }
-        final Object sceneDoc = ops.activeSceneDocument();
-        if (sceneDoc == null) return invalidState(command);
-        final Object modelTrack = ops.resolveMotionExportableTrack(motionOptions.targetTrack());
-        if (modelTrack == null) return invalidState(command);
-        final String json = exportMotionJsonOnEdt(sceneDoc, modelTrack, motionOptions);
-        if (json == null || json.isBlank()) return failed(command);
-        return VerifiedSnapshotCommandExecutor.writeUtf8(command, json);
+        final MotionSerializationResult serialized = EdtDispatch.call(MOTION_EXPORT_HOST_LABEL, () -> {
+            final Object sceneDoc = ops.activeSceneDocument();
+            if (sceneDoc == null) {
+                return MotionSerializationResult.invalid();
+            }
+            final Object modelTrack = ops.resolveMotionExportableTrack(motionOptions.targetTrack());
+            if (modelTrack == null) {
+                return MotionSerializationResult.invalid();
+            }
+            final String json = exportMotionJsonOnEdt(sceneDoc, modelTrack, motionOptions);
+            if (json == null || json.isBlank()) {
+                return MotionSerializationResult.failed();
+            }
+            return MotionSerializationResult.ok(json);
+        });
+        if (serialized.invalidState()) return invalidState(command);
+        if (serialized.json() == null) return failed(command);
+        return VerifiedSnapshotCommandExecutor.writeUtf8(command, serialized.json());
     }
 
     static boolean hasBatchSceneExportAliases(final VerifiedEditorFileCommandOperations ops) {
@@ -185,52 +204,172 @@ final class VerifiedMotionCommandExecutor implements AutoCloseable {
                 || !ops.hasAll(SCENE_ALL_TRACKS, TRACK_MOTION_EXPORTABLE, MOTION_EXPORTER_CREATE, MOTION_EXPORT_JSON)) {
             return unavailable(command);
         }
-        final BatchSceneExportPlanner.PlanOutcome plan =
-                planBatchSceneExport(ops, command, motionOptions.sceneScope(), ".motion3.json");
-        if (!plan.ok()) {
-            return mapPlanFailure(command, plan.status());
-        }
-        final List<BatchSceneExportPlanner.PlannedScene> scenes = plan.scenes();
-        final List<Object> modelTracks = new ArrayList<>(scenes.size());
-        for (final BatchSceneExportPlanner.PlannedScene scene : scenes) {
-            final Object modelTrack = resolveTrackByClassInScene(
-                    ops, scene.sceneSource(), TRACK_MOTION_EXPORTABLE, motionOptions.targetTrack());
-            if (modelTrack == null) {
-                return invalidState(command);
-            }
-            modelTracks.add(modelTrack);
-        }
-        final List<String> payloads = new ArrayList<>(scenes.size());
-        for (int i = 0; i < scenes.size(); i++) {
-            final String json = exportMotionJsonOnEdt(scenes.get(i).sceneDoc(), modelTracks.get(i), motionOptions);
-            if (json == null || json.isBlank()) {
+        final List<StagedMotionTarget> stagedFiles = new ArrayList<>();
+        try {
+            if (Thread.currentThread().isInterrupted()) {
                 return failed(command);
             }
-            payloads.add(json);
-        }
-        try {
-            for (int i = 0; i < scenes.size(); i++) {
-                final Path outputPath = scenes.get(i).outputPath();
-                if (!EditorFileUsePointGuard.admitBundleWrite(plan.bundleRoot(), outputPath, command.overwritePolicy())
+            final AtomicReference<Map<Object, Boolean>> trackAvailableRef = new AtomicReference<>(Map.of());
+            final BatchSceneExportPlanner.PlanOutcome plan = BatchSceneExportPlanner.resolveTargets(
+                    command.bundleScoped(),
+                    command.file(),
+                    motionOptions.sceneScope(),
+                    ".motion3.json",
+                    () -> EdtDispatch.call(MOTION_BATCH_PLAN_LABEL, () -> {
+                        final Object activeDoc = ops.activeSceneDocument();
+                        if (activeDoc == null) {
+                            return List.of();
+                        }
+                        final List<BatchSceneExportPlanner.SceneEntry> entries =
+                                BatchSceneExportPlanner.enumerateScenes(
+                                        ops.motions.batchExportCallSites(ops.resolver),
+                                        ops.sceneContext.animationContent(activeDoc));
+                        final Map<Object, Boolean> tracksByDoc = new IdentityHashMap<>(entries.size());
+                        for (final BatchSceneExportPlanner.SceneEntry entry : entries) {
+                            final boolean hasTrack = resolveTrackByClassInScene(
+                                            ops,
+                                            entry.sceneSource(),
+                                            TRACK_MOTION_EXPORTABLE,
+                                            motionOptions.targetTrack())
+                                    != null;
+                            tracksByDoc.put(entry.sceneDoc(), hasTrack);
+                        }
+                        trackAvailableRef.set(tracksByDoc);
+                        return entries;
+                    }),
+                    (root, path) -> EditorFileUsePointGuard.admitBundleWrite(root, path, command.overwritePolicy())
+                            .allowed());
+            if (!plan.ok()) {
+                return mapPlanFailure(command, plan.status());
+            }
+            final List<BatchSceneExportPlanner.PlannedScene> scenes = plan.scenes();
+            final Map<Object, Boolean> trackAvailableByDoc = trackAvailableRef.get();
+            for (final BatchSceneExportPlanner.PlannedScene scene : scenes) {
+                if (!Boolean.TRUE.equals(trackAvailableByDoc.get(scene.sceneDoc()))) {
+                    return invalidState(command);
+                }
+            }
+
+            final Path bundleRoot = plan.bundleRoot();
+            for (final BatchSceneExportPlanner.PlannedScene scene : scenes) {
+                if (Thread.currentThread().isInterrupted()) {
+                    return failed(command);
+                }
+                final MotionSerializationResult serialized = EdtDispatch.call(MOTION_BATCH_SCENE_LABEL, () -> {
+                    if (!isSceneStillOpenOnEdt(scene.sceneDoc(), scene.sceneSource())) {
+                        return MotionSerializationResult.invalid();
+                    }
+                    final Object modelTrack = resolveTrackByClassInScene(
+                            ops, scene.sceneSource(), TRACK_MOTION_EXPORTABLE, motionOptions.targetTrack());
+                    if (modelTrack == null) {
+                        return MotionSerializationResult.invalid();
+                    }
+                    final String json = exportMotionJsonOnEdt(scene.sceneDoc(), modelTrack, motionOptions);
+                    if (json == null || json.isBlank()) {
+                        return MotionSerializationResult.failed();
+                    }
+                    return MotionSerializationResult.ok(json);
+                });
+                if (serialized.invalidState()) {
+                    return invalidState(command);
+                }
+                if (serialized.json() == null) {
+                    return failed(command);
+                }
+                if (Thread.currentThread().isInterrupted()) {
+                    return failed(command);
+                }
+                final Path tempFile = writeStagedMotionFile(bundleRoot, serialized.json());
+                stagedFiles.add(new StagedMotionTarget(tempFile, scene.outputPath()));
+            }
+
+            // Re-verify admission for every target before committing any staged file so a late
+            // REJECT_EXISTING conflict leaves zero partial .motion3.json outputs behind.
+            for (final StagedMotionTarget target : stagedFiles) {
+                if (Thread.currentThread().isInterrupted()) {
+                    return failed(command);
+                }
+                if (!EditorFileUsePointGuard.admitBundleWrite(
+                                bundleRoot, target.outputPath(), command.overwritePolicy())
                         .allowed()) {
                     return rejected(command);
                 }
-                if (command.overwritePolicy()
-                        == dev.turboism.sdk.cubism.command.EditorOverwritePolicy.REJECT_EXISTING) {
-                    Files.writeString(
-                            outputPath, payloads.get(i), StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
-                } else {
-                    Files.writeString(
-                            outputPath,
-                            payloads.get(i),
-                            StandardCharsets.UTF_8,
-                            StandardOpenOption.CREATE,
-                            StandardOpenOption.TRUNCATE_EXISTING);
+            }
+            for (final StagedMotionTarget target : stagedFiles) {
+                if (Thread.currentThread().isInterrupted()) {
+                    return failed(command);
                 }
+                commitStagedMotionFile(target.tempFile(), target.outputPath(), command.overwritePolicy());
             }
             return executed(command);
+        } catch (FileAlreadyExistsException conflict) {
+            return rejected(command);
         } catch (IOException | RuntimeException failure) {
             return failed(command);
+        } finally {
+            deleteStagedFilesQuietly(stagedFiles);
+        }
+    }
+
+    private boolean isSceneStillOpenOnEdt(final Object targetSceneDoc, final Object targetSceneSource) {
+        final Object activeDoc = ops.activeSceneDocument();
+        if (activeDoc == null) {
+            return false;
+        }
+        final Object animationContent = ops.sceneContext.animationContent(activeDoc);
+        if (animationContent == null) {
+            return false;
+        }
+        final GeneratedBatchSceneExportCallSites sites = ops.motions.batchExportCallSites(ops.resolver);
+        final Object rawDocs = sites.animationContentSceneDocs().invoke(animationContent);
+        if (!(rawDocs instanceof List<?> docs)) {
+            return false;
+        }
+        for (final Object doc : docs) {
+            if (doc == targetSceneDoc) {
+                final Object currentSource = sites.sceneDocSceneSource().invoke(doc);
+                return currentSource == targetSceneSource;
+            }
+        }
+        return false;
+    }
+
+    private static Path writeStagedMotionFile(final Path bundleRoot, final String json) throws IOException {
+        final Path tempFile = Files.createTempFile(bundleRoot, ".turboism-motion-stage-", ".tmp");
+        try {
+            Files.writeString(tempFile, json, StandardCharsets.UTF_8, StandardOpenOption.TRUNCATE_EXISTING);
+            return tempFile;
+        } catch (IOException | RuntimeException failure) {
+            deleteQuietly(tempFile);
+            throw failure;
+        }
+    }
+
+    private static void commitStagedMotionFile(
+            final Path tempFile, final Path outputPath, final EditorOverwritePolicy overwritePolicy)
+            throws IOException {
+        if (overwritePolicy == EditorOverwritePolicy.REJECT_EXISTING) {
+            Files.move(tempFile, outputPath);
+            return;
+        }
+        AtomicMoves.move(
+                tempFile,
+                outputPath,
+                AtomicMoves.Atomicity.FALLBACK_NON_ATOMIC,
+                AtomicMoves.ExistingTarget.REPLACE_EXISTING);
+    }
+
+    private static void deleteStagedFilesQuietly(final List<StagedMotionTarget> stagedFiles) {
+        for (final StagedMotionTarget target : stagedFiles) {
+            deleteQuietly(target.tempFile());
+        }
+    }
+
+    private static void deleteQuietly(final Path path) {
+        if (path == null) return;
+        try {
+            Files.deleteIfExists(path);
+        } catch (IOException ignored) {
         }
     }
 
@@ -706,6 +845,22 @@ final class VerifiedMotionCommandExecutor implements AutoCloseable {
             return new MotionJsonPreflight(false, false, 0);
         }
     }
+
+    private record MotionSerializationResult(boolean invalidState, String json) {
+        static MotionSerializationResult invalid() {
+            return new MotionSerializationResult(true, null);
+        }
+
+        static MotionSerializationResult failed() {
+            return new MotionSerializationResult(false, null);
+        }
+
+        static MotionSerializationResult ok(final String json) {
+            return new MotionSerializationResult(false, json);
+        }
+    }
+
+    private record StagedMotionTarget(Path tempFile, Path outputPath) {}
 
     private record Phase1Snapshot(boolean valid, String existingMotionJson) {
         static Phase1Snapshot invalid() {

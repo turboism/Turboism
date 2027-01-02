@@ -35,6 +35,11 @@ public final class TriangulationSpatialIndexHookContributor implements ReportedH
     }
 
     @Override
+    public boolean hasPrecaptureTargets() {
+        return false;
+    }
+
+    @Override
     public boolean closesOnProcessExit() {
         return true;
     }

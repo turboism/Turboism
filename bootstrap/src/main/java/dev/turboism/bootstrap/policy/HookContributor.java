@@ -143,7 +143,14 @@ public interface HookContributor {
      *
      * <p>The pipeline uses this hint to skip the pre-capture pass with zero executor overhead when
      * no contributor in the phase declares pre-capture targets. Defaults to {@code true} so custom
-     * contributors overriding {@link #precaptureTargets(HookEnvironment)} continue to run.</p>
+     * and external contributors that override {@link #precaptureTargets(HookEnvironment)} without
+     * overriding this method continue to run without silent skipping.</p>
+     *
+     * <p>Contributors that never declare pre-capture targets should override this method to return
+     * {@code false} so the phase pipeline excludes them before submitting work to the phase
+     * executor. Returning {@code true} while {@link #precaptureTargets(HookEnvironment)} returns an
+     * empty collection remains safe (the pipeline skips retransformation when the union is empty),
+     * at the cost of invoking the contributor during pre-capture collection.</p>
      *
      * @return {@code false} only when {@link #precaptureTargets(HookEnvironment)} is guaranteed empty
      */
