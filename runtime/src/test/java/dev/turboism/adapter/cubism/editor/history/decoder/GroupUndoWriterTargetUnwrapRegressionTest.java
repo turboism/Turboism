@@ -16,6 +16,7 @@ import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryGroup;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -460,7 +461,8 @@ class GroupUndoWriterTargetUnwrapRegressionTest {
             final HistoryEntryDetail child = decoded.children().get(i);
             assertEquals(HistoryAction.DetailLevel.FULL, child.detailLevel(), "Child " + i + " must remain FULL");
             assertTrue(child.degradationCode().isEmpty());
-            assertSingleChange(child, "visible", "true", "false");
+            assertSingleChange(
+                    child, "visible", HistoryVocabulary.encodeBoolean(true), HistoryVocabulary.encodeBoolean(false));
         }
     }
 

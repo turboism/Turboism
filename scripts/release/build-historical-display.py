@@ -9,7 +9,18 @@ from pathlib import Path
 from turboism_release import prerelease, release_notes
 from turboism_release.build_identity import identity
 
-ROOT = Path(__file__).resolve().parents[2]
+_ROOT_CANDIDATE = next(
+    (
+        p
+        for p in Path(__file__).resolve().parents
+        if (p / "gradle/common-java.gradle.kts").is_file()
+        or ((p / "settings.gradle.kts").is_file() and (p / "scripts").is_dir())
+    ),
+    None,
+)
+if _ROOT_CANDIDATE is None:
+    raise ValueError(f"no Turboism repository root above {Path(__file__).resolve()}")
+ROOT: Path = _ROOT_CANDIDATE
 SOURCE = "e87c9ff018d9355aa4c9b818f8616a7f1c273f49"
 BASE = "e68698ecb9e93e9210b9ff63983456eff67189a9"
 

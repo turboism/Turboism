@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import re
-from pathlib import Path
+
+from turboism_dev.paths import scripts_dir
 
 from .build_identity import decode_file
 from .versions import SOURCE_SHA, STRICT_VERSION
@@ -11,7 +12,7 @@ from .versions import SOURCE_SHA, STRICT_VERSION
 WORKFLOW = ".github/workflows/release.yml"
 NIGHTLY = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-0\.nightly\.([1-9]\d*)$")
 RECEIPT = re.compile(r"<!-- turboism-build-v1 (.*?) -->", re.DOTALL)
-SCRIPTS = Path(__file__).resolve().parents[1]
+SCRIPTS = scripts_dir(__file__) / "release"
 # The 12 nightly releases v0.43.10-0.nightly.3 through v0.68.1-0.nightly.88
 # predate the 2026-11-05 history rewrite, so their git tags point to rewritten
 # commit SHAs that differ from their embedded build receipts. Keep their base

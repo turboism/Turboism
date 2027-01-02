@@ -25,9 +25,22 @@ def reviewed_versions():
     # A task-local copy is staged by the runner; repository invocations read the table directly.
     """Handle reviewed versions."""
     here = Path(__file__).resolve()
-    source = here.parents[1] / "reviewed-releases.json"
-    if not source.is_file():
-        source = here.parents[3] / "compatibility/cubism/reviewed-releases.json"
+    source = next(
+        (
+            candidate
+            for candidate in (
+                *(parent / "reviewed-releases.json" for parent in here.parents),
+                *(
+                    parent / "compatibility/cubism/reviewed-releases.json"
+                    for parent in here.parents
+                ),
+            )
+            if candidate.is_file()
+        ),
+        None,
+    )
+    if source is None:
+        raise FileNotFoundError(f"reviewed-releases.json not found above {here}")
     data = json.loads(source.read_text(encoding="utf-8"))
     if data.get("format") != "turboism.reviewed-releases/v1":
         raise ValueError("invalid reviewed release table")

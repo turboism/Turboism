@@ -4,6 +4,7 @@ import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryGroup;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ArtPathId;
 import dev.turboism.sdk.cubism.id.DeformerId;
@@ -72,6 +73,8 @@ public final class NativeHistoryObjectStatePublisher {
     }
 
     private static final int MAX_GROUP_DEPTH = 8;
+    private static final String BOOL_TRUE_TOKEN = HistoryVocabulary.encodeBoolean(true);
+    private static final String BOOL_FALSE_TOKEN = HistoryVocabulary.encodeBoolean(false);
 
     private final DrawableLifecycleCoordinator drawables;
     private final DeformerLifecycleCoordinator deformers;
@@ -397,8 +400,8 @@ public final class NativeHistoryObjectStatePublisher {
     private static Boolean parseBoolean(final Optional<String> value) {
         if (value.isEmpty()) return null;
         final String text = value.orElseThrow().strip();
-        if ("true".equalsIgnoreCase(text)) return Boolean.TRUE;
-        if ("false".equalsIgnoreCase(text)) return Boolean.FALSE;
+        if (BOOL_TRUE_TOKEN.equals(text) || "true".equalsIgnoreCase(text)) return Boolean.TRUE;
+        if (BOOL_FALSE_TOKEN.equals(text) || "false".equalsIgnoreCase(text)) return Boolean.FALSE;
         return null;
     }
 }
