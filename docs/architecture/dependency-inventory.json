@@ -852,7 +852,8 @@
         ":sdk"
       ],
       "pluginShared": [
-        ":plugins:shared:settings-binding"
+        ":plugins:shared:settings-binding",
+        ":plugins:shared:swing-utils"
       ],
       "testImplementation": [
         ":sdk",

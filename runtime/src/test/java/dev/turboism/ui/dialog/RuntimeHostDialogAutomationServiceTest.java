@@ -12,6 +12,7 @@ import dev.turboism.sdk.ui.dialog.HostDialogMatcher;
 import dev.turboism.sdk.ui.dialog.HostDialogOutcome;
 import dev.turboism.sdk.ui.dialog.HostDialogSnapshot;
 import dev.turboism.test.concurrent.Await;
+import dev.turboism.test.ui.SwingUiTest;
 import java.awt.Dialog;
 import java.awt.GraphicsEnvironment;
 import java.awt.event.WindowAdapter;
@@ -40,6 +41,7 @@ import org.junit.jupiter.params.provider.MethodSource;
  * Lane B/C focused tests: real Swing JDialog+JOptionPane dialogs driven through the
  * public SDK surface. Requires a display (run under xvfb); skipped when headless.
  */
+@SwingUiTest
 class RuntimeHostDialogAutomationServiceTest {
 
     private static final Duration SHORT_TIMEOUT = Duration.ofSeconds(2);

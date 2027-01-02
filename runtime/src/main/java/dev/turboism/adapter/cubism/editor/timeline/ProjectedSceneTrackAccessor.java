@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.editor.timeline;
 
 import static dev.turboism.adapter.cubism.editor.timeline.TimelineProjectionValues.KeyData;
 
+import dev.turboism.adapter.cubism.editor.timeline.EditorTimelinePointSupport.TimelineTransactionIndex;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
 import dev.turboism.sdk.cubism.model.AnimationBezierHandle;
@@ -46,6 +47,18 @@ final class ProjectedSceneTrackAccessor {
             final int frame,
             final AnimationBezierHandle inHandle,
             final AnimationBezierHandle outHandle) {
+        writeBezierState(sequence, frame, inHandle, outHandle, null);
+    }
+
+    void writeBezierState(
+            final Object sequence,
+            final int frame,
+            final AnimationBezierHandle inHandle,
+            final AnimationBezierHandle outHandle,
+            final Boolean forceFixSmoothHandle) {
+        if (inHandle == null && outHandle == null && forceFixSmoothHandle == null) {
+            return;
+        }
         final Object point = core.handles().trackCurve().mutableSequencePoint().invoke(sequence, frame);
         if (point == null) {
             throw new IllegalStateException("Keyframe disappeared before bezier handle write at frame " + frame);
@@ -58,6 +71,64 @@ final class ProjectedSceneTrackAccessor {
         if (outHandle != null) {
             writeControlPoint(core.handles().trackCurve().bezierPointNext().invoke(point), outHandle);
         }
+        if (forceFixSmoothHandle != null) {
+            core.handles().trackCurve().bezierPointSetForceFixSmoothHandle().invoke(point, forceFixSmoothHandle);
+        }
+    }
+
+    void writePointCorners(
+            final Object nativeAttr, final List<AnimationKeyframe> keyframes, final TimelineTransactionIndex txIndex) {
+        Object pointSequence = null;
+        boolean dirty = false;
+        for (final AnimationKeyframe kf : keyframes) {
+            if (kf.pointCorner().isEmpty()) {
+                continue;
+            }
+            if (pointSequence == null) {
+                pointSequence = EditorTimelinePointSupport.pointSequence(core, nativeAttr);
+                if (pointSequence == null) {
+                    throw new IllegalStateException("Editor animation point attribute sequence is not mutable.");
+                }
+            }
+            final Object point = txIndex.findPointTns(pointSequence, kf.frame());
+            if (point == null) {
+                throw new IllegalStateException(
+                        "Keyframe disappeared before point corner write at frame " + kf.frame());
+            }
+            core.handles()
+                    .pointCurve()
+                    .ptTnsSetCorner()
+                    .invoke(point, kf.pointCorner().get());
+            dirty = true;
+        }
+        if (dirty) {
+            core.handles().pointCurve().xyTnsSequenceSetDirty().invoke(pointSequence);
+        }
+    }
+
+    boolean matchesForceFixSmoothHandlePoint(final Object bezierPoint, final boolean expected) {
+        core.requireInstance(
+                "cubism.editor-model.bezier-point.class", bezierPoint, "Editor animation bezier point is invalid.");
+        return core.flag(
+                        core.handles()
+                                .trackCurve()
+                                .bezierPointForceFixSmoothHandle()
+                                .invoke(bezierPoint),
+                        "Editor animation bezier force-fix smooth handle")
+                == expected;
+    }
+
+    boolean matchesPointCorner(
+            final Object nativeAttr,
+            final int frame,
+            final boolean expected,
+            final TimelineTransactionIndex verifyIndex) {
+        final Object pointSequence = EditorTimelinePointSupport.pointSequence(core, nativeAttr);
+        if (pointSequence == null) {
+            return false;
+        }
+        return EditorTimelinePointSupport.matchesPointCorner(
+                core, verifyIndex.pointTnsByFrame(pointSequence), frame, expected);
     }
 
     private void writeControlPoint(final Object controlPoint, final AnimationBezierHandle handle) {
@@ -78,7 +149,8 @@ final class ProjectedSceneTrackAccessor {
         final List<AnimationKeyframe> result = new ArrayList<>(keys.size());
         for (final KeyData key : keys) {
             if (pa.kind() == AnimationAttributeKind.POINT) {
-                result.add(AnimationKeyframe.point(key.frame(), key.pointX(), key.pointY()));
+                result.add(AnimationKeyframe.point(
+                        key.frame(), key.pointX(), key.pointY(), Optional.ofNullable(key.pointCorner())));
             } else {
                 final AnimationBezierHandle inH = key.inHandle() == null
                         ? null
@@ -98,7 +170,12 @@ final class ProjectedSceneTrackAccessor {
                                 ? AnimationCurveType.STEP
                                 : AnimationCurveType.LINEAR);
                 result.add(AnimationKeyframe.scalar(
-                        key.frame(), key.value(), curve, Optional.ofNullable(inH), Optional.ofNullable(outH)));
+                        key.frame(),
+                        key.value(),
+                        curve,
+                        Optional.ofNullable(inH),
+                        Optional.ofNullable(outH),
+                        Optional.ofNullable(key.forceFixSmoothHandle())));
             }
         }
         return result;

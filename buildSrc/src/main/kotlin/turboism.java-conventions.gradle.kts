@@ -167,7 +167,7 @@ val displayUsingTestTasks =
     setOf(
         ":bootstrap:test",
         ":sdk:test",
-        ":runtime:test",
+        ":runtime:swingUiTest",
         ":runtime:admissionUnitTests",
         ":runtime:updateUiRegressionTest",
         ":testing:test-support:test",
