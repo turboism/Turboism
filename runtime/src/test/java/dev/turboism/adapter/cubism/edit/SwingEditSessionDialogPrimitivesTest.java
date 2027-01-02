@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.test.concurrent.Await;
+import dev.turboism.test.ui.SwingUiTest;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.FlowLayout;
@@ -45,6 +46,7 @@ import org.junit.jupiter.api.Test;
  * disposed {@code APPLICATION_MODAL} shell that nothing ever releases. These tests drive that
  * exact ordering and scan {@link Window#getWindows()} for leftovers.</p>
  */
+@SwingUiTest
 final class SwingEditSessionDialogPrimitivesTest {
 
     /** Mirrors the leaked-dialog count observed on the 5.3.03 probe run. */

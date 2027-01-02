@@ -886,6 +886,19 @@ final class PythonSdkSyncContractDispatchTest {
             }
             assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
 
+            // 34. ModelingCommandLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent.BeforeVeto.class);
+            cancelReasonToApply.set("modeling-command-vetoed");
+            try (var cb = dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent.BeforeVeto.openCallback(
+                    dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent.Operation.MODEL_SETTING,
+                    Optional.of("1024x1024"))) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("modeling-command-vetoed"), cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
             for (final Class<? extends EventBus.TurboismEvent> vetoType : testedVetoTypes) {
                 assertTrue(
                         RuntimeEventContractCatalog.isSynchronousEventType(vetoType),
@@ -1405,7 +1418,10 @@ final class PythonSdkSyncContractDispatchTest {
                         EntityRenderingPropertyLifecycleEvent.EntityKind.DRAWABLE,
                         EntityRenderingPropertyLifecycleEvent.Operation.SET_COLOR_COMPOSITION,
                         "ArtMesh1"),
-                new ModelSettingsLifecycleEvent.Before(ModelSettingsLifecycleEvent.Operation.SET_NAME, "Model1"));
+                new ModelSettingsLifecycleEvent.Before(ModelSettingsLifecycleEvent.Operation.SET_NAME, "Model1"),
+                new dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent.Before(
+                        dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent.Operation.MODEL_SETTING,
+                        Optional.of("model-setting")));
     }
 
     @SuppressWarnings("unchecked")

@@ -127,6 +127,79 @@ class NativeParameterLifecycleBridgeTest {
         }
     }
 
+    @Test
+    void transientPreviewBypassSkipsInterceptorsAndEventsAndRestoresOnException() {
+        final List<String> events = new ArrayList<>();
+        final ParameterLifecycleCoordinator coordinator = new ParameterLifecycleCoordinator();
+        coordinator.register(new ParameterLifecycleCoordinator.PluginHooks(
+                descriptor(),
+                List.of(new CubismPlugin() {
+                    @Override
+                    public float beforeSetParameterValue(final Parameter parameter, final float value) {
+                        // Simulate a lock plugin vetoing all user edits back to the current value.
+                        return parameter.getValue();
+                    }
+
+                    @Override
+                    public void onParameterValueChanged(
+                            final Parameter parameter, final float oldValue, final float newValue) {
+                        events.add("on:" + oldValue + "->" + newValue);
+                    }
+
+                    @Override
+                    public void afterSetParameterValue(final Parameter parameter, final float value) {
+                        events.add("after:" + value);
+                    }
+                }),
+                logger()));
+        final MutableParameter parameter = new MutableParameter();
+        parameter.value = 15.0F;
+        final NativeParameterLifecycleBridge bridge =
+                new NativeParameterLifecycleBridge(coordinator, () -> model(parameter));
+        NativeParameterLifecycleBridge.install(bridge);
+        try {
+            // Normal user edit is vetoed by the lock plugin.
+            parameter.value = NativeParameterLifecycleBridge.beforeNative("ParamA", 0.0F);
+            NativeParameterLifecycleBridge.afterNative();
+            coordinator.awaitIdle();
+            assertEquals(15.0F, parameter.value);
+
+            // Transient preview bypasses the veto and suppresses On/After events, including nested blocks.
+            events.clear();
+            NativeParameterLifecycleBridge.runWithTransientPreviewBypass(() -> {
+                assertEquals(true, NativeParameterLifecycleBridge.isTransientPreviewActive());
+                NativeParameterLifecycleBridge.runWithTransientPreviewBypass(() -> {
+                    parameter.value = NativeParameterLifecycleBridge.beforeNative("ParamA", 0.0F);
+                    NativeParameterLifecycleBridge.afterNative();
+                });
+                assertEquals(true, NativeParameterLifecycleBridge.isTransientPreviewActive());
+            });
+            coordinator.awaitIdle();
+            assertEquals(false, NativeParameterLifecycleBridge.isTransientPreviewActive());
+            assertEquals(0.0F, parameter.value);
+            assertEquals(List.of(), events);
+
+            // Exception inside bypass still decrements depth cleanly.
+            try {
+                NativeParameterLifecycleBridge.runWithTransientPreviewBypass(() -> {
+                    throw new IllegalStateException("boom");
+                });
+            } catch (IllegalStateException expected) {
+                assertEquals("boom", expected.getMessage());
+            }
+            assertEquals(false, NativeParameterLifecycleBridge.isTransientPreviewActive());
+
+            // Normal interception is active again afterwards.
+            parameter.value = NativeParameterLifecycleBridge.beforeNative("ParamA", 20.0F);
+            NativeParameterLifecycleBridge.afterNative();
+            coordinator.awaitIdle();
+            assertEquals(0.0F, parameter.value);
+        } finally {
+            NativeParameterLifecycleBridge.uninstall(bridge);
+            coordinator.close();
+        }
+    }
+
     private static dev.turboism.sdk.cubism.model.CubismModel model(final Parameter parameter) {
         return new dev.turboism.sdk.cubism.model.CubismModel() {
             @Override
