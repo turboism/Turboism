@@ -1,7 +1,10 @@
 {
   "format": "turboism.verification-source-family/v1",
   "family": "export-settings",
-  "records": [ "cubism-5.0.00-export-settings.json", "cubism-5.0.01-export-settings.json", "cubism-5.0.02-export-settings.json", "cubism-5.0.03-export-settings.json", "cubism-5.0.04-export-settings.json", "cubism-5.0.05-export-settings.json", "cubism-5.0.06-export-settings.json", "cubism-5.1.00-export-settings.json", "cubism-5.1.01-export-settings.json", "cubism-5.1.02-export-settings.json", "cubism-5.1.03-export-settings.json", "cubism-5.2.00-export-settings.json", "cubism-5.2.01-export-settings.json", "cubism-5.2.02-export-settings.json", "cubism-5.2.03-export-settings.json", "cubism-5.3.00-export-settings.json", "cubism-5.3.01-export-settings.json", "cubism-5.3.02-export-settings.json", "cubism-5.3.03-export-settings.json", "cubism-5.3.04-export-settings.json", "cubism-5.3.05-export-settings.json" ],
+  "recordSpecs": [ {
+    "slug": "export-settings",
+    "versions": "5.0.00-"
+  } ],
   "files": [ ],
   "coverage": false,
   "packs": [ ],

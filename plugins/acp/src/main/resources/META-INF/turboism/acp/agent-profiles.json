@@ -1,0 +1,272 @@
+{
+  "schemaVersion": 1,
+  "profiles": [ {
+    "id": "claude",
+    "displayName": "Claude Code",
+    "executableCandidates": [ "claude", "claude-agent-acp" ],
+    "arguments": [ ],
+    "loginArguments": [ ],
+    "installHint": "https://code.claude.com/docs/en/setup",
+    "homepage": "https://code.claude.com"
+  }, {
+    "id": "codex",
+    "displayName": "Codex",
+    "executableCandidates": [ "codex", "codex-acp" ],
+    "arguments": [ ],
+    "loginArguments": [ "login" ],
+    "installHint": "npm install -g @openai/codex",
+    "homepage": "https://developers.openai.com/codex/cli"
+  }, {
+    "id": "gemini",
+    "displayName": "Gemini CLI",
+    "executableCandidates": [ "gemini" ],
+    "arguments": [ "--acp" ],
+    "fallbackArguments": [ [ "--experimental-acp" ] ],
+    "loginArguments": [ ],
+    "installHint": "npm install -g @google/gemini-cli",
+    "homepage": "https://geminicli.com"
+  }, {
+    "id": "opencode",
+    "displayName": "OpenCode",
+    "executableCandidates": [ "opencode" ],
+    "arguments": [ "acp" ],
+    "loginArguments": [ "auth", "login" ],
+    "installHint": "npm install -g opencode-ai",
+    "homepage": "https://opencode.ai"
+  }, {
+    "id": "pi",
+    "displayName": "Pi",
+    "executableCandidates": [ "pi", "pi-acp" ],
+    "arguments": [ ],
+    "loginArguments": [ ],
+    "installHint": "https://pi.dev",
+    "homepage": "https://pi.dev"
+  }, {
+    "id": "devin",
+    "displayName": "Devin CLI",
+    "executableCandidates": [ "devin" ],
+    "arguments": [ "acp" ],
+    "loginArguments": [ "auth", "login" ],
+    "installHint": "https://devin.ai",
+    "homepage": "https://devin.ai"
+  }, {
+    "id": "antigravity",
+    "displayName": "Google Antigravity",
+    "executableCandidates": [ "agy", "agy-acp" ],
+    "arguments": [ "acp" ],
+    "loginArguments": [ "acp", "--login" ],
+    "candidateArguments": {
+      "agy-acp": [ ]
+    },
+    "candidateLoginArguments": {
+      "agy-acp": [ ]
+    },
+    "installHint": "https://antigravity.google",
+    "homepage": "https://antigravity.google"
+  }, {
+    "id": "deepseek",
+    "displayName": "DeepSeek Harness",
+    "executableCandidates": [ "dsh" ],
+    "arguments": [ "--profile", "acp" ],
+    "loginArguments": [ ],
+    "installHint": "npm install -g @deepseek-ai/dsh",
+    "homepage": "https://www.deepseek.com/harness/"
+  }, {
+    "id": "vibe",
+    "displayName": "Mistral Vibe",
+    "executableCandidates": [ "vibe-acp" ],
+    "arguments": [ ],
+    "loginArguments": [ "--setup" ],
+    "installHint": "uv tool install --python 3.14 mistral-vibe",
+    "homepage": "https://github.com/mistralai/mistral-vibe"
+  }, {
+    "id": "codebuddy",
+    "displayName": "CodeBuddy Code",
+    "executableCandidates": [ "codebuddy", "cbc" ],
+    "arguments": [ "--acp" ],
+    "loginArguments": [ ],
+    "installHint": "npm install -g @tencent-ai/codebuddy-code",
+    "homepage": "https://www.codebuddy.ai"
+  }, {
+    "id": "trae",
+    "displayName": "TRAE CLI",
+    "executableCandidates": [ "traecli" ],
+    "arguments": [ "acp", "serve" ],
+    "loginArguments": [ ],
+    "installHint": "",
+    "homepage": "https://docs.trae.cn/cli_get-started-with-trae-cli"
+  }, {
+    "id": "qwen",
+    "displayName": "Qwen Code",
+    "executableCandidates": [ "qwen" ],
+    "arguments": [ "--acp" ],
+    "loginArguments": [ ],
+    "installHint": "npm install -g @qwen-code/qwen-code",
+    "homepage": "https://github.com/QwenLM/qwen-code"
+  }, {
+    "id": "qoder",
+    "displayName": "Qoder CLI",
+    "executableCandidates": [ "qodercli" ],
+    "arguments": [ "--acp" ],
+    "loginArguments": [ ],
+    "installHint": "npm install -g @qoder-ai/qodercli",
+    "homepage": "https://qoder.com/cli"
+  }, {
+    "id": "kimi",
+    "displayName": "Kimi Code",
+    "executableCandidates": [ "kimi" ],
+    "arguments": [ "acp" ],
+    "loginArguments": [ ],
+    "installHint": "uv tool install kimi-cli",
+    "homepage": "https://www.kimi.com/code"
+  }, {
+    "id": "minimax",
+    "displayName": "MiniMax Code",
+    "executableCandidates": [ "mcode" ],
+    "arguments": [ "acp" ],
+    "loginArguments": [ ],
+    "installHint": "npm install -g @minimax-ai/code",
+    "homepage": "https://www.minimax.io"
+  }, {
+    "id": "glm",
+    "displayName": "GLM Agent",
+    "executableCandidates": [ "glm-acp-agent" ],
+    "arguments": [ ],
+    "loginArguments": [ ],
+    "installHint": "",
+    "homepage": "https://open.bigmodel.cn"
+  }, {
+    "id": "copilot",
+    "displayName": "GitHub Copilot CLI",
+    "executableCandidates": [ "copilot" ],
+    "arguments": [ "--acp" ],
+    "loginArguments": [ ],
+    "installHint": "npm install -g @github/copilot",
+    "homepage": "https://github.com/features/copilot/cli"
+  }, {
+    "id": "cursor",
+    "displayName": "Cursor",
+    "executableCandidates": [ "cursor-agent", "agent" ],
+    "arguments": [ "acp" ],
+    "loginArguments": [ ],
+    "installHint": "",
+    "homepage": "https://cursor.com/cli"
+  }, {
+    "id": "kiro",
+    "displayName": "Kiro CLI",
+    "executableCandidates": [ "kiro-cli" ],
+    "arguments": [ "acp" ],
+    "loginArguments": [ ],
+    "installHint": "",
+    "homepage": "https://kiro.dev/cli"
+  }, {
+    "id": "cline",
+    "displayName": "Cline",
+    "executableCandidates": [ "cline" ],
+    "arguments": [ "--acp" ],
+    "loginArguments": [ ],
+    "installHint": "npm install -g cline",
+    "homepage": "https://cline.bot"
+  }, {
+    "id": "goose",
+    "displayName": "goose",
+    "executableCandidates": [ "goose" ],
+    "arguments": [ "acp" ],
+    "loginArguments": [ ],
+    "installHint": "",
+    "homepage": "https://block.github.io/goose"
+  }, {
+    "id": "junie",
+    "displayName": "JetBrains Junie",
+    "executableCandidates": [ "junie" ],
+    "arguments": [ "--acp", "true" ],
+    "loginArguments": [ ],
+    "installHint": "",
+    "homepage": "https://junie.jetbrains.com"
+  }, {
+    "id": "kilo",
+    "displayName": "Kilo",
+    "executableCandidates": [ "kilo" ],
+    "arguments": [ "acp" ],
+    "loginArguments": [ ],
+    "installHint": "npm install -g @kilocode/cli",
+    "homepage": "https://kilo.ai"
+  }, {
+    "id": "auggie",
+    "displayName": "Auggie CLI",
+    "executableCandidates": [ "auggie" ],
+    "arguments": [ "--acp" ],
+    "loginArguments": [ ],
+    "environment": {
+      "AUGMENT_DISABLE_AUTO_UPDATE": "1"
+    },
+    "installHint": "npm install -g @augmentcode/auggie",
+    "homepage": "https://docs.augmentcode.com/cli/overview"
+  }, {
+    "id": "amp",
+    "displayName": "Amp",
+    "executableCandidates": [ "amp-acp" ],
+    "arguments": [ ],
+    "loginArguments": [ ],
+    "installHint": "npm install -g amp-acp",
+    "homepage": "https://ampcode.com"
+  }, {
+    "id": "muse",
+    "displayName": "Muse Code",
+    "executableCandidates": [ "muse" ],
+    "arguments": [ "acp" ],
+    "loginArguments": [ ],
+    "environment": {
+      "MUSE_EXPERIMENTAL_ACP": "on"
+    },
+    "installHint": "",
+    "homepage": "https://github.com/facebookresearch/muse-code"
+  }, {
+    "id": "droid",
+    "displayName": "Factory Droid",
+    "executableCandidates": [ "droid" ],
+    "arguments": [ "exec", "--output-format", "acp-daemon" ],
+    "loginArguments": [ ],
+    "environment": {
+      "DROID_DISABLE_AUTO_UPDATE": "true"
+    },
+    "installHint": "",
+    "homepage": "https://docs.factory.ai/cli"
+  }, {
+    "id": "fx",
+    "displayName": "Vercel fx",
+    "executableCandidates": [ "fx" ],
+    "arguments": [ "acp" ],
+    "loginArguments": [ ],
+    "installHint": "",
+    "homepage": "https://github.com/vercel-labs/fx"
+  }, {
+    "id": "hermes",
+    "displayName": "Hermes",
+    "executableCandidates": [ "hermes" ],
+    "arguments": [ "acp" ],
+    "loginArguments": [ ],
+    "installHint": "",
+    "homepage": "https://hermes-agent.nousresearch.com"
+  }, {
+    "id": "cortex",
+    "displayName": "Cortex Code",
+    "executableCandidates": [ "cortex" ],
+    "arguments": [ "acp", "serve" ],
+    "loginArguments": [ ],
+    "installHint": "",
+    "homepage": "https://docs.snowflake.com/en/user-guide/cortex-code/cortex-code-cli"
+  }, {
+    "id": "vtcode",
+    "displayName": "VT Code",
+    "executableCandidates": [ "vtcode" ],
+    "arguments": [ "acp" ],
+    "loginArguments": [ ],
+    "environment": {
+      "VT_ACP_ENABLED": "1",
+      "VT_ACP_ZED_ENABLED": "1"
+    },
+    "installHint": "",
+    "homepage": "https://github.com/vinhnx/vtcode"
+  } ]
+}

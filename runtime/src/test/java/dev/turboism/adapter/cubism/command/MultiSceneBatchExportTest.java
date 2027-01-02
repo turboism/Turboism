@@ -39,6 +39,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BiFunction;
+import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -520,6 +522,167 @@ final class MultiSceneBatchExportTest {
         }
     }
 
+    @Test
+    void batchMotionExportStreamsPerSceneAcrossIndependentEdtDispatchesAndCleansUpOnFailure() throws Exception {
+        final FakeHost host = new FakeHost();
+        final FakeSceneDoc s1 = host.addScene("guid-1", "Intro", true, "track-intro");
+        final FakeSceneDoc s2 = host.addScene("guid-2", "Middle", true, "track-middle");
+        final FakeSceneDoc s3 = host.addScene("guid-3", "Outro", true, "track-outro");
+        host.setActiveScene(s1);
+
+        assertFalse(SwingUtilities.isEventDispatchThread(), "test must invoke batch export from a non-EDT thread");
+
+        try (VerifiedEditorFileCommandOperations ops = host.openOperations("5.3.05")) {
+            // 1. Happy path: 1 plan EDT hop + 3 per-scene EDT hops, streaming staging files written off-EDT.
+            final Path streamDir = Files.createDirectories(tempDir.resolve("motion-streaming"));
+            final List<Boolean> exportOnEdt = new ArrayList<>();
+            final List<Long> stagedCountsDuringExport = new ArrayList<>();
+            final var baseline = dev.turboism.ui.host.EdtDispatch.labelSnapshot();
+            FakeMotionExporter.HOOK = (doc, track) -> {
+                exportOnEdt.add(SwingUtilities.isEventDispatchThread());
+                try (var files = Files.list(streamDir)) {
+                    stagedCountsDuringExport.add(
+                            files.filter(p -> p.getFileName().toString().endsWith(".tmp"))
+                                    .count());
+                } catch (IOException ex) {
+                    throw new IllegalStateException(ex);
+                }
+                return "{\"scene\":\"" + doc.source.sceneName + "\",\"track\":\"" + track.name + "\"}";
+            };
+            try {
+                final EditorCommandResult result = ops.exportMotion(new ResolvedEditorFileCommand(
+                        EditorFileCommand.EXPORT_MOTION,
+                        streamDir.resolve("bundle.motion3.json"),
+                        EditorOverwritePolicy.REPLACE_EXISTING,
+                        true,
+                        Optional.of(motionOptions(EditorSceneExportScope.exportFlaggedScenes()))));
+                assertEquals(EditorCommandResult.Status.EXECUTED, result.status());
+            } finally {
+                FakeMotionExporter.HOOK = null;
+            }
+            assertEquals(List.of(Boolean.TRUE, Boolean.TRUE, Boolean.TRUE), exportOnEdt);
+            // Scene 1 sees 0 staged temp files, Scene 2 sees 1, Scene 3 sees 2 (proving streaming write between hops).
+            assertEquals(List.of(0L, 1L, 2L), stagedCountsDuringExport);
+            assertEquals(1L, dispatchedSince(baseline, VerifiedMotionCommandExecutor.MOTION_BATCH_PLAN_LABEL));
+            assertEquals(3L, dispatchedSince(baseline, VerifiedMotionCommandExecutor.MOTION_BATCH_SCENE_LABEL));
+            assertTrue(Files.isRegularFile(streamDir.resolve("Intro.motion3.json")));
+            assertTrue(Files.isRegularFile(streamDir.resolve("Middle.motion3.json")));
+            assertTrue(Files.isRegularFile(streamDir.resolve("Outro.motion3.json")));
+            try (var files = Files.list(streamDir)) {
+                assertEquals(
+                        0L,
+                        files.filter(p -> p.getFileName().toString().endsWith(".tmp"))
+                                .count(),
+                        "all temporary staging files must be cleaned up after commit");
+            }
+
+            // 2. Serialization returning blank on 2nd scene -> FAILED, zero .motion3.json and zero .tmp left behind.
+            final Path blankFailDir = Files.createDirectories(tempDir.resolve("motion-blank-fail"));
+            FakeMotionExporter.HOOK =
+                    (doc, track) -> doc == s2 ? "   " : "{\"scene\":\"" + doc.source.sceneName + "\"}";
+            try {
+                final EditorCommandResult blankResult = ops.exportMotion(new ResolvedEditorFileCommand(
+                        EditorFileCommand.EXPORT_MOTION,
+                        blankFailDir.resolve("bundle.motion3.json"),
+                        EditorOverwritePolicy.REPLACE_EXISTING,
+                        true,
+                        Optional.of(motionOptions(EditorSceneExportScope.exportFlaggedScenes()))));
+                assertEquals(EditorCommandResult.Status.FAILED, blankResult.status());
+            } finally {
+                FakeMotionExporter.HOOK = null;
+            }
+            try (var files = Files.list(blankFailDir)) {
+                assertEquals(0L, files.count(), "blank serialization failure must leave no outputs or temp files");
+            }
+
+            // 3. Document closed between scene 1 and scene 2 -> INVALID_STATE, scene 2 never invoked, zero files left.
+            final Path closedDir = Files.createDirectories(tempDir.resolve("motion-closed-mid-batch"));
+            final List<String> exportedNames = new ArrayList<>();
+            FakeMotionExporter.HOOK = (doc, track) -> {
+                exportedNames.add(doc.source.sceneName);
+                if (doc == s1) {
+                    host.view.doc = null;
+                }
+                return "{\"scene\":\"" + doc.source.sceneName + "\"}";
+            };
+            try {
+                final EditorCommandResult closedResult = ops.exportMotion(new ResolvedEditorFileCommand(
+                        EditorFileCommand.EXPORT_MOTION,
+                        closedDir.resolve("bundle.motion3.json"),
+                        EditorOverwritePolicy.REPLACE_EXISTING,
+                        true,
+                        Optional.of(motionOptions(EditorSceneExportScope.exportFlaggedScenes()))));
+                assertEquals(EditorCommandResult.Status.INVALID_STATE, closedResult.status());
+            } finally {
+                FakeMotionExporter.HOOK = null;
+                host.setActiveScene(s1);
+            }
+            assertEquals(List.of("Intro"), exportedNames, "closed document must abort before invoking scene 2 export");
+            try (var files = Files.list(closedDir)) {
+                assertEquals(0L, files.count(), "mid-batch document close must clean up staged temp files");
+            }
+
+            // 4. Late REJECT_EXISTING conflict appearing during export -> REJECTED, no partial commit, zero temp files.
+            final Path lateConflictDir = Files.createDirectories(tempDir.resolve("motion-late-conflict"));
+            final Path conflictingTarget = lateConflictDir.resolve("Outro.motion3.json");
+            FakeMotionExporter.HOOK = (doc, track) -> {
+                if (doc == s2) {
+                    try {
+                        Files.writeString(conflictingTarget, "CONFLICT", StandardCharsets.UTF_8);
+                    } catch (IOException ex) {
+                        throw new IllegalStateException(ex);
+                    }
+                }
+                return "{\"scene\":\"" + doc.source.sceneName + "\"}";
+            };
+            try {
+                final EditorCommandResult conflictResult = ops.exportMotion(new ResolvedEditorFileCommand(
+                        EditorFileCommand.EXPORT_MOTION,
+                        lateConflictDir.resolve("bundle.motion3.json"),
+                        EditorOverwritePolicy.REJECT_EXISTING,
+                        true,
+                        Optional.of(motionOptions(EditorSceneExportScope.exportFlaggedScenes()))));
+                assertEquals(EditorCommandResult.Status.REJECTED, conflictResult.status());
+            } finally {
+                FakeMotionExporter.HOOK = null;
+            }
+            assertFalse(Files.exists(lateConflictDir.resolve("Intro.motion3.json")));
+            assertFalse(Files.exists(lateConflictDir.resolve("Middle.motion3.json")));
+            assertEquals("CONFLICT", Files.readString(conflictingTarget, StandardCharsets.UTF_8));
+            try (var files = Files.list(lateConflictDir)) {
+                assertEquals(
+                        0L,
+                        files.filter(p -> p.getFileName().toString().endsWith(".tmp"))
+                                .count(),
+                        "late REJECT_EXISTING conflict must clean up all temp files");
+            }
+
+            // 5. Worker thread interrupted before batch export -> FAILED, zero files left.
+            final Path interruptDir = Files.createDirectories(tempDir.resolve("motion-interrupted"));
+            Thread.currentThread().interrupt();
+            try {
+                final EditorCommandResult interruptedResult = ops.exportMotion(new ResolvedEditorFileCommand(
+                        EditorFileCommand.EXPORT_MOTION,
+                        interruptDir.resolve("bundle.motion3.json"),
+                        EditorOverwritePolicy.REPLACE_EXISTING,
+                        true,
+                        Optional.of(motionOptions(EditorSceneExportScope.exportFlaggedScenes()))));
+                assertEquals(EditorCommandResult.Status.FAILED, interruptedResult.status());
+            } finally {
+                Thread.interrupted();
+            }
+            try (var files = Files.list(interruptDir)) {
+                assertEquals(0L, files.count(), "interrupted batch export must leave no outputs or temp files");
+            }
+        }
+    }
+
+    private static long dispatchedSince(final java.util.Map<String, long[]> baseline, final String label) {
+        final long[] before = baseline.get(label);
+        final long[] after = dev.turboism.ui.host.EdtDispatch.labelSnapshot().get(label);
+        return (after == null ? 0L : after[0]) - (before == null ? 0L : before[0]);
+    }
+
     private static EditorMotionExportOptions motionOptions(final EditorSceneExportScope scope) {
         return new EditorMotionExportOptions(
                 EditorModelTrackTarget.first(),
@@ -672,6 +835,8 @@ final class MultiSceneBatchExportTest {
     }
 
     public static final class FakeMotionExporter {
+        static BiFunction<FakeSceneDoc, FakeModelTrack, String> HOOK;
+
         public FakeMotionExporter() {}
 
         public String exportJson(
@@ -686,6 +851,10 @@ final class MultiSceneBatchExportTest {
                 final boolean b1,
                 final boolean b2,
                 final boolean b3) {
+            final BiFunction<FakeSceneDoc, FakeModelTrack, String> hook = HOOK;
+            if (hook != null) {
+                return hook.apply(doc, track);
+            }
             return "{\"scene\":\"" + doc.source.sceneName + "\",\"track\":\"" + track.name + "\"}";
         }
     }
@@ -850,7 +1019,7 @@ final class MultiSceneBatchExportTest {
             this.animation.currentScene = doc.source;
         }
 
-        VerifiedEditorFileCommandOperations openOperations(final String cubismVersion) {
+        VerifiedMemberResolver openResolver(final String cubismVersion) {
             final String appOwner = FakeApp.class.getName().replace('.', '/');
             final String viewOwner = FakeSceneView.class.getName().replace('.', '/');
             final String contentOwner = FakeAnimationContent.class.getName().replace('.', '/');
@@ -1039,14 +1208,17 @@ final class MultiSceneBatchExportTest {
                                     + arrayListOwner + ";)Z",
                             StaticSelector.ACCESS_PUBLIC));
 
-            final VerifiedMemberResolver resolver = TestVerifiedResolvers.create(
+            return TestVerifiedResolvers.create(
                     cubismVersion,
                     "adapter.editor-ui.file-commands",
                     Set.of("cubism.editor-ui.file-commands"),
                     selectors,
                     MultiSceneBatchExportTest.class.getClassLoader());
+        }
+
+        VerifiedEditorFileCommandOperations openOperations(final String cubismVersion) {
             return new VerifiedEditorFileCommandOperations(
-                    resolver, null, "cubism.editor-command.file.app-controller.instance");
+                    openResolver(cubismVersion), null, "cubism.editor-command.file.app-controller.instance");
         }
     }
 }
