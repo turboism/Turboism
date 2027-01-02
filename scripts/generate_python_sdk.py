@@ -198,7 +198,12 @@ def main() -> int:
         if args.static_permission_manifest is not None
         else policy_manifests.static_permission_manifest
     )
-    validate_static_permission_manifest(members, by_name, static_manifest)
+    validate_static_permission_manifest(
+        members,
+        by_name,
+        static_manifest,
+        permission_policy_path=args.permission_policy,
+    )
     if args.static_permission_manifest_output is not None:
         args.static_permission_manifest_output.parent.mkdir(parents=True, exist_ok=True)
         args.static_permission_manifest_output.write_text(

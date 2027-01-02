@@ -28,7 +28,48 @@ final class SdkPermissionPolicyContractParsers {
 
     private SdkPermissionPolicyContractParsers() {}
 
-    static GatewayDomainPolicy parseGatewayDomains(final JsonNode node, final ClassLoader classLoader) {
+    static Set<Class<?>> parseTypeSet(final JsonNode node, final String context, final ClassLoader classLoader) {
+        if (node == null || !node.isArray() || node.isEmpty()) {
+            throw new IllegalStateException(
+                    "SDK permission policy contract '" + context + "' must be a non-empty JSON array");
+        }
+        final Set<Class<?>> types = new LinkedHashSet<>();
+        int index = 0;
+        for (final JsonNode item : node) {
+            if (item == null || !item.isTextual() || item.asText().isBlank()) {
+                throw new IllegalStateException(context + "[" + index + "] must be a non-blank class name");
+            }
+            final Class<?> resolved = SdkPermissionPolicyContract.resolveClass(item.asText(), classLoader);
+            if (!types.add(resolved)) {
+                throw new IllegalStateException("Duplicate entry in " + context + ": " + resolved.getName());
+            }
+            index++;
+        }
+        return Set.copyOf(types);
+    }
+
+    static void validateUnprivilegedTypeSets(
+            final Set<Class<?>> unprivilegedValueTypes,
+            final Set<Class<?>> unprivilegedInfrastructureTypes,
+            final Map<Class<?>, SdkPermissionPolicyContract.ServicePolicy> servicesByApi) {
+        for (final Class<?> valueType : unprivilegedValueTypes) {
+            if (unprivilegedInfrastructureTypes.contains(valueType)) {
+                throw new IllegalStateException("SDK permission policy type cannot be in both "
+                        + "unprivilegedValueTypes and unprivilegedInfrastructureTypes: "
+                        + valueType.getName());
+            }
+            final SdkPermissionPolicyContract.ServicePolicy conflicting = servicesByApi.get(valueType);
+            if (conflicting != null
+                    && (conflicting.topLevelService() || conflicting.serviceGate() || conflicting.gateway() != null)) {
+                throw new IllegalStateException("SDK permission policy unprivilegedValueTypes entry "
+                        + valueType.getName()
+                        + " conflicts with service policy");
+            }
+        }
+    }
+
+    static GatewayDomainPolicy parseGatewayDomains(
+            final JsonNode node, final Set<Class<?>> unprivilegedInfrastructureTypes, final ClassLoader classLoader) {
         if (node == null || !node.isObject()) {
             throw new IllegalStateException("SDK permission policy contract 'gatewayDomains' must be a JSON object");
         }
@@ -118,26 +159,6 @@ final class SdkPermissionPolicyContractParsers {
             idx++;
         }
 
-        final Set<Class<?>> unprivilegedInfra = new LinkedHashSet<>();
-        final JsonNode infraNode = node.get("unprivilegedInfrastructureTypes");
-        if (infraNode == null || !infraNode.isArray() || infraNode.isEmpty()) {
-            throw new IllegalStateException(
-                    "gatewayDomains.unprivilegedInfrastructureTypes must be a non-empty JSON array");
-        }
-        idx = 0;
-        for (final JsonNode item : infraNode) {
-            if (item == null || !item.isTextual() || item.asText().isBlank()) {
-                throw new IllegalStateException(
-                        "gatewayDomains.unprivilegedInfrastructureTypes[" + idx + "] must be a non-blank class name");
-            }
-            final Class<?> type = SdkPermissionPolicyContract.resolveClass(item.asText(), classLoader);
-            if (!unprivilegedInfra.add(type)) {
-                throw new IllegalStateException(
-                        "Duplicate gatewayDomains.unprivilegedInfrastructureTypes entry: " + type.getName());
-            }
-            idx++;
-        }
-
         final Map<String, UnavailableContextAccessor> unavailableAccessors = new LinkedHashMap<>();
         final JsonNode unavailNode = node.get("unavailableContextAccessors");
         if (unavailNode == null || !unavailNode.isArray()) {
@@ -163,7 +184,7 @@ final class SdkPermissionPolicyContractParsers {
                 List.copyOf(preFacade),
                 List.copyOf(postFacade),
                 Map.copyOf(facadeAccessors),
-                Set.copyOf(unprivilegedInfra),
+                Set.copyOf(unprivilegedInfrastructureTypes),
                 Map.copyOf(unavailableAccessors));
     }
 

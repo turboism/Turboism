@@ -70,8 +70,7 @@ final class GatewayPermissionPolicy {
                 || PluginServiceDirectory.class.isAssignableFrom(concreteClass)
                 || Registration.class.isAssignableFrom(concreteClass)
                 || DisposableScope.class.isAssignableFrom(concreteClass);
-        final Set<Class<?>> configuredUnprivilegedInfra =
-                GatewayPermissionPrimitives.POLICY_CONTRACT.gatewayDomains().unprivilegedInfrastructureTypes();
+        boolean declaredUnprivilegedValueType = false;
         final Set<String> publicSdkZeroArgTerminals = new LinkedHashSet<>();
 
         for (final Class<?> sdkType : publicSdkTypes) {
@@ -87,13 +86,19 @@ final class GatewayPermissionPolicy {
             if (!cubismSdkType && name.startsWith(GatewayPermissionPrimitives.CUBISM_SDK_PACKAGE_PREFIX)) {
                 cubismSdkType = true;
             }
-            if (!unprivilegedInfrastructure && configuredUnprivilegedInfra.contains(sdkType)) {
+            if (!unprivilegedInfrastructure
+                    && GatewayPermissionPrimitives.POLICY_CONTRACT.isUnprivilegedInfrastructureType(sdkType)) {
                 unprivilegedInfrastructure = true;
+            }
+            if (!declaredUnprivilegedValueType
+                    && GatewayPermissionPrimitives.POLICY_CONTRACT.isUnprivilegedValueType(sdkType)) {
+                declaredUnprivilegedValueType = true;
             }
             publicSdkZeroArgTerminals.addAll(GatewayPermissionPrimitives.collectZeroArgTerminals(sdkType));
         }
 
         final boolean isRecord = Record.class.isAssignableFrom(concreteClass);
+        final boolean isThrowable = Throwable.class.isAssignableFrom(concreteClass);
         final SdkPermissionPolicyContract.GatewayDomainPolicy domainPolicy =
                 GatewayPermissionPrimitives.POLICY_CONTRACT.gatewayDomains();
         final SdkPermissionPolicyContract.ServicePolicy preFacadeGateway =
@@ -113,8 +118,10 @@ final class GatewayPermissionPolicy {
         } else {
             cubismFacadeBeforeExplicitDomain = CubismFacade.class.isAssignableFrom(concreteClass);
             final SdkPermissionPolicyContract.PackagePrefixDomain postFacadeDomain =
-                    GatewayPermissionPrimitives.resolvePackagePrefixDomain(
-                            domainPolicy.postFacadePackageDomains(), publicSdkTypes, isRecord);
+                    (!isThrowable && !declaredUnprivilegedValueType)
+                            ? GatewayPermissionPrimitives.resolvePackagePrefixDomain(
+                                    domainPolicy.postFacadePackageDomains(), publicSdkTypes, isRecord)
+                            : null;
             if (postFacadeDomain != null) {
                 gatewayPolicy = null;
                 packagePrefixDomain = postFacadeDomain;
@@ -133,7 +140,9 @@ final class GatewayPermissionPolicy {
                 : Set.of();
 
         final boolean unprivilegedSdkValueType;
-        if (isRecord) {
+        if (declaredUnprivilegedValueType) {
+            unprivilegedSdkValueType = !topLevelService;
+        } else if (isRecord || isThrowable) {
             unprivilegedSdkValueType = !publicSdkTypes.isEmpty() && !topLevelService;
         } else if (Enum.class.isAssignableFrom(concreteClass)) {
             final Class<?> enumClass = concreteClass.isEnum() ? concreteClass : concreteClass.getSuperclass();
@@ -207,8 +216,9 @@ final class GatewayPermissionPolicy {
         HandleCapabilityScope resultScope = null;
         if (entry != null) {
             if (entry.denyInNarrowed() && narrowed) {
+                final String callKind = staticCall ? "static method" : "constructor";
                 throw new CubismPermissionException(
-                        "Narrowed script session denied static method " + owner + "#" + member);
+                        "Narrowed script session denied " + callKind + " " + owner + "#" + member);
             }
             for (final String permissionId : entry.requiredAllPermissions()) {
                 requirePermission(grantedPermissionIds, permissionId);
@@ -245,9 +255,14 @@ final class GatewayPermissionPolicy {
                                     + "#"
                                     + member);
                 }
-                if (argScope != null && argScope.readOnly() && entry != null && !entry.readOnly()) {
+                if (!metadata.unprivilegedSdkValueType()
+                        && argScope != null
+                        && argScope.readOnly()
+                        && entry != null
+                        && !entry.readOnly()) {
+                    final String callKind = staticCall ? "static method" : "constructor";
                     throw new CubismPermissionException(
-                            "Read-only capability scope denied non-read-only static method " + owner + "#" + member);
+                            "Read-only capability scope denied non-read-only " + callKind + " " + owner + "#" + member);
                 }
                 final boolean privileged = isPrivilegedStaticArgument(metadata, argScope);
                 if (privileged) {

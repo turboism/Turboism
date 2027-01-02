@@ -133,11 +133,13 @@ final class SdkPermissionPolicyConsistencyTest {
             validateManifestPermissionArray(entry.get("requiredAnyPermissions"));
             final String owner = entry.path("owner").asText("");
             final String method = entry.path("method").asText("");
-            if ("openCallback".equals(method) && owner.endsWith("$Before")) {
+            if (("openCallback".equals(method) || "<init>".equals(method)) && owner.endsWith("$Before")) {
                 final String binaryName = owner.replace('/', '.');
                 assertTrue(
                         declaredEventTypes.contains(binaryName),
-                        () -> "Static manifest openCallback owner "
+                        () -> "Static manifest "
+                                + method
+                                + " owner "
                                 + binaryName
                                 + " must also be governed by sdk-permission-policy.json events");
             }
@@ -216,6 +218,45 @@ final class SdkPermissionPolicyConsistencyTest {
                   "events": { "rootSupertypes": [], "exactRules": [], "assignableRules": [], "coversRules": [] }
                 }
                 """, "Inconsistent READ access paired with write-only permission");
+
+        assertInvalidContract("""
+                {
+                  "format": "turboism.sdk-permission-policy/v1",
+                  "schemaVersion": 1,
+                  "services": [
+                    { "api": "dev.turboism.sdk.performance.PerformanceProbeService", "serviceGate": false, "topLevelService": true }
+                  ],
+                  "events": {
+                    "rootSupertypes": ["dev.turboism.sdk.event.TurboismEvent"],
+                    "exactRules": [{"eventType": "dev.turboism.sdk.action.ActionInvocationEvent$BeforeVeto", "permissions": ["turboism.action.invocation.intercept"]}],
+                    "assignableRules": [{"eventType": "dev.turboism.sdk.cubism.event.ParameterValueEvent$Before", "permissions": ["turboism.cubism.model.intercept"]}],
+                    "coversRules": [{"eventType": "dev.turboism.sdk.action.ActionInvocationEvent", "permissions": ["turboism.action.invocation.observe"]}]
+                  },
+                  "unprivilegedValueTypes": ["dev.turboism.sdk.ui.UiInlineLabel"],
+                  "unprivilegedInfrastructureTypes": ["dev.turboism.sdk.ui.UiInlineLabel"]
+                }
+                """, "cannot be in both unprivilegedValueTypes and unprivilegedInfrastructureTypes");
+    }
+
+    @Test
+    void declarativeUnprivilegedTypeListsAreDisjointAndConsistent() {
+        final SdkPermissionPolicyContract contract = SdkPermissionPolicyContract.loadDefault();
+        assertFalse(contract.unprivilegedValueTypes().isEmpty());
+        assertFalse(contract.unprivilegedInfrastructureTypes().isEmpty());
+        for (final Class<?> valueType : contract.unprivilegedValueTypes()) {
+            assertFalse(
+                    contract.unprivilegedInfrastructureTypes().contains(valueType),
+                    () -> "Type must not appear in both unprivileged lists: " + valueType.getName());
+            assertTrue(
+                    contract.unprivilegedStaticParamTypes().contains(valueType),
+                    () -> "Unprivileged value type must be allowed as static param: " + valueType.getName());
+        }
+        assertFalse(
+                contract.unprivilegedStaticParamTypes().contains(dev.turboism.sdk.plugin.PluginContext.class),
+                "PluginContext must remain privileged for static method and constructor arguments");
+        assertFalse(
+                contract.unprivilegedStaticParamTypes().contains(dev.turboism.sdk.plugin.PluginServiceDirectory.class),
+                "PluginServiceDirectory must remain privileged for static method and constructor arguments");
     }
 
     @Test

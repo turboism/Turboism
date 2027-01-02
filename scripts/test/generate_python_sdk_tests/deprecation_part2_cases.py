@@ -567,12 +567,19 @@ class RuntimeDeprecationWarningPart2Test(_RuntimeDeprecationWarningBase):
                 "()Ldev/turboism/sdk/cubism/export/RuntimeExportPreflightOptions;",
                 is_static=True,
             ),
+            _make_member(
+                2,
+                engine.name,
+                "<init>",
+                "(Ldev/turboism/sdk/cubism/CubismFacade;)V",
+                is_constructor=True,
+            ),
         ]
 
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
 
-            # Valid manifest passes
+            # Valid manifest passes (covers both static method and privileged constructor)
             valid_path = tmp_path / "valid.json"
             valid_path.write_text(
                 json.dumps(
@@ -583,7 +590,13 @@ class RuntimeDeprecationWarningPart2Test(_RuntimeDeprecationWarningBase):
                                 "owner": "dev/turboism/sdk/cubism/export/RuntimeExportPreflightEngine",
                                 "method": "evaluate",
                                 "requiredAllPermissions": ["turboism.cubism.model.read"],
-                            }
+                            },
+                            {
+                                "owner": "dev/turboism/sdk/cubism/export/RuntimeExportPreflightEngine",
+                                "method": "<init>",
+                                "argCount": 1,
+                                "requiredAllPermissions": ["turboism.cubism.model.read"],
+                            },
                         ],
                     }
                 ),
@@ -592,7 +605,7 @@ class RuntimeDeprecationWarningPart2Test(_RuntimeDeprecationWarningBase):
             valid_manifest = gen.load_static_permission_manifest(valid_path)
             gen.validate_static_permission_manifest(members, by_name, valid_manifest)
 
-            # Missing entry for privileged static method fails closed
+            # Missing entries for privileged static method and constructor fail closed
             empty_path = tmp_path / "empty.json"
             empty_path.write_text(
                 json.dumps({"schemaVersion": 1, "entries": []}),
@@ -602,8 +615,9 @@ class RuntimeDeprecationWarningPart2Test(_RuntimeDeprecationWarningBase):
             with self.assertRaises(ValueError) as missing_ctx:
                 gen.validate_static_permission_manifest(members, by_name, empty_manifest)
             self.assertIn("RuntimeExportPreflightEngine#evaluate", str(missing_ctx.exception))
+            self.assertIn("RuntimeExportPreflightEngine#<init>", str(missing_ctx.exception))
 
-            # Stale entry pointing to nonexistent method fails closed
+            # Stale entries pointing to nonexistent method or constructor arity fail closed
             stale_path = tmp_path / "stale.json"
             stale_path.write_text(
                 json.dumps(
@@ -613,6 +627,18 @@ class RuntimeDeprecationWarningPart2Test(_RuntimeDeprecationWarningBase):
                             {
                                 "owner": "dev/turboism/sdk/cubism/export/RuntimeExportPreflightEngine",
                                 "method": "evaluate",
+                                "requiredAllPermissions": ["turboism.cubism.model.read"],
+                            },
+                            {
+                                "owner": "dev/turboism/sdk/cubism/export/RuntimeExportPreflightEngine",
+                                "method": "<init>",
+                                "argCount": 1,
+                                "requiredAllPermissions": ["turboism.cubism.model.read"],
+                            },
+                            {
+                                "owner": "dev/turboism/sdk/cubism/export/RuntimeExportPreflightEngine",
+                                "method": "<init>",
+                                "argCount": 9,
                                 "requiredAllPermissions": ["turboism.cubism.model.read"],
                             },
                             {
@@ -629,6 +655,7 @@ class RuntimeDeprecationWarningPart2Test(_RuntimeDeprecationWarningBase):
             with self.assertRaises(ValueError) as stale_ctx:
                 gen.validate_static_permission_manifest(members, by_name, stale_manifest)
             self.assertIn("DeletedHelper#gone", str(stale_ctx.exception))
+            self.assertIn("RuntimeExportPreflightEngine#<init>/9", str(stale_ctx.exception))
 
     def test_root_module_declares_explicit_all_pyi_reexports_and_python_docstring(self) -> None:
         plugin_cls = _make_class("dev/turboism/sdk/plugin/DemoPlugin")

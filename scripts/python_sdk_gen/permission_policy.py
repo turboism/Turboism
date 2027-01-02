@@ -20,6 +20,67 @@ if TYPE_CHECKING:
     from sdk_api_baseline_model import ClassInfo
 
 
+_CORE_PRIVILEGED_CONTEXT_TYPES = frozenset(
+    {
+        "dev.turboism.sdk.plugin.PluginContext",
+        "dev.turboism.sdk.plugin.PluginServiceDirectory",
+    }
+)
+
+
+def load_unprivileged_static_param_types(path: Path) -> frozenset[str]:
+    """Load unprivileged SDK static/constructor parameter types from sdk-permission-policy.json."""
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        raise ValueError(f"Permission policy {path} must be a JSON object")
+    value_types = raw.get("unprivilegedValueTypes")
+    infra_types = raw.get("unprivilegedInfrastructureTypes")
+    if not isinstance(value_types, list) or not all(isinstance(t, str) and t for t in value_types):
+        raise ValueError(
+            f"Permission policy {path} must declare non-empty 'unprivilegedValueTypes'"
+        )
+    if not isinstance(infra_types, list) or not all(isinstance(t, str) and t for t in infra_types):
+        raise ValueError(
+            f"Permission policy {path} must declare non-empty 'unprivilegedInfrastructureTypes'"
+        )
+    top_level_services: set[str] = set(_CORE_PRIVILEGED_CONTEXT_TYPES)
+    services = raw.get("services", [])
+    if isinstance(services, list):
+        for entry in services:
+            if isinstance(entry, dict) and entry.get("topLevelService") is True:
+                api = entry.get("api")
+                if isinstance(api, str) and api:
+                    top_level_services.add(api)
+
+    allowed: set[str] = {name.replace(".", "/") for name in value_types}
+    for name in infra_types:
+        if name not in top_level_services:
+            allowed.add(name.replace(".", "/"))
+    return frozenset(allowed)
+
+
+def serialize_static_permission_manifest(manifest: StaticPermissionManifest) -> str:
+    """Serialize a validated StaticPermissionManifest to canonical JSON."""
+    all_entries = sorted(
+        list(manifest.by_owner_method.values()) + list(manifest.by_owner_method_arity.values()),
+        key=lambda e: (e.owner, e.method, -1 if e.arg_count is None else e.arg_count),
+    )
+    rendered: list[dict[str, Any]] = []
+    for entry in all_entries:
+        item: dict[str, Any] = {"owner": entry.owner, "method": entry.method}
+        if entry.arg_count is not None:
+            item["argCount"] = entry.arg_count
+        if entry.required_all_permissions:
+            item["requiredAllPermissions"] = list(entry.required_all_permissions)
+        if entry.required_any_permissions:
+            item["requiredAnyPermissions"] = list(entry.required_any_permissions)
+        if entry.deny_in_narrowed:
+            item["denyInNarrowed"] = True
+        item["readOnly"] = entry.read_only
+        rendered.append(item)
+    return json.dumps({"schemaVersion": 1, "entries": rendered}, indent=2) + "\n"
+
+
 @dataclass(frozen=True)
 class PermissionPolicyDerivedManifests:
     """Read-only, static-permission, and thread-affinity views derived from sdk-permission-policy.json."""

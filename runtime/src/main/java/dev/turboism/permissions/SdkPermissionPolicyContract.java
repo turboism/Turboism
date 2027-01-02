@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import dev.turboism.runtime.json.RuntimeJson;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.permission.PermissionIds;
+import dev.turboism.sdk.plugin.PluginContext;
+import dev.turboism.sdk.plugin.PluginServiceDirectory;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -46,6 +48,9 @@ public final class SdkPermissionPolicyContract {
     private final Map<Class<?>, CubismEntityPolicy> cubismEntitiesByApi;
     private final List<StaticMethodRule> staticMethods;
     private final List<ThreadAffinityRule> threadAffinityRules;
+    private final Set<Class<?>> unprivilegedValueTypes;
+    private final Set<Class<?>> unprivilegedInfrastructureTypes;
+    private final Set<Class<?>> unprivilegedStaticParamTypes;
 
     private SdkPermissionPolicyContract(
             final List<ServiceGate> serviceGateRows,
@@ -56,7 +61,9 @@ public final class SdkPermissionPolicyContract {
             final GatewayDomainPolicy gatewayDomains,
             final Map<Class<?>, CubismEntityPolicy> cubismEntitiesByApi,
             final List<StaticMethodRule> staticMethods,
-            final List<ThreadAffinityRule> threadAffinityRules) {
+            final List<ThreadAffinityRule> threadAffinityRules,
+            final Set<Class<?>> unprivilegedValueTypes,
+            final Set<Class<?>> unprivilegedInfrastructureTypes) {
         this.serviceGateRows = List.copyOf(serviceGateRows);
         this.servicesByApi = Map.copyOf(servicesByApi);
         this.preFacadeGatewayPolicies = List.copyOf(preFacadeGatewayPolicies);
@@ -66,6 +73,20 @@ public final class SdkPermissionPolicyContract {
         this.cubismEntitiesByApi = Map.copyOf(cubismEntitiesByApi);
         this.staticMethods = List.copyOf(staticMethods);
         this.threadAffinityRules = List.copyOf(threadAffinityRules);
+        this.unprivilegedValueTypes = Set.copyOf(unprivilegedValueTypes);
+        this.unprivilegedInfrastructureTypes = Set.copyOf(unprivilegedInfrastructureTypes);
+        final Set<Class<?>> staticParamTypes = new LinkedHashSet<>(this.unprivilegedValueTypes);
+        for (final Class<?> infraType : this.unprivilegedInfrastructureTypes) {
+            if (infraType == PluginContext.class || infraType == PluginServiceDirectory.class) {
+                continue;
+            }
+            final ServicePolicy policy = this.servicesByApi.get(infraType);
+            if (policy != null && policy.topLevelService()) {
+                continue;
+            }
+            staticParamTypes.add(infraType);
+        }
+        this.unprivilegedStaticParamTypes = Set.copyOf(staticParamTypes);
     }
 
     /**
@@ -142,8 +163,14 @@ public final class SdkPermissionPolicyContract {
         }
 
         final EventPolicy events = parseEventPolicy(root.get("events"), classLoader);
-        final GatewayDomainPolicy gatewayDomains =
-                SdkPermissionPolicyContractParsers.parseGatewayDomains(root.get("gatewayDomains"), classLoader);
+        final Set<Class<?>> unprivilegedValueTypes = SdkPermissionPolicyContractParsers.parseTypeSet(
+                root.get("unprivilegedValueTypes"), "unprivilegedValueTypes", classLoader);
+        final Set<Class<?>> unprivilegedInfrastructureTypes = SdkPermissionPolicyContractParsers.parseTypeSet(
+                root.get("unprivilegedInfrastructureTypes"), "unprivilegedInfrastructureTypes", classLoader);
+        SdkPermissionPolicyContractParsers.validateUnprivilegedTypeSets(
+                unprivilegedValueTypes, unprivilegedInfrastructureTypes, byApi);
+        final GatewayDomainPolicy gatewayDomains = SdkPermissionPolicyContractParsers.parseGatewayDomains(
+                root.get("gatewayDomains"), unprivilegedInfrastructureTypes, classLoader);
         final Map<Class<?>, CubismEntityPolicy> cubismEntities =
                 SdkPermissionPolicyContractParsers.parseCubismEntities(root.get("cubismEntities"), classLoader);
         final List<StaticMethodRule> staticMethods =
@@ -159,7 +186,9 @@ public final class SdkPermissionPolicyContract {
                 gatewayDomains,
                 cubismEntities,
                 staticMethods,
-                threadAffinity);
+                threadAffinity,
+                unprivilegedValueTypes,
+                unprivilegedInfrastructureTypes);
     }
 
     private static SdkPermissionPolicyContract loadFromResource() {
@@ -302,6 +331,56 @@ public final class SdkPermissionPolicyContract {
      */
     public List<ThreadAffinityRule> threadAffinityRules() {
         return threadAffinityRules;
+    }
+
+    /**
+     * Returns all SDK types declared as unprivileged pure value objects or in-memory builders.
+     *
+     * @return immutable set of unprivileged value types
+     */
+    public Set<Class<?>> unprivilegedValueTypes() {
+        return unprivilegedValueTypes;
+    }
+
+    /**
+     * Returns whether {@code type} is declared in {@code unprivilegedValueTypes}.
+     *
+     * @param type SDK class or interface
+     * @return {@code true} when declared as an unprivileged value type
+     */
+    public boolean isUnprivilegedValueType(final Class<?> type) {
+        return type != null && unprivilegedValueTypes.contains(type);
+    }
+
+    /**
+     * Returns all SDK types declared as unprivileged core infrastructure.
+     *
+     * @return immutable set of unprivileged infrastructure types
+     */
+    public Set<Class<?>> unprivilegedInfrastructureTypes() {
+        return unprivilegedInfrastructureTypes;
+    }
+
+    /**
+     * Returns whether {@code type} is declared in {@code unprivilegedInfrastructureTypes}.
+     *
+     * @param type SDK class or interface
+     * @return {@code true} when declared as an unprivileged infrastructure type
+     */
+    public boolean isUnprivilegedInfrastructureType(final Class<?> type) {
+        return type != null && unprivilegedInfrastructureTypes.contains(type);
+    }
+
+    /**
+     * Returns all unprivileged SDK types that may be passed as static-method or constructor
+     * arguments without requiring a static permission manifest entry (all
+     * {@code unprivilegedValueTypes} plus non-top-level, non-context/directory
+     * {@code unprivilegedInfrastructureTypes}).
+     *
+     * @return immutable set of unprivileged static/constructor parameter types
+     */
+    public Set<Class<?>> unprivilegedStaticParamTypes() {
+        return unprivilegedStaticParamTypes;
     }
 
     private static ServicePolicy parseServicePolicy(

@@ -23,9 +23,8 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Unprivileged infrastructure inventory, event payload mutation enforcement, appearance-model
- * package-prefix fallback, and standalone context narrowing delegates for
- * {@link GatewayPermissionPolicy}.
+ * Event payload mutation enforcement, appearance-model package-prefix fallback, and standalone
+ * context narrowing delegates for {@link GatewayPermissionPolicy}.
  */
 final class GatewayHostUiDomainPolicy {
 

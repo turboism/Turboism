@@ -16,7 +16,13 @@ from python_sdk_gen.permission_policy import (
     load_permission_policy_manifests as _load_permission_policy_manifests_impl,
 )
 from python_sdk_gen.permission_policy import (
+    load_unprivileged_static_param_types as _load_unprivileged_static_param_types_impl,
+)
+from python_sdk_gen.permission_policy import (
     merge_read_only_manifest_with_policy as _merge_read_only_manifest_with_policy_impl,
+)
+from python_sdk_gen.permission_policy import (
+    serialize_static_permission_manifest as serialize_static_permission_manifest,
 )
 from python_sdk_gen.permission_policy import (
     validate_thread_affinity_manifest as validate_thread_affinity_manifest,
@@ -275,28 +281,6 @@ DEFAULT_PERMISSION_POLICY_PATH = (
     / "turboism"
     / "permissions"
     / "sdk-permission-policy.json"
-)
-_UNPRIVILEGED_STATIC_PARAM_TYPES = frozenset(
-    {
-        "dev/turboism/sdk/action/ActionRegistry$ActionContext",
-        "dev/turboism/sdk/cubism/model/AnimationKeyframe",
-        "dev/turboism/sdk/diagnostics/DiagnosticReport",
-        "dev/turboism/sdk/geometry/ConstrainedDelaunay$DomainFilter",
-        "dev/turboism/sdk/hostread/AsyncHostReadValue",
-        "dev/turboism/sdk/io/BoundedLineReader",
-        "dev/turboism/sdk/plugin/CancellationToken",
-        "dev/turboism/sdk/plugin/DisposableScope",
-        "dev/turboism/sdk/plugin/PluginDescriptor",
-        "dev/turboism/sdk/plugin/PluginLogger",
-        "dev/turboism/sdk/plugin/PluginPaths",
-        "dev/turboism/sdk/plugin/PluginPermission",
-        "dev/turboism/sdk/plugin/Registration",
-        "dev/turboism/sdk/ui/PanelView",
-        "dev/turboism/sdk/ui/SelectionTableFooter",
-        "dev/turboism/sdk/ui/UiInlineLabel",
-        "dev/turboism/sdk/ui/UiInlineLabel$Run",
-        "dev/turboism/sdk/ui/UiScheduler",
-    }
 )
 _CUBISM_INTERNAL_PREFIX = "dev/turboism/sdk/cubism/"
 _PURE_BUILDER_FORBIDDEN_PARAM_TYPES = frozenset(
@@ -568,26 +552,11 @@ def load_static_permission_manifest(
     return _parse_static_permission_entries(entries, str(path), source_path=path)
 
 
-def serialize_static_permission_manifest(manifest: StaticPermissionManifest) -> str:
-    """Serialize a validated StaticPermissionManifest to canonical JSON."""
-    all_entries: list[StaticPermissionEntry] = sorted(
-        list(manifest.by_owner_method.values()) + list(manifest.by_owner_method_arity.values()),
-        key=lambda e: (e.owner, e.method, -1 if e.arg_count is None else e.arg_count),
-    )
-    rendered: list[dict[str, Any]] = []
-    for entry in all_entries:
-        item: dict[str, Any] = {"owner": entry.owner, "method": entry.method}
-        if entry.arg_count is not None:
-            item["argCount"] = entry.arg_count
-        if entry.required_all_permissions:
-            item["requiredAllPermissions"] = list(entry.required_all_permissions)
-        if entry.required_any_permissions:
-            item["requiredAnyPermissions"] = list(entry.required_any_permissions)
-        if entry.deny_in_narrowed:
-            item["denyInNarrowed"] = True
-        item["readOnly"] = entry.read_only
-        rendered.append(item)
-    return json.dumps({"schemaVersion": 1, "entries": rendered}, indent=2) + "\n"
+def load_unprivileged_static_param_types(
+    path: Path = DEFAULT_PERMISSION_POLICY_PATH,
+) -> frozenset[str]:
+    """Load unprivileged SDK static/constructor parameter types from sdk-permission-policy.json."""
+    return _load_unprivileged_static_param_types_impl(path)
 
 
 def _is_throwable_class(cls: ClassInfo, by_name: dict[str, ClassInfo]) -> bool:
@@ -609,29 +578,46 @@ def _is_throwable_class(cls: ClassInfo, by_name: dict[str, ClassInfo]) -> bool:
 def _is_privileged_static_param_internal_name(
     internal_name: str,
     by_name: dict[str, ClassInfo],
+    unprivileged_types: frozenset[str],
 ) -> bool:
     if not internal_name.startswith("dev/turboism/sdk/"):
         return False
-    if internal_name in _UNPRIVILEGED_STATIC_PARAM_TYPES:
+    if internal_name in unprivileged_types:
         return False
     cls = by_name.get(internal_name)
     if cls is None:
         return False
     if cls.is_record or bool(cls.access & ACC_ENUM):
         return False
-    if _is_throwable_class(cls, by_name):
-        return False
-    return True
+    return not _is_throwable_class(cls, by_name)
+
+
+def _collect_descriptor_internal_names(desc: Any, sink: list[str]) -> None:
+    raw_type = getattr(desc, "raw_type", None)
+    base = getattr(raw_type, "internal_name", None) if raw_type is not None else None
+    if base:
+        sink.append(base)
+    for type_arg in getattr(desc, "type_args", ()):
+        _collect_descriptor_internal_names(type_arg, sink)
 
 
 def _member_privileged_param_types(
     member: AdmittedMember,
     by_name: dict[str, ClassInfo],
+    unprivileged_types: frozenset[str],
 ) -> list[str]:
+    candidates: list[str] = []
+    if member.param_type_descriptors:
+        for desc in member.param_type_descriptors:
+            _collect_descriptor_internal_names(desc, candidates)
+    else:
+        for ptype in member.params:
+            base = ptype.internal_name if hasattr(ptype, "internal_name") else None
+            if base:
+                candidates.append(base)
     found: list[str] = []
-    for ptype in member.params:
-        base = ptype.internal_name if hasattr(ptype, "internal_name") else None
-        if base and _is_privileged_static_param_internal_name(base, by_name):
+    for base in candidates:
+        if _is_privileged_static_param_internal_name(base, by_name, unprivileged_types):
             found.append(base)
     return found
 
@@ -640,18 +626,27 @@ def validate_static_permission_manifest(
     members: list[AdmittedMember],
     by_name: dict[str, ClassInfo],
     manifest: StaticPermissionManifest,
+    *,
+    permission_policy_path: Path = DEFAULT_PERMISSION_POLICY_PATH,
 ) -> None:
-    """Validate that every privileged static method is declared and no manifest entries are stale."""
+    """Validate that every privileged static method and constructor is declared and no entries are stale."""
+    unprivileged_types = load_unprivileged_static_param_types(permission_policy_path)
     matched_keys: set[tuple[str, str, int | None]] = set()
     unregistered: list[str] = []
 
     for m in members:
-        if not m.is_static or m.is_field_getter:
+        if (not m.is_static and not m.is_constructor) or m.is_field_getter:
             continue
+        if m.is_constructor:
+            owner_cls = by_name.get(m.owner_internal)
+            if owner_cls is not None and (
+                owner_cls.is_record or _is_throwable_class(owner_cls, by_name)
+            ):
+                continue
         entry, matched_key = manifest.lookup(m.owner_internal, m.name, len(m.params))
         if matched_key is not None:
             matched_keys.add(matched_key)
-        privileged_params = _member_privileged_param_types(m, by_name)
+        privileged_params = _member_privileged_param_types(m, by_name, unprivileged_types)
         if privileged_params and entry is None:
             unregistered.append(
                 f"{m.owner_internal}#{m.name}{m.descriptor} (privileged params: {', '.join(privileged_params)})"
@@ -673,9 +668,9 @@ def validate_static_permission_manifest(
     if unregistered:
         formatted_missing = "\n".join(f"  - {sig}" for sig in sorted(unregistered))
         errors.append(
-            "Unregistered static SDK methods accepting privileged handle parameters "
+            "Unregistered static SDK methods or constructors accepting privileged handle parameters "
             f"({len(unregistered)}):\n{formatted_missing}\n"
-            "Register each method in scripts/python-sdk-static-permission-manifest.json."
+            "Register each entry in scripts/python-sdk-static-permission-manifest.json."
         )
     if errors:
         raise ValueError("\n\n".join(errors))
