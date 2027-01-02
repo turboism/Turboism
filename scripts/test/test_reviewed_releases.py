@@ -536,6 +536,25 @@ class JoglSetAndDriftGateTest(unittest.TestCase):
         self.assertEqual([], gate.inventory_check(ROOT))
         self.assertEqual([], gate.r3_check_version_constant_gates(ROOT))
 
+    def test_live_architecture_doc_contract_anchors(self):
+        persistence_doc = (ROOT / "docs/architecture/PERSISTENCE_FORMAT_INVENTORY.md").read_text(
+            encoding="utf-8"
+        )
+        validator_rel = "runtime/src/main/java/dev/turboism/config/RuntimeConfigValidator.java"
+        self.assertTrue((ROOT / validator_rel).is_file())
+        self.assertIn(validator_rel, persistence_doc)
+        self.assertIn("optimizationDefaultsVersion", persistence_doc)
+        self.assertIn("CURRENT_OPTIMIZATION_DEFAULTS_VERSION", persistence_doc)
+
+        module_contracts = (ROOT / "docs/architecture/MODULE_CONTRACTS.md").read_text(
+            encoding="utf-8"
+        )
+        inventory_doc = (ROOT / gate.INVENTORY_PATH).read_text(encoding="utf-8")
+        for doc_text in (module_contracts, inventory_doc):
+            self.assertIn("turboism.host-table/v3", doc_text)
+            self.assertIn("host-symbols/", doc_text)
+            self.assertIn("base-tables/", doc_text)
+
     def test_inventory_check_rejects_missing_path_and_stale_candidate(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

@@ -54,10 +54,33 @@ apply(from = "gradle/verification/release-gates.gradle.kts")
 val productionClasses =
     subprojects.filterNot { it.path == ":testing:integration-tests" }.map { "${it.path}:classes" }
 
+// Partition tokens keep plugin discovery dynamic while two CI shards share the complete closure.
+val nonPluginProductionClasses =
+    subprojects
+        .filterNot { it.path == ":testing:integration-tests" || it.path.startsWith(":plugins:") }
+        .map { "${it.path}:classes" }
+
+val pluginProductionClasses =
+    subprojects
+        .filter { it.path != ":testing:integration-tests" && it.path.startsWith(":plugins:") }
+        .map { "${it.path}:classes" }
+
 // Task-graph time is after every project is evaluated, so a provider can inspect subproject tasks
 // without forcing an evaluation order at configuration time.
 val ordinaryTestTasks = provider {
     subprojects.filter { it.tasks.findByName("test") != null }.map { "${it.path}:test" }
+}
+
+val nonPluginTestTasks = provider {
+    subprojects
+        .filter { !it.path.startsWith(":plugins:") && it.tasks.findByName("test") != null }
+        .map { "${it.path}:test" }
+}
+
+val pluginTestTasks = provider {
+    subprojects
+        .filter { it.path.startsWith(":plugins:") && it.tasks.findByName("test") != null }
+        .map { "${it.path}:test" }
 }
 
 val spotlessCheckTasks = provider {
@@ -94,7 +117,11 @@ val allPluginJavadocTasks = provider {
 val gateTokens: Map<String, Any> =
     mapOf(
         "@all-module-classes" to productionClasses,
+        "@non-plugin-module-classes" to nonPluginProductionClasses,
+        "@plugin-module-classes" to pluginProductionClasses,
         "@all-module-tests" to ordinaryTestTasks,
+        "@non-plugin-module-tests" to nonPluginTestTasks,
+        "@plugin-module-tests" to pluginTestTasks,
         "@all-module-spotless" to spotlessCheckTasks,
         "@shared-plugin-javadoc" to sharedPluginJavadocTasks,
         "@all-plugin-javadoc" to allPluginJavadocTasks,

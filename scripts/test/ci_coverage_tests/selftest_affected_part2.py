@@ -124,7 +124,7 @@ def self_test_affected_selector_part2(select_affected_tests) -> None:
 
     bad_writer_missing_cleanup_yaml = (
         "jobs:\n"
-        "  dev-check:\n"
+        "  dev-check-runtime-integration:\n"
         "    runs-on: ubuntu-24.04\n"
         "    steps:\n"
         "      - name: Set up Gradle\n"
@@ -139,7 +139,7 @@ def self_test_affected_selector_part2(select_affected_tests) -> None:
 
     bad_writer_on_success_cleanup_yaml = (
         "jobs:\n"
-        "  dev-check:\n"
+        "  dev-check-runtime-integration:\n"
         "    runs-on: ubuntu-24.04\n"
         "    steps:\n"
         "      - name: Set up Gradle\n"
@@ -167,7 +167,7 @@ def self_test_affected_selector_part2(select_affected_tests) -> None:
 
     bad_writer_unrestricted_write_yaml = (
         "jobs:\n"
-        "  dev-check:\n"
+        "  dev-check-runtime-integration:\n"
         "    runs-on: ubuntu-24.04\n"
         "    steps:\n"
         "      - name: Set up Gradle\n"
@@ -185,7 +185,7 @@ def self_test_affected_selector_part2(select_affected_tests) -> None:
 
     good_writer_yaml = (
         "jobs:\n"
-        "  dev-check:\n"
+        "  dev-check-runtime-integration:\n"
         "    runs-on: ubuntu-24.04\n"
         "    steps:\n"
         "      - name: Set up Gradle\n"
@@ -195,11 +195,16 @@ def self_test_affected_selector_part2(select_affected_tests) -> None:
         "          cache-cleanup: always\n"
     )
     assert check_workflows.audit_workflow_text(good_writer_yaml, ".github/workflows/ci.yml") == []
+    former_writer_yaml = good_writer_yaml.replace("dev-check-runtime-integration", "dev-check")
+    assert any(
+        "cache-read-only: true" in v
+        for v in check_workflows.audit_workflow_text(former_writer_yaml, ".github/workflows/ci.yml")
+    ), "the aggregator job must not write the Gradle cache"
 
     # Verify CI uses the CI-only init script and event-driven cache pruning workflow contract.
     ci_text = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
     assert "cache-cleanup: always" in ci_text
-    assert ci_text.count("--init-script gradle/init-ci-cache.gradle.kts") == 2
+    assert ci_text.count("--init-script gradle/init-ci-cache.gradle.kts") == 3
     init_cache_script = (ROOT / "gradle/init-ci-cache.gradle.kts").read_text(encoding="utf-8")
     assert "buildCache.setRemoveUnusedEntriesAfterDays(1)" in init_cache_script
 
