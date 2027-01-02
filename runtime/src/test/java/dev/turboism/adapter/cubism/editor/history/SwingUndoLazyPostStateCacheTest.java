@@ -2419,4 +2419,221 @@ final class SwingUndoLazyPostStateCacheTest {
             return "Edit Scene Blending";
         }
     }
+
+    @Test
+    void templateTransformAddEditTipRemainsPartialUntilUndoPopulatesAfterFieldThenRetainsFullAcrossRedo() {
+        final String affineDesc = "L" + EditorTestFixtures.internal(LazyTemplateAffine.class) + ";";
+        final VerifiedMemberResolver swingResolver = TestVerifiedResolvers.create(
+                VERSION,
+                EditorSwingHistorySliceLoader.ADAPTER_SLICE_ID,
+                Set.of(EditorSwingHistorySliceLoader.CAPABILITY_SWING_SEMANTIC_READ),
+                Map.of(EditorSwingHistorySliceLoader.CAPABILITY_SWING_SEMANTIC_READ, List.of()),
+                List.of(
+                        StaticSelector.classSelector(
+                                EditorSwingHistorySliceLoader.TEMPLATE_TRANSFORM_EDIT_CLASS_ALIAS,
+                                EditorTestFixtures.internal(LazyTemplateEdit.class)),
+                        StaticSelector.field(
+                                EditorSwingHistorySliceLoader.TEMPLATE_TRANSFORM_EDIT_TARGET_ALIAS,
+                                EditorTestFixtures.internal(LazyTemplateEdit.class),
+                                "b",
+                                affineDesc,
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.field(
+                                EditorSwingHistorySliceLoader.TEMPLATE_TRANSFORM_EDIT_BEFORE_ALIAS,
+                                EditorTestFixtures.internal(LazyTemplateEdit.class),
+                                "c",
+                                affineDesc,
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.field(
+                                EditorSwingHistorySliceLoader.TEMPLATE_TRANSFORM_EDIT_AFTER_ALIAS,
+                                EditorTestFixtures.internal(LazyTemplateEdit.class),
+                                "d",
+                                affineDesc,
+                                StaticSelector.ACCESS_PUBLIC),
+                        EditorTestFixtures.method(
+                                EditorSwingHistorySliceLoader.TEMPLATE_AFFINE_M00_ALIAS,
+                                LazyTemplateAffine.class,
+                                "m00",
+                                "()F"),
+                        EditorTestFixtures.method(
+                                EditorSwingHistorySliceLoader.TEMPLATE_AFFINE_M01_ALIAS,
+                                LazyTemplateAffine.class,
+                                "m01",
+                                "()F"),
+                        EditorTestFixtures.method(
+                                EditorSwingHistorySliceLoader.TEMPLATE_AFFINE_M02_ALIAS,
+                                LazyTemplateAffine.class,
+                                "m02",
+                                "()F"),
+                        EditorTestFixtures.method(
+                                EditorSwingHistorySliceLoader.TEMPLATE_AFFINE_M10_ALIAS,
+                                LazyTemplateAffine.class,
+                                "m10",
+                                "()F"),
+                        EditorTestFixtures.method(
+                                EditorSwingHistorySliceLoader.TEMPLATE_AFFINE_M11_ALIAS,
+                                LazyTemplateAffine.class,
+                                "m11",
+                                "()F"),
+                        EditorTestFixtures.method(
+                                EditorSwingHistorySliceLoader.TEMPLATE_AFFINE_M12_ALIAS,
+                                LazyTemplateAffine.class,
+                                "m12",
+                                "()F")),
+                SwingUndoLazyPostStateCacheTest.class.getClassLoader());
+
+        final LazyTemplateAffine liveTarget = new LazyTemplateAffine(1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f);
+        final LazyTemplateAffine beforeSnapshot = new LazyTemplateAffine(1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f);
+        final LazyTemplateEdit edit = new LazyTemplateEdit(liveTarget, beforeSnapshot, null);
+
+        try (SwingUndoDecoderRegistry swingDecoders = new SwingUndoDecoderRegistry()) {
+            // 1) Mouse-press ADD_EDIT_TIP before drag: target == before, afterField (d) is null
+            final SwingUndoDecoderRegistry.SwingDecodeResult tipDecode =
+                    swingDecoders.decode(swingResolver, edit, SwingUndoDecodeContext.ADD_EDIT_TIP);
+            assertEquals("SWING.TEMPLATE", tipDecode.domain());
+            assertEquals(HistoryAction.DetailLevel.PARTIAL, tipDecode.detail().detailLevel());
+            assertEquals(
+                    Optional.of("history.swing.template.transform-partial"),
+                    tipDecode.detail().degradationCode());
+            assertTrue(tipDecode.lazyPostStatePending());
+            assertEquals(
+                    Optional.of("[1.0,0.0,0.0;0.0,1.0,0.0]"),
+                    tipDecode.detail().changes().get(0).before());
+            assertTrue(tipDecode.detail().changes().get(0).after().isEmpty());
+            EditorHistoryMetadataRegistry.registerObservedSwing(edit, tipDecode);
+
+            // 2) Mouse drag mutates live CAffine target; before undo(), cached PARTIAL remains usable without re-decode
+            liveTarget.set(1.25f, 0.0f, 10.0f, 0.0f, 1.25f, -5.5f);
+            final EditorHistoryMetadataRegistry.EntryMetadata preUndoMeta =
+                    EditorHistoryMetadataRegistry.metadata(edit);
+            assertTrue(EditorHistorySnapshotSupport.swingObservedUsable(
+                    swingResolver, edit, preUndoMeta.observedSwing().orElseThrow(), false, false));
+            final AtomicLong decodeCount = new AtomicLong();
+            final SwingUndoDecoderRegistry.SwingDecodeResult beforeUndo =
+                    EditorHistorySnapshotSupport.resolveSwingDecode(
+                            swingResolver, swingDecoders, decodeCount, edit, preUndoMeta, false);
+            assertEquals(0L, decodeCount.get());
+            assertEquals(HistoryAction.DetailLevel.PARTIAL, beforeUndo.detail().detailLevel());
+            assertTrue(beforeUndo.lazyPostStatePending());
+
+            // 3) Host undo() populates field d with dragged matrix and records swing undo transition
+            edit.d = new LazyTemplateAffine(1.25f, 0.0f, 10.0f, 0.0f, 1.25f, -5.5f);
+            liveTarget.set(1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f);
+            edit.undo();
+            EditorHistoryMetadataRegistry.recordSwingUndoTransition();
+
+            final boolean undoObservedSinceCache =
+                    preUndoMeta.observedSwingUndoGeneration() != EditorHistoryMetadataRegistry.swingUndoGeneration();
+            assertTrue(undoObservedSinceCache);
+            assertFalse(EditorHistorySnapshotSupport.swingObservedUsable(
+                    swingResolver, edit, preUndoMeta.observedSwing().orElseThrow(), false, undoObservedSinceCache));
+
+            final SwingUndoDecoderRegistry.SwingDecodeResult upgraded = EditorHistorySnapshotSupport.resolveSwingDecode(
+                    swingResolver,
+                    swingDecoders,
+                    decodeCount,
+                    edit,
+                    EditorHistoryMetadataRegistry.metadata(edit),
+                    false);
+            assertEquals(1L, decodeCount.get());
+            assertEquals(HistoryAction.DetailLevel.FULL, upgraded.detail().detailLevel());
+            assertFalse(upgraded.lazyPostStatePending());
+            assertTrue(upgraded.detail().degradationCode().isEmpty());
+            assertEquals(
+                    Optional.of("affineMatrix"),
+                    upgraded.detail().changes().get(0).property());
+            assertEquals(
+                    Optional.of("[1.0,0.0,0.0;0.0,1.0,0.0]"),
+                    upgraded.detail().changes().get(0).before());
+            assertEquals(
+                    Optional.of("[1.25,0.0,10.0;0.0,1.25,-5.5]"),
+                    upgraded.detail().changes().get(0).after());
+
+            // 4) Subsequent redo() preserves the FULL cache without downgrading
+            edit.redo();
+            liveTarget.set(1.25f, 0.0f, 10.0f, 0.0f, 1.25f, -5.5f);
+            EditorHistoryMetadataRegistry.recordSwingUndoTransition();
+            final EditorHistoryMetadataRegistry.EntryMetadata postRedoMeta =
+                    EditorHistoryMetadataRegistry.metadata(edit);
+            assertTrue(EditorHistorySnapshotSupport.swingObservedUsable(
+                    swingResolver, edit, postRedoMeta.observedSwing().orElseThrow(), false, true));
+            final SwingUndoDecoderRegistry.SwingDecodeResult afterRedo =
+                    EditorHistorySnapshotSupport.resolveSwingDecode(
+                            swingResolver, swingDecoders, decodeCount, edit, postRedoMeta, false);
+            assertEquals(1L, decodeCount.get());
+            assertEquals(HistoryAction.DetailLevel.FULL, afterRedo.detail().detailLevel());
+            assertFalse(afterRedo.lazyPostStatePending());
+            assertEquals(
+                    Optional.of("[1.0,0.0,0.0;0.0,1.0,0.0]"),
+                    afterRedo.detail().changes().get(0).before());
+            assertEquals(
+                    Optional.of("[1.25,0.0,10.0;0.0,1.25,-5.5]"),
+                    afterRedo.detail().changes().get(0).after());
+        }
+    }
+
+    public static final class LazyTemplateAffine {
+        private float m00;
+        private float m01;
+        private float m02;
+        private float m10;
+        private float m11;
+        private float m12;
+
+        LazyTemplateAffine(
+                final float m00, final float m01, final float m02, final float m10, final float m11, final float m12) {
+            set(m00, m01, m02, m10, m11, m12);
+        }
+
+        void set(final float m00, final float m01, final float m02, final float m10, final float m11, final float m12) {
+            this.m00 = m00;
+            this.m01 = m01;
+            this.m02 = m02;
+            this.m10 = m10;
+            this.m11 = m11;
+            this.m12 = m12;
+        }
+
+        public float m00() {
+            return m00;
+        }
+
+        public float m01() {
+            return m01;
+        }
+
+        public float m02() {
+            return m02;
+        }
+
+        public float m10() {
+            return m10;
+        }
+
+        public float m11() {
+            return m11;
+        }
+
+        public float m12() {
+            return m12;
+        }
+    }
+
+    public static final class LazyTemplateEdit extends AbstractUndoableEdit {
+        public LazyTemplateAffine b;
+        public LazyTemplateAffine c;
+        public LazyTemplateAffine d;
+
+        LazyTemplateEdit(
+                final LazyTemplateAffine target, final LazyTemplateAffine before, final LazyTemplateAffine after) {
+            this.b = target;
+            this.c = before;
+            this.d = after;
+        }
+
+        @Override
+        public String getPresentationName() {
+            return "Transform Template";
+        }
+    }
 }

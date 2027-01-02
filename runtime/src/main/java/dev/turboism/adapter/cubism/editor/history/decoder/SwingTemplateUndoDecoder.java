@@ -24,6 +24,13 @@ import java.util.Set;
 /**
  * Read-only Tier-2 decoder for Template transform Swing undo edits ({@code CAffine} matrix
  * {@code m00..m12} before/after).
+ *
+ * <p>Host template transform edits are pushed via {@code addEdit} on mouse-press before drag
+ * mutations run and populate the post-state field lazily on {@code undo()}. This decoder therefore
+ * reads post-state exclusively from {@link EditorSwingHistorySliceLoader#TEMPLATE_TRANSFORM_EDIT_AFTER_ALIAS}
+ * and returns {@link HistoryAction.DetailLevel#PARTIAL} with {@code lazyPostStatePending = true}
+ * when only one side is present, allowing event-driven undo transitions to refresh and upgrade to
+ * {@link HistoryAction.DetailLevel#FULL}.</p>
  */
 final class SwingTemplateUndoDecoder {
 
@@ -92,12 +99,9 @@ final class SwingTemplateUndoDecoder {
         final Optional<String> before = readField(
                         resolver, EditorSwingHistorySliceLoader.TEMPLATE_TRANSFORM_EDIT_BEFORE_ALIAS, edit)
                 .flatMap(affine -> formatAffine(resolver, affine));
-        Optional<Object> afterObj =
-                readField(resolver, EditorSwingHistorySliceLoader.TEMPLATE_TRANSFORM_EDIT_AFTER_ALIAS, edit);
-        if (afterObj.isEmpty() && context.allowLiveTargetPostState() && authorized(resolver, LIVE_TARGET_ALIASES)) {
-            afterObj = readField(resolver, EditorSwingHistorySliceLoader.TEMPLATE_TRANSFORM_EDIT_TARGET_ALIAS, edit);
-        }
-        final Optional<String> after = afterObj.flatMap(affine -> formatAffine(resolver, affine));
+        final Optional<String> after = readField(
+                        resolver, EditorSwingHistorySliceLoader.TEMPLATE_TRANSFORM_EDIT_AFTER_ALIAS, edit)
+                .flatMap(affine -> formatAffine(resolver, affine));
         final HistoryTarget target = new HistoryTarget("TEMPLATE_TRANSFORM", Optional.empty(), Optional.empty());
 
         if (before.isPresent() && after.isPresent()) {
@@ -128,7 +132,7 @@ final class SwingTemplateUndoDecoder {
                         List.of(partialChange),
                         Optional.empty(),
                         Optional.of("history.swing.template.transform-partial")),
-                after.isEmpty()));
+                before.isPresent() ^ after.isPresent()));
     }
 
     private static Optional<String> formatAffine(final VerifiedMemberResolver resolver, final Object affine) {
