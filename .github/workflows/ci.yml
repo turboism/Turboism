@@ -46,18 +46,19 @@ jobs:
       - name: Prepare display, lint and architecture tools in parallel
         run: |
           set -euo pipefail
-          npm install --global '@ast-grep/cli@0.51.4' --no-audit --no-fund &
-          npm_pid=$!
           (
             python3 -m venv "$RUNNER_TEMP/ci-tools-venv"
-            "$RUNNER_TEMP/ci-tools-venv/bin/python" -m pip install 'PyYAML==6.0.3' 'ruff==0.16.9' 'mypy==2.4.1'
+            pip_pkgs=('PyYAML==6.0.3' 'ruff==0.16.9' 'mypy==2.4.1')
+            if ! command -v ast-grep >/dev/null; then
+              pip_pkgs+=('ast-grep-cli==0.51.4')
+            fi
+            "$RUNNER_TEMP/ci-tools-venv/bin/python" -m pip install "${pip_pkgs[@]}"
           ) &
           python_pid=$!
           if ! command -v xvfb-run >/dev/null || ! command -v openbox >/dev/null || ! command -v shellcheck >/dev/null || ! command -v shfmt >/dev/null; then
             sudo apt-get update
             sudo apt-get install --yes --no-install-recommends xvfb openbox shellcheck shfmt
           fi
-          wait "$npm_pid"
           wait "$python_pid"
           printf '%s\n' "$RUNNER_TEMP/ci-tools-venv/bin" >> "$GITHUB_PATH"
 
