@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.modelinstances.ModelInstanceCoalesceBridge;
-import dev.turboism.bootstrap.installer.VerifiedModelInstanceCoalesceInstaller;
+import dev.turboism.bootstrap.installer.modelupdate.VerifiedModelInstanceCoalesceInstaller;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 

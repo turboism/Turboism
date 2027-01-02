@@ -59,10 +59,37 @@
     "label": "Bootstrap root package",
     "directory": "bootstrap/src/main/java/dev/turboism/bootstrap",
     "scope": "directOnly",
-    "maxFiles": 44,
-    "maxFileLines": 985,
-    "fileCountGuidance": "place new installers in dev.turboism.bootstrap.installer or contributors in dev.turboism.bootstrap.contributor",
+    "maxFiles": 4,
+    "maxFileLines": 750,
+    "fileCountGuidance": "keep dev.turboism.bootstrap root minimal; place new collaborators in weave, policy, pipeline, installer/<domain>, or contributor/<domain>",
     "lineCountGuidance": "decompose collaborators instead of growing root assembly files"
+  }, {
+    "id": "bootstrapWeave",
+    "label": "Bootstrap weave package",
+    "directory": "bootstrap/src/main/java/dev/turboism/bootstrap/weave",
+    "scope": "directOnly",
+    "maxFiles": 33,
+    "maxFileLines": 800,
+    "fileCountGuidance": "keep weave primitives cohesive; avoid growing the foundational weave package unnecessarily",
+    "lineCountGuidance": "decompose weave collaborators instead of growing monoliths"
+  }, {
+    "id": "bootstrapPolicy",
+    "label": "Bootstrap policy package",
+    "directory": "bootstrap/src/main/java/dev/turboism/bootstrap/policy",
+    "scope": "directOnly",
+    "maxFiles": 10,
+    "maxFileLines": 750,
+    "fileCountGuidance": "keep hook policy abstractions concise",
+    "lineCountGuidance": "decompose policy collaborators instead of growing monoliths"
+  }, {
+    "id": "bootstrapPipeline",
+    "label": "Bootstrap pipeline package",
+    "directory": "bootstrap/src/main/java/dev/turboism/bootstrap/pipeline",
+    "scope": "directOnly",
+    "maxFiles": 8,
+    "maxFileLines": 750,
+    "fileCountGuidance": "keep pipeline orchestration focused",
+    "lineCountGuidance": "decompose pipeline phases instead of growing monoliths"
   }, {
     "id": "scriptPackage",
     "label": "Script package",
@@ -75,15 +102,15 @@
     "label": "Bootstrap installer package",
     "directory": "bootstrap/src/main/java/dev/turboism/bootstrap/installer",
     "scope": "directOnly",
-    "maxFiles": 71,
-    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing the flat installer package"
+    "maxFiles": 2,
+    "fileCountGuidance": "place new installers in a classified installer/<domain> sub-package instead of the flat installer root"
   }, {
     "id": "bootstrapContributor",
     "label": "Bootstrap contributor package",
     "directory": "bootstrap/src/main/java/dev/turboism/bootstrap/contributor",
     "scope": "directOnly",
-    "maxFiles": 47,
-    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing the flat contributor package"
+    "maxFiles": 1,
+    "fileCountGuidance": "place new contributors in a classified contributor/<domain> sub-package instead of the flat contributor root"
   }, {
     "id": "runtimeHighDensityMappingVerification",
     "label": "Runtime high-density package",
@@ -681,7 +708,7 @@
         "cubism/command/VerifiedEditorFileCommandOperations.java": 1047,
         "cubism/command/VerifiedMediaExportCommandExecutor.java": 1091,
         "cubism/command/VerifiedSnapshotCommandExecutor.java": 1223,
-        "cubism/command/VerifiedTypedEditorCommandOperations.java": 1364,
+        "cubism/command/VerifiedTypedEditorCommandOperations.java": 1361,
         "cubism/customtree/CustomTreeAdapterCore.java": 1465,
         "cubism/edit/SessionPartObjectOps.java": 1218,
         "cubism/editor/deformer/NativeDeformPathBridge.java": 1570,
@@ -708,7 +735,7 @@
         "cubism/editor/physics/NativePhysicsSimulationEngine.java": 1573,
         "cubism/editor/physics/NativePhysicsSimulatorBridge.java": 1047,
         "cubism/editor/physics/NativePhysicsWindowController.java": 1137,
-        "cubism/editor/texture/EditorTextureRegistrationBindingAccess.java": 1531,
+        "cubism/editor/texture/EditorTextureRegistrationBindingAccess.java": 1387,
         "cubism/editor/texture/EditorTextureReplacementDiagnostic.java": 1017,
         "cubism/editor/timeline/EditorAnimationTimelineAccess.java": 1265,
         "cubism/editor/timeline/EditorTimelineAccessCore.java": 1083,
@@ -878,19 +905,19 @@
   "packageEdgeRatchets": {
     ":bootstrap": {
       "dev.turboism.bootstrap": {
-        "maxOutgoing": 1,
-        "maxIncoming": 9
+        "maxOutgoing": 4,
+        "maxIncoming": 0
       },
       "dev.turboism.bootstrap.contributor": {
-        "maxOutgoing": 2,
+        "maxOutgoing": 0,
         "maxIncoming": 0
       },
       "dev.turboism.bootstrap.installer": {
-        "maxOutgoing": 3,
-        "maxIncoming": 2
+        "maxOutgoing": 2,
+        "maxIncoming": 9
       },
       "dev.turboism.bootstrap.wiring": {
-        "maxOutgoing": 2,
+        "maxOutgoing": 13,
         "maxIncoming": 0
       }
     },

@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.physics.PhysicsEditorCoordinator;
 import dev.turboism.adapter.cubism.physics.PhysicsEditorHostProfile;
-import dev.turboism.bootstrap.installer.VerifiedPhysicsEditorHookInstaller;
+import dev.turboism.bootstrap.installer.physics.VerifiedPhysicsEditorHookInstaller;
 import dev.turboism.test.Stubs;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
