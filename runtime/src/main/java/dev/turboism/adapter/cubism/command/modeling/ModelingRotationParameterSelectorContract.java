@@ -57,5 +57,48 @@ public final class ModelingRotationParameterSelectorContract {
     public static final String MODELING_KEYFORM_UTILS_KEY_PARAM_CTOR =
             "cubism.editor-command.modeling.keyform-utils.key-param.ctor";
 
+    /**
+     * Core selector aliases required across all Cubism versions ({@code 5.0.00+}) for creating a
+     * custom parameter on rotation deformers.
+     */
+    private static final String[] CORE_SELECTORS = {
+        MODELING_MODEL_SOURCE_PARAMETER_SOURCE_SET,
+        MODELING_MODEL_SOURCE_ROOT_PARAMETER_GROUP,
+        MODELING_MODEL_SOURCE_HANDLER,
+        MODELING_MODEL_SOURCE_SETUP,
+        MODELING_PARAMETER_SOURCE_SET_GET_BY_ID,
+        MODELING_PARAMETER_ID_CTOR,
+        MODELING_PARAMETER_SOURCE_CTOR,
+        MODELING_PARAMETER_SOURCE_TYPE_NORMAL,
+        MODELING_PARAMETER_GROUP_CHILDREN,
+        MODELING_MODEL_HANDLER_ADD_PARAMETER,
+        MODELING_ROTATION_DEFORMER_FORM_GET_ANGLE,
+        MODELING_ROTATION_DEFORMER_FORM_SET_ANGLE
+    };
+
+    /** Selector aliases required on Cubism {@code 5.2.00+} when {@code KeyformUtils} is available. */
+    private static final String[] KEYFORM_UTILS_SELECTORS = {
+        MODELING_KEYFORM_UTILS_INSTANCE, MODELING_KEYFORM_UTILS_ADD_KEY, MODELING_KEYFORM_UTILS_KEY_PARAM_CTOR
+    };
+
+    /**
+     * Returns the core selector aliases required across all Cubism versions for rotation-deformer
+     * parameter creation.
+     *
+     * @return copy of the core selector alias array
+     */
+    public static String[] coreSelectors() {
+        return CORE_SELECTORS.clone();
+    }
+
+    /**
+     * Returns the {@code KeyformUtils} selector aliases required on Cubism {@code 5.2.00+}.
+     *
+     * @return copy of the {@code KeyformUtils} selector alias array
+     */
+    public static String[] keyformUtilsSelectors() {
+        return KEYFORM_UTILS_SELECTORS.clone();
+    }
+
     private ModelingRotationParameterSelectorContract() {}
 }
