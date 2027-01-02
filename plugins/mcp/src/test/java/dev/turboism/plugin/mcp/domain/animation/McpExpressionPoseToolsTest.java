@@ -225,6 +225,22 @@ final class McpExpressionPoseToolsTest {
         return (Map<String, Object>) raw;
     }
 
+    @Test
+    void createHostFailureSurfacesAsErrorEnvelopeWithHostStatus() {
+        final Fixture f = new Fixture();
+        f.service.open = true;
+        f.service.projectLoaded = true;
+        f.service.createFailureStatus = "USER_CANCELLED_ON_JSON_VERSION_DIALOG";
+
+        final Map<String, Object> failed = f.call(
+                McpExpressionPoseTools.EXPRESSIONS,
+                Map.of("action", "create", "name", "Smile", "fileName", "Smile.exp3.json"));
+
+        assertFalse(Boolean.TRUE.equals(failed.get("ok")));
+        final String message = String.valueOf(failed.get("message"));
+        assertTrue(message.contains("host status USER_CANCELLED_ON_JSON_VERSION_DIALOG"), message);
+    }
+
     private static final class Fixture {
         public final FakeService service = new FakeService();
         CompletableFuture<UserFileRequestResult> pendingStage;
@@ -350,6 +366,7 @@ final class McpExpressionPoseToolsTest {
     private static final class FakeService implements NativeExpressionPoseService {
         boolean open;
         boolean projectLoaded;
+        String createFailureStatus;
         String projectPath = "";
         String activeExpression = "";
         final Map<String, ExpressionSnapshot> expressions = new LinkedHashMap<>();
@@ -411,6 +428,11 @@ final class McpExpressionPoseToolsTest {
         @Override
         public ExpressionSnapshot createExpression(final String expressionName, final String fileName) {
             requireLoaded();
+            if (createFailureStatus != null) {
+                throw new IllegalStateException("Create native OW expression '" + expressionName
+                        + "' was rejected by Cubism with host status " + createFailureStatus
+                        + "; no file was imported and the OW project was left unchanged.");
+            }
             final ExpressionSnapshot snap = new ExpressionSnapshot(
                     expressionName,
                     fileName == null ? "" : fileName,

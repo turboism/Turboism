@@ -15,8 +15,21 @@ import java.util.function.Supplier;
  * four Original Workflow asset bridges ({@link NativeOwHitAreaBridge}, {@link NativeOwMotionBridge},
  * {@link NativeOwUserDataBridge}, and {@link NativeOwModelSettingsBridge}). Zero polling, zero
  * timers, and zero hardcoded obfuscated Cubism symbols.</p>
+ *
+ * <p>Reviewed Cubism {@code 5.2.00} through {@code 5.3.05} report the outcome of every
+ * {@code OWAppProject} asset import and create method through a returned status enum instead of a
+ * thrown business exception, so those call sites go through
+ * {@link #invokeRequiredStatus(Object, String, Class[], Object[], String)} and fail closed with
+ * {@link HostStatusFailure}.</p>
  */
 public final class OwViewerSessionKernel {
+
+    /**
+     * Success constant name of the reviewed {@code OWAppProject} asset status enums. All ten
+     * reviewed v2 host versions declare it as the first enum constant, and the failure constants
+     * differ per operation and per version, so only the success name is a stable contract.
+     */
+    private static final String HOST_STATUS_SUCCEED = "SUCCEED";
 
     private static final Object[] NO_ARGS = new Object[0];
 
@@ -175,6 +188,54 @@ public final class OwViewerSessionKernel {
             return;
         }
         invokeOptional(project, dirtySetter, new Class<?>[] {boolean.class}, new Object[] {Boolean.TRUE});
+    }
+
+    /**
+     * Invokes a reviewed v2 {@code OWAppProject} asset method that reports its outcome through a
+     * returned status enum instead of throwing, and fails closed unless the status is
+     * {@code SUCCEED}.
+     *
+     * @param target host receiver
+     * @param methodName externalized host method name
+     * @param paramTypes exact host parameter types
+     * @param args host arguments
+     * @param operation diagnostic operation description including the asset identifier
+     * @return the host status value on success
+     */
+    static Object invokeRequiredStatus(
+            final Object target,
+            final String methodName,
+            final Class<?>[] paramTypes,
+            final Object[] args,
+            final String operation) {
+        return requireSucceededStatus(invokeRequired(target, methodName, paramTypes, args), operation);
+    }
+
+    /**
+     * Fails closed with {@link HostStatusFailure} unless a host asset status value is
+     * {@code SUCCEED}.
+     *
+     * <p>A host enum value is matched by {@link Enum#name()} so the check works across host class
+     * loaders without reflecting over the obfuscated status enum.</p>
+     *
+     * @param status value returned by the host asset method
+     * @param operation diagnostic operation description including the asset identifier
+     * @return the same status value when the host reports success
+     */
+    static Object requireSucceededStatus(final Object status, final String operation) {
+        Objects.requireNonNull(operation, "operation");
+        if (!(status instanceof Enum<?> hostStatus)) {
+            throw new HostStatusFailure(
+                    operation,
+                    "",
+                    status == null
+                            ? "the host returned no status value"
+                            : "the host returned " + status.getClass().getName() + " instead of a status enum");
+        }
+        if (!HOST_STATUS_SUCCEED.equals(hostStatus.name())) {
+            throw new HostStatusFailure(operation, hostStatus.name(), "the host rejected the operation");
+        }
+        return status;
     }
 
     static Object invokeZeroArgOrNull(final Object target, final String methodName) {
@@ -364,5 +425,66 @@ public final class OwViewerSessionKernel {
             throw error;
         }
         return new IllegalStateException("Host invocation failed: " + operation, cause);
+    }
+
+    /**
+     * Fail-closed failure for a reviewed host asset operation that reported a non-success status
+     * enum, or no status at all, instead of throwing.
+     *
+     * <p>Carries the reported host status constant so plugin and MCP callers can tell a rejected
+     * import from a missing snapshot.</p>
+     */
+    static final class HostStatusFailure extends IllegalStateException {
+
+        private final String operation;
+        private final String hostStatus;
+
+        /**
+         * Creates a new {@code HostStatusFailure} instance.
+         *
+         * @param operation diagnostic operation description including the asset identifier
+         * @param hostStatus reported host status constant, or empty when the host returned none
+         * @param detail short description of the contract violation
+         */
+        HostStatusFailure(final String operation, final String hostStatus, final String detail) {
+            super(describe(operation, hostStatus, detail));
+            this.operation = operation;
+            this.hostStatus = hostStatus == null ? "" : hostStatus;
+        }
+
+        /**
+         * Returns the failed operation description.
+         *
+         * @return operation description
+         */
+        String operation() {
+            return operation;
+        }
+
+        /**
+         * Returns the host status constant the Cubism host reported, or an empty string when the
+         * host returned no status value.
+         *
+         * @return host status constant, or empty string
+         */
+        String hostStatus() {
+            return hostStatus;
+        }
+
+        private static String describe(final String operation, final String hostStatus, final String detail) {
+            final StringBuilder message = new StringBuilder(operation);
+            if (hostStatus != null && !hostStatus.isBlank()) {
+                message.append(" was rejected by Cubism with host status ")
+                        .append(hostStatus)
+                        .append("; no file was imported and the OW project was left unchanged");
+            } else {
+                message.append(" could not confirm host success because ").append(detail);
+            }
+            final String version = ACTIVE_HOST_VERSION.get();
+            if (version != null && !version.isBlank()) {
+                message.append(" (Cubism ").append(version).append(')');
+            }
+            return message.append('.').toString();
+        }
     }
 }
