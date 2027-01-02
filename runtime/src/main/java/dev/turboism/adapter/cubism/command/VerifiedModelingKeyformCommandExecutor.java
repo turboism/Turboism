@@ -3,10 +3,13 @@ package dev.turboism.adapter.cubism.command;
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
 import dev.turboism.adapter.cubism.command.keyform.AutoBlend4CornerPropertySupport;
 import dev.turboism.adapter.cubism.command.keyform.ReverseAllKeysSupport;
+import dev.turboism.adapter.cubism.command.multikey.MultiKeyCommandAliases;
 import dev.turboism.adapter.cubism.command.multikey.VerifiedModelingMultiKeyCommandExecutor;
 import dev.turboism.core.reflect.HostHandleBinder;
+import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.EditorCommandModelingVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedClassCheck;
+import dev.turboism.mapping.verification.VerifiedConstructorCallSite;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.sdk.cubism.command.EditorAddParameterForRotationDeformerRequest;
@@ -28,6 +31,8 @@ import java.lang.reflect.Method;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -55,6 +60,38 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
             EditorParameterizedCommand.EDIT_MULTIKEY_FOR_ARTPATH,
             EditorParameterizedCommand.AUTO_CREATE_DEFORMERS,
             EditorParameterizedCommand.ADD_PARAMETER_FOR_ROTATION_DEFORMER);
+
+    static final String MODELING_EXTENDED_INTERP_EXTENSION_CLASS =
+            "cubism.editor-command.modeling.extended-interp.extension.class";
+    static final String MODELING_CONTROLLABLE_HANDLER_UNDO_ADD_REMOVE_EXTENSION_CTOR =
+            "cubism.editor-command.modeling.controllable-handler.undo-add-remove-extension.ctor";
+    static final String MODELING_UNDOABLE_ADD_LISTENER = "cubism.editor-command.modeling.undoable.add-listener";
+    static final String MODELING_UNDO_LISTENER_CLASS = "cubism.editor-command.modeling.undo-listener.class";
+
+    private static final String[] EXTENDED_INTERP_REQUIRED_ALIASES = {
+        Aliases.MODELING_MODEL_SOURCE_ALL_PARAMETERS,
+        Aliases.MODELING_MODEL_SOURCE_UPDATE_INSTANCES,
+        Aliases.MODELING_ID_STRING,
+        Aliases.MODELING_PARAMETER_CONTROLLABLE_SOURCE_CLASS,
+        Aliases.MODELING_EXTENDED_INTERP_INSTANCE,
+        Aliases.MODELING_EXTENDED_INTERP_APPLY,
+        ReverseAllKeysSupport.MODELING_EXTENDED_INTERP_ADD_UNDO,
+        ReverseAllKeysSupport.MODELING_EXTENDED_INTERP_SYNC_OBJECTS,
+        MODELING_EXTENDED_INTERP_EXTENSION_CLASS,
+        Aliases.MODELING_EXTENDED_INTERP_TYPE_LINEAR,
+        Aliases.MODELING_EXTENDED_INTERP_TYPE_ELLIPSE,
+        Aliases.MODELING_EXTENDED_INTERP_TYPE_SNS_CURVE,
+        Aliases.MODELING_CONTROLLABLE_GET_EXTENSIONS,
+        Aliases.MODELING_CONTROLLABLE_GET_HANDLER,
+        MultiKeyCommandAliases.MODELING_CONTROLLABLE_HANDLER_CREATE_UNDO_GRID_EDIT,
+        MODELING_CONTROLLABLE_HANDLER_UNDO_ADD_REMOVE_EXTENSION_CTOR,
+        MODELING_UNDOABLE_ADD_LISTENER,
+        MODELING_UNDO_LISTENER_CLASS,
+        Aliases.MODELING_PARAMETER_GUID,
+        Aliases.MODELING_PARAMETER_ID,
+        Aliases.MODELING_EDIT_MODE_BEGIN_EDIT,
+        Aliases.MODELING_EDIT_MODE_END_EDIT
+    };
 
     private static final Method COLLECTION_ADD = resolveCollectionAddMethod();
 
@@ -421,26 +458,13 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
     }
 
     private EditorCommandResult editExtensionInterpolation(final EditorEditExtensionInterpolationRequest request) {
-        if (!modelingCommandResolver.hasAlias(Aliases.MODELING_EXTENDED_INTERP_TYPE_LINEAR)
-                || !modelingCommandResolver.hasAlias(Aliases.MODELING_EXTENDED_INTERP_TYPE_ELLIPSE)
-                || !modelingCommandResolver.hasAlias(Aliases.MODELING_EXTENDED_INTERP_TYPE_SNS_CURVE)) {
-            return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
+        for (String alias : EXTENDED_INTERP_REQUIRED_ALIASES) {
+            if (!modelingCommandResolver.hasAlias(alias)) {
+                return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
+            }
         }
-        support.requireCommonModelingSelectors(
-                modelingCommandResolver,
-                Aliases.MODELING_MODEL_SOURCE_ALL_PARAMETERS,
-                Aliases.MODELING_ID_STRING,
-                Aliases.MODELING_PARAMETER_CONTROLLABLE_SOURCE_CLASS,
-                Aliases.MODELING_EXTENDED_INTERP_INSTANCE,
-                Aliases.MODELING_EXTENDED_INTERP_APPLY,
-                Aliases.MODELING_EXTENDED_INTERP_TYPE_LINEAR,
-                Aliases.MODELING_EXTENDED_INTERP_TYPE_ELLIPSE,
-                Aliases.MODELING_EXTENDED_INTERP_TYPE_SNS_CURVE,
-                Aliases.MODELING_PARAMETER_GUID,
-                Aliases.MODELING_PARAMETER_ID,
-                Aliases.MODELING_EDIT_MODE_BEGIN_EDIT,
-                Aliases.MODELING_EDIT_MODE_END_EDIT);
-        support.requireSimpleUndoSelectors();
+        support.requireCommonModelingSelectors(modelingCommandResolver, EXTENDED_INTERP_REQUIRED_ALIASES);
+        support.requireResolvable(Aliases.CANVAS_GROUP_ADD);
         final VerifiedCommandSupport.ModelingContext context = support.openModelingContext();
         if (support.isModelingEditing(modelingCommandResolver, context.editMode())) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
@@ -479,6 +503,12 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
         if (hostType == null) {
             return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
         }
+        final Object helper =
+                modelingSites.modelingExtendedInterpInstanceStaticField().readStatic();
+        if (helper == null) {
+            return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
+        }
+        final GeneratedCommandKeyformCallSites keyformSites = support.keyformCallSites(modelingCommandResolver);
         return support.executeModelingEditTransaction(
                 modelingCommandResolver,
                 context,
@@ -486,23 +516,125 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
                 request.commandId(),
                 "Edit Extension Interpolation",
                 (ctx, targets, groupUndo) -> {
-                    for (Object target : targets) {
-                        support.admitSimpleUndo(groupUndo, "Edit Extension Interpolation", target);
+                    if (groupUndo == null) {
+                        throw new IllegalStateException(
+                                "Active GroupUndo is required before Edit Extension Interpolation");
                     }
-                    final Object helper = support.callSites(modelingCommandResolver)
-                            .modelingExtendedInterpInstanceStaticField()
-                            .readStatic();
-                    support.callSites(modelingCommandResolver)
-                            .modelingExtendedInterpApply()
-                            .invoke(
-                                    helper,
-                                    targets,
-                                    paramGuid,
-                                    hostType,
-                                    Integer.valueOf(request.divisionCount()),
-                                    Float.valueOf(request.radius()));
+                    final VerifiedMethodCallSite getExtensions = modelingSites.modelingControllableGetExtensions();
+                    final VerifiedClassCheck extClass = keyformSites.modelingExtendedInterpExtensionClass();
+                    final List<Object> withExtension = new ArrayList<>();
+                    final List<Object> withoutExtension = new ArrayList<>();
+                    for (Object target : targets) {
+                        if (hasExtendedInterpolationExtension(getExtensions, extClass, target)) {
+                            withExtension.add(target);
+                        } else {
+                            withoutExtension.add(target);
+                        }
+                    }
+                    if (!withExtension.isEmpty()) {
+                        keyformSites.modelingExtendedInterpAddUndo().invoke(helper, withExtension, groupUndo);
+                    }
+                    final VerifiedMethodCallSite getHandler = keyformSites.modelingControllableGetHandler();
+                    final VerifiedMethodCallSite createGridUndo =
+                            keyformSites.modelingControllableHandlerCreateUndoGridEdit();
+                    for (Object target : withoutExtension) {
+                        final Object handler = getHandler.invoke(target);
+                        if (handler == null) {
+                            throw new IllegalStateException(
+                                    "Controllable handler resolved to null before Edit Extension Interpolation");
+                        }
+                        final Object gridUndo = createGridUndo.invoke(handler, "Edit Extension Interpolation");
+                        support.admitUndoable(groupUndo, "Edit Extension Interpolation", gridUndo);
+                    }
+                    Throwable applyFailure = null;
+                    try {
+                        modelingSites
+                                .modelingExtendedInterpApply()
+                                .invoke(
+                                        helper,
+                                        targets,
+                                        paramGuid,
+                                        hostType,
+                                        Integer.valueOf(request.divisionCount()),
+                                        Float.valueOf(request.radius()));
+                    } catch (RuntimeException | Error failure) {
+                        // @containment-exempt: preserved across finally extension-undo admission before rollback
+                        applyFailure = failure;
+                        throw failure;
+                    } finally {
+                        if (!withoutExtension.isEmpty()) {
+                            try {
+                                admitNewlyMountedExtensionUndos(
+                                        ctx, withoutExtension, groupUndo, helper, modelingSites, keyformSites);
+                            } catch (RuntimeException | Error cleanupFailure) {
+                                // @containment-exempt: merged with primary applyFailure preserving fatal priority
+                                if (applyFailure != null) {
+                                    throw FatalErrors.propagate(
+                                            FatalErrors.mergeForCleanup(cleanupFailure, applyFailure));
+                                }
+                                throw cleanupFailure;
+                            }
+                        }
+                    }
                     return true;
                 });
+    }
+
+    private static boolean hasExtendedInterpolationExtension(
+            final VerifiedMethodCallSite getExtensions, final VerifiedClassCheck extClass, final Object target) {
+        final Object rawExts = getExtensions.invoke(target);
+        if (!(rawExts instanceof List<?> extensions)) {
+            return false;
+        }
+        for (Object ext : extensions) {
+            if (ext != null && extClass.isInstance(ext)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void admitNewlyMountedExtensionUndos(
+            final VerifiedCommandSupport.ModelingContext ctx,
+            final List<Object> withoutExtension,
+            final Object groupUndo,
+            final Object helper,
+            final GeneratedCommandCallSites modelingSites,
+            final GeneratedCommandKeyformCallSites keyformSites) {
+        final VerifiedMethodCallSite getExtensions = modelingSites.modelingControllableGetExtensions();
+        final VerifiedClassCheck extClass = keyformSites.modelingExtendedInterpExtensionClass();
+        final VerifiedConstructorCallSite undoAddRemoveCtor =
+                keyformSites.modelingControllableHandlerUndoAddRemoveExtensionCtor();
+        final List<Object> newlyMountedTargets = new ArrayList<>();
+        final Set<Object> newlyMountedSet = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (Object target : withoutExtension) {
+            final Object rawExts = getExtensions.invoke(target);
+            if (!(rawExts instanceof List<?> currentExts)) {
+                continue;
+            }
+            for (int i = 0; i < currentExts.size(); i++) {
+                final Object ext = currentExts.get(i);
+                if (ext != null && extClass.isInstance(ext)) {
+                    final Object extUndo = undoAddRemoveCtor.construct(target, ext, Integer.valueOf(i), Boolean.TRUE);
+                    support.admitUndoable(groupUndo, "Edit Extension Interpolation", extUndo);
+                    if (newlyMountedSet.add(target)) {
+                        newlyMountedTargets.add(target);
+                    }
+                }
+            }
+        }
+        if (!newlyMountedTargets.isEmpty()) {
+            final List<Object> syncSnapshot = List.copyOf(newlyMountedTargets);
+            final Object listener =
+                    modelingCommandResolver.createFunctionalProxy(MODELING_UNDO_LISTENER_CLASS, ignored -> {
+                        keyformSites.modelingExtendedInterpSyncObjects().invoke(helper, syncSnapshot, Boolean.TRUE);
+                        keyformSites.modelingModelSourceUpdateInstances().invoke(ctx.modelSource());
+                        return null;
+                    });
+            if (Boolean.FALSE.equals(keyformSites.modelingUndoableAddListener().invoke(groupUndo, listener))) {
+                throw new IllegalStateException("Cubism rejected extended-interpolation Undo listener");
+            }
+        }
     }
 
     private EditorCommandResult inversionOfMovement(final EditorInversionOfMovementRequest request) {

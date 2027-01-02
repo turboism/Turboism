@@ -392,6 +392,12 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.modeling.controllable-handler.undo-add-remove-extension.ctor": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.controllable-selection.point-selector": [
       {
         "versions": "5.0.00-5.3.05",
@@ -675,6 +681,12 @@
       }
     ],
     "cubism.editor-command.modeling.extended-interp.apply": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.extended-interp.extension.class": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 0
@@ -1377,6 +1389,18 @@
       }
     ],
     "cubism.editor-command.modeling.ui-event.updated-directly": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.undo-listener.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.undoable.add-listener": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 0
