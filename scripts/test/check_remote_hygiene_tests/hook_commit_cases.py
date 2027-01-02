@@ -179,6 +179,36 @@ class HookTest(unittest.TestCase):
         self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
         self.assertIn("clean", out.stdout)
 
+    def test_new_branch_scans_only_commits_outside_destination_main(self):
+        with tempfile.TemporaryDirectory() as root:
+            repo = fresh_repo(root)
+            marker = Path(repo, ".agent-artifacts", "history.md")
+            marker.parent.mkdir()
+            marker.write_text("existing")
+            commit_all(repo, "existing history")
+            run_git(repo, "switch", "-qc", "topic")
+            marker.unlink()
+            commit_all(repo, "remove old file")
+
+            def check(destination: str) -> subprocess.CompletedProcess:
+                tip = run_git(repo, "rev-parse", "HEAD").stdout.strip()
+                return run_checker(
+                    repo,
+                    "--outgoing-stdin",
+                    "--push-url",
+                    destination,
+                    stdin_text=f"refs/heads/topic {tip} refs/heads/topic {crh.ZERO_SHA}\n",
+                )
+
+            clean = check(repo)
+            self.assertEqual(clean.returncode, 0, clean.stdout + clean.stderr)
+            self.assertEqual(check(str(Path(root, "missing"))).returncode, 1)
+            marker.write_text("new")
+            commit_all(repo, "add forbidden file")
+            marker.unlink()
+            commit_all(repo, "remove forbidden file")
+            self.assertEqual(check(repo).returncode, 1)
+
     def test_unavailable_remote_sha_full_scan_not_skip(self):
         repo = fresh_repo(tempfile.mkdtemp(prefix="crh-rw2-"))
         os.makedirs(os.path.join(repo, ".agent-artifacts"))

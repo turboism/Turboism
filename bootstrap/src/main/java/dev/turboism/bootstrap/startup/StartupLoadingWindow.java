@@ -32,11 +32,15 @@ import java.io.InputStream;
 import java.net.URL;
 import java.util.EnumMap;
 import java.util.Enumeration;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Properties;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiFunction;
+import java.util.function.Supplier;
 import java.util.jar.Attributes;
 import java.util.jar.Manifest;
 
@@ -314,6 +318,7 @@ public final class StartupLoadingWindow implements AutoCloseable {
     private static final BuildIdentity DETECTED_IDENTITY = BuildIdentity.detect();
 
     private final AtomicBoolean closed = new AtomicBoolean();
+    private final AtomicBoolean systemFontFallbackScheduled = new AtomicBoolean();
     /** Chosen once per launch, so the motto never changes while the window runs. */
     private final String motto;
 
@@ -321,8 +326,13 @@ public final class StartupLoadingWindow implements AutoCloseable {
     /** Chosen once per launch, so the progress text never changes language while the window runs. */
     private final StartupStatusText statusText;
 
+    private final Font mottoFont;
+    private final BiFunction<Font, String, Font> fontLoader;
+    private final Supplier<List<String>> installedFamiliesSupplier;
+
     private volatile Phase phase = Phase.WAITING;
     private volatile boolean terminal;
+    private volatile List<String> systemFontFamilies;
     // Dialog, canvas, and back buffer are owned exclusively by the EDT.
     private final Map<Phase, StartupSubtitleFont.ResolvedText> phaseStatuses = new EnumMap<>(Phase.class);
     private Dialog window;
@@ -346,9 +356,28 @@ public final class StartupLoadingWindow implements AutoCloseable {
     }
 
     private StartupLoadingWindow(final String motto, final BuildIdentity identity, final StartupStatusText statusText) {
+        this(
+                motto,
+                identity,
+                statusText,
+                MOTTO_FONT,
+                (base, family) -> new Font(family, base.getStyle(), base.getSize()),
+                StartupSubtitleFont::installedFamilies);
+    }
+
+    private StartupLoadingWindow(
+            final String motto,
+            final BuildIdentity identity,
+            final StartupStatusText statusText,
+            final Font mottoFont,
+            final BiFunction<Font, String, Font> fontLoader,
+            final Supplier<List<String>> installedFamiliesSupplier) {
         this.motto = motto;
         this.identity = identity;
         this.statusText = statusText;
+        this.mottoFont = Objects.requireNonNull(mottoFont, "mottoFont");
+        this.fontLoader = Objects.requireNonNull(fontLoader, "fontLoader");
+        this.installedFamiliesSupplier = Objects.requireNonNull(installedFamiliesSupplier, "installedFamiliesSupplier");
     }
 
     /**
@@ -373,6 +402,22 @@ public final class StartupLoadingWindow implements AutoCloseable {
     /** Test seam: fixes the locale so the progress text is reproducible on any machine locale. */
     static StartupLoadingWindow openWithLocale(final String motto, final Locale locale) {
         return open(new StartupLoadingWindow(motto, DETECTED_IDENTITY, StartupStatusText.forLocale(locale)));
+    }
+
+    /** Test seam: overrides motto font, font loading, and system family discovery to verify off-EDT fallback. */
+    static StartupLoadingWindow openForFontFallbackTest(
+            final String motto,
+            final Locale locale,
+            final Font mottoFont,
+            final BiFunction<Font, String, Font> fontLoader,
+            final Supplier<List<String>> installedFamiliesSupplier) {
+        return open(new StartupLoadingWindow(
+                motto,
+                DETECTED_IDENTITY,
+                StartupStatusText.forLocale(locale),
+                mottoFont,
+                fontLoader,
+                installedFamiliesSupplier));
     }
 
     private static StartupLoadingWindow open(final StartupLoadingWindow loading) {
@@ -458,8 +503,13 @@ public final class StartupLoadingWindow implements AutoCloseable {
         };
         content.setBackground(BACKGROUND);
         mottoSubtitle = fitSubtitle(motto);
+        boolean needsSystemFallback = mottoSubtitle.hasMissingGlyphs();
         for (final Phase candidate : Phase.values()) {
-            phaseStatuses.put(candidate, StartupSubtitleFont.resolve(STATUS_FONT, message(candidate)));
+            final StartupSubtitleFont.ResolvedText resolved = resolveOnEdt(STATUS_FONT, message(candidate));
+            phaseStatuses.put(candidate, resolved);
+            if (resolved.hasMissingGlyphs()) {
+                needsSystemFallback = true;
+            }
         }
         cacheStableMetrics();
         displayedStatus = phaseStatuses.get(phase);
@@ -478,6 +528,85 @@ public final class StartupLoadingWindow implements AutoCloseable {
                         .isWindowTranslucencySupported(GraphicsDevice.WindowTranslucency.PERPIXEL_TRANSPARENT);
         applyRoundedShape(window.getWidth(), window.getHeight());
         window.setVisible(true);
+        if (needsSystemFallback) {
+            scheduleSystemFontFallback();
+        }
+    }
+
+    private StartupSubtitleFont.ResolvedText resolveOnEdt(final Font baseFont, final String text) {
+        final List<String> cachedFamilies = systemFontFamilies;
+        return StartupSubtitleFont.resolve(
+                baseFont,
+                text,
+                family -> fontLoader.apply(baseFont, family),
+                cachedFamilies != null ? () -> cachedFamilies : List::of);
+    }
+
+    private StartupSubtitleFont.ResolvedText resolveWithFamilies(
+            final Font baseFont, final String text, final List<String> families) {
+        return StartupSubtitleFont.resolve(
+                baseFont, text, family -> fontLoader.apply(baseFont, family), () -> families);
+    }
+
+    private void scheduleSystemFontFallback() {
+        if (closed.get() || !systemFontFallbackScheduled.compareAndSet(false, true)) {
+            return;
+        }
+        final Thread fallbackThread = new Thread(
+                () -> {
+                    try {
+                        if (closed.get()) {
+                            return;
+                        }
+                        final List<String> scanned = installedFamiliesSupplier.get();
+                        final List<String> families = scanned == null ? List.of() : List.copyOf(scanned);
+                        if (closed.get()) {
+                            return;
+                        }
+                        systemFontFamilies = families;
+                        final StartupSubtitleFont.ResolvedText resolvedFullMotto =
+                                resolveWithFamilies(mottoFont, motto, families);
+                        final Map<Phase, StartupSubtitleFont.ResolvedText> resolvedPhases = new EnumMap<>(Phase.class);
+                        for (final Phase candidate : Phase.values()) {
+                            resolvedPhases.put(
+                                    candidate, resolveWithFamilies(STATUS_FONT, message(candidate), families));
+                        }
+                        if (closed.get()) {
+                            return;
+                        }
+                        EventQueue.invokeLater(() -> applySystemFontFallback(resolvedFullMotto, resolvedPhases));
+                    } catch (Throwable failure) {
+                        FatalErrors.rethrowIfFatal(failure);
+                    }
+                },
+                "turboism-startup-font-fallback");
+        fallbackThread.setDaemon(true);
+        fallbackThread.start();
+    }
+
+    private void applySystemFontFallback(
+            final StartupSubtitleFont.ResolvedText resolvedFullMotto,
+            final Map<Phase, StartupSubtitleFont.ResolvedText> resolvedPhases) {
+        if (closed.get() || window == null || content == null) {
+            return;
+        }
+        try {
+            mottoSubtitle = fitSubtitle(motto, resolvedFullMotto);
+            phaseStatuses.putAll(resolvedPhases);
+            cacheStableMetrics();
+            displayedStatus = phaseStatuses.get(phase);
+            displayedStatusAscent = Math.max(stableStatusAscent, measureAscent(displayedStatus, STATUS_FONT));
+            final Dimension size = contentSize(displayedStatus);
+            if (!size.equals(content.getPreferredSize())) {
+                content.setPreferredSize(size);
+                window.pack();
+                applyRoundedShape(window.getWidth(), window.getHeight());
+                window.setLocationRelativeTo(null);
+            }
+            content.repaint();
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+        }
     }
 
     private void applyRoundedShape(final int width, final int height) {
@@ -562,8 +691,12 @@ public final class StartupLoadingWindow implements AutoCloseable {
      * their full text so operators always see the current state.
      */
     private StartupSubtitleFont.ResolvedText fitSubtitle(final String text) {
-        final StartupSubtitleFont.ResolvedText full = StartupSubtitleFont.resolve(MOTTO_FONT, text);
-        if (measureWidth(full, MOTTO_FONT) <= MAX_SUBTITLE_WIDTH) return full;
+        return fitSubtitle(text, resolveOnEdt(mottoFont, text));
+    }
+
+    private StartupSubtitleFont.ResolvedText fitSubtitle(
+            final String text, final StartupSubtitleFont.ResolvedText full) {
+        if (measureWidth(full, mottoFont) <= MAX_SUBTITLE_WIDTH) return full;
         final Font single = full.singleFont();
         final FontMetrics fastMetrics =
                 single != null && single.canDisplay(ELLIPSIS.codePointAt(0)) ? content.getFontMetrics(single) : null;
@@ -573,15 +706,15 @@ public final class StartupLoadingWindow implements AutoCloseable {
             final String candidate = text.substring(0, previous) + ELLIPSIS;
             if (fastMetrics != null) {
                 if (fastMetrics.stringWidth(candidate) <= MAX_SUBTITLE_WIDTH) {
-                    return StartupSubtitleFont.resolve(MOTTO_FONT, candidate);
+                    return resolveOnEdt(mottoFont, candidate);
                 }
             } else {
-                final StartupSubtitleFont.ResolvedText resolved = StartupSubtitleFont.resolve(MOTTO_FONT, candidate);
-                if (measureWidth(resolved, MOTTO_FONT) <= MAX_SUBTITLE_WIDTH) return resolved;
+                final StartupSubtitleFont.ResolvedText resolved = resolveOnEdt(mottoFont, candidate);
+                if (measureWidth(resolved, mottoFont) <= MAX_SUBTITLE_WIDTH) return resolved;
             }
             end = previous;
         }
-        return StartupSubtitleFont.resolve(MOTTO_FONT, ELLIPSIS);
+        return resolveOnEdt(mottoFont, ELLIPSIS);
     }
 
     private int measureWidth(final StartupSubtitleFont.ResolvedText resolved, final Font base) {
