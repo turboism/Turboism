@@ -1,14 +1,12 @@
 package dev.turboism.adapter.cubism.command.export;
 
 import dev.turboism.core.event.RuntimeEventBroker;
-import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.cubism.modeling.ImportLifecycleEvent;
 import java.io.File;
 import java.nio.file.Path;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 
 /**
@@ -21,9 +19,18 @@ import java.util.function.Supplier;
  */
 public final class ImportLifecycleCoordinator implements AutoCloseable {
 
-    private static final ThreadLocal<Integer> ACTIVE_DEPTH = ThreadLocal.withInitial(() -> 0);
+    private static final FourPhaseLifecycleSupport.ActiveScope ACTIVE_SCOPE =
+            new FourPhaseLifecycleSupport.ActiveScope();
 
-    private volatile RuntimeEventBroker eventBroker;
+    private final FourPhaseLifecycleSupport<ImportLifecycleEvent.Descriptor, ImportLifecycleEvent.BeforeVeto>
+            lifecycle = new FourPhaseLifecycleSupport<>(
+                    ACTIVE_SCOPE,
+                    false,
+                    ImportLifecycleEvent.BeforeVeto.class,
+                    ImportLifecycleCoordinator::openBeforeVetoCallback,
+                    ImportLifecycleEvent.Before::new,
+                    ImportLifecycleEvent.On::new,
+                    ImportLifecycleEvent.After::new);
 
     /** Creates a coordinator detached from any event broker until {@link #attachEventBroker} is called. */
     public ImportLifecycleCoordinator() {}
@@ -34,7 +41,7 @@ public final class ImportLifecycleCoordinator implements AutoCloseable {
      * @param broker runtime event broker
      */
     public ImportLifecycleCoordinator(final RuntimeEventBroker broker) {
-        this.eventBroker = Objects.requireNonNull(broker, "broker");
+        lifecycle.attachEventBroker(broker);
     }
 
     /**
@@ -43,13 +50,13 @@ public final class ImportLifecycleCoordinator implements AutoCloseable {
      * @param broker runtime event broker
      */
     public void attachEventBroker(final RuntimeEventBroker broker) {
-        this.eventBroker = Objects.requireNonNull(broker, "broker");
+        lifecycle.attachEventBroker(broker);
     }
 
     /** Releases the session event broker. */
     @Override
     public void close() {
-        eventBroker = null;
+        lifecycle.close();
     }
 
     /**
@@ -64,17 +71,7 @@ public final class ImportLifecycleCoordinator implements AutoCloseable {
      * @return invocation handle tracking veto and settlement state
      */
     public Invocation begin(final ImportLifecycleEvent.Descriptor descriptor) {
-        final ImportLifecycleEvent.Descriptor checked = Objects.requireNonNull(descriptor, "descriptor");
-        final RuntimeEventBroker broker = eventBroker;
-        if (broker == null) {
-            return new Invocation(checked, Optional.empty(), false);
-        }
-        final Optional<String> veto = publishBeforeVeto(broker, checked);
-        if (veto.isPresent()) {
-            return new Invocation(checked, veto, false);
-        }
-        publishBeforeSafely(broker, checked);
-        return new Invocation(checked, Optional.empty(), true);
+        return new Invocation(lifecycle.begin(descriptor));
     }
 
     /**
@@ -105,40 +102,11 @@ public final class ImportLifecycleCoordinator implements AutoCloseable {
             final boolean succeeded,
             final Optional<String> failureSummary,
             final Optional<String> resolvedSourceName) {
-        if (invocation == null
-                || invocation.isCancelled()
-                || !invocation.isBeforePublished()
-                || !invocation.tryMarkSettled()) {
-            return;
-        }
-        final RuntimeEventBroker broker = eventBroker;
-        if (broker == null) {
-            return;
-        }
-        final ImportLifecycleEvent.Descriptor base = invocation.descriptor();
-        final Optional<String> effectiveSource = base.sourceName().isPresent()
-                ? base.sourceName()
-                : resolvedSourceName.flatMap(ImportLifecycleCoordinator::sanitizeSourceName);
-        final ImportLifecycleEvent.Descriptor settledDescriptor = effectiveSource.equals(base.sourceName())
-                ? base
-                : new ImportLifecycleEvent.Descriptor(
-                        base.kind(),
-                        base.origin(),
-                        base.documentId(),
-                        base.modelId(),
-                        effectiveSource,
-                        base.commandId(),
-                        base.destructiveReplace());
-        final Optional<String> normalizedFailure = succeeded ? Optional.empty() : normalizeOptionalText(failureSummary);
-        try {
-            if (succeeded) {
-                broker.publishRuntime(new ImportLifecycleEvent.On(settledDescriptor));
-            }
-            broker.publishRuntime(new ImportLifecycleEvent.After(settledDescriptor, succeeded, normalizedFailure));
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            // Event publication failures must never alter the host import outcome.
-        }
+        lifecycle.complete(
+                invocation == null ? null : invocation.state,
+                succeeded,
+                failureSummary,
+                base -> resolveSettledDescriptor(base, resolvedSourceName));
     }
 
     /**
@@ -147,12 +115,7 @@ public final class ImportLifecycleCoordinator implements AutoCloseable {
      * @return {@code true} when an outer import entry point already owns lifecycle publication
      */
     public boolean isActiveOnCurrentThread() {
-        final Integer depth = ACTIVE_DEPTH.get();
-        final boolean active = depth != null && depth > 0;
-        if (!active) {
-            ACTIVE_DEPTH.remove();
-        }
-        return active;
+        return lifecycle.isActiveOnCurrentThread();
     }
 
     /**
@@ -165,19 +128,7 @@ public final class ImportLifecycleCoordinator implements AutoCloseable {
      * @return result of {@code action}
      */
     public <T> T runWithinActiveScope(final Supplier<T> action) {
-        Objects.requireNonNull(action, "action");
-        final int next = ACTIVE_DEPTH.get() + 1;
-        ACTIVE_DEPTH.set(next);
-        try {
-            return action.get();
-        } finally {
-            final int remaining = ACTIVE_DEPTH.get() - 1;
-            if (remaining <= 0) {
-                ACTIVE_DEPTH.remove();
-            } else {
-                ACTIVE_DEPTH.set(remaining);
-            }
-        }
+        return lifecycle.runWithinActiveScope(action);
     }
 
     /**
@@ -187,11 +138,7 @@ public final class ImportLifecycleCoordinator implements AutoCloseable {
      * @return sanitized base file name, or empty when absent or blank
      */
     public static Optional<String> sanitizeSourceName(final Path path) {
-        if (path == null) {
-            return Optional.empty();
-        }
-        final Path fileName = path.getFileName();
-        return fileName == null ? Optional.empty() : sanitizeSourceName(fileName.toString());
+        return FourPhaseLifecycleSupport.sanitizeFileName(path);
     }
 
     /**
@@ -201,10 +148,7 @@ public final class ImportLifecycleCoordinator implements AutoCloseable {
      * @return sanitized base file name, or empty when absent or blank
      */
     public static Optional<String> sanitizeSourceName(final File file) {
-        if (file == null) {
-            return Optional.empty();
-        }
-        return sanitizeSourceName(file.getName());
+        return FourPhaseLifecycleSupport.sanitizeFileName(file);
     }
 
     /**
@@ -214,12 +158,7 @@ public final class ImportLifecycleCoordinator implements AutoCloseable {
      * @return sanitized base file name, or empty when null or blank
      */
     public static Optional<String> sanitizeSourceName(final String rawName) {
-        if (rawName == null || rawName.isBlank()) {
-            return Optional.empty();
-        }
-        final int slash = Math.max(rawName.lastIndexOf('/'), rawName.lastIndexOf('\\'));
-        final String base = (slash >= 0 ? rawName.substring(slash + 1) : rawName).trim();
-        return base.isEmpty() ? Optional.empty() : Optional.of(base);
+        return FourPhaseLifecycleSupport.sanitizeFileName(rawName);
     }
 
     /**
@@ -229,11 +168,7 @@ public final class ImportLifecycleCoordinator implements AutoCloseable {
      * @return trimmed non-blank optional text, or empty
      */
     public static Optional<String> normalizeOptionalText(final Optional<String> value) {
-        if (value == null || value.isEmpty()) {
-            return Optional.empty();
-        }
-        final String text = value.get().trim();
-        return text.isEmpty() ? Optional.empty() : Optional.of(text);
+        return FourPhaseLifecycleSupport.normalizeOptionalText(value);
     }
 
     /**
@@ -243,10 +178,7 @@ public final class ImportLifecycleCoordinator implements AutoCloseable {
      * @return trimmed non-blank optional text, or empty
      */
     public static Optional<String> optionalText(final String value) {
-        if (value == null || value.isBlank()) {
-            return Optional.empty();
-        }
-        return Optional.of(value.trim());
+        return FourPhaseLifecycleSupport.optionalText(value);
     }
 
     /**
@@ -270,49 +202,36 @@ public final class ImportLifecycleCoordinator implements AutoCloseable {
                         + "); falling back to empty identity.");
     }
 
-    private static Optional<String> publishBeforeVeto(
-            final RuntimeEventBroker broker, final ImportLifecycleEvent.Descriptor descriptor) {
-        return broker.publishRuntimeCancellableScoped(ImportLifecycleEvent.BeforeVeto.class, () -> {
-            final ImportLifecycleEvent.BeforeVeto.Callback callback =
-                    ImportLifecycleEvent.BeforeVeto.openCallback(descriptor);
-            return new RuntimeEventBroker.CancellableCallback() {
-                @Override
-                public ImportLifecycleEvent.BeforeVeto event() {
-                    return callback.event();
-                }
-
-                @Override
-                public void close() {
-                    callback.close();
-                }
-            };
-        });
+    private static ImportLifecycleEvent.Descriptor resolveSettledDescriptor(
+            final ImportLifecycleEvent.Descriptor base, final Optional<String> resolvedSourceName) {
+        final Optional<String> effectiveSource = base.sourceName().isPresent()
+                ? base.sourceName()
+                : resolvedSourceName.flatMap(FourPhaseLifecycleSupport::sanitizeFileName);
+        return effectiveSource.equals(base.sourceName())
+                ? base
+                : new ImportLifecycleEvent.Descriptor(
+                        base.kind(),
+                        base.origin(),
+                        base.documentId(),
+                        base.modelId(),
+                        effectiveSource,
+                        base.commandId(),
+                        base.destructiveReplace());
     }
 
-    private static void publishBeforeSafely(
-            final RuntimeEventBroker broker, final ImportLifecycleEvent.Descriptor descriptor) {
-        try {
-            broker.publishRuntimeSync(new ImportLifecycleEvent.Before(descriptor));
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            // Observational Before failures must not abort a permitted import.
-        }
+    private static RuntimeEventBroker.CancellableCallback openBeforeVetoCallback(
+            final ImportLifecycleEvent.Descriptor descriptor) {
+        final ImportLifecycleEvent.BeforeVeto.Callback callback =
+                ImportLifecycleEvent.BeforeVeto.openCallback(descriptor);
+        return FourPhaseLifecycleSupport.cancellableCallback(callback::event, callback::close);
     }
 
     /** Correlation handle for one import lifecycle invocation. */
     public static final class Invocation {
-        private final ImportLifecycleEvent.Descriptor descriptor;
-        private final Optional<String> cancellationReason;
-        private final AtomicBoolean beforePublished;
-        private final AtomicBoolean settled = new AtomicBoolean();
+        private final FourPhaseLifecycleSupport.InvocationState<ImportLifecycleEvent.Descriptor> state;
 
-        private Invocation(
-                final ImportLifecycleEvent.Descriptor descriptor,
-                final Optional<String> cancellationReason,
-                final boolean beforePublished) {
-            this.descriptor = Objects.requireNonNull(descriptor, "descriptor");
-            this.cancellationReason = Objects.requireNonNull(cancellationReason, "cancellationReason");
-            this.beforePublished = new AtomicBoolean(beforePublished);
+        private Invocation(final FourPhaseLifecycleSupport.InvocationState<ImportLifecycleEvent.Descriptor> state) {
+            this.state = Objects.requireNonNull(state, "state");
         }
 
         /**
@@ -321,7 +240,7 @@ public final class ImportLifecycleCoordinator implements AutoCloseable {
          * @return immutable import descriptor
          */
         public ImportLifecycleEvent.Descriptor descriptor() {
-            return descriptor;
+            return state.descriptor();
         }
 
         /**
@@ -330,7 +249,7 @@ public final class ImportLifecycleCoordinator implements AutoCloseable {
          * @return {@code true} when cancelled by a {@code BeforeVeto} subscriber
          */
         public boolean isCancelled() {
-            return cancellationReason.isPresent();
+            return state.isCancelled();
         }
 
         /**
@@ -339,7 +258,7 @@ public final class ImportLifecycleCoordinator implements AutoCloseable {
          * @return {@code true} when {@code Before} was published
          */
         public boolean isBeforePublished() {
-            return beforePublished.get();
+            return state.isBeforePublished();
         }
 
         /**
@@ -348,11 +267,7 @@ public final class ImportLifecycleCoordinator implements AutoCloseable {
          * @return optional cancellation reason
          */
         public Optional<String> cancellationReason() {
-            return cancellationReason;
-        }
-
-        private boolean tryMarkSettled() {
-            return settled.compareAndSet(false, true);
+            return state.cancellationReason();
         }
     }
 }
