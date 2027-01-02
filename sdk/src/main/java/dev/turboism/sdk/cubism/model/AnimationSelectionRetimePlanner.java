@@ -579,7 +579,7 @@ final class AnimationSelectionRetimePlanner {
         AnimationKeyframe toKeyframe(final AnimationAttributeKind kind) {
             if (kind == AnimationAttributeKind.POINT) {
                 final Point2 pt = original.pointValue().orElseThrow();
-                return AnimationKeyframe.point(newFrame, pt.x(), pt.y());
+                return AnimationKeyframe.point(newFrame, pt.x(), pt.y(), original.pointCorner());
             }
             final double val = original.value().orElseThrow();
             if (kind == AnimationAttributeKind.INTEGER || curveType == null) {

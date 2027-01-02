@@ -444,4 +444,175 @@ class AnimationSelectionRetimeAndPasteTest {
         assertTrue(rangePlan.issues().stream()
                 .anyMatch(i -> i.code() == AnimationTimelineEditIssue.EditIssueCode.VALUE_OUT_OF_RANGE));
     }
+
+    @Test
+    void planSelectionRetimePreservesPointCornerAndForceFixSmoothHandleIncludingNoHandleKeys() {
+        final AnimationKeyframe p0 = AnimationKeyframe.point(10, 1.0f, 2.0f, true);
+        final AnimationKeyframe p1 = AnimationKeyframe.point(20, 3.0f, 4.0f, false);
+        final AnimationKeyframe p2 = AnimationKeyframe.point(40, 5.0f, 6.0f);
+
+        final AnimationKeyframe f0 = AnimationKeyframe.scalar(
+                10, 0.0, AnimationCurveType.LINEAR, Optional.empty(), Optional.empty(), Optional.of(true));
+        final AnimationKeyframe f1 = AnimationKeyframe.scalar(
+                20,
+                1.0,
+                AnimationCurveType.BEZIER,
+                Optional.of(new AnimationBezierHandle(17.0f, 0.8, false)),
+                Optional.empty(),
+                Optional.of(false));
+
+        final AnimationSelectionRetimePlan plan =
+                AnimationCurveTools.planSelectionRetime(new AnimationSelectionRetimePlanRequest(
+                        0,
+                        100,
+                        false,
+                        false,
+                        Map.of(),
+                        List.of(),
+                        List.of(new AnimationSelectionRetimePlanRequest.TrackInput(
+                                "track-1",
+                                0,
+                                100,
+                                true,
+                                List.of(
+                                        new AnimationSelectionRetimePlanRequest.AttributeInput(
+                                                "attr-pt",
+                                                AnimationAttributeKind.POINT,
+                                                true,
+                                                List.of(p0, p1, p2),
+                                                List.of(10, 20),
+                                                Map.of()),
+                                        new AnimationSelectionRetimePlanRequest.AttributeInput(
+                                                "attr-f",
+                                                AnimationAttributeKind.FLOAT,
+                                                true,
+                                                List.of(f0, f1),
+                                                List.of(10, 20),
+                                                Map.of())),
+                                Map.of(),
+                                List.of())),
+                        AnimationRetimeAnchor.EARLIEST,
+                        2.0));
+
+        assertTrue(plan.isValid(), () -> "Unexpected issues: " + plan.issues());
+        final List<AnimationKeyframe> ptKeys = plan.attributePlans().get(0).resultingKeyframes();
+        assertEquals(
+                List.of(10, 30, 40),
+                ptKeys.stream().map(AnimationKeyframe::frame).toList());
+        assertEquals(Optional.of(true), ptKeys.get(0).pointCorner());
+        assertEquals(Optional.of(false), ptKeys.get(1).pointCorner());
+        assertEquals(Optional.empty(), ptKeys.get(2).pointCorner());
+
+        final List<AnimationKeyframe> floatKeys = plan.attributePlans().get(1).resultingKeyframes();
+        assertEquals(
+                List.of(10, 30),
+                floatKeys.stream().map(AnimationKeyframe::frame).toList());
+        assertEquals(Optional.of(true), floatKeys.get(0).forceFixSmoothHandle());
+        assertTrue(floatKeys.get(0).inHandle().isEmpty());
+        assertTrue(floatKeys.get(0).outHandle().isEmpty());
+        assertEquals(Optional.of(false), floatKeys.get(1).forceFixSmoothHandle());
+    }
+
+    @Test
+    void planBezierKeyPastePreservesPointCornerForceFixSmoothHandleAnd10ArgCompat() {
+        final AnimationBezierKeyPastePlanRequest.TargetAttribute pointTarget =
+                new AnimationBezierKeyPastePlanRequest.TargetAttribute(
+                        "track-1",
+                        Optional.of("attr-pt"),
+                        Optional.empty(),
+                        AnimationAttributeKind.POINT,
+                        0,
+                        100,
+                        true,
+                        true,
+                        true,
+                        true,
+                        false,
+                        OptionalDouble.empty(),
+                        OptionalDouble.empty(),
+                        List.of(AnimationKeyframe.point(0, 0.0f, 0.0f, false)));
+        final AnimationBezierKeyPastePlanRequest.TargetAttribute floatTarget =
+                new AnimationBezierKeyPastePlanRequest.TargetAttribute(
+                        "track-1",
+                        Optional.of("attr-f"),
+                        Optional.empty(),
+                        AnimationAttributeKind.FLOAT,
+                        0,
+                        100,
+                        true,
+                        true,
+                        true,
+                        true,
+                        true,
+                        OptionalDouble.of(-30.0),
+                        OptionalDouble.of(30.0),
+                        List.of());
+
+        final AnimationPasteKeyEntry ptSharp = new AnimationPasteKeyEntry(
+                "track-1",
+                Optional.of("attr-pt"),
+                Optional.empty(),
+                5,
+                OptionalDouble.empty(),
+                Optional.of(new Point2(12.5f, -4.0f)),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.of(true));
+        // Backward-compatible 10-argument constructor defaults pointCorner to Optional.empty()
+        final AnimationPasteKeyEntry ptCompat = new AnimationPasteKeyEntry(
+                "track-1",
+                Optional.of("attr-pt"),
+                Optional.empty(),
+                15,
+                OptionalDouble.empty(),
+                Optional.of(new Point2(20.0f, 8.0f)),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty());
+        assertEquals(Optional.empty(), ptCompat.pointCorner());
+
+        final AnimationPasteKeyEntry floatNoHandleLocked = new AnimationPasteKeyEntry(
+                "track-1",
+                Optional.of("attr-f"),
+                Optional.empty(),
+                5,
+                OptionalDouble.of(4.0),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.of(AnimationCurveType.LINEAR),
+                Optional.empty(),
+                Optional.of(true));
+
+        final AnimationBezierKeyPastePlan plan =
+                AnimationCurveTools.planBezierKeyPaste(new AnimationBezierKeyPastePlanRequest(
+                        0,
+                        100,
+                        false,
+                        10,
+                        false,
+                        AnimationPasteMissingParameterPolicy.AUTO_CREATE_OR_ACTIVATE,
+                        List.of(pointTarget, floatTarget),
+                        List.of(ptSharp, ptCompat, floatNoHandleLocked)));
+        assertTrue(plan.isValid(), () -> "Unexpected issues: " + plan.issues());
+        assertEquals(2, plan.attributePlans().size());
+
+        final List<AnimationKeyframe> pastedPoints =
+                plan.attributePlans().get(0).keyframesToWrite();
+        assertEquals(2, pastedPoints.size());
+        assertEquals(15, pastedPoints.get(0).frame());
+        assertEquals(Optional.of(true), pastedPoints.get(0).pointCorner());
+        assertEquals(25, pastedPoints.get(1).frame());
+        assertEquals(Optional.empty(), pastedPoints.get(1).pointCorner());
+
+        final List<AnimationKeyframe> pastedFloats =
+                plan.attributePlans().get(1).keyframesToWrite();
+        assertEquals(1, pastedFloats.size());
+        assertEquals(15, pastedFloats.get(0).frame());
+        assertEquals(Optional.of(true), pastedFloats.get(0).forceFixSmoothHandle());
+        assertTrue(pastedFloats.get(0).inHandle().isEmpty());
+        assertTrue(pastedFloats.get(0).outHandle().isEmpty());
+    }
 }
