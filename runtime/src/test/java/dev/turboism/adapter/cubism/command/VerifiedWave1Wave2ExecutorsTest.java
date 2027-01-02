@@ -937,6 +937,52 @@ class VerifiedWave1Wave2ExecutorsTest {
         assertEquals(beforeUnsupportedBeginEdit, host.editMode.beginEditCalls);
         assertEquals(beforeUnsupportedReflection, host.reflectionCalls);
 
+        // Selection containing null elements skips null and reflects remaining valid targets
+        int beforeNullMixedReflection = host.reflectionCalls;
+        host.selector.setItems(java.util.Arrays.asList(null, host.selectable));
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorInversionOfMovementRequest("ParamAngleX", true, false))
+                        .status());
+        assertEquals(beforeNullMixedReflection + 1, host.reflectionCalls);
+        assertEquals(List.of(host.selectable.guid), host.lastReflectedTargetGuids);
+
+        // Selection containing only null elements returns INVALID_STATE and rolls back cleanly
+        int beforeNullOnlyReflection = host.reflectionCalls;
+        int beforeNullOnlyUndoPos = host.undoManager.pos;
+        int beforeNullOnlyUndoCount = host.undoManager.undoCount;
+        host.selector.setItems(java.util.Collections.singletonList(null));
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53
+                        .execute(new EditorInversionOfMovementRequest("ParamAngleX", true, false))
+                        .status());
+        assertEquals(beforeNullOnlyReflection, host.reflectionCalls);
+        assertFalse(host.editMode.editing, "edit mode must be closed after null-selection rollback");
+        assertEquals(beforeNullOnlyUndoPos, host.undoManager.pos, "undo position must be restored");
+        assertEquals(beforeNullOnlyUndoCount + 1, host.undoManager.undoCount, "partial edit must be undone");
+        host.selector.setItems(List.of(host.selectable));
+
+        // Null mainSetting returns INVALID_STATE and rolls back cleanly without invoking apply
+        int beforeNullMainSettingReflection = host.reflectionCalls;
+        int beforeNullMainSettingUndoPos = host.undoManager.pos;
+        int beforeNullMainSettingUndoCount = host.undoManager.undoCount;
+        host.returnNullReflectionMainSetting = true;
+        try {
+            assertEquals(
+                    EditorCommandResult.Status.INVALID_STATE,
+                    adapter53
+                            .execute(new EditorInversionOfMovementRequest("ParamAngleX", true, false))
+                            .status());
+        } finally {
+            host.returnNullReflectionMainSetting = false;
+        }
+        assertEquals(beforeNullMainSettingReflection, host.reflectionCalls);
+        assertFalse(host.editMode.editing, "edit mode must be closed after null-mainSetting rollback");
+        assertEquals(beforeNullMainSettingUndoPos, host.undoManager.pos, "undo position must be restored");
+        assertEquals(beforeNullMainSettingUndoCount + 1, host.undoManager.undoCount, "partial edit must be undone");
+
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
                 adapter53
@@ -1065,7 +1111,9 @@ class VerifiedWave1Wave2ExecutorsTest {
                         .status());
         assertEquals(beginBefore, host.editMode.beginEditCalls, "part-only selection must not open Undo");
 
-        // Mixed selection with CPartSource + ArtMesh filters out CPartSource and admits SimpleUndo per controllable.
+        // Mixed selection with CPartSource + ArtMesh filters out CPartSource and records grid-edit undo
+        // (and Undo_AddOrRemove_Extension when host mounts CExtendedInterpolationExtension) instead of object
+        // SimpleUndo.
         host.selector.setItems(List.of(partSource, host.selectable));
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
@@ -1079,9 +1127,216 @@ class VerifiedWave1Wave2ExecutorsTest {
         assertEquals(1, host.extendedInterpCalls);
         assertEquals(List.of(host.selectable), host.lastExtendedInterpTargets);
         assertEquals(FakeExtendedInterp.ELLIPSE, host.lastExtendedInterpType);
+        assertEquals(1, host.gridEditUndoCreatedCount);
+        assertEquals(1, host.addRemoveExtensionUndoCreatedCount);
+        assertEquals(1, host.selectable.getExtensions().size());
+        assertTrue(host.selectable.getExtensions().get(0) instanceof FakeExtendedInterpolationExtension);
+    }
+
+    @Test
+    void editExtensionInterpolationReusesHostUndoProtocolForExistingExtensionAndBlendShape() {
+        FakeModelingHost host = new FakeModelingHost();
+        VerifiedEditorCommandAdapter adapter53 = host.adapter("5.3.05");
+
+        FakeParameter blendParam =
+                new FakeParameter("ParamBlendSmile", new FakeParameterGuid("guid-blend-smile"), 0f, 1f, 0f, true);
+        host.document.parameters.add(blendParam);
+        host.morphTargetParamGuids.add(blendParam.guid);
+
+        FakeExtendedInterpolationExtension existingExt = new FakeExtendedInterpolationExtension(host.selectable);
+        existingExt.normalSettings.put(host.paramAngleX.guid, "HOST_LINEAR:4:1.0");
+        existingExt.morphSettings.put(blendParam.guid, "HOST_LINEAR:4:1.0");
+        host.selectable.normalGridBindings.put(host.paramAngleX.guid, "HOST_LINEAR:4:1.0");
+        host.selectable.getExtensions().add(existingExt);
+        host.selector.setItems(List.of(host.selectable));
+
+        // 1. Normal parameter edit on object with existing extension uses host extendedInterp.addUndo protocol.
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorEditExtensionInterpolationRequest(
+                                "ParamAngleX",
+                                EditorEditExtensionInterpolationRequest.InterpolationType.ELLIPTICAL,
+                                8,
+                                1.25f))
+                        .status());
+        assertEquals(1, host.extendedInterpUndoCalls);
+        assertEquals(List.of(host.selectable), host.lastExtendedInterpUndoTargets);
+        assertEquals(0, host.addRemoveExtensionUndoCreatedCount);
+        assertEquals("HOST_ELLIPSE:8:1.25", host.selectable.normalGridBindings.get(host.paramAngleX.guid));
+        assertEquals("HOST_ELLIPSE:8:1.25", existingExt.normalSettings.get(host.paramAngleX.guid));
+
+        int setupBeforeUndo = existingExt.setupFormStructureCalls;
+        host.undoManager.undo();
+        assertEquals("HOST_LINEAR:4:1.0", host.selectable.normalGridBindings.get(host.paramAngleX.guid));
+        assertEquals("HOST_LINEAR:4:1.0", existingExt.normalSettings.get(host.paramAngleX.guid));
+        assertTrue(existingExt.setupFormStructureCalls > setupBeforeUndo, "Undo must rebuild extension cache");
+        assertTrue(existingExt.cacheConsistent);
+
+        int setupBeforeRedo = existingExt.setupFormStructureCalls;
+        host.undoManager.redo();
+        assertEquals("HOST_ELLIPSE:8:1.25", host.selectable.normalGridBindings.get(host.paramAngleX.guid));
+        assertEquals("HOST_ELLIPSE:8:1.25", existingExt.normalSettings.get(host.paramAngleX.guid));
+        assertTrue(existingExt.setupFormStructureCalls > setupBeforeRedo, "Redo must rebuild extension cache");
+        assertTrue(existingExt.cacheConsistent);
+
+        // 2. BlendShape (MORPH_TARGET) parameter edit on object with existing extension reverts cleanly on Undo/Redo.
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorEditExtensionInterpolationRequest(
+                                "ParamBlendSmile",
+                                EditorEditExtensionInterpolationRequest.InterpolationType.SNS_CURVE,
+                                6,
+                                0.75f))
+                        .status());
+        assertEquals(2, host.extendedInterpUndoCalls);
+        assertEquals("HOST_SNS_CURVE:6:0.75", existingExt.morphSettings.get(blendParam.guid));
+
+        int morphSetupBeforeUndo = existingExt.setupFormStructureCalls;
+        host.undoManager.undo();
+        assertEquals("HOST_LINEAR:4:1.0", existingExt.morphSettings.get(blendParam.guid));
+        assertTrue(existingExt.setupFormStructureCalls > morphSetupBeforeUndo, "BlendShape Undo must rebuild cache");
+
+        int morphSetupBeforeRedo = existingExt.setupFormStructureCalls;
+        host.undoManager.redo();
+        assertEquals("HOST_SNS_CURVE:6:0.75", existingExt.morphSettings.get(blendParam.guid));
+        assertTrue(existingExt.setupFormStructureCalls > morphSetupBeforeRedo, "BlendShape Redo must rebuild cache");
+    }
+
+    @Test
+    void editExtensionInterpolationTracksFirstMountAddRemoveUndoAndSyncsOnUndoRedo() {
+        FakeModelingHost host = new FakeModelingHost();
+        VerifiedEditorCommandAdapter adapter53 = host.adapter("5.3.05");
+
+        FakeParameter blendParam =
+                new FakeParameter("ParamBlendBlink", new FakeParameterGuid("guid-blend-blink"), 0f, 1f, 0f, true);
+        host.document.parameters.add(blendParam);
+        host.morphTargetParamGuids.add(blendParam.guid);
+
+        FakeArtMeshSource meshNoExt = host.selectable;
+        FakeArtMeshSource meshUnaffected = new FakeArtMeshSource(host, "MESH_UNAFFECTED", host.form);
+        host.unaffectedByExtendedInterp.add(meshUnaffected);
+        meshNoExt.normalGridBindings.put(host.paramAngleX.guid, "HOST_LINEAR:2:1.0");
+        host.selector.setItems(List.of(meshNoExt, meshUnaffected));
+
+        // First-time mount for normal parameter on meshNoExt; meshUnaffected stays clean without extension.
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorEditExtensionInterpolationRequest(
+                                "ParamAngleX",
+                                EditorEditExtensionInterpolationRequest.InterpolationType.ELLIPTICAL,
+                                10,
+                                1.5f))
+                        .status());
+        assertEquals(0, host.extendedInterpUndoCalls, "targets without prior extension must not call addUndo");
+        assertEquals(2, host.gridEditUndoCreatedCount);
+        assertEquals(
+                1, host.addRemoveExtensionUndoCreatedCount, "only actually mounted extension gets add/remove undo");
+        assertEquals(1, meshNoExt.getExtensions().size());
+        assertTrue(meshUnaffected.getExtensions().isEmpty(), "unaffected target must not be polluted with extension");
+        FakeExtendedInterpolationExtension mounted =
+                (FakeExtendedInterpolationExtension) meshNoExt.getExtensions().get(0);
+
+        int syncBeforeUndo = host.extendedInterpSyncCalls;
+        int instancesBeforeUndo = host.document.updateInstancesCalls;
+        host.undoManager.undo();
+        assertTrue(meshNoExt.getExtensions().isEmpty(), "Undo must remove newly mounted extension");
+        assertEquals("HOST_LINEAR:2:1.0", meshNoExt.normalGridBindings.get(host.paramAngleX.guid));
+        assertEquals(syncBeforeUndo + 1, host.extendedInterpSyncCalls);
+        assertEquals(instancesBeforeUndo + 1, host.document.updateInstancesCalls);
+
+        int syncBeforeRedo = host.extendedInterpSyncCalls;
+        int setupBeforeRedo = mounted.setupFormStructureCalls;
+        int instancesBeforeRedo = host.document.updateInstancesCalls;
+        host.undoManager.redo();
+        assertEquals(1, meshNoExt.getExtensions().size(), "Redo must re-mount extension");
+        org.junit.jupiter.api.Assertions.assertSame(
+                mounted, meshNoExt.getExtensions().get(0));
+        assertEquals("HOST_ELLIPSE:10:1.5", meshNoExt.normalGridBindings.get(host.paramAngleX.guid));
+        assertEquals(syncBeforeRedo + 1, host.extendedInterpSyncCalls);
+        assertEquals(List.of(meshNoExt), host.lastExtendedInterpSyncTargets);
+        assertTrue(host.lastExtendedInterpSyncFlag);
+        assertTrue(mounted.setupFormStructureCalls > setupBeforeRedo, "Redo listener must rebuild extension cache");
+        assertEquals(instancesBeforeRedo + 1, host.document.updateInstancesCalls);
+
+        // First-time mount for BlendShape parameter on a fresh target also removes extension on Undo and restores on
+        // Redo.
+        FakeArtMeshSource meshBlendFirst = new FakeArtMeshSource(host, "MESH_BLEND_FIRST", host.form);
+        host.selector.setItems(List.of(meshBlendFirst));
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorEditExtensionInterpolationRequest(
+                                "ParamBlendBlink",
+                                EditorEditExtensionInterpolationRequest.InterpolationType.SNS_CURVE,
+                                5,
+                                0.5f))
+                        .status());
+        assertEquals(1, meshBlendFirst.getExtensions().size());
+        FakeExtendedInterpolationExtension blendMounted = (FakeExtendedInterpolationExtension)
+                meshBlendFirst.getExtensions().get(0);
+        assertEquals("HOST_SNS_CURVE:5:0.5", blendMounted.morphSettings.get(blendParam.guid));
+
+        host.undoManager.undo();
+        assertTrue(meshBlendFirst.getExtensions().isEmpty(), "BlendShape first-mount Undo must remove extension");
+        host.undoManager.redo();
+        assertEquals(1, meshBlendFirst.getExtensions().size(), "BlendShape first-mount Redo must restore extension");
+        assertEquals("HOST_SNS_CURVE:5:0.5", blendMounted.morphSettings.get(blendParam.guid));
+    }
+
+    @Test
+    void editExtensionInterpolationRollsBackNewlyMountedExtensionsOnMidBatchException() {
+        FakeModelingHost host = new FakeModelingHost();
+        VerifiedEditorCommandAdapter adapter53 = host.adapter("5.3.05");
+
+        FakeArtMeshSource firstTarget = host.selectable;
+        FakeArtMeshSource secondTarget = new FakeArtMeshSource(host, "MESH_FAIL_SECOND", host.form);
+        firstTarget.normalGridBindings.put(host.paramAngleX.guid, "HOST_LINEAR:2:1.0");
+        host.failExtendedInterpOnTarget = secondTarget;
+        host.selector.setItems(List.of(firstTarget, secondTarget));
+
+        int undosBefore = host.undoManager.undoCount;
+        assertEquals(
+                EditorCommandResult.Status.FAILED,
+                adapter53
+                        .execute(new EditorEditExtensionInterpolationRequest(
+                                "ParamAngleX",
+                                EditorEditExtensionInterpolationRequest.InterpolationType.ELLIPTICAL,
+                                8,
+                                1.0f))
+                        .status());
+        assertEquals(undosBefore + 1, host.undoManager.undoCount, "mid-batch failure must trigger rollbackEdit");
         assertTrue(
-                host.lastAdmittedUndoTargets().contains(host.selectable),
-                "EDIT_EXTENSION_INTERPOLATION must admit native SimpleUndo for each target");
+                firstTarget.getExtensions().isEmpty(),
+                "rollback must remove extension dynamically mounted on earlier target before failure");
+        assertEquals(
+                "HOST_LINEAR:2:1.0",
+                firstTarget.normalGridBindings.get(host.paramAngleX.guid),
+                "rollback must restore KeyformGridSource binding on earlier target");
+        assertEquals(1, host.addRemoveExtensionUndoCreatedCount);
+    }
+
+    @Test
+    void editExtensionInterpolationFailsClosedWhenExtensionUndoSelectorMissing() {
+        FakeModelingHost host = new FakeModelingHost();
+        FakeModelingHost.CURRENT = host;
+        VerifiedMemberResolver modelingMissingExtUndo = host.modelingResolverWithout(
+                "5.3.05",
+                VerifiedModelingKeyformCommandExecutor.MODELING_CONTROLLABLE_HANDLER_UNDO_ADD_REMOVE_EXTENSION_CTOR);
+        VerifiedEditorCommandAdapter adapterMissing = host.adapterWithModeling("5.3.05", modelingMissingExtUndo);
+        int beginBefore = host.editMode.beginEditCalls;
+        assertEquals(
+                EditorCommandResult.Status.UNAVAILABLE,
+                adapterMissing
+                        .execute(new EditorEditExtensionInterpolationRequest(
+                                "ParamAngleX",
+                                EditorEditExtensionInterpolationRequest.InterpolationType.ELLIPTICAL,
+                                8,
+                                1.0f))
+                        .status());
+        assertEquals(beginBefore, host.editMode.beginEditCalls, "missing undo selector must fail before opening Undo");
     }
 
     @Test
@@ -3534,6 +3789,12 @@ class VerifiedWave1Wave2ExecutorsTest {
         int extendedInterpSyncCalls;
         List<Object> lastExtendedInterpSyncTargets = List.of();
         boolean lastExtendedInterpSyncFlag;
+        int gridEditUndoCreatedCount;
+        int addRemoveExtensionUndoCreatedCount;
+        final Set<FakeParameterGuid> morphTargetParamGuids = new java.util.LinkedHashSet<>();
+        final Set<FakeControllable> unaffectedByExtendedInterp =
+                java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        FakeControllable failExtendedInterpOnTarget;
         int addParam6ArgCalls;
         int addParam7ArgCalls;
         int drawOrderSetCalls;
@@ -3542,6 +3803,7 @@ class VerifiedWave1Wave2ExecutorsTest {
         List<?> lastAddParamDeformers = List.of();
         boolean failOnAutoBlend;
         boolean returnNullAutoBlendEditData;
+        boolean returnNullReflectionMainSetting;
         boolean simulateHostAttributeOverwrite;
 
         public static FakeModelingHost CURRENT;
@@ -4349,6 +4611,24 @@ class VerifiedWave1Wave2ExecutorsTest {
                             "syncObjects",
                             "(Ljava/util/List;Z)V",
                             PUB),
+                    StaticSelector.classSelector(
+                            VerifiedModelingKeyformCommandExecutor.MODELING_EXTENDED_INTERP_EXTENSION_CLASS,
+                            internalName(FakeExtendedInterpolationExtension.class)),
+                    StaticSelector.constructor(
+                            VerifiedModelingKeyformCommandExecutor
+                                    .MODELING_CONTROLLABLE_HANDLER_UNDO_ADD_REMOVE_EXTENSION_CTOR,
+                            internalName(FakeUndoAddOrRemoveExtension.class),
+                            "(L" + ctrlC + ";Ljava/lang/Object;IZ)V",
+                            PUB),
+                    StaticSelector.method(
+                            VerifiedModelingKeyformCommandExecutor.MODELING_UNDOABLE_ADD_LISTENER,
+                            groupC,
+                            "addUndoRedoListener",
+                            "(L" + internalName(FakeUndoListener.class) + ";)Z",
+                            PUB),
+                    StaticSelector.classSelector(
+                            VerifiedModelingKeyformCommandExecutor.MODELING_UNDO_LISTENER_CLASS,
+                            internalName(FakeUndoListener.class)),
                     StaticSelector.field(
                             Aliases.MODELING_EXTENDED_INTERP_TYPE_LINEAR,
                             eiC,
@@ -5394,7 +5674,7 @@ class VerifiedWave1Wave2ExecutorsTest {
         }
     }
 
-    public static final class FakeSimpleUndo {
+    public static class FakeSimpleUndo {
         final String label;
         final Object target;
         private final int undoDrawOrder;
@@ -5792,9 +6072,54 @@ class VerifiedWave1Wave2ExecutorsTest {
         }
     }
 
+    public interface FakeUndoListener {
+        void undoRedoExecuted(Object event);
+    }
+
+    public static final class FakeExtendedInterpolationExtension {
+        final FakeControllable owner;
+        final Map<FakeParameterGuid, String> normalSettings = new LinkedHashMap<>();
+        final Map<FakeParameterGuid, String> morphSettings = new LinkedHashMap<>();
+        int setupFormStructureCalls;
+        boolean cacheConsistent = true;
+
+        FakeExtendedInterpolationExtension(final FakeControllable owner) {
+            this.owner = owner;
+        }
+    }
+
+    public static final class FakeUndoAddOrRemoveExtension extends FakeSimpleUndo {
+        public FakeUndoAddOrRemoveExtension(
+                final FakeControllable source, final Object item, final int insertIndex, final boolean isAdd) {
+            super(
+                    isAdd ? "Add" : "Remove",
+                    source,
+                    () -> {
+                        if (isAdd) {
+                            source.extensions.remove(item);
+                        } else {
+                            int idx = Math.max(0, Math.min(insertIndex, source.extensions.size()));
+                            source.extensions.add(idx, item);
+                        }
+                    },
+                    () -> {
+                        if (isAdd) {
+                            int idx = Math.max(0, Math.min(insertIndex, source.extensions.size()));
+                            source.extensions.add(idx, item);
+                        } else {
+                            source.extensions.remove(item);
+                        }
+                    });
+            if (FakeModelingHost.CURRENT != null) {
+                FakeModelingHost.CURRENT.addRemoveExtensionUndoCreatedCount++;
+            }
+        }
+    }
+
     public static final class FakeGroupUndo {
         final String label;
         final List<FakeSimpleUndo> items = new ArrayList<>();
+        final List<FakeUndoListener> listeners = new ArrayList<>();
 
         FakeGroupUndo(final String label) {
             this.label = label;
@@ -5804,15 +6129,26 @@ class VerifiedWave1Wave2ExecutorsTest {
             items.add(Objects.requireNonNull(undo, "undo"));
         }
 
+        public boolean addUndoRedoListener(final FakeUndoListener listener) {
+            listeners.add(Objects.requireNonNull(listener, "listener"));
+            return true;
+        }
+
         void undo() {
             for (int i = items.size() - 1; i >= 0; i--) {
                 items.get(i).undo();
+            }
+            for (FakeUndoListener listener : List.copyOf(listeners)) {
+                listener.undoRedoExecuted(this);
             }
         }
 
         void redo() {
             for (FakeSimpleUndo item : items) {
                 item.redo();
+            }
+            for (FakeUndoListener listener : List.copyOf(listeners)) {
+                listener.undoRedoExecuted(this);
             }
         }
     }
@@ -6648,7 +6984,28 @@ class VerifiedWave1Wave2ExecutorsTest {
         }
 
         public FakeSimpleUndo createUndo_forKeyformGridSourceEdit(final String label) {
-            return new FakeSimpleUndo(label, owner, null);
+            if (FakeModelingHost.CURRENT != null) {
+                FakeModelingHost.CURRENT.gridEditUndoCreatedCount++;
+            }
+            Map<FakeParameterGuid, String> before = new LinkedHashMap<>(owner.normalGridBindings);
+            Map<FakeParameterGuid, String> after = new LinkedHashMap<>();
+            boolean[] capturedAfter = {false};
+            return new FakeSimpleUndo(
+                    label,
+                    owner,
+                    () -> {
+                        if (!capturedAfter[0]) {
+                            after.clear();
+                            after.putAll(owner.normalGridBindings);
+                            capturedAfter[0] = true;
+                        }
+                        owner.normalGridBindings.clear();
+                        owner.normalGridBindings.putAll(before);
+                    },
+                    () -> {
+                        owner.normalGridBindings.clear();
+                        owner.normalGridBindings.putAll(after);
+                    });
         }
 
         public FakeSimpleUndo createUndo_forKeyformMorphTargetSetEdit(final String label) {
@@ -6679,6 +7036,7 @@ class VerifiedWave1Wave2ExecutorsTest {
         final Map<Object, FakeForm> keyformsByGuid = new LinkedHashMap<>();
         final Map<Object, Object> genericKeyformsByGuid = new LinkedHashMap<>();
         final List<Object> extensions = new ArrayList<>();
+        final Map<FakeParameterGuid, String> normalGridBindings = new LinkedHashMap<>();
         final FakeControllableHandler handler = new FakeControllableHandler(this);
         final FakeMorphTargetSet morphTargetSet = new FakeMorphTargetSet();
         FakeGrid customGrid;
@@ -7441,8 +7799,36 @@ class VerifiedWave1Wave2ExecutorsTest {
             Objects.requireNonNull(param, "paramGuid must not be null");
             Objects.requireNonNull(type, "type");
             for (Object target : targets) {
-                if (!(target instanceof FakeControllable)) {
+                if (!(target instanceof FakeControllable controllable)) {
                     throw new ClassCastException(target.getClass().getName() + " cannot be cast to FakeControllable");
+                }
+                if (controllable == FakeModelingHost.CURRENT.failExtendedInterpOnTarget) {
+                    throw new RuntimeException("simulated extended interp mid-batch failure");
+                }
+                if (FakeModelingHost.CURRENT.unaffectedByExtendedInterp.contains(controllable)) {
+                    continue;
+                }
+                String setting = type + ":" + div + ":" + radius;
+                FakeExtendedInterpolationExtension ext = findExtension(controllable);
+                if (FakeModelingHost.CURRENT.morphTargetParamGuids.contains(param)) {
+                    if (ext == null) {
+                        ext = new FakeExtendedInterpolationExtension(controllable);
+                        controllable.extensions.add(ext);
+                    }
+                    ext.morphSettings.put(param, setting);
+                    ext.setupFormStructureCalls++;
+                    ext.cacheConsistent = true;
+                } else {
+                    controllable.normalGridBindings.put(param, setting);
+                    if (ext == null && type != LINEAR) {
+                        ext = new FakeExtendedInterpolationExtension(controllable);
+                        controllable.extensions.add(ext);
+                    }
+                    if (ext != null) {
+                        ext.normalSettings.put(param, setting);
+                        ext.setupFormStructureCalls++;
+                        ext.cacheConsistent = true;
+                    }
                 }
             }
             FakeModelingHost.CURRENT.lastExtendedInterpGuid = param;
@@ -7451,6 +7837,15 @@ class VerifiedWave1Wave2ExecutorsTest {
             FakeModelingHost.CURRENT.lastExtendedInterpDivisionCount = div;
             FakeModelingHost.CURRENT.lastExtendedInterpRadius = radius;
             FakeModelingHost.CURRENT.extendedInterpCalls++;
+        }
+
+        private static FakeExtendedInterpolationExtension findExtension(final FakeControllable controllable) {
+            for (Object ext : controllable.extensions) {
+                if (ext instanceof FakeExtendedInterpolationExtension ei) {
+                    return ei;
+                }
+            }
+            return null;
         }
 
         public void addUndo(final Iterable<?> objects, final FakeGroupUndo groupUndo) {
@@ -7462,6 +7857,46 @@ class VerifiedWave1Wave2ExecutorsTest {
             FakeModelingHost.CURRENT.lastExtendedInterpUndoTargets = List.copyOf(list);
             FakeModelingHost.CURRENT.extendedInterpUndoBeforeReverse = (FakeModelingHost.CURRENT.reverseCalls == 0
                     && FakeModelingHost.CURRENT.morphTargetReverseCalls == 0);
+            for (Object obj : list) {
+                if (obj instanceof FakeControllable controllable) {
+                    FakeExtendedInterpolationExtension ext = findExtension(controllable);
+                    if (ext != null) {
+                        groupUndo.plusAssign(
+                                controllable.getHandler().createUndo_forKeyformGridSourceEdit("ExtInterp"));
+                        Map<FakeParameterGuid, String> beforeNormal = new LinkedHashMap<>(ext.normalSettings);
+                        Map<FakeParameterGuid, String> beforeMorph = new LinkedHashMap<>(ext.morphSettings);
+                        Map<FakeParameterGuid, String> afterNormal = new LinkedHashMap<>();
+                        Map<FakeParameterGuid, String> afterMorph = new LinkedHashMap<>();
+                        boolean[] captured = {false};
+                        groupUndo.plusAssign(new FakeSimpleUndo(
+                                "ExtInterpExtension",
+                                ext,
+                                () -> {
+                                    if (!captured[0]) {
+                                        afterNormal.putAll(ext.normalSettings);
+                                        afterMorph.putAll(ext.morphSettings);
+                                        captured[0] = true;
+                                    }
+                                    ext.normalSettings.clear();
+                                    ext.normalSettings.putAll(beforeNormal);
+                                    ext.morphSettings.clear();
+                                    ext.morphSettings.putAll(beforeMorph);
+                                    ext.cacheConsistent = false;
+                                },
+                                () -> {
+                                    ext.normalSettings.clear();
+                                    ext.normalSettings.putAll(afterNormal);
+                                    ext.morphSettings.clear();
+                                    ext.morphSettings.putAll(afterMorph);
+                                    ext.cacheConsistent = false;
+                                }));
+                        groupUndo.addUndoRedoListener(event -> {
+                            ext.setupFormStructureCalls++;
+                            ext.cacheConsistent = true;
+                        });
+                    }
+                }
+            }
             groupUndo.plusAssign(new FakeSimpleUndo(
                     "ExtendedInterpUndo",
                     list,
@@ -7471,6 +7906,15 @@ class VerifiedWave1Wave2ExecutorsTest {
 
         public void syncObjects(final List<?> objects, final boolean recalculate) {
             Objects.requireNonNull(objects, "objects");
+            for (Object obj : objects) {
+                if (obj instanceof FakeControllable controllable) {
+                    FakeExtendedInterpolationExtension ext = findExtension(controllable);
+                    if (ext != null) {
+                        ext.setupFormStructureCalls++;
+                        ext.cacheConsistent = true;
+                    }
+                }
+            }
             FakeModelingHost.CURRENT.extendedInterpSyncCalls++;
             FakeModelingHost.CURRENT.lastExtendedInterpSyncTargets = List.copyOf(objects);
             FakeModelingHost.CURRENT.lastExtendedInterpSyncFlag = recalculate;
@@ -7533,6 +7977,9 @@ class VerifiedWave1Wave2ExecutorsTest {
         }
 
         public FakeReflectionMainSetting getMainSetting() {
+            if (FakeModelingHost.CURRENT != null && FakeModelingHost.CURRENT.returnNullReflectionMainSetting) {
+                return null;
+            }
             return mainSetting;
         }
 

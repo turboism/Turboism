@@ -724,9 +724,13 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 ## Changelog
 
+### 0.68.63
+
+- Update the bundled plugin development guide, MCP help catalog, and SDK coverage ledger for the `EditorCommandLifecycleEvent` family and its intercept permission (`95` canonical `PermissionIds`).
+
 ### 0.68.62
 
-- Update the bundled plugin development guide, MCP help catalog, and SDK coverage ledger for the `EditorCommandLifecycleEvent` family and its intercept permission (`94` canonical `PermissionIds`).
+- Expand MCP Connection client presets to 11 formats (adding WorkBuddy / CodeBuddy, Cursor, VS Code / Copilot, OpenCode, Gemini CLI, and TRAE / Qoder / Cline / Kiro) and upgrade client selection from tabs to a scalable combo box with per-client configuration hints.
 
 ### 0.68.61
 

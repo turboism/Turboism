@@ -677,9 +677,13 @@ PNG 帧保留透明通道；联系表与 GIF 使用深色背景；GIF 每 120 ms
 
 ## 更新日志
 
+### 0.68.63
+
+- 针对 `EditorCommandLifecycleEvent` 生命周期事件家族及其拦截权限（95 个规范 `PermissionIds`）更新内置插件开发指南、MCP 帮助目录与 SDK 覆盖台账。
+
 ### 0.68.62
 
-- 针对 `EditorCommandLifecycleEvent` 生命周期事件家族及其拦截权限（94 个规范 `PermissionIds`）更新内置插件开发指南、MCP 帮助目录与 SDK 覆盖台账。
+- 将 MCP 连接窗口的客户端配置预设扩展至 11 种（新增 WorkBuddy / CodeBuddy、Cursor、VS Code / Copilot、OpenCode、Gemini CLI 和 TRAE / Qoder / Cline / Kiro），并将客户端切换控件从标签页升级为带逐项配置提示的下拉选择器。
 
 ### 0.68.61
 

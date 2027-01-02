@@ -19,6 +19,7 @@ import dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent;
 import dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ParameterControllerLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent;
 import dev.turboism.sdk.cubism.event.PhysicsBakeLifecycleEvent;
 import dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent;
@@ -59,7 +60,7 @@ class HostSessionCoordinatorsLifecycleEventsTest {
             final HostSessionCoordinators coordinators =
                     new HostSessionCoordinators(null, () -> Locale.ROOT, ignored -> {});
             final List<PublisherProbe> probes = probesFor(coordinators);
-            assertEquals(21, probes.size(), "Expected all 21 lifecycle event publishers to be covered");
+            assertEquals(22, probes.size(), "Expected all 22 lifecycle event publishers to be covered");
 
             final RuntimeEventBroker brokerA = new RuntimeEventBroker(scheduler, 128, ignored -> {}, ignored -> {});
             final RuntimeEventBroker brokerB = new RuntimeEventBroker(scheduler, 128, ignored -> {}, ignored -> {});
@@ -203,6 +204,12 @@ class HostSessionCoordinatorsLifecycleEventsTest {
                     "Parameter-structure lifecycle events already belong to another broker.",
                     coordinators.parameterStructureLifecycleEvents()::attachEventBroker,
                     coordinators.parameterStructureLifecycleEvents()::detachEventBroker);
+            assertRejectsSecondBrokerUntilDetached(
+                    brokerA,
+                    brokerB,
+                    "Parameter-controller lifecycle events already belong to another broker.",
+                    coordinators.parameterControllerLifecycleEvents()::attachEventBroker,
+                    coordinators.parameterControllerLifecycleEvents()::detachEventBroker);
         } finally {
             scheduler.shutdown();
         }
@@ -714,6 +721,54 @@ class HostSessionCoordinatorsLifecycleEventsTest {
                                 .after(
                                         ShapeCopyPasteLifecycleEvent.Operation.BLEND_PASTE,
                                         Optional.of("detail"),
+                                        true)),
+                new PublisherProbe(
+                        "parameterController",
+                        coordinators.parameterControllerLifecycleEvents()::attachEventBroker,
+                        ParameterControllerLifecycleEvent.BeforeVeto.class,
+                        ParameterControllerLifecycleEvent.Before.class,
+                        ParameterControllerLifecycleEvent.On.class,
+                        ParameterControllerLifecycleEvent.After.class,
+                        () -> coordinators
+                                .parameterControllerLifecycleEvents()
+                                .veto(
+                                        ParameterControllerLifecycleEvent.Operation.UPSERT_CONTROLLER,
+                                        "model-1",
+                                        ParameterControllerLifecycleEvent.ScopeKind.MODEL,
+                                        "model-1",
+                                        List.of("ctrl-1"),
+                                        Optional.empty(),
+                                        Optional.empty()),
+                        () -> coordinators
+                                .parameterControllerLifecycleEvents()
+                                .before(
+                                        ParameterControllerLifecycleEvent.Operation.UPSERT_CONTROLLER,
+                                        "model-1",
+                                        ParameterControllerLifecycleEvent.ScopeKind.MODEL,
+                                        "model-1",
+                                        List.of("ctrl-1"),
+                                        Optional.empty(),
+                                        Optional.empty()),
+                        () -> coordinators
+                                .parameterControllerLifecycleEvents()
+                                .on(
+                                        ParameterControllerLifecycleEvent.Operation.UPSERT_CONTROLLER,
+                                        "model-1",
+                                        ParameterControllerLifecycleEvent.ScopeKind.MODEL,
+                                        "model-1",
+                                        List.of("ctrl-1"),
+                                        Optional.empty(),
+                                        Optional.empty()),
+                        () -> coordinators
+                                .parameterControllerLifecycleEvents()
+                                .after(
+                                        ParameterControllerLifecycleEvent.Operation.UPSERT_CONTROLLER,
+                                        "model-1",
+                                        ParameterControllerLifecycleEvent.ScopeKind.MODEL,
+                                        "model-1",
+                                        List.of("ctrl-1"),
+                                        Optional.empty(),
+                                        Optional.empty(),
                                         true)),
                 new PublisherProbe(
                         "parameterStructure",
