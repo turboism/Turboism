@@ -9,6 +9,7 @@ import dev.turboism.sdk.cubism.ProjectFileOperation;
 import dev.turboism.sdk.cubism.ProjectFileOperationResult;
 import dev.turboism.sdk.cubism.ProjectFileOperationType;
 import dev.turboism.sdk.ui.PanelView;
+import dev.turboism.test.ui.SwingSync;
 import dev.turboism.ui.toolbar.ProjectFileCompletionSource;
 import java.awt.BorderLayout;
 import java.awt.Component;
@@ -57,7 +58,9 @@ class ViewportPanelInstallerTest {
                 otherFrame.setSize(200, 150);
                 otherFrame.setVisible(true);
             });
-            flushEdt();
+            SwingSync.awaitWindowOpened(frame, SwingSync.DEFAULT_TIMEOUT);
+            SwingSync.awaitWindowOpened(otherFrame, SwingSync.DEFAULT_TIMEOUT);
+            SwingSync.flushEdt();
 
             SwingUtilities.invokeAndWait(() -> handleRef.set(ViewportPanelInstaller.install(
                     frame,
@@ -134,12 +137,14 @@ class ViewportPanelInstallerTest {
 
             // Resizing the frame updates overlay bounds via OverlayLayoutBinding.
             final int widthBeforeResize = overlay.getWidth();
-            SwingUtilities.invokeAndWait(() -> {
-                frame.setSize(900, 560);
-                frame.validate();
-            });
-            flushEdt();
-            flushEdt();
+            SwingSync.awaitComponentResized(
+                    overlay,
+                    () -> {
+                        frame.setSize(900, 560);
+                        frame.validate();
+                    },
+                    SwingSync.DEFAULT_TIMEOUT);
+            SwingSync.flushEdt();
             assertTrue(
                     overlay.getWidth() > widthBeforeResize,
                     "overlay bounds must track viewport resize via OverlayLayoutBinding");
