@@ -201,37 +201,37 @@ final class CubismFacadePhysicsSimulatorSemanticTest {
             assertConfirmedWrite(
                     events,
                     afterLatch,
-                    CubismOperation.EXECUTE_EDITOR_COMMAND,
+                    CubismOperation.UPDATE_PHYSICS_SETTINGS,
                     "physics.presets.create",
                     () -> service.createPreset(createReq));
             assertConfirmedWrite(
                     events,
                     afterLatch,
-                    CubismOperation.EXECUTE_EDITOR_COMMAND,
+                    CubismOperation.UPDATE_PHYSICS_SETTINGS,
                     "physics.presets.update",
                     () -> service.updatePreset(createReq));
             assertConfirmedWrite(
                     events,
                     afterLatch,
-                    CubismOperation.EXECUTE_EDITOR_COMMAND,
+                    CubismOperation.UPDATE_PHYSICS_SETTINGS,
                     "physics.presets.rename",
                     () -> service.renamePreset(PhysicsSimulatorService.PresetKind.INPUT, "A", "B"));
             assertConfirmedWrite(
                     events,
                     afterLatch,
-                    CubismOperation.EXECUTE_EDITOR_COMMAND,
+                    CubismOperation.UPDATE_PHYSICS_SETTINGS,
                     "physics.presets.delete",
                     () -> service.deletePreset(PhysicsSimulatorService.PresetKind.INPUT, "B"));
             assertConfirmedWrite(
                     events,
                     afterLatch,
-                    CubismOperation.EXECUTE_EDITOR_COMMAND,
+                    CubismOperation.UPDATE_PHYSICS_SETTINGS,
                     "physics.presets.import",
                     () -> service.importPresetsXml("<presets/>".getBytes(StandardCharsets.UTF_8)));
             assertConfirmedWrite(
                     events,
                     afterLatch,
-                    CubismOperation.EXECUTE_EDITOR_COMMAND,
+                    CubismOperation.UPDATE_PHYSICS_SETTINGS,
                     "physics.presets.reset",
                     () -> service.resetPresets(PhysicsSimulatorService.PresetKind.INPUT));
             assertConfirmedWrite(
@@ -337,7 +337,7 @@ final class CubismFacadePhysicsSimulatorSemanticTest {
             assertUnconfirmedWrite(
                     events,
                     afterLatch,
-                    CubismOperation.EXECUTE_EDITOR_COMMAND,
+                    CubismOperation.UPDATE_PHYSICS_SETTINGS,
                     () -> service.deletePreset(PhysicsSimulatorService.PresetKind.INPUT, "Missing"));
             assertUnconfirmedWrite(
                     events, afterLatch, CubismOperation.UPDATE_PHYSICS_SETTINGS, service::cleanInvalidParameters);

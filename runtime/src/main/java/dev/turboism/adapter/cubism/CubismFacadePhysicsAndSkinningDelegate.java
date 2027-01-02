@@ -331,7 +331,7 @@ final class CubismFacadePhysicsAndSkinningDelegate {
                 return CubismFacadeAdapters.runVetoGuardedSemantic(
                         facade,
                         live,
-                        CubismOperation.EXECUTE_EDITOR_COMMAND,
+                        CubismOperation.UPDATE_PHYSICS_SETTINGS,
                         PHYSICS_PRESET_CREATE,
                         () -> live.createPreset(request),
                         Objects::nonNull);
@@ -344,7 +344,7 @@ final class CubismFacadePhysicsAndSkinningDelegate {
                 return CubismFacadeAdapters.runVetoGuardedSemantic(
                         facade,
                         live,
-                        CubismOperation.EXECUTE_EDITOR_COMMAND,
+                        CubismOperation.UPDATE_PHYSICS_SETTINGS,
                         PHYSICS_PRESET_UPDATE,
                         () -> live.updatePreset(request),
                         Objects::nonNull);
@@ -360,7 +360,7 @@ final class CubismFacadePhysicsAndSkinningDelegate {
                 return CubismFacadeAdapters.runVetoGuardedSemantic(
                         facade,
                         live,
-                        CubismOperation.EXECUTE_EDITOR_COMMAND,
+                        CubismOperation.UPDATE_PHYSICS_SETTINGS,
                         PHYSICS_PRESET_RENAME,
                         () -> live.renamePreset(kind, currentName, newName),
                         Objects::nonNull);
@@ -374,7 +374,7 @@ final class CubismFacadePhysicsAndSkinningDelegate {
                 return CubismFacadeAdapters.runVetoGuardedSemantic(
                         facade,
                         live,
-                        CubismOperation.EXECUTE_EDITOR_COMMAND,
+                        CubismOperation.UPDATE_PHYSICS_SETTINGS,
                         PHYSICS_PRESET_DELETE,
                         () -> live.deletePreset(kind, name),
                         Boolean::booleanValue);
@@ -387,7 +387,7 @@ final class CubismFacadePhysicsAndSkinningDelegate {
                 return CubismFacadeAdapters.runVetoGuardedSemantic(
                         facade,
                         live,
-                        CubismOperation.EXECUTE_EDITOR_COMMAND,
+                        CubismOperation.UPDATE_PHYSICS_SETTINGS,
                         PHYSICS_PRESET_IMPORT,
                         () -> live.importPresetsXml(xmlBytes),
                         Objects::nonNull);
@@ -414,7 +414,7 @@ final class CubismFacadePhysicsAndSkinningDelegate {
                 return CubismFacadeAdapters.runVetoGuardedSemantic(
                         facade,
                         live,
-                        CubismOperation.EXECUTE_EDITOR_COMMAND,
+                        CubismOperation.UPDATE_PHYSICS_SETTINGS,
                         PHYSICS_PRESET_RESET,
                         () -> live.resetPresets(kind),
                         Objects::nonNull);
