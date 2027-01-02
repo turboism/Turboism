@@ -794,12 +794,15 @@ final class CubismModelGatewayPermissionExhaustiveTest {
                 () -> readOnlyFacade.owUserData().unloadUserData());
         assertPassesPermissionGate(() -> readWriteFacade.owUserData().unloadUserData());
 
-        final PhysicsSimulatorService.SimulationRequest simRequest =
+        final PhysicsSimulatorService.SimulationRequest dryRunSimRequest =
                 new PhysicsSimulatorService.SimulationRequest(List.of(), 1, 1.0f, false);
+        assertPassesPermissionGate(() -> readOnlyFacade.physicsSimulator().simulate(dryRunSimRequest));
+        final PhysicsSimulatorService.SimulationRequest writeBackSimRequest =
+                new PhysicsSimulatorService.SimulationRequest(List.of(), 1, 1.0f, true);
         assertThrows(
                 CubismPermissionException.class,
-                () -> readOnlyFacade.physicsSimulator().simulate(simRequest));
-        assertPassesPermissionGate(() -> readWriteFacade.physicsSimulator().simulate(simRequest));
+                () -> readOnlyFacade.physicsSimulator().simulate(writeBackSimRequest));
+        assertPassesPermissionGate(() -> readWriteFacade.physicsSimulator().simulate(writeBackSimRequest));
         assertThrows(
                 CubismPermissionException.class,
                 () -> readOnlyFacade.physicsSimulator().cleanInvalidParameters());

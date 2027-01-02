@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.customtree;
 
+import dev.turboism.adapter.bytecode.RuntimeTransformerLifecycle;
 import dev.turboism.adapter.cubism.optimization.BatchRetransform;
 import dev.turboism.adapter.cubism.optimization.LoadedClassIndex;
 import dev.turboism.core.reflect.HostClassCache;
@@ -116,7 +117,7 @@ public final class CustomTreeHookInstallerSupport implements AutoCloseable {
             return List.of();
         }
         installBridge.run();
-        instrumentation.addTransformer(transformer, true);
+        RuntimeTransformerLifecycle.register(instrumentation, transformer, true);
         installed = true;
         targetClasses.clear();
         final Class<?> panelClass =

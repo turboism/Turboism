@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.command;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.command.export.VerifiedPartPackageImportOperations;
@@ -1036,6 +1037,264 @@ class VerifiedPartPackageCommandTest {
                 "Unresolved clipping mask drop under MERGE_COMPATIBLE must emit a WARNING diagnostic");
     }
 
+    @Test
+    void cachesHostGuidIndicesAndDeduplicatesObjectSetupDuringExternalReferenceRemap() throws Exception {
+        FakePartPackageHost host = new FakePartPackageHost(50305);
+        host.textureManager.modelImages.put("img-cache", new FakeModelImage("img-cache", "G", "L"));
+
+        // Populate host model with multiple ArtMeshes, ArtPaths, and an object with a null GUID.
+        List<FakeArtMesh> hostMeshes = new ArrayList<>();
+        for (int i = 0; i < 12; i++) {
+            FakeArtMesh hostMesh = new FakeArtMesh("HostMesh_" + i, "img-cache");
+            hostMeshes.add(hostMesh);
+            host.objects.add(hostMesh);
+        }
+        List<FakeArtPath> hostPaths = new ArrayList<>();
+        for (int i = 0; i < 10; i++) {
+            FakeArtPath hostPath = new FakeArtPath("HostPath_" + i);
+            hostPaths.add(hostPath);
+            host.objects.add(hostPath);
+        }
+        FakeArtMesh hostMeshWithNullGuid = new FakeArtMesh("HostMeshNullGuid", "img-cache");
+        hostMeshWithNullGuid.guid = null;
+        host.objects.add(hostMeshWithNullGuid);
+
+        // Build imported objects referencing multiple external host GUIDs using distinct String instances.
+        List<Object> copyObjects = new ArrayList<>();
+        List<FakeArtMesh> importedMeshes = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            FakeArtMesh importedMesh = new FakeArtMesh("ImportedMesh_" + i, "img-cache");
+            for (int c = 0; c < 4; c++) {
+                String canonical = hostMeshes.get((i + c) % hostMeshes.size()).guid;
+                importedMesh.clipGuids.add(new String(canonical));
+            }
+            importedMeshes.add(importedMesh);
+            copyObjects.add(importedMesh);
+        }
+        List<FakeArtPath> importedPaths = new ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            FakeArtPath importedPath = new FakeArtPath("ImportedPath_" + i);
+            for (int c = 0; c < 3; c++) {
+                String canonical = hostPaths.get((i + c) % hostPaths.size()).guid;
+                importedPath.clipGuids.add(new String(canonical));
+            }
+            importedPaths.add(importedPath);
+            copyObjects.add(importedPath);
+        }
+        List<FakeAlias> importedAliases = new ArrayList<>();
+        for (int i = 0; i < 8; i++) {
+            String canonical = hostMeshes.get(i % hostMeshes.size()).guid;
+            FakeAlias alias = new FakeAlias("ImportedAlias_" + i, new String(canonical));
+            importedAliases.add(alias);
+            copyObjects.add(alias);
+        }
+
+        VerifiedTypedEditorCommandOperations ops = host.ops("5.3.05");
+        Path cmp3 = tempDir.resolve("external_refs.cmp3");
+        Files.writeString(cmp3, "cmp3-payload");
+        host.nextXmlVersion = "50300";
+        host.nextDeserialized = new FakePartExportData(
+                copyObjects, List.of(), List.of(), List.of(), Map.of(), Map.of(), Map.of(), List.of());
+
+        EditorCommandResult result = ops.execute(new ResolvedEditorFileCommand(
+                EditorFileCommand.IMPORT_MODEL_PART_PACKAGE,
+                cmp3,
+                EditorOverwritePolicy.REJECT_EXISTING,
+                false,
+                Optional.of(EditorModelPartPackageImportOptions.defaults())));
+        assertEquals(EditorCommandResult.Status.EXECUTED, result.status());
+
+        // Each host collection is fetched at most once across all drawables, clip masks, and aliases.
+        assertEquals(1, host.modelAllArtMeshesCalls, "getAllArtMeshes must be fetched once per import");
+        assertEquals(1, host.modelAllArtPathsCalls, "getAllArtPaths must be fetched once per import");
+        assertEquals(1, host.modelAllObjectsCalls, "getAllObjects must be fetched once per import");
+
+        // Each host object's getGuid is only called linearly (1x existingGuids + 1x type index + 1x allObjects index).
+        for (FakeArtMesh hostMesh : hostMeshes) {
+            assertEquals(3, hostMesh.getGuidCalls, "Host ArtMesh getGuid must not scale with D * C or A");
+        }
+        for (FakeArtPath hostPath : hostPaths) {
+            assertEquals(3, hostPath.getGuidCalls, "Host ArtPath getGuid must not scale with D * C or A");
+        }
+
+        // Remapped references resolve to the canonical host GUID instance.
+        for (int i = 0; i < importedMeshes.size(); i++) {
+            FakeArtMesh importedMesh = importedMeshes.get(i);
+            assertEquals(4, importedMesh.clipGuids.size());
+            for (int c = 0; c < 4; c++) {
+                String canonical = hostMeshes.get((i + c) % hostMeshes.size()).guid;
+                assertSame(canonical, importedMesh.clipGuids.get(c));
+            }
+            assertEquals(1, importedMesh.setupCalls, "Each imported ArtMesh must run setup exactly once");
+        }
+        for (int i = 0; i < importedPaths.size(); i++) {
+            FakeArtPath importedPath = importedPaths.get(i);
+            assertEquals(3, importedPath.clipGuids.size());
+            for (int c = 0; c < 3; c++) {
+                String canonical = hostPaths.get((i + c) % hostPaths.size()).guid;
+                assertSame(canonical, importedPath.clipGuids.get(c));
+            }
+            assertEquals(1, importedPath.setupCalls, "Each imported ArtPath must run setup exactly once");
+        }
+        for (int i = 0; i < importedAliases.size(); i++) {
+            FakeAlias alias = importedAliases.get(i);
+            String canonical = hostMeshes.get(i % hostMeshes.size()).guid;
+            assertSame(canonical, alias.referenceObjectGuid);
+            assertEquals(1, alias.setupCalls, "Each imported Alias must run setup exactly once");
+        }
+        assertEquals(copyObjects.size(), host.objectSetupCalls, "Total setup calls must equal copyObjects.size()");
+        assertEquals(1, host.modelReinitCalls, "reinitModelInstance must run once when wrapRootDeformer returns null");
+    }
+
+    @Test
+    void selfContainedPartPackageSkipsHostListFetchesAndReinitFollowsWrapRootDeformerResult() throws Exception {
+        FakePartPackageHost host = new FakePartPackageHost(50305);
+        host.textureManager.modelImages.put("img-self", new FakeModelImage("img-self", "G", "L"));
+        host.objects.add(new FakeArtMesh("HostExistingMesh", "img-self"));
+        host.objects.add(new FakeArtPath("HostExistingPath"));
+
+        VerifiedTypedEditorCommandOperations ops = host.ops("5.3.05");
+        Path cmp3 = tempDir.resolve("self_contained.cmp3");
+        Files.writeString(cmp3, "cmp3-payload");
+        host.nextXmlVersion = "50300";
+
+        // 1. Self-contained package with wrapRootDeformer returning null: 0 host list fetches, 1 reinitModelInstance.
+        FakeArtMesh maskMesh = new FakeArtMesh("PkgMaskMesh", "img-self");
+        FakeArtMesh clippedMesh = new FakeArtMesh("PkgClippedMesh", "img-self");
+        clippedMesh.clipGuids.add(maskMesh.guid);
+        FakeArtPath maskPath = new FakeArtPath("PkgMaskPath");
+        FakeArtPath clippedPath = new FakeArtPath("PkgClippedPath");
+        clippedPath.clipGuids.add(maskPath.guid);
+        FakeAlias internalAlias = new FakeAlias("PkgInternalAlias", maskMesh.guid);
+        List<Object> firstCopyObjects = List.of(maskMesh, clippedMesh, maskPath, clippedPath, internalAlias);
+        host.nextDeserialized = new FakePartExportData(
+                firstCopyObjects, List.of(), List.of(), List.of(), Map.of(), Map.of(), Map.of(), List.of());
+
+        EditorCommandResult firstResult = ops.execute(new ResolvedEditorFileCommand(
+                EditorFileCommand.IMPORT_MODEL_PART_PACKAGE,
+                cmp3,
+                EditorOverwritePolicy.REJECT_EXISTING,
+                false,
+                Optional.of(EditorModelPartPackageImportOptions.defaults())));
+        assertEquals(EditorCommandResult.Status.EXECUTED, firstResult.status());
+        assertEquals(0, host.modelAllArtMeshesCalls, "Self-contained import must not call getAllArtMeshes");
+        assertEquals(0, host.modelAllArtPathsCalls, "Self-contained import must not call getAllArtPaths");
+        assertEquals(0, host.modelAllObjectsCalls, "Self-contained import must not call getAllObjects");
+        assertEquals(firstCopyObjects.size(), host.objectSetupCalls);
+        assertEquals(1, host.modelReinitCalls);
+
+        // 2. When wrapRootDeformer returns a non-null root deformer, a second reinitModelInstance is invoked.
+        host.modelReinitCalls = 0;
+        host.objectSetupCalls = 0;
+        host.wrapRootDeformerResult = new FakeDeformer("WrappedRootDeformer");
+        FakeArtMesh wrappedMesh = new FakeArtMesh("WrappedMesh", "img-self");
+        host.nextDeserialized = new FakePartExportData(
+                List.of(wrappedMesh), List.of(), List.of(), List.of(), Map.of(), Map.of(), Map.of(), List.of());
+
+        EditorCommandResult wrappedResult = ops.execute(new ResolvedEditorFileCommand(
+                EditorFileCommand.IMPORT_MODEL_PART_PACKAGE,
+                cmp3,
+                EditorOverwritePolicy.REJECT_EXISTING,
+                false,
+                Optional.of(EditorModelPartPackageImportOptions.defaults())));
+        assertEquals(EditorCommandResult.Status.EXECUTED, wrappedResult.status());
+        assertEquals(1, wrappedMesh.setupCalls);
+        assertEquals(1, host.objectSetupCalls);
+        assertEquals(
+                2,
+                host.modelReinitCalls,
+                "reinitModelInstance must run twice when wrapRootDeformer creates a wrapper root deformer");
+    }
+
+    @Test
+    void cachesHostListOnMultipleUnresolvedClipMasksUnderStrictRollbackAndMergeWarning() throws Exception {
+        FakePartPackageHost host = new FakePartPackageHost(50305);
+        host.textureManager.modelImages.put("img-unres", new FakeModelImage("img-unres", "G", "L"));
+        for (int i = 0; i < 5; i++) {
+            host.objects.add(new FakeArtMesh("HostUnresMesh_" + i, "img-unres"));
+        }
+        VerifiedTypedEditorCommandOperations ops = host.ops("5.3.05");
+        Path cmp3 = tempDir.resolve("unresolved_multi.cmp3");
+        Files.writeString(cmp3, "cmp3-payload");
+        host.nextXmlVersion = "50300";
+
+        // 1. FAIL_ON_ID_CONFLICT fails fast and rolls back on first unresolved clip mask with 1 host list fetch.
+        FakeArtMesh strictMesh = new FakeArtMesh("StrictMesh", "img-unres");
+        strictMesh.clipGuids.add("missing-strict-1");
+        strictMesh.clipGuids.add("missing-strict-2");
+        host.nextDeserialized = new FakePartExportData(
+                List.of(strictMesh), List.of(), List.of(), List.of(), Map.of(), Map.of(), Map.of(), List.of());
+        EditorModelPartPackageImportOptions strictOptions = new EditorModelPartPackageImportOptions(
+                Optional.empty(), EditorModelPartPackageImportOptions.ConflictPolicy.FAIL_ON_ID_CONFLICT);
+        EditorCommandResult strictResult = ops.execute(new ResolvedEditorFileCommand(
+                EditorFileCommand.IMPORT_MODEL_PART_PACKAGE,
+                cmp3,
+                EditorOverwritePolicy.REJECT_EXISTING,
+                false,
+                Optional.of(strictOptions)));
+        assertEquals(EditorCommandResult.Status.FAILED, strictResult.status());
+        assertEquals(1, host.groupUndoUndoCalls);
+        assertEquals(1, host.endEditCancelCalls);
+        assertEquals(1, host.modelAllArtMeshesCalls);
+
+        // 2. MERGE_COMPATIBLE drops multiple unresolved clip masks across multiple meshes with only 1 host list fetch.
+        host.modelAllArtMeshesCalls = 0;
+        FakeArtMesh mergeMeshA = new FakeArtMesh("MergeMeshA", "img-unres");
+        mergeMeshA.clipGuids.add("missing-merge-a1");
+        mergeMeshA.clipGuids.add("missing-merge-a2");
+        FakeArtMesh mergeMeshB = new FakeArtMesh("MergeMeshB", "img-unres");
+        mergeMeshB.clipGuids.add("missing-merge-b1");
+        mergeMeshB.clipGuids.add("missing-merge-b2");
+        host.nextDeserialized = new FakePartExportData(
+                List.of(mergeMeshA, mergeMeshB),
+                List.of(),
+                List.of(),
+                List.of(),
+                Map.of(),
+                Map.of(),
+                Map.of(),
+                List.of());
+
+        List<LogRecord> remapperLogs = new ArrayList<>();
+        Logger remapperLogger =
+                Logger.getLogger("dev.turboism.adapter.cubism.command.export.VerifiedPartPackageReferenceRemapper");
+        Handler capture = new Handler() {
+            @Override
+            public void publish(final LogRecord record) {
+                remapperLogs.add(record);
+            }
+
+            @Override
+            public void flush() {}
+
+            @Override
+            public void close() {}
+        };
+        remapperLogger.addHandler(capture);
+        try {
+            EditorCommandResult mergeResult = ops.execute(new ResolvedEditorFileCommand(
+                    EditorFileCommand.IMPORT_MODEL_PART_PACKAGE,
+                    cmp3,
+                    EditorOverwritePolicy.REJECT_EXISTING,
+                    false,
+                    Optional.of(EditorModelPartPackageImportOptions.defaults())));
+            assertEquals(EditorCommandResult.Status.EXECUTED, mergeResult.status());
+        } finally {
+            remapperLogger.removeHandler(capture);
+        }
+        assertEquals(1, host.modelAllArtMeshesCalls, "Unresolved clip masks must still fetch getAllArtMeshes once");
+        assertTrue(mergeMeshA.clipGuids.isEmpty());
+        assertTrue(mergeMeshB.clipGuids.isEmpty());
+        assertEquals(
+                4,
+                remapperLogs.stream()
+                        .filter(r -> r.getLevel().intValue() >= Level.WARNING.intValue()
+                                && r.getMessage() != null
+                                && r.getMessage().contains("missing-merge-"))
+                        .count(),
+                "Each unresolved clipping mask drop under MERGE_COMPATIBLE must emit a WARNING");
+    }
+
     // ---- Synthetic Cubism Host Fixture ----
 
     public static final class FakePartPackageHost {
@@ -1085,6 +1344,13 @@ class VerifiedPartPackageCommandTest {
         int atlasRebuildCalls;
         int resetTextureInputCalls;
         int archiveReaderCloseCalls;
+        int modelReinitCalls;
+        int modelAllArtMeshesCalls;
+        int modelAllArtPathsCalls;
+        int modelAllObjectsCalls;
+        int controllableGetGuidCalls;
+        int objectSetupCalls;
+        Object wrapRootDeformerResult;
 
         FakePartPackageHost(final int hostBuildVersion) {
             this.hostBuildVersion = hostBuildVersion;
@@ -2105,13 +2371,16 @@ class VerifiedPartPackageCommandTest {
             this.objects = objects;
         }
 
-        public void reinitModelInstance() {}
+        public void reinitModelInstance() {
+            FakePartPackageHost.ACTIVE.modelReinitCalls++;
+        }
 
         public Object getParameterSet() {
             return new Object();
         }
 
         public List<FakeArtMesh> getAllArtMeshes() {
+            FakePartPackageHost.ACTIVE.modelAllArtMeshesCalls++;
             return objects.stream()
                     .filter(FakeArtMesh.class::isInstance)
                     .map(FakeArtMesh.class::cast)
@@ -2119,10 +2388,15 @@ class VerifiedPartPackageCommandTest {
         }
 
         public List<FakeArtPath> getAllArtPaths() {
-            return List.of();
+            FakePartPackageHost.ACTIVE.modelAllArtPathsCalls++;
+            return objects.stream()
+                    .filter(FakeArtPath.class::isInstance)
+                    .map(FakeArtPath.class::cast)
+                    .toList();
         }
 
         public List<FakeControllable> getAllObjects() {
+            FakePartPackageHost.ACTIVE.modelAllObjectsCalls++;
             return objects;
         }
     }
@@ -2219,6 +2493,8 @@ class VerifiedPartPackageCommandTest {
         FakePart parent;
         String targetDeformerGuid;
         final List<Object> extensions = new ArrayList<>();
+        int getGuidCalls;
+        int setupCalls;
 
         FakeControllable(final String id) {
             this.id = id;
@@ -2235,6 +2511,10 @@ class VerifiedPartPackageCommandTest {
         }
 
         public String getGuid() {
+            this.getGuidCalls++;
+            if (FakePartPackageHost.ACTIVE != null) {
+                FakePartPackageHost.ACTIVE.controllableGetGuidCalls++;
+            }
             return guid;
         }
 
@@ -2254,7 +2534,12 @@ class VerifiedPartPackageCommandTest {
             this.targetDeformerGuid = guid;
         }
 
-        public void setup(final FakeModelSource modelSource) {}
+        public void setup(final FakeModelSource modelSource) {
+            this.setupCalls++;
+            if (FakePartPackageHost.ACTIVE != null) {
+                FakePartPackageHost.ACTIVE.objectSetupCalls++;
+            }
+        }
 
         public String getLocalName() {
             return localName;
@@ -2946,7 +3231,7 @@ class VerifiedPartPackageCommandTest {
                 final int index,
                 final FakePartExportData data,
                 final FakeClipboardContext ctx) {
-            return null;
+            return FakePartPackageHost.ACTIVE.wrapRootDeformerResult;
         }
 
         public static String resolveDrawableGuid(

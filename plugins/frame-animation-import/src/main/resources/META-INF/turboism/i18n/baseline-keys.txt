@@ -36,7 +36,9 @@ dialog.placement.flipHint
 dialog.placement.flipVertical
 dialog.placement.partName
 dialog.placement.title
+dialog.preview.loading
 dialog.preview.noImage
+dialog.status.loadingSpriteSheet
 dialog.strategy.bindingHint
 dialog.strategy.bindingMode
 dialog.strategy.crossfade
@@ -49,6 +51,10 @@ dialog.strategy.transitionHint
 dialog.tab.images
 dialog.tab.spriteSheet
 dialog.title
+dialog.validation.drawOrderRange
+dialog.validation.paramIdRequired
+dialog.validation.paramNameRequired
+dialog.validation.partNameRequired
 menu.import
 menu.plugins
 plugin.description
@@ -65,3 +71,4 @@ status.loadSpriteSheetFailed
 status.noFrames
 status.noModel
 status.success
+status.transactionAborted

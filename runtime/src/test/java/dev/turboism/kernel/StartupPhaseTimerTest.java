@@ -2,6 +2,7 @@ package dev.turboism.kernel;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import dev.turboism.kernel.wiring.StartupPhaseTimer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
