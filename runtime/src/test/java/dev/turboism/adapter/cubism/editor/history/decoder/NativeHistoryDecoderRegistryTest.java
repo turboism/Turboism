@@ -100,28 +100,103 @@ class NativeHistoryDecoderRegistryTest {
 
     @Test
     void propertyDecoderProjectsParameterGroupLabelColor() {
-        final ArrayList<StaticSelector> selectors = new ArrayList<>(propertySelectors());
-        selectors.add(StaticSelector.classSelector(
+        final ArrayList<StaticSelector> minimalSelectors = new ArrayList<>(propertySelectors());
+        minimalSelectors.add(StaticSelector.classSelector(
                 "object-context-menu.parameter-group.class", internal(ParameterGroupDouble.class)));
-        selectors.add(method(
+        minimalSelectors.add(method(
                 "object-context-menu.parameter-group-id", ParameterGroupDouble.class, "id", "()Ljava/lang/String;"));
 
         final PropertyEntry entry = new PropertyEntry(
                 "labelColor",
-                new ParameterGroupDouble("ParamGroup1"),
+                new ParameterGroupDouble("ParamGroup1", "Face"),
                 new java.awt.Color(0x11, 0x22, 0x33),
                 new java.awt.Color(0xAA, 0xBB, 0xCC));
-        final NativeHistoryDecodeResult result =
-                new NativeHistoryDecoderRegistry().decode(resolver(selectors), entry, "Label color");
+        final NativeHistoryDecodeResult minimalResult =
+                new NativeHistoryDecoderRegistry().decode(resolver(minimalSelectors), entry, "Label color");
 
-        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, result.outcome());
-        final var detail = result.detail().orElseThrow();
-        assertEquals(HistoryAction.DetailLevel.FULL, detail.detailLevel());
-        assertEquals("PARAMETER_GROUP", detail.targets().get(0).type());
-        assertEquals(Optional.of("ParamGroup1"), detail.targets().get(0).id());
-        assertEquals(Optional.of("labelColor"), detail.changes().get(0).property());
-        assertEquals(Optional.of("#112233"), detail.changes().get(0).before());
-        assertEquals(Optional.of("#aabbcc"), detail.changes().get(0).after());
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, minimalResult.outcome());
+        final var minimalDetail = minimalResult.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, minimalDetail.detailLevel());
+        assertEquals("PARAMETER_GROUP", minimalDetail.targets().get(0).type());
+        assertEquals(Optional.of("ParamGroup1"), minimalDetail.targets().get(0).id());
+        assertEquals(Optional.empty(), minimalDetail.targets().get(0).displayName());
+        assertEquals(Optional.of("labelColor"), minimalDetail.changes().get(0).property());
+        assertEquals(Optional.of("#112233"), minimalDetail.changes().get(0).before());
+        assertEquals(Optional.of("#aabbcc"), minimalDetail.changes().get(0).after());
+
+        final ArrayList<StaticSelector> namedSelectors = new ArrayList<>(minimalSelectors);
+        namedSelectors.add(method(
+                "cubism.editor-model.parameter-group.name",
+                ParameterGroupDouble.class,
+                "name",
+                "()Ljava/lang/String;"));
+        final NativeHistoryDecodeResult namedResult =
+                new NativeHistoryDecoderRegistry().decode(resolver(namedSelectors), entry, "Label color");
+
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, namedResult.outcome());
+        final var namedDetail = namedResult.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, namedDetail.detailLevel());
+        assertEquals("PARAMETER_GROUP", namedDetail.targets().get(0).type());
+        assertEquals(Optional.of("ParamGroup1"), namedDetail.targets().get(0).id());
+        assertEquals(Optional.of("Face"), namedDetail.targets().get(0).displayName());
+
+        final PropertyEntry blankNameEntry = new PropertyEntry(
+                "labelColor",
+                new ParameterGroupDouble("ParamGroup1", "   "),
+                new java.awt.Color(0x11, 0x22, 0x33),
+                new java.awt.Color(0xAA, 0xBB, 0xCC));
+        final NativeHistoryDecodeResult blankNameResult =
+                new NativeHistoryDecoderRegistry().decode(resolver(namedSelectors), blankNameEntry, "Label color");
+
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, blankNameResult.outcome());
+        final var blankNameDetail = blankNameResult.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, blankNameDetail.detailLevel());
+        assertEquals("PARAMETER_GROUP", blankNameDetail.targets().get(0).type());
+        assertEquals(
+                Optional.of("ParamGroup1"), blankNameDetail.targets().get(0).id());
+        assertEquals(Optional.empty(), blankNameDetail.targets().get(0).displayName());
+    }
+
+    @Test
+    void addOrRemoveParameterGroupResolvesDisplayNameAndHandlesFallbacks() {
+        final AddParameterGroupEntry namedEntry = new AddParameterGroupEntry(
+                new Object(), 0, true, new ParameterGroupItem(new HostId("ParamGroup1"), "Face"));
+
+        final NativeHistoryDecodeResult namedResult = new NativeHistoryDecoderRegistry()
+                .decode(resolver(addRemoveParameterGroupSelectors(true)), namedEntry, "Add parameter group");
+
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, namedResult.outcome());
+        final var namedDetail = namedResult.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, namedDetail.detailLevel());
+        assertEquals("PARAMETER_GROUP", namedDetail.targets().get(0).type());
+        assertEquals(Optional.of("ParamGroup1"), namedDetail.targets().get(0).id());
+        assertEquals(Optional.of("Face"), namedDetail.targets().get(0).displayName());
+        assertEquals(HistoryChange.Operation.ADD, namedDetail.changes().get(0).operation());
+
+        final AddParameterGroupEntry blankNameEntry = new AddParameterGroupEntry(
+                new Object(), 0, false, new ParameterGroupItem(new HostId("ParamGroup2"), "   "));
+        final NativeHistoryDecodeResult blankNameResult = new NativeHistoryDecoderRegistry()
+                .decode(resolver(addRemoveParameterGroupSelectors(true)), blankNameEntry, "Delete parameter group");
+
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, blankNameResult.outcome());
+        final var blankNameDetail = blankNameResult.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, blankNameDetail.detailLevel());
+        assertEquals("PARAMETER_GROUP", blankNameDetail.targets().get(0).type());
+        assertEquals(
+                Optional.of("ParamGroup2"), blankNameDetail.targets().get(0).id());
+        assertEquals(Optional.empty(), blankNameDetail.targets().get(0).displayName());
+        assertEquals(
+                HistoryChange.Operation.REMOVE, blankNameDetail.changes().get(0).operation());
+
+        final NativeHistoryDecodeResult missingAliasResult = new NativeHistoryDecoderRegistry()
+                .decode(resolver(addRemoveParameterGroupSelectors(false)), namedEntry, "Add parameter group");
+
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, missingAliasResult.outcome());
+        final var missingAliasDetail = missingAliasResult.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, missingAliasDetail.detailLevel());
+        assertTrue(missingAliasDetail.targets().isEmpty());
+        assertEquals(
+                Optional.of(AddOrRemoveDecoder.POLYMORPHIC_FALLBACK_DIAGNOSTIC), missingAliasDetail.degradationCode());
     }
 
     @Test
@@ -360,15 +435,60 @@ class NativeHistoryDecoderRegistryTest {
                 method("cubism.editor-model.id.value", HostId.class, "value", "()Ljava/lang/String;"));
     }
 
+    private static List<StaticSelector> addRemoveParameterGroupSelectors(final boolean includeNameAlias) {
+        final ArrayList<StaticSelector> selectors = new ArrayList<>(List.of(
+                StaticSelector.classSelector(
+                        "cubism.editor-history.semantic.add-remove.class", internal(AddParameterGroupEntry.class)),
+                method(
+                        "cubism.editor-history.semantic.add-remove.owner",
+                        AddParameterGroupEntry.class,
+                        "owner",
+                        "()Ljava/lang/Object;"),
+                method("cubism.editor-history.semantic.add-remove.index", AddParameterGroupEntry.class, "index", "()I"),
+                method(
+                        "cubism.editor-history.semantic.add-remove.is-add",
+                        AddParameterGroupEntry.class,
+                        "isAdd",
+                        "()Z"),
+                StaticSelector.classSelector(
+                        "cubism.editor-history.semantic.add-remove.parameter-group.class",
+                        internal(AddParameterGroupEntry.class)),
+                method(
+                        "cubism.editor-history.semantic.add-remove.parameter-group.item",
+                        AddParameterGroupEntry.class,
+                        "item",
+                        desc(ParameterGroupItem.class)),
+                method("cubism.editor-model.parameter-group.id", ParameterGroupItem.class, "id", desc(HostId.class)),
+                method("cubism.editor-model.id.value", HostId.class, "value", "()Ljava/lang/String;")));
+        if (includeNameAlias) {
+            selectors.add(method(
+                    "cubism.editor-model.parameter-group.name",
+                    ParameterGroupItem.class,
+                    "name",
+                    "()Ljava/lang/String;"));
+        }
+        return selectors;
+    }
+
     public static class ParameterGroupDouble {
         private final String id;
+        private final String name;
 
         ParameterGroupDouble(final String id) {
+            this(id, null);
+        }
+
+        ParameterGroupDouble(final String id, final String name) {
             this.id = id;
+            this.name = name;
         }
 
         public String id() {
             return id;
+        }
+
+        public String name() {
+            return name;
         }
     }
 
@@ -605,6 +725,38 @@ class NativeHistoryDecoderRegistryTest {
     }
 
     public record Parameter(HostId id) {}
+
+    public static final class AddParameterGroupEntry {
+        private final Object owner;
+        private final int index;
+        private final boolean add;
+        private final ParameterGroupItem item;
+
+        AddParameterGroupEntry(final Object owner, final int index, final boolean add, final ParameterGroupItem item) {
+            this.owner = owner;
+            this.index = index;
+            this.add = add;
+            this.item = item;
+        }
+
+        public Object owner() {
+            return owner;
+        }
+
+        public int index() {
+            return index;
+        }
+
+        public boolean isAdd() {
+            return add;
+        }
+
+        public ParameterGroupItem item() {
+            return item;
+        }
+    }
+
+    public record ParameterGroupItem(HostId id, String name) {}
 
     public record HostId(String value) {}
 

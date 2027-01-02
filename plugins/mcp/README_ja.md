@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.63
+version: 0.68.64
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.63` |
+| バージョン | `0.68.64` |
 | プラグイン ID | `dev.turboism.plugin.mcp` |
 | 公開カタログ | 248 ツール · 27 リソース · 2 テンプレート · 11 プロンプト |
 | Cubism が必要 | はい |
@@ -677,9 +677,13 @@ PNG フレームはアルファを保持します。シートと GIF は暗色�
 
 ## 変更履歴
 
+### 0.68.64
+
+- `ParameterBindingLifecycleEvent` ライフサイクルイベントと対応するインターセプト権限（正規 `PermissionIds` 96 件）に合わせて、同梱のプラグイン開発ガイド、MCP ヘルプカタログ、および SDK カバレッジ台帳を更新しました。
+
 ### 0.68.63
 
-- `ParameterBindingLifecycleEvent` ライフサイクルイベントと対応するインターセプト権限（正規 `PermissionIds` 95 件）に合わせて、同梱のプラグイン開発ガイド、MCP ヘルプカタログ、および SDK カバレッジ台帳を更新しました。
+- `PhysicsSimulatorLifecycleEvent` ライフサイクルイベントと対応するインターセプト権限（正規 `PermissionIds` 95 件）に合わせて、同梱のプラグイン開発ガイド、MCP ヘルプカタログ、および SDK カバレッジ台帳を更新しました。
 
 ### 0.68.62
 

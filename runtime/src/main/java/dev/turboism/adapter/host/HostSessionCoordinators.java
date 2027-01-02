@@ -313,6 +313,11 @@ final class HostSessionCoordinators {
         return lifecycleEventPublishers.physicsSettingsLifecycleEvents();
     }
 
+    dev.turboism.adapter.cubism.editor.physics.simulator.PhysicsSimulatorLifecycleEvents
+            physicsSimulatorLifecycleEvents() {
+        return lifecycleEventPublishers.physicsSimulatorLifecycleEvents();
+    }
+
     dev.turboism.adapter.cubism.editor.physics.PhysicsBakeLifecycleEvents physicsBakeLifecycleEvents() {
         return lifecycleEventPublishers.physicsBakeLifecycleEvents();
     }
