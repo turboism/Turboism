@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.command.export.AnimationDeserializeContextSupport;
 import dev.turboism.adapter.cubism.command.export.MediaFrameExportPipeline;
 import dev.turboism.adapter.cubism.editor.EditorTestFixtures;
 import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
@@ -431,7 +432,7 @@ class VerifiedEditorFileCommandOperationsTest {
         assertEquals(1, host.sceneDoc.content.deletedScenes.size());
         assertEquals(0, host.sceneDoc.content.lastModifiedUpdates);
         assertFalse(host.sceneDoc.editMode.isEditing());
-        assertEquals(1, host.sceneDoc.editMode.cancelCount);
+        assertEquals(2, host.sceneDoc.editMode.cancelCount);
         assertTrue(host.sceneDoc.editMode.committedGroups.isEmpty());
     }
 
@@ -583,6 +584,206 @@ class VerifiedEditorFileCommandOperationsTest {
         assertEquals(1, host.sceneDoc.content.addedScenes.size());
         assertEquals("   ", host.sceneDoc.content.addedScenes.get(0).getTag());
         assertEquals(false, host.sceneDoc.content.addedOpenFlags.get(host.sceneDoc.content.addedOpenFlags.size() - 1));
+    }
+
+    @Test
+    void importSceneFromAnimationPopulatesNonInteractiveFileResolverValidatesVersionAndRunsSetupAndVerify()
+            throws Exception {
+        FakeHost host = new FakeHost();
+        host.app.viewContext = host.sceneView;
+        var ops5305 = host.ops("5.3.05");
+        var ops5203 = host.ops("5.2.03");
+
+        // 1) All 6 linked resource types deserialize with non-interactive file resolver, setup(), and 5.3.00+
+        // verify$default.
+        FakeHost.FakeFileResolver.reset();
+        FakeHost.FakeAnimation.resetCounters();
+        FakeHost.FakeTimelineHelper.INSTANCE.reset();
+        Path allSixCan3 = tempDir.resolve("all-six.can3");
+        Files.writeString(allSixCan3, "WITH_ALL_SIX_RESOURCES");
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                ops5305.execute(resolved(EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION, allSixCan3))
+                        .status());
+        assertNotNull(FakeHost.FakeFileResolver.lastCreated);
+        assertTrue(FakeHost.FakeFileResolver.lastCreated.skipAll);
+        assertFalse(FakeHost.FakeFileResolver.lastCreated.interactive);
+        assertEquals(allSixCan3.toFile(), FakeHost.FakeFileResolver.lastCreated.savedFile);
+        assertEquals(allSixCan3.toFile(), FakeHost.FakeFileResolver.lastCreated.currentFile);
+        assertEquals(1, FakeHost.FakeAnimation.setupCalls);
+        assertEquals(1, FakeHost.FakeAnimation.verifyDefaultCalls);
+        assertTrue(
+                FakeHost.FakeTimelineHelper.INSTANCE.reboundInsideEditMode,
+                "importSceneRebindResources must execute inside sceneEditModeBeginEdit");
+        assertEquals(6, host.sceneDoc.animation.resourceManager.rootGroup.children.size());
+
+        // 2) On 5.2.03, verify$default is absent and must not be required; setup() still runs.
+        FakeHost.FakeAnimation.resetCounters();
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                ops5203.execute(resolved(EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION, allSixCan3))
+                        .status());
+        assertEquals(1, FakeHost.FakeAnimation.setupCalls);
+        assertEquals(0, FakeHost.FakeAnimation.verifyDefaultCalls);
+
+        // 3) Future fileFormatVersion is rejected before readXml with zero mutation.
+        int scenesBefore = host.sceneDoc.content.addedScenes.size();
+        int resourcesBefore = host.sceneDoc.animation.resourceManager.rootGroup.children.size();
+        int committedBefore = host.sceneDoc.editMode.committedGroups.size();
+        int cancelsBefore = host.sceneDoc.editMode.cancelCount;
+        Path futureCan3 = tempDir.resolve("future.can3");
+        Files.writeString(futureCan3, "FUTURE_VERSION");
+        assertEquals(
+                EditorCommandResult.Status.FAILED,
+                ops5305.execute(resolved(EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION, futureCan3))
+                        .status());
+        assertEquals(scenesBefore, host.sceneDoc.content.addedScenes.size());
+        assertEquals(resourcesBefore, host.sceneDoc.animation.resourceManager.rootGroup.children.size());
+        assertEquals(committedBefore, host.sceneDoc.editMode.committedGroups.size());
+        assertEquals(cancelsBefore, host.sceneDoc.editMode.cancelCount);
+
+        // 4) verify$default failure on 5.3.00+ fails closed with zero mutation.
+        Path verifyFailCan3 = tempDir.resolve("verify-fail.can3");
+        Files.writeString(verifyFailCan3, "VERIFY_FAIL");
+        assertEquals(
+                EditorCommandResult.Status.FAILED,
+                ops5305.execute(resolved(EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION, verifyFailCan3))
+                        .status());
+        assertEquals(scenesBefore, host.sceneDoc.content.addedScenes.size());
+        assertEquals(resourcesBefore, host.sceneDoc.animation.resourceManager.rootGroup.children.size());
+        assertEquals(committedBefore, host.sceneDoc.editMode.committedGroups.size());
+        assertEquals(cancelsBefore, host.sceneDoc.editMode.cancelCount);
+
+        // 5) Missing file-resolver aliases fail closed with UNAVAILABLE.
+        FakeHost missingResolverHost = new FakeHost();
+        missingResolverHost.app.viewContext = missingResolverHost.sceneView;
+        missingResolverHost.includeFileResolverSelectors = false;
+        var opsMissingResolver = missingResolverHost.ops("5.3.05");
+        assertEquals(
+                EditorCommandResult.Status.UNAVAILABLE,
+                opsMissingResolver
+                        .execute(resolved(EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION, allSixCan3))
+                        .status());
+        assertTrue(missingResolverHost.sceneDoc.content.addedScenes.isEmpty());
+    }
+
+    @Test
+    void importSceneFromAnimationFailsOpenOnUnknownFileFormatVersion() throws Exception {
+        assertEquals(
+                -1L,
+                AnimationDeserializeContextSupport.parseXmlRootBuildVersion(
+                        "<root/>".getBytes(StandardCharsets.UTF_8), "buildVersion"));
+        assertEquals(
+                -1L,
+                AnimationDeserializeContextSupport.parseXmlRootBuildVersion(
+                        "<root buildVersion=\"   \"/>".getBytes(StandardCharsets.UTF_8), "buildVersion"));
+        assertEquals(
+                -1L,
+                AnimationDeserializeContextSupport.parseXmlRootBuildVersion(
+                        "<root buildVersion=\"not-a-number\"/>".getBytes(StandardCharsets.UTF_8), "buildVersion"));
+        assertEquals(
+                -1L,
+                AnimationDeserializeContextSupport.parseXmlRootBuildVersion(
+                        "<root buildVersion=\"-5\"/>".getBytes(StandardCharsets.UTF_8), "buildVersion"));
+        assertEquals(
+                -1L,
+                AnimationDeserializeContextSupport.parseXmlRootBuildVersion(
+                        "<root".getBytes(StandardCharsets.UTF_8), "buildVersion"));
+        assertEquals(
+                50305L,
+                AnimationDeserializeContextSupport.parseXmlRootBuildVersion(
+                        "<root buildVersion=\"50305\"/>".getBytes(StandardCharsets.UTF_8), "buildVersion"));
+
+        FakeHost host = new FakeHost();
+        host.app.viewContext = host.sceneView;
+        var ops = host.ops("5.3.05");
+
+        // Missing fileFormatVersion attribute returns -1L and fails open into readXml.
+        Path missingVersionCan3 = tempDir.resolve("missing-version.can3");
+        Files.writeString(missingVersionCan3, "MISSING_VERSION");
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                ops.execute(resolved(EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION, missingVersionCan3))
+                        .status());
+        assertEquals(1, host.sceneDoc.content.addedScenes.size());
+
+        // Unparseable fileFormatVersion attribute returns -1L and fails open into readXml.
+        Path unparseableVersionCan3 = tempDir.resolve("unparseable-version.can3");
+        Files.writeString(unparseableVersionCan3, "UNPARSEABLE_VERSION");
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                ops.execute(resolved(EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION, unparseableVersionCan3))
+                        .status());
+        assertEquals(2, host.sceneDoc.content.addedScenes.size());
+    }
+
+    @Test
+    void importSceneFromAnimationRollsBackReboundResourcesAtomicallyAndSupportsCompositeUndoRedo() throws Exception {
+        FakeHost host = new FakeHost();
+        host.app.viewContext = host.sceneView;
+        var ops = host.ops("5.3.05");
+
+        FakeHost.FakeLinkedSound preExistingRes = new FakeHost.FakeLinkedSound(new File("pre-existing.wav"));
+        host.sceneDoc.animation.resourceManager.rootGroup.add(preExistingRes, -1);
+        FakeHost.FakeSceneDoc preExistingDoc = new FakeHost.FakeSceneDoc(List.of());
+        host.sceneDoc.content.sceneDocs.add(preExistingDoc);
+
+        // 1) deepCopy failure on scene 2 after scene 1 rebound resources -> rolls back rebound resources cleanly.
+        Path failCopyWithRes = tempDir.resolve("two-res-fail-copy.can3");
+        Files.writeString(failCopyWithRes, "TWO_SCENES_WITH_RESOURCES_FAIL_COPY_SECOND");
+        assertEquals(
+                EditorCommandResult.Status.FAILED,
+                ops.execute(resolved(EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION, failCopyWithRes))
+                        .status());
+        assertTrue(host.sceneDoc.content.addedScenes.isEmpty());
+        assertEquals(List.of(preExistingDoc), host.sceneDoc.content.sceneDocs);
+        assertEquals(1, host.sceneDoc.animation.resourceManager.rootGroup.children.size());
+        assertSame(preExistingRes, host.sceneDoc.animation.resourceManager.rootGroup.children.get(0).resourceRef);
+        assertFalse(host.sceneDoc.editMode.isEditing());
+        assertEquals(1, host.sceneDoc.editMode.cancelCount);
+
+        // 2) addScene failure on scene 2 -> rolls back both scene 1 and all rebound resources.
+        Path twoScenesWithRes = tempDir.resolve("two-res.can3");
+        Files.writeString(twoScenesWithRes, "TWO_SCENES_WITH_RESOURCES");
+        host.sceneDoc.content.failOnAddSceneCall = 2;
+        assertEquals(
+                EditorCommandResult.Status.FAILED,
+                ops.execute(resolved(EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION, twoScenesWithRes))
+                        .status());
+        assertTrue(host.sceneDoc.content.addedScenes.isEmpty());
+        assertEquals(List.of(preExistingDoc), host.sceneDoc.content.sceneDocs);
+        assertEquals(1, host.sceneDoc.animation.resourceManager.rootGroup.children.size());
+        assertSame(preExistingRes, host.sceneDoc.animation.resourceManager.rootGroup.children.get(0).resourceRef);
+        assertEquals(2, host.sceneDoc.editMode.cancelCount);
+
+        // 3) Successful import + composite Undo + Redo removes and restores both scenes AND rebound resources.
+        host.sceneDoc.content.failOnAddSceneCall = 0;
+        host.sceneDoc.content.addSceneCalls = 0;
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                ops.execute(resolved(EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION, twoScenesWithRes))
+                        .status());
+        assertEquals(2, host.sceneDoc.content.addedScenes.size());
+        assertEquals(4, host.sceneDoc.animation.resourceManager.rootGroup.children.size());
+        assertEquals(1, host.sceneDoc.editMode.committedGroups.size());
+
+        FakeHost.FakeGroupUndo group = host.sceneDoc.editMode.committedGroups.get(0);
+        group.undo();
+        assertTrue(host.sceneDoc.content.addedScenes.isEmpty());
+        assertEquals(List.of(preExistingDoc), host.sceneDoc.content.sceneDocs);
+        assertEquals(
+                1,
+                host.sceneDoc.animation.resourceManager.rootGroup.children.size(),
+                "Undo must remove newly rebound resources while preserving pre-existing resources");
+        assertSame(preExistingRes, host.sceneDoc.animation.resourceManager.rootGroup.children.get(0).resourceRef);
+
+        group.redo();
+        assertEquals(2, host.sceneDoc.content.addedScenes.size());
+        assertEquals(
+                4,
+                host.sceneDoc.animation.resourceManager.rootGroup.children.size(),
+                "Redo must restore all rebound resources alongside imported scenes");
+        assertSame(preExistingRes, host.sceneDoc.animation.resourceManager.rootGroup.children.get(0).resourceRef);
     }
 
     @Test
@@ -5004,6 +5205,8 @@ class VerifiedEditorFileCommandOperationsTest {
             }
         };
 
+        boolean includeFileResolverSelectors = true;
+
         VerifiedTypedEditorCommandOperations ops(final String version) {
             return ops(version, null);
         }
@@ -5031,11 +5234,12 @@ class VerifiedEditorFileCommandOperationsTest {
 
         VerifiedMemberResolver fileResolver(final String version) {
             FakeApp.INSTANCE = app;
+            FakeTimelineHelper.INSTANCE.activeSceneDoc = sceneDoc;
             return TestVerifiedResolvers.create(
                     version,
                     "adapter.editor-ui.file-commands",
                     Set.of("cubism.editor-ui.file-commands"),
-                    fileSelectors(version),
+                    fileSelectors(version, includeFileResolverSelectors),
                     FakeHost.class.getClassLoader());
         }
 
@@ -5071,7 +5275,8 @@ class VerifiedEditorFileCommandOperationsTest {
                     motionImportIo);
         }
 
-        private static List<StaticSelector> fileSelectors(final String version) {
+        private static List<StaticSelector> fileSelectors(
+                final String version, final boolean includeFileResolverSelectors) {
             List<StaticSelector> s = new ArrayList<>();
             s.add(StaticSelector.staticMethod(
                     VerifiedTypedEditorCommandOperations.Aliases.FILE_APP_INSTANCE,
@@ -5280,11 +5485,109 @@ class VerifiedEditorFileCommandOperationsTest {
                     "add",
                     "(Ljava/lang/Object;I)V"));
             s.add(EditorTestFixtures.method(
+                    AnimationDeserializeContextSupport.RESOURCE_GROUP_ADD_ENTRY,
+                    FakeResourceGroup.class,
+                    "addEntry",
+                    "(" + EditorTestFixtures.type(FakeResourceData.class) + "I)V"));
+            s.add(EditorTestFixtures.method(
+                    AnimationDeserializeContextSupport.RESOURCE_GROUP_CHILDREN,
+                    FakeResourceGroup.class,
+                    "getChildren",
+                    "()Ljava/util/List;"));
+            s.add(EditorTestFixtures.method(
                     dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor
                             .RESOURCE_GROUP_REMOVE,
                     FakeResourceGroup.class,
                     "removeEntry",
                     "(" + EditorTestFixtures.type(FakeResourceData.class) + ")V"));
+            if (includeFileResolverSelectors) {
+                s.add(StaticSelector.constructor(
+                        AnimationDeserializeContextSupport.ANIMATION_FILE_RESOLVER_CREATE,
+                        EditorTestFixtures.internal(FakeFileResolver.class),
+                        "()V",
+                        1));
+                s.add(StaticSelector.field(
+                        AnimationDeserializeContextSupport.ANIMATION_FILE_RESOLVER_COMPANION,
+                        EditorTestFixtures.internal(FakeFileResolver.class),
+                        "COMPANION",
+                        EditorTestFixtures.type(FakeFileResolver.Companion.class),
+                        25));
+                s.add(EditorTestFixtures.method(
+                        AnimationDeserializeContextSupport.ANIMATION_FILE_RESOLVER_KEY,
+                        FakeFileResolver.Companion.class,
+                        "key",
+                        "()Ljava/lang/String;"));
+                s.add(EditorTestFixtures.method(
+                        AnimationDeserializeContextSupport.ANIMATION_FILE_RESOLVER_SET_SAVED_FILE,
+                        FakeFileResolver.class,
+                        "setSavedFile",
+                        "(Ljava/io/File;)V"));
+                s.add(EditorTestFixtures.method(
+                        AnimationDeserializeContextSupport.ANIMATION_FILE_RESOLVER_SET_CURRENT_FILE,
+                        FakeFileResolver.class,
+                        "setCurrentFile",
+                        "(Ljava/io/File;)V"));
+                s.add(EditorTestFixtures.method(
+                        AnimationDeserializeContextSupport.ANIMATION_FILE_RESOLVER_SET_SKIP_ALL,
+                        FakeFileResolver.class,
+                        "setSkipAll",
+                        "(Z)V"));
+                s.add(EditorTestFixtures.method(
+                        AnimationDeserializeContextSupport.ANIMATION_FILE_RESOLVER_SET_INTERACTIVE,
+                        FakeFileResolver.class,
+                        "setInteractive",
+                        "(Z)V"));
+                s.add(EditorTestFixtures.method(
+                        AnimationDeserializeContextSupport.ANIMATION_SETUP, FakeAnimation.class, "setup", "()V"));
+            }
+            s.add(StaticSelector.field(
+                    VerifiedEditorFileCommandOperations.PART_PACKAGE_CONSTANTS_INSTANCE,
+                    EditorTestFixtures.internal(FakeConstants.class),
+                    "INSTANCE",
+                    EditorTestFixtures.type(FakeConstants.class),
+                    25));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.PART_PACKAGE_FORMAT_VERSION,
+                    FakeConstants.class,
+                    "formatVersion",
+                    "()I"));
+            s.add(StaticSelector.field(
+                    VerifiedEditorFileCommandOperations.PART_PACKAGE_SERIALIZE_DEF_INSTANCE,
+                    EditorTestFixtures.internal(FakeSerializeDef.class),
+                    "INSTANCE",
+                    EditorTestFixtures.type(FakeSerializeDef.class),
+                    25));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.PART_PACKAGE_SERIALIZE_DEF_VERSION_KEY,
+                    FakeSerializeDef.class,
+                    "versionKey",
+                    "()Ljava/lang/String;"));
+            s.add(StaticSelector.field(
+                    VerifiedEditorFileCommandOperations.PART_PACKAGE_ARCHIVE_FORMAT_INSTANCE,
+                    EditorTestFixtures.internal(FakeArchiveFormat.class),
+                    "INSTANCE",
+                    EditorTestFixtures.type(FakeArchiveFormat.class),
+                    25));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.PART_PACKAGE_ARCHIVE_FORMAT_TAG_MAIN_XML,
+                    FakeArchiveFormat.class,
+                    "tagMainXml",
+                    "()Ljava/lang/String;"));
+            s.add(StaticSelector.constructor(
+                    VerifiedEditorFileCommandOperations.PART_PACKAGE_ARCHIVE_READER_CREATE,
+                    EditorTestFixtures.internal(FakeArchiveReader.class),
+                    "(Ljava/io/File;)V",
+                    1));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.PART_PACKAGE_ARCHIVE_READER_FIRST_BY_TAG,
+                    FakeArchiveReader.class,
+                    "firstByTag",
+                    "(Ljava/lang/String;)[B"));
+            s.add(EditorTestFixtures.method(
+                    VerifiedEditorFileCommandOperations.PART_PACKAGE_ARCHIVE_READER_CLOSE,
+                    FakeArchiveReader.class,
+                    "close",
+                    "()V"));
             s.add(StaticSelector.field(
                     VerifiedEditorFileCommandOperations.SERIALIZE_INSTANCE,
                     EditorTestFixtures.internal(FakeSerializer.class),
@@ -5780,6 +6083,12 @@ class VerifiedEditorFileCommandOperationsTest {
                                 + EditorTestFixtures.type(FakeSceneSource.class)));
             }
             if (version.compareTo("5.3.00") >= 0) {
+                s.add(StaticSelector.staticMethod(
+                        AnimationDeserializeContextSupport.ANIMATION_VERIFY_DEFAULT,
+                        EditorTestFixtures.internal(FakeAnimation.class),
+                        "verifyDefault",
+                        "(" + EditorTestFixtures.type(FakeAnimation.class) + "ZLjava/lang/Object;ILjava/lang/Object;)V",
+                        StaticSelector.ACCESS_PUBLIC));
                 s.add(StaticSelector.constructor(
                         VerifiedEditorFileCommandOperations.MOTION_EXPORTER_CREATE,
                         EditorTestFixtures.internal(FakeV53MotionExporter.class),
@@ -6841,9 +7150,17 @@ class VerifiedEditorFileCommandOperationsTest {
         }
 
         public static final class FakeAnimation {
+            static int setupCalls;
+            static int verifyDefaultCalls;
             final FakeSceneSource scene;
             final List<FakeSceneSource> scenes;
             final FakeResourceManager resourceManager = new FakeResourceManager();
+            boolean failVerify;
+
+            static void resetCounters() {
+                setupCalls = 0;
+                verifyDefaultCalls = 0;
+            }
 
             FakeAnimation(FakeSceneSource scene) {
                 this.scene = scene;
@@ -6865,6 +7182,19 @@ class VerifiedEditorFileCommandOperationsTest {
 
             public FakeResourceManager resourceManager() {
                 return resourceManager;
+            }
+
+            public void setup() {
+                setupCalls++;
+            }
+
+            public static void verifyDefault(
+                    FakeAnimation target, boolean flag, Object verifier, int mask, Object marker) {
+                Objects.requireNonNull(target, "target");
+                verifyDefaultCalls++;
+                if (target.failVerify) {
+                    throw new IllegalStateException("simulated CAnimation.verify failure");
+                }
             }
         }
 
@@ -7053,8 +7383,28 @@ class VerifiedEditorFileCommandOperationsTest {
             public Object readXml(FakeXmlDoc doc, java.util.HashMap<?, ?> options) {
                 Objects.requireNonNull(doc, "doc");
                 Objects.requireNonNull(options, "options");
+                Object resolver = options.get(FakeFileResolver.COMPANION.key());
+                if (!(resolver instanceof FakeFileResolver)) {
+                    throw new RuntimeException("Illegal state :_");
+                }
                 if ("EMPTY".equals(doc.payload)) {
                     return new FakeAnimation(List.of());
+                }
+                if ("VERIFY_FAIL".equals(doc.payload)) {
+                    FakeAnimation anim = new FakeAnimation(List.of(new FakeSceneSource(List.of())));
+                    anim.failVerify = true;
+                    return anim;
+                }
+                if ("WITH_ALL_SIX_RESOURCES".equals(doc.payload)) {
+                    FakeSceneSource scene = new FakeSceneSource(List.of(), "AllSix", "guid-all-six", "");
+                    scene.linkedResources.addAll(List.of(
+                            new FakeLinkedModel(new File("hero.cmo3")),
+                            new FakeLinkedSound(new File("voice.wav")),
+                            new FakeLinkedImage(new File("bg.png")),
+                            new FakeLinkedVideo(new File("clip.mp4")),
+                            new FakeLinkedGuideImages(new File("guides")),
+                            new FakeLinkedMoc3(new File("char.moc3"))));
+                    return new FakeAnimation(List.of(scene));
                 }
                 if ("TWO_SCENES".equals(doc.payload)) {
                     return new FakeAnimation(List.of(new FakeSceneSource(List.of()), new FakeSceneSource(List.of())));
@@ -7063,6 +7413,22 @@ class VerifiedEditorFileCommandOperationsTest {
                     FakeSceneSource failing = new FakeSceneSource(List.of());
                     failing.failDeepCopy = true;
                     return new FakeAnimation(List.of(new FakeSceneSource(List.of()), failing));
+                }
+                if ("TWO_SCENES_WITH_RESOURCES_FAIL_COPY_SECOND".equals(doc.payload)) {
+                    FakeSceneSource first = new FakeSceneSource(List.of(), "First", "guid-1", "");
+                    first.linkedResources.add(new FakeLinkedModel(new File("m1.cmo3")));
+                    first.linkedResources.add(new FakeLinkedSound(new File("s1.wav")));
+                    FakeSceneSource second = new FakeSceneSource(List.of(), "Second", "guid-2", "");
+                    second.failDeepCopy = true;
+                    return new FakeAnimation(List.of(first, second));
+                }
+                if ("TWO_SCENES_WITH_RESOURCES".equals(doc.payload)) {
+                    FakeSceneSource first = new FakeSceneSource(List.of(), "First", "guid-1", "");
+                    first.linkedResources.add(new FakeLinkedModel(new File("m1.cmo3")));
+                    first.linkedResources.add(new FakeLinkedSound(new File("s1.wav")));
+                    FakeSceneSource second = new FakeSceneSource(List.of(), "Second", "guid-2", "");
+                    second.linkedResources.add(new FakeLinkedImage(new File("img2.png")));
+                    return new FakeAnimation(List.of(first, second));
                 }
                 if ("THREE_NAMED_SCENES".equals(doc.payload)) {
                     return new FakeAnimation(List.of(
@@ -7074,8 +7440,127 @@ class VerifiedEditorFileCommandOperationsTest {
             }
         }
 
+        public static final class FakeLinkedImage extends FakeFileResource {
+            public FakeLinkedImage(File srcFile) {
+                this.srcFile = Objects.requireNonNull(srcFile, "srcFile");
+            }
+        }
+
+        public static final class FakeLinkedVideo extends FakeFileResource {
+            public FakeLinkedVideo(File srcFile) {
+                this.srcFile = Objects.requireNonNull(srcFile, "srcFile");
+            }
+        }
+
+        public static final class FakeLinkedGuideImages extends FakeFileResource {
+            public FakeLinkedGuideImages(File srcFile) {
+                this.srcFile = Objects.requireNonNull(srcFile, "srcFile");
+            }
+        }
+
+        public static final class FakeLinkedMoc3 extends FakeFileResource {
+            public FakeLinkedMoc3(File srcFile) {
+                this.srcFile = Objects.requireNonNull(srcFile, "srcFile");
+            }
+        }
+
+        public static final class FakeFileResolver {
+            public static final Companion COMPANION = new Companion();
+            static volatile FakeFileResolver lastCreated;
+            boolean skipAll;
+            boolean interactive = true;
+            File savedFile;
+            File currentFile;
+
+            public FakeFileResolver() {
+                lastCreated = this;
+            }
+
+            static void reset() {
+                lastCreated = null;
+            }
+
+            public void setSavedFile(File file) {
+                this.savedFile = file;
+            }
+
+            public void setCurrentFile(File file) {
+                this.currentFile = file;
+            }
+
+            public void setSkipAll(boolean value) {
+                this.skipAll = value;
+            }
+
+            public void setInteractive(boolean value) {
+                this.interactive = value;
+            }
+
+            public static final class Companion {
+                public String key() {
+                    return "FAKE_FILE_RESOLVER_KEY";
+                }
+            }
+        }
+
+        public static final class FakeConstants {
+            public static final FakeConstants INSTANCE = new FakeConstants();
+
+            public int formatVersion() {
+                return 50000;
+            }
+        }
+
+        public static final class FakeSerializeDef {
+            public static final FakeSerializeDef INSTANCE = new FakeSerializeDef();
+
+            public String versionKey() {
+                return "buildVersion";
+            }
+        }
+
+        public static final class FakeArchiveFormat {
+            public static final FakeArchiveFormat INSTANCE = new FakeArchiveFormat();
+
+            public String tagMainXml() {
+                return "main.xml";
+            }
+        }
+
+        public static final class FakeArchiveReader {
+            private final File file;
+
+            public FakeArchiveReader(File file) {
+                this.file = Objects.requireNonNull(file, "file");
+            }
+
+            public byte[] firstByTag(String tag) {
+                try {
+                    String content = Files.readString(file.toPath());
+                    if ("FUTURE_VERSION".equals(content)) {
+                        return "<root buildVersion=\"999999\"/>".getBytes(StandardCharsets.UTF_8);
+                    }
+                    if ("MISSING_VERSION".equals(content)) {
+                        return "<root/>".getBytes(StandardCharsets.UTF_8);
+                    }
+                    if ("UNPARSEABLE_VERSION".equals(content)) {
+                        return "<root buildVersion=\"not-a-number\"/>".getBytes(StandardCharsets.UTF_8);
+                    }
+                    if ("CORRUPT".equals(content)) {
+                        throw new IllegalStateException("corrupt archive");
+                    }
+                    return "<root buildVersion=\"50000\"/>".getBytes(StandardCharsets.UTF_8);
+                } catch (IOException failure) {
+                    throw new IllegalStateException(failure);
+                }
+            }
+
+            public void close() {}
+        }
+
         public static final class FakeSceneSource {
             final List<Object> tracks;
+            final List<FakeFileResource> linkedResources = new ArrayList<>();
             final FakeMovieInfo movieInfo = new FakeMovieInfo();
             final FakeRootTrack rootTrack;
             final FakeImageCanvas canvas = new FakeImageCanvas();
@@ -7958,10 +8443,31 @@ class VerifiedEditorFileCommandOperationsTest {
         public static final class FakeTimelineHelper {
             public static final FakeTimelineHelper INSTANCE = new FakeTimelineHelper();
             int rebindCount;
+            boolean reboundInsideEditMode;
+            FakeSceneDoc activeSceneDoc;
+
+            void reset() {
+                rebindCount = 0;
+                reboundInsideEditMode = false;
+            }
 
             private void rebindResources(FakeSceneSource scene, FakeAnimationContent content) {
                 Objects.requireNonNull(scene, "scene");
                 Objects.requireNonNull(content, "content");
+                if (activeSceneDoc != null && activeSceneDoc.editMode.isEditing()) {
+                    reboundInsideEditMode = true;
+                }
+                if (activeSceneDoc != null && !scene.linkedResources.isEmpty()) {
+                    FakeResourceGroup rootGroup = activeSceneDoc.animation.resourceManager.rootGroup;
+                    for (FakeFileResource res : scene.linkedResources) {
+                        boolean alreadyPresent = rootGroup.entries.stream()
+                                .anyMatch(existing -> existing instanceof FakeFileResource fr
+                                        && Objects.equals(fr.srcFile, res.srcFile));
+                        if (!alreadyPresent) {
+                            rootGroup.add(res, -1);
+                        }
+                    }
+                }
                 scene.rebound = true;
                 rebindCount++;
             }
