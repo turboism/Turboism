@@ -183,6 +183,33 @@ class EditorRawImagePsdReplaceAccessTest {
     }
 
     @Test
+    void forwardsPrivateDirectoryStageBasenameAndLastModifiedToNativeReplace(@TempDir final Path temp)
+            throws Exception {
+        final Path revisionDir = dev.turboism.core.io.TempFiles.createPrivateDirectoryIn(temp, "revision-");
+        final Path stage = dev.turboism.core.io.TempFiles.createPrivateFileIn(revisionDir, "character_v2.psd");
+        Files.writeString(stage, "8BPS-stage-payload");
+        final java.nio.file.attribute.FileTime expectedMtime =
+                java.nio.file.attribute.FileTime.fromMillis(1_700_123_456_000L);
+        dev.turboism.core.io.TempFiles.syncLastModifiedTimeQuietly(stage, expectedMtime);
+
+        final EditorRawImagePsdReplaceAccess.ReplaceResult result = access(
+                        resolver("5.3.05", true), (identity, current) -> {})
+                .replacePsd(
+                        "session-meta",
+                        new Object(),
+                        new EditorRawImagePsdReplaceNativeFixture.SyntheticAppController(),
+                        document(false),
+                        List.of(layer("old")),
+                        layer("incoming"),
+                        stage);
+
+        assertEquals(EditorRawImagePsdReplaceAccess.ReplaceStatus.NATIVE_RETURNED_UNVERIFIED, result.status());
+        assertEquals(stage.toFile(), EditorRawImagePsdReplaceNativeFixture.lastStage);
+        assertEquals("character_v2.psd", EditorRawImagePsdReplaceNativeFixture.lastStage.getName());
+        assertEquals(expectedMtime.toMillis(), EditorRawImagePsdReplaceNativeFixture.lastStage.lastModified());
+    }
+
+    @Test
     void reportsPartialUnknownWhenPostGuardFindsAStaleModelAfterNativeReturns(@TempDir final Path temp)
             throws Exception {
         final Path stage = readyStage(temp);
