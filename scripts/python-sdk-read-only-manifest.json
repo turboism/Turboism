@@ -5207,6 +5207,10 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ModelTextures",
+    "method": "textureInputs",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/ModelTextures",
     "method": "updateModelImageLayerInputs",
     "readOnly": false
   }, {

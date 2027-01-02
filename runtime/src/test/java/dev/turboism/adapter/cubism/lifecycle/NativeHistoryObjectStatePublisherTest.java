@@ -23,6 +23,7 @@ import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryGroup;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import dev.turboism.sdk.cubism.modeling.PartLockEvent;
 import dev.turboism.sdk.cubism.modeling.PartVisibilityEvent;
 import dev.turboism.sdk.event.SubscribeEvent;
@@ -104,6 +105,54 @@ class NativeHistoryObjectStatePublisherTest {
                             "part-visible-after:part-1:false",
                             "part-locked-on:part-1:false->true",
                             "part-locked-after:part-1:true"),
+                    events);
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void publishesDrawableAndDeformerBooleanStateEventsFromEncodedBooleanTokens() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final DrawableLifecycleCoordinator drawables = new DrawableLifecycleCoordinator();
+            final DeformerLifecycleCoordinator deformers = new DeformerLifecycleCoordinator();
+            final PartLifecycleCoordinator parts = new PartLifecycleCoordinator();
+            drawables.attachEventBroker(broker);
+            deformers.attachEventBroker(broker);
+            parts.attachEventBroker(broker);
+
+            final List<String> events = new CopyOnWriteArrayList<>();
+            final AtomicInteger beforeCount = new AtomicInteger();
+            final CountDownLatch delivered = new CountDownLatch(8);
+            final RuntimeEventBroker.Owner owner = broker.admit("native-history-object-state-tokens");
+            owner.registerAnnotated(
+                    new EntrypointSubscriberCatalog().inspect(List.of(new Observer(events, beforeCount, delivered))));
+            owner.activate();
+
+            final NativeHistoryObjectStatePublisher publisher =
+                    new NativeHistoryObjectStatePublisher(drawables, deformers, parts);
+            final String boolTrue = HistoryVocabulary.encodeBoolean(true);
+            final String boolFalse = HistoryVocabulary.encodeBoolean(false);
+
+            publisher.publish(propertyDetail("ART_MESH", "mesh-1", "visible", boolTrue, boolFalse));
+            publisher.publish(propertyDetail("ART_MESH", "mesh-1", "locked", boolFalse, boolTrue));
+            publisher.publish(propertyDetail("WARP_DEFORMER", "warp-1", "visible", boolTrue, boolFalse));
+            publisher.publish(propertyDetail("WARP_DEFORMER", "warp-1", "locked", boolFalse, boolTrue));
+
+            assertTrue(delivered.await(5, TimeUnit.SECONDS), "expected all On and After events; got " + events);
+            assertEquals(0, beforeCount.get(), "native history observation must never invoke Before transform hooks");
+            assertEquals(
+                    List.of(
+                            "drawable-visible-on:mesh-1:true->false",
+                            "drawable-visible-after:mesh-1:false",
+                            "drawable-locked-on:mesh-1:false->true",
+                            "drawable-locked-after:mesh-1:true",
+                            "deformer-visible-on:warp-1:true->false",
+                            "deformer-visible-after:warp-1:false",
+                            "deformer-locked-on:warp-1:false->true",
+                            "deformer-locked-after:warp-1:true"),
                     events);
         } finally {
             scheduler.shutdown();
