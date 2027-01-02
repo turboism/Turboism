@@ -726,6 +726,11 @@
       "kind": "method",
       "optional": true
     },
+    "modelSourceTextureManager": {
+      "alias": "cubism.editor-model.model-source.texture-manager",
+      "kind": "method",
+      "optional": true
+    },
     "morphTargetAddClass": {
       "alias": "cubism.editor-history.semantic.morph-target-add.class",
       "kind": "class",
@@ -953,6 +958,11 @@
     },
     "textureAtlasName": {
       "alias": "cubism.editor-model.texture-atlas.name",
+      "kind": "method",
+      "optional": true
+    },
+    "textureManagerTextureAtlases": {
+      "alias": "cubism.editor-model.texture-manager.texture-atlases",
       "kind": "method",
       "optional": true
     },
