@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.bootstrap.policy.HookEnvironment;
+import dev.turboism.bootstrap.weave.HostClassLocator;
 import dev.turboism.test.Stubs;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;

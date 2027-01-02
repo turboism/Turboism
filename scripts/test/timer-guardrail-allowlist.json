@@ -6,7 +6,7 @@
       "max_matches": 1,
       "rationale": "Standalone CLI probe helper waiting for host process lifecycle signals."
     },
-    "bootstrap/src/main/java/dev/turboism/bootstrap/installer/VerifiedPerformanceProbeInstaller.java": {
+    "bootstrap/src/main/java/dev/turboism/bootstrap/installer/probe/VerifiedPerformanceProbeInstaller.java": {
       "category": "telemetry-sampling",
       "max_matches": 4,
       "rationale": "Explicit user-enabled performance probe periodic reporter scheduling and deadline-bounded target admission wait."
