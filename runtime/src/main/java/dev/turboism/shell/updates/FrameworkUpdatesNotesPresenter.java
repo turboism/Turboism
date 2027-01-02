@@ -40,6 +40,7 @@ final class FrameworkUpdatesNotesPresenter {
     private final JEditorPane releaseNotes;
     private final BooleanSupplier closed;
     private final Supplier<String> selectedVersionSupplier;
+    private final Runnable onNotesShown;
     private final Map<PluginUpdateRow, CompletableFuture<String>> notesCache = new HashMap<>();
     private final Map<FrameworkNotesKey, CompletableFuture<Optional<String>>> frameworkNotesCache = new HashMap<>();
     private long notesGeneration;
@@ -57,7 +58,8 @@ final class FrameworkUpdatesNotesPresenter {
             final JLabel notesComponentName,
             final JEditorPane releaseNotes,
             final BooleanSupplier closed,
-            final Supplier<String> selectedVersionSupplier) {
+            final Supplier<String> selectedVersionSupplier,
+            final Runnable onNotesShown) {
         this.i18n = i18n;
         this.discovery = discovery;
         this.notesWorker = notesWorker;
@@ -70,6 +72,7 @@ final class FrameworkUpdatesNotesPresenter {
         this.releaseNotes = releaseNotes;
         this.closed = closed;
         this.selectedVersionSupplier = selectedVersionSupplier;
+        this.onNotesShown = onNotesShown;
     }
 
     void clearCaches() {
@@ -212,5 +215,6 @@ final class FrameworkUpdatesNotesPresenter {
         displayedNotes = themed;
         releaseNotes.setText(themed);
         releaseNotes.setCaretPosition(0);
+        onNotesShown.run();
     }
 }

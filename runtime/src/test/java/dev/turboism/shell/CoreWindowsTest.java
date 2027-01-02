@@ -20,6 +20,7 @@ import dev.turboism.shell.shared.CoreDialogs;
 import dev.turboism.shell.shared.ShellThemeTokens;
 import dev.turboism.shell.shared.ShellWindowHost;
 import dev.turboism.shell.updates.UpdateWindows;
+import dev.turboism.test.ui.SwingUiTest;
 import java.awt.GraphicsEnvironment;
 import java.util.Locale;
 import java.util.Optional;
@@ -28,6 +29,7 @@ import javax.swing.JCheckBox;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
+@SwingUiTest
 class CoreWindowsTest {
 
     private static final PluginLocalization I18N = new PluginLocalization() {

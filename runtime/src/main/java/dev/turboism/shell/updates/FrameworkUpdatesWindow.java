@@ -148,6 +148,7 @@ public final class FrameworkUpdatesWindow implements AutoCloseable {
     private String shownListCard = LIST_TABLE_CARD;
     private volatile long lastCatalogVersion;
     private PluginCatalogClient.DownloadProgress completedPluginProgress;
+    private volatile Runnable stateObserverForTest;
 
     record ChannelOption(String id, String label) {
         @Override
@@ -163,81 +164,12 @@ public final class FrameworkUpdatesWindow implements AutoCloseable {
         }
     }
 
-    FrameworkUpdatesWindow(final PluginLocalization i18n, final CoreUpdateService discovery) {
-        this(i18n, discovery, null);
-    }
-
-    FrameworkUpdatesWindow(
-            final PluginLocalization i18n, final CoreUpdateService discovery, final CorePluginManagement plugins) {
-        this(i18n, discovery, plugins, (Runnable) null);
-    }
-
     FrameworkUpdatesWindow(
             final PluginLocalization i18n,
             final CoreUpdateService discovery,
             final CorePluginManagement plugins,
             final Runnable openPluginManagement) {
         this(i18n, discovery, plugins, null, null, System::nanoTime, null, null, null, null, openPluginManagement);
-    }
-
-    FrameworkUpdatesWindow(
-            final PluginLocalization i18n,
-            final CoreUpdateService discovery,
-            final CorePluginManagement plugins,
-            final CoordinatedPluginUpdateService coordinator) {
-        this(i18n, discovery, plugins, coordinator, null);
-    }
-
-    FrameworkUpdatesWindow(
-            final PluginLocalization i18n,
-            final CoreUpdateService discovery,
-            final CorePluginManagement plugins,
-            final CoordinatedPluginUpdateService coordinator,
-            final Function<String, List<PluginUpdateRow>> customPlanner) {
-        this(i18n, discovery, plugins, coordinator, customPlanner, System::nanoTime);
-    }
-
-    FrameworkUpdatesWindow(
-            final PluginLocalization i18n,
-            final CoreUpdateService discovery,
-            final CorePluginManagement plugins,
-            final CoordinatedPluginUpdateService coordinator,
-            final Function<String, List<PluginUpdateRow>> customPlanner,
-            final LongSupplier nanoTime) {
-        this(i18n, discovery, plugins, coordinator, customPlanner, nanoTime, null);
-    }
-
-    FrameworkUpdatesWindow(
-            final PluginLocalization i18n,
-            final CoreUpdateService discovery,
-            final CorePluginManagement plugins,
-            final CoordinatedPluginUpdateService coordinator,
-            final Function<String, List<PluginUpdateRow>> customPlanner,
-            final LongSupplier nanoTime,
-            final Function<PluginUpdateRow, String> customNotesLoader) {
-        this(i18n, discovery, plugins, coordinator, customPlanner, nanoTime, customNotesLoader, null);
-    }
-
-    FrameworkUpdatesWindow(
-            final PluginLocalization i18n,
-            final CoreUpdateService discovery,
-            final CorePluginManagement plugins,
-            final CoordinatedPluginUpdateService coordinator,
-            final Function<String, List<PluginUpdateRow>> customPlanner,
-            final LongSupplier nanoTime,
-            final Function<PluginUpdateRow, String> customNotesLoader,
-            final FrameworkNotesLoader customFrameworkNotesLoader) {
-        this(
-                i18n,
-                discovery,
-                plugins,
-                coordinator,
-                customPlanner,
-                nanoTime,
-                customNotesLoader,
-                customFrameworkNotesLoader,
-                null,
-                null);
     }
 
     FrameworkUpdatesWindow(
@@ -335,7 +267,8 @@ public final class FrameworkUpdatesWindow implements AutoCloseable {
                 notesComponentName,
                 releaseNotes,
                 () -> closed,
-                () -> selectedVersion);
+                () -> selectedVersion,
+                this::notifyStateObserver);
         planner = customPlanner != null
                 ? customPlanner
                 : target -> {
@@ -639,6 +572,7 @@ public final class FrameworkUpdatesWindow implements AutoCloseable {
         final boolean showOpenPluginManagement = pendingReviewBlocked && openPluginManagement != null;
         openPluginManagementButton.setVisible(showOpenPluginManagement);
         openPluginManagementButton.setEnabled(showOpenPluginManagement);
+        notifyStateObserver();
     }
 
     /**
@@ -987,5 +921,20 @@ public final class FrameworkUpdatesWindow implements AutoCloseable {
         worker.shutdown();
         notesWorker.shutdownNow();
         if (window != null) window.dispose();
+    }
+
+    void setStateObserverForTest(final Runnable observer) {
+        this.stateObserverForTest = observer;
+    }
+
+    boolean awaitWorkerTerminationForTest(final java.time.Duration timeout) throws InterruptedException {
+        return worker.awaitTermination(timeout.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS);
+    }
+
+    private void notifyStateObserver() {
+        final Runnable observer = stateObserverForTest;
+        if (observer != null) {
+            observer.run();
+        }
     }
 }

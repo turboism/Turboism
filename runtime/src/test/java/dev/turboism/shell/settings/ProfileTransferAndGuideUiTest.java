@@ -22,6 +22,7 @@ import dev.turboism.sdk.runtime.RuntimeSettingsService;
 import dev.turboism.sdk.ui.settings.SettingsContributionSource;
 import dev.turboism.shell.shared.ShellThemeTokens;
 import dev.turboism.shell.shared.ShellWindowHost;
+import dev.turboism.test.ui.SwingUiTest;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
@@ -61,6 +62,7 @@ import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+@SwingUiTest
 class ProfileTransferAndGuideUiTest {
 
     private static final List<String> I18N_BUNDLES = List.of(

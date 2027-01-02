@@ -496,10 +496,10 @@ public final class LocalPluginRuntime implements AutoCloseable {
      * <p>The Preview runtime calls this before {@link #loadAll()}, because a plugin that is already
      * loaded cannot be reached by the native dialog. Without this binding each plugin's contribution
      * registry stays plugin-private and the Editor keeps its native export-settings dialog.</p>
-     *
      * @param authority host-level export-settings policy
      */
-    void bindExportSettingsAuthority(final dev.turboism.exportsettings.RuntimeExportSettingsAuthority authority) {
+    void bindExportSettingsAuthority(
+            final dev.turboism.exportsettings.dialog.RuntimeExportSettingsAuthority authority) {
         contextFactory.bindExportSettingsAuthority(authority);
     }
 
