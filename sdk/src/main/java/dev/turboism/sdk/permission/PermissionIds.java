@@ -204,6 +204,9 @@ public final class PermissionIds {
     public static final String TURBOISM_CUBISM_TEMP_SNAPSHOT_INTERCEPT = "turboism.cubism.temp-snapshot.intercept";
     /** Constant for turboism cubism modeling-solo intercept. */
     public static final String TURBOISM_CUBISM_MODELING_SOLO_INTERCEPT = "turboism.cubism.modeling-solo.intercept";
+    /** Constant for turboism cubism modeling-command intercept. */
+    public static final String TURBOISM_CUBISM_MODELING_COMMAND_INTERCEPT =
+            "turboism.cubism.modeling-command.intercept";
     /** Constant for turboism process. */
     public static final String TURBOISM_PROCESS = "turboism.process.run";
     /** Constant for turboism MCP connection read. */
