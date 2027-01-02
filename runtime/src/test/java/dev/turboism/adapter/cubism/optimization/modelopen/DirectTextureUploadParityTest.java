@@ -11,6 +11,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.GlFrameLifecycleHooks;
 import dev.turboism.adapter.cubism.optimization.OptimizationProperties;
+import dev.turboism.adapter.cubism.optimization.deferred.DeferredGlErrorCheckTransformer;
+import dev.turboism.adapter.cubism.optimization.modelopen.glstate.DirectTextureGlStateCache;
 import java.awt.AlphaComposite;
 import java.awt.Graphics2D;
 import java.awt.Transparency;
@@ -977,6 +979,7 @@ public final class DirectTextureUploadParityTest {
     void activeLoadSessionCachesUnpackStateAndBatchesDeferredGlErrorCheck() throws Exception {
         final String prevProp = System.getProperty(OptimizationProperties.DEFERRED_GL_ERROR_ENABLE_PROPERTY);
         System.clearProperty(OptimizationProperties.DEFERRED_GL_ERROR_ENABLE_PROPERTY);
+        DirectTextureGlStateCache.refreshDeferredGlErrorCheckEnabled();
         ModelOpenFlowBridge.abortDocumentLoad();
         DirectTextureUploadBridge.releaseRetainedState();
         try {
@@ -1046,6 +1049,7 @@ public final class DirectTextureUploadParityTest {
         DirectTextureUploadBridge.releaseRetainedState();
         try {
             System.setProperty(OptimizationProperties.DEFERRED_GL_ERROR_ENABLE_PROPERTY, "false");
+            DirectTextureGlStateCache.refreshDeferredGlErrorCheckEnabled();
             final FakeJoglEnv env = FakeJoglEnv.create(true);
             final BufferedImage img = buildSyntheticLargeImage(32, 32, BufferedImage.TYPE_INT_ARGB);
 
@@ -1080,6 +1084,7 @@ public final class DirectTextureUploadParityTest {
     void contextSwitchTextureIoFallbackAndExceptionInvalidateCacheAndFlushPendingErrors() throws Exception {
         final String prevProp = System.getProperty(OptimizationProperties.DEFERRED_GL_ERROR_ENABLE_PROPERTY);
         System.clearProperty(OptimizationProperties.DEFERRED_GL_ERROR_ENABLE_PROPERTY);
+        DirectTextureGlStateCache.refreshDeferredGlErrorCheckEnabled();
         ModelOpenFlowBridge.abortDocumentLoad();
         DirectTextureUploadBridge.releaseRetainedState();
         try {
@@ -1160,6 +1165,7 @@ public final class DirectTextureUploadParityTest {
     void activeSessionCachedUnpackStateStrictlyRestoresNonDefaultUnpackState() throws Exception {
         final String prevProp = System.getProperty(OptimizationProperties.DEFERRED_GL_ERROR_ENABLE_PROPERTY);
         System.clearProperty(OptimizationProperties.DEFERRED_GL_ERROR_ENABLE_PROPERTY);
+        DirectTextureGlStateCache.refreshDeferredGlErrorCheckEnabled();
         ModelOpenFlowBridge.abortDocumentLoad();
         DirectTextureUploadBridge.releaseRetainedState();
         try {
@@ -1216,11 +1222,59 @@ public final class DirectTextureUploadParityTest {
         }
     }
 
+    @Test
+    void deferredGlErrorCheckFlagIsCachedUntilRefreshedWithoutHotPathPropertyReads() throws Exception {
+        final String prevProp = System.getProperty(OptimizationProperties.DEFERRED_GL_ERROR_ENABLE_PROPERTY);
+        ModelOpenFlowBridge.abortDocumentLoad();
+        DirectTextureUploadBridge.releaseRetainedState();
+        try {
+            System.clearProperty(OptimizationProperties.DEFERRED_GL_ERROR_ENABLE_PROPERTY);
+            DeferredGlErrorCheckTransformer.setConfiguredDefault(true);
+            assertTrue(DirectTextureGlStateCache.isDeferredGlErrorCheckEnabled());
+
+            // Dynamic property mutation is NOT observed on hot path until explicitly refreshed.
+            System.setProperty(OptimizationProperties.DEFERRED_GL_ERROR_ENABLE_PROPERTY, "false");
+            assertTrue(DirectTextureGlStateCache.isDeferredGlErrorCheckEnabled());
+
+            final FakeJoglEnv env = FakeJoglEnv.create(true);
+            final BufferedImage img = buildSyntheticLargeImage(32, 32, BufferedImage.TYPE_INT_ARGB);
+            ModelOpenFlowBridge.beginFactoryOpen();
+            ModelOpenFlowBridge.endDocumentLoad();
+            env.resetRecording(4, 0, 0, 0);
+            assertEquals(1L, DirectTextureUploadBridge.tryUploadFlagged(env.shader, env.gl3, img, true, false) & 1L);
+            assertEquals(
+                    0, env.checkGlErrorCalls, "hot path must use cached volatile flag, not live System.getProperty");
+
+            // Explicit refresh observes the new property value and flushes pending checks on next upload.
+            assertFalse(DirectTextureGlStateCache.refreshDeferredGlErrorCheckEnabled());
+            assertFalse(DirectTextureGlStateCache.isDeferredGlErrorCheckEnabled());
+            assertEquals(1L, DirectTextureUploadBridge.tryUploadFlagged(env.shader, env.gl3, img, true, false) & 1L);
+            assertEquals(3, env.checkGlErrorCalls, "1 flushed pending check + 2 synchronous checks after disable");
+            GlFrameLifecycleHooks.notifyRenderFrameCompleted();
+
+            // Synchronized updates from DeferredGlErrorCheckTransformer propagate to DirectTextureGlStateCache.
+            System.clearProperty(OptimizationProperties.DEFERRED_GL_ERROR_ENABLE_PROPERTY);
+            DeferredGlErrorCheckTransformer.setConfiguredDefault(false);
+            assertFalse(DirectTextureGlStateCache.isDeferredGlErrorCheckEnabled());
+            DeferredGlErrorCheckTransformer.setConfiguredDefault(true);
+            assertTrue(DirectTextureGlStateCache.isDeferredGlErrorCheckEnabled());
+        } finally {
+            restoreSystemProperty(OptimizationProperties.DEFERRED_GL_ERROR_ENABLE_PROPERTY, prevProp);
+            DeferredGlErrorCheckTransformer.setConfiguredDefault(true);
+            DirectTextureGlStateCache.refreshDeferredGlErrorCheckEnabled();
+            ModelOpenFlowBridge.abortDocumentLoad();
+            DirectTextureUploadBridge.releaseRetainedState();
+        }
+    }
+
     private static void restoreSystemProperty(final String key, final String previousValue) {
         if (previousValue == null) {
             System.clearProperty(key);
         } else {
             System.setProperty(key, previousValue);
+        }
+        if (OptimizationProperties.DEFERRED_GL_ERROR_ENABLE_PROPERTY.equals(key)) {
+            DirectTextureGlStateCache.refreshDeferredGlErrorCheckEnabled();
         }
     }
 

@@ -76,6 +76,16 @@
       "max_matches": 1,
       "rationale": "Shared per-plugin deadline timer owned by the runtime work executor."
     },
+    "runtime/src/main/java/dev/turboism/delivery/http/HttpCancelableExchange.java": {
+      "category": "timeout-boundary",
+      "max_matches": 1,
+      "rationale": "Single-shot HTTP request deadline timer for cancelable delivery exchanges."
+    },
+    "runtime/src/main/java/dev/turboism/delivery/schedule/PeriodicCheckScheduler.java": {
+      "category": "runtime-infrastructure",
+      "max_matches": 1,
+      "rationale": "Shared single-shot periodic background update check schedule."
+    },
     "runtime/src/main/java/dev/turboism/exportsettings/RuntimeExportSettingsContributionRegistry.java": {
       "category": "timeout-boundary",
       "max_matches": 1,
@@ -101,11 +111,6 @@
       "max_matches": 2,
       "rationale": "Explicit user-enabled performance probe frame-rate sampling window."
     },
-    "runtime/src/main/java/dev/turboism/pluginmanagement/RuntimePluginAutoUpdater.java": {
-      "category": "runtime-infrastructure",
-      "max_matches": 1,
-      "rationale": "Periodic background plugin update check schedule."
-    },
     "runtime/src/main/java/dev/turboism/runtime/exec/RuntimeThreads.java": {
       "category": "runtime-infrastructure",
       "max_matches": 7,
@@ -123,18 +128,13 @@
     },
     "runtime/src/main/java/dev/turboism/update/HttpUpdateTransport.java": {
       "category": "host-boundary",
-      "max_matches": 2,
+      "max_matches": 1,
       "rationale": "Shared single-shot HTTP request deadline timer for update transport."
     },
     "runtime/src/main/java/dev/turboism/update/RuntimeFrameworkUpdates.java": {
       "category": "runtime-infrastructure",
       "max_matches": 1,
       "rationale": "Owns the update downloader deadline timer lifecycle."
-    },
-    "runtime/src/main/java/dev/turboism/update/RuntimeUpdateService.java": {
-      "category": "runtime-infrastructure",
-      "max_matches": 1,
-      "rationale": "Periodic background framework update check schedule."
     }
   }
 }

@@ -10,13 +10,9 @@ import dev.turboism.bootstrap.LoadedClassIndex;
 import dev.turboism.bootstrap.TurboismAgent;
 import dev.turboism.bootstrap.VerifiedHookInstallerSupport;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.ArtifactJarSession;
-import java.io.IOException;
 import java.lang.instrument.ClassFileTransformer;
-import java.lang.instrument.IllegalClassFormatException;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
-import java.security.ProtectionDomain;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -268,63 +264,14 @@ public final class VerifiedMeshMirrorHookInstaller implements AutoCloseable {
         final Set<String> requiredInternalNames = targets.stream()
                 .map(name -> name.replace('.', '/'))
                 .collect(java.util.stream.Collectors.toUnmodifiableSet());
-        this.registeredTransformer = new ClassFileTransformer() {
-            @Override
-            public byte[] transform(
-                    final Module module,
-                    final ClassLoader loader,
-                    final String className,
-                    final Class<?> classBeingRedefined,
-                    final ProtectionDomain protectionDomain,
-                    final byte[] classfileBuffer)
-                    throws IllegalClassFormatException {
-                final boolean isLazyTargetLoad = classBeingRedefined == null
-                        && className != null
-                        && requiredInternalNames.contains(className)
-                        && isAdmittedOrExpectedLoader(loader);
-                final byte[] result;
-                try {
-                    result = transformer.transform(
-                            module, loader, className, classBeingRedefined, protectionDomain, classfileBuffer);
-                } catch (final Throwable failure) {
-                    FatalErrors.rethrowIfFatal(failure);
-                    if (isLazyTargetLoad) {
-                        closeQuietlyOnLazyFailure();
-                    }
-                    if (failure instanceof IllegalClassFormatException icfe) {
-                        throw icfe;
-                    }
-                    if (failure instanceof RuntimeException runtime) {
-                        throw runtime;
-                    }
-                    throw new IllegalStateException("mesh mirror lazy transform failed for " + className, failure);
-                }
-                if (isLazyTargetLoad && result == null && !closed) {
-                    closeQuietlyOnLazyFailure();
-                }
-                return result;
-            }
-        };
-    }
-
-    private boolean isAdmittedOrExpectedLoader(final ClassLoader loader) {
-        if (loader == null) {
-            return false;
-        }
-        final ClassLoader admitted = transformer.admittedClassLoader();
-        if (admitted != null) {
-            return loader == admitted;
-        }
-        final ClassLoader expected = expectedHostLoader;
-        return expected == null || loader == expected;
-    }
-
-    private void closeQuietlyOnLazyFailure() {
-        try {
-            close();
-        } catch (final Throwable ignored) {
-            FatalErrors.rethrowIfFatal(ignored);
-        }
+        this.registeredTransformer = VerifiedHookInstallerSupport.wrapLazyMirrorTransformer(
+                "mesh mirror",
+                transformer,
+                requiredInternalNames,
+                transformer::admittedClassLoader,
+                () -> expectedHostLoader,
+                () -> closed,
+                this::close);
     }
 
     /** Installs the transformer before runtime/plugin startup; it intentionally stays unbound. */
@@ -378,58 +325,18 @@ public final class VerifiedMeshMirrorHookInstaller implements AutoCloseable {
         synchronized (lifecycleLock) {
             if (closed) throw new IllegalStateException("mesh mirror hook installer is closed");
             if (!installed) throw new IllegalStateException("mesh mirror transformer is not installed");
-            final ClassLoader admitted = transformer.admittedClassLoader();
-            if (admitted != null && locatedHostLoader != null && admitted != locatedHostLoader) {
-                throw new IllegalStateException("mesh mirror runtime loader differs from the transformed host");
-            }
-            final ClassLoader loader = admitted == null ? locatedHostLoader : admitted;
-            if (loader == null) throw new IllegalStateException("mesh mirror host loader is not admitted");
-            this.expectedHostLoader = loader;
-            final LoadedClassIndex loadedIndex = LoadedClassIndex.snapshot(instrumentation);
-            final Set<String> transformed = transformer.transformedOwners();
-            for (final String target : targetClassNames) {
-                final String internalName = target.replace('.', '/');
-                final Class<?> loaded = findLoadedTarget(loadedIndex, loader, target);
-                if (loaded != null) {
-                    if (loaded.getClassLoader() != loader) {
-                        throw new IllegalStateException("mesh mirror lazy target loader mismatch: " + target);
-                    }
-                    if (!transformed.contains(internalName)) {
-                        throw new IllegalStateException("mesh mirror required target was not transformed: " + target);
-                    }
-                } else if (!staticTargetExists(loader, hostArtifact, internalName)) {
-                    throw new IllegalStateException("mesh mirror lazy target definition failed: " + target);
-                }
-            }
+            VerifiedHookInstallerSupport.verifyLazyTargets(
+                    "mesh mirror",
+                    instrumentation,
+                    transformer.admittedClassLoader(),
+                    locatedHostLoader,
+                    hostArtifact,
+                    List.of(targetClassNames),
+                    transformer.transformedOwners(),
+                    loader -> this.expectedHostLoader = loader,
+                    target -> "mesh mirror required target was not transformed: " + target,
+                    target -> "mesh mirror lazy target definition failed: " + target);
         }
-    }
-
-    private static Class<?> findLoadedTarget(
-            final LoadedClassIndex loadedIndex, final ClassLoader expectedLoader, final String binaryName) {
-        final List<Class<?>> onExpected = loadedIndex.select(List.of(binaryName), expectedLoader);
-        if (!onExpected.isEmpty()) {
-            return onExpected.get(0);
-        }
-        for (final Class<?> candidate : loadedIndex.all()) {
-            if (candidate != null && binaryName.equals(candidate.getName())) {
-                return candidate;
-            }
-        }
-        return null;
-    }
-
-    private static boolean staticTargetExists(
-            final ClassLoader loader, final Path hostArtifact, final String internalName) {
-        final String entryName = internalName + ".class";
-        if (hostArtifact != null) {
-            try (ArtifactJarSession.JarHandle handle = ArtifactJarSession.openJar(hostArtifact)) {
-                return handle.jar().getJarEntry(entryName) != null;
-            } catch (final IOException failure) {
-                throw new IllegalStateException(
-                        "mesh mirror static artifact verification failed for " + internalName, failure);
-            }
-        }
-        return loader.getResource(entryName) != null;
     }
 
     /** Binds runtime services to this already-installed transformer exactly once. */

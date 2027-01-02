@@ -9,6 +9,7 @@ import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.PhysicsSettings;
 import dev.turboism.sdk.cubism.model.PhysicsSettingsSource;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService;
+import java.lang.invoke.MethodHandle;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
@@ -18,6 +19,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Supplier;
 
 /**
@@ -830,44 +832,22 @@ public final class NativePhysicsSimulatorBridge {
     }
 
     static Object getStaticField(final Class<?> owner, final String name) {
-        try {
-            return HostHandleBinder.findField(owner, name).get(null);
-        } catch (IllegalAccessException | NullPointerException failure) {
-            throw new UnsupportedOperationException(
-                    "Cubism physics field unavailable: " + owner.getSimpleName() + "." + name, failure);
-        }
+        return NativePhysicsInvokeMethodCache.readStaticField(
+                owner, name, HostHandleBinder::optionalStaticFieldGetter, NativePhysicsSimulatorBridge::fieldGetter);
     }
 
     static Object getField(final Object target, final String name) {
-        if (target == null) {
-            throw new UnsupportedOperationException(UNAVAILABLE);
-        }
-        final java.lang.reflect.Field field = HostHandleBinder.findField(target.getClass(), name);
-        if (field == null) {
-            throw new UnsupportedOperationException(
-                    "Cubism physics field unavailable: " + target.getClass().getSimpleName() + "." + name);
-        }
-        try {
-            return field.get(target);
-        } catch (IllegalAccessException failure) {
-            throw new UnsupportedOperationException("Cubism physics field is not readable: " + name, failure);
-        }
+        return NativePhysicsInvokeMethodCache.readField(
+                target, name, UNAVAILABLE, NativePhysicsSimulatorBridge::fieldGetter);
     }
 
     static boolean setField(final Object target, final String name, final Object value) {
-        if (target == null) {
-            return false;
-        }
-        final java.lang.reflect.Field field = HostHandleBinder.findField(target.getClass(), name);
-        if (field == null) {
-            return false;
-        }
-        try {
-            field.set(target, value);
-            return true;
-        } catch (IllegalAccessException failure) {
-            throw new UnsupportedOperationException("Cubism physics field is not writable: " + name, failure);
-        }
+        return NativePhysicsInvokeMethodCache.writeField(
+                target, name, value, HostHandleBinder::optionalDeclaredFieldSetterUp);
+    }
+
+    private static Optional<MethodHandle> fieldGetter(final Class<?> owner, final String name) {
+        return HostHandleBinder.optionalDeclaredFieldGetterUp(owner, name);
     }
 
     /**
@@ -891,7 +871,7 @@ public final class NativePhysicsSimulatorBridge {
 
     private static Object newInstanceByArity(
             final Class<?> owner, final NoSuchMethodException missing, final Object... arguments) {
-        for (final Constructor<?> candidate : owner.getDeclaredConstructors()) {
+        for (final Constructor<?> candidate : HostHandleBinder.declaredConstructors(owner)) {
             if (candidate.getParameterCount() != arguments.length
                     || !isAssignable(candidate.getParameterTypes(), arguments)) {
                 continue;

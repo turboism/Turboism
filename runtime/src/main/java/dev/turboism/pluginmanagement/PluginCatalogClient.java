@@ -1,16 +1,18 @@
 package dev.turboism.pluginmanagement;
 
 import dev.turboism.core.io.Sha256;
-import dev.turboism.internal.TurboismEndpoints;
+import dev.turboism.delivery.http.HttpConnectionFactory;
+import dev.turboism.delivery.http.HttpDeadlines;
+import dev.turboism.delivery.http.HttpRedirectPolicy;
+import dev.turboism.delivery.http.HttpSecurityDefaults;
+import dev.turboism.pluginmanagement.update.CatalogDocumentFetcher;
 import dev.turboism.runtime.exec.RuntimeThreads;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.SocketTimeoutException;
 import java.net.URI;
-import java.net.URLConnection;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -38,10 +40,10 @@ import java.util.regex.Pattern;
 public final class PluginCatalogClient {
 
     /** Canonical HTTPS endpoint for the complete v2 catalog. */
-    public static final URI CATALOG_URI = URI.create(TurboismEndpoints.PLUGIN_CATALOG_URL);
+    public static final URI CATALOG_URI = CatalogDocumentFetcher.CATALOG_URI;
 
     /** Canonical HTTPS endpoint for the detached v2 catalog signature envelope. */
-    public static final URI SIGNATURE_URI = URI.create(TurboismEndpoints.PLUGIN_CATALOG_SIGNATURE_URL);
+    public static final URI SIGNATURE_URI = CatalogDocumentFetcher.SIGNATURE_URI;
 
     /** Accept header value for the v2 catalog endpoint. */
     public static final String CATALOG_ACCEPT = "application/vnd.turboism.plugin-catalog+json;version=2";
@@ -80,19 +82,11 @@ public final class PluginCatalogClient {
     private static final Duration MIRROR_DEADLINE = Duration.ofSeconds(15);
     private static final Set<Integer> MIRROR_UNAVAILABLE_STATUSES = Set.of(403, 404, 408, 410, 429);
     private static final int MAX_REDIRECTS = 5;
-    private static final Set<Integer> REDIRECT_STATUSES = Set.of(301, 302, 303, 307, 308);
     private static final Pattern GITHUB_RELEASE_PATH = Pattern.compile(
             "/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/releases/download/[^/?#]+/[A-Za-z0-9][A-Za-z0-9._-]*\\.(?:jar|zip)");
     private static final Pattern SHA256_PATTERN = Pattern.compile("[0-9a-f]{64}");
     private static final Pattern JAR_FILE_NAME_PATTERN = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]*\\.jar");
     private static final Pattern ZIP_FILE_NAME_PATTERN = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]*\\.zip");
-    private static final Pattern README_SEGMENT_PATTERN = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._+-]*");
-    private static final Set<String> HTML_MEDIA_TYPES = Set.of("text/html", "application/xhtml+xml");
-    private static final String HTML_DOCTYPE_PREFIX = "<!doctype html";
-    private static final String HTML_TAG_PREFIX = "<html";
-    private static final String UTF8_BOM = "\uFEFF";
-    private static final int HTML_PREFIX_PROBE_LENGTH = 32;
-    private static final int RESPONSE_READ_BUFFER_BYTES = 8192;
     private static final int ARTIFACT_READ_BUFFER_BYTES = 16 * 1024;
     private static final int ARTIFACT_WRITE_BUFFER_BYTES = 64 * 1024;
     private static final int CANCEL_DISCONNECT_WORKERS = 2;
@@ -111,33 +105,12 @@ public final class PluginCatalogClient {
         return lane;
     }
 
-    /** Pluggable HTTP connection factory used by unit tests. */
-    @FunctionalInterface
-    public interface ConnectionFactory {
-        /**
-         * Opens an {@link HttpURLConnection} for {@code uri}.
-         *
-         * @param uri the uri
-         * @return the open
-         * @throws IOException if an error occurs
-         */
-        HttpURLConnection open(URI uri) throws IOException;
-    }
-
-    private static final ConnectionFactory DEFAULT_CONNECTION_FACTORY = uri -> {
-        final URLConnection opened = uri.toURL().openConnection();
-        if (!(opened instanceof HttpURLConnection http)) {
-            throw new IOException("URI did not open an HttpURLConnection: " + uri);
-        }
-        return http;
-    };
-
     private final URI catalogUri;
     private final URI signatureUri;
     private final Duration requestDeadline;
     private final Duration artifactDeadline;
     private final int artifactAttempts;
-    private final ConnectionFactory connectionFactory;
+    private final HttpConnectionFactory connectionFactory;
 
     /** Creates a client targeting the canonical {@code plugin.turboism.dev} v2 endpoints. */
     public PluginCatalogClient() {
@@ -146,7 +119,7 @@ public final class PluginCatalogClient {
                 SIGNATURE_URI,
                 DEFAULT_REQUEST_DEADLINE,
                 DEFAULT_ARTIFACT_DEADLINE,
-                DEFAULT_CONNECTION_FACTORY,
+                HttpConnectionFactory.defaultFactory(),
                 2);
     }
 
@@ -162,7 +135,7 @@ public final class PluginCatalogClient {
             final URI catalogUri,
             final URI signatureUri,
             final Duration requestDeadline,
-            final ConnectionFactory connectionFactory) {
+            final HttpConnectionFactory connectionFactory) {
         this(catalogUri, signatureUri, requestDeadline, requestDeadline, connectionFactory, 1);
     }
 
@@ -180,7 +153,7 @@ public final class PluginCatalogClient {
             final URI signatureUri,
             final Duration requestDeadline,
             final Duration artifactDeadline,
-            final ConnectionFactory connectionFactory) {
+            final HttpConnectionFactory connectionFactory) {
         this(catalogUri, signatureUri, requestDeadline, artifactDeadline, connectionFactory, 2);
     }
 
@@ -189,7 +162,7 @@ public final class PluginCatalogClient {
             final URI signatureUri,
             final Duration requestDeadline,
             final Duration artifactDeadline,
-            final ConnectionFactory connectionFactory,
+            final HttpConnectionFactory connectionFactory,
             final int artifactAttempts) {
         this.catalogUri = requireStrictHttpsEndpoint(catalogUri, "catalogUri");
         this.signatureUri = requireStrictHttpsEndpoint(signatureUri, "signatureUri");
@@ -267,7 +240,8 @@ public final class PluginCatalogClient {
             final HttpURLConnection active = connection.get();
             if (active != null) {
                 try {
-                    CompletableFuture.runAsync(() -> disconnectQuietly(active), CANCEL_DISCONNECT_EXECUTOR);
+                    CompletableFuture.runAsync(
+                            () -> HttpSecurityDefaults.disconnectQuietly(active), CANCEL_DISCONNECT_EXECUTOR);
                 } catch (RejectedExecutionException ignored) {
                     // Cancellation state is already recorded; drop only the best-effort async disconnect.
                 }
@@ -375,51 +349,16 @@ public final class PluginCatalogClient {
      */
     public String fetchReleaseNotes(final PluginAutoUpdatePlanner.PlannedUpdate update, final Locale locale)
             throws IOException {
-        final String revision = update.release().sourceRevision().orElse("");
-        final String slug = update.plugin().slug();
-        if (!update.plugin().isOfficial()
-                || !TurboismEndpoints.GITHUB_REPO_URL.equalsIgnoreCase(
-                        update.plugin().repository())
-                || !revision.matches("[0-9a-f]{40}")
-                || !slug.matches("[a-z0-9][a-z0-9-]*")) return "";
-        final String language = locale.getLanguage();
-        final String suffix = Set.of("zh", "ja", "ko").contains(language) ? "_" + language : "";
-        final long deadline = deadlineNanos(requestDeadline);
-        for (String variant : suffix.isEmpty() ? java.util.List.of("") : java.util.List.of(suffix, "")) {
-            final String path = "plugins/" + slug + "/README" + variant + ".md";
-            final RawResponse response = fetchReadme(revision, path, deadline);
-            if (response.statusCode() == HttpURLConnection.HTTP_NOT_FOUND) continue;
-            if (response.statusCode() != HttpURLConnection.HTTP_OK)
-                throw new IOException("Plugin release notes request failed: HTTP " + response.statusCode());
-            final String notes = PluginReleaseNotes.extract(
-                    new String(response.body(), java.nio.charset.StandardCharsets.UTF_8),
-                    update.installedVersion(),
-                    update.targetVersion());
-            if (!notes.isBlank()) return notes;
-        }
-        return "";
-    }
-
-    private RawResponse fetchReadme(final String revision, final String path, final long deadline) throws IOException {
-        try {
-            final RawResponse raw = fetchBytes(
-                    URI.create(TurboismEndpoints.GITHUB_RAW_CONTENT_PREFIX + revision + "/" + path),
-                    "text/plain",
-                    Optional.empty(),
-                    262_144,
-                    Math.min(deadline, deadlineNanos(Duration.ofSeconds(6))));
-            if (raw.statusCode() == HttpURLConnection.HTTP_OK || raw.statusCode() == HttpURLConnection.HTTP_NOT_FOUND)
-                return raw;
-        } catch (IOException unavailableRawHost) {
-            checkDeadline(deadline);
-        }
-        // The content API serves the same commit-pinned file when the raw hostname is unreachable.
-        return fetchBytes(
-                URI.create(TurboismEndpoints.GITHUB_API_CONTENTS_PREFIX + path + "?ref=" + revision),
-                "application/vnd.github.raw+json",
-                Optional.empty(),
-                262_144,
-                deadline);
+        return CatalogDocumentFetcher.fetchReleaseNotes(
+                connectionFactory,
+                requestDeadline,
+                update.plugin().isOfficial(),
+                update.plugin().repository(),
+                update.plugin().slug(),
+                update.release().sourceRevision(),
+                update.installedVersion(),
+                update.targetVersion(),
+                locale);
     }
 
     /**
@@ -439,7 +378,11 @@ public final class PluginCatalogClient {
     public Optional<String> fetchCatalogReadme(
             final long catalogVersion, final String pluginId, final String version, final Locale locale)
             throws IOException {
-        return fetchCatalogDocument(
+        return CatalogDocumentFetcher.fetchCatalogDocument(
+                connectionFactory,
+                catalogUri,
+                ALLOWED_README_HOSTS,
+                requestDeadline,
                 catalogVersion,
                 pluginId,
                 version,
@@ -468,7 +411,11 @@ public final class PluginCatalogClient {
     public Optional<String> fetchCatalogChangelog(
             final long catalogVersion, final String pluginId, final String version, final Locale locale)
             throws IOException {
-        return fetchCatalogDocument(
+        return CatalogDocumentFetcher.fetchCatalogDocument(
+                connectionFactory,
+                catalogUri,
+                ALLOWED_README_HOSTS,
+                requestDeadline,
                 catalogVersion,
                 pluginId,
                 version,
@@ -480,98 +427,6 @@ public final class PluginCatalogClient {
                 "CHANGELOG");
     }
 
-    private Optional<String> fetchCatalogDocument(
-            final long catalogVersion,
-            final String pluginId,
-            final String version,
-            final Locale locale,
-            final String subdir,
-            final String fileBaseName,
-            final int maxBytes,
-            final Duration docDeadline,
-            final String docLabel)
-            throws IOException {
-        Objects.requireNonNull(pluginId, "pluginId");
-        Objects.requireNonNull(version, "version");
-        Objects.requireNonNull(locale, "locale");
-        if (catalogVersion < 1L) {
-            return Optional.empty();
-        }
-        if (!isSafeReadmeSegment(pluginId) || !isSafeReadmeSegment(version)) {
-            throw new IOException("Invalid plugin " + docLabel + " path segment");
-        }
-        final String generationId = String.format(Locale.ROOT, "%08d", catalogVersion);
-        final String language = locale.getLanguage();
-        final String suffix = Set.of("zh", "ja", "ko").contains(language) ? "_" + language : "";
-        final Duration effectiveBudget = requestDeadline.compareTo(docDeadline) < 0 ? requestDeadline : docDeadline;
-        final long deadline = deadlineNanos(effectiveBudget);
-        final java.util.List<String> variants =
-                suffix.isEmpty() ? java.util.List.of("") : java.util.List.of(suffix, "");
-        for (String variant : variants) {
-            final String relativePath = "generations/" + generationId + "/" + subdir + "/" + pluginId + "/" + version
-                    + "/" + fileBaseName + variant + ".md";
-            final URI docUri = catalogUri.resolve(relativePath);
-            validateReadmeUri(docUri);
-            final RawResponse response =
-                    fetchBytes(docUri, "text/markdown, text/plain;q=0.9", Optional.empty(), maxBytes, deadline);
-            if (response.statusCode() == HttpURLConnection.HTTP_NOT_FOUND) {
-                continue;
-            }
-            if (response.statusCode() != HttpURLConnection.HTTP_OK) {
-                throw new IOException("Plugin " + docLabel + " request failed: HTTP " + response.statusCode());
-            }
-            final String markdown = new String(response.body(), java.nio.charset.StandardCharsets.UTF_8);
-            if (isHtmlDocumentResponse(response.contentType(), markdown)) {
-                continue;
-            }
-            if (!markdown.isBlank()) {
-                return Optional.of(markdown);
-            }
-        }
-        return Optional.empty();
-    }
-
-    private static boolean isHtmlDocumentResponse(final Optional<String> contentType, final String body) {
-        if (contentType.isPresent()) {
-            final String rawType = contentType.get().toLowerCase(Locale.ROOT);
-            final int semicolon = rawType.indexOf(';');
-            final String mediaType = (semicolon >= 0 ? rawType.substring(0, semicolon) : rawType).trim();
-            if (HTML_MEDIA_TYPES.contains(mediaType)) {
-                return true;
-            }
-        }
-        if (body == null || body.isBlank()) {
-            return false;
-        }
-        final String stripped = body.startsWith(UTF8_BOM) ? body.substring(1).stripLeading() : body.stripLeading();
-        final String lowerPrefix = stripped.substring(0, Math.min(stripped.length(), HTML_PREFIX_PROBE_LENGTH))
-                .toLowerCase(Locale.ROOT);
-        return lowerPrefix.startsWith(HTML_DOCTYPE_PREFIX) || lowerPrefix.startsWith(HTML_TAG_PREFIX);
-    }
-
-    private static boolean isSafeReadmeSegment(final String value) {
-        return value.length() <= 128
-                && !value.contains("..")
-                && README_SEGMENT_PATTERN.matcher(value).matches();
-    }
-
-    private void validateReadmeUri(final URI uri) throws IOException {
-        if (!"https".equalsIgnoreCase(uri.getScheme())
-                || uri.getHost() == null
-                || uri.getHost().isBlank()
-                || (uri.getPort() != -1 && uri.getPort() != 443)
-                || uri.getUserInfo() != null
-                || uri.getRawQuery() != null
-                || uri.getRawFragment() != null) {
-            throw new IOException("unapproved plugin README URI: " + uri);
-        }
-        final String host = uri.getHost().toLowerCase(Locale.ROOT);
-        final String catalogHost = catalogUri.getHost().toLowerCase(Locale.ROOT);
-        if (!ALLOWED_README_HOSTS.contains(host) && !catalogHost.equals(host)) {
-            throw new IOException("unapproved plugin README host: " + host);
-        }
-    }
-
     /**
      * Fetches the v2 catalog and its detached signature, honoring {@code etag} revalidation.
      *
@@ -581,9 +436,14 @@ public final class PluginCatalogClient {
      */
     public CatalogFetchResult fetchCatalog(final Optional<String> etag) throws IOException {
         Objects.requireNonNull(etag, "etag");
-        final long deadlineNanos = deadlineNanos(requestDeadline);
-        final RawResponse catalogResponse =
-                fetchBytes(catalogUri, CATALOG_ACCEPT, etag, PluginCatalogVerifier.MAX_CATALOG_BYTES, deadlineNanos);
+        final long deadlineNanos = HttpDeadlines.deadlineNanos(requestDeadline);
+        final CatalogDocumentFetcher.RawResponse catalogResponse = CatalogDocumentFetcher.fetchBytes(
+                connectionFactory,
+                catalogUri,
+                CATALOG_ACCEPT,
+                etag,
+                PluginCatalogVerifier.MAX_CATALOG_BYTES,
+                deadlineNanos);
         if (catalogResponse.statusCode() == HttpURLConnection.HTTP_NOT_MODIFIED) {
             if (catalogResponse.body().length != 0) {
                 throw new IOException("HTTP 304 response must not carry a body");
@@ -596,7 +456,8 @@ public final class PluginCatalogClient {
         if (catalogResponse.body().length == 0) {
             throw new IOException("catalog response body is empty");
         }
-        final RawResponse signatureResponse = fetchBytes(
+        final CatalogDocumentFetcher.RawResponse signatureResponse = CatalogDocumentFetcher.fetchBytes(
+                connectionFactory,
                 signatureUri,
                 SIGNATURE_ACCEPT,
                 Optional.empty(),
@@ -733,15 +594,15 @@ public final class PluginCatalogClient {
         }
         validateInitialArtifactUri(artifactUrl);
 
-        final long deadlineNanos = deadlineNanos(artifactDeadline);
+        final long deadlineNanos = HttpDeadlines.deadlineNanos(artifactDeadline);
         if (signedFileName != null) {
             final URI mirror =
-                    URI.create(TurboismEndpoints.PLUGIN_ARTIFACTS_API_PREFIX + expectedSha256 + "/" + signedFileName);
+                    URI.create(CatalogDocumentFetcher.ARTIFACTS_API_PREFIX + expectedSha256 + "/" + signedFileName);
             final URI cdn =
-                    URI.create(TurboismEndpoints.PLUGIN_ARTIFACTS_CDN_PREFIX + expectedSha256 + "/" + signedFileName);
+                    URI.create(CatalogDocumentFetcher.ARTIFACTS_CDN_PREFIX + expectedSha256 + "/" + signedFileName);
             // Reserve most of the total budget for the original source if the mirror is missing or invalid.
             final long mirrorNanos =
-                    Math.min(MIRROR_DEADLINE.toNanos(), Math.max(1, remainingNanos(deadlineNanos) / 3));
+                    Math.min(MIRROR_DEADLINE.toNanos(), Math.max(1, HttpDeadlines.remainingNanos(deadlineNanos) / 3));
             try {
                 downloadAttempt(
                         mirror,
@@ -824,12 +685,8 @@ public final class PluginCatalogClient {
             control.connection.set(connection);
             try {
                 checkDownload(deadlineNanos, control);
-                connection.setInstanceFollowRedirects(false);
-                connection.setUseCaches(false);
-                final long remaining = remainingNanos(deadlineNanos);
-                connection.setConnectTimeout(timeoutMillis(Math.min(CONNECT_TIMEOUT.toNanos(), remaining)));
-                setDownloadReadTimeout(connection, deadlineNanos);
-                connection.setRequestMethod("GET");
+                HttpSecurityDefaults.configureWithIdleReadCap(
+                        connection, "GET", CONNECT_TIMEOUT, READ_IDLE_TIMEOUT, deadlineNanos);
                 connection.setRequestProperty("Accept", acceptMediaType);
                 connection.setRequestProperty("Accept-Encoding", "identity");
 
@@ -850,29 +707,24 @@ public final class PluginCatalogClient {
                             failure);
                 }
                 checkDownload(deadlineNanos, control);
-                if (REDIRECT_STATUSES.contains(status)) {
-                    if (redirects >= MAX_REDIRECTS) {
-                        throw new IOException("artifact download exceeded max redirects (" + MAX_REDIRECTS + ")");
-                    }
-                    final String location = connection.getHeaderField("Location");
-                    if (location == null || location.isBlank()) {
-                        throw new IOException("redirect response missing Location header");
-                    }
-                    final URI nextUri;
-                    try {
-                        nextUri = currentUri.resolve(location.trim());
-                    } catch (IllegalArgumentException badRedirect) {
-                        throw new IOException("invalid redirect Location URI", badRedirect);
-                    }
-                    if (approvedCdn != null) {
-                        if (redirects != 0
-                                || status != HttpURLConnection.HTTP_MOVED_TEMP
-                                || !approvedCdn.equals(nextUri))
-                            throw new IOException("unapproved plugin CDN redirect: " + nextUri);
-                    } else {
-                        validateRedirectArtifactUri(nextUri);
-                    }
-                    currentUri = nextUri;
+                if (HttpRedirectPolicy.isRedirect(status)) {
+                    currentUri = HttpRedirectPolicy.resolveNextHop(
+                            connection,
+                            currentUri,
+                            status,
+                            redirects,
+                            MAX_REDIRECTS,
+                            (hop, redirectStatus, nextUri) -> {
+                                if (approvedCdn != null) {
+                                    if (hop != 0
+                                            || redirectStatus != HttpURLConnection.HTTP_MOVED_TEMP
+                                            || !approvedCdn.equals(nextUri)) {
+                                        throw new IOException("unapproved plugin CDN redirect: " + nextUri);
+                                    }
+                                } else {
+                                    validateRedirectArtifactUri(nextUri);
+                                }
+                            });
                     continue;
                 }
                 if (status != HttpURLConnection.HTTP_OK) {
@@ -885,7 +737,7 @@ public final class PluginCatalogClient {
                             "Artifact download failed with HTTP " + status,
                             null);
                 }
-                rejectCompressedContentEncoding(connection);
+                HttpSecurityDefaults.rejectCompressedContentEncoding(connection);
                 final long contentLength = connection.getContentLengthLong();
                 if (contentLength >= 0L && contentLength != expectedSize) {
                     throw new DownloadFailure(
@@ -917,94 +769,24 @@ public final class PluginCatalogClient {
                 return;
             } finally {
                 control.connection.compareAndSet(connection, null);
-                disconnectQuietly(connection);
+                HttpSecurityDefaults.disconnectQuietly(connection);
             }
         }
     }
 
     private static void setDownloadReadTimeout(final HttpURLConnection connection, final long deadlineNanos) {
-        connection.setReadTimeout(timeoutMillis(Math.min(READ_IDLE_TIMEOUT.toNanos(), remainingNanos(deadlineNanos))));
+        connection.setReadTimeout(
+                HttpDeadlines.boundedTimeoutMillis(READ_IDLE_TIMEOUT, HttpDeadlines.remainingNanos(deadlineNanos)));
     }
 
     private static void checkDownload(final long deadlineNanos, final DownloadControl control) throws DownloadFailure {
         if (control.isCancelled() || Thread.currentThread().isInterrupted()) {
             throw new DownloadFailure("PLUGIN_DOWNLOAD_CANCELLED", "Plugin download cancelled", null);
         }
-        if (remainingNanos(deadlineNanos) <= 0L) {
+        if (HttpDeadlines.remainingNanos(deadlineNanos) <= 0L) {
             throw new DownloadFailure(
                     "PLUGIN_DOWNLOAD_DEADLINE_EXCEEDED", "Plugin download exceeded its total time budget", null);
         }
-    }
-
-    private RawResponse fetchBytes(
-            final URI uri,
-            final String accept,
-            final Optional<String> etag,
-            final int maxBytes,
-            final long deadlineNanos)
-            throws IOException {
-        checkDeadline(deadlineNanos);
-        final HttpURLConnection connection = connectionFactory.open(uri);
-        try {
-            connection.setInstanceFollowRedirects(false);
-            connection.setUseCaches(false);
-            final long remaining = remainingNanos(deadlineNanos);
-            connection.setConnectTimeout(timeoutMillis(Math.min(CONNECT_TIMEOUT.toNanos(), remaining)));
-            connection.setReadTimeout(timeoutMillis(remaining));
-            connection.setRequestMethod("GET");
-            connection.setRequestProperty("Accept", accept);
-            connection.setRequestProperty("Accept-Encoding", "identity");
-            etag.filter(value -> !value.isBlank())
-                    .ifPresent(value -> connection.setRequestProperty("If-None-Match", value));
-
-            final int status = connection.getResponseCode();
-            checkDeadline(deadlineNanos);
-            rejectCompressedContentEncoding(connection);
-            final long contentLength = connection.getContentLengthLong();
-            if (contentLength > maxBytes) {
-                throw new IOException("response Content-Length " + contentLength + " exceeds cap " + maxBytes);
-            }
-            final byte[] body;
-            if (status == HttpURLConnection.HTTP_NOT_MODIFIED) {
-                try (InputStream stream = connection.getInputStream()) {
-                    body = readBounded(stream, 0, deadlineNanos);
-                }
-            } else {
-                try (InputStream stream = status >= 400 ? connection.getErrorStream() : connection.getInputStream()) {
-                    body = readBounded(stream, maxBytes, deadlineNanos);
-                }
-            }
-            final Optional<String> responseEtag = Optional.ofNullable(connection.getHeaderField("ETag"))
-                    .map(String::trim)
-                    .filter(value -> !value.isEmpty());
-            final Optional<String> responseContentType = Optional.ofNullable(connection.getContentType())
-                    .map(String::trim)
-                    .filter(value -> !value.isEmpty());
-            return new RawResponse(status, body, responseEtag, responseContentType);
-        } finally {
-            disconnectQuietly(connection);
-        }
-    }
-
-    private static byte[] readBounded(final InputStream stream, final int maxBytes, final long deadlineNanos)
-            throws IOException {
-        if (stream == null) return new byte[0];
-        final ByteArrayOutputStream buffer = new ByteArrayOutputStream();
-        final byte[] chunk = new byte[RESPONSE_READ_BUFFER_BYTES];
-        int total = 0;
-        for (int read; ; ) {
-            checkDeadline(deadlineNanos);
-            read = stream.read(chunk);
-            if (read < 0) break;
-            if (read == 0) continue;
-            if (read > maxBytes - total) {
-                throw new IOException("response body exceeds cap of " + maxBytes + " bytes");
-            }
-            buffer.write(chunk, 0, read);
-            total += read;
-        }
-        checkDeadline(deadlineNanos);
-        return buffer.toByteArray();
     }
 
     private static void streamAndVerifyArtifact(
@@ -1113,13 +895,6 @@ public final class PluginCatalogClient {
         }
     }
 
-    private static void rejectCompressedContentEncoding(final HttpURLConnection connection) throws IOException {
-        final String encoding = connection.getHeaderField("Content-Encoding");
-        if (encoding != null && !encoding.isBlank() && !"identity".equalsIgnoreCase(encoding.trim())) {
-            throw new IOException("unexpected Content-Encoding header: " + encoding);
-        }
-    }
-
     /**
      * Validates that {@code uri} is a strict HTTPS endpoint without credentials, query, or fragment.
      *
@@ -1175,41 +950,6 @@ public final class PluginCatalogClient {
             throw new IOException("unapproved redirect host: " + host);
         }
     }
-
-    private static void checkDeadline(final long deadlineNanos) throws IOException {
-        if (Thread.currentThread().isInterrupted()) {
-            throw new IOException("catalog request was interrupted");
-        }
-        if (remainingNanos(deadlineNanos) <= 0L) {
-            throw new IOException("catalog request exceeded deadline");
-        }
-    }
-
-    private static long remainingNanos(final long deadlineNanos) {
-        return deadlineNanos - System.nanoTime();
-    }
-
-    private static long deadlineNanos(final Duration duration) {
-        final long nanos = duration.toNanos();
-        final long now = System.nanoTime();
-        return now > Long.MAX_VALUE - nanos ? Long.MAX_VALUE : now + nanos;
-    }
-
-    private static int timeoutMillis(final long nanos) {
-        final long millis = TimeUnit.NANOSECONDS.toMillis(Math.max(1L, nanos));
-        return (int) Math.min(Integer.MAX_VALUE, Math.max(1L, millis));
-    }
-
-    private static void disconnectQuietly(final HttpURLConnection connection) {
-        if (connection == null) return;
-        try {
-            connection.disconnect();
-        } catch (RuntimeException ignored) {
-            // Best-effort connection cleanup.
-        }
-    }
-
-    private record RawResponse(int statusCode, byte[] body, Optional<String> etag, Optional<String> contentType) {}
 
     /** Outcome of a catalog fetch with ETag revalidation. */
     public sealed interface CatalogFetchResult permits CatalogFetchResult.Fetched, CatalogFetchResult.NotModified {

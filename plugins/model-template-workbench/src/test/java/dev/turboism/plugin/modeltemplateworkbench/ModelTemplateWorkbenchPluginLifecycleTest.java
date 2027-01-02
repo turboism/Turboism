@@ -73,6 +73,9 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
@@ -207,6 +210,7 @@ final class ModelTemplateWorkbenchPluginLifecycleTest {
         assertNotNull(dialog);
 
         try {
+            awaitWorkbenchIdle(dialog);
             SwingUtilities.invokeAndWait(() -> {
                 assertFalse(dialog.isLegacyFallbackActive());
                 assertEquals(2, dialog.catalogPanel().visibleCount());
@@ -220,7 +224,10 @@ final class ModelTemplateWorkbenchPluginLifecycleTest {
                 dialog.catalogPanel().setScopeFilter(ScopeFilter.LOCAL);
                 assertEquals(1, dialog.catalogPanel().visibleCount());
                 assertTrue(dialog.isDeleteButtonEnabled());
+            });
+            awaitWorkbenchIdle(dialog);
 
+            SwingUtilities.invokeAndWait(() -> {
                 // Preview table shows auto-mappings and supports unmatched filter + inline edit.
                 dialog.mappingPreviewPanel().setMappingFilter(MappingFilter.UNMATCHED);
                 assertEquals(1, dialog.mappingPreviewPanel().displayedRowCount());
@@ -240,19 +247,29 @@ final class ModelTemplateWorkbenchPluginLifecycleTest {
                 assertEquals(
                         2, templateService.lastApplyRequest.artMeshMappings().size());
 
-                // Create local template & import .cmo3 template.
+                // Create local template asynchronously.
                 dialog.catalogPanel().setScopeFilter(ScopeFilter.ALL);
                 dialog.triggerCreate(new TemplateMetadataInput("My Custom Rig", "Artist", "Custom rig", false));
-                assertEquals(3, dialog.catalogPanel().visibleCount());
+            });
+            awaitWorkbenchIdle(dialog);
 
+            SwingUtilities.invokeAndWait(() -> {
+                assertEquals(3, dialog.catalogPanel().visibleCount());
                 dialog.triggerImport(new TemplateMetadataInput("Imported Rig", "Team", "Shared cmo3", false));
+            });
+            awaitWorkbenchIdle(dialog);
+
+            SwingUtilities.invokeAndWait(() -> {
                 assertEquals(4, dialog.catalogPanel().visibleCount());
                 assertEquals(1, userFiles.requestCount.get());
 
                 // Delete newly imported local template.
                 assertTrue(dialog.triggerDeleteSelected());
-                assertEquals(3, dialog.catalogPanel().visibleCount());
             });
+            awaitWorkbenchIdle(dialog);
+
+            SwingUtilities.invokeAndWait(
+                    () -> assertEquals(3, dialog.catalogPanel().visibleCount()));
 
             // Lifecycle events: History / ModelObject / ProjectDocument mark preview stale; CREATE refreshes catalog.
             plugin.onHistoryAfter(new HistoryLifecycleEvent.After(HistoryLifecycleEvent.Kind.UNDO, true, 5, 4));
@@ -264,6 +281,7 @@ final class ModelTemplateWorkbenchPluginLifecycleTest {
                     new TemplateEntry("local-ext", "External Local", Scope.LOCAL, "Ext", "Added externally", false, 0));
             plugin.onModelTemplateAfter(new ModelTemplateLifecycleEvent.After(
                     ModelTemplateLifecycleEvent.Operation.CREATE, "local-ext", true));
+            awaitWorkbenchIdle(dialog);
             SwingUtilities.invokeAndWait(() -> {
                 assertEquals(4, dialog.catalogPanel().visibleCount());
                 assertFalse(dialog.mappingPreviewPanel().isStale());
@@ -287,6 +305,64 @@ final class ModelTemplateWorkbenchPluginLifecycleTest {
                     Optional.of(DocumentKind.MODEL)));
             SwingUtilities.invokeAndWait(
                     () -> assertTrue(dialog.mappingPreviewPanel().isStale()));
+        } finally {
+            plugin.shutdown();
+        }
+    }
+
+    @Test
+    void onModelTemplateAfterPreservesUnappliedManualEditsAndMarksPreviewStale() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless(), "Requires Xvfb or desktop display");
+
+        final FakeTemplateService templateService = new FakeTemplateService(true);
+        final RecordingActionRegistry actions = new RecordingActionRegistry();
+        final FakeDirectUiScheduler scheduler = new FakeDirectUiScheduler();
+
+        final PluginContext context = FakePluginContext.builder()
+                .actions(actions)
+                .menus(new RecordingMenuRegistry())
+                .uiScheduler(scheduler)
+                .cubism(new StubCubismFacade(templateService))
+                .build();
+
+        final ModelTemplateWorkbenchPlugin plugin = new ModelTemplateWorkbenchPlugin();
+        plugin.init(context);
+        plugin.enable();
+
+        SwingUtilities.invokeAndWait(() -> actions.invoke(ModelTemplateWorkbenchPlugin.OPEN_WORKBENCH_ACTION_ID));
+        final ModelTemplateWorkbenchDialog dialog = plugin.activeDialogForTest();
+        assertNotNull(dialog);
+
+        try {
+            awaitWorkbenchIdle(dialog);
+            SwingUtilities.invokeAndWait(() -> {
+                assertTrue(dialog.mappingPreviewPanel().isReplaceAutoMappings());
+                dialog.mappingPreviewPanel().reassignMapping("TplEyeL", null);
+                dialog.mappingPreviewPanel().reassignMapping("TplMouth", "TargetHair");
+                assertTrue(dialog.mappingPreviewPanel().hasUnappliedManualEdits());
+                assertFalse(dialog.mappingPreviewPanel().isStale());
+            });
+
+            // External template CREATE triggers refreshCatalog() while the same template remains selected.
+            templateService.entries.add(
+                    new TemplateEntry("local-ext", "External Local", Scope.LOCAL, "Ext", "External", false, 0));
+            plugin.onModelTemplateAfter(new ModelTemplateLifecycleEvent.After(
+                    ModelTemplateLifecycleEvent.Operation.CREATE, "local-ext", true));
+
+            awaitWorkbenchIdle(dialog);
+            SwingUtilities.invokeAndWait(() -> {
+                assertEquals(3, dialog.catalogPanel().visibleCount());
+                assertTrue(
+                        dialog.mappingPreviewPanel().isStale(),
+                        "Same-template catalog refresh with unapplied edits must mark preview stale");
+                assertEquals(
+                        List.of(new ArtMeshMapping("TplMouth", "TargetHair")),
+                        dialog.mappingPreviewPanel()
+                                .mappingState()
+                                .orElseThrow()
+                                .buildExplicitMappings(),
+                        "Unapplied manual edits must not be wiped by same-template catalog refresh");
+            });
         } finally {
             plugin.shutdown();
         }
@@ -319,6 +395,7 @@ final class ModelTemplateWorkbenchPluginLifecycleTest {
         assertNotNull(dialog);
 
         try {
+            awaitWorkbenchIdle(dialog);
             SwingUtilities.invokeAndWait(() -> {
                 assertTrue(dialog.isLegacyFallbackActive(), "5.0 environment must activate legacy fallback card");
                 dialog.triggerLegacyFileApply();
@@ -333,6 +410,267 @@ final class ModelTemplateWorkbenchPluginLifecycleTest {
         }
     }
 
+    @Test
+    void asyncPipelineRunsOffEdtCancelsStalePreviewAndCoalescesSelfMutationRefreshes() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless(), "Requires Xvfb or desktop display");
+
+        final AtomicBoolean anyCallOnEdt = new AtomicBoolean(false);
+        final AtomicInteger listCalls = new AtomicInteger(0);
+        final CountDownLatch officialPreviewEntered = new CountDownLatch(1);
+        final CountDownLatch releaseOfficialPreview = new CountDownLatch(1);
+        final AtomicReference<ModelTemplateWorkbenchPlugin> pluginRef = new AtomicReference<>();
+
+        final FakeTemplateService templateService = new FakeTemplateService(true) {
+            @Override
+            public TemplateCatalog list() {
+                if (SwingUtilities.isEventDispatchThread()) {
+                    anyCallOnEdt.set(true);
+                }
+                listCalls.incrementAndGet();
+                return super.list();
+            }
+
+            @Override
+            public TemplatePreview preview(final PreviewRequest request) {
+                if (SwingUtilities.isEventDispatchThread()) {
+                    anyCallOnEdt.set(true);
+                }
+                if ("official-1".equals(request.templateId())) {
+                    officialPreviewEntered.countDown();
+                    try {
+                        releaseOfficialPreview.await(5, TimeUnit.SECONDS);
+                    } catch (final InterruptedException ex) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+                return super.preview(request);
+            }
+
+            @Override
+            public TemplateEntry create(final CreateRequest request) {
+                if (SwingUtilities.isEventDispatchThread()) {
+                    anyCallOnEdt.set(true);
+                }
+                final TemplateEntry created = super.create(request);
+                final ModelTemplateWorkbenchPlugin activePlugin = pluginRef.get();
+                if (activePlugin != null) {
+                    activePlugin.onModelTemplateAfter(new ModelTemplateLifecycleEvent.After(
+                            ModelTemplateLifecycleEvent.Operation.CREATE, created.id(), true));
+                }
+                return created;
+            }
+
+            @Override
+            public TemplateEntry importTemplate(final ImportRequest request) {
+                if (SwingUtilities.isEventDispatchThread()) {
+                    anyCallOnEdt.set(true);
+                }
+                final TemplateEntry imported = super.importTemplate(request);
+                final ModelTemplateWorkbenchPlugin activePlugin = pluginRef.get();
+                if (activePlugin != null) {
+                    activePlugin.onModelTemplateAfter(new ModelTemplateLifecycleEvent.After(
+                            ModelTemplateLifecycleEvent.Operation.IMPORT, imported.id(), true));
+                }
+                return imported;
+            }
+
+            @Override
+            public boolean delete(final String templateId) {
+                final boolean deleted = super.delete(templateId);
+                final ModelTemplateWorkbenchPlugin activePlugin = pluginRef.get();
+                if (deleted && activePlugin != null) {
+                    activePlugin.onModelTemplateAfter(new ModelTemplateLifecycleEvent.After(
+                            ModelTemplateLifecycleEvent.Operation.DELETE, templateId, true));
+                }
+                return deleted;
+            }
+        };
+
+        final FakeUserFileService userFiles = new FakeUserFileService(new byte[] {1, 2, 3, 4});
+        final RecordingActionRegistry actions = new RecordingActionRegistry();
+        final SwingEdtUiScheduler scheduler = new SwingEdtUiScheduler();
+
+        final PluginContext context = FakePluginContext.builder()
+                .actions(actions)
+                .menus(new RecordingMenuRegistry())
+                .uiScheduler(scheduler)
+                .userFiles(userFiles)
+                .cubism(new StubCubismFacade(templateService))
+                .build();
+
+        final ModelTemplateWorkbenchPlugin plugin = new ModelTemplateWorkbenchPlugin();
+        pluginRef.set(plugin);
+        plugin.init(context);
+        plugin.enable();
+
+        SwingUtilities.invokeAndWait(() -> actions.invoke(ModelTemplateWorkbenchPlugin.OPEN_WORKBENCH_ACTION_ID));
+        SwingUtilities.invokeAndWait(() -> {});
+        final ModelTemplateWorkbenchDialog dialog = plugin.activeDialogForTest();
+        assertNotNull(dialog);
+
+        try {
+            awaitWorkbenchIdle(dialog);
+            assertEquals(1, listCalls.get(), "Initial dialog open must scan catalog exactly once");
+            assertFalse(anyCallOnEdt.get(), "list/preview/create/import must run off-EDT");
+
+            // 1. Rapidly select official-1 (blocked in preview), then switch back to local-1.
+            //    When official-1 finishes later, its stale preview must be discarded by generation token.
+            SwingUtilities.invokeAndWait(() -> dialog.catalogPanel().selectTemplateById("official-1"));
+            assertTrue(officialPreviewEntered.await(5, TimeUnit.SECONDS), "official-1 preview must start on worker");
+            SwingUtilities.invokeAndWait(() -> dialog.catalogPanel().selectTemplateById("local-1"));
+            releaseOfficialPreview.countDown();
+            awaitWorkbenchIdle(dialog);
+            SwingUtilities.invokeAndWait(() -> assertEquals(
+                    "local-1",
+                    dialog.mappingPreviewPanel()
+                            .mappingState()
+                            .orElseThrow()
+                            .buildApplyRequest(
+                                    false, IdMergeMode.OVERWRITE, ModelTemplateService.MergeOptions.defaults())
+                            .templateId(),
+                    "Stale preview from earlier selection must not overwrite latest selection"));
+
+            // 2. Self-initiated create/import/delete must trigger only ONE catalog refresh each
+            //    even when ModelTemplateLifecycleEvent.After fires concurrently.
+            final int beforeCreate = listCalls.get();
+            SwingUtilities.invokeAndWait(
+                    () -> dialog.triggerCreate(new TemplateMetadataInput("Coalesced Create", "Author", "Desc", false)));
+            awaitWorkbenchIdle(dialog);
+            assertEquals(
+                    beforeCreate + 1,
+                    listCalls.get(),
+                    "Self-initiated create + lifecycle After must coalesce to a single catalog refresh");
+
+            final int beforeImport = listCalls.get();
+            SwingUtilities.invokeAndWait(
+                    () -> dialog.triggerImport(new TemplateMetadataInput("Coalesced Import", "Author", "Desc", false)));
+            awaitWorkbenchIdle(dialog);
+            assertEquals(
+                    beforeImport + 1,
+                    listCalls.get(),
+                    "Self-initiated import + lifecycle After must coalesce to a single catalog refresh");
+
+            final int beforeDelete = listCalls.get();
+            SwingUtilities.invokeAndWait(() -> assertTrue(dialog.triggerDeleteSelected()));
+            awaitWorkbenchIdle(dialog);
+            assertEquals(
+                    beforeDelete + 1,
+                    listCalls.get(),
+                    "Self-initiated delete + lifecycle After must coalesce to a single catalog refresh");
+
+            // 3. External CREATE event still triggers a catalog refresh.
+            final int beforeExternal = listCalls.get();
+            templateService.entries.add(
+                    new TemplateEntry("local-ext-2", "External Two", Scope.LOCAL, "Ext", "External", false, 0));
+            plugin.onModelTemplateAfter(new ModelTemplateLifecycleEvent.After(
+                    ModelTemplateLifecycleEvent.Operation.CREATE, "local-ext-2", true));
+            awaitWorkbenchIdle(dialog);
+            assertEquals(beforeExternal + 1, listCalls.get(), "External CREATE event must trigger a catalog refresh");
+
+            assertFalse(anyCallOnEdt.get(), "list/preview/create/import must never execute on EDT");
+        } finally {
+            releaseOfficialPreview.countDown();
+            plugin.shutdown();
+        }
+    }
+
+    @Test
+    void closingDialogCancelsInFlightPreviewSafely() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless(), "Requires Xvfb or desktop display");
+
+        final CountDownLatch previewEntered = new CountDownLatch(1);
+        final CountDownLatch releasePreview = new CountDownLatch(1);
+        final FakeTemplateService templateService = new FakeTemplateService(true) {
+            @Override
+            public TemplatePreview preview(final PreviewRequest request) {
+                previewEntered.countDown();
+                try {
+                    releasePreview.await(5, TimeUnit.SECONDS);
+                } catch (final InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                }
+                return super.preview(request);
+            }
+        };
+
+        final RecordingActionRegistry actions = new RecordingActionRegistry();
+        final SwingEdtUiScheduler scheduler = new SwingEdtUiScheduler();
+        final PluginContext context = FakePluginContext.builder()
+                .actions(actions)
+                .menus(new RecordingMenuRegistry())
+                .uiScheduler(scheduler)
+                .cubism(new StubCubismFacade(templateService))
+                .build();
+
+        final ModelTemplateWorkbenchPlugin plugin = new ModelTemplateWorkbenchPlugin();
+        plugin.init(context);
+        plugin.enable();
+
+        SwingUtilities.invokeAndWait(() -> actions.invoke(ModelTemplateWorkbenchPlugin.OPEN_WORKBENCH_ACTION_ID));
+        SwingUtilities.invokeAndWait(() -> {});
+        final ModelTemplateWorkbenchDialog dialog = plugin.activeDialogForTest();
+        assertNotNull(dialog);
+
+        try {
+            assertTrue(previewEntered.await(5, TimeUnit.SECONDS), "Background preview must begin");
+            plugin.disable();
+            releasePreview.countDown();
+            SwingUtilities.invokeAndWait(() -> {});
+            assertNull(plugin.activeDialogForTest());
+            assertFalse(dialog.isDisplayable());
+        } finally {
+            releasePreview.countDown();
+            plugin.shutdown();
+        }
+    }
+
+    private static void awaitWorkbenchIdle(final ModelTemplateWorkbenchDialog dialog) throws Exception {
+        for (int pass = 0; pass < 12; pass++) {
+            dialog.drainWorkerForTest().get(5, TimeUnit.SECONDS);
+            SwingUtilities.invokeAndWait(() -> {});
+            if (!dialog.hasPendingAsyncWorkForTest()) {
+                dialog.drainWorkerForTest().get(5, TimeUnit.SECONDS);
+                SwingUtilities.invokeAndWait(() -> {});
+                if (!dialog.hasPendingAsyncWorkForTest()) {
+                    return;
+                }
+            }
+        }
+        assertFalse(dialog.hasPendingAsyncWorkForTest(), "Workbench async tasks did not settle");
+    }
+
+    private static final class SwingEdtUiScheduler implements UiScheduler {
+        @Override
+        public Registration runOnUiThread(final Runnable task) {
+            final AtomicBoolean canceled = new AtomicBoolean(false);
+            SwingUtilities.invokeLater(() -> {
+                if (!canceled.get()) {
+                    task.run();
+                }
+            });
+            return () -> canceled.set(true);
+        }
+
+        @Override
+        public Registration runOnUiThreadLater(final Runnable task, final Duration delay) {
+            return runOnUiThread(task);
+        }
+
+        @Override
+        public boolean runUiTeardown(final Runnable task, final Duration timeout) {
+            try {
+                if (SwingUtilities.isEventDispatchThread()) {
+                    task.run();
+                } else {
+                    SwingUtilities.invokeAndWait(task);
+                }
+                return true;
+            } catch (final Exception ex) {
+                throw new RuntimeException(ex);
+            }
+        }
+    }
+
     private static Properties loadBundle(final String locale) throws IOException {
         final String path = "META-INF/turboism/i18n/messages_" + locale + ".properties";
         try (InputStream in =
@@ -344,9 +682,9 @@ final class ModelTemplateWorkbenchPluginLifecycleTest {
         }
     }
 
-    private static final class FakeTemplateService implements ModelTemplateService {
+    private static class FakeTemplateService implements ModelTemplateService {
         private final boolean available;
-        private final List<TemplateEntry> entries = new ArrayList<>();
+        final List<TemplateEntry> entries = new ArrayList<>();
         private ApplyRequest lastApplyRequest;
 
         private FakeTemplateService(final boolean available) {

@@ -54,5 +54,44 @@ public final class OptimizationProperties {
      */
     public static final int DEFERRED_GL_ERROR_FALLBACK = Integer.MIN_VALUE;
 
+    private static volatile boolean deferredGlErrorCheckEnabled = readDeferredGlErrorCheckEnabled();
+
     private OptimizationProperties() {}
+
+    /**
+     * Returns the cached deferred GL error check preference flag without querying
+     * {@link System#getProperty(String)}.
+     *
+     * @return {@code true} when deferred GL error checking is enabled
+     */
+    public static boolean isDeferredGlErrorCheckEnabledCached() {
+        return deferredGlErrorCheckEnabled;
+    }
+
+    /**
+     * Re-evaluates {@link #DEFERRED_GL_ERROR_ENABLE_PROPERTY} (default {@code true}) and updates
+     * the cached hot-path flag.
+     *
+     * @return updated deferred GL error check activation state
+     */
+    public static boolean refreshDeferredGlErrorCheckEnabled() {
+        final boolean enabled = readDeferredGlErrorCheckEnabled();
+        deferredGlErrorCheckEnabled = enabled;
+        return enabled;
+    }
+
+    /**
+     * Synchronizes the cached deferred GL error check flag from an authoritative preference
+     * refresh without cross-sibling package imports.
+     *
+     * @param enabled updated deferred GL error check activation state
+     */
+    public static void updateDeferredGlErrorCheckEnabled(final boolean enabled) {
+        deferredGlErrorCheckEnabled = enabled;
+    }
+
+    private static boolean readDeferredGlErrorCheckEnabled() {
+        final String explicit = System.getProperty(DEFERRED_GL_ERROR_ENABLE_PROPERTY);
+        return explicit == null || Boolean.parseBoolean(explicit);
+    }
 }

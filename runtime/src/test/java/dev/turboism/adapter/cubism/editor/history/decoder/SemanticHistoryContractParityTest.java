@@ -16,6 +16,7 @@ import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEditContext;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
+import dev.turboism.sdk.cubism.history.HistoryGroup;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
 import dev.turboism.sdk.cubism.history.HistoryVocabulary;
@@ -1890,7 +1891,58 @@ class SemanticHistoryContractParityTest {
                     vocabulary.property(rule.property()).isPresent(),
                     "Closure rule property missing from HistoryVocabulary: " + rule.id() + " -> " + rule.property());
             assertMapped(rule.targetType(), rule.property(), HistoryChange.Operation.SET, rule.operation());
+            for (final String allowedType : rule.allowedTargetTypes()) {
+                assertTrue(
+                        vocabulary.target(allowedType).isPresent(),
+                        "Closure rule allowedTargetType missing from HistoryVocabulary: "
+                                + rule.id()
+                                + " -> "
+                                + allowedType);
+                final HistoryEntryDetail allowedDetail = new HistoryEntryDetail(
+                        "Edit",
+                        HistoryAction.DetailLevel.PARTIAL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(new HistoryTarget(allowedType, Optional.of("id-1"), Optional.of("Name"))),
+                        List.of(new HistoryChange(
+                                HistoryChange.Operation.SET,
+                                Optional.of(0),
+                                Optional.of(rule.property()),
+                                Optional.empty(),
+                                Optional.empty(),
+                                new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()))),
+                        Optional.empty(),
+                        Optional.of(GenericUndoableDecoder.DIAGNOSTIC_LAMBDA_UNDO_CLASSIFIED));
+                final NativeHistoryOperations.Resolution resolved = NativeHistoryOperations.resolve(allowedDetail);
+                assertNotEquals(
+                        CubismOperation.EXECUTE_EDITOR_COMMAND,
+                        resolved.operation(),
+                        "Allowed closure target "
+                                + allowedType
+                                + "."
+                                + rule.property()
+                                + " must map to a concrete semantic operation");
+                assertEquals(
+                        Optional.of("id-1"),
+                        resolved.subjectId(),
+                        "Allowed closure target " + allowedType + "." + rule.property() + " must preserve subjectId");
+            }
         }
+    }
+
+    @Test
+    void allSevenControllableLabelColorTargetsResolveToConcreteUpdatePropertiesOperations() {
+        assertMapped("ART_MESH", "labelColor", HistoryChange.Operation.SET, CubismOperation.UPDATE_DRAWABLE_PROPERTIES);
+        assertMapped("ART_PATH", "labelColor", HistoryChange.Operation.SET, CubismOperation.UPDATE_DRAWABLE_PROPERTIES);
+        assertMapped("ALIAS", "labelColor", HistoryChange.Operation.SET, CubismOperation.UPDATE_ALIAS_PROPERTIES);
+        assertMapped("PART", "labelColor", HistoryChange.Operation.SET, CubismOperation.UPDATE_PART_PROPERTIES);
+        assertMapped("GLUE", "labelColor", HistoryChange.Operation.SET, CubismOperation.UPDATE_GLUE_PROPERTIES);
+        assertMapped(
+                "WARP_DEFORMER", "labelColor", HistoryChange.Operation.SET, CubismOperation.UPDATE_DEFORMER_PROPERTIES);
+        assertMapped(
+                "ROTATION_DEFORMER",
+                "labelColor",
+                HistoryChange.Operation.SET,
+                CubismOperation.UPDATE_DEFORMER_PROPERTIES);
     }
 
     @Test
@@ -2430,6 +2482,262 @@ class SemanticHistoryContractParityTest {
                     CubismOperation.UPDATE_DRAWABLE_PROPERTIES,
                     catalog.combineCompoundOperations(op, CubismOperation.UPDATE_DRAWABLE_PROPERTIES, "ART_MESH"),
                     "Compound ART_MESH combination missing for " + op);
+        }
+    }
+
+    @Test
+    void parameterBindingPointAndWarpResampleCompositeGroupsFoldAcrossAllPermutationsAndDirections() {
+        final NativeHistoryOperationCatalog catalog = NativeHistoryOperationCatalog.instance();
+        assertTrue(catalog.isLoaded(), "editor-history-operations.json must load cleanly");
+
+        final NativeHistoryOperationCatalog.OperationFamily bindingPointFamily =
+                catalog.operationFamilies().get("PARAMETER_BINDING_POINT");
+        assertTrue(bindingPointFamily != null, "Expected PARAMETER_BINDING_POINT operation family");
+        assertTrue(
+                bindingPointFamily.collapseTo().isEmpty(),
+                "PARAMETER_BINDING_POINT must not set collapseTo so create/delete/move stay distinct");
+        assertEquals(
+                Set.of(
+                        CubismOperation.CREATE_PARAMETER_BINDING_POINT,
+                        CubismOperation.DELETE_PARAMETER_BINDING_POINT,
+                        CubismOperation.MOVE_PARAMETER_BINDING_POINT),
+                bindingPointFamily.members());
+
+        // Distinct PARAMETER_BINDING_POINT members must remain conservative (not collapse into each other)
+        assertEquals(
+                CubismOperation.EXECUTE_EDITOR_COMMAND,
+                NativeHistoryOperations.resolve(groupOf(
+                                keyformGridLeaf("ART_MESH", "mesh-1", "2", "3", "1", "1"),
+                                keyformGridLeaf("ART_MESH", "mesh-1", "3", "2", "1", "1")))
+                        .operation());
+
+        // Path 1: Standard extended-interpolation parameter binding point (CREATE, DELETE, MOVE)
+        // Cover commit/redo and undo directions across all 2! = 2 leaf permutations.
+        final List<BindingPointCase> bindingPointCases = List.of(
+                new BindingPointCase("commit/redo create", "2", "3", CubismOperation.CREATE_PARAMETER_BINDING_POINT),
+                new BindingPointCase(
+                        "undo create / commit delete", "3", "2", CubismOperation.DELETE_PARAMETER_BINDING_POINT),
+                new BindingPointCase("commit/undo/redo move", "3", "3", CubismOperation.MOVE_PARAMETER_BINDING_POINT));
+        final HistoryEntryDetail extInterpForward =
+                propertyLeaf("EXTENDED_INTERPOLATION", "mesh-1", "extendedInterpolation", "off", "on");
+        final HistoryEntryDetail extInterpUndo =
+                propertyLeaf("EXTENDED_INTERPOLATION", "mesh-1", "extendedInterpolation", "on", "off");
+        final HistoryEntryDetail blendShapeForward =
+                propertyLeaf("MORPH_TARGET", "mesh-1", "baseParameterMap", "before", "after");
+        final HistoryEntryDetail blendShapeUndo =
+                propertyLeaf("MORPH_TARGET", "mesh-1", "baseParameterMap", "after", "before");
+
+        for (final BindingPointCase testCase : bindingPointCases) {
+            final HistoryEntryDetail gridLeaf = keyformGridLeaf(
+                    "ART_MESH", "mesh-1", testCase.beforeKeyforms(), testCase.afterKeyforms(), "1", "1");
+
+            // Path 1 (2 leaves -> 2 permutations for forward and undo)
+            for (final List<HistoryEntryDetail> perm : permutations(List.of(gridLeaf, extInterpForward))) {
+                final NativeHistoryOperations.Resolution res = NativeHistoryOperations.resolve(groupOf(perm));
+                assertEquals(
+                        testCase.expected(),
+                        res.operation(),
+                        "Path 1 forward failed for " + testCase.label() + " permutation");
+                assertNotEquals(CubismOperation.EXECUTE_EDITOR_COMMAND, res.operation());
+                assertEquals(Optional.of("mesh-1"), res.subjectId());
+            }
+            for (final List<HistoryEntryDetail> perm : permutations(List.of(gridLeaf, extInterpUndo))) {
+                final NativeHistoryOperations.Resolution res = NativeHistoryOperations.resolve(groupOf(perm));
+                assertEquals(
+                        testCase.expected(),
+                        res.operation(),
+                        "Path 1 undo failed for " + testCase.label() + " permutation");
+                assertEquals(Optional.of("mesh-1"), res.subjectId());
+            }
+
+            // Path 2: BlendShape extended-interpolation parameter binding point (3 leaves -> 6 permutations)
+            for (final List<HistoryEntryDetail> perm :
+                    permutations(List.of(gridLeaf, extInterpForward, blendShapeForward))) {
+                final NativeHistoryOperations.Resolution res = NativeHistoryOperations.resolve(groupOf(perm));
+                assertEquals(
+                        testCase.expected(),
+                        res.operation(),
+                        "Path 2 forward failed for " + testCase.label() + " permutation");
+                assertNotEquals(CubismOperation.EXECUTE_EDITOR_COMMAND, res.operation());
+                assertEquals(Optional.of("mesh-1"), res.subjectId());
+            }
+            for (final List<HistoryEntryDetail> perm : permutations(List.of(gridLeaf, extInterpUndo, blendShapeUndo))) {
+                final NativeHistoryOperations.Resolution res = NativeHistoryOperations.resolve(groupOf(perm));
+                assertEquals(
+                        testCase.expected(),
+                        res.operation(),
+                        "Path 2 undo failed for " + testCase.label() + " permutation");
+                assertEquals(Optional.of("mesh-1"), res.subjectId());
+            }
+
+            // Compound fold parity across all 6 operation permutations
+            for (final List<CubismOperation> opPerm : permutations(List.of(
+                    testCase.expected(),
+                    CubismOperation.SET_PARAMETER_INTERPOLATION,
+                    CubismOperation.UPDATE_BLEND_SHAPE_BINDING))) {
+                assertEquals(testCase.expected(), foldCompound(catalog, opPerm), "Compound fold failed for " + opPerm);
+            }
+        }
+
+        // Path 3: Warp deformer division resample + deformer properties + extended interpolation (3! = 6 permutations)
+        final HistoryEntryDetail warpGridForward = propertyLeaf("WARP_DEFORMER", "warp-1", "row", "2", "4");
+        final HistoryEntryDetail warpGridUndo = propertyLeaf("WARP_DEFORMER", "warp-1", "row", "4", "2");
+        final HistoryEntryDetail warpPropsForward =
+                propertyLeaf("WARP_DEFORMER", "warp-1", "quadTransform", "false", "true");
+        final HistoryEntryDetail warpPropsUndo =
+                propertyLeaf("WARP_DEFORMER", "warp-1", "quadTransform", "true", "false");
+        final HistoryEntryDetail warpExtForward =
+                propertyLeaf("EXTENDED_INTERPOLATION", "warp-1", "extendedInterpolation", "off", "on");
+        final HistoryEntryDetail warpExtUndo =
+                propertyLeaf("EXTENDED_INTERPOLATION", "warp-1", "extendedInterpolation", "on", "off");
+
+        for (final List<HistoryEntryDetail> perm :
+                permutations(List.of(warpGridForward, warpPropsForward, warpExtForward))) {
+            final NativeHistoryOperations.Resolution res = NativeHistoryOperations.resolve(groupOf(perm));
+            assertEquals(CubismOperation.REPLACE_WARP_DEFORMER_GRID, res.operation());
+            assertEquals(Optional.of("warp-1"), res.subjectId());
+        }
+        for (final List<HistoryEntryDetail> perm : permutations(List.of(warpGridUndo, warpPropsUndo, warpExtUndo))) {
+            final NativeHistoryOperations.Resolution res = NativeHistoryOperations.resolve(groupOf(perm));
+            assertEquals(CubismOperation.REPLACE_WARP_DEFORMER_GRID, res.operation());
+            assertEquals(Optional.of("warp-1"), res.subjectId());
+        }
+        for (final List<CubismOperation> opPerm : permutations(List.of(
+                CubismOperation.REPLACE_WARP_DEFORMER_GRID,
+                CubismOperation.UPDATE_DEFORMER_PROPERTIES,
+                CubismOperation.SET_PARAMETER_INTERPOLATION))) {
+            assertEquals(
+                    CubismOperation.REPLACE_WARP_DEFORMER_GRID,
+                    foldCompound(catalog, opPerm),
+                    "Warp resample compound fold failed for " + opPerm);
+        }
+
+        // Standalone extended interpolation edits remain SET_PARAMETER_INTERPOLATION (never swallowed)
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.SET_PARAMETER_INTERPOLATION, Optional.of("mesh-1")),
+                NativeHistoryOperations.resolve(extInterpForward));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.SET_PARAMETER_INTERPOLATION, Optional.of("mesh-1")),
+                NativeHistoryOperations.resolve(groupOf(extInterpForward, extInterpUndo)));
+
+        // Guardrail: SET_PARAMETER_INTERPOLATION must not fold with unrelated domain operations
+        assertEquals(
+                CubismOperation.EXECUTE_EDITOR_COMMAND,
+                NativeHistoryOperations.resolve(groupOf(
+                                extInterpForward, propertyLeaf("TEXTURE_ATLAS", "atlas-1", "atlasLayout", "a", "b")))
+                        .operation());
+        assertEquals(
+                CubismOperation.EXECUTE_EDITOR_COMMAND,
+                NativeHistoryOperations.resolve(
+                                groupOf(extInterpForward, propertyLeaf("TRACK", "track-1", "formEditEffect", "a", "b")))
+                        .operation());
+    }
+
+    private record BindingPointCase(
+            String label, String beforeKeyforms, String afterKeyforms, CubismOperation expected) {}
+
+    private static HistoryEntryDetail propertyLeaf(
+            final String targetType,
+            final String targetId,
+            final String property,
+            final String before,
+            final String after) {
+        return new HistoryEntryDetail(
+                "Edit",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget(targetType, Optional.of(targetId), Optional.of(targetId))),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of(property),
+                        Optional.of(before),
+                        Optional.of(after),
+                        new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()))),
+                Optional.empty(),
+                Optional.empty());
+    }
+
+    private static HistoryEntryDetail keyformGridLeaf(
+            final String targetType,
+            final String targetId,
+            final String beforeKeyforms,
+            final String afterKeyforms,
+            final String beforeBindings,
+            final String afterBindings) {
+        final HistoryEditContext ctx =
+                new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of());
+        return new HistoryEntryDetail(
+                "Edit",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget(targetType, Optional.of(targetId), Optional.of(targetId))),
+                List.of(
+                        new HistoryChange(
+                                HistoryChange.Operation.SET,
+                                Optional.of(0),
+                                Optional.of("keyforms"),
+                                Optional.of(beforeKeyforms),
+                                Optional.of(afterKeyforms),
+                                ctx),
+                        new HistoryChange(
+                                HistoryChange.Operation.SET,
+                                Optional.of(0),
+                                Optional.of("keyformBindings"),
+                                Optional.of(beforeBindings),
+                                Optional.of(afterBindings),
+                                ctx)),
+                Optional.empty(),
+                Optional.empty());
+    }
+
+    private static HistoryEntryDetail groupOf(final HistoryEntryDetail... leaves) {
+        return groupOf(List.of(leaves));
+    }
+
+    private static HistoryEntryDetail groupOf(final List<HistoryEntryDetail> leaves) {
+        return new HistoryEntryDetail(
+                "Group",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(),
+                List.of(),
+                Optional.of(new HistoryGroup(Optional.empty(), leaves.size(), leaves, false)),
+                Optional.empty());
+    }
+
+    private static CubismOperation foldCompound(
+            final NativeHistoryOperationCatalog catalog, final List<CubismOperation> operations) {
+        CubismOperation combined = null;
+        for (final CubismOperation op : operations) {
+            combined = catalog.combineCompoundOperations(combined, op, null);
+            if (combined == null) {
+                return null;
+            }
+        }
+        return combined;
+    }
+
+    private static <T> List<List<T>> permutations(final List<T> items) {
+        final List<List<T>> result = new ArrayList<>();
+        permute(new ArrayList<>(items), 0, result);
+        return result;
+    }
+
+    private static <T> void permute(final List<T> current, final int start, final List<List<T>> out) {
+        if (start == current.size() - 1) {
+            out.add(List.copyOf(current));
+            return;
+        }
+        for (int i = start; i < current.size(); i++) {
+            final T tmp = current.get(start);
+            current.set(start, current.get(i));
+            current.set(i, tmp);
+            permute(current, start + 1, out);
+            current.set(i, current.get(start));
+            current.set(start, tmp);
         }
     }
 }

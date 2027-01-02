@@ -12,9 +12,11 @@ import dev.turboism.mapping.verification.selector.EditorParameterBindingWriteSel
 import dev.turboism.mapping.verification.selector.EditorPartKeyformSelectorContract;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
+import dev.turboism.sdk.cubism.history.HistoryEditContext;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterBindingPointId;
@@ -562,12 +564,16 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
                         List.of(new HistoryChange(
                                 HistoryChange.Operation.SET,
                                 Optional.of(0),
-                                Optional.of("parameterBinding:" + parameterId.value()),
-                                Optional.of(historyKeys(before.axes().stream()
-                                        .filter(axis -> axis.parameterId().equals(parameterId))
-                                        .flatMap(axis -> axis.keys().stream())
-                                        .toList())),
-                                Optional.of(historyKeys(desired)))),
+                                Optional.of("parameterBinding"),
+                                Optional.of(historyBindingKeys(
+                                        parameterId,
+                                        before.axes().stream()
+                                                .filter(axis ->
+                                                        axis.parameterId().equals(parameterId))
+                                                .flatMap(axis -> axis.keys().stream())
+                                                .toList())),
+                                Optional.of(historyBindingKeys(parameterId, desired)),
+                                new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()))),
                         Optional.empty(),
                         Optional.of("history.detail.binding-forms-unrecorded")))
                 .build());
@@ -656,10 +662,19 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
     }
 
     /** History is a bounded partial description; native Undo retains every key and form. */
-    private static String historyKeys(final List<Float> keys) {
+    static String historyBindingKeys(final ParameterId parameterId, final List<Float> keys) {
+        final String paramId = parameterId.value();
         final String values = keys.toString();
-        if (values.length() <= 256) return values;
-        return keys.size() + " keys; first=" + keys.get(0) + "; last=" + keys.get(keys.size() - 1);
+        final String full = HistoryVocabulary.encodeValueToken("PARAMETER_BINDING_KEYS", paramId, values);
+        if (full.length() <= 256 || keys.isEmpty()) {
+            return full;
+        }
+        final String summary = HistoryVocabulary.encodeValueToken(
+                "PARAMETER_KEYS_SUMMARY",
+                Integer.toString(keys.size()),
+                Float.toString(keys.get(0)),
+                Float.toString(keys.get(keys.size() - 1)));
+        return HistoryVocabulary.encodeValueToken("PARAMETER_BINDING_KEYS", paramId, summary);
     }
 
     private void refresh(final Object app, final ParameterBindingTargetType type) {

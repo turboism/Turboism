@@ -243,6 +243,14 @@ class DeclarativeConfigContractTest(unittest.TestCase):
             ],
         )
 
+        managed_by_repo = {entry["repository"]: entry for entry in config["managed_repositories"]}
+        self.assertEqual(
+            managed_by_repo["turboism/turboism-plugin-directory"]["direct_main_push_workflows"],
+            [".github/workflows/publish-plugin-directory-v2.yml"],
+        )
+        raw_downstream_text = sdr.DEFAULT_CONFIG_PATH.read_text(encoding="utf-8")
+        self.assertNotIn("migrate-combined-release.yml", raw_downstream_text)
+
         exceptions = {entry["repository"]: entry for entry in config["exceptions"]}
         self.assertIn("turboism/cubism-host-artifacts", exceptions)
         artifacts = exceptions["turboism/cubism-host-artifacts"]
@@ -403,6 +411,98 @@ class MockGitHubSyncAndAuditTest(unittest.TestCase):
         self.assertNotIn(secret, sdr.redact(f"failed with {secret}"))
         self.assertNotIn(pat, sdr.redact(f"Authorization: Bearer {pat}"))
 
+    def test_audit_pending_repos_writes_drift_and_exception_to_step_summary(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            summary_file = Path(tmp_dir) / "pending-summary.md"
+            code, _stdout, _stderr = invoke_cli(
+                [
+                    "--mode",
+                    "audit",
+                    "--repo",
+                    "turboism/turboism-plugin-directory",
+                    "--repo",
+                    "turboism/cubism-host-artifacts",
+                    "--github-step-summary",
+                    "--api-base",
+                    self.api_base,
+                ],
+                env_overrides={
+                    "GITHUB_TOKEN": None,
+                    "GH_TOKEN": None,
+                    "GITHUB_STEP_SUMMARY": str(summary_file),
+                },
+            )
+            self.assertEqual(code, 1)
+            summary_text = summary_file.read_text(encoding="utf-8")
+            self.assertIn("turboism/turboism-plugin-directory", summary_text)
+            self.assertIn(".github/workflows/publish-plugin-directory-v2.yml", summary_text)
+            self.assertNotIn("migrate-combined-release.yml", summary_text)
+            self.assertIn("Known Exception Repositories", summary_text)
+            self.assertIn("turboism/cubism-host-artifacts", summary_text)
+            self.assertIn("KNOWN_EXCEPTION", summary_text)
+            self.assertIn("HTTP `403`", summary_text)
+            self.assertIn("ready_to_onboard=false", summary_text)
+
+            # Even when managed repos are in sync and exception repo upgrades to HTTP 200,
+            # GITHUB_STEP_SUMMARY still reports the exception's upgrade readiness.
+            fake_token = "ghp_" + "D" * 36
+            apply_code, _out, apply_err = invoke_cli(
+                [
+                    "--mode",
+                    "apply",
+                    "--repo",
+                    "turboism/turboism-plugin-directory",
+                    "--api-base",
+                    self.api_base,
+                ],
+                env_overrides={"GITHUB_TOKEN": fake_token},
+            )
+            self.assertEqual(apply_code, 0, apply_err)
+            self.state.private_free_repos.discard("turboism/cubism-host-artifacts")
+            self.state.rulesets["turboism/cubism-host-artifacts"] = {}
+
+            upgraded_summary = Path(tmp_dir) / "upgraded-summary.md"
+            code2, _stdout2, stderr2 = invoke_cli(
+                [
+                    "--mode",
+                    "audit",
+                    "--repo",
+                    "turboism/turboism-plugin-directory",
+                    "--repo",
+                    "turboism/cubism-host-artifacts",
+                    "--github-step-summary",
+                    "--api-base",
+                    self.api_base,
+                ],
+                env_overrides={
+                    "GITHUB_TOKEN": None,
+                    "GH_TOKEN": None,
+                    "GITHUB_STEP_SUMMARY": str(upgraded_summary),
+                },
+            )
+            self.assertEqual(code2, 0, stderr2)
+            upgraded_text = upgraded_summary.read_text(encoding="utf-8")
+            self.assertIn("turboism/cubism-host-artifacts", upgraded_text)
+            self.assertIn("HTTP `200`", upgraded_text)
+            self.assertIn("Plan upgrade detected", upgraded_text)
+
+    def test_print_remediation_summary_downstream_offline(self) -> None:
+        self.state.requests.clear()
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            summary_file = Path(tmp_dir) / "downstream-pr-summary.md"
+            code, stdout, stderr = invoke_cli(
+                ["--print-remediation-summary", "--github-step-summary"],
+                env_overrides={"GITHUB_STEP_SUMMARY": str(summary_file)},
+            )
+            self.assertEqual(code, 0, stderr)
+            self.assertEqual(self.state.requests, [])
+            summary_text = summary_file.read_text(encoding="utf-8")
+            self.assertEqual(stdout.strip(), summary_text.strip())
+            self.assertIn("tooling/rulesets/downstream-rulesets.json", summary_text)
+            self.assertIn("docs/architecture/DOWNSTREAM_RULESETS.md", summary_text)
+            self.assertNotIn("26441981", summary_text)
+            self.assertNotIn("merge_queue", summary_text)
+
 
 class MainRulesetGovernanceTest(unittest.TestCase):
     def setUp(self) -> None:
@@ -467,11 +567,12 @@ class MainRulesetGovernanceTest(unittest.TestCase):
             ],
         )
         mq_params = rules_by_type["merge_queue"]["parameters"]
-        self.assertEqual(mq_params["grouping_strategy"], "ALLGREEN")
+        self.assertEqual(mq_params["grouping_strategy"], "HEADGREEN")
         self.assertEqual(mq_params["check_response_timeout_minutes"], 240)
         self.assertEqual(mq_params["min_entries_to_merge"], 1)
-        self.assertEqual(mq_params["max_entries_to_build"], 5)
-        self.assertEqual(mq_params["max_entries_to_merge"], 5)
+        self.assertEqual(mq_params["max_entries_to_build"], 4)
+        self.assertEqual(mq_params["max_entries_to_merge"], 10)
+        self.assertEqual(mq_params["min_entries_to_merge_wait_minutes"], 1)
         self.assertEqual(mq_params["merge_method"], "SQUASH")
 
     def test_validate_main_config_cli_offline(self) -> None:

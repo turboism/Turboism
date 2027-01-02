@@ -121,7 +121,7 @@ final class SessionPartObjectOps implements PartObjectOps {
                     ops.modelHandler(access),
                     List.of(source),
                     access.model(),
-                    Boolean.TRUE);
+                    Boolean.valueOf(request.reflectMotionOnChildren()));
             ops.addUndo(access, undo, "Turboism: Delete Object");
             ops.finishWrite(access);
             ops.recordMutation(
@@ -431,13 +431,7 @@ final class SessionPartObjectOps implements PartObjectOps {
                             final Object parent = ops.requireDeformerSource(
                                     access, request.parentDeformerId().get());
                             final Object parentGuid = access.invoke("cubism.editor-model.deformer-source.guid", parent);
-                            final Object undo = access.invoke(
-                                    "cubism.editor-model.parameter-controllable-handler.change-target-deformer-guid",
-                                    ops.controllableHandler(access, source),
-                                    access.model(),
-                                    parentGuid,
-                                    Boolean.FALSE);
-                            ops.addUndo(access, undo, "Turboism: Edit ArtMesh");
+                            ops.changeTargetDeformer(access, source, parentGuid, "Turboism: Edit ArtMesh");
                         }
                         if (request.clippingIds().isPresent()) {
                             final ArrayList<Object> guids = new ArrayList<>();

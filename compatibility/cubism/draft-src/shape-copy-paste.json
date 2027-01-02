@@ -194,6 +194,12 @@
         "template": 1
       }
     ],
+    "shape.copypaste.v52.controllable-source.get-all-parent-deformers": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
     "shape.copypaste.v52.controllable-source.get-model-source": [
       {
         "versions": "5.2.00-5.3.05",

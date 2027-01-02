@@ -153,7 +153,46 @@ val requireCubismJars =
         .orElse(false)
 val strictCubismJarTasks = setOf("reviewedCubismArtifactTest", "hostTableArtifactTest")
 
+// Serialize only Test tasks that interact with the shared X11/Xvfb display across parallel
+// subprojects while keeping all headless modules and non-display Test tasks free to run
+// concurrently.
+val x11DisplayLock =
+    gradle.sharedServices.registerIfAbsent(
+        "turboismX11DisplayLock",
+        dev.turboism.gradle.internal.X11DisplayLockService::class.java,
+    ) {
+        maxParallelUsages.set(1)
+    }
+val displayUsingTestTasks =
+    setOf(
+        ":bootstrap:test",
+        ":sdk:test",
+        ":runtime:swingUiTest",
+        ":runtime:admissionUnitTests",
+        ":runtime:updateUiRegressionTest",
+        ":testing:test-support:test",
+        ":testing:integration-tests:test",
+        ":plugins:acp:test",
+        ":plugins:animation-curve-tools:test",
+        ":plugins:clipmask-viewer:test",
+        ":plugins:geometric-mesh-layout:test",
+        ":plugins:main-view-ime-lock:test",
+        ":plugins:model-import-3d:test",
+        ":plugins:parameter-sync:test",
+        ":plugins:physics-gif-recorder:test",
+        ":plugins:protected-export:test",
+        ":plugins:psd-clip-mask-import:test",
+        ":plugins:scene-palette-enhancer:test",
+        ":plugins:shared:swing-utils:test",
+        ":plugins:skinning-weight-tools:test",
+        ":plugins:ui-theme:test",
+        ":plugins:webdav-backup:test",
+    )
+
 tasks.withType<Test>().configureEach {
+    if (path in displayUsingTestTasks) {
+        usesService(x11DisplayLock)
+    }
     val disallowSkips = requireCubismJars.get() && name in strictCubismJarTasks
     dev.turboism.gradle.internal.TestExecutionGuard.apply(
         this,
@@ -167,4 +206,39 @@ dependencies {
     add("testImplementation", platform(libs.findLibrary("junit-bom").get()))
     add("testImplementation", libs.findLibrary("junit-jupiter").get())
     add("testRuntimeOnly", libs.findLibrary("junit-platform-launcher").get())
+}
+
+// Variant-aware outgoing consumable configuration exposing compiled main classes for
+// root-level supply-chain gates (gradle/asm-admission.gradle.kts) without requiring eager
+// cross-project SourceSetContainer reads or evaluationDependsOn.
+val productionClassesElements =
+    configurations.create("productionClassesElements") {
+        isCanBeConsumed = true
+        isCanBeResolved = false
+        description = "Compiled main production classes directory for ASM supply-chain admission."
+        attributes {
+            attribute(
+                org.gradle.api.attributes.Usage.USAGE_ATTRIBUTE,
+                objects.named(
+                    org.gradle.api.attributes.Usage::class.java,
+                    "turboism-production-classes",
+                ),
+            )
+        }
+        outgoing.capability(
+            "dev.turboism:${project.path.removePrefix(":").replace(':', '-')}-production-classes:${project.version}"
+        )
+    }
+
+afterEvaluate {
+    val mainSourceSet = extensions.getByType<SourceSetContainer>().named("main").get()
+    if (mainSourceSet.allJava.files.any { it.isFile }) {
+        val compileJavaTask = tasks.named<JavaCompile>("compileJava")
+        artifacts.add(
+            productionClassesElements.name,
+            compileJavaTask.flatMap { it.destinationDirectory },
+        ) {
+            builtBy(tasks.named(mainSourceSet.classesTaskName))
+        }
+    }
 }

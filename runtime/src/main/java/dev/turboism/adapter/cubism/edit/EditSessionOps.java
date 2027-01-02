@@ -707,6 +707,49 @@ final class EditSessionOps {
     }
 
     /**
+     * Host default for the 3rd boolean argument of {@code
+     * ACParameterControllableHandler.changeTargetDeformer(CModel, CDeformerGuid, boolean)},
+     * matching {@code changeTargetDeformer$default}: {@code true} attaches the host Undo/Redo
+     * listener that refreshes model instances when reparenting is undone or redone.
+     */
+    static final boolean CHANGE_TARGET_DEFORMER_UPDATE_INSTANCES_ON_UNDO = true;
+
+    /**
+     * Reparents {@code targetSource} under {@code parentDeformerGuid} through the verified
+     * {@code change-target-deformer-guid} handler path using the host default Undo instance-update
+     * semantics ({@link #CHANGE_TARGET_DEFORMER_UPDATE_INSTANCES_ON_UNDO}) and registers the
+     * returned undo payload on the active session edit token.
+     */
+    void changeTargetDeformer(
+            final EditSessionOpsAccess access,
+            final Object targetSource,
+            final Object parentDeformerGuid,
+            final String undoLabel) {
+        changeTargetDeformer(
+                access, targetSource, parentDeformerGuid, CHANGE_TARGET_DEFORMER_UPDATE_INSTANCES_ON_UNDO, undoLabel);
+    }
+
+    /**
+     * Reparents {@code targetSource} under {@code parentDeformerGuid} through the verified
+     * {@code change-target-deformer-guid} handler path with explicit control over whether the
+     * host Undo entry refreshes model instances on Undo/Redo.
+     */
+    void changeTargetDeformer(
+            final EditSessionOpsAccess access,
+            final Object targetSource,
+            final Object parentDeformerGuid,
+            final boolean updateModelInstancesOnUndo,
+            final String undoLabel) {
+        final Object undo = access.invoke(
+                "cubism.editor-model.parameter-controllable-handler.change-target-deformer-guid",
+                controllableHandler(access, targetSource),
+                access.model(),
+                parentDeformerGuid,
+                Boolean.valueOf(updateModelInstancesOnUndo));
+        addUndo(access, undo, undoLabel);
+    }
+
+    /**
      * Reparents {@code source} under {@code targetPart} via the verified
      * {@code part-handler.add-part-child} path and registers the returned undo payload on the
      * active session edit token. Rejects cycles when moving a part under itself or a descendant.

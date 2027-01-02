@@ -73,6 +73,7 @@ public final class ArtMeshMappingState {
     private final TemplatePreview preview;
     private final Map<String, String> autoMappingByTemplateId = new LinkedHashMap<>();
     private final Map<String, String> currentMappingByTemplateId = new LinkedHashMap<>();
+    private boolean unappliedManualEdits;
 
     /**
      * Creates a mapping state initialized from a native dry-run preview.
@@ -118,6 +119,7 @@ public final class ArtMeshMappingState {
         for (final Map.Entry<String, String> entry : autoMappingByTemplateId.entrySet()) {
             currentMappingByTemplateId.putIfAbsent(entry.getKey(), entry.getValue());
         }
+        unappliedManualEdits = false;
     }
 
     /**
@@ -133,7 +135,10 @@ public final class ArtMeshMappingState {
         }
         final String normalized =
                 (targetArtMeshId == null || targetArtMeshId.isBlank()) ? null : targetArtMeshId.trim();
-        currentMappingByTemplateId.put(templateArtMeshId, normalized);
+        final String previous = currentMappingByTemplateId.put(templateArtMeshId, normalized);
+        if (!Objects.equals(previous, normalized)) {
+            unappliedManualEdits = hasManualEdits();
+        }
     }
 
     /**
@@ -206,6 +211,54 @@ public final class ArtMeshMappingState {
     }
 
     /**
+     * Returns whether the current mapping table diverges from the initial native auto-pairings
+     * (any row added, cleared, or rebound).
+     *
+     * @return {@code true} if the current state differs from native auto-pairings
+     */
+    public boolean hasManualEdits() {
+        for (final Map.Entry<String, String> entry : currentMappingByTemplateId.entrySet()) {
+            final String autoTargetId = autoMappingByTemplateId.get(entry.getKey());
+            if (!Objects.equals(autoTargetId, entry.getValue())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Returns whether any native auto-pairing reported by {@link TemplatePreview} has been cleared
+     * or rebound to a different target ArtMesh.
+     *
+     * @return {@code true} if at least one native auto-mapping was cleared or rebound
+     */
+    public boolean hasClearedOrReboundAutoMappings() {
+        for (final Map.Entry<String, String> entry : autoMappingByTemplateId.entrySet()) {
+            final String autoTargetId = entry.getValue();
+            if (autoTargetId != null && !Objects.equals(autoTargetId, currentMappingByTemplateId.get(entry.getKey()))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Returns whether there are manual mapping edits that have not yet been applied.
+     *
+     * @return {@code true} when manual edits exist and have not been marked applied
+     */
+    public boolean hasUnappliedManualEdits() {
+        return unappliedManualEdits && hasManualEdits();
+    }
+
+    /**
+     * Marks the current manual mapping edits as applied.
+     */
+    public void markApplied() {
+        unappliedManualEdits = false;
+    }
+
+    /**
      * Builds the list of explicit ArtMesh mappings from the current edited state.
      *
      * @return immutable list of non-empty template-to-target ArtMesh mappings
@@ -221,8 +274,24 @@ public final class ArtMeshMappingState {
     }
 
     /**
+     * Builds a validated {@link ApplyRequest} using table-as-source-of-truth semantics
+     * ({@code replaceAutoMappings = true}) and the selected merge configuration.
+     *
+     * @param idMergeMode duplicate ID resolution mode
+     * @param mergeOptions optional fine-grained native merge controls
+     * @return constructed apply request
+     */
+    public ApplyRequest buildApplyRequest(final IdMergeMode idMergeMode, final MergeOptions mergeOptions) {
+        return buildApplyRequest(true, idMergeMode, mergeOptions);
+    }
+
+    /**
      * Builds a validated {@link ApplyRequest} from this mapping state and the selected merge
      * configuration.
+     *
+     * <p>When any native auto-pairing has been cleared or rebound, {@code replaceAutoMappings} is
+     * forced to {@code true} so removed or rebound entries are never silently restored by native
+     * auto-pairing.
      *
      * @param replaceAutoMappings whether to clear native auto-pairings before applying explicit pairings
      * @param idMergeMode duplicate ID resolution mode
@@ -231,11 +300,12 @@ public final class ArtMeshMappingState {
      */
     public ApplyRequest buildApplyRequest(
             final boolean replaceAutoMappings, final IdMergeMode idMergeMode, final MergeOptions mergeOptions) {
+        final boolean effectiveReplaceAuto = replaceAutoMappings || hasClearedOrReboundAutoMappings();
         return new ApplyRequest(
                 preview.templateId(),
                 preview.targetArtMeshIds(),
                 buildExplicitMappings(),
-                replaceAutoMappings,
+                effectiveReplaceAuto,
                 idMergeMode == null ? IdMergeMode.OVERWRITE : idMergeMode,
                 mergeOptions == null ? MergeOptions.defaults() : mergeOptions);
     }

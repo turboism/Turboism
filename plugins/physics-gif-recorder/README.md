@@ -32,10 +32,10 @@ Records the focused Physics Simulator preview surface with lossless RGBA PNG sta
 
 - **Preview control strip:** Attaches a control strip above the focused Physics Settings preview using event-driven `PreviewFrameService.subscribeFocusChanges` with **Record / Pause / Resume**, **Stop**, **Discard**, an **FPS** selector (1–50, default 30), and a status indicator.
 - **Configurable shortcuts:** Registers default shortcuts (**F7** record/pause/resume, **Shift+F7** pause, **F8** stop/export, **F9** discard) scoped to the focused Physics preview.
-- **Lossless RGBA PNG staging:** Captures the model framebuffer directly without UI overlays or the control strip, staging lossless RGBA PNG frames on disk with configurable disk-space limits while omitting paused time from exported frames.
-- **PNG sequence, true-color APNG, and GIF export:** Opens an export settings dialog with format selection (numbered PNG sequence, true-color RGBA APNG without 256-color quantization, or GIF), transparent or solid background color options, percentage scaling, pixel width/height inputs, and an aspect-ratio lock.
+- **Lossless RGBA PNG staging & ordered parallel export:** Captures the model framebuffer directly without UI overlays or the control strip, using an asynchronous `captureRaw` frame staging pipeline (`AsyncFrameStagingPipeline`) to stage lossless RGBA PNG frames on disk with configurable disk-space limits while omitting paused time from exported frames, and processes frames through an ordered parallel export pipeline (`OrderedParallelFramePipeline`) during export.
+- **PNG sequence, true-color APNG, and GIF export:** Opens the **Export recording** settings dialog with format selection (numbered PNG sequence, true-color RGBA APNG without 256-color quantization, or GIF), transparent or solid background color options, percentage scaling, pixel width/height inputs, and an aspect-ratio lock, while reporting event-driven progress (`Encoding {0}/{1}` and `Optimizing {0}/{1}`) on the control strip.
 - **Optional Gifsicle size optimization:** Supports **Optimize to target size** (default 20 MB, where 1 MB = 1,000,000 bytes) using a local `gifsicle` binary, preserving frame timing while reducing palette or scale as needed.
-- **Safe cleanup and retry:** Preserves captured frames on export failure so you can retry, remembers the last export directory, and deletes temporary files on discard, preview close, or plugin disable.
+- **Safe cancellation, discard confirmation, and retry:** Supports safe cancellation while an export is running, asks for confirmation before discarding recorded frames, preserves captured frames on export failure or cancellation so you can retry, remembers the last export directory, and deletes temporary files on confirmed discard, preview close, or plugin disable.
 
 ## Requirements and compatibility
 
@@ -61,8 +61,8 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 
 1. Set the desired **FPS** (1–50, default 30) on the control strip above the Physics preview.
 2. Click **Record** (or press **F7**) to start capturing; click **Pause** (**F7** or **Shift+F7**) to pause and **Resume** (**F7**) to continue. Keep the preview open and unresized while recording.
-3. Click **Stop** (**F8**) to open the export settings dialog, or **Discard** (**F9**) to delete the recording without exporting.
-4. Choose a numbered PNG sequence, true-color RGBA APNG, or GIF, select a transparent or solid background color, configure dimensions or percentage scaling, optionally enable **Optimize to target size** (for GIF), and select a save location.
+3. Click **Stop** (**F8**) to open the **Export recording** settings dialog, or **Discard** (**F9**) and confirm the prompt to delete the recording without exporting.
+4. Choose a numbered PNG sequence, true-color RGBA APNG, or GIF, select a transparent or solid background color, configure dimensions or percentage scaling, optionally enable **Optimize to target size** (for GIF), and select a save location. Follow event-driven `Encoding {0}/{1}` and `Optimizing {0}/{1}` progress updates on the control strip, or cancel/discard safely if needed.
 
 ## Capabilities
 
@@ -115,6 +115,8 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 ### 0.1.4
 
 - Stage lossless RGBA PNG frames directly during recording with configurable disk-space limits, add numbered PNG sequence export, encode true-color RGBA APNG without 256-color quantization, and add transparent/solid background color options in the export dialog.
+- Restore the asynchronous `captureRaw` frame staging pipeline (`AsyncFrameStagingPipeline`) and add ordered parallel frame export (`OrderedParallelFramePipeline`) across PNG sequence, APNG, and GIF encoders.
+- Add safe export cancellation, secondary confirmation before discarding recorded frames (including while exporting), event-driven encoding and optimization progress updates (`Encoding {0}/{1}` and `Optimizing {0}/{1}`), and update the export dialog title to **Export recording**.
 
 ### 0.1.3
 

@@ -17,6 +17,7 @@ import dev.turboism.sdk.cubism.recentfile.RecentFileId;
 import dev.turboism.sdk.cubism.screenshot.ScreenshotCaptureRequest;
 import dev.turboism.sdk.cubism.screenshot.ScreenshotCaptureResult;
 import dev.turboism.sdk.cubism.screenshot.ScreenshotCaptureTargetUnavailableException;
+import dev.turboism.test.ui.SwingUiTest;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
@@ -37,6 +38,7 @@ import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
+@SwingUiTest
 class ScreenshotCaptureHostOperationsTest {
 
     @Test
@@ -348,12 +350,13 @@ class ScreenshotCaptureHostOperationsTest {
                 new PreviewCaptureHostOperations(panelResolver("5.2.03", loader), files, suppression);
 
         final Window host = new Window(null);
-        SwingUtilities.invokeAndWait(() -> {
-            host.add(new ShowingPanel("mainCanvas", 800, 600, new Color(20, 20, 20)));
-            host.setSize(900, 700);
-            host.setVisible(true);
-        });
         try {
+            SwingUtilities.invokeAndWait(() -> {
+                host.add(new ShowingPanel("mainCanvas", 800, 600, new Color(20, 20, 20)));
+                host.setSize(900, 700);
+                host.setVisible(true);
+            });
+            dev.turboism.test.ui.SwingSync.awaitWindowOpened(host, dev.turboism.test.ui.SwingSync.DEFAULT_TIMEOUT);
             final ScreenshotCaptureRequest request =
                     new ScreenshotCaptureRequest(files.list().get(0).id(), 150, 150);
             final ScreenshotCaptureResult first =

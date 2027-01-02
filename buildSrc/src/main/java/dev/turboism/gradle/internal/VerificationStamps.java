@@ -19,7 +19,40 @@ import org.gradle.api.provider.Provider;
  */
 public final class VerificationStamps {
 
+    /** Canonical stamp content written after a verification task succeeds. */
+    public static final String OK_CONTENT = "ok\n";
+
     private VerificationStamps() {}
+
+    /**
+     * Returns the canonical stamp file path {@code build/verification-stamps/<task>.stamp} for a task.
+     *
+     * @param task verification task
+     * @return provider of the task's stamp file
+     */
+    public static Provider<RegularFile> stampFile(Task task) {
+        return task.getProject()
+                .getLayout()
+                .getBuildDirectory()
+                .file("verification-stamps/" + task.getName() + ".stamp");
+    }
+
+    /**
+     * Writes the canonical success stamp file, creating parent directories if needed.
+     *
+     * @param stampFile destination stamp file
+     */
+    public static void writeStamp(File stampFile) {
+        try {
+            File parent = stampFile.getParentFile();
+            if (parent != null) {
+                Files.createDirectories(parent.toPath());
+            }
+            Files.write(stampFile.toPath(), OK_CONTENT.getBytes(StandardCharsets.UTF_8));
+        } catch (IOException failure) {
+            throw new UncheckedIOException(failure);
+        }
+    }
 
     /**
      * Registers {@code build/verification-stamps/<task>.stamp} as the task's only output.

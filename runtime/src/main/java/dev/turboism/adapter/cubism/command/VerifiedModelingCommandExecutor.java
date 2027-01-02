@@ -6,6 +6,7 @@ import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.mapping.verification.EditorCommandModelingVerificationManifest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.sdk.cubism.command.EditorCanvasSettingsRequest;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorModelingReflectionRequest;
@@ -210,16 +211,22 @@ final class VerifiedModelingCommandExecutor implements VerifiedParameterizedComm
         return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
     }
 
-    private static final Set<String> MODELING_REFLECTION_ALIASES = Set.of(
-            Aliases.MODELING_EDIT_MODE,
+    static final Set<String> MODELING_REFLECTION_ALIASES = Set.of(
             Aliases.MODELING_SELECTOR,
             Aliases.MODELING_SELECTED_OBJECTS,
-            Aliases.MODELING_REFLECT,
-            Aliases.MODELING_REFLECT_AXIS_HORIZONTAL,
-            Aliases.MODELING_REFLECT_AXIS_VERTICAL,
-            Aliases.MODELING_REFLECT_AXIS_BOTH,
+            Aliases.MODELING_EDIT_MODE_IS_EDITING,
+            Aliases.MODELING_EDIT_MODE_BEGIN_EDIT,
+            Aliases.MODELING_EDIT_MODE_END_EDIT,
             Aliases.MODELING_UPDATE_MANAGER,
-            Aliases.MODELING_UPDATE_INSPECTOR);
+            Aliases.MODELING_UPDATE_INSPECTOR,
+            Aliases.MODELING_CONTROLLABLE_GUID,
+            Aliases.MODELING_REFLECTION_INSTANCE,
+            Aliases.MODELING_REFLECTION_REFLECT_DATA_CTOR,
+            Aliases.MODELING_REFLECTION_SETTING_CTOR,
+            Aliases.MODELING_REFLECTION_SETTING_MAIN_SETTING,
+            Aliases.MODELING_REFLECTION_MAIN_SETTING_SET_REFLECT_H,
+            Aliases.MODELING_REFLECTION_MAIN_SETTING_SET_REFLECT_V,
+            Aliases.MODELING_REFLECTION_APPLY);
 
     private EditorCommandResult modelingReflection(final EditorModelingReflectionRequest request) {
         final VerifiedMemberResolver modeling = modelingCommandResolver;
@@ -230,53 +237,54 @@ final class VerifiedModelingCommandExecutor implements VerifiedParameterizedComm
                         MODELING_REFLECTION_ALIASES)) {
             return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
         }
-        VerifiedCommandSupport.requireResolvable(
+        final boolean reflectH = request.axis() == EditorModelingReflectionRequest.Axis.HORIZONTAL
+                || request.axis() == EditorModelingReflectionRequest.Axis.BOTH;
+        final boolean reflectV = request.axis() == EditorModelingReflectionRequest.Axis.VERTICAL
+                || request.axis() == EditorModelingReflectionRequest.Axis.BOTH;
+        return support.executeSelectedModelingEdit(
                 modeling,
-                Aliases.MODELING_EDIT_MODE,
-                Aliases.MODELING_SELECTOR,
-                Aliases.MODELING_SELECTED_OBJECTS,
-                Aliases.MODELING_REFLECT,
-                Aliases.MODELING_REFLECT_AXIS_HORIZONTAL,
-                Aliases.MODELING_REFLECT_AXIS_VERTICAL,
-                Aliases.MODELING_REFLECT_AXIS_BOTH,
-                Aliases.MODELING_UPDATE_MANAGER,
-                Aliases.MODELING_UPDATE_INSPECTOR);
-        support.requireModelingContextSelectors();
-        support.requireResolvable(Aliases.CANVAS_MARK_DIRTY);
-        final VerifiedMemberResolver resolver = support.resolver();
-        final Object app = support.appInstance();
-        final VerifiedCommandSupport.ModelingContext context = support.openModelingContext();
-        final Object document = context.document();
-        final Object editMode =
-                support.domainCallSites(modeling).modelingEditMode().invoke(document);
-        if (editMode == null || support.isCanvasEditing(editMode)) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
-        }
-        final List<?> selectedObjects = support.selectedObjects(modeling, editMode);
-        if (selectedObjects.isEmpty()) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
-        }
-        final GeneratedCommandDomainCallSites domainSites = support.domainCallSites(modeling);
-        final Object axisValue = (switch (request.axis()) {
-                    case HORIZONTAL -> domainSites.modelingReflectAxisHorizontal();
-                    case VERTICAL -> domainSites.modelingReflectAxisVertical();
-                    case BOTH -> domainSites.modelingReflectAxisBoth();
-                })
-                .readStatic();
-        final int undoPosBefore = support.undoPosition(editMode);
-        try {
-            support.domainCallSites(modeling).modelingReflect().invoke(editMode, axisValue);
-        } catch (RuntimeException | Error failure) {
-            // @containment-exempt: rollback failure prioritized over ordinary failure, but fatal original preserved
-            throw support.rollbackOrThrow(editMode, undoPosBefore, failure);
-        }
-        if (support.isCanvasEditing(editMode)) {
-            support.rollbackEdit(editMode, undoPosBefore);
-            return new EditorCommandResult(EditorCommandResult.Status.FAILED, request.commandId());
-        }
-        support.refreshModelingInspector(modeling, app);
-        support.callSites(resolver).canvasMarkDirty().invoke(document);
-        return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
+                request.commandId(),
+                "Reflect",
+                (context, selected, groupUndo) -> {
+                    final GeneratedCommandKeyformCallSites bundle = support.keyformCallSites(modeling);
+                    final VerifiedMethodCallSite controllableGuid = bundle.modelingControllableGuid();
+                    final List<Object> targetGuids = new ArrayList<>(selected.size());
+                    for (Object obj : selected) {
+                        if (obj == null) {
+                            continue;
+                        }
+                        final Object guid = controllableGuid.invoke(obj);
+                        if (guid != null) {
+                            targetGuids.add(guid);
+                        }
+                    }
+                    if (targetGuids.isEmpty()) {
+                        return false;
+                    }
+                    final Object reflectData =
+                            bundle.modelingReflectionReflectDataCtor().construct(context.model());
+                    final Object setting =
+                            bundle.modelingReflectionSettingCtor().construct(context.editMode());
+                    final Object mainSetting =
+                            bundle.modelingReflectionSettingMainSetting().invoke(setting);
+                    if (mainSetting == null) {
+                        return false;
+                    }
+                    bundle.modelingReflectionMainSettingSetReflectH().invoke(mainSetting, reflectH);
+                    bundle.modelingReflectionMainSettingSetReflectV().invoke(mainSetting, reflectV);
+                    final Object reflection =
+                            bundle.modelingReflectionInstance().readStatic();
+                    bundle.modelingReflectionApply().invoke(reflection, reflectData, setting, targetGuids, groupUndo);
+                    return true;
+                },
+                Aliases.MODELING_CONTROLLABLE_GUID,
+                Aliases.MODELING_REFLECTION_INSTANCE,
+                Aliases.MODELING_REFLECTION_REFLECT_DATA_CTOR,
+                Aliases.MODELING_REFLECTION_SETTING_CTOR,
+                Aliases.MODELING_REFLECTION_SETTING_MAIN_SETTING,
+                Aliases.MODELING_REFLECTION_MAIN_SETTING_SET_REFLECT_H,
+                Aliases.MODELING_REFLECTION_MAIN_SETTING_SET_REFLECT_V,
+                Aliases.MODELING_REFLECTION_APPLY);
     }
 
     /** Helper executing native Cubism texture atlas auto-insert selection and synchronous auto-layout packing. */

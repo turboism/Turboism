@@ -58,6 +58,7 @@ final class EditorTextureRegistrationFixture implements EditorAuthoringTransacti
     Object currentModel = model;
     final List<Undo> history = new ArrayList<>();
     final List<HistoryEntry> entries = new ArrayList<>();
+    final List<HistoryEntryDetail> recordedHistoryDetails = new ArrayList<>();
     int position, revision, begins, refreshes, dirty, guidSequence;
     Set<EditorRefreshRequirement> lastRefreshRequirements = Set.of();
     final List<Boolean> parameterRefreshes = new ArrayList<>();
@@ -242,6 +243,7 @@ final class EditorTextureRegistrationFixture implements EditorAuthoringTransacti
             final String transactionId,
             final HistoryEntryDetail detail,
             final Optional<HistoryAction> action) {
+        recordedHistoryDetails.add(detail);
         return Optional.empty();
     }
 

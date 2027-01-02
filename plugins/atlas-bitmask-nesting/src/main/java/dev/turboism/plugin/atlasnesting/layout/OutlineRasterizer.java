@@ -49,17 +49,26 @@ final class OutlineRasterizer {
     }
 
     static Shape shape(final TextureAtlasOutline outline, final AffineTransform transform) {
+        final List<double[][]> rings = outline.rings();
+        if (rings.size() == 1) {
+            final Path2D.Double path = ringPath(rings.get(0));
+            return transform.isIdentity() ? path : transform.createTransformedShape(path);
+        }
         // Every SDK ring is an outer boundary. Independent regions are unioned,
         // never stitched or interpreted as holes by an even/odd winding rule.
         final Area union = new Area();
-        for (final double[][] ring : outline.rings()) {
-            final Path2D.Double path = new Path2D.Double();
-            path.moveTo(ring[0][0], ring[0][1]);
-            for (int i = 1; i < ring.length; i++) path.lineTo(ring[i][0], ring[i][1]);
-            path.closePath();
-            union.add(new Area(path));
+        for (final double[][] ring : rings) {
+            union.add(new Area(ringPath(ring)));
         }
-        return transform.createTransformedShape(union);
+        return transform.isIdentity() ? union : transform.createTransformedShape(union);
+    }
+
+    private static Path2D.Double ringPath(final double[][] ring) {
+        final Path2D.Double path = new Path2D.Double(Path2D.WIND_NON_ZERO, ring.length + 1);
+        path.moveTo(ring[0][0], ring[0][1]);
+        for (int i = 1; i < ring.length; i++) path.lineTo(ring[i][0], ring[i][1]);
+        path.closePath();
+        return path;
     }
 
     static Raster raster(final Shape raw, final double gap, final int cell) {

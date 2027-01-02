@@ -47,10 +47,17 @@ final class PsdEditRegistry implements AutoCloseable {
         final Entry entry = requireEntry(binding, file);
         Objects.requireNonNull(snapshot, "snapshot");
         final var live = entry.allocation.validatedPath();
-        if (snapshot.path() == null
-                || !live.getParent().equals(snapshot.path().getParent())
-                || live.equals(snapshot.path())
-                || !snapshot.path().equals(snapshot.path().toAbsolutePath().normalize())) {
+        final var allocationDirectory = live.getParent();
+        final var stagePath = snapshot.path();
+        final var stageParent = stagePath == null ? null : stagePath.getParent();
+        final boolean inPrivateRevisionDirectory = stageParent != null
+                && allocationDirectory.equals(stageParent.getParent())
+                && stageParent.getFileName() != null
+                && stageParent.getFileName().toString().startsWith("revision-");
+        if (stagePath == null
+                || !inPrivateRevisionDirectory
+                || live.equals(stagePath)
+                || !stagePath.equals(stagePath.toAbsolutePath().normalize())) {
             throw new SecurityException("PSD revision stage is outside this allocation");
         }
         if (snapshot.size() <= 0

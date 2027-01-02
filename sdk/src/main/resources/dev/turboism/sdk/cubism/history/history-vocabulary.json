@@ -1562,6 +1562,31 @@
     "category": "CORE",
     "operations": [ "SET" ],
     "i18nKey": "history.property.folder-is-opened"
+  }, {
+    "name": "vertexBindings",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.vertex-bindings"
+  }, {
+    "name": "keyformValuesBatch",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.keyform-values-batch"
+  }, {
+    "name": "keyformDrawOrdersBatch",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.keyform-draw-orders-batch"
+  }, {
+    "name": "keyformControlPoints",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.keyform-control-points"
+  }, {
+    "name": "parameterBinding",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.parameter-binding"
   } ],
   "degradations": [ {
     "code": "history.detail.group-truncated",
@@ -3138,6 +3163,34 @@
     "name": "SUMMARY_LIST",
     "arity": -1,
     "i18nKey": "history.value.list-separator"
+  }, {
+    "name": "UNSET",
+    "arity": 0,
+    "i18nKey": "history.value.unset"
+  }, {
+    "name": "TEXTURE_INPUT_NONE",
+    "arity": 0,
+    "i18nKey": "history.value.texture-input.none"
+  }, {
+    "name": "TEXTURE_INPUT_MODEL_IMAGE",
+    "arity": 0,
+    "i18nKey": "history.value.texture-input.model-image"
+  }, {
+    "name": "TEXTURE_INPUT_MODEL_IMAGE_ID",
+    "arity": 1,
+    "i18nKey": "history.value.texture-input.model-image-id"
+  }, {
+    "name": "TEXTURE_INPUT_ATLAS_ID",
+    "arity": 1,
+    "i18nKey": "history.value.texture-input.atlas-id"
+  }, {
+    "name": "PARAMETER_KEYS_SUMMARY",
+    "arity": 3,
+    "i18nKey": "history.value.parameter-keys.summary"
+  }, {
+    "name": "PARAMETER_BINDING_KEYS",
+    "arity": 2,
+    "i18nKey": "history.value.parameter-binding.keys"
   } ],
   "subEditorDomains": [ {
     "domain": "SWING.ATLAS_EDITOR",

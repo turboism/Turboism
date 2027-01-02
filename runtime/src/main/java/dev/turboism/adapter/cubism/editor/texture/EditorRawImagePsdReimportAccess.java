@@ -7,6 +7,7 @@ import dev.turboism.core.io.TempFiles;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorRawImagePsdReplaceSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorRawImagePsdSelectorContract;
+import dev.turboism.psd.PsdFileNames;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.event.PsdTextureReplaceLifecycleEvent;
 import dev.turboism.sdk.cubism.id.RawImageId;
@@ -247,8 +248,8 @@ public final class EditorRawImagePsdReimportAccess {
         }
 
         final Path fileNamePath = grantedPsdFile.getFileName();
-        final String rawFileName = fileNamePath == null ? "reimport.psd" : fileNamePath.toString();
-        final String fileName = rawFileName.isBlank() ? "reimport.psd" : rawFileName;
+        final String rawFileName = fileNamePath == null ? null : fileNamePath.toString();
+        final String fileName = PsdFileNames.safePsdName(rawFileName, PsdFileNames.DEFAULT_REIMPORT_NAME);
 
         if (lifecycleEvents == null || lifecycleEvents.isActiveOnCurrentThread()) {
             return dev.turboism.core.event.DeferredSemanticLifecycleScope.enterIfPresent(
@@ -387,10 +388,10 @@ public final class EditorRawImagePsdReimportAccess {
             }
 
             // Phase 2: off-EDT file verification, bounded staging (<= 512 MiB), and native PSD parse.
-            final Path stagedFile;
+            final BasicFileAttributes attrs;
+            final TempFiles.StagedHandle stagedHandle;
             try {
-                final BasicFileAttributes attrs =
-                        Files.readAttributes(grantedPsdFile, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+                attrs = Files.readAttributes(grantedPsdFile, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
                 if (attrs.isSymbolicLink()
                         || !attrs.isRegularFile()
                         || attrs.size() == 0
@@ -398,13 +399,14 @@ public final class EditorRawImagePsdReimportAccess {
                     return ExecutionOutcome.unobserved(
                             new EditorCommandResult(EditorCommandResult.Status.REJECTED, commandId));
                 }
-                stagedFile = TempFiles.createPath("turboism-psd-reimport-", ".psd");
+                stagedHandle = TempFiles.createPrivateStagedFile("turboism-psd-reimport-", fileName);
             } catch (IOException failure) {
                 return ExecutionOutcome.unobserved(
                         new EditorCommandResult(EditorCommandResult.Status.REJECTED, commandId));
             }
 
-            try {
+            try (TempFiles.StagedHandle stageScope = stagedHandle) {
+                final Path stagedFile = stageScope.path();
                 try {
                     copyBounded(grantedPsdFile, stagedFile, maxStageBytes);
                 } catch (StageRejectedException rejected) {
@@ -414,6 +416,7 @@ public final class EditorRawImagePsdReimportAccess {
                     return ExecutionOutcome.unobserved(
                             new EditorCommandResult(EditorCommandResult.Status.FAILED, commandId));
                 }
+                TempFiles.syncLastModifiedTimeQuietly(stagedFile, attrs.lastModifiedTime());
 
                 final EditorRawImagePsdAccess psdAccess =
                         new EditorRawImagePsdAccess(editorModelResolver, currentGuard, handles);
@@ -441,12 +444,6 @@ public final class EditorRawImagePsdReimportAccess {
                                 incomingLayeredImage,
                                 stagedFile,
                                 commandId));
-            } finally {
-                try {
-                    Files.deleteIfExists(stagedFile);
-                } catch (IOException ignored) {
-                    // Best-effort cleanup of temporary staged copy on the worker thread.
-                }
             }
         }
     }

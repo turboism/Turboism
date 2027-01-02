@@ -29,6 +29,8 @@ import dev.turboism.sdk.cubism.model.Deformers;
 import dev.turboism.sdk.cubism.model.Drawable;
 import dev.turboism.sdk.cubism.model.Drawables;
 import dev.turboism.sdk.cubism.model.FloatSequence;
+import dev.turboism.sdk.cubism.model.Glue;
+import dev.turboism.sdk.cubism.model.GlueId;
 import dev.turboism.sdk.cubism.model.Glues;
 import dev.turboism.sdk.cubism.model.IntSequence;
 import dev.turboism.sdk.cubism.model.Parameter;
@@ -463,6 +465,38 @@ final class McpParameterDomainTest {
         assertEquals(Boolean.TRUE, unbound.get("ok"), unbound.toString());
         assertEquals(Boolean.FALSE, unbound.get("bound"));
         assertEquals(List.of(), model.values.get("ParamA").getParameterBindings());
+    }
+
+    @Test
+    void glueTargetBindingsUsesDirectGlueLookupWithoutScanningParameters() {
+        final FakeModel model = new FakeModel();
+        for (int i = 0; i < 60; i++) {
+            model.add("Param" + i, "P" + i, 0, -30, 30, ParameterType.NORMAL);
+        }
+        final ParameterBindingTarget glueTarget = ParameterBindingTarget.glue(new GlueId("GlueSeam1"));
+        final ParameterBinding expectedBinding = new ParameterBinding(
+                glueTarget,
+                new ParameterId("Param0"),
+                ParameterBindingFamily.KEYFORM_GRID,
+                List.of(
+                        new ParameterBindingPoint(new ParameterBindingPointId("pt-1"), -10f),
+                        new ParameterBindingPoint(new ParameterBindingPointId("pt-2"), 10f)));
+        model.values.get("Param0").bindings.put(glueTarget, expectedBinding);
+
+        model.parameterBindingReadCalls = 0;
+        model.glueBindingReadCalls.clear();
+
+        final List<ParameterBinding> direct = McpParameterSupport.targetBindings(model, glueTarget);
+        final List<ParameterBinding> fromGlue =
+                model.glues().find(new GlueId("GlueSeam1")).getParameterBindings();
+
+        assertEquals(fromGlue, direct);
+        assertEquals(List.of(expectedBinding), direct);
+        assertEquals(
+                0,
+                model.parameterBindingReadCalls,
+                "GLUE targetBindings must not call Parameter.getParameterBindings()");
+        assertEquals(2, model.glueBindingReadCalls.getOrDefault("GlueSeam1", 0));
     }
 
     @Test
@@ -1808,9 +1842,40 @@ final class McpParameterDomainTest {
             return List.copyOf(result);
         }
 
+        private final Map<String, Integer> glueBindingReadCalls = new LinkedHashMap<>();
+
         @Override
         public Glues glues() {
-            return null;
+            return new Glues() {
+                @Override
+                public List<Glue> all() {
+                    return List.of();
+                }
+
+                @Override
+                public Glue find(final GlueId id) {
+                    return new FakeGlue(FakeModel.this, id);
+                }
+            };
+        }
+
+        private List<ParameterBinding> bindingsForGlue(final GlueId id) {
+            glueBindingReadCalls.merge(id.value(), 1, Integer::sum);
+            final RuntimeException failure = targetBindingReadFailures.get(ParameterBindingTarget.glue(id));
+            if (failure != null) throw failure;
+            final List<ParameterBinding> result = new ArrayList<>();
+            for (String paramId : order) {
+                for (ParameterBinding binding : values.get(paramId).bindings.values()) {
+                    if (binding.target().type() == ParameterBindingTargetType.GLUE
+                            && binding.target().id().equals(id.value())) {
+                        result.add(binding);
+                    }
+                }
+            }
+            if (reverseTargetBindingOrder) {
+                java.util.Collections.reverse(result);
+            }
+            return List.copyOf(result);
         }
 
         @Override
@@ -2174,6 +2239,41 @@ final class McpParameterDomainTest {
         @Override
         public List<ParameterBinding> getParameterBindings() {
             return owner.bindingsForDeformer(id);
+        }
+    }
+
+    private static final class FakeGlue implements Glue {
+        private final FakeModel owner;
+        private final GlueId id;
+
+        private FakeGlue(final FakeModel owner, final GlueId id) {
+            this.owner = owner;
+            this.id = id;
+        }
+
+        @Override
+        public GlueId id() {
+            return id;
+        }
+
+        @Override
+        public int drawableA() {
+            return -1;
+        }
+
+        @Override
+        public int drawableB() {
+            return -1;
+        }
+
+        @Override
+        public IntSequence parameters() {
+            return EMPTY_INTS;
+        }
+
+        @Override
+        public List<ParameterBinding> getParameterBindings() {
+            return owner.bindingsForGlue(id);
         }
     }
 }

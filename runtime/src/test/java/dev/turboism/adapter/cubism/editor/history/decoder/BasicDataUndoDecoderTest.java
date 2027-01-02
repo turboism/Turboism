@@ -606,6 +606,68 @@ class BasicDataUndoDecoderTest {
     }
 
     @Test
+    void decodesTrackFormAnimationLiveFormEditEffectThroughSecondaryLiveHost() {
+        final VerifiedMemberResolver resolver = fullResolver(true);
+        final FormAnimationSetDouble liveAnim = new FormAnimationSetDouble(new java.util.HashMap<>());
+        final FormEditEffectDouble liveEffect = new FormEditEffectDouble(true, true, true);
+        final ModelTrackSourceDouble modelTrack =
+                new ModelTrackSourceDouble(new HostGuid("track-live-1"), "ModelTrack", liveAnim, liveEffect);
+        final TrackFormAnimationDouble before =
+                new TrackFormAnimationDouble(modelTrack, liveAnim, new FormEditEffectDouble(true, false, false));
+
+        final var result =
+                decode(resolver, new SimpleEntryDouble(before, before, null), "Toggle Live Form Edit Effect", true);
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, result.outcome());
+        final var detail = result.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, detail.detailLevel());
+        final var props = changesByProperty(detail.changes());
+        assertEquals(Set.of("formEditEffect"), props.keySet());
+        assertChange(
+                props,
+                "formEditEffect",
+                HistoryVocabulary.encodeValueToken(
+                        "FORM_EDIT_EFFECT_SUMMARY",
+                        HistoryVocabulary.encodeBoolean(true),
+                        HistoryVocabulary.encodeBoolean(false),
+                        HistoryVocabulary.encodeBoolean(false)),
+                HistoryVocabulary.encodeValueToken(
+                        "FORM_EDIT_EFFECT_SUMMARY",
+                        HistoryVocabulary.encodeBoolean(true),
+                        HistoryVocabulary.encodeBoolean(true),
+                        HistoryVocabulary.encodeBoolean(true)));
+    }
+
+    @Test
+    void decodesTrackFormAnimationLivePostStateSkipsFormEditGuardForNonModelTrack() {
+        final VerifiedMemberResolver resolver = fullResolver(true);
+        final TrackSourceDouble nonModelTrack =
+                new TrackSourceDouble(new HostGuid("track-non-model-live"), "SoundTrack");
+        final TrackFormAnimationDouble beforeWithEffect = new TrackFormAnimationDouble(
+                nonModelTrack,
+                new FormAnimationSetDouble(new java.util.HashMap<>()),
+                new FormEditEffectDouble(true, false, false));
+
+        final var result = decode(
+                resolver,
+                new SimpleEntryDouble(beforeWithEffect, beforeWithEffect, null),
+                "Non-Model Track Form Edit",
+                true);
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, result.outcome());
+        final var detail = result.detail().orElseThrow();
+        final var props = changesByProperty(detail.changes());
+        assertEquals(Set.of("formEditEffect"), props.keySet());
+        final HistoryChange effectChange = props.get("formEditEffect");
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken(
+                        "FORM_EDIT_EFFECT_SUMMARY",
+                        HistoryVocabulary.encodeBoolean(true),
+                        HistoryVocabulary.encodeBoolean(false),
+                        HistoryVocabulary.encodeBoolean(false))),
+                effectChange.before());
+        assertEquals(Optional.empty(), effectChange.after());
+    }
+
+    @Test
     void nonTipBasicDataEntryWithoutRedoDataDegradesToTargetOnlyPartial() {
         final ArtPathSourceDouble target = new ArtPathSourceDouble(
                 new HostId("ArtPath1"),
@@ -1178,15 +1240,16 @@ class BasicDataUndoDecoderTest {
                 TrackSourceDouble.class,
                 "getInternalOffset",
                 "()I"));
-        s.add(StaticSelector.classSelector("cubism.editor-model.track-model.class", internal(TrackSourceDouble.class)));
+        s.add(StaticSelector.classSelector(
+                "cubism.editor-model.track-model.class", internal(ModelTrackSourceDouble.class)));
         s.add(method(
                 "cubism.editor-model.track-model.form-animation-set",
-                TrackSourceDouble.class,
+                ModelTrackSourceDouble.class,
                 "getFormAnimationSet",
                 "()Ljava/lang/Object;"));
         s.add(method(
                 "cubism.editor-model.track-model.form-edit",
-                TrackSourceDouble.class,
+                ModelTrackSourceDouble.class,
                 "getFormEditEffect",
                 desc(FormEditEffectDouble.class)));
         s.add(method(
@@ -2085,7 +2148,7 @@ class BasicDataUndoDecoderTest {
         }
     }
 
-    public static final class TrackSourceDouble {
+    public static class TrackSourceDouble {
         private final HostGuid guid;
         private final String name;
         private final boolean visible;
@@ -2156,13 +2219,28 @@ class BasicDataUndoDecoderTest {
         public int getInternalOffset() {
             return internalOffset;
         }
+    }
+
+    public static final class ModelTrackSourceDouble extends TrackSourceDouble {
+        private final Object formAnimationSet;
+        private final FormEditEffectDouble formEditEffect;
+
+        ModelTrackSourceDouble(
+                final HostGuid guid,
+                final String name,
+                final Object formAnimationSet,
+                final FormEditEffectDouble formEditEffect) {
+            super(guid, name);
+            this.formAnimationSet = formAnimationSet;
+            this.formEditEffect = formEditEffect;
+        }
 
         public Object getFormAnimationSet() {
-            return null;
+            return formAnimationSet;
         }
 
         public FormEditEffectDouble getFormEditEffect() {
-            return null;
+            return formEditEffect;
         }
     }
 

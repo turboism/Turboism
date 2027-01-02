@@ -549,6 +549,283 @@ final class VerifiedShapeCopyPasteHostBridgeTest {
         assertEquals(List.of(new FakeConstraint("morphA", "paramX", 0.5f, 0.2f)), dstSet.constraints);
     }
 
+    @Test
+    void flatDeformerBatchPasteCoalescesModelInstanceUpdatesToOncePerModelSourceAndSkipsNullModelSource() {
+        final FakeHost host = new FakeHost();
+        final FakeModelSource sharedModelA = new FakeModelSource();
+        final FakeModelSource sharedModelB = new FakeModelSource();
+        final FakeWarpDeformer srcW = new FakeWarpDeformer("guid-sw", List.of("w1", "w2"), new float[] {1f});
+        final FakeWarpDeformer dstW1 = new FakeWarpDeformer("guid-dw1", List.of("w1", "w2"), new float[] {1f});
+        final FakeWarpDeformer dstW2 = new FakeWarpDeformer("guid-dw2", List.of("w1", "w2"), new float[] {1f});
+        final FakeWarpDeformer dstW3 = new FakeWarpDeformer("guid-dw3", List.of("w1", "w2"), new float[] {1f});
+        final FakeWarpDeformer dstWNull = new FakeWarpDeformer("guid-dwn", List.of("w1", "w2"), new float[] {1f});
+        final FakeArtMesh srcM = new FakeArtMesh("guid-sm", List.of("m1"), new float[] {1f});
+        final FakeArtMesh dstM = new FakeArtMesh("guid-dm", List.of("m1"), new float[] {1f});
+        dstW1.source.modelSource = sharedModelA;
+        dstW2.source.modelSource = sharedModelA;
+        dstW3.source.modelSource = sharedModelB;
+        dstWNull.source.modelSource = null;
+        dstM.source.modelSource = sharedModelA;
+        host.objects.put("srcW", srcW);
+        host.objects.put("dstW1", dstW1);
+        host.objects.put("dstW2", dstW2);
+        host.objects.put("dstW3", dstW3);
+        host.objects.put("dstWNull", dstWNull);
+        host.objects.put("srcM", srcM);
+        host.objects.put("dstM", dstM);
+        final VerifiedShapeCopyPasteService service = host.service("5.3.05");
+        final ShapeCopySnapshot snapshot = service.copyShapes(List.of("srcW", "srcM"));
+
+        final ShapePasteAttributeFilter filter =
+                new ShapePasteAttributeFilter(true, false, true, true, true, true, true, true, true, true, true);
+        // Non-mirrored selective paste across 4 deformers (2 on modelA, 1 on modelB, 1 null) + 1 ArtMesh
+        final ShapeCopyPasteResult nonMirrored = service.mappedPaste(new ShapeMappedPasteRequest(
+                snapshot.sessionId(),
+                List.of(
+                        new ShapeMappedPastePair("srcW", "dstW1"),
+                        new ShapeMappedPastePair("srcW", "dstW2"),
+                        new ShapeMappedPastePair("srcW", "dstW3"),
+                        new ShapeMappedPastePair("srcW", "dstWNull"),
+                        new ShapeMappedPastePair("srcM", "dstM")),
+                0.75f,
+                false,
+                filter,
+                ShapeMirrorPasteConfig.disabled()));
+
+        assertEquals(Status.EXECUTED, nonMirrored.status());
+        assertEquals(1, host.undoGroupCount);
+        assertEquals(5, host.lastCommittedUndoGroup.undoables.size());
+        assertEquals(1, sharedModelA.updateCount, "flat deformers on modelA must coalesce to 1 refresh");
+        assertEquals(1, sharedModelB.updateCount, "distinct modelB must refresh once");
+
+        // Mirrored paste on flat (non-nested) deformers also coalesces to 1 refresh per modelSource
+        sharedModelA.updateCount = 0;
+        sharedModelB.updateCount = 0;
+        final ShapeMirrorPasteConfig mirror = new ShapeMirrorPasteConfig(true, MirrorAxis.HORIZONTAL, 0.0f, true, true);
+        final ShapeCopyPasteResult mirrored = service.mappedPaste(new ShapeMappedPasteRequest(
+                snapshot.sessionId(),
+                List.of(
+                        new ShapeMappedPastePair("srcW", "dstW1"),
+                        new ShapeMappedPastePair("srcW", "dstW2"),
+                        new ShapeMappedPastePair("srcW", "dstW3"),
+                        new ShapeMappedPastePair("srcW", "dstWNull")),
+                0.5f,
+                false,
+                filter,
+                mirror));
+
+        assertEquals(Status.EXECUTED, mirrored.status());
+        assertEquals(1, sharedModelA.updateCount, "mirrored flat deformers on modelA must coalesce to 1 refresh");
+        assertEquals(1, sharedModelB.updateCount, "mirrored flat deformer on modelB must refresh once");
+    }
+
+    @Test
+    void nestedDeformerMirroredPasteRefreshesOncePerHierarchyLayerAndMatchesPerDeformerRefresh() {
+        // Run the exact same nested hierarchy (root -> midA/midB -> leafA, plus root -> skippedMid -> deepLeaf,
+        // plus ArtMesh under leafA) in both coalesced mode and per-deformer fallback mode, passed in reverse order,
+        // and verify bit-for-bit identical final mirrored forms and exact per-layer refresh count.
+        final NestedHierarchyScenario coalesced = runNestedMirroredScenario(true);
+        final NestedHierarchyScenario fallback = runNestedMirroredScenario(false);
+
+        // Coalesced: 3 topological layers (layer 0: root; layer 1: midA, midB, deepLeaf; layer 2: leafA) => 3 refreshes
+        // Wait: deepLeaf's only in-batch ancestor is root (skippedMid is NOT in batch), so deepLeaf is layer 1!
+        assertEquals(3, coalesced.modelSource.updateCount, "must refresh once per topological depth layer");
+        // Fallback (per-deformer): 5 deformers => 5 refreshes
+        assertEquals(5, fallback.modelSource.updateCount, "fallback must refresh once per deformer");
+
+        // Every target's final applied mirrored points must match per-deformer refresh point-for-point!
+        assertEquals(fallback.root.currentKeyform.lastAppliedPoints, coalesced.root.currentKeyform.lastAppliedPoints);
+        assertEquals(fallback.midA.currentKeyform.lastAppliedPoints, coalesced.midA.currentKeyform.lastAppliedPoints);
+        assertEquals(fallback.midB.currentKeyform.lastAppliedPoints, coalesced.midB.currentKeyform.lastAppliedPoints);
+        assertEquals(fallback.leafA.currentKeyform.lastAppliedPoints, coalesced.leafA.currentKeyform.lastAppliedPoints);
+        assertEquals(
+                fallback.deepLeaf.currentKeyform.lastAppliedPoints,
+                coalesced.deepLeaf.currentKeyform.lastAppliedPoints);
+        assertEquals(
+                fallback.childMesh.currentKeyform.lastAppliedPoints,
+                coalesced.childMesh.currentKeyform.lastAppliedPoints);
+        assertTrue(coalesced.leafA.currentKeyform.lastAppliedPoints.get(0).contains("parent=midA:root:srcRoot"));
+        assertTrue(coalesced.deepLeaf.currentKeyform.lastAppliedPoints.get(0).contains("parent=skipped:root:srcRoot"));
+        assertTrue(
+                coalesced.childMesh.currentKeyform.lastAppliedPoints.get(0).contains("parent=leafA:midA:root:srcRoot"));
+    }
+
+    private NestedHierarchyScenario runNestedMirroredScenario(final boolean authorizeParentQuery) {
+        final FakeHost host = new FakeHost();
+        final FakeModelSource modelSource = new FakeModelSource();
+
+        final FakeWarpDeformer srcRoot = new FakeWarpDeformer("srcRoot", List.of("srcRoot"), new float[] {1f});
+        final FakeWarpDeformer srcMidA = new FakeWarpDeformer("srcMidA", List.of("srcMidA"), new float[] {1f});
+        final FakeRotationDeformer srcMidB = new FakeRotationDeformer("srcMidB", List.of("srcMidB"), new float[] {1f});
+        final FakeWarpDeformer srcLeafA = new FakeWarpDeformer("srcLeafA", List.of("srcLeafA"), new float[] {1f});
+        final FakeWarpDeformer srcDeepLeaf =
+                new FakeWarpDeformer("srcDeepLeaf", List.of("srcDeepLeaf"), new float[] {1f});
+        final FakeArtMesh srcMesh = new FakeArtMesh("srcMesh", List.of("srcMesh"), new float[] {1f});
+
+        final FakeWarpDeformer root = new FakeWarpDeformer("root", List.of("initRoot"), new float[] {1f});
+        final FakeWarpDeformer midA = new FakeWarpDeformer("midA", List.of("initMidA"), new float[] {1f});
+        final FakeRotationDeformer midB = new FakeRotationDeformer("midB", List.of("initMidB"), new float[] {1f});
+        final FakeWarpDeformer leafA = new FakeWarpDeformer("leafA", List.of("initLeafA"), new float[] {1f});
+        final FakeWarpDeformer skippedMid = new FakeWarpDeformer("skipped", List.of("initSkipped"), new float[] {1f});
+        final FakeWarpDeformer deepLeaf = new FakeWarpDeformer("deepLeaf", List.of("initDeepLeaf"), new float[] {1f});
+        final FakeArtMesh childMesh = new FakeArtMesh("childMesh", List.of("initMesh"), new float[] {1f});
+
+        for (final FakeControllable c : List.of(root, midA, midB, leafA, skippedMid, deepLeaf, childMesh)) {
+            c.source.modelSource = modelSource;
+            modelSource.registeredObjects.add(c);
+        }
+        midA.setParentDeformer(root);
+        midB.setParentDeformer(root);
+        leafA.setParentDeformer(midA);
+        skippedMid.setParentDeformer(root);
+        deepLeaf.setParentDeformer(skippedMid);
+        childMesh.setParentDeformer(leafA);
+        modelSource.updateModelInstances();
+        modelSource.updateCount = 0;
+
+        host.objects.put("srcRoot", srcRoot);
+        host.objects.put("srcMidA", srcMidA);
+        host.objects.put("srcMidB", srcMidB);
+        host.objects.put("srcLeafA", srcLeafA);
+        host.objects.put("srcDeepLeaf", srcDeepLeaf);
+        host.objects.put("srcMesh", srcMesh);
+        host.objects.put("root", root);
+        host.objects.put("midA", midA);
+        host.objects.put("midB", midB);
+        host.objects.put("leafA", leafA);
+        host.objects.put("deepLeaf", deepLeaf);
+        host.objects.put("childMesh", childMesh);
+
+        final VerifiedShapeCopyPasteService service =
+                authorizeParentQuery ? host.service("5.3.05") : host.serviceWithoutParentDeformerQuery("5.3.05");
+        final ShapeCopySnapshot snapshot =
+                service.copyShapes(List.of("srcRoot", "srcMidA", "srcMidB", "srcLeafA", "srcDeepLeaf", "srcMesh"));
+        // For fallback comparison, pass top-down order so per-deformer refresh computes parent before child;
+        // for coalesced mode, pass reversed/shuffled order to prove topological sorting works regardless of input
+        // order!
+        final List<ShapeMappedPastePair> pairs = authorizeParentQuery
+                ? List.of(
+                        new ShapeMappedPastePair("srcMesh", "childMesh"),
+                        new ShapeMappedPastePair("srcLeafA", "leafA"),
+                        new ShapeMappedPastePair("srcDeepLeaf", "deepLeaf"),
+                        new ShapeMappedPastePair("srcMidB", "midB"),
+                        new ShapeMappedPastePair("srcMidA", "midA"),
+                        new ShapeMappedPastePair("srcRoot", "root"))
+                : List.of(
+                        new ShapeMappedPastePair("srcRoot", "root"),
+                        new ShapeMappedPastePair("srcMidA", "midA"),
+                        new ShapeMappedPastePair("srcMidB", "midB"),
+                        new ShapeMappedPastePair("srcLeafA", "leafA"),
+                        new ShapeMappedPastePair("srcDeepLeaf", "deepLeaf"),
+                        new ShapeMappedPastePair("srcMesh", "childMesh"));
+
+        final ShapeMirrorPasteConfig mirror = new ShapeMirrorPasteConfig(true, MirrorAxis.HORIZONTAL, 0.0f, true, true);
+        final ShapeCopyPasteResult result = service.mappedPaste(new ShapeMappedPasteRequest(
+                snapshot.sessionId(), pairs, 1.0f, false, ShapePasteAttributeFilter.all(), mirror));
+
+        assertEquals(Status.EXECUTED, result.status());
+        assertEquals(1, host.undoGroupCount);
+        assertEquals(6, host.lastCommittedUndoGroup.undoables.size());
+        return new NestedHierarchyScenario(modelSource, root, midA, midB, leafA, deepLeaf, childMesh);
+    }
+
+    private record NestedHierarchyScenario(
+            FakeModelSource modelSource,
+            FakeWarpDeformer root,
+            FakeWarpDeformer midA,
+            FakeRotationDeformer midB,
+            FakeWarpDeformer leafA,
+            FakeWarpDeformer deepLeaf,
+            FakeArtMesh childMesh) {}
+
+    @Test
+    void optionDescriptorCacheReusesPerKindAndIsolatesMorphTargets() {
+        final FakeHost host = new FakeHost();
+        final FakeArtMesh srcNormal = new FakeArtMesh("guid-sn", List.of("v1"), new float[] {1f});
+        final FakeArtMesh srcMorph = new FakeArtMesh("guid-sm", List.of("v1"), new float[] {1f});
+        final FakeWarpDeformer srcWarp = new FakeWarpDeformer("guid-sw", List.of("w1"), new float[] {1f});
+        final FakeArtMesh dstNormal1 = new FakeArtMesh("guid-dn1", List.of("v1"), new float[] {1f});
+        final FakeArtMesh dstNormal2 = new FakeArtMesh("guid-dn2", List.of("v1"), new float[] {1f});
+        final FakeArtMesh dstMorph1 = new FakeArtMesh("guid-dm1", List.of("v1"), new float[] {1f});
+        final FakeArtMesh dstMorph2 = new FakeArtMesh("guid-dm2", List.of("v1"), new float[] {1f});
+        final FakeWarpDeformer dstWarp1 = new FakeWarpDeformer("guid-dw1", List.of("w1"), new float[] {1f});
+        final FakeWarpDeformer dstWarp2 = new FakeWarpDeformer("guid-dw2", List.of("w1"), new float[] {1f});
+        host.objects.put("srcNormal", srcNormal);
+        host.objects.put("srcMorph", srcMorph);
+        host.objects.put("srcWarp", srcWarp);
+        host.objects.put("dstNormal1", dstNormal1);
+        host.objects.put("dstNormal2", dstNormal2);
+        host.objects.put("dstMorph1", dstMorph1);
+        host.objects.put("dstMorph2", dstMorph2);
+        host.objects.put("dstWarp1", dstWarp1);
+        host.objects.put("dstWarp2", dstWarp2);
+        final VerifiedShapeCopyPasteService service = host.service("5.3.05");
+
+        srcMorph.morphTargetCopy = true;
+        final ShapeCopySnapshot snapshot = service.copyShapes(List.of("srcNormal", "srcMorph", "srcWarp"));
+
+        FakePasteOption.constructedCount = 0;
+        final ShapePasteAttributeFilter filter =
+                new ShapePasteAttributeFilter(true, false, true, true, true, true, true, true, true, true, true);
+        final ShapeCopyPasteResult result = service.mappedPaste(new ShapeMappedPasteRequest(
+                snapshot.sessionId(),
+                List.of(
+                        new ShapeMappedPastePair("srcNormal", "dstNormal1"),
+                        new ShapeMappedPastePair("srcMorph", "dstMorph1"),
+                        new ShapeMappedPastePair("srcNormal", "dstNormal2"),
+                        new ShapeMappedPastePair("srcMorph", "dstMorph2"),
+                        new ShapeMappedPastePair("srcWarp", "dstWarp1"),
+                        new ShapeMappedPastePair("srcWarp", "dstWarp2")),
+                0.5f,
+                false,
+                filter,
+                ShapeMirrorPasteConfig.disabled()));
+
+        assertEquals(Status.EXECUTED, result.status());
+        // 6 targets across 3 distinct (ShapeObjectKind, isMorphTarget) keys:
+        // (ART_MESH, false), (ART_MESH, true), (WARP_DEFORMER, false)
+        assertEquals(3, FakePasteOption.constructedCount, "must construct exactly 1 optionDescriptor per cache key");
+        assertSame(dstNormal1.currentKeyform.lastOption, dstNormal2.currentKeyform.lastOption);
+        assertSame(dstMorph1.currentKeyform.lastOption, dstMorph2.currentKeyform.lastOption);
+        assertSame(dstWarp1.currentKeyform.lastOption, dstWarp2.currentKeyform.lastOption);
+        assertNotSame(dstNormal1.currentKeyform.lastOption, dstMorph1.currentKeyform.lastOption);
+        assertFalse(dstNormal1.currentKeyform.lastOption.nonMorphDisabled, "non-morph descriptor must not be polluted");
+        assertTrue(dstMorph1.currentKeyform.lastOption.nonMorphDisabled, "morph descriptor must disable non-morph");
+        assertEquals(
+                1,
+                dstMorph1.currentKeyform.lastOption.disableNonMorphCalls,
+                "disableNonMorph must only be invoked once on cache entry initialization");
+    }
+
+    @Test
+    void selectivePasteMidBatchFailureRollsBackSingleUndoGroup() {
+        final FakeHost host = new FakeHost();
+        final FakeWarpDeformer src = new FakeWarpDeformer("guid-sw", List.of("w1"), new float[] {1f});
+        final FakeWarpDeformer dst1 = new FakeWarpDeformer("guid-dw1", List.of("w1"), new float[] {1f});
+        final FakeWarpDeformer dst2 = new FakeWarpDeformer("guid-dw2", List.of("w1"), new float[] {1f});
+        dst2.currentKeyform.failOnApplyBlending = true;
+        host.objects.put("src", src);
+        host.objects.put("dst1", dst1);
+        host.objects.put("dst2", dst2);
+        final VerifiedShapeCopyPasteService service = host.service("5.3.05");
+        final ShapeCopySnapshot snapshot = service.copyShapes(List.of("src"));
+
+        final ShapePasteAttributeFilter filter =
+                new ShapePasteAttributeFilter(true, false, true, true, true, true, true, true, true, true, true);
+        assertThrows(
+                RuntimeException.class,
+                () -> service.blendPaste(new ShapeBlendPasteRequest(
+                        snapshot.sessionId(),
+                        List.of("dst1", "dst2"),
+                        0.5f,
+                        false,
+                        filter,
+                        ShapeMirrorPasteConfig.disabled())));
+        assertEquals(1, host.undoGroupCount);
+        assertTrue(host.rolledBack, "mid-batch exception must roll back the single GroupUndo");
+        assertFalse(dst1.mutated, "rollback must undo earlier target mutations");
+    }
+
     static final class FakeHost {
         final Map<String, Object> objects = new LinkedHashMap<>();
         final Map<Object, Object> constraintSets = new LinkedHashMap<>();
@@ -563,12 +840,25 @@ final class VerifiedShapeCopyPasteHostBridgeTest {
 
         VerifiedShapeCopyPasteHostBridge bridge(final String cubismVersion) {
             return new VerifiedShapeCopyPasteHostBridge(
-                    resolver(cubismVersion, ShapeCopyPasteVerificationManifest.ADAPTER_SLICE_ID_V5_3, true, true),
+                    resolver(cubismVersion, ShapeCopyPasteVerificationManifest.ADAPTER_SLICE_ID_V5_3, true, true, true),
                     modelingSession(cubismVersion));
         }
 
         VerifiedShapeCopyPasteService service(final String cubismVersion) {
             return new VerifiedShapeCopyPasteService(bridge(cubismVersion), DIRECT_RUNNER);
+        }
+
+        VerifiedShapeCopyPasteService serviceWithoutParentDeformerQuery(final String cubismVersion) {
+            return new VerifiedShapeCopyPasteService(
+                    new VerifiedShapeCopyPasteHostBridge(
+                            resolver(
+                                    cubismVersion,
+                                    ShapeCopyPasteVerificationManifest.ADAPTER_SLICE_ID_V5_3,
+                                    true,
+                                    true,
+                                    false),
+                            modelingSession(cubismVersion)),
+                    DIRECT_RUNNER);
         }
 
         VerifiedShapeCopyPasteService serviceV52(final String cubismVersion) {
@@ -578,7 +868,8 @@ final class VerifiedShapeCopyPasteHostBridgeTest {
                                     cubismVersion,
                                     ShapeCopyPasteVerificationManifest.ADAPTER_SLICE_ID_V5_2,
                                     true,
-                                    false),
+                                    false,
+                                    true),
                             modelingSession(cubismVersion)),
                     DIRECT_RUNNER);
         }
@@ -589,6 +880,7 @@ final class VerifiedShapeCopyPasteHostBridgeTest {
                             resolver(
                                     cubismVersion,
                                     ShapeCopyPasteVerificationManifest.ADAPTER_SLICE_ID_V5_0,
+                                    false,
                                     false,
                                     false),
                             modelingSession(cubismVersion)),
@@ -649,7 +941,11 @@ final class VerifiedShapeCopyPasteHostBridgeTest {
         }
 
         private VerifiedMemberResolver resolver(
-                final String cubismVersion, final String sliceId, final boolean includeV52, final boolean includeV53) {
+                final String cubismVersion,
+                final String sliceId,
+                final boolean includeV52,
+                final boolean includeV53,
+                final boolean includeParentDeformerQuery) {
             final String util = internal(FakeCopyUtil.class);
             final String controllable = internal(FakeControllable.class);
             final String controllableSource = internal(FakeControllableSource.class);
@@ -858,6 +1154,14 @@ final class VerifiedShapeCopyPasteHostBridgeTest {
                                 "updateModelInstances",
                                 "()V",
                                 PUBLIC)));
+                if (includeParentDeformerQuery) {
+                    selectors.add(StaticSelector.method(
+                            VerifiedShapeCopyPasteHostBridge.ALIAS_V52_CONTROLLABLE_SOURCE_GET_ALL_PARENT_DEFORMERS,
+                            controllableSource,
+                            "getAllParentDeformers",
+                            "()Ljava/lang/Iterable;",
+                            PUBLIC));
+                }
                 if (!includeV53) {
                     selectors.addAll(List.of(
                             StaticSelector.constructor(
@@ -1047,17 +1351,35 @@ final class VerifiedShapeCopyPasteHostBridgeTest {
 
     public static final class FakeModelSource {
         int updateCount;
+        final List<FakeControllable> registeredObjects = new ArrayList<>();
 
         public void updateModelInstances() {
             updateCount++;
+            // Recompute published world transforms top-down for any registered objects
+            for (final FakeControllable obj : registeredObjects) {
+                obj.publishedWorldTransform = computeWorldTransform(obj);
+            }
+        }
+
+        private static String computeWorldTransform(final FakeControllable obj) {
+            final String local = obj.currentKeyform != null && !obj.currentKeyform.lastAppliedPoints.isEmpty()
+                    ? obj.currentKeyform.lastAppliedPoints.get(0)
+                    : obj.guid;
+            final FakeControllable parent = obj.parentDeformer;
+            if (parent == null) {
+                return obj.guid + ":" + local;
+            }
+            return obj.guid + ":" + computeWorldTransform(parent);
         }
     }
 
     public static final class FakeControllableSource {
+        private final FakeControllable owner;
         private final FakeControllableHandler handler;
-        final FakeModelSource modelSource = new FakeModelSource();
+        FakeModelSource modelSource = new FakeModelSource();
 
-        FakeControllableSource(final FakeControllableHandler handler) {
+        FakeControllableSource(final FakeControllable owner, final FakeControllableHandler handler) {
+            this.owner = owner;
             this.handler = handler;
         }
 
@@ -1067,6 +1389,16 @@ final class VerifiedShapeCopyPasteHostBridgeTest {
 
         public FakeModelSource getModelSource() {
             return modelSource;
+        }
+
+        public Iterable<FakeControllableSource> getAllParentDeformers() {
+            final List<FakeControllableSource> ancestors = new ArrayList<>();
+            FakeControllable cursor = owner.parentDeformer;
+            while (cursor != null) {
+                ancestors.add(cursor.source);
+                cursor = cursor.parentDeformer;
+            }
+            return ancestors;
         }
     }
 
@@ -1078,17 +1410,24 @@ final class VerifiedShapeCopyPasteHostBridgeTest {
         final float[] weights;
         final FakeControllableHandler handler;
         final FakeControllableSource source;
+        FakeControllable parentDeformer;
+        String publishedWorldTransform = "root";
+        boolean morphTargetCopy;
         boolean mutated;
         boolean keyformOverwritten;
 
         FakeControllable(final String guid, final List<String> points, final float[] weights) {
             this.guid = guid;
             this.form = new FakeForm(points);
-            this.currentKeyform = new FakeForm(points);
+            this.currentKeyform = new FakeForm(points, this);
             this.interpolatedForm = new FakeForm(points);
             this.weights = weights;
             this.handler = new FakeControllableHandler(this);
-            this.source = new FakeControllableSource(handler);
+            this.source = new FakeControllableSource(this, handler);
+        }
+
+        void setParentDeformer(final FakeControllable parent) {
+            this.parentDeformer = parent;
         }
 
         public FakeForm getCalculatedForm() {
@@ -1150,13 +1489,21 @@ final class VerifiedShapeCopyPasteHostBridgeTest {
 
     public static final class FakeForm {
         final List<String> points;
+        private final FakeControllable owner;
         int interpolateCalls;
         int applyBlendingCalls;
         float lastBlendWeight;
         FakePasteOption lastOption;
+        List<String> lastAppliedPoints = List.of();
+        boolean failOnApplyBlending;
 
         FakeForm(final List<String> points) {
+            this(points, null);
+        }
+
+        FakeForm(final List<String> points, final FakeControllable owner) {
             this.points = List.copyOf(points);
+            this.owner = owner;
         }
 
         public List<String> getAllPointRef() {
@@ -1173,9 +1520,16 @@ final class VerifiedShapeCopyPasteHostBridgeTest {
                 final float[] weights,
                 final FakePasteOption option,
                 final FakeForm baseForm) {
+            if (failOnApplyBlending) {
+                throw new IllegalStateException("Simulated applyBlending failure");
+            }
             applyBlendingCalls++;
             lastBlendWeight = weight;
             lastOption = option;
+            lastAppliedPoints = List.copyOf(sourceForm.points);
+            if (owner != null) {
+                owner.mutated = true;
+            }
         }
     }
 
@@ -1264,11 +1618,14 @@ final class VerifiedShapeCopyPasteHostBridgeTest {
     }
 
     public static final class FakePasteOption {
+        static int constructedCount;
         final List<FakePasteItem> items;
         boolean nonMorphDisabled;
+        int disableNonMorphCalls;
 
         @SuppressWarnings("unchecked")
         public FakePasteOption(final List<?> items) {
+            constructedCount++;
             this.items = List.copyOf((List<FakePasteItem>) items);
         }
 
@@ -1282,6 +1639,7 @@ final class VerifiedShapeCopyPasteHostBridgeTest {
         }
 
         public void disableNonMorph() {
+            disableNonMorphCalls++;
             nonMorphDisabled = true;
         }
 
@@ -1324,6 +1682,14 @@ final class VerifiedShapeCopyPasteHostBridgeTest {
 
         public FakeForm getMirroredForm(final FakePasteOption option, final FakeControllable target) {
             getMirroredFormCalls++;
+            if (target != null && target.parentDeformer != null) {
+                final String parentWorld = target.parentDeformer.publishedWorldTransform;
+                final List<String> mirrored = new ArrayList<>(form.points.size());
+                for (final String p : form.points) {
+                    mirrored.add(p + "@parent=" + parentWorld);
+                }
+                return new FakeForm(mirrored);
+            }
             return new FakeForm(form.points);
         }
 
@@ -1344,7 +1710,7 @@ final class VerifiedShapeCopyPasteHostBridgeTest {
         boolean lastV52Overwrite;
 
         public FakeCopyData copyOne(final FakeControllable target) {
-            return new FakeCopyData(target.form, target.weights, nextIsMorphTarget);
+            return new FakeCopyData(target.form, target.weights, nextIsMorphTarget || target.morphTargetCopy);
         }
 
         public void blendPaste(

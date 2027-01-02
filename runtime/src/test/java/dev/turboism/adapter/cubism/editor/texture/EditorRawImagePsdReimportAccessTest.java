@@ -54,6 +54,9 @@ public class EditorRawImagePsdReimportAccessTest {
     void replacesMatchedRawImagesStagesRegularFileAndCleansUpStage(@TempDir final Path temp) throws Exception {
         final Path psd = temp.resolve("updated-character.psd");
         Files.writeString(psd, "8BPS-fake-psd-payload");
+        final java.nio.file.attribute.FileTime expectedMtime =
+                java.nio.file.attribute.FileTime.fromMillis(1_700_000_987_000L);
+        Files.setLastModifiedTime(psd, expectedMtime);
 
         final var app = new EditorRawImagePsdReplaceNativeFixture.SyntheticAppController();
         final var document = new EditorRawImagePsdReplaceNativeFixture.SyntheticDocument(
@@ -78,11 +81,113 @@ public class EditorRawImagePsdReimportAccessTest {
         assertSame(document, SyntheticReplaceProcess.lastDocument);
         assertEquals(List.of(target1, target2), SyntheticReplaceProcess.lastTargets);
         assertEquals("updated-character.psd", SyntheticPsdParser.lastConstructedName);
+        assertEquals("updated-character.psd", SyntheticPsdParser.lastParsedFile.getName());
+        assertEquals("updated-character.psd", SyntheticReplaceProcess.lastStage.getName());
+        assertEquals(expectedMtime.toMillis(), SyntheticPsdParser.lastParsedLastModified);
+        assertEquals(expectedMtime.toMillis(), SyntheticReplaceProcess.lastStageLastModified);
+        assertTrue(
+                SyntheticReplaceProcess.lastStage.getParentFile().getName().startsWith("turboism-psd-reimport-"),
+                "staged file must reside inside a private turboism-psd-reimport-* directory");
         assertNotEquals(psd.toFile(), SyntheticReplaceProcess.lastStage);
         assertFalse(
                 SyntheticReplaceProcess.lastStage.exists(),
                 "temporary staged PSD must be deleted after native replace completes");
+        assertFalse(
+                SyntheticReplaceProcess.lastStage.getParentFile().exists(),
+                "private temporary staging directory must be deleted after native replace completes");
         assertEquals(1, SyntheticReplaceProcess.callCount);
+    }
+
+    @Test
+    void cleansUpPrivateStagingDirectoryOnParseFailureAndNativeReplaceException(@TempDir final Path temp)
+            throws Exception {
+        final Path psd = temp.resolve("cleanup-case.psd");
+        Files.writeString(psd, "8BPS-cleanup-payload");
+
+        final var app = new EditorRawImagePsdReplaceNativeFixture.SyntheticAppController();
+        final var document = new EditorRawImagePsdReplaceNativeFixture.SyntheticDocument(
+                new EditorRawImagePsdReplaceNativeFixture.SyntheticEditMode(false));
+        final var target1 = new SyntheticRawLayeredImage("raw-1", "Body.psd");
+        final var modelSource =
+                new SyntheticModelSource(new SyntheticTextureManager(List.of(new SyntheticWrapper(target1))));
+
+        // 1. Parse failure must delete staged file and its private staging directory.
+        SyntheticPsdParser.failNextParse = true;
+        final EditorCommandResult parseFailure = EditorRawImagePsdReimportAccess.replaceRawImages(
+                resolver("5.3.05"), app, document, modelSource, List.of(new RawImageId("raw-1")), psd, "reimport.psd");
+        assertEquals(EditorCommandResult.Status.FAILED, parseFailure.status());
+        assertNotNull(SyntheticPsdParser.lastParsedFile);
+        assertFalse(SyntheticPsdParser.lastParsedFile.exists(), "staged file must be deleted on parse failure");
+        assertFalse(
+                SyntheticPsdParser.lastParsedFile.getParentFile().exists(),
+                "private staging directory must be deleted on parse failure");
+
+        // 2. Native replace exception must delete staged file and its private staging directory.
+        SyntheticPsdParser.reset();
+        SyntheticReplaceProcess.reset();
+        SyntheticReplaceProcess.onReplace = incoming -> {
+            throw new IllegalStateException("simulated native replace failure");
+        };
+        final EditorCommandResult nativeFailure = EditorRawImagePsdReimportAccess.replaceRawImages(
+                resolver("5.3.05"), app, document, modelSource, List.of(new RawImageId("raw-1")), psd, "reimport.psd");
+        assertEquals(EditorCommandResult.Status.FAILED, nativeFailure.status());
+        assertNotNull(SyntheticReplaceProcess.lastStage);
+        assertFalse(SyntheticReplaceProcess.lastStage.exists(), "staged file must be deleted on native exception");
+        assertFalse(
+                SyntheticReplaceProcess.lastStage.getParentFile().exists(),
+                "private staging directory must be deleted on native exception");
+    }
+
+    @Test
+    void fallsBackToSafeReimportBasenameForReservedDeviceNameAndRejectsSymlink(@TempDir final Path temp)
+            throws Exception {
+        final Path reservedPsd = temp.resolve("CON.psd");
+        Files.writeString(reservedPsd, "8BPS-reserved-name-payload");
+        final java.nio.file.attribute.FileTime expectedMtime =
+                java.nio.file.attribute.FileTime.fromMillis(1_700_000_654_000L);
+        Files.setLastModifiedTime(reservedPsd, expectedMtime);
+
+        final var app = new EditorRawImagePsdReplaceNativeFixture.SyntheticAppController();
+        final var document = new EditorRawImagePsdReplaceNativeFixture.SyntheticDocument(
+                new EditorRawImagePsdReplaceNativeFixture.SyntheticEditMode(false));
+        final var target1 = new SyntheticRawLayeredImage("raw-1", "Body.psd");
+        final var modelSource =
+                new SyntheticModelSource(new SyntheticTextureManager(List.of(new SyntheticWrapper(target1))));
+
+        final EditorCommandResult reservedResult = EditorRawImagePsdReimportAccess.replaceRawImages(
+                resolver("5.3.05"),
+                app,
+                document,
+                modelSource,
+                List.of(new RawImageId("raw-1")),
+                reservedPsd,
+                "reimport.psd");
+        assertEquals(EditorCommandResult.Status.EXECUTED, reservedResult.status());
+        assertEquals("reimport.psd", SyntheticPsdParser.lastConstructedName);
+        assertEquals("reimport.psd", SyntheticPsdParser.lastParsedFile.getName());
+        assertEquals("reimport.psd", SyntheticReplaceProcess.lastStage.getName());
+        assertEquals(expectedMtime.toMillis(), SyntheticReplaceProcess.lastStageLastModified);
+        assertFalse(SyntheticReplaceProcess.lastStage.exists());
+        assertFalse(SyntheticReplaceProcess.lastStage.getParentFile().exists());
+
+        // Symlink source must be rejected without staging or parsing.
+        SyntheticPsdParser.reset();
+        SyntheticReplaceProcess.reset();
+        final Path targetPsd = temp.resolve("real.psd");
+        Files.writeString(targetPsd, "8BPS-real-payload");
+        final Path symlinkPsd = temp.resolve("link.psd");
+        Files.createSymbolicLink(symlinkPsd, targetPsd);
+        final EditorCommandResult symlinkResult = EditorRawImagePsdReimportAccess.replaceRawImages(
+                resolver("5.3.05"),
+                app,
+                document,
+                modelSource,
+                List.of(new RawImageId("raw-1")),
+                symlinkPsd,
+                "reimport.psd");
+        assertEquals(EditorCommandResult.Status.REJECTED, symlinkResult.status());
+        assertNull(SyntheticPsdParser.lastParsedFile, "symlink source must be rejected before staging or parsing");
+        assertEquals(0, SyntheticReplaceProcess.callCount);
     }
 
     @Test
@@ -951,6 +1056,7 @@ public class EditorRawImagePsdReimportAccessTest {
         public static EditorRawImagePsdReplaceNativeFixture.SyntheticAppController lastAppController;
         public static SyntheticRawLayeredImage lastIncoming;
         public static File lastStage;
+        public static long lastStageLastModified;
         public static EditorRawImagePsdReplaceNativeFixture.SyntheticDocument lastDocument;
         public static List<SyntheticRawLayeredImage> lastTargets;
         public static int callCount;
@@ -962,6 +1068,7 @@ public class EditorRawImagePsdReimportAccessTest {
             lastAppController = null;
             lastIncoming = null;
             lastStage = null;
+            lastStageLastModified = 0L;
             lastDocument = null;
             lastTargets = null;
             callCount = 0;
@@ -982,6 +1089,7 @@ public class EditorRawImagePsdReimportAccessTest {
             lastAppController = appController;
             lastIncoming = incoming;
             lastStage = stage;
+            lastStageLastModified = stage == null ? 0L : stage.lastModified();
             lastDocument = document;
             lastTargets = List.copyOf(targets);
             final var hook = onReplace;
@@ -1070,6 +1178,7 @@ public class EditorRawImagePsdReimportAccessTest {
         public static final SyntheticPsdParser INSTANCE = new SyntheticPsdParser();
         static boolean failNextParse;
         static File lastParsedFile;
+        static long lastParsedLastModified;
         static String lastConstructedName;
         static boolean parseCalledOnEdt;
         static boolean constructCalledOnEdt;
@@ -1078,6 +1187,7 @@ public class EditorRawImagePsdReimportAccessTest {
         static void reset() {
             failNextParse = false;
             lastParsedFile = null;
+            lastParsedLastModified = 0L;
             lastConstructedName = null;
             parseCalledOnEdt = false;
             constructCalledOnEdt = false;
@@ -1086,6 +1196,7 @@ public class EditorRawImagePsdReimportAccessTest {
 
         public SyntheticPsdDoc parse(final File file, final boolean a, final boolean b) {
             lastParsedFile = file;
+            lastParsedLastModified = file == null ? 0L : file.lastModified();
             parseCalledOnEdt = SwingUtilities.isEventDispatchThread();
             final Runnable hook = onParse;
             if (hook != null) {

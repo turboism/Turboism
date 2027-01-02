@@ -3,6 +3,8 @@ package dev.turboism.update;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.turboism.core.FrameworkBuildInfo;
+import dev.turboism.update.apply.FrameworkRuntimeArtifact;
+import dev.turboism.update.apply.FrameworkUpdateResources;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;

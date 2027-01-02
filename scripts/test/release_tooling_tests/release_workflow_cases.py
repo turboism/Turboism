@@ -163,7 +163,11 @@ class ReleaseWorkflowTest(unittest.TestCase):
         self.assertIn("source_sha: ${{ github.sha }}", ci_gate)
         self.assertIn("require_token: false", ci_gate)
         self.assertIn("github.repository == 'turboism/Turboism'", ci_gate)
-        self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", ci_gate)
+        self.assertIn("github.event_name == 'push'", ci_gate)
+        self.assertNotIn("github.event_name == 'merge_group'", ci_gate)
+        self.assertNotIn(
+            "github.event.pull_request.head.repo.full_name == github.repository", ci_gate
+        )
 
         self.assertRegex(reusable_text, r"(?m)^  workflow_call:\s*$")
         self.assertRegex(reusable_text, r"(?m)^  workflow_dispatch:\s*$")

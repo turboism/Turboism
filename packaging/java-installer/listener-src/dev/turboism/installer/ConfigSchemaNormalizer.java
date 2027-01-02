@@ -18,7 +18,10 @@ final class ConfigSchemaNormalizer {
     private static final String OPTIMIZATION_DEFAULTS_VERSION_FIELD = "optimizationDefaultsVersion";
     private static final long UNVERSIONED_OPTIMIZATION_DEFAULTS_VERSION = 0L;
     private static final long V1_OPTIMIZATION_DEFAULTS_VERSION = 1L;
+    private static final long V2_OPTIMIZATION_DEFAULTS_VERSION = 2L;
     private static final String MESA_GL_THREAD_FIELD = "mesaGlThread";
+    private static final Set<String> V2_PROMOTED_DEFAULT_OFF_FIELDS =
+            Set.of("incrementalUpdate", "incrementalUpdateAffecters");
     private static final Set<String> V1_FIELDS = Set.of(
             "format",
             "schemaVersion",
@@ -473,6 +476,13 @@ final class ConfigSchemaNormalizer {
             }
         } else if (version == V1_OPTIMIZATION_DEFAULTS_VERSION) {
             promoteLauncherFieldIfFalse(launcher, MESA_GL_THREAD_FIELD);
+            for (String field : V2_PROMOTED_DEFAULT_OFF_FIELDS) {
+                promoteLauncherFieldIfFalse(launcher, field);
+            }
+        } else if (version == V2_OPTIMIZATION_DEFAULTS_VERSION) {
+            for (String field : V2_PROMOTED_DEFAULT_OFF_FIELDS) {
+                promoteLauncherFieldIfFalse(launcher, field);
+            }
         } else {
             for (String field : LEGACY_PROMOTED_DEFAULT_OFF_FIELDS) {
                 promoteLauncherFieldIfFalse(launcher, field);

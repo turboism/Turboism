@@ -895,6 +895,22 @@ class EditorMocExportAccessTest {
                 IllegalStateException.class,
                 () -> access.exportMoc("hero", oversizedSource, oversizedSource.current, nizimaSettings));
         assertTrue(ex.getMessage().contains("exceeds size budget"));
+
+        // Reentrant call already on Swing EDT completes inline without deadlock.
+        var reentrantReadOnEdt = new java.util.concurrent.atomic.AtomicReference<Boolean>();
+        var reentrantAccess = new EditorMocExportAccess(resolver, (id, m) -> {}, null, path -> {
+            reentrantReadOnEdt.set(SwingUtilities.isEventDispatchThread());
+            return EditorMocExportAccess.readNizimaSourceCmo3Bytes(path);
+        });
+        var reentrantSource = new Source();
+        reentrantSource.document.file = cmo3Path.toFile();
+        var reentrantExportRef = new java.util.concurrent.atomic.AtomicReference<CubismMocExport>();
+        SwingUtilities.invokeAndWait(() -> reentrantExportRef.set(
+                reentrantAccess.exportMoc("hero", reentrantSource, reentrantSource.current, nizimaSettings)));
+        assertTrue(reentrantSource.edt, "Reentrant EDT call must execute native MOC3 export on Swing EDT");
+        assertEquals(Boolean.TRUE, reentrantReadOnEdt.get(), "Reentrant EDT call executes inline without deadlock");
+        assertArrayEquals(
+                cmo3Bytes, reentrantExportRef.get().nizimaBundle().orElseThrow().sourceCmo3Bytes());
     }
 
     @Test

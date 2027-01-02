@@ -1,6 +1,6 @@
 import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
+import dev.turboism.gradle.internal.TaskSupport
 import dev.turboism.gradle.internal.VerificationStamps
-import java.util.jar.JarFile
 import org.gradle.testing.jacoco.plugins.JacocoTaskExtension
 
 plugins {
@@ -118,8 +118,8 @@ val reviewedCubismArtifactTest by
     }
 
 tasks.processResources {
-    dependsOn(":checkReviewedReleases")
-    from(rootProject.tasks.named("materializeVerificationRecords")) {
+    dependsOn(":checkReviewedReleases", ":materializeVerificationRecords")
+    from(rootProject.layout.projectDirectory.dir("build/generated/verification")) {
         into("META-INF/turboism/verification")
     }
 
@@ -130,6 +130,7 @@ tasks.processResources {
     // public endpoint and official public keyring so locally packaged builds can upgrade to signed
     // releases.
     val activationResources = effectiveFrameworkUpdateResourcesDir
+    val resourceNames = frameworkUpdateResourceNames.toList()
     inputs.property(
         "frameworkUpdateResources",
         activationResources?.absolutePath ?: "<unconfigured>",
@@ -140,19 +141,18 @@ tasks.processResources {
             .withPathSensitivity(PathSensitivity.RELATIVE)
             .withPropertyName("frameworkUpdateResourcesContent")
         from(activationResources) {
-            include(*frameworkUpdateResourceNames.toTypedArray())
+            include(*resourceNames.toTypedArray())
             into("META-INF/turboism")
         }
     }
     doFirst {
-        val configured = effectiveFrameworkUpdateResourcesDir
-        if (configured != null) {
-            if (!configured.isDirectory) {
+        if (activationResources != null) {
+            if (!activationResources.isDirectory) {
                 throw GradleException(
-                    "TURBOISM_FRAMEWORK_UPDATE_RESOURCES is not a directory: ${configured.absolutePath}"
+                    "TURBOISM_FRAMEWORK_UPDATE_RESOURCES is not a directory: ${activationResources.absolutePath}"
                 )
             }
-            val missing = frameworkUpdateResourceNames.filterNot { configured.resolve(it).isFile }
+            val missing = resourceNames.filterNot { activationResources.resolve(it).isFile }
             if (missing.isNotEmpty()) {
                 throw GradleException(
                     "TURBOISM_FRAMEWORK_UPDATE_RESOURCES is missing generated activation resources $missing; " +
@@ -166,8 +166,8 @@ tasks.processResources {
         // policy/keys in the
         // agent JAR. Only these two generated entries are ever removed; tracked resources are
         // untouched.
-        frameworkUpdateResourceNames.forEach {
-            delete(destinationDir.resolve("META-INF/turboism/$it"))
+        resourceNames.forEach {
+            destinationDir.resolve("META-INF/turboism/$it").delete()
         }
     }
 }
@@ -254,11 +254,12 @@ tasks.jar {
     // The canonical artifact is a byte copy of the shaded producer: no raw
     // sourceSets.main.output can bypass relocation (Jar keeps its task type so
     // tasks.named<Jar>("jar") consumers and archiveFile resolution are intact).
-    inputs.file(relocatedAgentJar.archiveFile)
+    val shadedArchive = relocatedAgentJar.archiveFile
+    inputs.file(shadedArchive)
     val canonicalArchive = archiveFile
     setActions(emptyList())
     doLast {
-        relocatedAgentJar.archiveFile
+        shadedArchive
             .get()
             .asFile
             .copyTo(
@@ -271,13 +272,14 @@ tasks.jar {
 
 // Executable gate on the built bootstrap fat JAR: every component in the
 // license/notice matrix must be present under stable META-INF/licenses/ paths.
-val checkBootstrapJarLicenses by tasks.registering {
-    group = "verification"
-    description = "Asserts the built bootstrap fat JAR bundles all required license/notice entries."
-    dependsOn(tasks.jar)
-    doLast {
-        val jar = tasks.jar.get().archiveFile.get().asFile
-        val required =
+val checkBootstrapJarLicenses by
+    tasks.registering(TaskSupport.CheckBootstrapJarLicensesTask::class) {
+        group = "verification"
+        description =
+            "Asserts the built bootstrap fat JAR bundles all required license/notice entries."
+        dependsOn(tasks.jar)
+        jarFile.set(tasks.jar.flatMap { it.archiveFile })
+        requiredEntries.set(
             listOf(
                 "META-INF/licenses/THIRD-PARTY-NOTICES.md",
                 "META-INF/licenses/turboism/LICENSE",
@@ -293,19 +295,8 @@ val checkBootstrapJarLicenses by tasks.registering {
                 "META-INF/licenses/vavr/LICENSE",
                 "META-INF/licenses/vavr/NOTICE",
             )
-        val missing = mutableListOf<String>()
-        JarFile(jar).use { archive ->
-            for (entry in required) {
-                if (archive.getJarEntry(entry) == null) {
-                    missing += entry
-                }
-            }
-        }
-        if (missing.isNotEmpty()) {
-            throw GradleException("Bootstrap fat JAR is missing license/notice entries: $missing")
-        }
+        )
     }
-}
 
 // Fixtures proving the relocated agent no longer overrides host/plugin copies of
 // the same third-party library names. Each side carries its own
@@ -347,15 +338,32 @@ val checkBootstrapJarDependencyIsolation by
         mainClass.set("dev.turboism.bootstrap.BootstrapDependencyIsolationMain")
         // The jars enter through args (doFirst), so their bytes must be inputs for
         // up-to-date tracking; the stamp is the persistent output proving a pass.
+        val agentJarFile = tasks.jar.flatMap { it.archiveFile }
+        val fixturePluginJarFile = isolationFixturePluginJar.flatMap { it.archiveFile }
+        val probeAgentJarFile = performanceProbeAgentJar.flatMap { it.archiveFile }
+        val relocatedAgentJarFile = relocatedAgentJar.archiveFile
+        val probeHomeDir = bootstrapDependencyIsolationHome
+        val isolationStampFile = bootstrapIsolationStamp
         inputs.files(
-            tasks.jar.flatMap { it.archiveFile },
-            isolationFixturePluginJar.flatMap { it.archiveFile },
-            performanceProbeAgentJar.flatMap { it.archiveFile },
-            relocatedAgentJar.archiveFile,
+            agentJarFile,
+            fixturePluginJarFile,
+            probeAgentJarFile,
+            relocatedAgentJarFile,
         )
-        outputs.file(bootstrapIsolationStamp)
+        outputs.file(isolationStampFile)
+        jvmArgs(
+            "-Djava.awt.headless=true",
+            "-javaagent:${agentJarFile.get().asFile.absolutePath}=home=${probeHomeDir.get().asFile.absolutePath};hostClass=missing.Host;timeoutSeconds=1",
+        )
+        args(
+            agentJarFile.get().asFile.absolutePath,
+            fixturePluginJarFile.get().asFile.absolutePath,
+            probeHomeDir.get().asFile.absolutePath,
+            probeAgentJarFile.get().asFile.absolutePath,
+            relocatedAgentJarFile.get().asFile.absolutePath,
+        )
         doFirst {
-            val home = bootstrapDependencyIsolationHome.get().asFile
+            val home = probeHomeDir.get().asFile
             home.mkdirs()
             home
                 .resolve("config.json")
@@ -363,21 +371,9 @@ val checkBootstrapJarDependencyIsolation by
                     "{\"format\":\"turboism.runtime.config\",\"schemaVersion\":1," +
                         "\"worktreeId\":\"isolation-probe\",\"safeMode\":true}\n"
                 )
-            val agent = tasks.jar.get().archiveFile.get().asFile
-            jvmArgs(
-                "-Djava.awt.headless=true",
-                "-javaagent:${agent.absolutePath}=home=${home.absolutePath};hostClass=missing.Host;timeoutSeconds=1",
-            )
-            args(
-                agent.absolutePath,
-                isolationFixturePluginJar.get().archiveFile.get().asFile.absolutePath,
-                home.absolutePath,
-                performanceProbeAgentJar.get().archiveFile.get().asFile.absolutePath,
-                relocatedAgentJar.archiveFile.get().asFile.absolutePath,
-            )
         }
         doLast {
-            bootstrapIsolationStamp.get().asFile.apply {
+            isolationStampFile.get().asFile.apply {
                 parentFile.mkdirs()
                 writeText("ok\n")
             }
@@ -404,21 +400,22 @@ val checkBootstrapLaunchLeasePremain by
         // The agent JAR and the fixture bytecode reach the children through system properties, so
         // both are declared
         // inputs: a rebuilt agent must re-run the probe instead of being swallowed as UP-TO-DATE.
-        inputs.file(tasks.jar.flatMap { it.archiveFile })
+        val builtAgentJar = tasks.jar.flatMap { it.archiveFile }
+        val fixtureClassesDirs = sourceSets.test.get().output.classesDirs
+        val premainScratchDir = layout.buildDirectory.dir("launch-lease-premain")
+        inputs.file(builtAgentJar)
         inputs.files(sourceSets.test.get().output)
-        doFirst {
-            systemProperty(
-                "turboism.test.builtAgentJar",
-                tasks.jar.get().archiveFile.get().asFile.absolutePath,
-            )
-            systemProperty(
-                "turboism.test.premainFixtureClasspath",
-                sourceSets.test.get().output.classesDirs.asPath,
-            )
-            systemProperty(
-                "turboism.test.premainScratch",
-                layout.buildDirectory.dir("launch-lease-premain").get().asFile.absolutePath,
-            )
-        }
+        systemProperty(
+            "turboism.test.builtAgentJar",
+            builtAgentJar.get().asFile.absolutePath,
+        )
+        systemProperty(
+            "turboism.test.premainFixtureClasspath",
+            fixtureClassesDirs.asPath,
+        )
+        systemProperty(
+            "turboism.test.premainScratch",
+            premainScratchDir.get().asFile.absolutePath,
+        )
         VerificationStamps.apply(this)
     }

@@ -226,6 +226,8 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
         collector.recordTarget(owner, WriterFootprint.TargetScope.DEFAULT);
         if ("EXTENSION".equals(descriptor.targetType())) {
             collector.recordTarget(owner, WriterFootprint.TargetScope.ORIGINAL_SHAPE);
+        } else if ("TEXTURE_ATLAS".equals(descriptor.targetType())) {
+            collector.recordTarget(owner, WriterFootprint.TargetScope.TEXTURE_ATLAS);
         }
         collector.recordTarget(rawItem, WriterFootprint.TargetScope.DEFAULT);
         if (descriptor.unwrapAlias() != null) {

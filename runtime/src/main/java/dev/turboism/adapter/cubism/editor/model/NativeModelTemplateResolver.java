@@ -121,7 +121,7 @@ public final class NativeModelTemplateResolver {
         final Class<?> companionType = companionField.getType();
         Method localDirMethod = null;
         Method officialDirMethod = null;
-        for (Method method : companionType.getDeclaredMethods()) {
+        for (Method method : HostHandleBinder.declaredMethods(companionType)) {
             if (method.getParameterCount() == 0 && method.getReturnType() == File.class) {
                 if (HOST_LOCAL_DIRECTORY_METHOD.equals(method.getName())) {
                     localDirMethod = method;
@@ -489,7 +489,7 @@ public final class NativeModelTemplateResolver {
     private static Field findPairMapField(final Class<?> pairManagerType, final Class<?> drawableGuidType)
             throws NoSuchFieldException {
         final String guidName = drawableGuidType.getName();
-        for (Field field : pairManagerType.getDeclaredFields()) {
+        for (Field field : HostHandleBinder.declaredFields(pairManagerType)) {
             if (!Modifier.isStatic(field.getModifiers())
                     && Map.class.isAssignableFrom(field.getType())
                     && field.getGenericType().getTypeName().contains(guidName + ", " + guidName)) {
@@ -536,7 +536,7 @@ public final class NativeModelTemplateResolver {
     }
 
     private static Method findPairClearMethod(final Class<?> pairManagerType) throws NoSuchMethodException {
-        for (Method method : pairManagerType.getDeclaredMethods()) {
+        for (Method method : HostHandleBinder.declaredMethods(pairManagerType)) {
             if (Modifier.isPublic(method.getModifiers())
                     && !Modifier.isStatic(method.getModifiers())
                     && method.getParameterCount() == 0
@@ -706,7 +706,7 @@ public final class NativeModelTemplateResolver {
 
     private static Field[] resolveDefaultMergeConfigFields(final ResolvedTemplateApi api, final Class<?>[] paramTypes) {
         final Field[] ordered = new Field[paramTypes.length];
-        final Field[] fields = api.mergeConfigType().getDeclaredFields();
+        final List<Field> fields = HostHandleBinder.declaredFields(api.mergeConfigType());
         int cursor = 1;
         for (Field field : fields) {
             if (Modifier.isStatic(field.getModifiers()) || field.getType() == api.idMergeType()) {

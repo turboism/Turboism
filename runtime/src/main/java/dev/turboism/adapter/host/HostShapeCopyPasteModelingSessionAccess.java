@@ -36,32 +36,7 @@ final class HostShapeCopyPasteModelingSessionAccess implements VerifiedShapeCopy
                     GeneratedHostShapeCopyPasteExtendedCallSites::isClosed,
                     GeneratedHostShapeCopyPasteExtendedCallSites::close);
 
-    private static final String APP_INSTANCE = "cubism.ui-top-menu.app-controller.instance";
-    private static final String CANVAS_CURRENT_VIEW_CONTEXT = "cubism.editor-command.canvas.current-view-context";
-    private static final String CANVAS_MODELING_VIEW = "cubism.editor-command.canvas.modeling-view";
     private static final String CANVAS_FORM_ANIMATION_VIEW = "cubism.editor-command.canvas.form-animation-view";
-    private static final String CANVAS_MODELING_DOC = "cubism.editor-command.canvas.modeling-doc";
-    private static final String CANVAS_EDIT_MODE = "cubism.editor-command.canvas.edit-mode";
-    private static final String CANVAS_EDIT_MODE_MAIN = "cubism.editor-command.canvas.edit-mode-main";
-    private static final String CANVAS_MODEL_SOURCE = "cubism.editor-command.canvas.model-source";
-    private static final String CANVAS_CANVAS = "cubism.editor-command.canvas.canvas";
-    private static final String CANVAS_MODEL = "cubism.editor-command.canvas.model";
-    private static final String CANVAS_IS_EDITING = "cubism.editor-command.canvas.is-editing";
-    private static final String CANVAS_BEGIN_EDIT = "cubism.editor-command.canvas.begin-edit";
-    private static final String CANVAS_END_EDIT_DEFAULT = "cubism.editor-command.canvas.end-edit-default";
-    private static final String CANVAS_GROUP_ADD = "cubism.editor-command.canvas.group-add";
-    private static final String CANVAS_UNDO_MANAGER = "cubism.editor-command.canvas.undo-manager";
-    private static final String CANVAS_UNDO_POS = "cubism.editor-command.canvas.undo-pos";
-    private static final String CANVAS_UNDO = "cubism.editor-command.canvas.undo";
-    private static final String CANVAS_MARK_DIRTY = "cubism.editor-command.canvas.mark-dirty";
-
-    private static final String MODEL_SOURCE_GET_OBJECT = "cubism.editor-model.model-source.get-object";
-    private static final String CONTROLLABLE_SOURCE_ID = "cubism.editor-model.parameter-controllable-source.id";
-    private static final String MODEL_GET_OBJECT = "cubism.editor-model.model.get-object";
-    private static final String CONTROLLABLE_SOURCE = "cubism.editor-model.parameter-controllable.source";
-    private static final String CONTROLLABLE_MORPH_TARGET_SET =
-            "cubism.editor-model.parameter-controllable.morph-target-set";
-    private static final String MORPH_TARGET_SET_CONSTRAINTS = "cubism.editor-model.morph-target-set.constraints";
     private static final String UNDO_LISTENER_CLASS = "cubism.editor-model.undo-listener.class";
     private static final int IMMEDIATE_INSPECTOR_REFRESH_DELAY_MS = 0;
 

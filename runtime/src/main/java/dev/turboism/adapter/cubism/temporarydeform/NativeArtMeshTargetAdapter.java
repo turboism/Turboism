@@ -35,7 +35,9 @@ final class NativeArtMeshTargetAdapter implements TemporaryDeformContext.ArtMesh
     private final TemporaryDeformHostBindings bindings;
 
     private Object actionContext;
+    private TemporaryDeformFrameBatch frameBatch;
     private List<Point2> strokeVertexBaseline;
+    private List<?> strokePointRefs;
 
     NativeArtMeshTargetAdapter(
             final Object artMesh, final Object model, final int editLevel, final ClassLoader hostLoader)
@@ -79,7 +81,15 @@ final class NativeArtMeshTargetAdapter implements TemporaryDeformContext.ArtMesh
 
     @Override
     public void setActionContext(final Object actionContext) {
-        this.actionContext = actionContext;
+        if (this.actionContext != actionContext) {
+            this.actionContext = actionContext;
+            this.strokePointRefs = null;
+        }
+    }
+
+    @Override
+    public void setFrameBatch(final TemporaryDeformFrameBatch batch) {
+        this.frameBatch = batch;
     }
 
     @Override
@@ -100,9 +110,12 @@ final class NativeArtMeshTargetAdapter implements TemporaryDeformContext.ArtMesh
     @Override
     public void snapshotStrokeBaseline() {
         try {
-            strokeVertexBaseline = captureVertexCanvasPoints();
+            final List<?> refs = resolveEditablePointRefExList();
+            strokePointRefs = refs;
+            strokeVertexBaseline = NativeTargetHostSupport.captureCanvasPoints(bindings, refs);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
+            strokePointRefs = null;
             RuntimeDiagnostics.warn(
                     LOG_COMPONENT,
                     "Failed to snapshot ArtMesh baseline: " + failure.getClass().getSimpleName());
@@ -112,6 +125,7 @@ final class NativeArtMeshTargetAdapter implements TemporaryDeformContext.ArtMesh
     @Override
     public void clearStrokeBaseline() {
         strokeVertexBaseline = null;
+        strokePointRefs = null;
     }
 
     @Override
@@ -132,12 +146,26 @@ final class NativeArtMeshTargetAdapter implements TemporaryDeformContext.ArtMesh
         try {
             final List<Point2> baseline =
                     strokeVertexBaseline != null ? strokeVertexBaseline : captureVertexCanvasPoints();
-            final List<?> refs = resolveEditablePointRefExList();
+            List<?> refs = strokePointRefs;
+            if (refs == null || refs.size() != baseline.size()) {
+                refs = resolveEditablePointRefExList();
+                if (strokeVertexBaseline != null) {
+                    strokePointRefs = refs;
+                }
+            }
             if (refs == null || refs.size() != baseline.size()) {
                 return;
             }
+            final TemporaryDeformFrameBatch batch = frameBatch;
+            if (batch != null) {
+                batch.beforeTargetWrite(this);
+            }
             NativeTargetHostSupport.setPointRefPositions(bindings, classes, refs, baseline, deltaByVertexIndex);
-            NativeTargetHostSupport.propagateModelChanges(model);
+            if (batch != null) {
+                batch.markDirty(this, model);
+            } else {
+                NativeTargetHostSupport.propagateModelChanges(model);
+            }
             notifySourceUpdated();
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException("failed to apply ArtMesh vertex deltas", failure);
@@ -192,13 +220,18 @@ final class NativeArtMeshTargetAdapter implements TemporaryDeformContext.ArtMesh
     }
 
     private void notifySourceUpdated() {
-        final Method setUpdated = HostHandleBinder.optionalPublicMethod(source.getClass(), SET_UPDATED_FLAG_METHOD);
-        if (setUpdated != null) {
-            try {
-                TemporaryDeformHostBindings.invokeMethod(setUpdated, source);
-            } catch (ReflectiveOperationException ignored) {
-                // Not all host stubs declare setUpdatedFlag on CArtMeshSource.
+        try {
+            if (bindings.isHostInstance("deformerSource", source)) {
+                bindings.invokeVoid0("deformerSource", "deformerSourceSetUpdatedFlag", source, SET_UPDATED_FLAG_METHOD);
+                return;
             }
+            final Optional<MethodHandle> setUpdated =
+                    HostHandleBinder.optionalMethod(source.getClass(), SET_UPDATED_FLAG_METHOD);
+            if (setUpdated.isPresent()) {
+                TemporaryDeformHostBindings.invokeHandle(setUpdated.get(), source);
+            }
+        } catch (ReflectiveOperationException ignored) {
+            // Not all host stubs declare setUpdatedFlag on CArtMeshSource.
         }
     }
 }

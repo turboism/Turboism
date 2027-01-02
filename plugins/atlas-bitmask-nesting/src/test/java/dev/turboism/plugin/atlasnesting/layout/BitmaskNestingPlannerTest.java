@@ -231,6 +231,127 @@ class BitmaskNestingPlannerTest {
                         .plan(List.of(a, a), constraints(100, 100, 2, TextureAtlasRotationMode.FREE, 1)));
     }
 
+    @Test
+    void singleAndSparseFixedObstaclesConstructZeroStrokedAreas() {
+        final var singleFixed = new TextureAtlasPolygonItem(
+                "fixed-only",
+                40,
+                40,
+                TextureAtlasOutline.of(new double[][] {{0, 0}, {40, 0}, {40, 12}, {12, 12}, {12, 40}, {0, 40}}),
+                TextureAtlasItemLayoutPolicy.excluded("fixed-only"),
+                TextureAtlasOutlineSource.DRAW_DATA_SHAPES,
+                new double[] {1, 0, 0, 1, 20, 20},
+                true);
+        final var c = constraints(512, 512, 4, TextureAtlasRotationMode.QUARTER, 1);
+        final var planner = new BitmaskNestingPlanner(8);
+        assertEquals(0, planner.prepareFixedForTest(List.of(), c).strokedAreasBuilt());
+        assertEquals(0, planner.prepareFixedForTest(List.of(singleFixed), c).strokedAreasBuilt());
+
+        final var secondFar = new TextureAtlasPolygonItem(
+                "fixed-far",
+                40,
+                40,
+                TextureAtlasOutline.of(new double[][] {{0, 0}, {40, 0}, {40, 12}, {12, 12}, {12, 40}, {0, 40}}),
+                TextureAtlasItemLayoutPolicy.excluded("fixed-far"),
+                TextureAtlasOutlineSource.DRAW_DATA_SHAPES,
+                new double[] {1, 0, 0, 1, 200, 200},
+                true);
+        final var sparseLayout = planner.prepareFixedForTest(List.of(singleFixed, secondFar), c);
+        assertEquals(2, sparseLayout.placements().size());
+        assertEquals(0, sparseLayout.strokedAreasBuilt());
+    }
+
+    @Test
+    void multiFixedAutoScaleIsDeterministicValidAndUsesMultipleScaleTrials() {
+        final var items = new ArrayList<TextureAtlasPolygonItem>();
+        final double[][] star = new double[][] {
+            {40, 0}, {50, 28}, {80, 28}, {56, 46}, {65, 76}, {40, 58}, {15, 76}, {24, 46}, {0, 28}, {30, 28}
+        };
+        for (int i = 0; i < 4; i++) {
+            final String id = "fixed-" + i;
+            items.add(new TextureAtlasPolygonItem(
+                    id,
+                    80,
+                    76,
+                    TextureAtlasOutline.of(star),
+                    TextureAtlasItemLayoutPolicy.excluded(id),
+                    TextureAtlasOutlineSource.DRAW_DATA_SHAPES,
+                    new double[] {1, 0, 0, 1, 16 + (i % 2) * 140, 16 + (i / 2) * 140},
+                    true));
+        }
+        for (int i = 0; i < 16; i++) {
+            items.add(item("mov-" + i, new double[][] {{0, 0}, {70, 0}, {70, 24}, {24, 24}, {24, 70}, {0, 70}}));
+        }
+        final var c = constraints(320, 320, 4, TextureAtlasRotationMode.QUARTER, 0);
+        final var planner = new BitmaskNestingPlanner(6);
+        final var layout = planner.prepareFixedForTest(items, c);
+        assertEquals(0, layout.strokedAreasBuilt());
+
+        final var plan = planner.plan(items, c);
+        final int trials = Integer.parseInt(plan.diagnostics().get("scaleTrials"));
+        assertTrue(trials > 1, "Expected automatic scaling trials > 1, got " + trials);
+        assertTrue(plan.overflowTextureIds().isEmpty(), plan.toString());
+        assertTrue(plan.scale() > 0 && plan.scale() < 1);
+        assertValid(items, plan, c, 6);
+
+        final var reversed = new ArrayList<>(items);
+        java.util.Collections.reverse(reversed);
+        assertEquals(plan, planner.plan(reversed, c));
+    }
+
+    @Test
+    void customGapExceedingTwiceMarginNearPageEdgeStillEnforcesExactFixedGap() {
+        // margin = 2, custom gap = 20 (> 2 * margin): inflated bounds extend past y = 0 (page clip boundary).
+        // Two 30x30 items at x=10 and x=58 are separated by 18px (< 20px), which must fail with fixed-gap,
+        // while x=10 and x=61 (separated by 21px > 20px) must succeed.
+        final var first = new TextureAtlasPolygonItem(
+                "edge-a",
+                30,
+                30,
+                TextureAtlasOutline.rect(30, 30),
+                TextureAtlasItemLayoutPolicy.excluded("edge-a"),
+                TextureAtlasOutlineSource.DRAW_DATA_SHAPES,
+                new double[] {1, 0, 0, 1, 10, 2},
+                true);
+        final var tooClose = new TextureAtlasPolygonItem(
+                "edge-b",
+                30,
+                30,
+                TextureAtlasOutline.rect(30, 30),
+                TextureAtlasItemLayoutPolicy.excluded("edge-b"),
+                TextureAtlasOutlineSource.DRAW_DATA_SHAPES,
+                new double[] {1, 0, 0, 1, 58, 2},
+                true);
+        final var validSecond = new TextureAtlasPolygonItem(
+                "edge-b",
+                30,
+                30,
+                TextureAtlasOutline.rect(30, 30),
+                TextureAtlasItemLayoutPolicy.excluded("edge-b"),
+                TextureAtlasOutlineSource.DRAW_DATA_SHAPES,
+                new double[] {1, 0, 0, 1, 61, 2},
+                true);
+        final var c = constraints(256, 256, 2, TextureAtlasRotationMode.NONE, 1);
+        final var planner = new BitmaskNestingPlanner(20);
+
+        final var failure = assertThrows(NestingFailure.class, () -> planner.plan(List.of(first, tooClose), c));
+        assertEquals("texture-atlas.nesting.error.fixed-gap", failure.messageKey());
+
+        final var plan = planner.plan(List.of(first, validSecond), c);
+        assertEquals(2, plan.placements().size());
+        assertValid(List.of(first, validSecond), plan, c, 20);
+    }
+
+    @Test
+    void collinearSingleRingOutlineIsRejectedAsDegenerate() {
+        final var collinear = item("collinear", new double[][] {{0, 0}, {10, 10}, {20, 20}});
+        final var failure = assertThrows(
+                NestingFailure.class,
+                () -> new BitmaskNestingPlanner()
+                        .plan(List.of(collinear), constraints(100, 100, 2, TextureAtlasRotationMode.NONE, 1)));
+        assertEquals("texture-atlas.nesting.error.degenerate-outline", failure.messageKey());
+    }
+
     static TextureAtlasPolygonItem item(final String id, final double[][] ring) {
         double w = 1, h = 1;
         for (final var p : ring) {

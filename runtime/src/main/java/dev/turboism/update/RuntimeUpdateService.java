@@ -1,17 +1,16 @@
 package dev.turboism.update;
 
-import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.RuntimeScheduler;
-import dev.turboism.core.runtime.RuntimeTimerHandle;
-import dev.turboism.core.runtime.RuntimeTimerSubmission;
+import dev.turboism.delivery.schedule.PeriodicCheckScheduler;
+import dev.turboism.delivery.schedule.PeriodicUpdateDefaults;
+import dev.turboism.delivery.schedule.SnapshotEventBroadcaster;
 import dev.turboism.internal.core.CoreFrameworkUpdates;
 import dev.turboism.internal.core.CoreUpdateService;
 import dev.turboism.runtime.exec.RuntimeThreads;
-import dev.turboism.sdk.event.EventBus;
-import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.runtime.RuntimeSettingsService;
+import dev.turboism.update.discovery.UpdateSnapshotFactory;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
@@ -26,7 +25,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ThreadFactory;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -40,15 +38,15 @@ import java.util.function.Function;
  */
 public final class RuntimeUpdateService implements CoreUpdateService {
     /** Startup delay. */
-    public static final Duration STARTUP_DELAY = Duration.ofSeconds(15);
+    public static final Duration STARTUP_DELAY = PeriodicUpdateDefaults.STARTUP_DELAY;
     /** Automatic interval. */
-    public static final Duration AUTOMATIC_INTERVAL = Duration.ofHours(24);
+    public static final Duration AUTOMATIC_INTERVAL = PeriodicUpdateDefaults.AUTOMATIC_INTERVAL;
 
     private static final String CHANNEL_SWITCH_BUSY_MESSAGE =
             "Finish or cancel the active framework update before changing the update channel.";
 
     private final Path home;
-    private final RuntimeScheduler scheduler;
+    private final PeriodicCheckScheduler periodicScheduler;
     private final RuntimeSettingsService runtimeSettings;
     private final Function<String, UpdateTransport> transportFactory;
     private final Clock clock;
@@ -58,15 +56,13 @@ public final class RuntimeUpdateService implements CoreUpdateService {
     private final Consumer<String> diagnostic;
     private final ExecutorService executor;
     private final InstalledBuild installed;
-    private static final String INTERNAL_OWNER_ID = "turboism.runtime.update-service";
     private final Object lock = new Object();
-    private final List<ListenerBinding> listenerBindings = new ArrayList<>();
-    private RuntimeEventBroker eventBroker = RuntimeEventBroker.synchronousOnly();
-    private PluginEventOwnerKey internalOwner = eventBroker.pluginOwner(INTERNAL_OWNER_ID);
-
-    private record SnapshotEvent(Snapshot snapshot) implements EventBus.TurboismEvent {}
-
-    private record ListenerBinding(Consumer<Snapshot> listener, Registration registration) {}
+    private final SnapshotEventBroadcaster<Snapshot> broadcaster = new SnapshotEventBroadcaster<>(
+            "turboism.runtime.update-service",
+            Snapshot.class,
+            (ignoredSnapshot, expectedGeneration) -> isCurrentGeneration(expectedGeneration),
+            false,
+            ignoredFailure -> report("UPDATE_LISTENER_FAILED"));
 
     private UpdateTransport transport;
     private UpdateDiscoveryParser parser;
@@ -77,7 +73,6 @@ public final class RuntimeUpdateService implements CoreUpdateService {
     private volatile dev.turboism.internal.core.CoreFrameworkUpdates frameworkUpdates =
             dev.turboism.internal.core.CoreFrameworkUpdates.unavailable();
     private volatile boolean sessionSafeMode;
-    private RuntimeTimerHandle automaticTimer;
     private CompletionStage<UpdateTransport.Response> transportStage;
     private CompletableFuture<Snapshot> inFlight;
     private boolean inFlightAutomatic;
@@ -230,14 +225,15 @@ public final class RuntimeUpdateService implements CoreUpdateService {
             final Duration automaticInterval,
             final Consumer<String> diagnostic) {
         this.home = Objects.requireNonNull(home, "home").toAbsolutePath().normalize();
-        this.scheduler = Objects.requireNonNull(scheduler, "scheduler");
+        this.diagnostic = Objects.requireNonNull(diagnostic, "diagnostic");
+        this.periodicScheduler = new PeriodicCheckScheduler(
+                Objects.requireNonNull(scheduler, "scheduler"), "UPDATE_TIMER_REJECTED", this::report);
         this.runtimeSettings = Objects.requireNonNull(runtimeSettings, "runtimeSettings");
         this.transportFactory = Objects.requireNonNull(transportFactory, "transportFactory");
         this.clock = Objects.requireNonNull(clock, "clock");
         this.installed = Objects.requireNonNull(installed, "installed");
-        this.startupDelay = requireNonNegative(startupDelay, "startupDelay");
-        this.automaticInterval = requirePositive(automaticInterval, "automaticInterval");
-        this.diagnostic = Objects.requireNonNull(diagnostic, "diagnostic");
+        this.startupDelay = PeriodicUpdateDefaults.requireNonNegative(startupDelay, "startupDelay");
+        this.automaticInterval = PeriodicUpdateDefaults.requirePositive(automaticInterval, "automaticInterval");
         this.preferencesStore = new UpdatePreferencesStore(this.home, diagnostic);
         final String fallbackChannel = UpdatePreferencesStore.defaultSelectableChannel(installed.channel());
         final UpdatePreferencesStore.StoredPreferences loadedPreferences = preferencesStore.readAll();
@@ -592,7 +588,7 @@ public final class RuntimeUpdateService implements CoreUpdateService {
                 deliveryGeneration = generation;
                 if (!requested.automaticChecksEnabled()) {
                     cancelAutomaticTimerLocked();
-                } else if (started && !safeModeLocked() && automaticTimer == null) {
+                } else if (started && !safeModeLocked() && !periodicScheduler.hasPendingTimer()) {
                     // A channel switch is an explicit user request for that channel's news, not a session start.
                     scheduleAutomaticLocked(Duration.ZERO);
                 }
@@ -620,7 +616,7 @@ public final class RuntimeUpdateService implements CoreUpdateService {
                     toDeliver = setSnapshotLocked(Snapshot.idle(installed.versionText()));
                     deliveryGeneration = generation;
                 }
-                if (automaticTimer == null && inFlight == null) {
+                if (!periodicScheduler.hasPendingTimer() && inFlight == null) {
                     scheduleAutomaticLocked(sessionStartDelayLocked());
                 }
             }
@@ -636,93 +632,23 @@ public final class RuntimeUpdateService implements CoreUpdateService {
      * @param broker session event broker
      */
     public void attachEventBroker(final RuntimeEventBroker broker) {
-        final RuntimeEventBroker target = Objects.requireNonNull(broker, "broker");
-        final List<Registration> previousRegistrations = new ArrayList<>();
-        synchronized (lock) {
-            if (closed || eventBroker == target) return;
-            final PluginEventOwnerKey owner = target.pluginOwner(INTERNAL_OWNER_ID);
-            eventBroker = target;
-            internalOwner = owner;
-            final List<ListenerBinding> existing = List.copyOf(listenerBindings);
-            listenerBindings.clear();
-            for (ListenerBinding binding : existing) {
-                previousRegistrations.add(binding.registration());
-                listenerBindings.add(bindListenerLocked(binding.listener()));
-            }
-        }
-        for (Registration previous : previousRegistrations) {
-            previous.close();
-        }
+        broadcaster.attachEventBroker(broker);
     }
 
     @Override
     public Registration subscribe(final Consumer<Snapshot> listener) {
-        final Consumer<Snapshot> target = Objects.requireNonNull(listener, "listener");
-        final ListenerBinding binding;
-        synchronized (lock) {
-            if (closed) {
-                return () -> {};
-            }
-            for (ListenerBinding existing : listenerBindings) {
-                if (existing.listener().equals(target)) {
-                    final AtomicBoolean removed = new AtomicBoolean();
-                    return () -> {
-                        if (removed.compareAndSet(false, true)) {
-                            removeListener(target);
-                        }
-                    };
-                }
-            }
-            binding = bindListenerLocked(target);
-            listenerBindings.add(binding);
-        }
-        final AtomicBoolean removed = new AtomicBoolean();
-        return () -> {
-            if (removed.compareAndSet(false, true)) {
-                removeListener(target);
-            }
-        };
-    }
-
-    private ListenerBinding bindListenerLocked(final Consumer<Snapshot> listener) {
-        final Registration registration =
-                eventBroker.subscribeInternal(internalOwner, SnapshotEvent.class, EventPriority.NORMAL, event -> {
-                    try {
-                        listener.accept(event.snapshot());
-                    } catch (RuntimeException failure) {
-                        report("UPDATE_LISTENER_FAILED");
-                    }
-                });
-        return new ListenerBinding(listener, registration);
-    }
-
-    private void removeListener(final Consumer<Snapshot> listener) {
-        Registration toClose = null;
-        synchronized (lock) {
-            final java.util.Iterator<ListenerBinding> iterator = listenerBindings.iterator();
-            while (iterator.hasNext()) {
-                final ListenerBinding binding = iterator.next();
-                if (binding.listener().equals(listener)) {
-                    iterator.remove();
-                    toClose = binding.registration();
-                    break;
-                }
-            }
-        }
-        if (toClose != null) {
-            toClose.close();
-        }
+        return broadcaster.subscribe(listener);
     }
 
     @Override
     public void close() {
         CompletableFuture<Snapshot> pending = null;
-        final List<Registration> toClose = new ArrayList<>();
+        final List<Registration> toClose;
         synchronized (lock) {
             if (closed) return;
             closed = true;
             generation++;
-            cancelAutomaticTimerLocked();
+            periodicScheduler.cancel();
             cancelTransportLocked();
             if (inFlight != null) {
                 pending = inFlight;
@@ -732,12 +658,7 @@ public final class RuntimeUpdateService implements CoreUpdateService {
                 pending.complete(closedSnapshot());
             }
             snapshot = closedSnapshot();
-            for (ListenerBinding binding : listenerBindings) {
-                toClose.add(binding.registration());
-            }
-            listenerBindings.clear();
-            eventBroker = null;
-            internalOwner = null;
+            toClose = broadcaster.closeAndDetach();
         }
         for (Registration registration : toClose) {
             registration.close();
@@ -944,28 +865,16 @@ public final class RuntimeUpdateService implements CoreUpdateService {
             return unavailableSnapshot(userInitiated);
         }
         if (discovery.candidate().isEmpty()) {
-            return new Snapshot(
-                    Status.UP_TO_DATE,
-                    installed.versionText(),
-                    Optional.empty(),
-                    OptionalLong.empty(),
-                    userInitiated,
-                    false);
+            return UpdateSnapshotFactory.upToDate(installed.versionText(), userInitiated, java.util.Map.of());
         }
         final UpdateDiscovery.Candidate candidate = discovery.candidate().orElseThrow();
         if (!isNewer(candidate)) {
             final boolean installedCandidate = installed.channel().equals(discovery.channel())
                     && installed.version().filter(candidate.version()::equals).isPresent()
                     && installed.buildNumber().equals(candidate.buildNumber());
-            return new Snapshot(
-                    Status.UP_TO_DATE,
+            return UpdateSnapshotFactory.upToDate(
                     installed.versionText(),
-                    Optional.empty(),
-                    OptionalLong.empty(),
                     userInitiated,
-                    false,
-                    Optional.empty(),
-                    Optional.empty(),
                     installedCandidate ? candidate.releaseNotes() : java.util.Map.of());
         }
         final String identity = candidate.identity();
@@ -1035,42 +944,19 @@ public final class RuntimeUpdateService implements CoreUpdateService {
     }
 
     private void scheduleAutomaticLocked(final Duration delay) {
-        cancelAutomaticTimerLocked();
-        if (closed || !started || !preferences.automaticChecksEnabled() || safeModeLocked()) return;
-        final RuntimeTimerSubmission submission;
-        try {
-            // ast-grep-ignore: no-self-rescheduling-timer (periodic background framework update check schedule)
-            submission = scheduler.schedule(delay, () -> request(false));
-        } catch (RuntimeException rejected) {
-            report("UPDATE_TIMER_REJECTED");
-            return;
-        }
-        if (submission.accepted()) automaticTimer = submission.handle();
-        else report("UPDATE_TIMER_REJECTED");
+        periodicScheduler.scheduleIfEligible(
+                delay,
+                () -> !closed && started && preferences.automaticChecksEnabled() && !safeModeLocked(),
+                () -> request(false));
     }
 
-    /**
-     * Delay before the first automatic check of a session.
-     *
-     * <p>Every launch checks once, shortly after startup, rather than waiting out the remainder of
-     * the interval from a previous session: a user who has just opened the editor should learn about
-     * a new release then, not up to a day later. The interval still governs the cadence of further
-     * automatic checks within the same session, which is what keeps a long-running editor from
-     * polling the service.</p>
-     */
     private Duration sessionStartDelayLocked() {
         return startupDelay;
     }
 
     private Duration nextAutomaticDelayLocked() {
-        return state.lastAutomaticAttempt()
-                .map(value -> remainingUntil(value.plus(automaticInterval), startupDelay))
-                .orElse(startupDelay);
-    }
-
-    private Duration remainingUntil(final Instant target, final Duration dueDelay) {
-        final Duration remaining = Duration.between(clock.instant(), target);
-        return remaining.isNegative() || remaining.isZero() ? dueDelay : remaining;
+        return UpdateSnapshotFactory.nextAutomaticDelay(
+                state.lastAutomaticAttempt(), clock, automaticInterval, startupDelay);
     }
 
     private UpdateStateStore.State sanitizeState(final UpdateStateStore.State loaded) {
@@ -1098,25 +984,17 @@ public final class RuntimeUpdateService implements CoreUpdateService {
     }
 
     private void cancelAutomaticTimerLocked() {
-        final RuntimeTimerHandle timer = automaticTimer;
-        automaticTimer = null;
-        if (timer != null) timer.cancel();
+        periodicScheduler.cancel();
     }
 
     private void cancelTransportLocked() {
         final CompletionStage<UpdateTransport.Response> stage = transportStage;
         transportStage = null;
-        cancelTransportStage(stage);
+        UpdateSnapshotFactory.cancelStage(stage);
     }
 
     private void cancelTransportStage(final CompletionStage<?> stage) {
-        if (stage instanceof java.util.concurrent.Future<?> future) {
-            try {
-                future.cancel(true);
-            } catch (RuntimeException ignored) {
-                // Some CompletionStage implementations expose a non-cancellable Future view.
-            }
-        }
+        UpdateSnapshotFactory.cancelStage(stage);
     }
 
     private Snapshot setSnapshotLocked(final Snapshot value) {
@@ -1125,40 +1003,29 @@ public final class RuntimeUpdateService implements CoreUpdateService {
     }
 
     private Snapshot checkingSnapshot(final boolean userInitiated) {
-        return new Snapshot(
-                Status.CHECKING, installed.versionText(), Optional.empty(), OptionalLong.empty(), userInitiated, false);
+        return UpdateSnapshotFactory.checking(installed.versionText(), userInitiated);
     }
 
     private Snapshot unavailableSnapshot(final boolean userInitiated) {
-        return new Snapshot(
-                Status.UNAVAILABLE,
-                installed.versionText(),
-                Optional.empty(),
-                OptionalLong.empty(),
-                userInitiated,
-                false);
+        return UpdateSnapshotFactory.unavailable(installed.versionText(), userInitiated);
     }
 
     private Snapshot disabledSnapshot(final boolean userInitiated) {
-        return new Snapshot(
-                Status.DISABLED, installed.versionText(), Optional.empty(), OptionalLong.empty(), userInitiated, false);
+        return UpdateSnapshotFactory.disabled(installed.versionText(), userInitiated);
     }
 
     private Snapshot closedSnapshot() {
-        return new Snapshot(
-                Status.CLOSED, installed.versionText(), Optional.empty(), OptionalLong.empty(), false, false);
+        return UpdateSnapshotFactory.closed(installed.versionText());
+    }
+
+    private boolean isCurrentGeneration(final long expectedGeneration) {
+        synchronized (lock) {
+            return !closed && generation == expectedGeneration;
+        }
     }
 
     private void deliver(final Snapshot value, final long expectedGeneration) {
-        if (value == null || expectedGeneration < 0) return;
-        final RuntimeEventBroker broker;
-        synchronized (lock) {
-            if (closed || generation != expectedGeneration) return;
-            broker = eventBroker;
-        }
-        if (broker != null) {
-            broker.publishRuntimeSync(new SnapshotEvent(value));
-        }
+        broadcaster.publish(value, expectedGeneration);
     }
 
     private void report(final String code) {
@@ -1167,18 +1034,6 @@ public final class RuntimeUpdateService implements CoreUpdateService {
         } catch (RuntimeException ignored) {
             // Diagnostics must not turn a bounded background operation into a host failure.
         }
-    }
-
-    private static Duration requireNonNegative(final Duration value, final String name) {
-        Objects.requireNonNull(value, name);
-        if (value.isNegative()) throw new IllegalArgumentException(name + " must not be negative");
-        return value;
-    }
-
-    private static Duration requirePositive(final Duration value, final String name) {
-        requireNonNegative(value, name);
-        if (value.isZero()) throw new IllegalArgumentException(name + " must be positive");
-        return value;
     }
 
     private record UpdatePreferencesStoreState(

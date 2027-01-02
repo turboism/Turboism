@@ -8,7 +8,6 @@ import dev.turboism.plugin.mcp.support.McpHelpCatalog;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
 import dev.turboism.plugin.mcp.support.McpProtocolConstants;
 import dev.turboism.plugin.mcp.support.McpToolArgParsers;
-import dev.turboism.sdk.json.Json;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -231,7 +230,7 @@ public final class McpProtocol {
             if ("notifications/cancelled".equals(method)) {
                 try {
                     final Map<String, Object> params = params(request.get("params"));
-                    only(params, "requestId", "reason", "_meta");
+                    McpToolSurfaceProjector.only(params, "requestId", "reason", "_meta");
                     final Object requestId = params.get("requestId");
                     if (requestId == null) {
                         throw new IllegalArgumentException("requestId is required");
@@ -303,7 +302,7 @@ public final class McpProtocol {
         final Map<String, Object> arguments;
         try {
             params = params(rawParams);
-            only(params, "name", "arguments", "_meta", "task");
+            McpToolSurfaceProjector.only(params, "name", "arguments", "_meta", "task");
             final Object nameValue = params.get("name");
             if (!(nameValue instanceof String toolName) || toolName.isBlank()) {
                 throw new IllegalArgumentException("tool name is required");
@@ -520,12 +519,7 @@ public final class McpProtocol {
                                         "message",
                                         "MCP request was cancelled after host submission; write outcome is unknown. "
                                                 + "Do not retry with a new id; inspect current document state instead."))));
-        return linked(
-                entry(
-                        "content",
-                        java.util.List.of(linked(entry("type", "text"), entry("text", Json.stringify(output))))),
-                entry("structuredContent", output),
-                entry("isError", true));
+        return McpToolSurfaceProjector.toolEnvelope(output, true);
     }
 
     private static Map<String, Object> nonRetryableCancelledToolResult() {
@@ -542,12 +536,7 @@ public final class McpProtocol {
                                         "MCP write request was cancelled without a pre-commit guarantee; "
                                                 + "write outcome is unknown. Do not retry with a new id; inspect "
                                                 + "current document state instead."))));
-        return linked(
-                entry(
-                        "content",
-                        java.util.List.of(linked(entry("type", "text"), entry("text", Json.stringify(output))))),
-                entry("structuredContent", output),
-                entry("isError", true));
+        return McpToolSurfaceProjector.toolEnvelope(output, true);
     }
 
     private static Map<String, Object> idempotencyConflict(final Object id, final String detail) {
@@ -667,7 +656,7 @@ public final class McpProtocol {
     }
 
     private Map<String, Object> initialize(final Map<String, Object> params) {
-        only(params, "protocolVersion", "capabilities", "clientInfo", "_meta");
+        McpToolSurfaceProjector.only(params, "protocolVersion", "capabilities", "clientInfo", "_meta");
         final Object requested = params.get("protocolVersion");
         if (!(requested instanceof String version) || version.isBlank()) {
             throw new IllegalArgumentException("protocolVersion is required");
@@ -727,13 +716,13 @@ public final class McpProtocol {
     }
 
     private Map<String, Object> readResource(final Map<String, Object> params) {
-        only(params, "uri", "_meta");
+        McpToolSurfaceProjector.only(params, "uri", "_meta");
         final String uri = McpToolArgParsers.requiredNonBlankString(params, "uri");
         return linked(entry("contents", resources.read(uri)));
     }
 
     private Map<String, Object> subscribeResource(final Map<String, Object> params, final String sessionId) {
-        only(params, "uri", "_meta");
+        McpToolSurfaceProjector.only(params, "uri", "_meta");
         final String uri = McpToolArgParsers.requiredNonBlankString(params, "uri");
         if (!resources.supportsUri(uri)) {
             throw new McpResourceProvider.ResourceNotFoundException(uri);
@@ -743,7 +732,7 @@ public final class McpProtocol {
     }
 
     private Map<String, Object> unsubscribeResource(final Map<String, Object> params, final String sessionId) {
-        only(params, "uri", "_meta");
+        McpToolSurfaceProjector.only(params, "uri", "_meta");
         final String uri = McpToolArgParsers.requiredNonBlankString(params, "uri");
         if (!resources.supportsUri(uri)) {
             throw new McpResourceProvider.ResourceNotFoundException(uri);
@@ -757,7 +746,7 @@ public final class McpProtocol {
     }
 
     private Map<String, Object> getPrompt(final Map<String, Object> params) {
-        only(params, "name", "arguments", "_meta");
+        McpToolSurfaceProjector.only(params, "name", "arguments", "_meta");
         final String name = McpToolArgParsers.requiredNonBlankString(params, "name");
         final Map<String, Object> arguments = params.containsKey("arguments")
                 ? stringMap(requiredMap(params.get("arguments"), "arguments"), "arguments")
@@ -770,7 +759,7 @@ public final class McpProtocol {
             final java.util.List<Map<String, Object>> values,
             final Map<String, Object> params,
             final String sessionId) {
-        only(params, "cursor", "_meta");
+        McpToolSurfaceProjector.only(params, "cursor", "_meta");
         final int offset = cursorOffset(params.get("cursor"), key, sessionId, values.size());
         final int end = Math.min(offset + DEFAULT_PAGE_SIZE, values.size());
         final LinkedHashMap<String, Object> result = linked(entry(key, new ArrayList<>(values.subList(offset, end))));
@@ -836,13 +825,6 @@ public final class McpProtocol {
         return result;
     }
 
-    private static void only(final Map<String, Object> values, final String... allowed) {
-        final java.util.Set<String> names = java.util.Set.of(allowed);
-        for (String key : values.keySet()) {
-            if (!names.contains(key)) throw new IllegalArgumentException("unknown parameter: " + key);
-        }
-    }
-
     private static Map<String, Object> success(final Object id, final Object result) {
         return linked(entry("jsonrpc", "2.0"), entry("id", id), entry("result", result));
     }
@@ -855,12 +837,7 @@ public final class McpProtocol {
                         linked(
                                 entry("code", "CANCELLED"),
                                 entry("message", "MCP request was cancelled before host submission"))));
-        return linked(
-                entry(
-                        "content",
-                        java.util.List.of(linked(entry("type", "text"), entry("text", Json.stringify(output))))),
-                entry("structuredContent", output),
-                entry("isError", true));
+        return McpToolSurfaceProjector.toolEnvelope(output, true);
     }
 
     private static Map<String, Object> error(final Object id, final int code, final String message, final Object data) {

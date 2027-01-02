@@ -21,7 +21,8 @@ on:
       - "settings.gradle.kts"
       - "gradle.properties"
       - "buildSrc/**"
-      - "gradle/**"
+      - "gradle/common-java.gradle.kts"
+      - "gradle/libs.versions.toml"
       - "sdk/**"
 
 concurrency:
@@ -269,12 +270,6 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-
-      - name: Set up Gradle
-        if: steps.scope.outputs.mode != 'none'
-        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        with:
-          cache-read-only: true
 
       - name: Build affected plugin JARs
         if: steps.scope.outputs.mode != 'none'

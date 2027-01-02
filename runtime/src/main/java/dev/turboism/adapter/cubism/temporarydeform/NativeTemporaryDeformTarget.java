@@ -11,6 +11,9 @@ interface NativeTemporaryDeformTarget {
     /** Binds the active stroke action context used to resolve the editable keyform. */
     void setActionContext(Object actionContext);
 
+    /** Binds or clears the active per-frame model-update batch coordinator. */
+    default void setFrameBatch(final TemporaryDeformFrameBatch batch) {}
+
     /** Captures baseline geometry/transform before a drag stroke begins. */
     void snapshotStrokeBaseline();
 

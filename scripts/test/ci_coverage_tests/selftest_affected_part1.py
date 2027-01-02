@@ -53,7 +53,45 @@ def self_test_affected_selector_part1():
     test_only = pr_tasks(["plugins/demo/src/test/java/DemoTest.java"])
     assert {":plugins:demo:test", ":plugins:demo:spotlessCheck"} <= test_only
     assert not {PR_FAST_GATE, "checkPluginBoundaries"} & test_only
-    assert {PR_FAST_GATE, ":runtime:test"} <= pr_tasks(["runtime/src/main/java/Example.java"])
+    runtime_prod = pr_tasks(["runtime/src/main/java/Example.java"])
+    assert {
+        ":runtime:swingUiTest",
+        ":runtime:test",
+        ":runtime:spotlessCheck",
+        ":bootstrap:test",
+        ":testing:integration-tests:test",
+        ":runtime:admissionPreflightTest",
+        "checkModuleBoundaries",
+    } <= runtime_prod
+    assert PR_FAST_GATE not in runtime_prod
+    runtime_test = pr_tasks(["runtime/src/test/java/ExampleTest.java"])
+    assert {
+        ":runtime:swingUiTest",
+        ":runtime:test",
+        ":runtime:spotlessCheck",
+        "checkDuplicateJavaImports",
+    } <= runtime_test
+    assert not {PR_FAST_GATE, ":bootstrap:test", ":testing:integration-tests:test"} & runtime_test
+    assert {
+        ":runtime:swingUiTest",
+        ":runtime:test",
+        "checkPythonSdkApiCurrent",
+        "checkPythonSdkSelfTest",
+    } <= pr_tasks(["runtime/src/test/java/dev/turboism/script/ExampleTest.java"])
+    integration_test = pr_tasks(["testing/integration-tests/src/test/java/ExampleTest.java"])
+    assert {
+        ":testing:integration-tests:test",
+        ":testing:integration-tests:spotlessCheck",
+    } <= integration_test
+    assert PR_FAST_GATE not in integration_test
+    py_script = pr_tasks(["scripts/check_remote_hygiene.py"])
+    assert {
+        "checkPythonLint",
+        "checkPythonTypecheck",
+        "checkScriptRatchets",
+        "checkRepositoryHygiene",
+    } <= py_script
+    assert not {PR_FAST_GATE, ":runtime:test"} & py_script
     full = {PR_FAST_GATE, BUILDSRC_TEST_TASK, BUILDSRC_SPOTLESS_TASK, *all_fallback_tasks}
     for change in (
         None,
@@ -61,6 +99,9 @@ def self_test_affected_selector_part1():
         ["sdk/api-contracts/current.txt"],
         ["docs/README.md", "unknown"],
         ["plugins/demo/build.gradle.kts"],
+        ["scripts/select_affected_tests.py"],
+        ["scripts/release/product.py"],
+        ["runtime/src/tooling/java/Tool.java"],
     ):
         assert pr_tasks(change) == full
 
@@ -99,6 +140,7 @@ def self_test_affected_selector_part1():
     ]
     assert select(["runtime/src/main/java/App.java"]) == [
         ":bootstrap:test",
+        ":runtime:swingUiTest",
         ":runtime:test",
         ":testing:integration-tests:test",
     ]
@@ -106,6 +148,7 @@ def self_test_affected_selector_part1():
         ":bootstrap:test",
         ":plugins:demo:javadoc",
         ":plugins:demo:test",
+        ":runtime:swingUiTest",
         ":runtime:test",
         ":testing:integration-tests:test",
     ]
@@ -255,6 +298,7 @@ def self_test_affected_selector_part1():
     assert {
         ":testing:test-support:test",
         ":bootstrap:test",
+        ":runtime:swingUiTest",
         ":runtime:test",
         ":testing:integration-tests:test",
         ":plugins:demo:javadoc",
@@ -322,6 +366,7 @@ def self_test_affected_selector_part1():
         ]
     ) == [
         ":bootstrap:test",
+        ":runtime:swingUiTest",
         ":runtime:test",
         ":testing:integration-tests:test",
         "checkPreviewBundleLayout",
@@ -445,6 +490,7 @@ def self_test_affected_selector_part1():
     # :runtime:pythonRuntimeTests) plus Python SDK unit tests and API snapshot verification.
     runtime_with_python_sdk = [
         ":bootstrap:test",
+        ":runtime:swingUiTest",
         ":runtime:test",
         ":testing:integration-tests:test",
         "checkPythonSdkApiCurrent",
@@ -469,6 +515,7 @@ def self_test_affected_selector_part1():
         ["runtime/src/main/java/App.java", "scripts/python_sdk_template/_runtime.py"]
     ) == [
         ":bootstrap:test",
+        ":runtime:swingUiTest",
         ":runtime:test",
         ":testing:integration-tests:test",
         "checkHostToolingSelfTest",

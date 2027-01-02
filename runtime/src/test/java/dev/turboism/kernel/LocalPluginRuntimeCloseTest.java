@@ -741,14 +741,18 @@ class LocalPluginRuntimeCloseTest {
                 final ExecutorService installExecutor =
                         (ExecutorService) fieldValue(installOrchestrator, "installExecutor");
 
+                final Object scheduleSupport = fieldValue(autoUpdater, "scheduleSupport");
+                final Object broadcaster = fieldValue(scheduleSupport, "broadcaster");
+                final Object periodicScheduler = fieldValue(scheduleSupport, "periodicScheduler");
+
                 autoUpdater.subscribePluginUpdates(ignored -> {});
                 autoUpdater.startPluginAutoUpdater();
 
                 assertTrue(active.get(), "pluginManagement should be active before runtime close");
-                assertNotNull(fieldValue(autoUpdater, "automaticTimer"), "automaticTimer should be scheduled");
-                assertNotNull(fieldValue(autoUpdater, "eventBroker"), "eventBroker should be attached");
-                assertNotNull(fieldValue(autoUpdater, "internalOwner"), "internalOwner should be attached");
-                assertFalse(((List<?>) fieldValue(autoUpdater, "listenerBindings")).isEmpty());
+                assertNotNull(fieldValue(periodicScheduler, "activeTimer"), "automaticTimer should be scheduled");
+                assertNotNull(fieldValue(broadcaster, "eventBroker"), "eventBroker should be attached");
+                assertNotNull(fieldValue(broadcaster, "internalOwner"), "internalOwner should be attached");
+                assertFalse(((List<?>) fieldValue(broadcaster, "listenerBindings")).isEmpty());
                 assertFalse(updaterExecutor.isShutdown());
                 assertFalse(updaterDownloadExecutor.isShutdown());
                 assertFalse(marketExecutor.isShutdown());
@@ -762,11 +766,11 @@ class LocalPluginRuntimeCloseTest {
                 assertEquals(
                         RuntimePluginAutoUpdater.Status.CLOSED,
                         autoUpdater.pluginUpdateSnapshot().status());
-                assertNull(fieldValue(autoUpdater, "automaticTimer"), "automaticTimer must be cancelled on close");
-                assertNull(fieldValue(autoUpdater, "eventBroker"), "eventBroker reference must be cleared on close");
+                assertNull(fieldValue(periodicScheduler, "activeTimer"), "automaticTimer must be cancelled on close");
+                assertNull(fieldValue(broadcaster, "eventBroker"), "eventBroker reference must be cleared on close");
                 assertNull(
-                        fieldValue(autoUpdater, "internalOwner"), "internalOwner reference must be cleared on close");
-                assertTrue(((List<?>) fieldValue(autoUpdater, "listenerBindings")).isEmpty());
+                        fieldValue(broadcaster, "internalOwner"), "internalOwner reference must be cleared on close");
+                assertTrue(((List<?>) fieldValue(broadcaster, "listenerBindings")).isEmpty());
                 assertTrue(updaterExecutor.isShutdown(), "autoUpdater executor must shut down");
                 assertTrue(updaterDownloadExecutor.isShutdown(), "autoUpdater downloadExecutor must shut down");
                 assertTrue(marketExecutor.isShutdown(), "marketService marketExecutor must shut down");
@@ -777,8 +781,8 @@ class LocalPluginRuntimeCloseTest {
                 // Repeated close must remain idempotent.
                 runtime.close();
                 assertFalse(active.get());
-                assertNull(fieldValue(autoUpdater, "eventBroker"));
-                assertNull(fieldValue(autoUpdater, "internalOwner"));
+                assertNull(fieldValue(broadcaster, "eventBroker"));
+                assertNull(fieldValue(broadcaster, "internalOwner"));
                 assertTrue(installExecutor.isShutdown());
             } finally {
                 runtime.close();
@@ -851,12 +855,15 @@ class LocalPluginRuntimeCloseTest {
                         (PluginInstallOrchestrator) fieldValue(pluginManagement, "installOrchestrator");
                 final AtomicBoolean active = (AtomicBoolean) fieldValue(pluginManagement, "active");
 
+                final Object scheduleSupport = fieldValue(autoUpdater, "scheduleSupport");
+                final Object broadcaster = fieldValue(scheduleSupport, "broadcaster");
+
                 assertThrows(IllegalStateException.class, runtime::close);
 
                 assertEquals(1, frameworkCloseAttempts.get());
                 assertFalse(active.get(), "preceding updateService failure must not skip pluginManagement cleanup");
-                assertNull(fieldValue(autoUpdater, "eventBroker"));
-                assertNull(fieldValue(autoUpdater, "internalOwner"));
+                assertNull(fieldValue(broadcaster, "eventBroker"));
+                assertNull(fieldValue(broadcaster, "internalOwner"));
                 assertTrue(((ExecutorService) fieldValue(autoUpdater, "executor")).isShutdown());
                 assertTrue(((ExecutorService) fieldValue(autoUpdater, "downloadExecutor")).isShutdown());
                 assertTrue(((ExecutorService) fieldValue(marketService, "marketExecutor")).isShutdown());

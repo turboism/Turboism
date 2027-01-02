@@ -436,6 +436,63 @@ class ArtifactJarSessionTest {
         }
     }
 
+    @Test
+    void handoffTransfersOpenArchiveAcrossThreadsAndClosesOnClaimExit() throws Exception {
+        final Path archive = writeJar("handoff.jar", "entry.txt", "v1");
+        final JarFile premainJar;
+        final ArtifactJarSession.Handoff handoff;
+        try (ArtifactJarSession premain = ArtifactJarSession.open()) {
+            try (ArtifactJarSession.JarHandle handle = ArtifactJarSession.openJar(archive)) {
+                premainJar = handle.jar();
+            }
+            handoff = premain.detachForHandoff();
+        }
+        // Premain session closed after detach: archive stays open and premain thread is clean.
+        assertTrue(!handoff.isClosed(), "detached handoff must remain open until claimed and closed");
+        assertTrue(premainJar.getJarEntry("entry.txt") != null, "archive must remain open across handoff");
+        assertTrue(ArtifactJarSession.capture() == null, "premain thread must not retain detached session binding");
+
+        final java.util.concurrent.atomic.AtomicReference<JarFile> bootstrapJar =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        final java.util.concurrent.atomic.AtomicReference<Throwable> bootstrapError =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        final Thread bootstrapThread = new Thread(() -> {
+            try (ArtifactJarSession claimed = handoff.claim();
+                    ArtifactJarSession.JarHandle handle = ArtifactJarSession.openJar(archive)) {
+                bootstrapJar.set(handle.jar());
+            } catch (Throwable failure) {
+                bootstrapError.set(failure);
+            }
+        });
+        bootstrapThread.start();
+        bootstrapThread.join(5_000L);
+        assertTrue(bootstrapError.get() == null, "bootstrap thread failed: " + bootstrapError.get());
+        assertSame(premainJar, bootstrapJar.get(), "claimed handoff must reuse the exact open JarFile from premain");
+        assertTrue(handoff.isClosed(), "closing claimed session must mark handoff closed");
+        assertThrows(IllegalStateException.class, () -> premainJar.getJarEntry("entry.txt"));
+        assertThrows(IllegalStateException.class, handoff::claim);
+    }
+
+    @Test
+    void unclaimedHandoffCloseReleasesArchiveImmediately() throws Exception {
+        final Path archive = writeJar("unclaimed-handoff.jar", "entry.txt", "v1");
+        final JarFile opened;
+        final ArtifactJarSession.Handoff handoff;
+        try (ArtifactJarSession session = ArtifactJarSession.open()) {
+            try (ArtifactJarSession.JarHandle handle = ArtifactJarSession.openJar(archive)) {
+                opened = handle.jar();
+            }
+            handoff = session.detachForHandoff();
+        }
+        assertTrue(opened.getJarEntry("entry.txt") != null);
+        handoff.close();
+        assertTrue(handoff.isClosed());
+        assertThrows(IllegalStateException.class, () -> opened.getJarEntry("entry.txt"));
+        assertThrows(IllegalStateException.class, handoff::claim);
+        // Closing an already closed handoff is idempotent.
+        handoff.close();
+    }
+
     private Path writeJar(final String fileName, final String entryName, final String content) throws Exception {
         final Path path = tempDir.resolve(fileName);
         try (JarOutputStream output = new JarOutputStream(Files.newOutputStream(path))) {

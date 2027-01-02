@@ -117,6 +117,16 @@ claude mcp add --transport http turboism \
 url = "http://127.0.0.1:43123/mcp"
 ```
 
+**Mistral Vibe CLI**
+
+1. 打开 MCP 连接窗口并选择 **Mistral Vibe**。
+2. 选择工具范围并复制 TOML 片段。
+3. 将片段添加到 `~/.vibe/config.toml`，并替换已有的 `turboism` 服务器条目。
+4. 在 `PATH` 包含 JDK 的环境中重启 Vibe。
+
+stdio 桥接会在本地读取令牌，配置片段不包含凭据。
+Turboism ACP 插件在启动 Vibe 时会自动挂载该桥接。
+
 ### 离线帮助与目录发现
 
 插件启动时会在状态目录中 `TurboismMcpBridge.java` 同级位置原子发布 `help-catalog.json`。外部智能体可在未启动 Cubism、无需网络连接的情况下离线查询域、操作 Schema 与内置指南：
@@ -275,10 +285,10 @@ java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpCallCli turboism.do
 | `turboism.motion_sync.apply` | 替换 MotionSync 设置或通过授权音频句柄执行无弹窗 WAV MotionSync 烘焙。 |
 | `turboism.rotate_3d.read` | 在 Cubism 5.1.00–5.3.05 中读取原生 3D 旋转表现（`CRotate3DExtension`）绑定并返回最新 CAS 状态令牌。 |
 | `turboism.rotate_3d.apply` | 带 `expectedState` CAS 校验与独立原生 Undo 在变形器、ArtMesh 或 ArtPath 上应用或移除 3D 旋转绑定（`5.1.00–5.3.05`）。 |
-| `turboism.parameter_controller.read` | 读取活动模型轨道上的 Cubism 5.2.00–5.3.05 动画参数控制器，并可选导出 `.paramctrl3.json`。 |
-| `turboism.parameter_controller.apply` | 带 `expectedState` CAS 校验与独立原生 Undo 创建、更新、移除或导入 `.paramctrl3.json` 参数控制器（`5.2.00–5.3.05`）。 |
-| `turboism.auto_face.status` | 在 Cubism 5.0.00–5.3.05 中离线检查本地面部动作自动生成 ONNX 模型就绪状态并返回最新 CAS 状态令牌。 |
-| `turboism.auto_face.apply` | 在验证本地 ONNX 模型后，于独立原生 Undo 内无头生成面部变形器或 XY/四角面部动作关键形（`5.0.00–5.3.05`）。 |
+| `turboism.parameter_controller.read` | 读取活动模型轨道上的 Cubism 5.2.00–5.3.05 动画参数控制器，可选导出 `.paramctrl3.json`，并通过 `previewCacheFrame` 或 `previewCacheRange` 查询无损 `PreviewSceneCache` 预览缓存状态。 |
+| `turboism.parameter_controller.apply` | 带 `expectedState` CAS 校验与独立原生 Undo 创建、更新、移除或导入 `.paramctrl3.json` 参数控制器，执行永久无头烘焙 `bake`（支持 `headControllerGuids` 过滤；`preview_bake` 为永久烘焙的弃用兼容别名），或管理无损 `PreviewSceneCache` 预览缓存（`refresh_preview_cache`、`clear_preview_cache`）（`5.2.00–5.3.05`）。 |
+| `turboism.auto_face.status` | 在 Cubism 5.0.00–5.3.05 中离线检查本地面部动作自动生成 ONNX 模型就绪状态，返回 7 区域动作滑杆状态（`motionSliders`）及最新 CAS 状态令牌。 |
+| `turboism.auto_face.apply` | 在验证本地 ONNX 模型后，于独立原生 Undo 内无头生成面部变形器（支持按部件网格分割覆写 `divisionOverrides`）、生成 XY/四角面部动作关键形或调整 7 区域动作滑杆（`adjust_motion_sliders`）（`5.0.00–5.3.05`）。 |
 | `turboism.export.animation.plan` | 在 Cubism 5.0.00–5.3.05 中规划与 `RuntimeAnimationExporter` 对齐的有界 `.motion3.json` 和 `.userdata3.json` 导出。 |
 | `turboism.export.animation.execute` | 将已规划的动画导出执行到授权的 WRITE 句柄。 |
 | `turboism.export.animation.result` | 不读取宿主地查询保留的动画导出结果与产物哈希。 |
