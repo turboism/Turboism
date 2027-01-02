@@ -66,8 +66,6 @@ final class GatewayPermissionPolicy {
         final List<GatewayPermissionPrimitives.ServiceGateBinding> serviceGates = new ArrayList<>();
         boolean topLevelService = false;
         boolean cubismSdkType = CubismFacade.class.isAssignableFrom(concreteClass);
-        boolean cubismEditType = false;
-        boolean appearanceModelType = false;
         boolean unprivilegedInfrastructure = PluginContext.class.isAssignableFrom(concreteClass)
                 || PluginServiceDirectory.class.isAssignableFrom(concreteClass)
                 || Registration.class.isAssignableFrom(concreteClass)
@@ -88,12 +86,6 @@ final class GatewayPermissionPolicy {
             if (!cubismSdkType && name.startsWith(GatewayPermissionPrimitives.CUBISM_SDK_PACKAGE_PREFIX)) {
                 cubismSdkType = true;
             }
-            if (!cubismEditType && name.startsWith(GatewayPermissionPrimitives.CUBISM_EDIT_PACKAGE_PREFIX)) {
-                cubismEditType = true;
-            }
-            if (!appearanceModelType && name.startsWith(GatewayPermissionPrimitives.APPEARANCE_MODEL_PACKAGE_PREFIX)) {
-                appearanceModelType = true;
-            }
             if (!unprivilegedInfrastructure
                     && GatewayPermissionPrimitives.POLICY_CONTRACT.isUnprivilegedInfrastructureType(sdkType)) {
                 unprivilegedInfrastructure = true;
@@ -107,28 +99,35 @@ final class GatewayPermissionPolicy {
 
         final boolean isRecord = Record.class.isAssignableFrom(concreteClass);
         final boolean isThrowable = Throwable.class.isAssignableFrom(concreteClass);
+        final SdkPermissionPolicyContract.GatewayDomainPolicy domainPolicy =
+                GatewayPermissionPrimitives.POLICY_CONTRACT.gatewayDomains();
         final SdkPermissionPolicyContract.ServicePolicy preFacadeGateway =
                 GatewayPermissionPrimitives.resolvePreFacadeGatewayPolicy(concreteClass);
-        final GatewayPermissionPrimitives.ExplicitDomain preFacadeDomain =
-                preFacadeGateway == null && appearanceModelType
-                        ? GatewayPermissionPrimitives.ExplicitDomain.APPEARANCE_MODEL
-                        : GatewayPermissionPrimitives.ExplicitDomain.NONE;
+        final SdkPermissionPolicyContract.PackagePrefixDomain preFacadeDomain = preFacadeGateway == null
+                ? GatewayPermissionPrimitives.resolvePackagePrefixDomain(
+                        domainPolicy.preFacadePackageDomains(), publicSdkTypes, isRecord)
+                : null;
 
         final boolean cubismFacadeBeforeExplicitDomain;
         final SdkPermissionPolicyContract.ServicePolicy gatewayPolicy;
-        final GatewayPermissionPrimitives.ExplicitDomain explicitDomain;
-        if (preFacadeGateway != null || preFacadeDomain != GatewayPermissionPrimitives.ExplicitDomain.NONE) {
+        final SdkPermissionPolicyContract.PackagePrefixDomain packagePrefixDomain;
+        if (preFacadeGateway != null || preFacadeDomain != null) {
             cubismFacadeBeforeExplicitDomain = false;
             gatewayPolicy = preFacadeGateway;
-            explicitDomain = preFacadeDomain;
+            packagePrefixDomain = preFacadeDomain;
         } else {
             cubismFacadeBeforeExplicitDomain = CubismFacade.class.isAssignableFrom(concreteClass);
-            if (!isRecord && !isThrowable && !declaredUnprivilegedValueType && cubismEditType) {
+            final SdkPermissionPolicyContract.PackagePrefixDomain postFacadeDomain =
+                    (!isThrowable && !declaredUnprivilegedValueType)
+                            ? GatewayPermissionPrimitives.resolvePackagePrefixDomain(
+                                    domainPolicy.postFacadePackageDomains(), publicSdkTypes, isRecord)
+                            : null;
+            if (postFacadeDomain != null) {
                 gatewayPolicy = null;
-                explicitDomain = GatewayPermissionPrimitives.ExplicitDomain.CUBISM_EDIT;
+                packagePrefixDomain = postFacadeDomain;
             } else {
                 gatewayPolicy = GatewayPermissionPrimitives.resolvePostFacadeGatewayPolicy(concreteClass);
-                explicitDomain = GatewayPermissionPrimitives.ExplicitDomain.NONE;
+                packagePrefixDomain = null;
             }
         }
 
@@ -171,12 +170,10 @@ final class GatewayPermissionPolicy {
                 List.copyOf(serviceGates),
                 cubismFacadeBeforeExplicitDomain,
                 gatewayPolicy,
-                explicitDomain,
+                packagePrefixDomain,
                 topLevelService,
                 canReceivePropagatedScope,
                 cubismSdkType,
-                cubismEditType,
-                appearanceModelType,
                 cubismImplFallback,
                 unprivilegedInfrastructure,
                 contextOrDirectory,
@@ -300,7 +297,7 @@ final class GatewayPermissionPolicy {
         if (metadata.contextOrDirectory()
                 || !metadata.serviceGates().isEmpty()
                 || metadata.gatewayPolicy() != null
-                || metadata.explicitDomain() != GatewayPermissionPrimitives.ExplicitDomain.NONE
+                || metadata.packagePrefixDomain() != null
                 || metadata.cubismSdkType()
                 || metadata.cubismImplFallback()
                 || metadata.topLevelService()) {
@@ -358,28 +355,14 @@ final class GatewayPermissionPolicy {
         }
 
         // 2. CubismFacade special zero-arg accessors + declarative JSON gateway policies + package-prefix domains.
-        if (metadata.cubismFacadeBeforeExplicitDomain() && argCount == 0) {
-            if ("edit".equals(memberName)) {
-                requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_EDIT);
-                return GatewayCubismDomainPolicy.SCOPE_CUBISM_EDIT;
-            }
-            if ("externalAppLink".equals(memberName)) {
-                requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_NETWORK);
-                return GatewayCubismDomainPolicy.SCOPE_NETWORK_READ;
-            }
-            if ("deformBrush".equals(memberName)) {
-                GatewayPermissionPrimitives.requireAnyPermission(
-                        grantedPermissionIds,
-                        PermissionIds.TURBOISM_CUBISM_MODEL_READ,
-                        PermissionIds.TURBOISM_CUBISM_EDIT);
-                return GatewayCubismDomainPolicy.SCOPE_DEFORM_BRUSH_ACCESS;
-            }
-            if ("tempSnapshots".equals(memberName)) {
-                GatewayPermissionPrimitives.requireAnyPermission(
-                        grantedPermissionIds,
-                        PermissionIds.TURBOISM_CUBISM_MODEL_READ,
-                        PermissionIds.TURBOISM_CUBISM_EDIT);
-                return GatewayCubismDomainPolicy.SCOPE_TEMP_SNAPSHOT_ACCESS;
+        if (metadata.cubismFacadeBeforeExplicitDomain() && argCount == 0 && memberName != null) {
+            final SdkPermissionPolicyContract.FacadeAccessorRule accessorRule =
+                    GatewayPermissionPrimitives.POLICY_CONTRACT
+                            .gatewayDomains()
+                            .cubismFacadeAccessors()
+                            .get(memberName);
+            if (accessorRule != null) {
+                return GatewayPermissionPrimitives.enforceFacadeAccessorRule(accessorRule, grantedPermissionIds);
             }
         }
         if (metadata.gatewayPolicy() != null) {
@@ -392,12 +375,9 @@ final class GatewayPermissionPolicy {
                     grantedPermissionIds,
                     narrowed);
         }
-        if (metadata.explicitDomain() != GatewayPermissionPrimitives.ExplicitDomain.NONE) {
-            if (GatewayCubismDomainPolicy.isCubismExplicitDomain(metadata.explicitDomain())) {
-                return GatewayCubismDomainPolicy.enforceCubismExplicitDomain(
-                        metadata, memberName, argCount, grantedPermissionIds);
-            }
-            return GatewayHostUiDomainPolicy.enforceHostUiExplicitDomain(metadata, memberName, grantedPermissionIds);
+        if (metadata.packagePrefixDomain() != null) {
+            return GatewayPermissionPrimitives.enforcePackagePrefixDomain(
+                    metadata.packagePrefixDomain(), metadata, memberName, argCount, grantedPermissionIds, narrowed);
         }
 
         // 2b. Event payloads already authorized and delivered via EventBus/hook delivery.
@@ -575,10 +555,17 @@ final class GatewayPermissionPolicy {
     }
 
     private static Object unavailableContextAccessor(final String methodName, final Set<String> scriptPermissions) {
-        final Object cubism = GatewayCubismDomainPolicy.unavailableCubismContextAccessor(methodName, scriptPermissions);
-        return cubism != null
-                ? cubism
-                : GatewayHostUiDomainPolicy.unavailableHostUiContextAccessor(methodName, scriptPermissions);
+        if (methodName == null) {
+            return null;
+        }
+        final GatewayPermissionPrimitives.UnavailableAccessorBinding binding =
+                GatewayPermissionPrimitives.UNAVAILABLE_CONTEXT_ACCESSORS.get(methodName);
+        if (binding == null) {
+            return null;
+        }
+        return isServicePermittedInNarrowedSession(binding.serviceApi(), scriptPermissions)
+                ? null
+                : binding.unavailableSupplier().get();
     }
 
     static boolean isServicePermittedInNarrowedSession(final Class<?> serviceType, final Set<String> granted) {
@@ -663,12 +650,10 @@ final class GatewayPermissionPolicy {
             List<GatewayPermissionPrimitives.ServiceGateBinding> serviceGates,
             boolean cubismFacadeBeforeExplicitDomain,
             SdkPermissionPolicyContract.ServicePolicy gatewayPolicy,
-            GatewayPermissionPrimitives.ExplicitDomain explicitDomain,
+            SdkPermissionPolicyContract.PackagePrefixDomain packagePrefixDomain,
             boolean topLevelService,
             boolean canReceivePropagatedScope,
             boolean cubismSdkType,
-            boolean cubismEditType,
-            boolean appearanceModelType,
             boolean cubismImplFallback,
             boolean unprivilegedInfrastructure,
             boolean contextOrDirectory,

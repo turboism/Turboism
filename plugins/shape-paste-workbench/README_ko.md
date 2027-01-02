@@ -56,7 +56,11 @@ interface: swing
 ## 사용 방법
 
 1. Cubism Editor에서 모델 문서를 엽니다.
-2. **Turboism -> 셰이프 붙여넣기 워크벤치...**를 열거나 명령 팔레트에서 워크벤치 및 빠른 캡처/붙여넣기 작업을 실행합니다.
+2. **Turboism -> 셰이프 붙여넣기 워크벤치...**를 열거나 `Turboism` 메뉴 또는 명령 팔레트에서 다음 등록된 명령을 실행합니다.
+   - `dev.turboism.plugin.shape-paste-workbench.open-workbench`: 비모달 셰이프 붙여넣기 워크벤치 대화 상자를 엽니다.
+   - `dev.turboism.plugin.shape-paste-workbench.capture-selection`: 현재 선택을 헤드리스 셰이프 복사 세션으로 캡처합니다.
+   - `dev.turboism.plugin.shape-paste-workbench.apply-last-preset`: 마지막으로 사용한 프리셋을 현재 선택에 적용합니다.
+   - `dev.turboism.plugin.shape-paste-workbench.apply-mirror-positions`: 현재 선택에 수평 미러(위치 전용) 붙여넣기를 적용합니다.
 3. 현재 선택 또는 검색 목록에서 원본 셰이프 스냅샷을 캡처합니다.
 4. 프리셋 또는 11개 속성 필터, 미러 옵션, 블렌드 가중치를 구성합니다.
 5. 대상 객체를 선택한 뒤 **붙여넣기 적용 (단일 실행 취소)**을 클릭합니다.
