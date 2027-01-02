@@ -1,6 +1,6 @@
 package dev.turboism.plugin.mcp.support;
 
-import dev.turboism.plugin.digest.PluginSha256;
+import dev.turboism.core.io.Sha256;
 import dev.turboism.sdk.json.Json;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -20,7 +20,7 @@ public final class McpDigests {
      * @return the result
      */
     public static String sha256Hex(final byte[] bytes) {
-        return PluginSha256.hex(bytes);
+        return Sha256.hex(bytes);
     }
 
     static Object canonical(final Object value) {

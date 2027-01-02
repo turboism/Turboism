@@ -259,7 +259,12 @@ public abstract class CheckPluginBoundariesTask extends AbstractBoundaryCheckTas
                         try {
                             String rel = rootDir.toPath().relativize(classPath).toString();
                             PluginClassReferences.scan(
-                                            rel, Files.readAllBytes(classPath), forbiddenDottedRoots, allowedRoots)
+                                            rel,
+                                            Files.readAllBytes(classPath),
+                                            forbiddenDottedRoots,
+                                            allowedRoots,
+                                            rules.allowedBinaryPrefixes(),
+                                            rules.forbiddenBinaryPrefixes())
                                     .forEach(state::reject);
                         } catch (IOException failure) {
                             throw new UncheckedIOException(failure);

@@ -343,6 +343,15 @@
   "subPackageWaivers": { },
   "bootstrapClassifiedSubPackages": [ "carrier", "contributor", "installer", "startup", "wiring" ],
   "kernelModules": [ {
+    "projectPath": ":core-io",
+    "ownerLabel": "Core-io",
+    "sourceDir": "core/io/src/main/java",
+    "importRejectionDescription": "the pure-JDK I/O kernel",
+    "allowedImportPrefixes": [ "dev.turboism.core.archive.", "dev.turboism.core.io.", "java.io.", "java.nio.", "java.security.", "java.text.Normalizer", "java.util." ],
+    "forbiddenBinaryPrefixes": [ "com/fasterxml/", "com/live2d/", "java/awt/", "java/lang/ClassLoader", "java/lang/reflect/", "java/net/", "javax/", "org/objectweb/asm/" ],
+    "allowedDevTurboismRoots": [ "core" ],
+    "allowedBinaryPrefixMembers": { }
+  }, {
     "projectPath": ":persistence-core",
     "ownerLabel": "Persistence-core",
     "sourceDir": "core/persistence/src/main/java",

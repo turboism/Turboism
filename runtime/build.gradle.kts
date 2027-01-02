@@ -1253,6 +1253,8 @@ dependencies {
     // reviewed-release predicate, @CubismEditor rules and selector admission. The
     // runtime keeps host artifacts, verified-member resolution and host probes.
     implementation(project(":compatibility-policy"))
+    // Pure-JDK durable file I/O, path confinement, hashing, and strict archive primitives.
+    implementation(project(":core-io"))
     // Internal management contracts shared with the framework shell.
     // The runtime never depends on :plugins:* modules.
     implementation(project(":core-contract"))

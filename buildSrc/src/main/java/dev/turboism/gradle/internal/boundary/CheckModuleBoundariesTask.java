@@ -250,6 +250,10 @@ public abstract class CheckModuleBoundariesTask extends AbstractBoundaryCheckTas
                 checkResolvedBoundaryComponents(
                         sub, Set.of(":core-contract", ":sdk"), pluginExternalComponents, state, false);
             }
+            case ":core-io" -> {
+                checkDeclaredBoundaryDependencies(sub, Set.of(), "Core-io", pluginExternalComponents, state);
+                checkResolvedBoundaryComponents(sub, Set.of(":core-io"), pluginExternalComponents, state, false);
+            }
             case ":persistence-core" -> {
                 checkDeclaredBoundaryDependencies(
                         sub, Set.of(":sdk"), "Persistence-core", pluginExternalComponents, state);
@@ -296,7 +300,8 @@ public abstract class CheckModuleBoundariesTask extends AbstractBoundaryCheckTas
                 } else if (BoundaryModelSnapshots.isDeployablePlugin(path)) {
                     checkDeclaredBoundaryDependencies(
                             sub, Set.of(":sdk", ":event-processor"), "Plugin", pluginExternalComponents, state);
-                    checkResolvedBoundaryComponents(sub, Set.of(path, ":sdk"), pluginExternalComponents, state, true);
+                    checkResolvedBoundaryComponents(
+                            sub, Set.of(path, ":sdk", ":core-io"), pluginExternalComponents, state, true);
                 }
             }
         }
@@ -339,7 +344,7 @@ public abstract class CheckModuleBoundariesTask extends AbstractBoundaryCheckTas
                         && ":event-processor".equals(targetPath);
                 boolean admittedSharedLibrary = "Plugin".equals(ownerLabel)
                         && "pluginShared".equals(dep.configurationName())
-                        && BoundaryModelSnapshots.isSharedPluginLibrary(targetPath);
+                        && (BoundaryModelSnapshots.isSharedPluginLibrary(targetPath) || ":core-io".equals(targetPath));
                 boolean admitted = admittedSharedLibrary
                         || (allowedProjectPaths.contains(targetPath)
                                 && (!":event-processor".equals(targetPath) || admittedProcessor));

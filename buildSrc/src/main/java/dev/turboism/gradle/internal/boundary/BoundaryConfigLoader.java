@@ -449,11 +449,28 @@ public final class BoundaryConfigLoader {
     public static PluginRulesConfig loadPluginRules(Path file, Set<String> knownProjects) {
         String source = file.toString();
         Map<String, Object> root = readJsonObject(file);
-        requireExactKeys(
+        Set<String> requiredKeys = Set.of(
+                "schemaVersion",
+                "allowedBinaryRoots",
+                "forbiddenDottedExtras",
+                "dependencyScopes",
+                "externalComponents",
+                "boundaryExtras",
+                "subPackageSpecs",
+                "subPackageWaivers",
+                "permissionAuditWaivers");
+        for (String key : requiredKeys) {
+            if (!root.containsKey(key)) {
+                throw new GradleException(source + ": missing required field '" + key + "'");
+            }
+        }
+        requireAllowedKeys(
                 root,
                 Set.of(
                         "schemaVersion",
                         "allowedBinaryRoots",
+                        "allowedBinaryPrefixes",
+                        "forbiddenBinaryPrefixes",
                         "forbiddenDottedExtras",
                         "dependencyScopes",
                         "externalComponents",
@@ -465,6 +482,12 @@ public final class BoundaryConfigLoader {
         requireSchemaVersion(root, source);
 
         Set<String> allowedBinaryRoots = requireUniqueStringSet(root, "allowedBinaryRoots", source);
+        Set<String> allowedBinaryPrefixes = root.containsKey("allowedBinaryPrefixes")
+                ? requireUniqueStringSet(root, "allowedBinaryPrefixes", source)
+                : Set.of();
+        Set<String> forbiddenBinaryPrefixes = root.containsKey("forbiddenBinaryPrefixes")
+                ? requireUniqueStringSet(root, "forbiddenBinaryPrefixes", source)
+                : Set.of();
         Set<String> forbiddenDottedExtras = requireUniqueStringSet(root, "forbiddenDottedExtras", source);
         Map<String, Set<String>> dependencyScopes =
                 parseStringToStringSetMap(requireMap(root, "dependencyScopes", source), source + ".dependencyScopes");
@@ -557,6 +580,8 @@ public final class BoundaryConfigLoader {
         return new PluginRulesConfig(
                 SUPPORTED_SCHEMA_VERSION,
                 allowedBinaryRoots,
+                allowedBinaryPrefixes,
+                forbiddenBinaryPrefixes,
                 forbiddenDottedExtras,
                 dependencyScopes,
                 externalComponents,
@@ -830,6 +855,10 @@ public final class BoundaryConfigLoader {
      *
      * @param schemaVersion configuration schema version
      * @param allowedBinaryRoots default allowed {@code dev/turboism/<root>} binary roots for plugins
+     * @param allowedBinaryPrefixes exact {@code dev/turboism/<prefix>} sub-package prefixes allowed
+     *     in plugin bytecode
+     * @param forbiddenBinaryPrefixes narrower {@code dev/turboism/<prefix>} sub-package prefixes
+     *     denied even under {@code allowedBinaryPrefixes}
      * @param forbiddenDottedExtras extra {@code dev.turboism.<root>} dotted prefixes forbidden in plugin bytecode
      * @param dependencyScopes allowed project dependencies per Gradle configuration
      * @param externalComponents admitted third-party {@code group:name:version} coordinates per plugin
@@ -841,11 +870,51 @@ public final class BoundaryConfigLoader {
     public record PluginRulesConfig(
             int schemaVersion,
             Set<String> allowedBinaryRoots,
+            Set<String> allowedBinaryPrefixes,
+            Set<String> forbiddenBinaryPrefixes,
             Set<String> forbiddenDottedExtras,
             Map<String, Set<String>> dependencyScopes,
             Map<String, Set<String>> externalComponents,
             Map<String, PluginBoundaryExtras> boundaryExtras,
             Map<String, PluginSubPackageSpec> subPackageSpecs,
             Map<String, Map<String, Set<String>>> subPackageWaivers,
-            Map<String, Map<String, String>> permissionAuditWaivers) {}
+            Map<String, Map<String, String>> permissionAuditWaivers) {
+
+        /**
+         * Convenience constructor without explicit binary prefix rules.
+         *
+         * @param schemaVersion configuration schema version
+         * @param allowedBinaryRoots default allowed binary roots
+         * @param forbiddenDottedExtras extra forbidden dotted roots
+         * @param dependencyScopes allowed project dependencies per configuration
+         * @param externalComponents admitted third-party coordinates per plugin
+         * @param boundaryExtras per-plugin extras
+         * @param subPackageSpecs per-plugin sub-package specs
+         * @param subPackageWaivers per-plugin sub-package waivers
+         * @param permissionAuditWaivers per-plugin permission audit waivers
+         */
+        public PluginRulesConfig(
+                int schemaVersion,
+                Set<String> allowedBinaryRoots,
+                Set<String> forbiddenDottedExtras,
+                Map<String, Set<String>> dependencyScopes,
+                Map<String, Set<String>> externalComponents,
+                Map<String, PluginBoundaryExtras> boundaryExtras,
+                Map<String, PluginSubPackageSpec> subPackageSpecs,
+                Map<String, Map<String, Set<String>>> subPackageWaivers,
+                Map<String, Map<String, String>> permissionAuditWaivers) {
+            this(
+                    schemaVersion,
+                    allowedBinaryRoots,
+                    Set.of(),
+                    Set.of(),
+                    forbiddenDottedExtras,
+                    dependencyScopes,
+                    externalComponents,
+                    boundaryExtras,
+                    subPackageSpecs,
+                    subPackageWaivers,
+                    permissionAuditWaivers);
+        }
+    }
 }

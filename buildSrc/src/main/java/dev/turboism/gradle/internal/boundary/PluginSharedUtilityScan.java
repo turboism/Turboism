@@ -53,7 +53,7 @@ final class PluginSharedUtilityScan {
             if (FILES_DELETE_CALL.matcher(scope).find()) {
                 long line = lineNumberAt(source, walkMatch.start());
                 violations.add("Forbidden raw Files.walk recursive delete in " + path + ":" + line
-                        + ": use dev.turboism.plugin.ioutils.PluginRecursiveDeletes");
+                        + ": use dev.turboism.core.io.RecursiveDeletes");
             }
         }
         return violations;
