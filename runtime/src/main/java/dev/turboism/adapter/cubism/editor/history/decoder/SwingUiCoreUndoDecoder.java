@@ -7,14 +7,12 @@ import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecode
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.formatValue;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.isExactInstance;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.isLazyPrimitiveAfterPopulated;
-import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.isUndoableEditAlive;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.optionalText;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.readField;
-import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.readNullableField;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.summary;
 
 import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderRegistry.SwingUndoDecodeContext;
-import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.FieldRead;
+import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.history.HistoryAction;
@@ -27,6 +25,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import javax.swing.JTable;
+import javax.swing.undo.UndoableEdit;
 
 /**
  * Read-only Tier-2 decoder for Swing UI table edits and Swing Core state-snapshot edits.
@@ -250,6 +249,45 @@ final class SwingUiCoreUndoDecoder {
             return FieldRead.of(table.getValueAt(rowIndex, colIndex));
         } catch (final RuntimeException ignored) {
             return FieldRead.unreadable();
+        }
+    }
+
+    private record FieldRead(boolean readable, Object value) {
+        private static final FieldRead UNREADABLE = new FieldRead(false, null);
+
+        private static FieldRead unreadable() {
+            return UNREADABLE;
+        }
+
+        private static FieldRead of(final Object value) {
+            return new FieldRead(true, value);
+        }
+    }
+
+    private static FieldRead readNullableField(
+            final VerifiedMemberResolver resolver, final String alias, final Object target) {
+        if (resolver == null || target == null || !resolver.hasAlias(alias)) {
+            return FieldRead.unreadable();
+        }
+        try {
+            final Object value = HistoryDecoderRuntime.withHandles(
+                    resolver, handles -> handles.catalogField(alias).read(target));
+            return FieldRead.of(value);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            return FieldRead.unreadable();
+        }
+    }
+
+    private static boolean isUndoableEditAlive(final Object edit) {
+        if (!(edit instanceof UndoableEdit undoable)) {
+            return false;
+        }
+        try {
+            return undoable.canUndo() || undoable.canRedo();
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            return false;
         }
     }
 

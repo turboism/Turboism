@@ -83,37 +83,11 @@ final class SwingUndoDecoderSupport {
         }
     }
 
-    record FieldRead(boolean readable, Object value) {
-        private static final FieldRead UNREADABLE = new FieldRead(false, null);
-
-        static FieldRead unreadable() {
-            return UNREADABLE;
-        }
-
-        static FieldRead of(final Object value) {
-            return new FieldRead(true, value);
-        }
-    }
-
     static Optional<Object> readField(final VerifiedMemberResolver resolver, final String alias, final Object target) {
         if (target == null || !resolver.hasAlias(alias)) {
             return Optional.empty();
         }
         return readFieldValue(resolver, alias, target, false);
-    }
-
-    static FieldRead readNullableField(final VerifiedMemberResolver resolver, final String alias, final Object target) {
-        if (resolver == null || target == null || !resolver.hasAlias(alias)) {
-            return FieldRead.unreadable();
-        }
-        try {
-            final Object value = HistoryDecoderRuntime.withHandles(
-                    resolver, handles -> handles.catalogField(alias).read(target));
-            return FieldRead.of(value);
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            return FieldRead.unreadable();
-        }
     }
 
     static Optional<Object> readStaticField(final VerifiedMemberResolver resolver, final String alias) {
@@ -142,18 +116,6 @@ final class SwingUndoDecoderSupport {
         }
         try {
             return undoable.canRedo();
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            return false;
-        }
-    }
-
-    static boolean isUndoableEditAlive(final Object edit) {
-        if (!(edit instanceof UndoableEdit undoable)) {
-            return false;
-        }
-        try {
-            return undoable.canUndo() || undoable.canRedo();
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return false;
