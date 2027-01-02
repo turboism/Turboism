@@ -3,10 +3,10 @@ package dev.turboism.adapter.cubism.command;
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
 import dev.turboism.adapter.cubism.command.keyform.AutoBlend4CornerPropertySupport;
 import dev.turboism.adapter.cubism.command.keyform.ReverseAllKeysSupport;
+import dev.turboism.adapter.cubism.command.modeling.EditorCommandLifecycleHooks;
 import dev.turboism.adapter.cubism.command.multikey.VerifiedModelingMultiKeyCommandExecutor;
 import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureVetoedException;
-import dev.turboism.adapter.cubism.modeling.ModelingCommandLifecycleEvents;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.mapping.verification.EditorCommandModelingVerificationManifest;
@@ -72,7 +72,7 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
     private final VerifiedMemberResolver modelingCommandResolver;
     private final Function<Map<ArtMeshId, AutoDeformerSlot>, AutoCreateDeformersResult> autoDeformerCreator;
     private final VerifiedModelingMultiKeyCommandExecutor multiKeyExecutor;
-    private volatile ModelingCommandLifecycleEvents modelingCommandLifecycleEvents;
+    private volatile EditorCommandLifecycleHooks.ModelingCommandLifecycle modelingCommandLifecycle;
     private volatile ParameterStructureLifecycleEvents parameterStructureLifecycleEvents;
     private volatile Supplier<String> modelIdentitySupplier;
 
@@ -93,8 +93,8 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
         this.support.registerCloseable(this.multiKeyExecutor);
     }
 
-    void bindModelingCommandLifecycleEvents(final ModelingCommandLifecycleEvents events) {
-        this.modelingCommandLifecycleEvents = Objects.requireNonNull(events, "events");
+    void bindModelingCommandLifecycle(final EditorCommandLifecycleHooks.ModelingCommandLifecycle lifecycle) {
+        this.modelingCommandLifecycle = lifecycle;
     }
 
     void bindParameterStructureLifecycleEvents(
@@ -108,16 +108,8 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
             final Optional<String> detail,
             final String commandId,
             final Supplier<EditorCommandResult> action) {
-        final ModelingCommandLifecycleEvents events = modelingCommandLifecycleEvents;
-        if (events != null) {
-            return events.runLifecycle(
-                    operation,
-                    detail,
-                    () -> new EditorCommandResult(EditorCommandResult.Status.REJECTED, commandId),
-                    action,
-                    result -> result != null && result.executed());
-        }
-        return DeferredSemanticLifecycleScope.enterIfPresent(action, result -> result != null && result.executed());
+        return EditorCommandLifecycleHooks.executeWithModelingLifecycle(
+                modelingCommandLifecycle, operation, detail, commandId, action);
     }
 
     @Override

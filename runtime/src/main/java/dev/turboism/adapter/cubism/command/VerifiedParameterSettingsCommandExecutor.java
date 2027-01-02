@@ -2,11 +2,10 @@ package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
 import dev.turboism.adapter.cubism.command.constraint.VerifiedMorphTargetConstraintSupport;
+import dev.turboism.adapter.cubism.command.modeling.EditorCommandLifecycleHooks;
 import dev.turboism.adapter.cubism.editor.parameter.EditorParameterDefinitionWriteAccess;
 import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureVetoedException;
-import dev.turboism.adapter.cubism.modeling.ModelingCommandLifecycleEvents;
-import dev.turboism.adapter.cubism.shapecopypaste.ShapeCopyPasteLifecycleEvents;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.event.LifecycleOperationVetoedException;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -181,8 +180,8 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
     private final Supplier<CubismModel> activeModelSupplier;
     private volatile ParameterStructureLifecycleEvents parameterStructureLifecycleEvents;
     private volatile Supplier<String> modelIdentitySupplier;
-    private volatile ShapeCopyPasteLifecycleEvents shapeCopyPasteLifecycleEvents;
-    private volatile ModelingCommandLifecycleEvents modelingCommandLifecycleEvents;
+    private volatile EditorCommandLifecycleHooks.ShapeCopyPasteLifecycle shapeCopyPasteLifecycle;
+    private volatile EditorCommandLifecycleHooks.ModelingCommandLifecycle modelingCommandLifecycle;
 
     VerifiedParameterSettingsCommandExecutor(
             final VerifiedCommandSupport support,
@@ -210,12 +209,12 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
         this.modelIdentitySupplier = modelIdentitySupplier;
     }
 
-    void bindShapeCopyPasteLifecycleEvents(final ShapeCopyPasteLifecycleEvents events) {
-        this.shapeCopyPasteLifecycleEvents = Objects.requireNonNull(events, "events");
+    void bindShapeCopyPasteLifecycle(final EditorCommandLifecycleHooks.ShapeCopyPasteLifecycle lifecycle) {
+        this.shapeCopyPasteLifecycle = lifecycle;
     }
 
-    void bindModelingCommandLifecycleEvents(final ModelingCommandLifecycleEvents events) {
-        this.modelingCommandLifecycleEvents = Objects.requireNonNull(events, "events");
+    void bindModelingCommandLifecycle(final EditorCommandLifecycleHooks.ModelingCommandLifecycle lifecycle) {
+        this.modelingCommandLifecycle = lifecycle;
     }
 
     private EditorCommandResult executeWithModelingLifecycle(
@@ -223,16 +222,8 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
             final Optional<String> detail,
             final String commandId,
             final Supplier<EditorCommandResult> action) {
-        final ModelingCommandLifecycleEvents events = modelingCommandLifecycleEvents;
-        if (events != null) {
-            return events.runLifecycle(
-                    operation,
-                    detail,
-                    () -> new EditorCommandResult(EditorCommandResult.Status.REJECTED, commandId),
-                    action,
-                    result -> result != null && result.executed());
-        }
-        return DeferredSemanticLifecycleScope.enterIfPresent(action, result -> result != null && result.executed());
+        return EditorCommandLifecycleHooks.executeWithModelingLifecycle(
+                modelingCommandLifecycle, operation, detail, commandId, action);
     }
 
     private GeneratedCommandExtendedCallSites ext(final VerifiedMemberResolver extended) {
@@ -311,8 +302,8 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
     }
 
     private EditorCommandResult pasteBlendSetting(final EditorPasteBlendSettingRequest request) {
-        return VerifiedPasteBlendSettingHandler.execute(
-                support, extendedCommandResolver, request, shapeCopyPasteLifecycleEvents);
+        return VerifiedParamControllerDisplaySettingsCommandExecutor.PasteBlendSettingHandler.execute(
+                support, extendedCommandResolver, request, shapeCopyPasteLifecycle);
     }
 
     private EditorCommandResult parameterBookmarkSetting(final EditorParameterBookmarkSettingRequest request) {

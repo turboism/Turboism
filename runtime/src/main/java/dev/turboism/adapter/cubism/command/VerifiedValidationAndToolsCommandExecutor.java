@@ -1,9 +1,9 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
+import dev.turboism.adapter.cubism.command.modeling.EditorCommandLifecycleHooks;
+import dev.turboism.adapter.cubism.command.modeling.VerifiedConvertIdLifecycleSupport;
 import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
-import dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents;
-import dev.turboism.adapter.cubism.modeling.ModelingCommandLifecycleEvents;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.mapping.verification.EditorCommandExtendedVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedConstructorCallSite;
@@ -148,10 +148,10 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
     private final VerifiedMemberResolver extendedCommandResolver;
     private final Supplier<CubismModel> activeModelSupplier;
     private final BooleanSupplier headlessChecker;
-    private volatile ModelObjectLifecycleEvents modelObjectLifecycleEvents;
+    private volatile EditorCommandLifecycleHooks.ModelObjectLifecycle modelObjectLifecycle;
     private volatile ParameterStructureLifecycleEvents parameterStructureLifecycleEvents;
     private volatile Supplier<String> modelIdentitySupplier;
-    private volatile ModelingCommandLifecycleEvents modelingCommandLifecycleEvents;
+    private volatile EditorCommandLifecycleHooks.ModelingCommandLifecycle modelingCommandLifecycle;
 
     VerifiedValidationAndToolsCommandExecutor(
             final VerifiedCommandSupport support, final VerifiedMemberResolver extendedCommandResolver) {
@@ -176,8 +176,8 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
         this.headlessChecker = headlessChecker == null ? GraphicsEnvironment::isHeadless : headlessChecker;
     }
 
-    void bindModelObjectLifecycleEvents(final ModelObjectLifecycleEvents events) {
-        this.modelObjectLifecycleEvents = Objects.requireNonNull(events, "events");
+    void bindModelObjectLifecycle(final EditorCommandLifecycleHooks.ModelObjectLifecycle lifecycle) {
+        this.modelObjectLifecycle = lifecycle;
     }
 
     void bindParameterStructureLifecycleEvents(
@@ -186,8 +186,8 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
         this.modelIdentitySupplier = modelIdentitySupplier;
     }
 
-    void bindModelingCommandLifecycleEvents(final ModelingCommandLifecycleEvents events) {
-        this.modelingCommandLifecycleEvents = Objects.requireNonNull(events, "events");
+    void bindModelingCommandLifecycle(final EditorCommandLifecycleHooks.ModelingCommandLifecycle lifecycle) {
+        this.modelingCommandLifecycle = lifecycle;
     }
 
     private EditorCommandResult executeWithModelingLifecycle(
@@ -195,16 +195,8 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
             final Optional<String> detail,
             final String commandId,
             final Supplier<EditorCommandResult> action) {
-        final ModelingCommandLifecycleEvents events = modelingCommandLifecycleEvents;
-        if (events != null) {
-            return events.runLifecycle(
-                    operation,
-                    detail,
-                    () -> new EditorCommandResult(EditorCommandResult.Status.REJECTED, commandId),
-                    action,
-                    result -> result != null && result.executed());
-        }
-        return DeferredSemanticLifecycleScope.enterIfPresent(action, result -> result != null && result.executed());
+        return EditorCommandLifecycleHooks.executeWithModelingLifecycle(
+                modelingCommandLifecycle, operation, detail, commandId, action);
     }
 
     @Override
@@ -397,10 +389,55 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
                 plannedChanges,
                 PlannedIdChange::scope,
                 changes -> extractParameterIds(extended, changes),
-                modelObjectLifecycleEvents,
-                parameterStructureLifecycleEvents,
+                modelObjectLifecycle,
+                adaptParameterStructureLifecycle(parameterStructureLifecycleEvents),
                 resolveModelIdentity(context.modelSource()),
                 () -> applyPlannedIdChanges(extended, context, request, plannedChanges));
+    }
+
+    static EditorCommandLifecycleHooks.ParameterStructureLifecycle adaptParameterStructureLifecycle(
+            final ParameterStructureLifecycleEvents events) {
+        if (events == null) {
+            return null;
+        }
+        return new EditorCommandLifecycleHooks.ParameterStructureLifecycle() {
+            @Override
+            public Optional<String> veto(
+                    final dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.Operation operation,
+                    final String modelIdentity,
+                    final List<ParameterId> parameterIds,
+                    final Optional<String> detail) {
+                return events.veto(operation, modelIdentity, parameterIds, Optional.empty(), detail);
+            }
+
+            @Override
+            public void before(
+                    final dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.Operation operation,
+                    final String modelIdentity,
+                    final List<ParameterId> parameterIds,
+                    final Optional<String> detail) {
+                events.before(operation, modelIdentity, parameterIds, Optional.empty(), detail);
+            }
+
+            @Override
+            public void on(
+                    final dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.Operation operation,
+                    final String modelIdentity,
+                    final List<ParameterId> parameterIds,
+                    final Optional<String> detail) {
+                events.on(operation, modelIdentity, parameterIds, Optional.empty(), detail);
+            }
+
+            @Override
+            public void after(
+                    final dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.Operation operation,
+                    final String modelIdentity,
+                    final List<ParameterId> parameterIds,
+                    final Optional<String> detail,
+                    final boolean succeeded) {
+                events.after(operation, modelIdentity, parameterIds, Optional.empty(), detail, succeeded);
+            }
+        };
     }
 
     private EditorCommandResult applyPlannedIdChanges(

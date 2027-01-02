@@ -1,12 +1,10 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
+import dev.turboism.adapter.cubism.command.modeling.EditorCommandLifecycleHooks;
 import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
 import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents;
-import dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents;
-import dev.turboism.adapter.cubism.modeling.ModelingCommandLifecycleEvents;
-import dev.turboism.adapter.cubism.shapecopypaste.ShapeCopyPasteLifecycleEvents;
 import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLifecycleEvents;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.mapping.verification.VerifiedAccessException;
@@ -94,9 +92,7 @@ interface VerifiedParameterizedCommandExecutor {
         private volatile ParameterStructureLifecycleEvents boundParameterStructureLifecycleEvents;
         private volatile Supplier<String> boundParameterStructureModelIdentitySupplier;
         private volatile TextureAtlasLifecycleEvents boundTextureAtlasLifecycleEvents;
-        private volatile ModelObjectLifecycleEvents boundModelObjectLifecycleEvents;
-        private volatile ShapeCopyPasteLifecycleEvents boundShapeCopyPasteLifecycleEvents;
-        private volatile ModelingCommandLifecycleEvents boundModelingCommandLifecycleEvents;
+        private volatile EditorCommandLifecycleHooks boundLifecycleHooks;
 
         LazyOperationsState(
                 final VerifiedMemberResolver resolver,
@@ -194,20 +190,9 @@ interface VerifiedParameterizedCommandExecutor {
                     keyformExecutor.bindParameterStructureLifecycleEvents(
                             paramStructureEvents, boundParameterStructureModelIdentitySupplier);
                 }
-                final ModelObjectLifecycleEvents modelObjectEvents = boundModelObjectLifecycleEvents;
-                if (modelObjectEvents != null) {
-                    validationExecutor.bindModelObjectLifecycleEvents(modelObjectEvents);
-                }
-                final ShapeCopyPasteLifecycleEvents shapeCopyPasteEvents = boundShapeCopyPasteLifecycleEvents;
-                if (shapeCopyPasteEvents != null) {
-                    settingsExecutor.bindShapeCopyPasteLifecycleEvents(shapeCopyPasteEvents);
-                }
-                final ModelingCommandLifecycleEvents modelingCommandEvents = boundModelingCommandLifecycleEvents;
-                if (modelingCommandEvents != null) {
-                    modelingExecutor.bindModelingCommandLifecycleEvents(modelingCommandEvents);
-                    keyformExecutor.bindModelingCommandLifecycleEvents(modelingCommandEvents);
-                    settingsExecutor.bindModelingCommandLifecycleEvents(modelingCommandEvents);
-                    validationExecutor.bindModelingCommandLifecycleEvents(modelingCommandEvents);
+                final EditorCommandLifecycleHooks hooks = boundLifecycleHooks;
+                if (hooks != null) {
+                    applyLifecycleHooks(hooks, validationExecutor, modelingExecutor, keyformExecutor, settingsExecutor);
                 }
                 final VerifiedExternalAppCommandExecutor externalExecutor =
                         new VerifiedExternalAppCommandExecutor(currentSupport, externalAppResolver);
@@ -301,41 +286,37 @@ interface VerifiedParameterizedCommandExecutor {
             }
         }
 
-        void bindModelObjectLifecycleEvents(final ModelObjectLifecycleEvents events) {
-            final ModelObjectLifecycleEvents checked = Objects.requireNonNull(events, "events");
+        void bindCommandLifecycleHooks(final EditorCommandLifecycleHooks hooks) {
+            final EditorCommandLifecycleHooks checked = Objects.requireNonNull(hooks, "hooks");
             synchronized (initLock) {
-                boundModelObjectLifecycleEvents = checked;
-                if (validationAndToolsExecutor != null) {
-                    validationAndToolsExecutor.bindModelObjectLifecycleEvents(checked);
-                }
+                boundLifecycleHooks = checked;
+                applyLifecycleHooks(
+                        checked,
+                        validationAndToolsExecutor,
+                        modelingCommandExecutor,
+                        modelingKeyformExecutor,
+                        parameterSettingsExecutor);
             }
         }
 
-        void bindShapeCopyPasteLifecycleEvents(final ShapeCopyPasteLifecycleEvents events) {
-            final ShapeCopyPasteLifecycleEvents checked = Objects.requireNonNull(events, "events");
-            synchronized (initLock) {
-                boundShapeCopyPasteLifecycleEvents = checked;
-                if (parameterSettingsExecutor != null) {
-                    parameterSettingsExecutor.bindShapeCopyPasteLifecycleEvents(checked);
-                }
+        private static void applyLifecycleHooks(
+                final EditorCommandLifecycleHooks hooks,
+                final VerifiedValidationAndToolsCommandExecutor validationExecutor,
+                final VerifiedModelingCommandExecutor modelingExecutor,
+                final VerifiedModelingKeyformCommandExecutor keyformExecutor,
+                final VerifiedParameterSettingsCommandExecutor settingsExecutor) {
+            if (hooks.modelObject() != null && validationExecutor != null) {
+                validationExecutor.bindModelObjectLifecycle(hooks.modelObject());
             }
-        }
-
-        void bindModelingCommandLifecycleEvents(final ModelingCommandLifecycleEvents events) {
-            final ModelingCommandLifecycleEvents checked = Objects.requireNonNull(events, "events");
-            synchronized (initLock) {
-                boundModelingCommandLifecycleEvents = checked;
-                if (modelingCommandExecutor != null) {
-                    modelingCommandExecutor.bindModelingCommandLifecycleEvents(checked);
-                }
-                if (modelingKeyformExecutor != null) {
-                    modelingKeyformExecutor.bindModelingCommandLifecycleEvents(checked);
-                }
-                if (parameterSettingsExecutor != null) {
-                    parameterSettingsExecutor.bindModelingCommandLifecycleEvents(checked);
-                }
-                if (validationAndToolsExecutor != null) {
-                    validationAndToolsExecutor.bindModelingCommandLifecycleEvents(checked);
+            if (hooks.shapeCopyPaste() != null && settingsExecutor != null) {
+                settingsExecutor.bindShapeCopyPasteLifecycle(hooks.shapeCopyPaste());
+            }
+            if (hooks.modelingCommand() != null) {
+                if (modelingExecutor != null) modelingExecutor.bindModelingCommandLifecycle(hooks.modelingCommand());
+                if (keyformExecutor != null) keyformExecutor.bindModelingCommandLifecycle(hooks.modelingCommand());
+                if (settingsExecutor != null) settingsExecutor.bindModelingCommandLifecycle(hooks.modelingCommand());
+                if (validationExecutor != null) {
+                    validationExecutor.bindModelingCommandLifecycle(hooks.modelingCommand());
                 }
             }
         }
@@ -360,9 +341,7 @@ interface VerifiedParameterizedCommandExecutor {
                 boundParameterStructureLifecycleEvents = null;
                 boundParameterStructureModelIdentitySupplier = null;
                 boundTextureAtlasLifecycleEvents = null;
-                boundModelObjectLifecycleEvents = null;
-                boundShapeCopyPasteLifecycleEvents = null;
-                boundModelingCommandLifecycleEvents = null;
+                boundLifecycleHooks = null;
             }
             if (currentSupport != null) currentSupport.close();
         }
@@ -402,9 +381,7 @@ interface VerifiedParameterizedCommandExecutor {
         private volatile ParameterStructureLifecycleEvents boundParameterStructureLifecycleEvents;
         private volatile Supplier<String> boundParameterStructureModelIdentitySupplier;
         private volatile TextureAtlasLifecycleEvents boundTextureAtlasLifecycleEvents;
-        private volatile ModelObjectLifecycleEvents boundModelObjectLifecycleEvents;
-        private volatile ShapeCopyPasteLifecycleEvents boundShapeCopyPasteLifecycleEvents;
-        private volatile ModelingCommandLifecycleEvents boundModelingCommandLifecycleEvents;
+        private volatile EditorCommandLifecycleHooks boundLifecycleHooks;
 
         LazyAdapterState(
                 final String appInstanceAlias,
@@ -577,17 +554,9 @@ interface VerifiedParameterizedCommandExecutor {
             if (textureAtlasEvents != null) {
                 operations.bindTextureAtlasLifecycleEvents(textureAtlasEvents);
             }
-            final ModelObjectLifecycleEvents modelObjectEvents = boundModelObjectLifecycleEvents;
-            if (modelObjectEvents != null) {
-                operations.bindModelObjectLifecycleEvents(modelObjectEvents);
-            }
-            final ShapeCopyPasteLifecycleEvents shapeCopyPasteEvents = boundShapeCopyPasteLifecycleEvents;
-            if (shapeCopyPasteEvents != null) {
-                operations.bindShapeCopyPasteLifecycleEvents(shapeCopyPasteEvents);
-            }
-            final ModelingCommandLifecycleEvents modelingCommandEvents = boundModelingCommandLifecycleEvents;
-            if (modelingCommandEvents != null) {
-                operations.bindModelingCommandLifecycleEvents(modelingCommandEvents);
+            final EditorCommandLifecycleHooks hooks = boundLifecycleHooks;
+            if (hooks != null) {
+                operations.bindCommandLifecycleHooks(hooks);
             }
         }
 
@@ -644,30 +613,12 @@ interface VerifiedParameterizedCommandExecutor {
             }
         }
 
-        void bindModelObjectLifecycleEvents(final ModelObjectLifecycleEvents events) {
-            Objects.requireNonNull(events, "events");
+        void bindCommandLifecycleHooks(final EditorCommandLifecycleHooks hooks) {
+            Objects.requireNonNull(hooks, "hooks");
             synchronized (initLock) {
-                boundModelObjectLifecycleEvents = events;
-                if (typed != null) typed.bindModelObjectLifecycleEvents(events);
-                if (typedFileCommands != null) typedFileCommands.bindModelObjectLifecycleEvents(events);
-            }
-        }
-
-        void bindShapeCopyPasteLifecycleEvents(final ShapeCopyPasteLifecycleEvents events) {
-            Objects.requireNonNull(events, "events");
-            synchronized (initLock) {
-                boundShapeCopyPasteLifecycleEvents = events;
-                if (typed != null) typed.bindShapeCopyPasteLifecycleEvents(events);
-                if (typedFileCommands != null) typedFileCommands.bindShapeCopyPasteLifecycleEvents(events);
-            }
-        }
-
-        void bindModelingCommandLifecycleEvents(final ModelingCommandLifecycleEvents events) {
-            Objects.requireNonNull(events, "events");
-            synchronized (initLock) {
-                boundModelingCommandLifecycleEvents = events;
-                if (typed != null) typed.bindModelingCommandLifecycleEvents(events);
-                if (typedFileCommands != null) typedFileCommands.bindModelingCommandLifecycleEvents(events);
+                boundLifecycleHooks = hooks;
+                if (typed != null) typed.bindCommandLifecycleHooks(hooks);
+                if (typedFileCommands != null) typedFileCommands.bindCommandLifecycleHooks(hooks);
             }
         }
 
@@ -691,9 +642,7 @@ interface VerifiedParameterizedCommandExecutor {
                 boundParameterStructureLifecycleEvents = null;
                 boundParameterStructureModelIdentitySupplier = null;
                 boundTextureAtlasLifecycleEvents = null;
-                boundModelObjectLifecycleEvents = null;
-                boundShapeCopyPasteLifecycleEvents = null;
-                boundModelingCommandLifecycleEvents = null;
+                boundLifecycleHooks = null;
             }
             RuntimeException first = null;
             for (AutoCloseable resource :
@@ -782,8 +731,9 @@ interface VerifiedParameterizedCommandExecutor {
                 final VerifiedCommandSupport support,
                 final VerifiedMemberResolver extended,
                 final EditorPasteBlendSettingRequest request,
-                final ShapeCopyPasteLifecycleEvents lifecycleEvents) {
-            return VerifiedPasteBlendSettingHandler.execute(support, extended, request, lifecycleEvents);
+                final EditorCommandLifecycleHooks.ShapeCopyPasteLifecycle lifecycle) {
+            return VerifiedParamControllerDisplaySettingsCommandExecutor.PasteBlendSettingHandler.execute(
+                    support, extended, request, lifecycle);
         }
     }
 

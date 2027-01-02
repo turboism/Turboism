@@ -6,10 +6,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.CubismFacadeImpl;
 import dev.turboism.adapter.cubism.command.export.EditorCommandRouting;
+import dev.turboism.adapter.cubism.command.modeling.VerifiedConvertIdLifecycleSupport;
 import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
 import dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator;
 import dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents;
 import dev.turboism.adapter.cubism.shapecopypaste.ShapeCopyPasteLifecycleEvents;
+import dev.turboism.adapter.host.connect.HostEditorCommandLifecycleBinding;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.RuntimeScheduler;
@@ -187,8 +189,8 @@ final class ModelingCommandLifecycleVetoTest {
                             list -> list.stream()
                                     .map(c -> new ParameterId(c.id()))
                                     .toList(),
-                            objectEvents,
-                            paramEvents,
+                            HostEditorCommandLifecycleBinding.adaptModelObject(objectEvents),
+                            VerifiedValidationAndToolsCommandExecutor.adaptParameterStructureLifecycle(paramEvents),
                             "model-1",
                             () -> {
                                 writeCalls.incrementAndGet();
@@ -284,8 +286,8 @@ final class ModelingCommandLifecycleVetoTest {
                             list -> list.stream()
                                     .map(c -> new ParameterId(c.id()))
                                     .toList(),
-                            objectEvents,
-                            paramEvents,
+                            HostEditorCommandLifecycleBinding.adaptModelObject(objectEvents),
+                            VerifiedValidationAndToolsCommandExecutor.adaptParameterStructureLifecycle(paramEvents),
                             "model-1",
                             () -> {
                                 trace.add("HOST_WRITE");
@@ -348,7 +350,7 @@ final class ModelingCommandLifecycleVetoTest {
             host.v52State.flag = true;
 
             final VerifiedParameterSettingsCommandExecutor executor = host.executorV52("5.3.05");
-            executor.bindShapeCopyPasteLifecycleEvents(shapeEvents);
+            executor.bindShapeCopyPasteLifecycle(HostEditorCommandLifecycleBinding.adaptShapeCopyPaste(shapeEvents));
 
             final EditorCommandResult result = DeferredSemanticLifecycleScope.withDeferredSemantic(
                     admitted -> semantic.runWithOutcome(

@@ -1,11 +1,8 @@
-package dev.turboism.adapter.cubism.command;
+package dev.turboism.adapter.cubism.command.modeling;
 
-import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
-import dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorConvertIdModelRequest;
-import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.ModelObjectKind;
@@ -25,7 +22,7 @@ import java.util.function.Supplier;
  * before any host {@code setId} write executes, preventing O(N) IPC storms while preserving
  * fail-closed veto semantics.</p>
  */
-final class VerifiedConvertIdLifecycleSupport {
+public final class VerifiedConvertIdLifecycleSupport {
 
     private static final List<EditorConvertIdModelRequest.TargetScope> SCOPE_ORDER = List.of(
             EditorConvertIdModelRequest.TargetScope.PARAMETER,
@@ -37,13 +34,28 @@ final class VerifiedConvertIdLifecycleSupport {
 
     private VerifiedConvertIdLifecycleSupport() {}
 
-    static <T> EditorCommandResult execute(
+    /**
+     * Evaluates aggregated per-scope {@code BeforeVeto} checks and executes {@code writeOp}
+     * wrapped in matching {@code Before}/{@code On}/{@code After} phases when admitted.
+     *
+     * @param request the ID conversion request
+     * @param plannedChanges the non-empty list of planned ID changes
+     * @param scopeOf extracts the target scope for each planned change
+     * @param parameterIdsExtractor extracts parameter IDs from parameter-scope planned changes
+     * @param objectLifecycle optional model-object lifecycle hook
+     * @param paramLifecycle optional parameter-structure lifecycle hook
+     * @param modelIdentity optional canonical model identity
+     * @param writeOp the underlying host ID write operation
+     * @param <T> the planned change element type
+     * @return the command result, or {@link EditorCommandResult.Status#REJECTED} when vetoed
+     */
+    public static <T> EditorCommandResult execute(
             final EditorConvertIdModelRequest request,
             final List<T> plannedChanges,
             final Function<T, EditorConvertIdModelRequest.TargetScope> scopeOf,
             final Function<List<T>, List<ParameterId>> parameterIdsExtractor,
-            final ModelObjectLifecycleEvents objectEvents,
-            final ParameterStructureLifecycleEvents paramEvents,
+            final EditorCommandLifecycleHooks.ModelObjectLifecycle objectLifecycle,
+            final EditorCommandLifecycleHooks.ParameterStructureLifecycle paramLifecycle,
             final String modelIdentity,
             final Supplier<EditorCommandResult> writeOp) {
         final Map<EditorConvertIdModelRequest.TargetScope, List<T>> grouped =
@@ -52,7 +64,7 @@ final class VerifiedConvertIdLifecycleSupport {
             grouped.computeIfAbsent(scopeOf.apply(change), ignored -> new ArrayList<>())
                     .add(change);
         }
-        final boolean publishObjectEvents = objectEvents != null && !objectEvents.isActiveOnCurrentThread();
+        final boolean publishObjectEvents = objectLifecycle != null && !objectLifecycle.isActiveOnCurrentThread();
         final String detailPrefix = "convertIdModel:" + request.direction() + ":count=";
 
         final List<ModelObjectKind> admittedObjectKinds = new ArrayList<>();
@@ -71,29 +83,20 @@ final class VerifiedConvertIdLifecycleSupport {
             final ModelObjectKind objectKind = modelObjectKindOf(scope);
             if (objectKind != null) {
                 if (publishObjectEvents) {
-                    if (objectEvents
-                            .veto(
-                                    ModelObjectLifecycleEvent.Operation.RENAME,
-                                    objectKind,
-                                    Optional.empty(),
-                                    Optional.empty(),
-                                    Optional.empty(),
-                                    detail)
-                            .isPresent()) {
+                    if (objectLifecycle.vetoRename(objectKind, detail).isPresent()) {
                         return new EditorCommandResult(EditorCommandResult.Status.REJECTED, request.commandId());
                     }
                     admittedObjectKinds.add(objectKind);
                     admittedObjectDetails.add(detail);
                 }
             } else if (scope == EditorConvertIdModelRequest.TargetScope.PARAMETER) {
-                if (paramEvents != null) {
+                if (paramLifecycle != null) {
                     final List<ParameterId> paramIds = parameterIdsExtractor.apply(scopeChanges);
-                    if (paramEvents
+                    if (paramLifecycle
                             .veto(
                                     ParameterStructureLifecycleEvent.Operation.RENAME_PARAMETER,
                                     modelIdentity,
                                     paramIds,
-                                    Optional.empty(),
                                     Optional.empty())
                             .isPresent()) {
                         return new EditorCommandResult(EditorCommandResult.Status.REJECTED, request.commandId());
@@ -102,13 +105,12 @@ final class VerifiedConvertIdLifecycleSupport {
                     admittedParamIds = paramIds;
                 }
             } else if (scope == EditorConvertIdModelRequest.TargetScope.PARAMETER_GROUP) {
-                if (paramEvents != null) {
-                    if (paramEvents
+                if (paramLifecycle != null) {
+                    if (paramLifecycle
                             .veto(
                                     ParameterStructureLifecycleEvent.Operation.RENAME_GROUP,
                                     modelIdentity,
                                     List.of(),
-                                    Optional.empty(),
                                     detail)
                             .isPresent()) {
                         return new EditorCommandResult(EditorCommandResult.Status.REJECTED, request.commandId());
@@ -127,90 +129,66 @@ final class VerifiedConvertIdLifecycleSupport {
         return DeferredSemanticLifecycleScope.enterIfPresent(
                 () -> {
                     for (int i = 0; i < admittedObjectKinds.size(); i++) {
-                        objectEvents.before(
-                                ModelObjectLifecycleEvent.Operation.RENAME,
-                                admittedObjectKinds.get(i),
-                                Optional.empty(),
-                                Optional.empty(),
-                                Optional.empty(),
-                                admittedObjectDetails.get(i));
+                        objectLifecycle.beforeRename(admittedObjectKinds.get(i), admittedObjectDetails.get(i));
                     }
                     if (emitParamScope) {
-                        paramEvents.before(
+                        paramLifecycle.before(
                                 ParameterStructureLifecycleEvent.Operation.RENAME_PARAMETER,
                                 modelIdentity,
                                 paramIdsForEvents,
-                                Optional.empty(),
                                 Optional.empty());
                     }
                     if (emitGroupScope) {
-                        paramEvents.before(
+                        paramLifecycle.before(
                                 ParameterStructureLifecycleEvent.Operation.RENAME_GROUP,
                                 modelIdentity,
                                 List.of(),
-                                Optional.empty(),
                                 groupDetailForEvents);
                     }
                     boolean succeeded = false;
                     try {
                         final EditorCommandResult result = !admittedObjectKinds.isEmpty()
-                                ? objectEvents.runWithinActiveScope(writeOp)
+                                ? objectLifecycle.runWithinActiveScope(writeOp)
                                 : writeOp.get();
                         succeeded = result != null && result.executed();
                         if (succeeded) {
                             for (int i = 0; i < admittedObjectKinds.size(); i++) {
-                                objectEvents.on(
-                                        ModelObjectLifecycleEvent.Operation.RENAME,
-                                        admittedObjectKinds.get(i),
-                                        Optional.empty(),
-                                        Optional.empty(),
-                                        Optional.empty(),
-                                        admittedObjectDetails.get(i));
+                                objectLifecycle.onRename(admittedObjectKinds.get(i), admittedObjectDetails.get(i));
                             }
                             if (emitParamScope) {
-                                paramEvents.on(
+                                paramLifecycle.on(
                                         ParameterStructureLifecycleEvent.Operation.RENAME_PARAMETER,
                                         modelIdentity,
                                         paramIdsForEvents,
-                                        Optional.empty(),
                                         Optional.empty());
                             }
                             if (emitGroupScope) {
-                                paramEvents.on(
+                                paramLifecycle.on(
                                         ParameterStructureLifecycleEvent.Operation.RENAME_GROUP,
                                         modelIdentity,
                                         List.of(),
-                                        Optional.empty(),
                                         groupDetailForEvents);
                             }
                         }
                         return result;
                     } finally {
                         for (int i = 0; i < admittedObjectKinds.size(); i++) {
-                            objectEvents.after(
-                                    ModelObjectLifecycleEvent.Operation.RENAME,
-                                    admittedObjectKinds.get(i),
-                                    Optional.empty(),
-                                    Optional.empty(),
-                                    Optional.empty(),
-                                    succeeded,
-                                    admittedObjectDetails.get(i));
+                            objectLifecycle.afterRename(
+                                    admittedObjectKinds.get(i), succeeded, admittedObjectDetails.get(i));
                         }
                         if (emitParamScope) {
-                            paramEvents.after(
+                            paramLifecycle.after(
                                     ParameterStructureLifecycleEvent.Operation.RENAME_PARAMETER,
                                     modelIdentity,
                                     paramIdsForEvents,
                                     Optional.empty(),
-                                    Optional.empty(),
                                     succeeded);
                         }
                         if (emitGroupScope) {
-                            paramEvents.after(
+                            paramLifecycle.after(
                                     ParameterStructureLifecycleEvent.Operation.RENAME_GROUP,
                                     modelIdentity,
                                     List.of(),
-                                    Optional.empty(),
                                     groupDetailForEvents,
                                     succeeded);
                         }
