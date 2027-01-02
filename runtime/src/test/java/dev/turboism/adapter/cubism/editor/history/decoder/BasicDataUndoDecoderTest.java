@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.editor.history.NativeHistoryOperations;
+import dev.turboism.adapter.cubism.editor.history.decoder.basicdata.BasicDataPropertyComparators;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -778,8 +779,8 @@ class BasicDataUndoDecoderTest {
 
         // Non-String raw object -> fail-closed skip
         final List<HistoryChange> rawChanges = new ArrayList<>();
-        BasicDataUndoDecoder.compareNullableName(rawChanges, "name", Integer.valueOf(42), "Valid");
-        BasicDataUndoDecoder.compareNullableName(rawChanges, "name", "Valid", new Object());
+        BasicDataPropertyComparators.compareNullableName(rawChanges, "name", Integer.valueOf(42), "Valid");
+        BasicDataPropertyComparators.compareNullableName(rawChanges, "name", "Valid", new Object());
         assertTrue(rawChanges.isEmpty(), "non-String raw values must fail closed without emitting changes");
 
         // Multi-field edit preserves cleared name alongside locked toggle
