@@ -46,7 +46,7 @@
     "count": 1,
     "rationale": "single-shot HTTP request deadline timer for cancelable delivery exchanges"
   }, {
-    "file": "runtime/src/main/java/dev/turboism/exportsettings/RuntimeExportSettingsContributionRegistry.java",
+    "file": "runtime/src/main/java/dev/turboism/exportsettings/dialog/RuntimeExportSettingsContributionRegistry.java",
     "rule": "no-sleep-polling-loop",
     "count": 1,
     "rationale": "deadline-bounded callback drain wait on close"

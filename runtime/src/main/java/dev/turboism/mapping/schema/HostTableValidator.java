@@ -22,19 +22,25 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * Schema and cross-table consistency validator for {@code turboism.host-table/v2} tables
- * and the canonical {@code turboism.host-class-catalog/v1} catalog.
+ * Schema and cross-table consistency validator for {@code turboism.host-table/v2} and
+ * {@code turboism.host-table/v3} tables and the canonical {@code turboism.host-class-catalog/v1} catalog.
  *
  * <p>Intended for build-time tooling and automated tests; it never executes on the
  * boot-classpath agent startup path.</p>
  */
 public final class HostTableValidator extends AbstractJsonValidator {
 
-    /** Expected format identifier for host tables. */
+    /** Expected format identifier for schema v2 host tables. */
     public static final String HOST_TABLE_FORMAT = "turboism.host-table/v2";
 
-    /** Expected schema version for host tables. */
+    /** Expected schema version for schema v2 host tables. */
     public static final int HOST_TABLE_SCHEMA_VERSION = 2;
+
+    /** Expected format identifier for schema v3 host tables supporting {@code includes}. */
+    public static final String HOST_TABLE_V3_FORMAT = "turboism.host-table/v3";
+
+    /** Expected schema version for schema v3 host tables supporting {@code includes}. */
+    public static final int HOST_TABLE_V3_SCHEMA_VERSION = 3;
 
     /** Expected format identifier for the canonical host-class catalog. */
     public static final String HOST_CLASS_CATALOG_FORMAT = "turboism.host-class-catalog/v1";
@@ -46,6 +52,10 @@ public final class HostTableValidator extends AbstractJsonValidator {
     public static final String DEFAULT_CATALOG_RESOURCE = "dev/turboism/mapping/host-class-catalog.json";
 
     private static final Set<String> ALLOWED_FIELDS = Set.of("supportedSince", "default", "overrides", "values");
+    private static final Set<String> ALLOWED_V2_ROOT_FIELDS =
+            Set.of("format", "schemaVersion", "supportedSince", "default", "overrides", "values");
+    private static final Set<String> ALLOWED_V3_ROOT_FIELDS =
+            Set.of("format", "schemaVersion", "includes", "supportedSince", "default", "overrides", "values");
     private static final Set<String> ALLOWED_VALUES_FIELDS = Set.of("default", "overrides");
     private static final Set<String> ALLOWED_CATALOG_FIELDS = Set.of("format", "schemaVersion", "symbols");
     private static final Set<String> ALLOWED_SYMBOL_FIELDS = Set.of("default", "overrides");
@@ -119,9 +129,17 @@ public final class HostTableValidator extends AbstractJsonValidator {
 
     @Override
     public List<SchemaValidationError> validate(final JsonNode node, final String source) {
-        final List<SchemaValidationError> errors = new ArrayList<>(validateRoot(node, source));
+        final List<SchemaValidationError> errors = new ArrayList<>();
         if (node == null || !node.isObject()) {
+            errors.add(error("HOST_TABLE_INVALID_JSON", "Expected a JSON object", "", source));
             return errors;
+        }
+
+        final boolean isV3 = validateHostTableRoot(node, errors, source);
+
+        boolean hasIncludes = false;
+        if (isV3 && node.has("includes") && !node.get("includes").isNull()) {
+            hasIncludes = HostTableIncludeValidator.validateIncludesArray(node.get("includes"), errors, source);
         }
 
         if (node.has("supportedSince") && !node.get("supportedSince").isNull()) {
@@ -135,10 +153,20 @@ public final class HostTableValidator extends AbstractJsonValidator {
             }
         }
 
-        requireArrayField(node, "default", "HOST_TABLE_MISSING", errors, source);
+        final boolean hasValues = node.has("values") && !node.get("values").isNull();
         List<String> defaultClasses = List.of();
-        if (node.has("default") && node.get("default").isArray()) {
-            defaultClasses = validateClassArray(node.get("default"), "default", errors, source);
+        if (!hasIncludes) {
+            requireArrayField(node, "default", "HOST_TABLE_MISSING", errors, source);
+        }
+        final boolean allowEmptyClasses = hasIncludes || hasValues;
+        if (node.has("default") && !node.get("default").isNull()) {
+            if (!node.get("default").isArray()) {
+                if (hasIncludes) {
+                    errors.add(error("HOST_TABLE_MISSING", "Missing required array field: default", "default", source));
+                }
+            } else {
+                defaultClasses = validateClassArray(node.get("default"), "default", allowEmptyClasses, errors, source);
+            }
         }
 
         if (node.has("overrides") && !node.get("overrides").isNull()) {
@@ -150,6 +178,52 @@ public final class HostTableValidator extends AbstractJsonValidator {
         }
 
         return errors;
+    }
+
+    private boolean validateHostTableRoot(
+            final JsonNode node, final List<SchemaValidationError> errors, final String source) {
+        requireStringField(node, "format", "HOST_TABLE_MISSING", errors, source);
+        requireIntegerField(node, "schemaVersion", "HOST_TABLE_MISSING", errors, source);
+
+        boolean isV3 = false;
+        if (node.has("format") && node.get("format").isTextual()) {
+            final String actualFormat = node.get("format").asText("");
+            if (HOST_TABLE_V3_FORMAT.equals(actualFormat)) {
+                isV3 = true;
+            } else if (!HOST_TABLE_FORMAT.equals(actualFormat)) {
+                errors.add(error(
+                        "HOST_TABLE_BAD_FORMAT",
+                        "format must be " + HOST_TABLE_FORMAT + " or " + HOST_TABLE_V3_FORMAT,
+                        "format",
+                        source));
+            }
+        }
+
+        final int expectedVersion = isV3 ? HOST_TABLE_V3_SCHEMA_VERSION : HOST_TABLE_SCHEMA_VERSION;
+        if (node.has("schemaVersion") && !node.get("schemaVersion").isNull()) {
+            final int actualVersion = node.get("schemaVersion").asInt(-1);
+            if (actualVersion != expectedVersion) {
+                errors.add(error(
+                        "HOST_TABLE_BAD_SCHEMA_VERSION",
+                        "schemaVersion must be " + expectedVersion,
+                        "schemaVersion",
+                        source));
+            }
+        }
+
+        final Set<String> allowed = isV3 ? ALLOWED_V3_ROOT_FIELDS : ALLOWED_V2_ROOT_FIELDS;
+        final Iterator<Map.Entry<String, JsonNode>> fields = node.fields();
+        while (fields.hasNext()) {
+            final Map.Entry<String, JsonNode> entry = fields.next();
+            if (!allowed.contains(entry.getKey())) {
+                errors.add(error(
+                        "HOST_TABLE_UNKNOWN_FIELD",
+                        "Unknown top-level field: " + entry.getKey(),
+                        entry.getKey(),
+                        source));
+            }
+        }
+        return isV3;
     }
 
     /**
@@ -229,6 +303,7 @@ public final class HostTableValidator extends AbstractJsonValidator {
                         String.join(", ", perTable.keySet())));
             }
         }
+        HostTableIncludeValidator.validateIncludesGraph(tables, errors);
         return errors;
     }
 
@@ -360,13 +435,22 @@ public final class HostTableValidator extends AbstractJsonValidator {
         return errors;
     }
 
+    /**
+     * Validates a target-class array. For {@code default}, {@code allowEmpty} is true only when the table
+     * declares {@code includes} or {@code values} (plain class-only tables fail closed); for {@code overrides},
+     * {@code allowEmpty} is true to represent version ranges where default classes did not exist yet (e.g.
+     * {@code host-symbols/websocket.json} on {@code 5.0.00..5.0.06}) or zero extra local classes on top of {@code includes}.
+     */
     private List<String> validateClassArray(
             final JsonNode arrayNode,
             final String path,
+            final boolean allowEmpty,
             final List<SchemaValidationError> errors,
             final String source) {
         if (arrayNode.isEmpty()) {
-            errors.add(error("HOST_TABLE_EMPTY_CLASSES", path + " must contain at least one entry", path, source));
+            if (!allowEmpty) {
+                errors.add(error("HOST_TABLE_EMPTY_CLASSES", path + " must contain at least one entry", path, source));
+            }
             return List.of();
         }
         final List<String> values = new ArrayList<>(arrayNode.size());
@@ -428,7 +512,7 @@ public final class HostTableValidator extends AbstractJsonValidator {
                 errors.add(error("HOST_TABLE_BAD_OVERRIDES", "override entry must be an array", path, source));
                 continue;
             }
-            final List<String> classes = validateClassArray(entry.getValue(), path, errors, source);
+            final List<String> classes = validateClassArray(entry.getValue(), path, true, errors, source);
             if (!defaultClasses.isEmpty() && classes.equals(defaultClasses)) {
                 errors.add(error(
                         "HOST_TABLE_REDUNDANT_OVERRIDE",

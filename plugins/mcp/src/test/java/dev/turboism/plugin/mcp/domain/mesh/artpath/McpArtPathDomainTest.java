@@ -280,7 +280,7 @@ final class McpArtPathDomainTest {
         assertEquals(Optional.of(new PartId("PartHair")), data.parentId());
         assertEquals(Optional.of(new DeformerId("WarpHead")), data.parentDeformerId());
         assertEquals(500, data.drawOrder());
-        assertEquals(0.85, data.opacity(), 1.0e-5);
+        assertEquals(85.0, data.opacity(), 1.0e-4);
         assertEquals(Optional.of("brush-1"), data.brushGuid());
         assertEquals(Optional.of("CUBIC"), data.curveType());
         assertEquals(4, data.controlPointCount());

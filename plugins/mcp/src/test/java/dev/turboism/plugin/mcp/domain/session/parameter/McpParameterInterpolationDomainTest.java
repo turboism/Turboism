@@ -394,6 +394,39 @@ class McpParameterInterpolationDomainTest {
         }
     }
 
+    @Test
+    void readBlendShapeKeyCountUsesMetadataWithoutCallingSnapshot() {
+        final var f = new Fixture();
+        final ParameterBindingTarget meshTarget = ParameterBindingTarget.artMesh(new ArtMeshId("mesh-1"));
+        f.boundBlendKeys.put(
+                meshTarget,
+                List.of(
+                        new BlendShapeOperations.Key(
+                                "ParamBlend-guid",
+                                0.5f,
+                                new BlendShapeOperations.Form(
+                                        "f1", new BlendShapeOperations.Geometry(List.of(new Point2(0f, 0f)), null))),
+                        new BlendShapeOperations.Key(
+                                "ParamBlend-guid",
+                                1.0f,
+                                new BlendShapeOperations.Form(
+                                        "f2", new BlendShapeOperations.Geometry(List.of(new Point2(1f, 1f)), null)))));
+
+        final var read = f.call(McpParameterInterpolationDomain.READ, Map.of("kind", "art_mesh", "objectId", "mesh-1"));
+        assertEquals(true, read.get("ok"), read.toString());
+        assertEquals(0, f.blendSnapshotCalls, "interpolation.read must never call blendShapes.snapshot()");
+        assertEquals(1, f.blendMetadataCalls, "interpolation.read must call blendShapes.metadata() once per object");
+
+        @SuppressWarnings("unchecked")
+        final List<Map<String, Object>> params = (List<Map<String, Object>>) read.get("parameters");
+        final Map<String, Object> blendRow = params.stream()
+                .filter(p -> "ParamBlend".equals(p.get("parameterId")))
+                .findFirst()
+                .orElseThrow();
+        assertEquals("BLEND_SHAPE", blendRow.get("parameterType"));
+        assertEquals(3, blendRow.get("keyCount"), "keyCount should be 2 nonzero keys + 1 implicit base key");
+    }
+
     private static final class Fixture {
         record Key(ParameterBindingTarget target, ParameterId parameterId) {}
 
@@ -407,6 +440,8 @@ class McpParameterInterpolationDomainTest {
         int batchWriteCalls;
         int blendWriteCalls;
         int blendRemoveCalls;
+        int blendSnapshotCalls;
+        int blendMetadataCalls;
         int openReadScopeCalls;
         int closeReadScopeCalls;
         int paramBindingReadCalls;
@@ -545,8 +580,9 @@ class McpParameterInterpolationDomainTest {
                         case "blendShapes" -> {
                             final ParameterBindingTarget target = (ParameterBindingTarget) values[0];
                             yield proxy(BlendShapeOperations.class, (bsMethod, bsArgs) -> switch (bsMethod) {
-                                case "snapshot" ->
-                                    new BlendShapeOperations.Snapshot(
+                                case "snapshot" -> {
+                                    blendSnapshotCalls++;
+                                    yield new BlendShapeOperations.Snapshot(
                                             target.id(),
                                             new BlendShapeOperations.Form(
                                                     "base",
@@ -554,6 +590,18 @@ class McpParameterInterpolationDomainTest {
                                                             List.of(new Point2(0f, 0f)), null)),
                                             boundBlendKeys.getOrDefault(target, List.of()),
                                             List.of());
+                                }
+                                case "metadata" -> {
+                                    blendMetadataCalls++;
+                                    final List<BlendShapeOperations.KeyMetadata> keyMeta =
+                                            boundBlendKeys.getOrDefault(target, List.of()).stream()
+                                                    .map(k -> new BlendShapeOperations.KeyMetadata(
+                                                            k.parameterGuid(),
+                                                            k.value(),
+                                                            k.form().formGuid()))
+                                                    .toList();
+                                    yield new BlendShapeOperations.Metadata(target.id(), "base", keyMeta, List.of());
+                                }
                                 case "interpolation" -> interpolations.getOrDefault(new Key(target, pid), LINEAR);
                                 case "interpolationDiagnostics" -> {
                                     final Key k = new Key(target, pid);
