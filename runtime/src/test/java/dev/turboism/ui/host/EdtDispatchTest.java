@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
+import dev.turboism.test.ui.SwingUiTest;
 import java.awt.GraphicsEnvironment;
 import java.lang.reflect.InvocationTargetException;
 import java.time.Duration;
@@ -27,6 +28,7 @@ import org.junit.jupiter.api.Test;
  * with abandon, interruption semantics, started-but-unfinished waits, the unresponsive
  * circuit breaker, process-exit mode, and deferred cleanup execution.
  */
+@SwingUiTest
 class EdtDispatchTest {
 
     private static final Duration SHORT_ACCEPT = Duration.ofMillis(150);
