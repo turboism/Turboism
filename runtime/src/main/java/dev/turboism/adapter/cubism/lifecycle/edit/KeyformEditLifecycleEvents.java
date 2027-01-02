@@ -1,9 +1,9 @@
-package dev.turboism.adapter.cubism.lifecycle;
+package dev.turboism.adapter.cubism.lifecycle.edit;
 
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.event.RuntimeLifecycleEventPublisher;
-import dev.turboism.sdk.cubism.event.KeyformEditLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.KeyformEditLifecycleEvent;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;

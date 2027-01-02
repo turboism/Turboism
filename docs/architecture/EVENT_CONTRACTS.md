@@ -63,7 +63,7 @@ This boundary is an exception, not a gap. Every event family that brackets a con
 | `DeformBrushLifecycleEvent` | `dev.turboism.sdk.cubism.modeling` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
 | `DeformerLockEvent` | `dev.turboism.sdk.cubism.event` | Synchronous transform (`publishRuntimeCancellableTransform`) |
 | `DeformerOpacityEvent` | `dev.turboism.sdk.cubism.event` | Synchronous transform (`publishRuntimeCancellableTransform`) |
-| `DeformerShapeLifecycleEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
+| `DeformerShapeLifecycleEvent` | `dev.turboism.sdk.cubism.modeling` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
 | `DeformerVisibilityEvent` | `dev.turboism.sdk.cubism.event` | Synchronous transform (`publishRuntimeCancellableTransform`) |
 | `DrawableGeometryEvent` | `dev.turboism.sdk.cubism.event` | Synchronous transform (`publishRuntimeCancellableTransform`) |
 | `DrawableLockEvent` | `dev.turboism.sdk.cubism.event` | Synchronous transform (`publishRuntimeCancellableTransform`) |
@@ -76,7 +76,7 @@ This boundary is an exception, not a gap. Every event family that brackets a con
 | `ExternalAppLinkLifecycleEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
 | `HistoryLifecycleEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
 | `ImportLifecycleEvent` | `dev.turboism.sdk.cubism.export` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
-| `KeyformEditLifecycleEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
+| `KeyformEditLifecycleEvent` | `dev.turboism.sdk.cubism.modeling` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
 | `MeshEditLifecycleEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
 | `MirrorRelationLifecycleEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
 | `ModelObjectLifecycleEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |

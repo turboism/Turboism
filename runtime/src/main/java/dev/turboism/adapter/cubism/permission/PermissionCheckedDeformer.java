@@ -1,9 +1,8 @@
 package dev.turboism.adapter.cubism.permission;
 
 import dev.turboism.sdk.cubism.event.CubismOperation;
-import dev.turboism.sdk.cubism.event.DeformerShapeLifecycleEvent;
-import dev.turboism.sdk.cubism.event.KeyformEditLifecycleEvent;
-import dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.DeformerShapeLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.KeyformEditLifecycleEvent;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -758,20 +757,17 @@ final class PermissionCheckedRotationDeformer extends PermissionCheckedDeformer
             final dev.turboism.sdk.cubism.id.ParameterId parameterId,
             final float maxAngle) {
         facade.requireModelWrite("rotationDeformer.addRotationParameter");
-        final var events = facade.editorObjectLifecycle().parameterStructureEvents();
+        final var events = facade.editorObjectLifecycle().rotationParameterEvents();
         final String deformerId = rotation.id().value();
         final List<dev.turboism.sdk.cubism.id.ParameterId> ids = parameterId == null ? List.of() : List.of(parameterId);
         return facade.runVetoGuardedSemantic(
                 events,
                 CubismOperation.MANAGE_DEFORMERS,
                 deformerId,
-                () -> events.runVetoedLifecycle(
-                        ParameterStructureLifecycleEvent.Operation.ADD_ROTATION_PARAMETER,
+                () -> events.runAddRotationParameter(
                         deformerId,
                         ids,
-                        Optional.empty(),
                         Optional.ofNullable(parameterName),
-                        "addRotationParameter",
                         () -> rotation.addRotationParameter(parameterName, parameterId, maxAngle)));
     }
 }

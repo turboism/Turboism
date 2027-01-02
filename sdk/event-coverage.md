@@ -107,14 +107,14 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   observation phases require `turboism.cubism.model.observe` and the
   synchronous `BeforeVeto` state requires
   `turboism.cubism.animation-resource.intercept`.
-- `sdk.cubism.event.DeformerShapeLifecycleEvent` — deformer original-shape, Bezier
+- `sdk.cubism.modeling.DeformerShapeLifecycleEvent` — deformer original-shape, Bezier
   grid, smart-expand, and reshape mutations (`SET_ORIGINAL_SHAPE_AUTO_REFRESH`,
   `LOCK_ORIGINAL_SHAPE_AUTO_REFRESH`, `RESTORE_ORIGINAL_SHAPE`,
   `UPDATE_ORIGINAL_SHAPE`, `DELETE_ORIGINAL_SHAPE`, `REPLACE_BEZIER_GRID`,
   `SMART_EXPAND`, `RESHAPE`); the observation phases require
   `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state requires
   `turboism.cubism.model.intercept`.
-- `sdk.cubism.event.KeyformEditLifecycleEvent` — ordinary keyform single-entry and
+- `sdk.cubism.modeling.KeyformEditLifecycleEvent` — ordinary keyform single-entry and
   batch edits across Warp Deformers, Rotation Deformers, ArtMeshes, and Parts
   (`SET_POSITIONS`, `SET_CANVAS_POSITIONS`, `SET_DRAW_ORDER`, `SET_OPACITY`,
   `SET_MULTIPLY_COLOR`, `SET_SCREEN_COLOR`, `SET_FORMS`, `SET_KEYFORMS`,

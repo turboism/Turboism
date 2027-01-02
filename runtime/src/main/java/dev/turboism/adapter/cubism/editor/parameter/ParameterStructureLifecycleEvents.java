@@ -18,45 +18,10 @@ import java.util.function.Supplier;
  * <p>When no broker is attached, publication is a no-op so unit-level tests stay usable without a
  * session event bus. Publication failures are contained.</p>
  */
-public final class ParameterStructureLifecycleEvents implements DeferredSemanticLifecycleScope.VetoGuarded {
-
-    private static final ThreadLocal<Integer> ACTIVE_DEPTH = ThreadLocal.withInitial(() -> 0);
+public final class ParameterStructureLifecycleEvents {
 
     private final RuntimeLifecycleEventPublisher publisher =
             new RuntimeLifecycleEventPublisher("Parameter-structure lifecycle events");
-
-    /**
-     * Returns whether the current thread is already inside an outer parameter-structure lifecycle
-     * scope.
-     *
-     * @return {@code true} when an outer lifecycle publication scope is active on this thread
-     */
-    public boolean isActiveOnCurrentThread() {
-        return ACTIVE_DEPTH.get() > 0;
-    }
-
-    /**
-     * Runs {@code action} inside an active lifecycle scope on the current thread so nested write
-     * boundaries do not double-publish {@link ParameterStructureLifecycleEvent} phases.
-     *
-     * @param action the work to execute
-     * @param <T> the return type
-     * @return the value returned by {@code action}
-     */
-    public <T> T runWithinActiveScope(final Supplier<T> action) {
-        Objects.requireNonNull(action, "action");
-        final int previous = ACTIVE_DEPTH.get();
-        ACTIVE_DEPTH.set(previous + 1);
-        try {
-            return action.get();
-        } finally {
-            if (previous == 0) {
-                ACTIVE_DEPTH.remove();
-            } else {
-                ACTIVE_DEPTH.set(previous);
-            }
-        }
-    }
 
     /**
      * Attaches the session broker used for runtime-owned parameter-structure observations and
@@ -308,9 +273,6 @@ public final class ParameterStructureLifecycleEvents implements DeferredSemantic
         Objects.requireNonNull(afterGroupId, "afterGroupId");
         Objects.requireNonNull(action, "action");
         Objects.requireNonNull(confirmedPredicate, "confirmedPredicate");
-        if (isActiveOnCurrentThread()) {
-            return DeferredSemanticLifecycleScope.enterIfPresent(action, confirmedPredicate);
-        }
         vetoOrThrow(operation, modelIdentity, parameterIds, beforeGroupId, groupName, operationLabel);
         return DeferredSemanticLifecycleScope.enterIfPresent(
                 () -> {
@@ -318,7 +280,7 @@ public final class ParameterStructureLifecycleEvents implements DeferredSemantic
                     boolean succeeded = false;
                     Optional<ParameterGroupId> settledGroupId = beforeGroupId;
                     try {
-                        final T result = runWithinActiveScope(action);
+                        final T result = action.get();
                         if (confirmedPredicate.test(result)) {
                             settledGroupId = afterGroupId;
                             on(operation, modelIdentity, parameterIds, settledGroupId, groupName);

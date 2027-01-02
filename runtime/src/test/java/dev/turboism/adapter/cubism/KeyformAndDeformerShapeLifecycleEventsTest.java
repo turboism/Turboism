@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureVetoedException;
 import dev.turboism.adapter.cubism.lifecycle.DeformerLifecycleCoordinator;
 import dev.turboism.adapter.cubism.lifecycle.DrawableLifecycleCoordinator;
 import dev.turboism.adapter.cubism.lifecycle.EditorObjectLifecycleCoordinator;
@@ -21,8 +20,6 @@ import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.permissions.CubismPermissionGate;
 import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
-import dev.turboism.sdk.cubism.event.DeformerShapeLifecycleEvent;
-import dev.turboism.sdk.cubism.event.KeyformEditLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent;
 import dev.turboism.sdk.cubism.event.WarpDeformerGridEvent;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
@@ -40,6 +37,8 @@ import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.model.RotationDeformer;
 import dev.turboism.sdk.cubism.model.WarpDeformer;
 import dev.turboism.sdk.cubism.model.WarpGrid;
+import dev.turboism.sdk.cubism.modeling.DeformerShapeLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.KeyformEditLifecycleEvent;
 import dev.turboism.sdk.permission.PluginPermission;
 import dev.turboism.testkit.RuntimeTestKit;
 import java.lang.reflect.Proxy;
@@ -296,7 +295,7 @@ final class KeyformAndDeformerShapeLifecycleEventsTest {
                     List.of("BeforeVeto:ADD_ROTATION_PARAMETER:ParamAngleZ", "Before", "On", "After:true"), phases);
         }
 
-        // 2. Vetoed -> throws ParameterStructureVetoedException, zero host write, zero semantic events
+        // 2. Vetoed -> throws IllegalStateException, zero host write, zero semantic events
         try (Harness harness = new Harness(List.of(writePermission(true)))) {
             final AtomicInteger hostCalls = new AtomicInteger();
             final RotationDeformer delegate = stubRotationDeformer(deformerId, hostCalls);
@@ -321,9 +320,7 @@ final class KeyformAndDeformerShapeLifecycleEventsTest {
             });
             harness.broker.subscribe(harness.ownerKey, CubismOperationLifecycleEvent.class, semanticEvents::add);
 
-            assertThrows(
-                    ParameterStructureVetoedException.class,
-                    () -> wrapped.addRotationParameter("Angle", paramId, 0.0f));
+            assertThrows(IllegalStateException.class, () -> wrapped.addRotationParameter("Angle", paramId, 0.0f));
 
             assertEquals(0, hostCalls.get());
             assertEquals(List.of("BeforeVeto"), phases);

@@ -2,7 +2,9 @@ package dev.turboism.adapter.cubism.lifecycle;
 
 import dev.turboism.adapter.cubism.command.export.ImportLifecycleCoordinator;
 import dev.turboism.adapter.cubism.editor.history.HistoryLifecycleEvents;
-import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
+import dev.turboism.adapter.cubism.lifecycle.edit.DeformerShapeLifecycleEvents;
+import dev.turboism.adapter.cubism.lifecycle.edit.KeyformEditLifecycleEvents;
+import dev.turboism.adapter.cubism.lifecycle.edit.RotationParameterLifecycleEvents;
 import java.util.Objects;
 
 /** Owns object-specific and shared semantic lifecycle coordinators for one host session. */
@@ -17,7 +19,7 @@ public final class EditorObjectLifecycleCoordinator implements AutoCloseable {
     private final OwViewerLifecycleEvents owViewerEvents = new OwViewerLifecycleEvents();
     private final DeformerShapeLifecycleEvents deformerShapeEvents = new DeformerShapeLifecycleEvents();
     private final KeyformEditLifecycleEvents keyformEditEvents = new KeyformEditLifecycleEvents();
-    private final ParameterStructureLifecycleEvents parameterStructureEvents = new ParameterStructureLifecycleEvents();
+    private final RotationParameterLifecycleEvents rotationParameterEvents = new RotationParameterLifecycleEvents();
 
     /** Creates a new {@code EditorObjectLifecycleCoordinator} instance. */
     public EditorObjectLifecycleCoordinator() {
@@ -102,9 +104,9 @@ public final class EditorObjectLifecycleCoordinator implements AutoCloseable {
         return keyformEditEvents;
     }
 
-    /** @return the shared publisher for this editor session's parameter-structure lifecycle. */
-    public ParameterStructureLifecycleEvents parameterStructureEvents() {
-        return parameterStructureEvents;
+    /** @return the shared publisher for this editor session's rotation-parameter structure lifecycle. */
+    public RotationParameterLifecycleEvents rotationParameterEvents() {
+        return rotationParameterEvents;
     }
 
     /**
@@ -124,12 +126,12 @@ public final class EditorObjectLifecycleCoordinator implements AutoCloseable {
         owViewerEvents.attachEventBroker(value);
         deformerShapeEvents.attachEventBroker(value);
         keyformEditEvents.attachEventBroker(value);
-        parameterStructureEvents.attachEventBroker(value);
+        rotationParameterEvents.attachEventBroker(value);
     }
 
     @Override
     public void close() {
-        parameterStructureEvents.detachEventBroker();
+        rotationParameterEvents.detachEventBroker();
         keyformEditEvents.detachEventBroker();
         deformerShapeEvents.detachEventBroker();
         importLifecycle.close();

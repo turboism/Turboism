@@ -1,8 +1,8 @@
 package dev.turboism.adapter.cubism.permission;
 
-import dev.turboism.adapter.cubism.lifecycle.KeyformEditLifecycleEvents;
+import dev.turboism.adapter.cubism.lifecycle.edit.KeyformEditLifecycleEvents;
 import dev.turboism.sdk.cubism.event.CubismOperation;
-import dev.turboism.sdk.cubism.event.KeyformEditLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.KeyformEditLifecycleEvent;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;

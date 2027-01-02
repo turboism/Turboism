@@ -136,8 +136,8 @@ final class SynchronousEventContractConsistencyTest {
         expectedInterceptEvents.add(
                 dev.turboism.sdk.cubism.event.AnimationParameterGroupLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.BeforeVeto.class);
-        expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.DeformerShapeLifecycleEvent.BeforeVeto.class);
-        expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.KeyformEditLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(dev.turboism.sdk.cubism.modeling.DeformerShapeLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(dev.turboism.sdk.cubism.modeling.KeyformEditLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.ShapeCopyPasteLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent.BeforeVeto.class);
@@ -169,7 +169,7 @@ final class SynchronousEventContractConsistencyTest {
                 BackupLifecycleEvent.Before.class,
                 CubismOperationLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.modeling.DeformBrushLifecycleEvent.Before.class,
-                dev.turboism.sdk.cubism.event.DeformerShapeLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.modeling.DeformerShapeLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.archive.DocumentArchiveLifecycleEvent.Before.class,
                 EditSessionLifecycleEvent.Before.class,
                 EditorClipboardLifecycleEvent.Before.class,
@@ -178,7 +178,7 @@ final class SynchronousEventContractConsistencyTest {
                 ExternalAppLinkLifecycleEvent.Before.class,
                 HistoryLifecycleEvent.Before.class,
                 ImportLifecycleEvent.Before.class,
-                dev.turboism.sdk.cubism.event.KeyformEditLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.modeling.KeyformEditLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.Before.class,

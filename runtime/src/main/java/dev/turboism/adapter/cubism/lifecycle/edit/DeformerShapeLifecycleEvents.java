@@ -1,10 +1,10 @@
-package dev.turboism.adapter.cubism.lifecycle;
+package dev.turboism.adapter.cubism.lifecycle.edit;
 
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.event.RuntimeLifecycleEventPublisher;
-import dev.turboism.sdk.cubism.event.DeformerShapeLifecycleEvent;
 import dev.turboism.sdk.cubism.id.DeformerId;
+import dev.turboism.sdk.cubism.modeling.DeformerShapeLifecycleEvent;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;

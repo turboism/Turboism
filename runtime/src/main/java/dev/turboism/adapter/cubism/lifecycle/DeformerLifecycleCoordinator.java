@@ -449,7 +449,6 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable, Deferr
      * @throws NullPointerException when {@code deformer}, {@code requested}, or {@code nativeOperation} is null
      * @throws IllegalStateException when invoked from within another Deformer lifecycle operation
      */
-    @SuppressWarnings("deprecation") // Dispatches legacy DeformerHooks in standalone mode
     public void setCurrentKeyformCanvasPositions(
             final WarpDeformer deformer, final List<Point2> requested, final Consumer<List<Point2>> nativeOperation) {
         Objects.requireNonNull(deformer, "deformer");
@@ -477,38 +476,17 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable, Deferr
                     return;
                 }
                 effective = result.value().controlPoints();
-            } else if (broker == null && registrations.hasRegistrations()) {
-                final WarpGrid current = deformer.grid();
-                WarpGrid effectiveGrid =
-                        new WarpGrid(current.rows(), current.columns(), current.quadTransform(), effective);
-                for (LifecycleRegistrationSupport.Registration<PluginHooks> registration :
-                        registrations.registrations()) {
-                    final PluginHooks plugin = registration.plugin();
-                    if (plugin.interceptAllowed())
-                        for (DeformerHooks hook : plugin.entrypoints()) {
-                            try {
-                                effectiveGrid = Objects.requireNonNull(
-                                        hook.beforeReplaceWarpDeformerGrid(deformer, effectiveGrid),
-                                        "beforeReplaceWarpDeformerGrid result");
-                            } catch (Throwable failure) {
-                                FatalErrors.rethrowIfFatal(failure);
-                                registrations.logHookFailure(plugin, "beforeReplaceWarpDeformerGrid", failure);
-                            }
-                        }
-                }
-                effective = effectiveGrid.controlPoints();
             }
             final List<Point2> finalEffective = effective;
             DeferredSemanticLifecycleScope.enterIfPresent(
                     () -> {
-                        final boolean legacy = broker == null && registrations.hasRegistrations();
                         final boolean hasOn =
                                 LifecycleRegistrationSupport.isObserved(broker, WarpDeformerGridEvent.On.class);
                         final boolean hasAfter =
                                 LifecycleRegistrationSupport.isObserved(broker, WarpDeformerGridEvent.After.class);
-                        final WarpGrid oldValue = legacy || hasOn ? deformer.grid() : null;
+                        final WarpGrid oldValue = hasOn ? deformer.grid() : null;
                         nativeOperation.accept(finalEffective);
-                        if (!legacy && !hasOn && !hasAfter) {
+                        if (!hasOn && !hasAfter) {
                             return Boolean.TRUE;
                         }
                         final WarpGrid newValue = deformer.grid();
@@ -525,13 +503,7 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable, Deferr
                             if (hasAfter) {
                                 broker.publishRuntime(new WarpDeformerGridEvent.After(detached, newValue));
                             }
-                            return Boolean.TRUE;
                         }
-                        publish(WARP_GRID_OPERATION_ID, hook -> {
-                            if (!oldValue.equals(newValue))
-                                hook.onWarpDeformerGridChanged(deformer, oldValue, newValue);
-                            hook.afterReplaceWarpDeformerGrid(deformer, newValue);
-                        });
                         return Boolean.TRUE;
                     },
                     Boolean::booleanValue);

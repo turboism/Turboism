@@ -716,11 +716,11 @@ final class PythonSdkSyncContractDispatchTest {
             assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
 
             // 22c. DeformerShapeLifecycleEvent.BeforeVeto
-            testedVetoTypes.add(dev.turboism.sdk.cubism.event.DeformerShapeLifecycleEvent.BeforeVeto.class);
+            testedVetoTypes.add(dev.turboism.sdk.cubism.modeling.DeformerShapeLifecycleEvent.BeforeVeto.class);
             cancelReasonToApply.set("deformer-shape-vetoed");
-            try (var cb = dev.turboism.sdk.cubism.event.DeformerShapeLifecycleEvent.BeforeVeto.openCallback(
+            try (var cb = dev.turboism.sdk.cubism.modeling.DeformerShapeLifecycleEvent.BeforeVeto.openCallback(
                     new dev.turboism.sdk.cubism.id.DeformerId("WarpA"),
-                    dev.turboism.sdk.cubism.event.DeformerShapeLifecycleEvent.Operation.SMART_EXPAND,
+                    dev.turboism.sdk.cubism.modeling.DeformerShapeLifecycleEvent.Operation.SMART_EXPAND,
                     Optional.empty(),
                     Optional.empty())) {
                 consumer.accept(cb.event());
@@ -731,12 +731,12 @@ final class PythonSdkSyncContractDispatchTest {
             assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
 
             // 22d. KeyformEditLifecycleEvent.BeforeVeto
-            testedVetoTypes.add(dev.turboism.sdk.cubism.event.KeyformEditLifecycleEvent.BeforeVeto.class);
+            testedVetoTypes.add(dev.turboism.sdk.cubism.modeling.KeyformEditLifecycleEvent.BeforeVeto.class);
             cancelReasonToApply.set("keyform-edit-vetoed");
-            try (var cb = dev.turboism.sdk.cubism.event.KeyformEditLifecycleEvent.BeforeVeto.openCallback(
-                    dev.turboism.sdk.cubism.event.KeyformEditLifecycleEvent.EntityKind.ART_MESH,
+            try (var cb = dev.turboism.sdk.cubism.modeling.KeyformEditLifecycleEvent.BeforeVeto.openCallback(
+                    dev.turboism.sdk.cubism.modeling.KeyformEditLifecycleEvent.EntityKind.ART_MESH,
                     "ArtMesh1",
-                    dev.turboism.sdk.cubism.event.KeyformEditLifecycleEvent.Operation.SET_POSITIONS,
+                    dev.turboism.sdk.cubism.modeling.KeyformEditLifecycleEvent.Operation.SET_POSITIONS,
                     Optional.empty(),
                     1)) {
                 consumer.accept(cb.event());
@@ -1351,15 +1351,15 @@ final class PythonSdkSyncContractDispatchTest {
                                 .CREATE_FRAME_STEP_ATTRIBUTE,
                         Optional.of("track-1"),
                         Optional.of("ParamGroup1")),
-                new dev.turboism.sdk.cubism.event.DeformerShapeLifecycleEvent.Before(
+                new dev.turboism.sdk.cubism.modeling.DeformerShapeLifecycleEvent.Before(
                         new dev.turboism.sdk.cubism.id.DeformerId("WarpA"),
-                        dev.turboism.sdk.cubism.event.DeformerShapeLifecycleEvent.Operation.SMART_EXPAND,
+                        dev.turboism.sdk.cubism.modeling.DeformerShapeLifecycleEvent.Operation.SMART_EXPAND,
                         Optional.empty(),
                         Optional.empty()),
-                new dev.turboism.sdk.cubism.event.KeyformEditLifecycleEvent.Before(
-                        dev.turboism.sdk.cubism.event.KeyformEditLifecycleEvent.EntityKind.ART_MESH,
+                new dev.turboism.sdk.cubism.modeling.KeyformEditLifecycleEvent.Before(
+                        dev.turboism.sdk.cubism.modeling.KeyformEditLifecycleEvent.EntityKind.ART_MESH,
                         "ArtMesh1",
-                        dev.turboism.sdk.cubism.event.KeyformEditLifecycleEvent.Operation.SET_POSITIONS,
+                        dev.turboism.sdk.cubism.modeling.KeyformEditLifecycleEvent.Operation.SET_POSITIONS,
                         Optional.empty(),
                         1),
                 new OwViewerLifecycleEvent.Before(
