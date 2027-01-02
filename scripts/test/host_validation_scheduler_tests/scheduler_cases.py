@@ -124,6 +124,7 @@ class HostValidationSchedulerTest(unittest.TestCase):
             "model-template-workbench",
             "skinning-weight-tools",
             "viewport-solo-bar",
+            "viewport-temp-snapshot-bar",
             "virtual-bone-deformer",
         }
         self.assertEqual(expected, set(self.manifest.tasks))
