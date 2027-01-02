@@ -74,6 +74,36 @@ final class HookEntrypointSupport {
     }
 
     /**
+     * Reports whether the entrypoint instance overrides a legacy callback from a signature table,
+     * converting unknown method names and missing contracts into registry exceptions.
+     *
+     * @param entrypoint the plugin entrypoint instance
+     * @param methodName the legacy callback name
+     * @param signatures immutable map from callback name to exact parameter types
+     * @param baseTypes declaring classes that represent the inherited no-op
+     * @param unknownMethodPrefix error message prefix when {@code methodName} is absent from {@code signatures}
+     * @param unavailableContractPrefix error message prefix when reflection cannot resolve the callback
+     * @return {@code true} when the entrypoint supplies its own implementation
+     */
+    static boolean overrides(
+            final Object entrypoint,
+            final String methodName,
+            final Map<String, Class<?>[]> signatures,
+            final Set<Class<?>> baseTypes,
+            final String unknownMethodPrefix,
+            final String unavailableContractPrefix) {
+        final Class<?>[] parameterTypes = signatures.get(methodName);
+        if (parameterTypes == null) {
+            throw new IllegalArgumentException(unknownMethodPrefix + methodName);
+        }
+        try {
+            return overrides(entrypoint, methodName, parameterTypes, baseTypes);
+        } catch (NoSuchMethodException failure) {
+            throw new IllegalStateException(unavailableContractPrefix + methodName, failure);
+        }
+    }
+
+    /**
      * Reports whether the entrypoint instance overrides a legacy callback instead of inheriting
      * the base no-op, honoring dynamic entrypoints such as Python plugins.
      */
