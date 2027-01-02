@@ -44,6 +44,10 @@ public final class SdkPermissionPolicyContract {
     private final List<ServicePolicy> preFacadeGatewayPolicies;
     private final List<ServicePolicy> postFacadeGatewayPolicies;
     private final EventPolicy eventPolicy;
+    private final GatewayDomainPolicy gatewayDomains;
+    private final Map<Class<?>, CubismEntityPolicy> cubismEntitiesByApi;
+    private final List<StaticMethodRule> staticMethods;
+    private final List<ThreadAffinityRule> threadAffinityRules;
     private final Set<Class<?>> unprivilegedValueTypes;
     private final Set<Class<?>> unprivilegedInfrastructureTypes;
     private final Set<Class<?>> unprivilegedStaticParamTypes;
@@ -54,6 +58,10 @@ public final class SdkPermissionPolicyContract {
             final List<ServicePolicy> preFacadeGatewayPolicies,
             final List<ServicePolicy> postFacadeGatewayPolicies,
             final EventPolicy eventPolicy,
+            final GatewayDomainPolicy gatewayDomains,
+            final Map<Class<?>, CubismEntityPolicy> cubismEntitiesByApi,
+            final List<StaticMethodRule> staticMethods,
+            final List<ThreadAffinityRule> threadAffinityRules,
             final Set<Class<?>> unprivilegedValueTypes,
             final Set<Class<?>> unprivilegedInfrastructureTypes) {
         this.serviceGateRows = List.copyOf(serviceGateRows);
@@ -61,6 +69,10 @@ public final class SdkPermissionPolicyContract {
         this.preFacadeGatewayPolicies = List.copyOf(preFacadeGatewayPolicies);
         this.postFacadeGatewayPolicies = List.copyOf(postFacadeGatewayPolicies);
         this.eventPolicy = Objects.requireNonNull(eventPolicy, "eventPolicy");
+        this.gatewayDomains = Objects.requireNonNull(gatewayDomains, "gatewayDomains");
+        this.cubismEntitiesByApi = Map.copyOf(cubismEntitiesByApi);
+        this.staticMethods = List.copyOf(staticMethods);
+        this.threadAffinityRules = List.copyOf(threadAffinityRules);
         this.unprivilegedValueTypes = Set.copyOf(unprivilegedValueTypes);
         this.unprivilegedInfrastructureTypes = Set.copyOf(unprivilegedInfrastructureTypes);
         final Set<Class<?>> staticParamTypes = new LinkedHashSet<>(this.unprivilegedValueTypes);
@@ -151,30 +163,30 @@ public final class SdkPermissionPolicyContract {
         }
 
         final EventPolicy events = parseEventPolicy(root.get("events"), classLoader);
-        final Set<Class<?>> unprivilegedValueTypes =
-                parseTypeSet(root.get("unprivilegedValueTypes"), "unprivilegedValueTypes", classLoader);
-        final Set<Class<?>> unprivilegedInfrastructureTypes = parseTypeSet(
+        final Set<Class<?>> unprivilegedValueTypes = SdkPermissionPolicyContractParsers.parseTypeSet(
+                root.get("unprivilegedValueTypes"), "unprivilegedValueTypes", classLoader);
+        final Set<Class<?>> unprivilegedInfrastructureTypes = SdkPermissionPolicyContractParsers.parseTypeSet(
                 root.get("unprivilegedInfrastructureTypes"), "unprivilegedInfrastructureTypes", classLoader);
-        for (final Class<?> valueType : unprivilegedValueTypes) {
-            if (unprivilegedInfrastructureTypes.contains(valueType)) {
-                throw new IllegalStateException("SDK permission policy type cannot be in both "
-                        + "unprivilegedValueTypes and unprivilegedInfrastructureTypes: "
-                        + valueType.getName());
-            }
-            final ServicePolicy conflicting = byApi.get(valueType);
-            if (conflicting != null
-                    && (conflicting.topLevelService() || conflicting.serviceGate() || conflicting.gateway() != null)) {
-                throw new IllegalStateException("SDK permission policy unprivilegedValueTypes entry "
-                        + valueType.getName()
-                        + " conflicts with service policy");
-            }
-        }
+        SdkPermissionPolicyContractParsers.validateUnprivilegedTypeSets(
+                unprivilegedValueTypes, unprivilegedInfrastructureTypes, byApi);
+        final GatewayDomainPolicy gatewayDomains = SdkPermissionPolicyContractParsers.parseGatewayDomains(
+                root.get("gatewayDomains"), unprivilegedInfrastructureTypes, classLoader);
+        final Map<Class<?>, CubismEntityPolicy> cubismEntities =
+                SdkPermissionPolicyContractParsers.parseCubismEntities(root.get("cubismEntities"), classLoader);
+        final List<StaticMethodRule> staticMethods =
+                SdkPermissionPolicyContractParsers.parseStaticMethods(root.get("staticMethods"), classLoader);
+        final List<ThreadAffinityRule> threadAffinity =
+                SdkPermissionPolicyContractParsers.parseThreadAffinity(root.get("threadAffinity"), classLoader);
         return new SdkPermissionPolicyContract(
                 gateRows,
                 byApi,
                 preFacade,
                 postFacade,
                 events,
+                gatewayDomains,
+                cubismEntities,
+                staticMethods,
+                threadAffinity,
                 unprivilegedValueTypes,
                 unprivilegedInfrastructureTypes);
     }
@@ -275,6 +287,53 @@ public final class SdkPermissionPolicyContract {
     }
 
     /**
+     * Returns the declarative gateway domain rules (package-prefix domains, CubismFacade accessors,
+     * unprivileged infrastructure types, and unavailable context accessors).
+     *
+     * @return the gateway domain policy
+     */
+    public GatewayDomainPolicy gatewayDomains() {
+        return gatewayDomains;
+    }
+
+    /**
+     * Returns all declared Cubism entity policies keyed by SDK interface class.
+     *
+     * @return immutable map of Cubism entity policies
+     */
+    public Map<Class<?>, CubismEntityPolicy> cubismEntitiesByApi() {
+        return cubismEntitiesByApi;
+    }
+
+    /**
+     * Returns the declared Cubism entity policy for {@code api}, or {@code null} when absent.
+     *
+     * @param api SDK entity interface class
+     * @return matching entity policy, or {@code null}
+     */
+    public CubismEntityPolicy cubismEntityPolicy(final Class<?> api) {
+        return api == null ? null : cubismEntitiesByApi.get(api);
+    }
+
+    /**
+     * Returns all declared static SDK method permission rules.
+     *
+     * @return immutable list of static method permission rules
+     */
+    public List<StaticMethodRule> staticMethods() {
+        return staticMethods;
+    }
+
+    /**
+     * Returns all declared UI-thread affinity rules.
+     *
+     * @return immutable list of UI-thread affinity rules
+     */
+    public List<ThreadAffinityRule> threadAffinityRules() {
+        return threadAffinityRules;
+    }
+
+    /**
      * Returns all SDK types declared as unprivileged pure value objects or in-memory builders.
      *
      * @return immutable set of unprivileged value types
@@ -324,27 +383,6 @@ public final class SdkPermissionPolicyContract {
         return unprivilegedStaticParamTypes;
     }
 
-    private static Set<Class<?>> parseTypeSet(
-            final JsonNode node, final String context, final ClassLoader classLoader) {
-        if (node == null || !node.isArray() || node.isEmpty()) {
-            throw new IllegalStateException(
-                    "SDK permission policy contract '" + context + "' must be a non-empty JSON array");
-        }
-        final Set<Class<?>> types = new LinkedHashSet<>();
-        int index = 0;
-        for (final JsonNode item : node) {
-            if (item == null || !item.isTextual() || item.asText().isBlank()) {
-                throw new IllegalStateException(context + "[" + index + "] must be a non-blank class name");
-            }
-            final Class<?> resolved = resolveClass(item.asText(), classLoader);
-            if (!types.add(resolved)) {
-                throw new IllegalStateException("Duplicate entry in " + context + ": " + resolved.getName());
-            }
-            index++;
-        }
-        return Set.copyOf(types);
-    }
-
     private static ServicePolicy parseServicePolicy(
             final JsonNode node, final String context, final ClassLoader classLoader) {
         if (node == null || !node.isObject()) {
@@ -387,6 +425,11 @@ public final class SdkPermissionPolicyContract {
             final String permissionId = optionalPermissionId(item.get("permissionId"), itemContext + ".permissionId");
             final String operationId = requireNonBlankText(item, "operationId", itemContext);
             final ServiceGate.Access access = parseAccess(item.get("access"), itemContext + ".access");
+            validateAccessPermissionConsistency(
+                    access,
+                    permissionId != null ? Set.of(permissionId) : Set.of(),
+                    Set.of(),
+                    itemContext + " (" + api.getName() + "#" + method + ")");
             rows.add(new ServiceGate(api, method, permissionId, operationId, access));
             index++;
         }
@@ -492,7 +535,7 @@ public final class SdkPermissionPolicyContract {
         return parseMethodRule(node, context);
     }
 
-    private static MethodRule parseMethodRule(final JsonNode node, final String context) {
+    static MethodRule parseMethodRule(final JsonNode node, final String context) {
         if (node == null || !node.isObject()) {
             throw new IllegalStateException(context + " must be a JSON object");
         }
@@ -503,6 +546,7 @@ public final class SdkPermissionPolicyContract {
         final Set<String> requiredAll = parsePermissionSet(node.get("requiredAll"), context + ".requiredAll");
         final Set<String> requiredAny = parsePermissionSet(node.get("requiredAny"), context + ".requiredAny");
         final ServiceGate.Access access = parseAccess(node.get("access"), context + ".access");
+        validateAccessPermissionConsistency(access, requiredAll, requiredAny, context);
         return new MethodRule(
                 unprivileged, denyInNarrowed, unprivilegedWhenUnnarrowed, requiredAll, requiredAny, access);
     }
@@ -561,7 +605,7 @@ public final class SdkPermissionPolicyContract {
         return List.copyOf(rules);
     }
 
-    private static ServiceGate.Access parseAccess(final JsonNode node, final String context) {
+    static ServiceGate.Access parseAccess(final JsonNode node, final String context) {
         if (node == null || !node.isTextual() || node.asText().isBlank()) {
             throw new IllegalStateException(context + " must be a non-blank access value");
         }
@@ -584,7 +628,7 @@ public final class SdkPermissionPolicyContract {
         return permissionId;
     }
 
-    private static Set<String> parsePermissionSet(final JsonNode node, final String context) {
+    static Set<String> parsePermissionSet(final JsonNode node, final String context) {
         if (node == null || node.isNull()) {
             return Set.of();
         }
@@ -602,7 +646,7 @@ public final class SdkPermissionPolicyContract {
             permissions.add(permissionId);
             index++;
         }
-        return Set.copyOf(permissions);
+        return permissions.isEmpty() ? Set.of() : java.util.Collections.unmodifiableSet(permissions);
     }
 
     private static void validatePermissionId(final String permissionId, final String context) {
@@ -611,7 +655,29 @@ public final class SdkPermissionPolicyContract {
         }
     }
 
-    private static String requireNonBlankText(final JsonNode parent, final String field, final String context) {
+    static void validateAccessPermissionConsistency(
+            final ServiceGate.Access access,
+            final Set<String> requiredAll,
+            final Set<String> requiredAny,
+            final String context) {
+        if (access != ServiceGate.Access.READ || !requiredAny.isEmpty()) {
+            return;
+        }
+        for (final String permissionId : requiredAll) {
+            if (isWriteOnlyPermission(permissionId)) {
+                throw new IllegalStateException("Inconsistent READ access paired with write-only permission '"
+                        + permissionId
+                        + "' at "
+                        + context);
+            }
+        }
+    }
+
+    private static boolean isWriteOnlyPermission(final String permissionId) {
+        return permissionId != null && permissionId.endsWith(".write");
+    }
+
+    static String requireNonBlankText(final JsonNode parent, final String field, final String context) {
         final JsonNode node = parent.get(field);
         if (node == null || !node.isTextual() || node.asText().isBlank()) {
             throw new IllegalStateException(context + "." + field + " must be a non-blank string");
@@ -619,7 +685,7 @@ public final class SdkPermissionPolicyContract {
         return node.asText();
     }
 
-    private static Class<?> resolveClass(final String binaryName, final ClassLoader classLoader) {
+    static Class<?> resolveClass(final String binaryName, final ClassLoader classLoader) {
         final ClassLoader effectiveLoader =
                 classLoader != null ? classLoader : SdkPermissionPolicyContract.class.getClassLoader();
         try {
@@ -772,4 +838,130 @@ public final class SdkPermissionPolicyContract {
             Map<Class<? extends EventBus.TurboismEvent>, Set<String>> exactRules,
             List<EventRule> assignableRules,
             List<EventRule> coversRules) {}
+
+    /**
+     * Declarative gateway domain rule matching a whole SDK subpackage prefix.
+     *
+     * @param packagePrefix binary package prefix ending with {@code '.'}
+     * @param phase evaluation phase relative to {@code CubismFacade}
+     * @param excludeRecords whether Java {@link Record} types are excluded from this domain
+     * @param allowZeroArgTerminals whether zero-argument terminal verbs bypass permission checks
+     * @param prefixRules ordered method-name prefix rules
+     * @param defaultRule fallback rule applied when no prefix rule matches
+     */
+    public record PackagePrefixDomain(
+            String packagePrefix,
+            GatewayPhase phase,
+            boolean excludeRecords,
+            boolean allowZeroArgTerminals,
+            List<PrefixRule> prefixRules,
+            MethodRule defaultRule) {}
+
+    /**
+     * Declarative permission and scope rule for a zero-argument {@code CubismFacade} accessor.
+     *
+     * @param method accessor method name on {@code CubismFacade}
+     * @param requiredAll permissions that must all be granted
+     * @param requiredAny permissions of which at least one must be granted (when non-empty)
+     * @param access access classification determining read-only vs full capability scope
+     */
+    public record FacadeAccessorRule(
+            String method, Set<String> requiredAll, Set<String> requiredAny, ServiceGate.Access access) {}
+
+    /**
+     * Declarative mapping from a zero-argument {@code PluginContext} accessor method to the SDK
+     * service whose {@code unavailable()} sentinel is returned when narrowed out.
+     *
+     * @param method zero-argument accessor method name on {@code PluginContext}
+     * @param serviceApi SDK service interface class
+     */
+    public record UnavailableContextAccessor(String method, Class<?> serviceApi) {}
+
+    /**
+     * Declarative gateway domain tables replacing hardcoded package-prefix branches,
+     * {@code CubismFacade} accessor checks, unprivileged infrastructure sets, and unavailable
+     * {@code PluginContext} accessor mappings.
+     *
+     * @param preFacadePackageDomains package-prefix domains evaluated before {@code CubismFacade}
+     * @param postFacadePackageDomains package-prefix domains evaluated after {@code CubismFacade}
+     * @param cubismFacadeAccessors zero-arg {@code CubismFacade} accessor rules keyed by method name
+     * @param unprivilegedInfrastructureTypes unprivileged SDK infrastructure interfaces
+     * @param unavailableContextAccessors {@code PluginContext} unavailable service mappings keyed by method name
+     */
+    public record GatewayDomainPolicy(
+            List<PackagePrefixDomain> preFacadePackageDomains,
+            List<PackagePrefixDomain> postFacadePackageDomains,
+            Map<String, FacadeAccessorRule> cubismFacadeAccessors,
+            Set<Class<?>> unprivilegedInfrastructureTypes,
+            Map<String, UnavailableContextAccessor> unavailableContextAccessors) {}
+
+    /**
+     * Declarative permission policy for one method on a Cubism entity interface.
+     *
+     * @param method method name
+     * @param descriptor optional JVM method descriptor for overloaded methods
+     * @param operationId diagnostic operation identifier for permission checks
+     * @param access access classification ({@code READ} or {@code WRITE})
+     * @param requiredAllPermissions permissions that must all be granted
+     * @param requiredAnyPermissions permissions of which at least one must be granted (when non-empty)
+     * @param readOnlyProbe whether this method is a read-only write-capability probe allowlist entry
+     */
+    public record CubismEntityMethodPolicy(
+            String method,
+            String descriptor,
+            String operationId,
+            ServiceGate.Access access,
+            Set<String> requiredAllPermissions,
+            Set<String> requiredAnyPermissions,
+            boolean readOnlyProbe) {}
+
+    /**
+     * Declarative permission policy for one Cubism entity interface.
+     *
+     * @param api SDK entity interface class
+     * @param methods ordered list of declared method policies
+     * @param methodsByName method policies grouped by method name
+     */
+    public record CubismEntityPolicy(
+            Class<?> api,
+            List<CubismEntityMethodPolicy> methods,
+            Map<String, List<CubismEntityMethodPolicy>> methodsByName) {}
+
+    /**
+     * Declarative permission rule for one static SDK method.
+     *
+     * @param owner declaring SDK class or interface
+     * @param method static method name
+     * @param argCount optional parameter count for overload disambiguation
+     * @param requiredAllPermissions permissions that must all be granted
+     * @param requiredAnyPermissions permissions of which at least one must be granted (when non-empty)
+     * @param denyInNarrowed whether the method is unconditionally denied in narrowed sessions
+     * @param readOnly whether the method is read-only
+     */
+    public record StaticMethodRule(
+            Class<?> owner,
+            String method,
+            Integer argCount,
+            Set<String> requiredAllPermissions,
+            Set<String> requiredAnyPermissions,
+            boolean denyInNarrowed,
+            boolean readOnly) {}
+
+    /** UI-thread affinity exception classification for SDK methods. */
+    public enum ThreadAffinity {
+        /** Method must never be invoked on the Swing/Cubism UI thread. */
+        FORBIDS_UI_THREAD,
+        /** Method is safe to invoke off the Swing/Cubism UI thread. */
+        UI_THREAD_EXEMPT
+    }
+
+    /**
+     * Declarative UI-thread affinity exception rule for one SDK method.
+     *
+     * @param owner declaring SDK class or interface
+     * @param method method name
+     * @param descriptor optional JVM method descriptor for overload disambiguation
+     * @param affinity thread-affinity classification
+     */
+    public record ThreadAffinityRule(Class<?> owner, String method, String descriptor, ThreadAffinity affinity) {}
 }

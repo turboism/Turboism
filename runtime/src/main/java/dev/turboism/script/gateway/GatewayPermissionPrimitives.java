@@ -1,16 +1,19 @@
 package dev.turboism.script.gateway;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.permissions.SdkPermissionPolicyContract;
 import dev.turboism.permissions.ServiceGate;
 import dev.turboism.permissions.ServiceGateInstaller;
-import dev.turboism.runtime.json.RuntimeJson;
+import dev.turboism.sdk.config.PluginConfigRegistry;
+import dev.turboism.sdk.cubism.model.ModelObjectService;
+import dev.turboism.sdk.cubism.service.query.ModelHierarchyQueryService;
+import dev.turboism.sdk.cubism.service.query.SelectionQueryService;
+import dev.turboism.sdk.cubism.service.read.CubismReadCapabilityService;
+import dev.turboism.sdk.hostread.AsyncHostReadService;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PermissionIds;
-import java.io.IOException;
-import java.io.InputStream;
+import dev.turboism.sdk.storage.PluginStorage;
+import dev.turboism.sdk.ui.UserFileAccessService;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -19,6 +22,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * Shared permission primitives, static permission manifest loading, declarative policy evaluation,
@@ -28,8 +32,6 @@ final class GatewayPermissionPrimitives {
 
     static final String AVAILABLE_PROBE_METHOD = "isAvailable";
     static final String CUBISM_SDK_PACKAGE_PREFIX = "dev.turboism.sdk.cubism.";
-    static final String CUBISM_EDIT_PACKAGE_PREFIX = "dev.turboism.sdk.cubism.edit.";
-    static final String APPEARANCE_MODEL_PACKAGE_PREFIX = "dev.turboism.sdk.ui.appearance.model.";
 
     static final Set<String> TERMINAL_VERBS = Set.of("close", "cancel", "dispose", "release", "unregister");
     static final Set<String> OBJECT_ZERO_ARG_READ_METHODS = Set.of("hashCode", "toString");
@@ -39,11 +41,22 @@ final class GatewayPermissionPrimitives {
             PermissionIds.TURBOISM_CUBISM_MESH_READ,
             PermissionIds.TURBOISM_CUBISM_PROJECT_READ);
 
-    static final String STATIC_PERMISSION_MANIFEST_RESOURCE = "python-sdk-static-permission-manifest.json";
     static final SdkPermissionPolicyContract POLICY_CONTRACT = SdkPermissionPolicyContract.loadDefault();
     static final Map<Class<?>, Map<String, ServiceGate>> SERVICE_GATE_ROWS_BY_API = indexServiceGateRows();
     static final Map<Class<?>, ServiceGateBinding> SERVICE_GATE_BINDINGS_BY_API = buildServiceGateBindings();
-    static final StaticPermissionManifest STATIC_PERMISSION_MANIFEST = loadStaticPermissionManifest();
+    static final StaticPermissionManifest STATIC_PERMISSION_MANIFEST = buildStaticPermissionManifest();
+    private static final Map<Class<?>, Supplier<Object>> UNAVAILABLE_SERVICE_SUPPLIERS = Map.of(
+            SelectionQueryService.class, SelectionQueryService::unavailable,
+            ModelHierarchyQueryService.class, ModelHierarchyQueryService::unavailable,
+            CubismReadCapabilityService.class, CubismReadCapabilityService::unavailable,
+            ModelObjectService.class, ModelObjectService::unavailable,
+            UserFileAccessService.class, UserFileAccessService::unavailable,
+            PluginConfigRegistry.class, PluginConfigRegistry::unavailable,
+            PluginStorage.class, PluginStorage::unavailable,
+            AsyncHostReadService.class, AsyncHostReadService::unavailable);
+
+    static final Map<String, UnavailableAccessorBinding> UNAVAILABLE_CONTEXT_ACCESSORS =
+            buildUnavailableContextAccessors();
 
     private GatewayPermissionPrimitives() {}
 
@@ -118,6 +131,113 @@ final class GatewayPermissionPrimitives {
             }
         }
         return null;
+    }
+
+    static SdkPermissionPolicyContract.PackagePrefixDomain resolvePackagePrefixDomain(
+            final List<SdkPermissionPolicyContract.PackagePrefixDomain> domains,
+            final List<Class<?>> publicSdkTypes,
+            final boolean isRecord) {
+        for (final SdkPermissionPolicyContract.PackagePrefixDomain domain : domains) {
+            if (domain.excludeRecords() && isRecord) {
+                continue;
+            }
+            for (final Class<?> sdkType : publicSdkTypes) {
+                if (sdkType.getName().startsWith(domain.packagePrefix())) {
+                    return domain;
+                }
+            }
+        }
+        return null;
+    }
+
+    static HandleCapabilityScope enforcePackagePrefixDomain(
+            final SdkPermissionPolicyContract.PackagePrefixDomain domain,
+            final GatewayPermissionPolicy.ClassPermissionMetadata metadata,
+            final String memberName,
+            final int argCount,
+            final Set<String> grantedPermissionIds,
+            final boolean narrowed) {
+        if (domain.allowZeroArgTerminals()
+                && argCount == 0
+                && isZeroArgTerminal(metadata.publicSdkZeroArgTerminals(), memberName)) {
+            return null;
+        }
+        SdkPermissionPolicyContract.MethodRule matched = null;
+        if (memberName != null && !domain.prefixRules().isEmpty()) {
+            for (final SdkPermissionPolicyContract.PrefixRule prefixRule : domain.prefixRules()) {
+                if (memberName.startsWith(prefixRule.prefix())) {
+                    matched = prefixRule.rule();
+                    break;
+                }
+            }
+        }
+        if (matched == null) {
+            matched = domain.defaultRule();
+        }
+        return enforceRulePermissions(
+                matched, metadata.primarySdkTypeName(), memberName, grantedPermissionIds, narrowed);
+    }
+
+    static HandleCapabilityScope enforceFacadeAccessorRule(
+            final SdkPermissionPolicyContract.FacadeAccessorRule rule, final Set<String> grantedPermissionIds) {
+        for (final String permissionId : rule.requiredAll()) {
+            requirePermission(grantedPermissionIds, permissionId);
+        }
+        if (!rule.requiredAny().isEmpty()) {
+            boolean matchedAny = false;
+            for (final String permissionId : rule.requiredAny()) {
+                if (grantedPermissionIds.contains(permissionId)) {
+                    matchedAny = true;
+                    break;
+                }
+            }
+            if (!matchedAny) {
+                throw new CubismPermissionException("Script or plugin did not declare required permission: "
+                        + rule.requiredAny().iterator().next());
+            }
+        }
+        return rule.access() == ServiceGate.Access.READ
+                ? HandleCapabilityScope.readOnly(rule.requiredAll(), rule.requiredAny())
+                : HandleCapabilityScope.full(rule.requiredAll(), rule.requiredAny());
+    }
+
+    private static HandleCapabilityScope enforceRulePermissions(
+            final SdkPermissionPolicyContract.MethodRule rule,
+            final String typeName,
+            final String memberName,
+            final Set<String> grantedPermissionIds,
+            final boolean narrowed) {
+        if (rule.denyInNarrowed() && narrowed) {
+            throw new CubismPermissionException(
+                    "Narrowed script session denied unmapped " + typeName + " method: " + memberName);
+        }
+        if (rule.unprivileged()) {
+            return rule.access() == ServiceGate.Access.READ
+                    ? HandleCapabilityScope.unprivilegedReadOnly()
+                    : HandleCapabilityScope.unprivileged();
+        }
+        if (rule.unprivilegedWhenUnnarrowed() && !narrowed) {
+            return HandleCapabilityScope.unprivileged();
+        }
+        for (final String permissionId : rule.requiredAll()) {
+            requirePermission(grantedPermissionIds, permissionId);
+        }
+        if (!rule.requiredAny().isEmpty()) {
+            boolean matchedAny = false;
+            for (final String permissionId : rule.requiredAny()) {
+                if (grantedPermissionIds.contains(permissionId)) {
+                    matchedAny = true;
+                    break;
+                }
+            }
+            if (!matchedAny) {
+                throw new CubismPermissionException("Script or plugin did not declare required permission: "
+                        + rule.requiredAny().iterator().next());
+            }
+        }
+        return rule.access() == ServiceGate.Access.READ
+                ? HandleCapabilityScope.readOnly(rule.requiredAll(), rule.requiredAny())
+                : HandleCapabilityScope.full(rule.requiredAll(), rule.requiredAny());
     }
 
     static HandleCapabilityScope enforceGatewayServicePolicy(
@@ -347,74 +467,52 @@ final class GatewayPermissionPrimitives {
         }
     }
 
-    private static StaticPermissionManifest loadStaticPermissionManifest() {
-        final ObjectMapper mapper = RuntimeJson.strict();
-        try (InputStream resource =
-                GatewayPermissionPrimitives.class.getResourceAsStream(STATIC_PERMISSION_MANIFEST_RESOURCE)) {
-            if (resource == null) {
-                throw new IllegalStateException(
-                        "Missing static permission manifest resource: " + STATIC_PERMISSION_MANIFEST_RESOURCE);
-            }
-            return parseStaticPermissionManifest(mapper.readTree(resource), STATIC_PERMISSION_MANIFEST_RESOURCE);
-        } catch (IOException failure) {
-            throw new IllegalStateException(
-                    "Failed to load static permission manifest resource: " + STATIC_PERMISSION_MANIFEST_RESOURCE,
-                    failure);
-        }
-    }
-
-    private static StaticPermissionManifest parseStaticPermissionManifest(final JsonNode root, final String source) {
-        if (root == null || !root.isObject() || root.path("schemaVersion").asInt(-1) != 1) {
-            throw new IllegalStateException("Invalid static permission manifest schema in " + source);
-        }
-        final JsonNode entries = root.path("entries");
-        if (!entries.isArray()) {
-            throw new IllegalStateException("Static permission manifest missing entries array in " + source);
-        }
+    private static StaticPermissionManifest buildStaticPermissionManifest() {
         final Map<String, StaticPermissionEntry> byOwnerMethod = new LinkedHashMap<>();
         final Map<String, StaticPermissionEntry> byOwnerMethodArity = new LinkedHashMap<>();
-        for (final JsonNode node : entries) {
-            final String ownerInternal = node.path("owner").asText("");
-            final String method = node.path("method").asText("");
-            if (ownerInternal.isEmpty() || method.isEmpty()) {
-                throw new IllegalStateException("Malformed static permission manifest entry in " + source);
-            }
-            final String ownerBinary = ownerInternal.replace('/', '.');
-            final Set<String> reqAll = readStringSet(node.path("requiredAllPermissions"));
-            final Set<String> reqAny = readStringSet(node.path("requiredAnyPermissions"));
-            final boolean denyInNarrowed = node.path("denyInNarrowed").asBoolean(false);
-            final boolean readOnly = node.path("readOnly").asBoolean(true);
-            final StaticPermissionEntry parsed = new StaticPermissionEntry(reqAll, reqAny, denyInNarrowed, readOnly);
-            if (node.hasNonNull("argCount")) {
-                final int argCount = node.path("argCount").asInt(-1);
-                byOwnerMethodArity.put(ownerBinary + "#" + method + "/" + argCount, parsed);
+        for (final SdkPermissionPolicyContract.StaticMethodRule rule : POLICY_CONTRACT.staticMethods()) {
+            final String ownerBinary = rule.owner().getName();
+            final StaticPermissionEntry parsed = new StaticPermissionEntry(
+                    rule.requiredAllPermissions(),
+                    rule.requiredAnyPermissions(),
+                    rule.denyInNarrowed(),
+                    rule.readOnly());
+            if (rule.argCount() != null) {
+                byOwnerMethodArity.put(ownerBinary + "#" + rule.method() + "/" + rule.argCount(), parsed);
             } else {
-                byOwnerMethod.put(ownerBinary + "#" + method, parsed);
+                byOwnerMethod.put(ownerBinary + "#" + rule.method(), parsed);
             }
         }
         return new StaticPermissionManifest(Map.copyOf(byOwnerMethod), Map.copyOf(byOwnerMethodArity));
     }
 
-    private static Set<String> readStringSet(final JsonNode arrayNode) {
-        if (arrayNode == null || !arrayNode.isArray() || arrayNode.isEmpty()) {
-            return Set.of();
-        }
-        final Set<String> values = new LinkedHashSet<>();
-        for (final JsonNode item : arrayNode) {
-            final String text = item.asText("");
-            if (!text.isEmpty()) {
-                values.add(text);
+    private static Map<String, UnavailableAccessorBinding> buildUnavailableContextAccessors() {
+        final Map<String, UnavailableAccessorBinding> map = new LinkedHashMap<>();
+        for (final SdkPermissionPolicyContract.UnavailableContextAccessor entry :
+                POLICY_CONTRACT.gatewayDomains().unavailableContextAccessors().values()) {
+            final Class<?> serviceApi = entry.serviceApi();
+            final Supplier<Object> unavailableSupplier = UNAVAILABLE_SERVICE_SUPPLIERS.get(serviceApi);
+            if (unavailableSupplier == null) {
+                throw new IllegalStateException("Configured unavailableContextAccessor "
+                        + entry.method()
+                        + " -> "
+                        + serviceApi.getName()
+                        + " is not registered in UNAVAILABLE_SERVICE_SUPPLIERS");
             }
+            map.put(entry.method(), new UnavailableAccessorBinding(serviceApi, unavailableSupplier));
         }
-        return Set.copyOf(values);
+        return Map.copyOf(map);
     }
 
-    /** Package-prefix domains that match whole SDK subpackages rather than individual interfaces. */
+    /**
+     * Retained as an empty marker enum for the permission convergence ratchet; all package-prefix
+     * gateway domains are now declared in {@link SdkPermissionPolicyContract#gatewayDomains()}.
+     */
     enum ExplicitDomain {
-        NONE,
-        APPEARANCE_MODEL,
-        CUBISM_EDIT
+        NONE
     }
+
+    record UnavailableAccessorBinding(Class<?> serviceApi, Supplier<Object> unavailableSupplier) {}
 
     record ServiceGateBinding(Class<?> api, Map<String, PermissionDecision> decisions, Set<String> zeroArgTerminals) {}
 

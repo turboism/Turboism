@@ -71,10 +71,11 @@ from python_sdk_gen import (
 from python_sdk_gen.java_render import render_java_dispatcher
 from python_sdk_gen.javadoc import extract_javadoc_catalog, load_javadoc_catalog
 from python_sdk_gen.manifests import (
+    DEFAULT_PERMISSION_POLICY_PATH,
     DEFAULT_READ_ONLY_MANIFEST_PATH,
-    DEFAULT_STATIC_PERMISSION_MANIFEST_PATH,
-    DEFAULT_THREAD_AFFINITY_MANIFEST_PATH,
+    load_permission_policy_manifests,
     load_static_permission_manifest,
+    serialize_static_permission_manifest,
     validate_static_permission_manifest,
 )
 from python_sdk_gen.model import collect_sdk_model
@@ -157,28 +158,34 @@ def main() -> int:
         help="Optional output path to persist extracted JSON Javadoc catalog",
     )
     parser.add_argument(
+        "--permission-policy",
+        type=Path,
+        default=DEFAULT_PERMISSION_POLICY_PATH,
+        help="Unified SDK permission policy JSON (single source of truth for service/entity readOnly, staticMethods, threadAffinity)",
+    )
+    parser.add_argument(
         "--read-only-manifest",
         type=Path,
         default=DEFAULT_READ_ONLY_MANIFEST_PATH,
-        help="Declarative JSON manifest classifying SDK method read-only status",
+        help="Declarative JSON manifest classifying non-policy SDK method read-only status",
     )
     parser.add_argument(
         "--thread-affinity-manifest",
         type=Path,
-        default=DEFAULT_THREAD_AFFINITY_MANIFEST_PATH,
-        help="Declarative JSON manifest classifying SDK method UI-thread affinity exceptions",
+        default=None,
+        help="Optional override JSON manifest classifying SDK method UI-thread affinity exceptions (defaults to --permission-policy)",
     )
     parser.add_argument(
         "--static-permission-manifest",
         type=Path,
-        default=DEFAULT_STATIC_PERMISSION_MANIFEST_PATH,
-        help="Declarative JSON manifest declaring static SDK method permissions",
+        default=None,
+        help="Optional override JSON manifest declaring static SDK method permissions (defaults to --permission-policy)",
     )
     parser.add_argument(
         "--static-permission-manifest-output",
         type=Path,
         default=None,
-        help="Optional output path to copy the validated static permission manifest resource",
+        help="Optional output path to write the validated static permission manifest resource",
     )
     args = parser.parse_args()
 
@@ -188,19 +195,30 @@ def main() -> int:
     elif args.sdk_source_dir is not None:
         javadoc_catalog = extract_javadoc_catalog(args.sdk_source_dir, args.javadoc_catalog_output)
 
+    policy_manifests = load_permission_policy_manifests(args.permission_policy)
     admitted_classes, members, constants_by_owner, by_name = collect_sdk_model(
         args.sdk_input,
         javadoc_catalog=javadoc_catalog,
         read_only_manifest=args.read_only_manifest,
         thread_affinity_manifest=args.thread_affinity_manifest,
+        permission_policy=policy_manifests,
         validate_manifest=True,
     )
-    static_manifest = load_static_permission_manifest(args.static_permission_manifest)
-    validate_static_permission_manifest(members, by_name, static_manifest)
+    static_manifest = (
+        load_static_permission_manifest(args.static_permission_manifest)
+        if args.static_permission_manifest is not None
+        else policy_manifests.static_permission_manifest
+    )
+    validate_static_permission_manifest(
+        members,
+        by_name,
+        static_manifest,
+        permission_policy_path=args.permission_policy,
+    )
     if args.static_permission_manifest_output is not None:
         args.static_permission_manifest_output.parent.mkdir(parents=True, exist_ok=True)
         args.static_permission_manifest_output.write_text(
-            args.static_permission_manifest.read_text(encoding="utf-8"),
+            serialize_static_permission_manifest(static_manifest),
             encoding="utf-8",
         )
     render_java_dispatcher(admitted_classes, members, args.java_output)

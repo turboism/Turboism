@@ -143,6 +143,7 @@ def check_shard_partition(root: Path, manifest: Manifest, graph: dict[str, set[s
         ":bootstrap:test",
         ":sdk:test",
         ":core-contract:test",
+        ":core-io:test",
         ":persistence-core:test",
         ":compatibility-policy:test",
         ":event-processor:test",

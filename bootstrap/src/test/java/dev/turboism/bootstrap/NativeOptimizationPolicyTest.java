@@ -2,6 +2,10 @@ package dev.turboism.bootstrap;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.bootstrap.policy.HookEnvironment;
+import dev.turboism.bootstrap.policy.NativeOptimizationHookContributor;
+import dev.turboism.bootstrap.policy.NativeOptimizationPolicy;
+import dev.turboism.bootstrap.weave.AgentOptions;
 import dev.turboism.config.NativeOptimizationDiagnostics;
 import dev.turboism.config.optimization.Optimization;
 import dev.turboism.config.optimization.OptimizationCatalog;
@@ -145,7 +149,7 @@ class NativeOptimizationPolicyTest {
         NativeOptimizationHookContributor refused =
                 new NativeOptimizationHookContributor("TURBOISM_MODEL_UPDATE_SKIP") {
                     @Override
-                    AutoCloseable installAdmitted(HookEnvironment environment) {
+                    protected AutoCloseable installAdmitted(HookEnvironment environment) {
                         return noOp();
                     }
                 };
@@ -167,7 +171,7 @@ class NativeOptimizationPolicyTest {
         NativeOptimizationHookContributor installed =
                 new NativeOptimizationHookContributor("TURBOISM_MODEL_UPDATE_SKIP") {
                     @Override
-                    AutoCloseable installAdmitted(HookEnvironment environment) {
+                    protected AutoCloseable installAdmitted(HookEnvironment environment) {
                         return () -> {};
                     }
                 };

@@ -2,7 +2,7 @@ package dev.turboism.bootstrap;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import dev.turboism.bootstrap.installer.VerifiedDockTabPopupHookInstaller;
+import dev.turboism.bootstrap.installer.ui.VerifiedDockTabPopupHookInstaller;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.test.Stubs;
 import java.lang.instrument.Instrumentation;

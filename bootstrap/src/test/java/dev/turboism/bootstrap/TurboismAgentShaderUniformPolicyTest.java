@@ -2,6 +2,7 @@ package dev.turboism.bootstrap;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.bootstrap.policy.NativeOptimizationPolicy;
 import dev.turboism.config.RuntimeStartupConfig;
 import java.util.Set;
 import org.junit.jupiter.api.Test;

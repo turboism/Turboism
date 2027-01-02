@@ -5,7 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.bootstrap.installer.BoundingBoxOverlayButtonHookInstaller;
+import dev.turboism.bootstrap.installer.ui.BoundingBoxOverlayButtonHookInstaller;
+import dev.turboism.bootstrap.weave.DeferredWeave;
+import dev.turboism.bootstrap.weave.WeaveDeferral;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.test.Stubs;
