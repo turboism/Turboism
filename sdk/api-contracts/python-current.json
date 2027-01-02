@@ -35349,6 +35349,33 @@
                 "dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent$Operation",
                 "REPARENT"
               ]
+            },
+            "REPLACE_CLIP_MASKS": {
+              "annotation": "ModelObjectLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 6,
+              "value": [
+                "dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent$Operation",
+                "REPLACE_CLIP_MASKS"
+              ]
+            },
+            "SET_ID": {
+              "annotation": "ModelObjectLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 5,
+              "value": [
+                "dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent$Operation",
+                "SET_ID"
+              ]
+            },
+            "SHIFT_DRAW_ORDERS": {
+              "annotation": "ModelObjectLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 7,
+              "value": [
+                "dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent$Operation",
+                "SHIFT_DRAW_ORDERS"
+              ]
             }
           },
           "is_dataclass": false,
@@ -80708,6 +80735,21 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "ModelTextures.TextureInputMode"
+              }
+            ],
+            "texture_inputs": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Any",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "targets"
+                  }
+                ],
+                "return_annotation": "dict[_sdk_cubism_id.ArtMeshId, ArtMeshTextureInput | None]"
               }
             ],
             "update_model_image_layer_inputs": [
