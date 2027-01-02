@@ -39,6 +39,11 @@ import org.junit.jupiter.api.Test;
 @SwingUiTest
 final class PaletteFlyoutHostTest {
 
+    private static final int OWNER_X = 20;
+    private static final int OWNER_Y = 20;
+    private static final int EXPANDED_OWNER_WIDTH = 600;
+    private static final int EXPANDED_OWNER_HEIGHT = 700;
+
     @Test
     void sharedFlyoutSupportsConcurrentFloatingWindowsAndSinglePaneExpandedDock() throws Exception {
         Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "requires Swing windowing");
@@ -66,7 +71,9 @@ final class PaletteFlyoutHostTest {
             SwingUtilities.invokeAndWait(() -> {
                 final JFrame owner = new JFrame("Test Owner");
                 ownerHolder[0] = owner;
-                owner.setSize(400, 300);
+                // Positions and sizes owner before mapping so Openbox settles full height before flyout stacking.
+                owner.setLocation(OWNER_X, OWNER_Y);
+                owner.setSize(EXPANDED_OWNER_WIDTH, EXPANDED_OWNER_HEIGHT);
                 final JButton anchorA = new JButton("A");
                 final JButton anchorB = new JButton("B");
                 final JPanel dockBoxA = new JPanel(new BorderLayout());
@@ -229,11 +236,11 @@ final class PaletteFlyoutHostTest {
                 rightDock.registerTab(
                         new dev.turboism.ui.toolbar.RightDockPanel.TabEntry("tab.b", "Parts", dockedAnchorB, () -> {}));
                 assertEquals(2, rightDock.tabCount());
-                owner.setSize(600, 700);
+                owner.setLocation(OWNER_X, OWNER_Y);
+                owner.setSize(EXPANDED_OWNER_WIDTH, EXPANDED_OWNER_HEIGHT);
                 root.add(rightDock, BorderLayout.EAST);
                 owner.validate();
                 rightDock.layoutIconStripNow();
-
                 rightDockRef.set(rightDock);
                 dockedAnchorARef.set(dockedAnchorA);
                 dockedAnchorBRef.set(dockedAnchorB);
@@ -307,7 +314,12 @@ final class PaletteFlyoutHostTest {
                                 + rightDock.getBounds());
                 assertTrue(
                         dockedAnchorB.getLocationOnScreen().y >= dockDialogA.getY() + dockDialogA.getHeight(),
-                        "lower icon button must shift below the upper open flyout");
+                        () -> "lower icon button must shift below the upper open flyout: anchorB="
+                                + dockedAnchorB.getLocationOnScreen()
+                                + ", A="
+                                + dockDialogA.getBounds()
+                                + ", dockHeight="
+                                + rightDock.getHeight());
 
                 // Expanding promotes the most recent floating panel into the dock and closes others.
                 rightDock.expand();
