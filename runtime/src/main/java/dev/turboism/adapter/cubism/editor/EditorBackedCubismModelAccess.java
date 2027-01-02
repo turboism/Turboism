@@ -372,6 +372,17 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
             final java.util.function.Supplier<dev.turboism.core.event.RuntimeEventBroker> supplier) {
         this.eventBrokerSupplier = supplier == null ? () -> null : supplier;
         this.objectReadAccess.bindEventBrokerSupplier(this.eventBrokerSupplier);
+        this.modelTemplateBridge.bindInvalidationEventBroker(this.eventBrokerSupplier.get());
+    }
+
+    /**
+     * Attaches or rebinds the session event broker for session-owned subscribers such as the
+     * model template preview cache invalidator.
+     *
+     * @param broker active session event broker, or {@code null} to detach subscriptions
+     */
+    public void attachEventBroker(final dev.turboism.core.event.RuntimeEventBroker broker) {
+        this.modelTemplateBridge.bindInvalidationEventBroker(broker);
     }
 
     /**

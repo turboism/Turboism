@@ -1,0 +1,720 @@
+{
+  "format": "turboism.call-site-bundle/v1",
+  "schemaVersion": 1,
+  "package": "dev.turboism.adapter.cubism.command.export",
+  "className": "GeneratedPartPackageImportCallSites",
+  "description": "Generated prebound call sites for modal-free model part-package import orchestration.",
+  "strictAccessors": true,
+  "entries": {
+    "fileModelAllObjects": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.model.all-objects",
+      "optional": true
+    },
+    "fileModelAllParameters": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.model.all-parameters",
+      "optional": true
+    },
+    "fileModelAllParts": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.model.all-parts",
+      "optional": true
+    },
+    "fileModelHandler": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.model.handler",
+      "optional": true
+    },
+    "fileModelHandlerIdTable": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.model-handler.id-table",
+      "optional": true
+    },
+    "fileModelRootPart": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.model.root-part",
+      "optional": true
+    },
+    "fileObjectGetGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.object.get-guid",
+      "optional": true
+    },
+    "fileObjectGetId": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.object.get-id",
+      "optional": true
+    },
+    "fileParamGetId": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.param.get-id",
+      "optional": true
+    },
+    "filePartPackageAliasGetRefGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.alias-get-ref-guid",
+      "optional": true
+    },
+    "filePartPackageAliasSetRefGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.alias-set-ref-guid",
+      "optional": true
+    },
+    "filePartPackageAliasSourceClass": {
+      "kind": "class",
+      "alias": "cubism.editor-command.file.part-package.alias-source",
+      "optional": true
+    },
+    "filePartPackageAppResetTextureInput": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.app-reset-texture-input",
+      "optional": true
+    },
+    "filePartPackageArtMeshSourceClass": {
+      "kind": "class",
+      "alias": "cubism.editor-command.file.part-package.art-mesh-source",
+      "optional": true
+    },
+    "filePartPackageArtMeshTextureInputExt": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.art-mesh-texture-input-ext",
+      "optional": true
+    },
+    "filePartPackageArtPathBindingExtensionClass": {
+      "kind": "class",
+      "alias": "cubism.editor-command.file.part-package.art-path-binding-extension",
+      "optional": true
+    },
+    "filePartPackageArtPathBindingMap": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.art-path-binding-map",
+      "optional": true
+    },
+    "filePartPackageArtPathBindingRemapperApply": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.art-path-binding-remapper-apply",
+      "optional": true
+    },
+    "filePartPackageArtPathDefaultKeyform": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.art-path-default-keyform",
+      "optional": true
+    },
+    "filePartPackageArtPathFormPositions": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.art-path-form-positions",
+      "optional": true
+    },
+    "filePartPackageArtPathKeyforms": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.art-path-keyforms",
+      "optional": true
+    },
+    "filePartPackageArtPathPointGetId": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.art-path-point-get-id",
+      "optional": true
+    },
+    "filePartPackageArtPathPointGetOwner": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.art-path-point-get-owner",
+      "optional": true
+    },
+    "filePartPackageArtPathPointSetId": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.art-path-point-set-id",
+      "optional": true
+    },
+    "filePartPackageArtPathPointSetOwner": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.art-path-point-set-owner",
+      "optional": true
+    },
+    "filePartPackageArtPathSourceClass": {
+      "kind": "class",
+      "alias": "cubism.editor-command.file.part-package.art-path-source",
+      "optional": true
+    },
+    "filePartPackageAtlasEntryFilterTest": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.atlas-entry-filter-test",
+      "optional": true
+    },
+    "filePartPackageAtlasEntryGetGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.atlas-entry-get-guid",
+      "optional": true
+    },
+    "filePartPackageAtlasEntrySetGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.atlas-entry-set-guid",
+      "optional": true
+    },
+    "filePartPackageAtlasGetModelImages": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.atlas-get-model-images",
+      "optional": true
+    },
+    "filePartPackageAtlasSetGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.atlas-set-guid",
+      "optional": true
+    },
+    "filePartPackageAtlasSetup": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.atlas-setup",
+      "optional": true
+    },
+    "filePartPackageBrushSettingReplaceGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.brush-setting-replace-guid",
+      "optional": true
+    },
+    "filePartPackageClipboardCtxBegin": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.clipboard-ctx-begin",
+      "optional": true
+    },
+    "filePartPackageClipboardCtxEnd": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.clipboard-ctx-end",
+      "optional": true
+    },
+    "filePartPackageCompanionCollectParentDeformers": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.companion-collect-parent-deformers",
+      "optional": true
+    },
+    "filePartPackageCompanionCollectParentParts": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.companion-collect-parent-parts",
+      "optional": true
+    },
+    "filePartPackageCompanionImportBrushes": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.companion-import-brushes",
+      "optional": true
+    },
+    "filePartPackageCompanionImportParamGroups": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.companion-import-param-groups",
+      "optional": true
+    },
+    "filePartPackageCompanionImportParams": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.companion-import-params",
+      "optional": true
+    },
+    "filePartPackageCompanionInsertObject": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.companion-insert-object",
+      "optional": true
+    },
+    "filePartPackageCompanionInsertTargetDeformers": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.companion-insert-target-deformers",
+      "optional": true
+    },
+    "filePartPackageCompanionResolveDrawableGuidStatic": {
+      "kind": "staticMethod",
+      "alias": "cubism.editor-command.file.part-package.companion-resolve-drawable-guid",
+      "optional": true
+    },
+    "filePartPackageCompanionWrapRootDeformer": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.companion-wrap-root-deformer",
+      "optional": true
+    },
+    "filePartPackageControllableGetGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.controllable-get-guid",
+      "optional": true
+    },
+    "filePartPackageControllerExtensionClass": {
+      "kind": "class",
+      "alias": "cubism.editor-command.file.part-package.controller-extension",
+      "optional": true
+    },
+    "filePartPackageControllerSetNeedBind": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.controller-set-need-bind",
+      "optional": true
+    },
+    "filePartPackageControllerSubGuids": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.controller-sub-guids",
+      "optional": true
+    },
+    "filePartPackageDataBrushes": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.data-brushes",
+      "optional": true
+    },
+    "filePartPackageDataChangedImageGuidMap": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.data-changed-image-guid-map",
+      "optional": true
+    },
+    "filePartPackageDataCopyObjects": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.data-copy-objects",
+      "optional": true
+    },
+    "filePartPackageDataFileInstanceGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.data-file-instance-guid",
+      "optional": true
+    },
+    "filePartPackageDataIsConsumed": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.data-is-consumed",
+      "optional": true
+    },
+    "filePartPackageDataModelImages": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.data-model-images",
+      "optional": true
+    },
+    "filePartPackageDataParamsCopied": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.data-params-copied",
+      "optional": true
+    },
+    "filePartPackageDataParamsDeformers": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.data-params-deformers",
+      "optional": true
+    },
+    "filePartPackageDataRemapImageGuidStatic": {
+      "kind": "staticMethod",
+      "alias": "cubism.editor-command.file.part-package.data-remap-image-guid",
+      "optional": true
+    },
+    "filePartPackageDataSetConsumed": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.data-set-consumed",
+      "optional": true
+    },
+    "filePartPackageDataTargetDeformers": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.data-target-deformers",
+      "optional": true
+    },
+    "filePartPackageDataTextureAtlases": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.data-texture-atlases",
+      "optional": true
+    },
+    "filePartPackageDeformerGuidCompanionStaticField": {
+      "kind": "staticField",
+      "alias": "cubism.editor-command.file.part-package.deformer-guid-companion",
+      "optional": true
+    },
+    "filePartPackageDeformerGuidNone": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.deformer-guid-none",
+      "optional": true
+    },
+    "filePartPackageDeformerSetGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.deformer-set-guid",
+      "optional": true
+    },
+    "filePartPackageDeformerSetId": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.deformer-set-id",
+      "optional": true
+    },
+    "filePartPackageDeformerSourceClass": {
+      "kind": "class",
+      "alias": "cubism.editor-command.file.part-package.deformer-source",
+      "optional": true
+    },
+    "filePartPackageDocFileInstanceGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.doc-file-instance-guid",
+      "optional": true
+    },
+    "filePartPackageDrawableClipGuids": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.drawable-clip-guids",
+      "optional": true
+    },
+    "filePartPackageDrawableGuidClass": {
+      "kind": "class",
+      "alias": "cubism.editor-command.file.part-package.drawable-guid",
+      "optional": true
+    },
+    "filePartPackageDrawableSourceClass": {
+      "kind": "class",
+      "alias": "cubism.editor-command.file.part-package.drawable-source",
+      "optional": true
+    },
+    "filePartPackageEditModeBeginEdit": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.edit-mode-begin-edit",
+      "optional": true
+    },
+    "filePartPackageEditModeCurrentModel": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.edit-mode-current-model",
+      "optional": true
+    },
+    "filePartPackageEditModeDoc": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.edit-mode-doc",
+      "optional": true
+    },
+    "filePartPackageEditModeEndEdit": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.edit-mode-end-edit",
+      "optional": true
+    },
+    "filePartPackageEditModeSelector": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.edit-mode-selector",
+      "optional": true
+    },
+    "filePartPackageGlueGetTargetA": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.glue-get-target-a",
+      "optional": true
+    },
+    "filePartPackageGlueGetTargetB": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.glue-get-target-b",
+      "optional": true
+    },
+    "filePartPackageGlueSetTargetA": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.glue-set-target-a",
+      "optional": true
+    },
+    "filePartPackageGlueSetTargetB": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.glue-set-target-b",
+      "optional": true
+    },
+    "filePartPackageGlueSourceClass": {
+      "kind": "class",
+      "alias": "cubism.editor-command.file.part-package.glue-source",
+      "optional": true
+    },
+    "filePartPackageGroupUndoPlusAssign": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.group-undo-plus-assign",
+      "optional": true
+    },
+    "filePartPackageGroupUndoUndo": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.group-undo-undo",
+      "optional": true
+    },
+    "filePartPackageIdTableAdd": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.id-table-add",
+      "optional": true
+    },
+    "filePartPackageIdTableContains": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.id-table-contains",
+      "optional": true
+    },
+    "filePartPackageIdTableCreateUniqueStatic": {
+      "kind": "staticMethod",
+      "alias": "cubism.editor-command.file.part-package.id-table-create-unique",
+      "optional": true
+    },
+    "filePartPackageImageGroupRegistrarApply": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.image-group-registrar-apply",
+      "optional": true
+    },
+    "filePartPackageLayerEntryGetGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.layer-entry-get-guid",
+      "optional": true
+    },
+    "filePartPackageLayerInputDataGetLayer": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.layer-input-data-get-layer",
+      "optional": true
+    },
+    "filePartPackageModelAllArtMeshes": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.model-all-art-meshes",
+      "optional": true
+    },
+    "filePartPackageModelAllArtPaths": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.model-all-art-paths",
+      "optional": true
+    },
+    "filePartPackageModelAllObjects": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.model-all-objects",
+      "optional": true
+    },
+    "filePartPackageModelHandlerApplyDeformersStatic": {
+      "kind": "staticMethod",
+      "alias": "cubism.editor-command.file.part-package.model-handler-apply-deformers",
+      "optional": true
+    },
+    "filePartPackageModelHandlerApplyParam": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.model-handler-apply-param",
+      "optional": true
+    },
+    "filePartPackageModelImageGetGroup": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.model-image-get-group",
+      "optional": true
+    },
+    "filePartPackageModelImageGetGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.model-image-get-guid",
+      "optional": true
+    },
+    "filePartPackageModelImageLayerInputData": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.model-image-layer-input-data",
+      "optional": true
+    },
+    "filePartPackageModelParameterSet": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.model-parameter-set",
+      "optional": true
+    },
+    "filePartPackageModelReinit": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.model-reinit",
+      "optional": true
+    },
+    "filePartPackageModelSourceAllArtPaths": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.model-source-all-art-paths",
+      "optional": true
+    },
+    "filePartPackageModelSourceBrushSetting": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.model-source-brush-setting",
+      "optional": true
+    },
+    "filePartPackageModelSourceSetup": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.model-source-setup",
+      "optional": true
+    },
+    "filePartPackageModelSourceTextureManager": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.model-source-texture-manager",
+      "optional": true
+    },
+    "filePartPackageModelSourceUpdateInstances": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.model-source-update-instances",
+      "optional": true
+    },
+    "filePartPackageMorphTargetRefreshRun": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.morph-target-refresh-run",
+      "optional": true
+    },
+    "filePartPackageMorphTargetValidateRun": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.morph-target-validate-run",
+      "optional": true
+    },
+    "filePartPackageObjectGetExtensions": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.object-get-extensions",
+      "optional": true
+    },
+    "filePartPackageObjectGetLocalName": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.object-get-local-name",
+      "optional": true
+    },
+    "filePartPackageObjectGetParent": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.object-get-parent",
+      "optional": true
+    },
+    "filePartPackageObjectSetLocalName": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.object-set-local-name",
+      "optional": true
+    },
+    "filePartPackageObjectSetParent": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.object-set-parent",
+      "optional": true
+    },
+    "filePartPackageObjectSetTargetDeformerGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.object-set-target-deformer-guid",
+      "optional": true
+    },
+    "filePartPackageObjectSetup": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.object-setup",
+      "optional": true
+    },
+    "filePartPackageParamGetGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.param-get-guid",
+      "optional": true
+    },
+    "filePartPackagePartIndexOf": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.part-index-of",
+      "optional": true
+    },
+    "filePartPackagePartRemoveAllChildren": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.part-remove-all-children",
+      "optional": true
+    },
+    "filePartPackagePartSourceClass": {
+      "kind": "class",
+      "alias": "cubism.editor-command.file.part-package.part-source",
+      "optional": true
+    },
+    "filePartPackageRemapperApplyId": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.remapper-apply-id",
+      "optional": true
+    },
+    "filePartPackageRemapperGuidMap": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.remapper-guid-map",
+      "optional": true
+    },
+    "filePartPackageRemapperRecordGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.remapper-record-guid",
+      "optional": true
+    },
+    "filePartPackageRemapperRecordId": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.remapper-record-id",
+      "optional": true
+    },
+    "filePartPackageRemapperRegenerateGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.remapper-regenerate-guid",
+      "optional": true
+    },
+    "filePartPackageSelectorSelectedObjects": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.selector-selected-objects",
+      "optional": true
+    },
+    "filePartPackageTextureBinderApply": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.texture-binder-apply",
+      "optional": true
+    },
+    "filePartPackageTextureBinderInstanceStaticField": {
+      "kind": "staticField",
+      "alias": "cubism.editor-command.file.part-package.texture-binder-instance",
+      "optional": true
+    },
+    "filePartPackageTextureHandlerAddAtlasStatic": {
+      "kind": "staticMethod",
+      "alias": "cubism.editor-command.file.part-package.texture-handler-add-atlas",
+      "optional": true
+    },
+    "filePartPackageTextureHandlerRebuildAtlases": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.texture-handler-rebuild-atlases",
+      "optional": true
+    },
+    "filePartPackageTextureHandlerUpdateTextures": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.texture-handler-update-textures",
+      "optional": true
+    },
+    "filePartPackageTextureInputExtModelImage": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.texture-input-ext-model-image",
+      "optional": true
+    },
+    "filePartPackageTextureInputModelImageGuid": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.texture-input-model-image-guid",
+      "optional": true
+    },
+    "filePartPackageTextureManagerGetHandler": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.texture-manager-get-handler",
+      "optional": true
+    },
+    "filePartPackageTextureManagerGetModelImage": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.texture-manager-get-model-image",
+      "optional": true
+    },
+    "filePartPackageTextureManagerSwitchToModelImage": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.texture-manager-switch-to-model-image",
+      "optional": true
+    },
+    "newFilePartPackageArtPathBindingRemapperCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-command.file.part-package.art-path-binding-remapper-create",
+      "optional": true
+    },
+    "newFilePartPackageArtPathPointGuidCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-command.file.part-package.art-path-point-guid-create",
+      "optional": true
+    },
+    "newFilePartPackageAtlasEntryFilterCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-command.file.part-package.atlas-entry-filter-create",
+      "optional": true
+    },
+    "newFilePartPackageAtlasGuidCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-command.file.part-package.atlas-guid-create",
+      "optional": true
+    },
+    "newFilePartPackageCarraylistCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-command.file.part-package.carraylist-create",
+      "optional": true
+    },
+    "newFilePartPackageDeformerGuidCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-command.file.part-package.deformer-guid-create",
+      "optional": true
+    },
+    "newFilePartPackageDeformerIdCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-command.file.part-package.deformer-id-create",
+      "optional": true
+    },
+    "newFilePartPackageImageGroupRegistrarCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-command.file.part-package.image-group-registrar-create",
+      "optional": true
+    },
+    "newFilePartPackageMorphTargetRefreshCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-command.file.part-package.morph-target-refresh-create",
+      "optional": true
+    },
+    "newFilePartPackageMorphTargetValidateCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-command.file.part-package.morph-target-validate-create",
+      "optional": true
+    },
+    "newFilePartPackageRemapperCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-command.file.part-package.remapper-create",
+      "optional": true
+    }
+  }
+}
