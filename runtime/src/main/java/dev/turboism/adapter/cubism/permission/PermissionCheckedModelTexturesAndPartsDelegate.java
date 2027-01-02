@@ -293,6 +293,15 @@ final class PermissionCheckedModelTexturesAndPartsDelegate {
             }
 
             @Override
+            public java.util.Map<
+                            dev.turboism.sdk.cubism.id.ArtMeshId,
+                            java.util.Optional<dev.turboism.sdk.cubism.model.ArtMeshTextureInput>>
+                    textureInputs(final java.util.Collection<dev.turboism.sdk.cubism.id.ArtMeshId> targets) {
+                facade.requireModelRead("model.textures.textureInputs");
+                return textures.textureInputs(targets);
+            }
+
+            @Override
             public boolean supportsTextureInputModeControl() {
                 facade.requireModelRead("model.textures.supportsTextureInputModeControl");
                 return textures.supportsTextureInputModeControl();

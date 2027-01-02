@@ -170,6 +170,9 @@ final class HostSessionCoordinators {
     private final dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents
             parameterStructureLifecycleEvents =
                     new dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents();
+    private final dev.turboism.adapter.cubism.editor.bridge.ParameterControllerLifecycleEvents
+            parameterControllerLifecycleEvents =
+                    new dev.turboism.adapter.cubism.editor.bridge.ParameterControllerLifecycleEvents();
     private final List<LifecyclePublisherBinding> lifecycleEventPublishers = List.of(
             new LifecyclePublisherBinding(
                     editSessionLifecycleEvents::attachEventBroker, editSessionLifecycleEvents::detachEventBroker),
@@ -221,7 +224,10 @@ final class HostSessionCoordinators {
                     shapeCopyPasteLifecycleEvents::attachEventBroker, shapeCopyPasteLifecycleEvents::detachEventBroker),
             new LifecyclePublisherBinding(
                     parameterStructureLifecycleEvents::attachEventBroker,
-                    parameterStructureLifecycleEvents::detachEventBroker));
+                    parameterStructureLifecycleEvents::detachEventBroker),
+            new LifecyclePublisherBinding(
+                    parameterControllerLifecycleEvents::attachEventBroker,
+                    parameterControllerLifecycleEvents::detachEventBroker));
     private final RuntimeEditorUiHostLifecycle editorUiLifecycle = new RuntimeEditorUiHostLifecycle();
     private final EditorUiContributionAuthority editorUiContributions =
             new EditorUiContributionAuthority(editorUiLifecycle);
@@ -483,6 +489,10 @@ final class HostSessionCoordinators {
 
     dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents parameterStructureLifecycleEvents() {
         return parameterStructureLifecycleEvents;
+    }
+
+    dev.turboism.adapter.cubism.editor.bridge.ParameterControllerLifecycleEvents parameterControllerLifecycleEvents() {
+        return parameterControllerLifecycleEvents;
     }
 
     private static boolean isSuccessfulModelClose(final ProjectFileLifecycleEvent.After event) {
@@ -880,23 +890,11 @@ final class HostSessionCoordinators {
     }
 
     private static dev.turboism.sdk.permission.PluginPermission runtimeAtlasPermission(final String id) {
-        return new dev.turboism.sdk.permission.PluginPermission() {
-            @Override
-            public String id() {
-                return id;
-            }
-
-            @Override
-            public String scope() {
-                return RUNTIME_GRANT_SCOPE;
-            }
-
-            @Override
-            public String reason() {
-                return RUNTIME_GRANT_REASON;
-            }
-        };
+        return new RuntimeAtlasPermission(id, RUNTIME_GRANT_SCOPE, RUNTIME_GRANT_REASON);
     }
+
+    private record RuntimeAtlasPermission(String id, String scope, String reason)
+            implements dev.turboism.sdk.permission.PluginPermission {}
 
     private void closeEventBrokerBindings() {
         final List<Registration> toClose = new java.util.ArrayList<>();

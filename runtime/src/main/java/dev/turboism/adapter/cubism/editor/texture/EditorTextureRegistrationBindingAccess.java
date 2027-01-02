@@ -11,6 +11,7 @@ import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupp
 import dev.turboism.adapter.cubism.editor.history.EditorHistoryPort;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
+import dev.turboism.adapter.cubism.editor.texture.input.TextureInputSnapshotIndex;
 import dev.turboism.adapter.cubism.editor.texture.lifecycle.ModelImageLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
@@ -43,6 +44,7 @@ import dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -301,6 +303,16 @@ final class EditorTextureRegistrationBindingAccess {
                 "ArtMesh texture input observation", () -> observeTextureInput(identity, source, model, target));
     }
 
+    Map<ArtMeshId, Optional<ArtMeshTextureInput>> textureInputs(
+            final String identity, final Object source, final Object model, final Collection<ArtMeshId> targets) {
+        requireTextureInputReadAuthorization();
+        final List<ArtMeshId> orderedTargets = TextureInputSnapshotIndex.uniqueTargets(targets);
+        modelGuard.requireCurrent(identity, model);
+        return EditorHostThread.dispatch(
+                "ArtMesh texture input batch observation",
+                () -> observeTextureInputsOnEdt(identity, source, model, orderedTargets));
+    }
+
     ArtMeshTextureInputs rebindModelImage(
             final String identity,
             final Object source,
@@ -413,61 +425,54 @@ final class EditorTextureRegistrationBindingAccess {
     /**
      * Read-only observation of the native texture input bound to one ArtMesh.
      * Runs entirely on the EDT; performs no edit, Undo, dirty, or event calls.
-     * {@code Optional.empty()} means the mesh genuinely carries no extension or
-     * no current input; every other absence of evidence fails closed.
      */
     Optional<ArtMeshTextureInput> observeTextureInput(
             final String identity, final Object source, final Object model, final ArtMeshId target) {
-        // Runs inside the dispatched EDT closure: the generation/current-model guard
-        // is re-verified here so a document switch between dispatch and the read
-        // cannot serve observations of a superseded binding.
-        modelGuard.requireCurrent(identity, model);
-        resolveBoundDocument(source, model);
-        final Object meshSource = resolveArtMeshSource(source, target);
-        final Object extension = callSites.artMeshSourceTextureInputExtension().invoke(meshSource);
-        if (extension == null) {
-            return Optional.empty();
+        Objects.requireNonNull(target, "target");
+        return captureSnapshotIndex(identity, source, model).observeSingle(target);
+    }
+
+    /** Single-pass batch observation of native texture inputs for {@code targets} on the EDT. */
+    Map<ArtMeshId, Optional<ArtMeshTextureInput>> observeTextureInputsOnEdt(
+            final String identity, final Object source, final Object model, final Collection<ArtMeshId> targets) {
+        final List<ArtMeshId> orderedTargets = TextureInputSnapshotIndex.uniqueTargets(targets);
+        if (orderedTargets.isEmpty()) {
+            modelGuard.requireCurrent(identity, model);
+            resolveBoundDocument(source, model);
+            return Map.of();
         }
-        final Object current = callSites.textureInputExtensionCurrentInput().invoke(extension);
-        if (current == null) {
-            return Optional.empty();
+        return captureSnapshotIndex(identity, source, model).observeTargets(orderedTargets);
+    }
+
+    /** Single-pass observation of all non-blank ArtMesh texture inputs on the active model. */
+    Map<ArtMeshId, Optional<ArtMeshTextureInput>> observeAllTextureInputsOnEdt(
+            final String identity, final Object source, final Object model) {
+        return captureSnapshotIndex(identity, source, model).observeAll();
+    }
+
+    /** Single-pass observation of existing {@code targets} on the active model (absent skipped). */
+    Map<ArtMeshId, Optional<ArtMeshTextureInput>> observeExistingTextureInputsOnEdt(
+            final String identity, final Object source, final Object model, final Collection<ArtMeshId> targets) {
+        final List<ArtMeshId> orderedTargets = TextureInputSnapshotIndex.uniqueTargets(targets);
+        if (orderedTargets.isEmpty()) {
+            modelGuard.requireCurrent(identity, model);
+            resolveBoundDocument(source, model);
+            return Map.of();
         }
-        final long generation = generationOf(identity);
-        final ModelId modelId = new ModelId(modelIdOf(identity));
-        if (callSites.textureInputModelImageClass().isInstance(current)) {
-            final Object modelImage =
-                    callSites.textureInputModelImageModelImage().invoke(current);
-            if (modelImage == null) {
-                throw new IllegalStateException("Cubism model-image texture input resolves to no model image.");
-            }
-            if (!callSites.modelImageClass().isInstance(modelImage)) {
-                throw new IllegalStateException("Cubism model-image texture input carries an invalid model image.");
-            }
-            final String imageGuid =
-                    guidValue(callSites, callSites.modelImageGuid().invoke(modelImage), "model image");
-            requireUniqueModelImageMembership(source, imageGuid, modelImage);
-            return Optional.of(new ArtMeshTextureInput(
-                    target,
-                    modelId,
-                    generation,
-                    ArtMeshTextureInput.Kind.MODEL_IMAGE,
-                    Optional.of(new ModelImageId(imageGuid)),
-                    Optional.empty()));
-        }
-        if (callSites.textureInputTextureAtlasRegionClass().isInstance(current)) {
-            final String atlasGuid =
-                    guidValue(callSites, callSites.textureAtlasGuid().invoke(current), "texture atlas region");
-            requireUniqueAtlasMembership(source, atlasGuid);
-            return Optional.of(new ArtMeshTextureInput(
-                    target,
-                    modelId,
-                    generation,
-                    ArtMeshTextureInput.Kind.TEXTURE_ATLAS_REGION,
-                    Optional.empty(),
-                    Optional.of(new TextureAtlasId(atlasGuid))));
-        }
-        throw new IllegalStateException("Cubism art mesh carries an unknown texture input type: "
-                + current.getClass().getName());
+        return captureSnapshotIndex(identity, source, model).observeExisting(orderedTargets);
+    }
+
+    private TextureInputSnapshotIndex captureSnapshotIndex(
+            final String identity, final Object source, final Object model) {
+        return TextureInputSnapshotIndex.capture(
+                EditorTextureAccessSupport.textureInputSnapshotHostOps(callSites),
+                modelGuard,
+                () -> resolveBoundDocument(source, model),
+                identity,
+                source,
+                model,
+                generationOf(identity),
+                new ModelId(modelIdOf(identity)));
     }
 
     /**
@@ -926,44 +931,6 @@ final class EditorTextureRegistrationBindingAccess {
             throw new IllegalStateException("Cubism model image is not linked to a raw image.");
         }
         return guidValue(callSites, guids.get(0), "raw image");
-    }
-
-    private void requireUniqueModelImageMembership(
-            final Object source, final String imageGuid, final Object boundImage) {
-        Object unique = null;
-        int matches = 0;
-        for (final Object image : list(callSites, ALL_MODEL_IMAGES, textureManager(callSites, source), "model image")) {
-            if (!callSites.modelImageClass().isInstance(image)) {
-                throw new IllegalStateException("Editor model image collection contains an invalid value.");
-            }
-            if (guidValue(callSites, callSites.modelImageGuid().invoke(image), "model image")
-                    .equals(imageGuid)) {
-                unique = image;
-                matches++;
-            }
-        }
-        if (matches != 1 || unique != boundImage) {
-            throw new IllegalStateException(
-                    "Cubism texture input references a model image outside the active model's manager.");
-        }
-    }
-
-    private void requireUniqueAtlasMembership(final Object source, final String atlasGuid) {
-        int matches = 0;
-        for (final Object atlas :
-                list(callSites, TEXTURE_ATLASES, textureManager(callSites, source), "texture atlas")) {
-            if (!callSites.textureAtlasClass().isInstance(atlas)) {
-                throw new IllegalStateException("Editor texture atlas collection contains an invalid value.");
-            }
-            final Object guid = callSites.textureAtlasGuid_method().invoke(atlas);
-            if (guidValue(callSites, guid, "texture atlas").equals(atlasGuid)) {
-                matches++;
-            }
-        }
-        if (matches != 1) {
-            throw new IllegalStateException(
-                    "Cubism texture input references a texture atlas outside the active model's manager.");
-        }
     }
 
     private Object boundModelImage(final Object extension) {

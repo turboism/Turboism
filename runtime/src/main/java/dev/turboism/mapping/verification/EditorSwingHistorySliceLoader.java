@@ -149,6 +149,35 @@ public final class EditorSwingHistorySliceLoader {
             "cubism.editor-swing-history.physics.setting-edit.after";
     /** Verified editor-swing-history constant {@code PHYSICS_SETTING_NAME_ALIAS}. */
     public static final String PHYSICS_SETTING_NAME_ALIAS = "cubism.editor-swing-history.physics.setting.name";
+    /** Verified editor-swing-history constant {@code PHYSICS_SETTING_ENABLE_ALIAS}. */
+    public static final String PHYSICS_SETTING_ENABLE_ALIAS = "cubism.editor-swing-history.physics.setting.enable";
+    /** Verified editor-swing-history constant {@code PHYSICS_SETTING_INPUTS_ALIAS}. */
+    public static final String PHYSICS_SETTING_INPUTS_ALIAS = "cubism.editor-swing-history.physics.setting.inputs";
+    /** Verified editor-swing-history constant {@code PHYSICS_SETTING_OUTPUTS_ALIAS}. */
+    public static final String PHYSICS_SETTING_OUTPUTS_ALIAS = "cubism.editor-swing-history.physics.setting.outputs";
+    /** Verified editor-swing-history constant {@code PHYSICS_SETTING_VERTICES_ALIAS}. */
+    public static final String PHYSICS_SETTING_VERTICES_ALIAS = "cubism.editor-swing-history.physics.setting.vertices";
+    /** Verified editor-swing-history constant {@code PHYSICS_SETTING_TOTAL_ANGLE_ALIAS}. */
+    public static final String PHYSICS_SETTING_TOTAL_ANGLE_ALIAS =
+            "cubism.editor-swing-history.physics.setting.total-angle";
+    /** Verified editor-swing-history constant {@code PHYSICS_SETTING_NORMALIZED_POSITION_MIN_ALIAS}. */
+    public static final String PHYSICS_SETTING_NORMALIZED_POSITION_MIN_ALIAS =
+            "cubism.editor-swing-history.physics.setting.normalized-position-min";
+    /** Verified editor-swing-history constant {@code PHYSICS_SETTING_NORMALIZED_POSITION_DEFAULT_ALIAS}. */
+    public static final String PHYSICS_SETTING_NORMALIZED_POSITION_DEFAULT_ALIAS =
+            "cubism.editor-swing-history.physics.setting.normalized-position-default";
+    /** Verified editor-swing-history constant {@code PHYSICS_SETTING_NORMALIZED_POSITION_MAX_ALIAS}. */
+    public static final String PHYSICS_SETTING_NORMALIZED_POSITION_MAX_ALIAS =
+            "cubism.editor-swing-history.physics.setting.normalized-position-max";
+    /** Verified editor-swing-history constant {@code PHYSICS_SETTING_NORMALIZED_ANGLE_MIN_ALIAS}. */
+    public static final String PHYSICS_SETTING_NORMALIZED_ANGLE_MIN_ALIAS =
+            "cubism.editor-swing-history.physics.setting.normalized-angle-min";
+    /** Verified editor-swing-history constant {@code PHYSICS_SETTING_NORMALIZED_ANGLE_DEFAULT_ALIAS}. */
+    public static final String PHYSICS_SETTING_NORMALIZED_ANGLE_DEFAULT_ALIAS =
+            "cubism.editor-swing-history.physics.setting.normalized-angle-default";
+    /** Verified editor-swing-history constant {@code PHYSICS_SETTING_NORMALIZED_ANGLE_MAX_ALIAS}. */
+    public static final String PHYSICS_SETTING_NORMALIZED_ANGLE_MAX_ALIAS =
+            "cubism.editor-swing-history.physics.setting.normalized-angle-max";
 
     /** Verified editor-swing-history constant {@code PHYSICS_PRESET_EDIT_CLASS_ALIAS}. */
     public static final String PHYSICS_PRESET_EDIT_CLASS_ALIAS =

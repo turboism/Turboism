@@ -306,6 +306,78 @@ class ReusableCrossRepoDispatchTest(unittest.TestCase):
                 f"Found inline expression in run: block of {step_name}",
             )
 
+    def test_verify_connectivity_runs_repo_check_before_dispatch(self) -> None:
+        """When verify_connectivity=true, check target repo access before dispatching."""
+        wf_text = REUSABLE_WF.read_text(encoding="utf-8")
+        dispatch_script = _extract_step_run_script(wf_text, "Send repository_dispatch event")
+
+        with tempfile.TemporaryDirectory(prefix="turboism-verify-conn-test-") as tmp:
+            tmp_path = Path(tmp)
+            bin_dir = tmp_path / "bin"
+            bin_dir.mkdir()
+            _write_mock_gh(bin_dir)
+            calls_log = tmp_path / "gh-calls.log"
+            summary_file = tmp_path / "summary.md"
+
+            base_env = {
+                **os.environ,
+                "PATH": f"{bin_dir}:{os.environ.get('PATH', '')}",
+                "MOCK_GH_CALLS": str(calls_log),
+                "GITHUB_STEP_SUMMARY": str(summary_file),
+                "GH_TOKEN": "fake-token",
+                "APP_CONFIGURED": "true",
+                "MISSING_ID": "false",
+                "MISSING_KEY": "false",
+                "TARGET_OWNER": "turboism",
+                "TARGET_REPO": "turboism-plugin-directory",
+                "EVENT_TYPE": "upstream-permissions-updated",
+                "SOURCE_REF": "main",
+                "SOURCE_SHA": "0123456789abcdef0123456789abcdef01234567",
+                "SOURCE_REPO": "turboism/Turboism",
+                "PAYLOAD_REF_KEY": "upstream_ref",
+                "DRY_RUN": "false",
+                "VERIFY_CONNECTIVITY": "true",
+            }
+
+            ok_res = subprocess.run(
+                ["bash", "-c", dispatch_script],
+                env=base_env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(ok_res.returncode, 0, ok_res.stdout + ok_res.stderr)
+            calls = [
+                json.loads(line) for line in calls_log.read_text(encoding="utf-8").splitlines()
+            ]
+            self.assertEqual(len(calls), 2)
+            self.assertIn("repos/turboism/turboism-plugin-directory", calls[0])
+            self.assertNotIn("POST", calls[0])
+            self.assertIn("repos/turboism/turboism-plugin-directory/dispatches", calls[1])
+            self.assertIn("client_payload[verify_connectivity]=true", calls[1])
+            self.assertIn(
+                "Connectivity verification: `true`", summary_file.read_text(encoding="utf-8")
+            )
+
+            # Connectivity check failure must abort before POST /dispatches
+            calls_log.unlink()
+            summary_file.write_text("", encoding="utf-8")
+            fail_res = subprocess.run(
+                ["bash", "-c", dispatch_script],
+                env={**base_env, "MOCK_GH_MODE": "403"},
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(fail_res.returncode, 0)
+            self.assertIn("::error::Connectivity check to", fail_res.stdout)
+            calls = [
+                json.loads(line) for line in calls_log.read_text(encoding="utf-8").splitlines()
+            ]
+            self.assertEqual(len(calls), 1)
+            self.assertNotIn("POST", calls[0])
+            self.assertIn("Connectivity Check Failed", summary_file.read_text(encoding="utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main()

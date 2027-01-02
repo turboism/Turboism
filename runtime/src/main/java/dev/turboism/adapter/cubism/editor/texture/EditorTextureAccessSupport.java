@@ -830,4 +830,91 @@ final class EditorTextureAccessSupport {
             default -> throw new IllegalArgumentException("Unknown texture class alias: " + alias);
         };
     }
+
+    static dev.turboism.adapter.cubism.editor.texture.input.TextureInputSnapshotIndex.HostOps
+            textureInputSnapshotHostOps(final GeneratedEditorTextureCallSites callSites) {
+        return new dev.turboism.adapter.cubism.editor.texture.input.TextureInputSnapshotIndex.HostOps() {
+            @Override
+            public List<?> allArtMeshes(final Object src) {
+                return list(callSites, "cubism.editor-model.model-source.all-art-meshes", src, "art mesh");
+            }
+
+            @Override
+            public boolean isArtMeshSource(final Object value) {
+                return callSites.artMeshSourceClass().isInstance(value);
+            }
+
+            @Override
+            public Object artMeshIdText(final Object meshSource) {
+                return callSites
+                        .idValue()
+                        .invoke(callSites.parameterControllableSourceId().invoke(meshSource));
+            }
+
+            @Override
+            public Object artMeshTextureInputExtension(final Object meshSource) {
+                return callSites.artMeshSourceTextureInputExtension().invoke(meshSource);
+            }
+
+            @Override
+            public Object extensionCurrentInput(final Object extension) {
+                return callSites.textureInputExtensionCurrentInput().invoke(extension);
+            }
+
+            @Override
+            public boolean isModelImageInput(final Object currentInput) {
+                return callSites.textureInputModelImageClass().isInstance(currentInput);
+            }
+
+            @Override
+            public Object modelImageFromInput(final Object currentInput) {
+                return callSites.textureInputModelImageModelImage().invoke(currentInput);
+            }
+
+            @Override
+            public boolean isModelImage(final Object value) {
+                return callSites.modelImageClass().isInstance(value);
+            }
+
+            @Override
+            public String modelImageGuid(final Object modelImage) {
+                return guidValue(callSites, callSites.modelImageGuid().invoke(modelImage), "model image");
+            }
+
+            @Override
+            public boolean isTextureAtlasRegionInput(final Object currentInput) {
+                return callSites.textureInputTextureAtlasRegionClass().isInstance(currentInput);
+            }
+
+            @Override
+            public String textureAtlasRegionGuid(final Object currentInput) {
+                return guidValue(callSites, callSites.textureAtlasGuid().invoke(currentInput), "texture atlas region");
+            }
+
+            @Override
+            public Object textureManager(final Object src) {
+                return EditorTextureAccessSupport.textureManager(callSites, src);
+            }
+
+            @Override
+            public List<?> allModelImages(final Object manager) {
+                return list(callSites, "cubism.editor-model.texture-manager.all-model-images", manager, "model image");
+            }
+
+            @Override
+            public List<?> textureAtlases(final Object manager) {
+                return list(callSites, "cubism.editor-model.texture-manager.texture-atlases", manager, "texture atlas");
+            }
+
+            @Override
+            public boolean isTextureAtlas(final Object value) {
+                return callSites.textureAtlasClass().isInstance(value);
+            }
+
+            @Override
+            public String textureAtlasGuid(final Object atlas) {
+                return guidValue(callSites, callSites.textureAtlasGuid_method().invoke(atlas), "texture atlas");
+            }
+        };
+    }
 }

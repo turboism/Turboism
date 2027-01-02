@@ -1,7 +1,10 @@
 {
   "format": "turboism.verification-source-family/v1",
   "family": "modeling-solo",
-  "records": [ "cubism-5.0.00-modeling-solo.json", "cubism-5.0.01-modeling-solo.json", "cubism-5.0.02-modeling-solo.json", "cubism-5.0.03-modeling-solo.json", "cubism-5.0.04-modeling-solo.json", "cubism-5.0.05-modeling-solo.json", "cubism-5.0.06-modeling-solo.json", "cubism-5.1.00-modeling-solo.json", "cubism-5.1.01-modeling-solo.json", "cubism-5.1.02-modeling-solo.json", "cubism-5.1.03-modeling-solo.json", "cubism-5.2.00-modeling-solo.json", "cubism-5.2.01-modeling-solo.json", "cubism-5.2.02-modeling-solo.json", "cubism-5.2.03-modeling-solo.json", "cubism-5.3.00-modeling-solo.json", "cubism-5.3.01-modeling-solo.json", "cubism-5.3.02-modeling-solo.json", "cubism-5.3.03-modeling-solo.json", "cubism-5.3.04-modeling-solo.json", "cubism-5.3.05-modeling-solo.json" ],
+  "recordSpecs": [ {
+    "slug": "modeling-solo",
+    "versions": "5.0.00-"
+  } ],
   "files": [ "dev/turboism/mapping/verification/ModelingSoloVerificationManifest.java" ],
   "coverage": true,
   "packs": [ ],
