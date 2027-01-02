@@ -1,6 +1,7 @@
 package dev.turboism.plugin.mcp.domain.session.export;
 
 import dev.turboism.plugin.mcp.domain.common.McpFileGrantDomain;
+import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
 import dev.turboism.plugin.mcp.transport.McpRequestRegistry;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
@@ -53,6 +54,17 @@ public final class McpDocumentImageExportHelper {
     private McpDocumentImageExportHelper() {}
 
     /**
+     * Returns whether the given parameterized command performs its encode/write off the Swing EDT.
+     *
+     * @param command parameterized command (nullable)
+     * @return {@code true} for {@code EXPORT_MODEL_AS_PNG} and {@code EXPORT_MODEL_AS_PSD}
+     */
+    public static boolean isOffEdtParameterizedCommand(EditorParameterizedCommand command) {
+        return command == EditorParameterizedCommand.EXPORT_MODEL_AS_PNG
+                || command == EditorParameterizedCommand.EXPORT_MODEL_AS_PSD;
+    }
+
+    /**
      * Validates PNG/PSD export pixel dimensions against the SDK bounds.
      *
      * @param args tool arguments containing {@code widthPixels} and {@code heightPixels}
@@ -71,6 +83,11 @@ public final class McpDocumentImageExportHelper {
     /**
      * Executes a parameterized PNG or PSD export against an authorized one-use WRITE grant.
      *
+     * <p>When {@code execution} is non-null, runs on the calling worker thread and brackets only
+     * state/availability admission checks and post-export state readback on {@code execution.ui},
+     * keeping grant consumption, cancellation checks, and {@code commands.execute(request)} off
+     * the UI thread.</p>
+     *
      * @param session active MCP session ID
      * @param args validated tool arguments
      * @param expected expected model state snapshot
@@ -79,6 +96,7 @@ public final class McpDocumentImageExportHelper {
      * @param backgroundColor optional background color override (empty for transparent)
      * @param commands editor command service
      * @param grants file grant domain
+     * @param execution optional MCP execution bridge for short UI-thread state bracketing; {@code null} when already on UI thread
      * @param state model state supplier
      * @param finish terminal outcome callback
      * @param finishResult native result callback
@@ -92,17 +110,20 @@ public final class McpDocumentImageExportHelper {
             Optional<Color> backgroundColor,
             EditorCommandService commands,
             McpFileGrantDomain grants,
+            McpExecutionBridge execution,
             Supplier<Map<String, Object>> state,
             OutcomeFinisher finish,
             CommandResultFinisher finishResult) {
         boolean nativeStarted = false;
         try {
-            if (!state.get().equals(expected)) {
-                finish.finish("NOT_APPLIED", "STALE_STATE", null, null);
-                return;
-            }
-            if (!commands.isAvailable()) {
-                finish.finish("NOT_APPLIED", "UNAVAILABLE", null, null);
+            String preCheckError = runOnUiIfPresent(execution, () -> {
+                if (!state.get().equals(expected)) {
+                    return "STALE_STATE";
+                }
+                return commands.isAvailable() ? null : "UNAVAILABLE";
+            });
+            if (preCheckError != null) {
+                finish.finish("NOT_APPLIED", preCheckError, null, null);
                 return;
             }
             try (var grant = grants.consume(
@@ -113,7 +134,9 @@ public final class McpDocumentImageExportHelper {
                 EditorParameterizedRequest request = command == EditorParameterizedCommand.EXPORT_MODEL_AS_PNG
                         ? new EditorExportModelAsPngRequest(grant.handle(), policy, width, height, backgroundColor)
                         : new EditorExportModelAsPsdRequest(grant.handle(), policy, width, height, backgroundColor);
-                if (!state.get().equals(expected)) {
+                boolean stateStillMatches =
+                        runOnUiIfPresent(execution, () -> state.get().equals(expected));
+                if (!stateStillMatches) {
                     finish.finish("NOT_APPLIED", "STALE_STATE", null, null);
                     return;
                 }
@@ -126,7 +149,7 @@ public final class McpDocumentImageExportHelper {
                 }
                 Map<String, Object> after = null;
                 try {
-                    after = Map.copyOf(state.get());
+                    after = runOnUiIfPresent(execution, () -> Map.copyOf(state.get()));
                 } catch (RuntimeException ignored) {
                 }
                 finishResult.finish(result, expected, after);
@@ -140,5 +163,9 @@ public final class McpDocumentImageExportHelper {
                     null,
                     null);
         }
+    }
+
+    private static <T> T runOnUiIfPresent(McpExecutionBridge execution, Supplier<T> action) {
+        return execution == null ? action.get() : execution.ui(action);
     }
 }

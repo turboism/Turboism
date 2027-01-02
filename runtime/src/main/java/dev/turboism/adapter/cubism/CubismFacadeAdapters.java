@@ -730,6 +730,16 @@ final class CubismFacadeAdapters {
                 facade, delegate, operation, subjectId, invocation, confirmedPredicate);
     }
 
+    static void runVetoGuardedSemanticConfirmed(
+            final CubismFacadeImpl facade,
+            final Object delegate,
+            final dev.turboism.sdk.cubism.event.CubismOperation operation,
+            final String subjectId,
+            final Runnable invocation) {
+        CubismFacadeLifecycleSupport.runVetoGuardedSemanticConfirmed(
+                facade, delegate, operation, subjectId, invocation);
+    }
+
     static <T> java.util.concurrent.CompletionStage<T> runVetoGuardedSemanticAsync(
             final CubismFacadeImpl facade,
             final Object delegate,

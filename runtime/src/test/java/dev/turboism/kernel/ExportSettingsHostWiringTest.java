@@ -14,6 +14,7 @@ import dev.turboism.exportsettings.dialog.RuntimeExportSettingsAuthority;
 import dev.turboism.exportsettings.host.HostDocumentExportSettingsIdentitySource;
 import dev.turboism.failure.RuntimeFailureCollector;
 import dev.turboism.hostread.SharedAsyncHostReadLane;
+import dev.turboism.kernel.wiring.KernelPluginContextFactory;
 import dev.turboism.sdk.cubism.ArtMeshSnapshot;
 import dev.turboism.sdk.cubism.DeformerSnapshot;
 import dev.turboism.sdk.cubism.DeformerType;
@@ -69,7 +70,8 @@ class ExportSettingsHostWiringTest {
                     log,
                     new RuntimeFailureCollector(),
                     FileChooserHistoryService.unavailable())) {
-                factory.bindExportSettingsAuthority(authority);
+                factory.bindExportSettingsRegistrar(
+                        KernelProtectedExportFactory.exportSettingsRegistrar(() -> authority));
                 final DisposableScope scope = new DisposableScope();
                 try {
                     current.set(HostSessionTestSupport.descriptor("wiring"));
@@ -178,8 +180,13 @@ class ExportSettingsHostWiringTest {
                         log,
                         new RuntimeFailureCollector(),
                         FileChooserHistoryService.unavailable())) {
-                    factory.bindExportSettingsAuthority(authority());
-                    assertThrows(IllegalStateException.class, () -> factory.bindExportSettingsAuthority(authority()));
+                    factory.bindExportSettingsRegistrar(KernelProtectedExportFactory.exportSettingsRegistrar(
+                            ExportSettingsHostWiringTest::authority));
+                    assertThrows(
+                            IllegalStateException.class,
+                            () -> factory.bindExportSettingsRegistrar(
+                                    KernelProtectedExportFactory.exportSettingsRegistrar(
+                                            ExportSettingsHostWiringTest::authority)));
                 } finally {
                     session.close();
                 }
