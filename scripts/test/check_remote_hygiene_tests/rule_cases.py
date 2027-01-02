@@ -621,3 +621,12 @@ class ModeTest(unittest.TestCase):
         out = run_checker(repo, "--staged", "--boundary-file", "boundary.json")
         self.assertEqual(out.returncode, 2)
         self.assertIn("--boundary-file can only be used with --all", out.stderr)
+
+    def test_repo_root_missing_markers_raises_value_error(self):
+        import remote_hygiene_rules
+
+        with tempfile.TemporaryDirectory() as directory:
+            orphan = Path(directory) / "orphan.py"
+            orphan.write_text("# orphan\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "no Turboism repository root"):
+                remote_hygiene_rules._repo_root(orphan)

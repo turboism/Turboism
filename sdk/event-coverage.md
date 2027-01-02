@@ -129,6 +129,14 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   changes are observable via `OwPreviewService.onCameraScaleChanged`), whereas
   Expression/Pose window open/close and expression/pose/motion preview operations
   are included for session-lifecycle consistency.
+- `sdk.cubism.event.ParameterControllerLifecycleEvent` — parameter controller
+  point, controller, conversion, split, direction-reversal, and calculation-order
+  mutations (`UPSERT_POINT`, `MOVE_POINT`, `REMOVE_POINT`, `UPSERT_CONTROLLER`,
+  `REMOVE_CONTROLLER`, `CONVERT_TO_LINE_CONTROLLER`, `SPLIT_LINE_CONTROLLER`,
+  `REVERSE_LINE_CONTROLLER_DIRECTION`, `SET_CALCULATION_ORDER`, `IMPORT_JSON`)
+  across `MODEL`, `ANIMATION_TRACK`, and `ANIMATION_SCENE` scopes; the
+  observation phases require `turboism.cubism.model.observe` and the synchronous
+  `BeforeVeto` state requires `turboism.cubism.parameter-controller.intercept`.
 - `sdk.cubism.event.ParameterStructureLifecycleEvent` — parameter and
   parameter-group structure edits (`CREATE_PARAMETER`,
   `CREATE_PARAMETERS_BATCH`, `COPY_PARAMETER`, `REMOVE_PARAMETER`,
@@ -278,20 +286,20 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
 ## Synchronous delivery contracts vs asynchronous observations
 
 Every concrete SDK `TurboismEvent` declares its authoritative delivery mode via
-`@TurboismEvent.Delivery(TurboismEvent.DeliveryMode)` (92 synchronous types and
-130 asynchronous types). `EventThreadAffinity.UI` is strictly rejected — at
+`@TurboismEvent.Delivery(TurboismEvent.DeliveryMode)` (94 synchronous types and
+132 asynchronous types). `EventThreadAffinity.UI` is strictly rejected — at
 compile time and across all runtime subscription entrypoints — for every
 synchronous event and for any supertype or sealed family root containing
 synchronous subtypes.
 
-- **Synchronous intercept (`SYNCHRONOUS_INTERCEPT`, 48 types)**:
+- **Synchronous intercept (`SYNCHRONOUS_INTERCEPT`, 49 types)**:
   The 13 object-state `Before` families (`ParameterValueEvent`,
   `PartOpacityEvent`, `PartNameEvent`, `DrawableOpacityEvent`,
   `DrawableVisibilityEvent`, `DrawableLockEvent`, `DrawableGeometryEvent`,
   `DeformerOpacityEvent`, `DeformerVisibilityEvent`, `DeformerLockEvent`,
   `WarpDeformerGridEvent`, `RotationDeformerBaseAngleEvent`, and
   `RotationDeformerFormEvent`), `PluginConfigChangedEvent.Before`, and the
-  34 pre-veto states (`ProjectFileLifecycleEvent.BeforeVeto`,
+  35 pre-veto states (`ProjectFileLifecycleEvent.BeforeVeto`,
   `EditorExitEvent.BeforeVeto`, `ActionInvocationEvent.BeforeVeto`,
   `BackupLifecycleEvent.BeforeVeto`, `DocumentArchiveLifecycleEvent.BeforeVeto`,
   `ExportLifecycleEvent.BeforeVeto`,
@@ -310,6 +318,7 @@ synchronous subtypes.
   `MeshEditLifecycleEvent.BeforeVeto`,
   `PsdTextureReplaceLifecycleEvent.BeforeVeto`,
   `AnimationResourceLifecycleEvent.BeforeVeto`,
+  `ParameterControllerLifecycleEvent.BeforeVeto`,
   `ParameterStructureLifecycleEvent.BeforeVeto`,
   `ShapeCopyPasteLifecycleEvent.BeforeVeto`,
   `AnimationParameterBookmarkLifecycleEvent.BeforeVeto`,
@@ -333,7 +342,7 @@ synchronous subtypes.
   via `publishRuntimeSync` so both Java and Python subscribers complete before
   editor exit or file operations settle, with bounded timeout and
   shutdown/unload deadlock protection for Python callbacks.
-- **Synchronous read-only observations (`SYNCHRONOUS_OBSERVATION`, 38 types)**:
+- **Synchronous read-only observations (`SYNCHRONOUS_OBSERVATION`, 39 types)**:
   Immutable observational `Before` records — `ActionInvocationEvent.Before`,
   `AnimationParameterBookmarkLifecycleEvent.Before`,
   `AnimationParameterGroupLifecycleEvent.Before`,
@@ -354,7 +363,8 @@ synchronous subtypes.
   `ModelingGuideLifecycleEvent.Before`,
   `ModelingSoloLifecycleEvent.Before`,
   `ModelingTempSnapshotLifecycleEvent.Before`,
-  `OwViewerLifecycleEvent.Before`, `ParameterStructureLifecycleEvent.Before`,
+  `OwViewerLifecycleEvent.Before`, `ParameterControllerLifecycleEvent.Before`,
+  `ParameterStructureLifecycleEvent.Before`,
   `PhysicsBakeLifecycleEvent.Before`, `PhysicsSettingsLifecycleEvent.Before`,
   `PluginLifecycleEvent.Before`, `ProjectDocumentLifecycleEvent.Before`,
   `PsdTextureReplaceLifecycleEvent.Before`,
@@ -366,7 +376,7 @@ synchronous subtypes.
   delivered one-way asynchronously with slow-delivery telemetry for Python
   subscribers to avoid blocking the host UI. Subscribers cannot veto or mutate
   the operation through them.
-- **Asynchronous observations (`ASYNC`, 130 types)**:
+- **Asynchronous observations (`ASYNC`, 132 types)**:
   All remaining `On`, `After`, `Failed`, and single-point fact/telemetry events are
   queued through the per-owner asynchronous mailbox. Java plugins support both
   `EventThreadAffinity.ASYNC` and `EventThreadAffinity.UI`, whereas
@@ -376,7 +386,7 @@ synchronous subtypes.
   `UnsupportedOperationException`); marshal UI or authoring work via
   `UiScheduler.runOnUiThread` or `AuthoringTransactionService`.
 
-- For the 34 `BeforeVeto` states: `ProjectFileLifecycleEvent.BeforeVeto` covers
+- For the 35 `BeforeVeto` states: `ProjectFileLifecycleEvent.BeforeVeto` covers
   model and animation project-file operations (`ProjectFileOperation`) before
   host execution; `EditorExitEvent.BeforeVeto` covers Cubism Editor exit
   requests before shutdown proceeds; `ActionInvocationEvent.BeforeVeto` covers
@@ -431,6 +441,11 @@ synchronous subtypes.
   `AnimationResourceLifecycleEvent.BeforeVeto` covers `REPLACE_MODEL`,
   `REPLACE_MODEL_RESOURCE`, `RENAME_RESOURCE`, `RELINK_RESOURCE`,
   `CREATE_GROUP`, `RENAME_GROUP`, `MOVE_ENTRY`, and `REMOVE_GROUP`;
+  `ParameterControllerLifecycleEvent.BeforeVeto` covers `UPSERT_POINT`,
+  `MOVE_POINT`, `REMOVE_POINT`, `UPSERT_CONTROLLER`, `REMOVE_CONTROLLER`,
+  `CONVERT_TO_LINE_CONTROLLER`, `SPLIT_LINE_CONTROLLER`,
+  `REVERSE_LINE_CONTROLLER_DIRECTION`, `SET_CALCULATION_ORDER`, and
+  `IMPORT_JSON` across `MODEL`, `ANIMATION_TRACK`, and `ANIMATION_SCENE` scopes;
   `ParameterStructureLifecycleEvent.BeforeVeto` covers `CREATE_PARAMETER`,
   `CREATE_PARAMETERS_BATCH`, `COPY_PARAMETER`, `REMOVE_PARAMETER`,
   `REMOVE_PARAMETERS_BATCH`, `CREATE_GROUP`, `REMOVE_GROUP`, `RENAME_GROUP`,
@@ -490,6 +505,7 @@ synchronous subtypes.
   `turboism.cubism.mesh-edit.intercept`,
   `turboism.cubism.psd-replace.intercept`,
   `turboism.cubism.animation-resource.intercept`,
+  `turboism.cubism.parameter-controller.intercept`,
   `turboism.cubism.parameter-structure.intercept`,
   `turboism.cubism.shape-copy-paste.intercept`,
   `turboism.cubism.animation-parameter-bookmark.intercept`,

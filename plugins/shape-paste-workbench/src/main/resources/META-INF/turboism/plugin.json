@@ -1,0 +1,60 @@
+{
+  "format": "turboism.plugin.meta",
+  "schemaVersion": 3,
+  "id": "dev.turboism.plugin.shape-paste-workbench",
+  "name": "Shape Paste Workbench",
+  "version": "0.1.0",
+  "description": "Event-driven non-modal workbench for selective 11-attribute filtering, horizontal/vertical mirrored shape paste, blend weight mixing, host blend-settings sync, and reusable paste presets.",
+  "entrypoints": [ "dev.turboism.plugin.shapepasteworkbench.ShapePasteWorkbenchPlugin" ],
+  "turboismApi": "[0.70.20,)",
+  "authors": [ {
+    "name": "Turboism Contributors"
+  } ],
+  "license": "Project License",
+  "website": "https://turboism.dev",
+  "resources": [ ],
+  "i18n": {
+    "baseName": "META-INF/turboism/i18n/messages",
+    "locales": [ "en", "ja", "ko", "zh-Hans", "zh-Hant" ]
+  },
+  "dependencies": [ ],
+  "permissions": [ {
+    "id": "turboism.event.subscribe",
+    "scope": "application",
+    "reason": "Subscribes to project document, history, model object, and shape copy/paste lifecycle events to refresh capabilities and release or invalidate stale snapshots without polling."
+  }, {
+    "id": "turboism.action.register",
+    "scope": "application",
+    "reason": "Registers Shape Paste Workbench and one-click capture/paste actions discoverable in Command Palette."
+  }, {
+    "id": "turboism.ui.menu.contribute",
+    "scope": "application",
+    "reason": "Contributes Shape Paste Workbench and quick capture/paste entries under the Turboism menu."
+  }, {
+    "id": "turboism.cubism.model.read",
+    "scope": "application",
+    "reason": "Reads active model objects, current selection, headless shape copy snapshots, and host paste-blend settings."
+  }, {
+    "id": "turboism.cubism.model.write",
+    "scope": "application",
+    "reason": "Applies selective, mirrored, and weighted shape blend pastes inside a single native Undo group and updates host paste-blend settings."
+  }, {
+    "id": "turboism.file.read",
+    "scope": "application",
+    "reason": "Loads custom shape paste presets from plugin data storage."
+  }, {
+    "id": "turboism.file.write",
+    "scope": "application",
+    "reason": "Persists custom shape paste presets as UTF-8 JSON inside plugin data storage."
+  } ],
+  "capabilities": [ ],
+  "environment": {
+    "requiresCubism": true,
+    "ui": "swing"
+  },
+  "lifecycle": {
+    "hotReload": true
+  },
+  "tags": [ "shape", "paste", "mirror", "keyform", "rigging", "workbench" ],
+  "category": "modeling"
+}
