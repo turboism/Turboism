@@ -125,7 +125,9 @@ final class SwingDesignLayerUndoDecoder {
                         REF_STATE_TARGET,
                         REF_STATE_BEFORE,
                         REF_STATE_AFTER,
-                        false));
+                        false),
+                (resolver, edit, collector) ->
+                        readField(resolver, REF_STATE_TARGET, edit).ifPresent(collector::recordIdentity));
         registrar.registerContextual(
                 LAYER_STATE_CLASS,
                 LAYER_STATE_ALIASES,
@@ -138,7 +140,24 @@ final class SwingDesignLayerUndoDecoder {
                         LAYER_STATE_TARGET,
                         LAYER_STATE_BEFORE,
                         LAYER_STATE_AFTER,
-                        true));
+                        true),
+                this::extractLayerStateTarget);
+    }
+
+    private void extractLayerStateTarget(
+            final VerifiedMemberResolver resolver,
+            final Object edit,
+            final SwingUndoDecoderRegistry.LiveTargetCollector collector) {
+        final Optional<Object> layer = readField(resolver, LAYER_STATE_TARGET, edit);
+        if (layer.isEmpty()) {
+            return;
+        }
+        final Object layerObj = layer.orElseThrow();
+        collector.recordIdentity(layerObj);
+        if (authorized(resolver, LAYER_STATE_LIVE_ALIASES)) {
+            invoke(resolver, EditorSwingHistorySliceLoader.DESIGN_LAYER_LAYER_REF_METHOD_ALIAS, layerObj)
+                    .ifPresent(collector::recordIdentity);
+        }
     }
 
     Optional<HistoryEntryDetail> decode(final VerifiedMemberResolver resolver, final Object edit, final String label) {

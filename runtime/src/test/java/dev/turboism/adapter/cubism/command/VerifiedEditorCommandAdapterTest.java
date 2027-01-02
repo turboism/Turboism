@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.command.export.AnimationDeserializeContextSupport;
 import dev.turboism.adapter.cubism.command.export.RuntimeModelExportHooks;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
@@ -880,7 +881,48 @@ class VerifiedEditorCommandAdapterTest {
                                     CollectedAnimationExporter.SERIALIZE_READ_XML,
                                     internal(CollectedProbeSerializer.class),
                                     "readXml",
-                                    "(Ljava/lang/Object;Ljava/util/Map;)Ljava/lang/Object;")),
+                                    "(Ljava/lang/Object;Ljava/util/Map;)Ljava/lang/Object;"),
+                            StaticSelector.constructor(
+                                    AnimationDeserializeContextSupport.ANIMATION_FILE_RESOLVER_CREATE,
+                                    internal(CollectedProbeFileResolver.class),
+                                    "()V",
+                                    StaticSelector.ACCESS_PUBLIC),
+                            StaticSelector.field(
+                                    AnimationDeserializeContextSupport.ANIMATION_FILE_RESOLVER_COMPANION,
+                                    internal(CollectedProbeFileResolver.class),
+                                    "COMPANION",
+                                    "L" + internal(CollectedProbeFileResolverCompanion.class) + ";",
+                                    StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC),
+                            StaticSelector.method(
+                                    AnimationDeserializeContextSupport.ANIMATION_FILE_RESOLVER_KEY,
+                                    internal(CollectedProbeFileResolverCompanion.class),
+                                    "getKey",
+                                    "()Ljava/lang/String;"),
+                            StaticSelector.method(
+                                    AnimationDeserializeContextSupport.ANIMATION_FILE_RESOLVER_SET_SAVED_FILE,
+                                    internal(CollectedProbeFileResolver.class),
+                                    "setSavedFile",
+                                    "(Ljava/io/File;)V"),
+                            StaticSelector.method(
+                                    AnimationDeserializeContextSupport.ANIMATION_FILE_RESOLVER_SET_CURRENT_FILE,
+                                    internal(CollectedProbeFileResolver.class),
+                                    "setCurrentFile",
+                                    "(Ljava/io/File;)V"),
+                            StaticSelector.method(
+                                    AnimationDeserializeContextSupport.ANIMATION_FILE_RESOLVER_SET_SKIP_ALL,
+                                    internal(CollectedProbeFileResolver.class),
+                                    "setSkipAll",
+                                    "(Z)V"),
+                            StaticSelector.method(
+                                    AnimationDeserializeContextSupport.ANIMATION_FILE_RESOLVER_SET_INTERACTIVE,
+                                    internal(CollectedProbeFileResolver.class),
+                                    "setInteractive",
+                                    "(Z)V"),
+                            StaticSelector.method(
+                                    AnimationDeserializeContextSupport.ANIMATION_SETUP,
+                                    internal(CollectedProbeAnimation.class),
+                                    "setup",
+                                    "()V")),
                     CollectedProbeHost.class.getClassLoader());
         }
     }
@@ -949,6 +991,10 @@ class VerifiedEditorCommandAdapterTest {
         public CollectedProbeResourceManager getResourceManager() {
             CollectedProbeHost.resourceManagerOnEdt.set(SwingUtilities.isEventDispatchThread());
             return resourceManager;
+        }
+
+        public void setup() {
+            // No-op in probe fixture.
         }
 
         public boolean saveAnimation(final File target, final boolean updateHistory) {
@@ -1044,7 +1090,45 @@ class VerifiedEditorCommandAdapterTest {
 
         public Object readXml(final Object xmlDoc, final Map<Object, Object> options) {
             CollectedProbeHost.readXmlOnEdt.set(SwingUtilities.isEventDispatchThread());
+            if (options == null
+                    || !(options.get(CollectedProbeFileResolverCompanion.KEY) instanceof CollectedProbeFileResolver)) {
+                throw new RuntimeException("Illegal state :_");
+            }
             return xmlDoc;
+        }
+    }
+
+    public static final class CollectedProbeFileResolverCompanion {
+        static final String KEY = "KEY_FILE_RESOLVER";
+
+        public String getKey() {
+            return KEY;
+        }
+    }
+
+    public static final class CollectedProbeFileResolver {
+        public static final CollectedProbeFileResolverCompanion COMPANION = new CollectedProbeFileResolverCompanion();
+        boolean skipAll;
+        boolean interactive = true;
+        File savedFile;
+        File currentFile;
+
+        public CollectedProbeFileResolver() {}
+
+        public void setSkipAll(final boolean skipAll) {
+            this.skipAll = skipAll;
+        }
+
+        public void setInteractive(final boolean interactive) {
+            this.interactive = interactive;
+        }
+
+        public void setSavedFile(final File savedFile) {
+            this.savedFile = savedFile;
+        }
+
+        public void setCurrentFile(final File currentFile) {
+            this.currentFile = currentFile;
         }
     }
 }
