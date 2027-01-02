@@ -10,6 +10,8 @@ import dev.turboism.adapter.cubism.editor.texture.lifecycle.ModelImageLifecycleE
 import dev.turboism.adapter.cubism.editor.timeline.AnimationParameterBookmarkLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.timeline.AnimationParameterGroupLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEvents;
+import dev.turboism.adapter.cubism.editor.transaction.AnimationBakeLifecycleEvents;
+import dev.turboism.adapter.cubism.editor.transaction.AnimationTimelineLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.transaction.AuthoringTransactionLifecycleEvents;
 import dev.turboism.adapter.cubism.lifecycle.EditorLifecycleCoordinator;
 import dev.turboism.adapter.cubism.lifecycle.EditorObjectLifecycleCoordinator;
@@ -164,6 +166,9 @@ final class HostSessionCoordinators {
     private final ModelImageLifecycleEvents modelImageLifecycleEvents = new ModelImageLifecycleEvents();
     private final AnimationResourceLifecycleEvents animationResourceLifecycleEvents =
             new AnimationResourceLifecycleEvents();
+    private final AnimationTimelineLifecycleEvents animationTimelineLifecycleEvents =
+            new AnimationTimelineLifecycleEvents();
+    private final AnimationBakeLifecycleEvents animationBakeLifecycleEvents = new AnimationBakeLifecycleEvents();
     private final AnimationParameterBookmarkLifecycleEvents animationParameterBookmarkLifecycleEvents =
             new AnimationParameterBookmarkLifecycleEvents();
     private final AnimationParameterGroupLifecycleEvents animationParameterGroupLifecycleEvents =
@@ -206,6 +211,10 @@ final class HostSessionCoordinators {
             binding(
                     animationResourceLifecycleEvents::attachEventBroker,
                     animationResourceLifecycleEvents::detachEventBroker),
+            binding(
+                    animationTimelineLifecycleEvents::attachEventBroker,
+                    animationTimelineLifecycleEvents::detachEventBroker),
+            binding(animationBakeLifecycleEvents::attachEventBroker, animationBakeLifecycleEvents::detachEventBroker),
             binding(
                     animationParameterBookmarkLifecycleEvents::attachEventBroker,
                     animationParameterBookmarkLifecycleEvents::detachEventBroker),
@@ -323,12 +332,8 @@ final class HostSessionCoordinators {
             }
             dynamicModelAccess.attachEventBroker(target);
 
-            if (editorStartupIngressRetry != null) {
-                previousRegistrations.add(editorStartupIngressRetry);
-            }
-            if (editorUiReadyIngressRetry != null) {
-                previousRegistrations.add(editorUiReadyIngressRetry);
-            }
+            collectAndClear(previousRegistrations, editorStartupIngressRetry);
+            collectAndClear(previousRegistrations, editorUiReadyIngressRetry);
             final PluginEventOwnerKey ingressOwner = target.pluginOwner("turboism.runtime.native-edit-ingress-retry");
             editorStartupIngressRetry = target.subscribeInternal(
                     ingressOwner,
@@ -346,33 +351,24 @@ final class HostSessionCoordinators {
             previousRegistrations.addAll(staticCacheSubscriptions);
             staticCacheSubscriptions.clear();
             final PluginEventOwnerKey cacheOwner = target.pluginOwner("turboism.runtime.static-bridge-cache-cleanup");
-            staticCacheSubscriptions.add(target.subscribeInternal(
-                    cacheOwner, ProjectFileLifecycleEvent.After.class, EventPriority.HIGHEST, event -> {
-                        if (isSuccessfulModelClose(event)) {
-                            dev.turboism.adapter.cubism.optimization.atlas.cache.AtlasCacheReuseDelegate
-                                    .releaseRetainedOutputs();
-                        }
-                    }));
-            staticCacheSubscriptions.add(target.subscribeInternal(
-                    cacheOwner, ProjectFileLifecycleEvent.After.class, EventPriority.HIGHEST, event -> {
-                        if (isSuccessfulModelClose(event)) {
-                            dev.turboism.adapter.cubism.optimization.atlas.interactive.AtlasInteractiveRenderBridge
-                                    .releaseRetainedState();
-                        }
-                    }));
-            staticCacheSubscriptions.add(target.subscribeInternal(
-                    cacheOwner, ProjectFileLifecycleEvent.After.class, EventPriority.HIGHEST, event -> {
-                        if (isSuccessfulModelClose(event)) {
-                            dev.turboism.adapter.cubism.optimization.paramrow.ParameterRowRepaintBridge
-                                    .releaseRetainedState();
-                        }
-                    }));
-            staticCacheSubscriptions.add(target.subscribeInternal(
-                    cacheOwner, ProjectFileLifecycleEvent.After.class, EventPriority.HIGHEST, event -> {
-                        if (isSuccessfulModelClose(event)) {
-                            dev.turboism.adapter.cubism.optimization.modelopen.ModelOpenFlowBridge.onDocumentClosed();
-                        }
-                    }));
+            subscribeModelCloseCleanup(
+                    target,
+                    cacheOwner,
+                    dev.turboism.adapter.cubism.optimization.atlas.cache.AtlasCacheReuseDelegate
+                            ::releaseRetainedOutputs);
+            subscribeModelCloseCleanup(
+                    target,
+                    cacheOwner,
+                    dev.turboism.adapter.cubism.optimization.atlas.interactive.AtlasInteractiveRenderBridge
+                            ::releaseRetainedState);
+            subscribeModelCloseCleanup(
+                    target,
+                    cacheOwner,
+                    dev.turboism.adapter.cubism.optimization.paramrow.ParameterRowRepaintBridge::releaseRetainedState);
+            subscribeModelCloseCleanup(
+                    target,
+                    cacheOwner,
+                    dev.turboism.adapter.cubism.optimization.modelopen.ModelOpenFlowBridge::onDocumentClosed);
 
             final Registration previousSelectionBinding = parameterRowSelectionBrokerBinding;
             parameterRowSelectionBrokerBinding =
@@ -468,6 +464,14 @@ final class HostSessionCoordinators {
 
     AnimationResourceLifecycleEvents animationResourceLifecycleEvents() {
         return animationResourceLifecycleEvents;
+    }
+
+    AnimationTimelineLifecycleEvents animationTimelineLifecycleEvents() {
+        return animationTimelineLifecycleEvents;
+    }
+
+    AnimationBakeLifecycleEvents animationBakeLifecycleEvents() {
+        return animationBakeLifecycleEvents;
     }
 
     AnimationParameterBookmarkLifecycleEvents animationParameterBookmarkLifecycleEvents() {
@@ -738,29 +742,20 @@ final class HostSessionCoordinators {
         final StringBuilder timeline = new StringBuilder();
         final long[] mark = {System.nanoTime()};
         final long startedAt = mark[0];
-        sceneTableHost.disconnect();
-        recordDetachStep(timeline, mark, "sceneTable");
+        runDetachStep(timeline, mark, "sceneTable", sceneTableHost::disconnect);
         dev.turboism.adapter.cubism.mesh.NativeMeshMirrorBridge.clearHostContext();
         recordDetachStep(timeline, mark, "meshMirror");
         mirrorRelations.disconnectNative();
         mirrorRelations.disconnectAuthoringWriter();
         recordDetachStep(timeline, mark, "mirrorRelations");
-        textureAtlasEditorUi.deactivate();
-        recordDetachStep(timeline, mark, "textureAtlasUi");
-        nativeEditIngress.deactivate();
-        recordDetachStep(timeline, mark, "nativeEditIngress");
-        meshEditUiService.resetSession();
-        recordDetachStep(timeline, mark, "meshEditUi");
-        meshMirrorAxisService.resetSession();
-        recordDetachStep(timeline, mark, "meshMirrorAxis");
-        modelingToolCoordinator.disconnect();
-        recordDetachStep(timeline, mark, "modelingTool");
-        modelingSoloCoordinator.disconnect();
-        recordDetachStep(timeline, mark, "modelingSolo");
-        temporaryDeformCoordinator.disconnect();
-        recordDetachStep(timeline, mark, "temporaryDeform");
-        meshToolCoordinator.endSession();
-        recordDetachStep(timeline, mark, "meshTool");
+        runDetachStep(timeline, mark, "textureAtlasUi", textureAtlasEditorUi::deactivate);
+        runDetachStep(timeline, mark, "nativeEditIngress", nativeEditIngress::deactivate);
+        runDetachStep(timeline, mark, "meshEditUi", meshEditUiService::resetSession);
+        runDetachStep(timeline, mark, "meshMirrorAxis", meshMirrorAxisService::resetSession);
+        runDetachStep(timeline, mark, "modelingTool", modelingToolCoordinator::disconnect);
+        runDetachStep(timeline, mark, "modelingSolo", modelingSoloCoordinator::disconnect);
+        runDetachStep(timeline, mark, "temporaryDeform", temporaryDeformCoordinator::disconnect);
+        runDetachStep(timeline, mark, "meshTool", meshToolCoordinator::endSession);
         final long surfacesMillis = (System.nanoTime() - startedAt) / 1_000_000L;
         logDetachTimeline("Host surface detach timeline:" + timeline + " totalMs=" + surfacesMillis, surfacesMillis);
         return Outcome.success();
@@ -773,6 +768,12 @@ final class HostSessionCoordinators {
         } else {
             dev.turboism.runtime.log.RuntimeDiagnostics.debug("host-bind", message);
         }
+    }
+
+    private static void runDetachStep(
+            final StringBuilder timeline, final long[] mark, final String step, final Runnable action) {
+        action.run();
+        recordDetachStep(timeline, mark, step);
     }
 
     private static void recordDetachStep(final StringBuilder timeline, final long[] mark, final String step) {
@@ -869,12 +870,7 @@ final class HostSessionCoordinators {
         return outcome;
     }
 
-    /**
-     * Runtime-privileged texture-atlas layout service for the native-entry dispatcher.
-     * It shares this session's coordinator and native-invocation scope so dispatch takes
-     * exactly the plugin-facing snapshot/apply path (validation, handled flag, Undo),
-     * gated by a fixed runtime grant rather than any plugin's permissions.
-     */
+    /** Runtime-privileged atlas layout service for native-entry dispatch using a fixed runtime grant. */
     private dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasLayoutService runtimeTextureAtlasLayouts() {
         final List<dev.turboism.sdk.permission.PluginPermission> grants = List.of(
                 runtimeAtlasPermission(
@@ -900,18 +896,9 @@ final class HostSessionCoordinators {
         synchronized (eventBrokerLock) {
             toClose.addAll(staticCacheSubscriptions);
             staticCacheSubscriptions.clear();
-            if (editorStartupIngressRetry != null) {
-                toClose.add(editorStartupIngressRetry);
-                editorStartupIngressRetry = null;
-            }
-            if (editorUiReadyIngressRetry != null) {
-                toClose.add(editorUiReadyIngressRetry);
-                editorUiReadyIngressRetry = null;
-            }
-            if (parameterRowSelectionBrokerBinding != null) {
-                toClose.add(parameterRowSelectionBrokerBinding);
-                parameterRowSelectionBrokerBinding = null;
-            }
+            editorStartupIngressRetry = collectAndClear(toClose, editorStartupIngressRetry);
+            editorUiReadyIngressRetry = collectAndClear(toClose, editorUiReadyIngressRetry);
+            parameterRowSelectionBrokerBinding = collectAndClear(toClose, parameterRowSelectionBrokerBinding);
             attachedEventBroker = null;
             hostInputActivityPublisher.detachEventBroker();
             for (LifecyclePublisherBinding binding : lifecycleEventPublishers) {
@@ -921,6 +908,23 @@ final class HostSessionCoordinators {
         for (Registration registration : toClose) {
             registration.close();
         }
+    }
+
+    private void subscribeModelCloseCleanup(
+            final RuntimeEventBroker target, final PluginEventOwnerKey cacheOwner, final Runnable cleanup) {
+        staticCacheSubscriptions.add(target.subscribeInternal(
+                cacheOwner, ProjectFileLifecycleEvent.After.class, EventPriority.HIGHEST, event -> {
+                    if (isSuccessfulModelClose(event)) {
+                        cleanup.run();
+                    }
+                }));
+    }
+
+    private static Registration collectAndClear(final List<Registration> target, final Registration registration) {
+        if (registration != null) {
+            target.add(registration);
+        }
+        return null;
     }
 
     private record LifecyclePublisherBinding(Consumer<RuntimeEventBroker> attach, Runnable detach) {}

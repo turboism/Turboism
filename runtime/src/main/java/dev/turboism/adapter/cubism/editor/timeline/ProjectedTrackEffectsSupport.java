@@ -5,7 +5,10 @@ import static dev.turboism.adapter.cubism.editor.timeline.TimelineTrackBindingSu
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.timeline.bake.RangeScopedCurveBakeSupport;
+import dev.turboism.adapter.cubism.editor.transaction.AnimationBakeLifecycleEvents;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
+import dev.turboism.sdk.cubism.animation.AnimationBakeLifecycleEvent;
+import dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationEyeBlinkEffect;
 import dev.turboism.sdk.cubism.model.AnimationFormEditEffect;
@@ -22,7 +25,6 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.BooleanSupplier;
 
 /** Eye-blink, lip-sync, form-edit, and scene-track effect helpers for {@link ProjectedTrack}. */
 final class ProjectedTrackEffectsSupport {
@@ -103,10 +105,6 @@ final class ProjectedTrackEffectsSupport {
         new ProjectedTrackEffectsSupport(track).requireTextTrack();
     }
 
-    private void editTrack(final String label, final Runnable mutation, final BooleanSupplier verifyApplied) {
-        track.editTrack(label, mutation, verifyApplied);
-    }
-
     public Optional<AnimationEyeBlinkEffect> eyeBlinkEffect() {
         return EditorHostThread.dispatch("Cubism animation EyeBlink effect read", () -> {
             core.requireCurrent();
@@ -159,21 +157,40 @@ final class ProjectedTrackEffectsSupport {
                     "Editor animation EyeBlink effect is invalid.");
             final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
             final Object attrIdList = encodeEffectParameterIds(effect.targetParameterIds());
-            core.write(
-                    sceneDocument,
-                    nativeEffect,
-                    "Turboism: Set EyeBlink Effect",
+            track.runTrackWrite(
+                    AnimationTimelineLifecycleEvent.Operation.SET_TRACK_EYE_BLINK_EFFECT,
+                    OptionalInt.empty(),
+                    OptionalInt.empty(),
                     () -> {
-                        core.handles().trackCurve().effectSetActive().invoke(nativeEffect, effect.active());
-                        core.handles().trackCurve().effectEyeBlinkSetName().invoke(nativeEffect, effect.name());
-                        core.handles()
-                                .trackCurve()
-                                .effectEyeBlinkSetParamAttrIds()
-                                .invoke(nativeEffect, attrIdList);
-                        core.handles().trackCurve().effectEyeBlinkInvert().write(nativeEffect, effect.invert());
-                        core.handles().trackCurve().effectEyeBlinkRelative().write(nativeEffect, effect.relative());
-                    },
-                    () -> effect.equals(readEyeBlinkEffectOnEdt(nativeEffect)));
+                        core.write(
+                                sceneDocument,
+                                nativeEffect,
+                                "Turboism: Set EyeBlink Effect",
+                                () -> {
+                                    core.handles()
+                                            .trackCurve()
+                                            .effectSetActive()
+                                            .invoke(nativeEffect, effect.active());
+                                    core.handles()
+                                            .trackCurve()
+                                            .effectEyeBlinkSetName()
+                                            .invoke(nativeEffect, effect.name());
+                                    core.handles()
+                                            .trackCurve()
+                                            .effectEyeBlinkSetParamAttrIds()
+                                            .invoke(nativeEffect, attrIdList);
+                                    core.handles()
+                                            .trackCurve()
+                                            .effectEyeBlinkInvert()
+                                            .write(nativeEffect, effect.invert());
+                                    core.handles()
+                                            .trackCurve()
+                                            .effectEyeBlinkRelative()
+                                            .write(nativeEffect, effect.relative());
+                                },
+                                () -> effect.equals(readEyeBlinkEffectOnEdt(nativeEffect)));
+                        return null;
+                    });
             return null;
         });
     }
@@ -259,28 +276,53 @@ final class ProjectedTrackEffectsSupport {
             final Integer nativeVolumeType = writeVolumeType && soundLevelAttr != null
                     ? resolveNativeVolumeTypeOnEdt(effect.volumeType())
                     : null;
-            core.write(
-                    sceneDocument,
-                    nativeEffect,
-                    "Turboism: Set LipSync Effect",
+            track.runTrackWrite(
+                    AnimationTimelineLifecycleEvent.Operation.SET_TRACK_LIP_SYNC_EFFECT,
+                    OptionalInt.empty(),
+                    OptionalInt.empty(),
                     () -> {
-                        core.handles().trackCurve().effectSetActive().invoke(nativeEffect, effect.active());
-                        core.handles().trackCurve().effectLipSyncSetName().invoke(nativeEffect, effect.name());
-                        core.handles()
-                                .trackCurve()
-                                .effectLipSyncSetParamAttrIds()
-                                .invoke(nativeEffect, attrIdList);
-                        core.handles().trackCurve().effectLipSyncSetInvert().invoke(nativeEffect, effect.invert());
-                        core.handles().trackCurve().effectLipSyncSetRelative().invoke(nativeEffect, effect.relative());
-                        core.handles().trackCurve().effectLipSyncSyncTrackGuid().write(nativeEffect, nativeSyncGuid);
-                        if (soundLevelAttr != null && nativeVolumeType != null) {
-                            core.handles()
-                                    .trackCurve()
-                                    .attrSetOptionParam()
-                                    .invoke(soundLevelAttr, OPTION_KEY_LIP_SYNC_VOLUME_TYPE, nativeVolumeType);
-                        }
-                    },
-                    () -> effect.equals(readLipSyncEffectOnEdt(nativeEffect)));
+                        core.write(
+                                sceneDocument,
+                                nativeEffect,
+                                "Turboism: Set LipSync Effect",
+                                () -> {
+                                    core.handles()
+                                            .trackCurve()
+                                            .effectSetActive()
+                                            .invoke(nativeEffect, effect.active());
+                                    core.handles()
+                                            .trackCurve()
+                                            .effectLipSyncSetName()
+                                            .invoke(nativeEffect, effect.name());
+                                    core.handles()
+                                            .trackCurve()
+                                            .effectLipSyncSetParamAttrIds()
+                                            .invoke(nativeEffect, attrIdList);
+                                    core.handles()
+                                            .trackCurve()
+                                            .effectLipSyncSetInvert()
+                                            .invoke(nativeEffect, effect.invert());
+                                    core.handles()
+                                            .trackCurve()
+                                            .effectLipSyncSetRelative()
+                                            .invoke(nativeEffect, effect.relative());
+                                    core.handles()
+                                            .trackCurve()
+                                            .effectLipSyncSyncTrackGuid()
+                                            .write(nativeEffect, nativeSyncGuid);
+                                    if (soundLevelAttr != null && nativeVolumeType != null) {
+                                        core.handles()
+                                                .trackCurve()
+                                                .attrSetOptionParam()
+                                                .invoke(
+                                                        soundLevelAttr,
+                                                        OPTION_KEY_LIP_SYNC_VOLUME_TYPE,
+                                                        nativeVolumeType);
+                                    }
+                                },
+                                () -> effect.equals(readLipSyncEffectOnEdt(nativeEffect)));
+                        return null;
+                    });
             return null;
         });
     }
@@ -428,46 +470,63 @@ final class ProjectedTrackEffectsSupport {
             final int nativeVolumeType = resolveNativeVolumeTypeOnEdt(volumeType);
             final int[] persistedCount = new int[1];
 
-            core.write(
-                    sceneDocument,
-                    nativeEffect,
-                    "Turboism: Bake LipSync Audio Keyframes",
-                    () -> {
-                        core.handles().trackCurve().effectLipSyncSyncTrackGuid().write(nativeEffect, nativeSyncGuid);
-                        core.handles()
-                                .trackCurve()
-                                .attrSetOptionParam()
-                                .invoke(soundLevelAttr, OPTION_KEY_LIP_SYNC_VOLUME_TYPE, nativeVolumeType);
-                        ProjectedTrackMotionSyncSupport.applyRangeScopedBakedCurveOnEdt(
-                                core,
-                                soundLevelAttr,
-                                valueData,
-                                bakeStart,
-                                bakeEnd,
-                                bakedKeyframes,
-                                fitCurve,
-                                seqCompanion,
-                                outOfRange);
-                    },
-                    () -> {
-                        final int verifiedCount = verifyBakedLipSyncOnEdt(
-                                nativeEffect,
-                                soundTrackGuid,
-                                volumeType,
-                                soundLevelAttr,
-                                valueData,
-                                bakeStart,
-                                bakeEnd,
-                                bakedKeyframes,
-                                fitCurve,
-                                preservedFrames);
-                        if (verifiedCount <= 0) {
-                            return false;
-                        }
-                        persistedCount[0] = verifiedCount;
-                        return true;
-                    });
-            return persistedCount[0];
+            return core.bakeEvents()
+                    .execute(
+                            AnimationBakeLifecycleEvent.Kind.LIP_SYNC_KEYFRAMES,
+                            AnimationBakeLifecycleEvent.Mode.SYNC,
+                            guid,
+                            track.resolveSceneGuidOnEdt(),
+                            Optional.of(guid),
+                            Optional.of(soundTrackGuid),
+                            () -> {
+                                core.write(
+                                        sceneDocument,
+                                        nativeEffect,
+                                        "Turboism: Bake LipSync Audio Keyframes",
+                                        () -> {
+                                            core.handles()
+                                                    .trackCurve()
+                                                    .effectLipSyncSyncTrackGuid()
+                                                    .write(nativeEffect, nativeSyncGuid);
+                                            core.handles()
+                                                    .trackCurve()
+                                                    .attrSetOptionParam()
+                                                    .invoke(
+                                                            soundLevelAttr,
+                                                            OPTION_KEY_LIP_SYNC_VOLUME_TYPE,
+                                                            nativeVolumeType);
+                                            ProjectedTrackMotionSyncSupport.applyRangeScopedBakedCurveOnEdt(
+                                                    core,
+                                                    soundLevelAttr,
+                                                    valueData,
+                                                    bakeStart,
+                                                    bakeEnd,
+                                                    bakedKeyframes,
+                                                    fitCurve,
+                                                    seqCompanion,
+                                                    outOfRange);
+                                        },
+                                        () -> {
+                                            final int verifiedCount = verifyBakedLipSyncOnEdt(
+                                                    nativeEffect,
+                                                    soundTrackGuid,
+                                                    volumeType,
+                                                    soundLevelAttr,
+                                                    valueData,
+                                                    bakeStart,
+                                                    bakeEnd,
+                                                    bakedKeyframes,
+                                                    fitCurve,
+                                                    preservedFrames);
+                                            if (verifiedCount <= 0) {
+                                                return false;
+                                            }
+                                            persistedCount[0] = verifiedCount;
+                                            return true;
+                                        });
+                                return persistedCount[0];
+                            },
+                            count -> new AnimationBakeLifecycleEvents.BakeMetrics(1, count, 0));
         });
     }
 
@@ -718,26 +777,33 @@ final class ProjectedTrackEffectsSupport {
                     nativeEffect,
                     "Editor animation FormEdit effect is invalid.");
             final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-            core.write(
-                    sceneDocument,
-                    nativeEffect,
-                    "Turboism: Set FormEdit Effect",
+            track.runTrackWrite(
+                    AnimationTimelineLifecycleEvent.Operation.SET_TRACK_FORM_EDIT_EFFECT,
+                    OptionalInt.empty(),
+                    OptionalInt.empty(),
                     () -> {
-                        core.handles()
-                                .trackCurve()
-                                .effectFormEditSetApplyEditResult()
-                                .invoke(nativeEffect, effect.applyEditResult());
-                        core.handles()
-                                .trackCurve()
-                                .effectFormEditSetLocalFormAnimation()
-                                .invoke(nativeEffect, effect.localFormAnimation());
-                        core.handles()
-                                .trackCurve()
-                                .effectFormEditSetFlattenView()
-                                .invoke(nativeEffect, effect.flattenView());
-                        AnimationBakingBridge.invalidateForFormAnimationMutation(trackSource);
-                    },
-                    () -> effect.equals(readFormEditEffectOnEdt(nativeEffect)));
+                        core.write(
+                                sceneDocument,
+                                nativeEffect,
+                                "Turboism: Set FormEdit Effect",
+                                () -> {
+                                    core.handles()
+                                            .trackCurve()
+                                            .effectFormEditSetApplyEditResult()
+                                            .invoke(nativeEffect, effect.applyEditResult());
+                                    core.handles()
+                                            .trackCurve()
+                                            .effectFormEditSetLocalFormAnimation()
+                                            .invoke(nativeEffect, effect.localFormAnimation());
+                                    core.handles()
+                                            .trackCurve()
+                                            .effectFormEditSetFlattenView()
+                                            .invoke(nativeEffect, effect.flattenView());
+                                    AnimationBakingBridge.invalidateForFormAnimationMutation(trackSource);
+                                },
+                                () -> effect.equals(readFormEditEffectOnEdt(nativeEffect)));
+                        return null;
+                    });
             return null;
         });
     }
@@ -768,21 +834,28 @@ final class ProjectedTrackEffectsSupport {
             core.requireCurrent();
             requireSceneTrack();
             final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-            core.write(
-                    sceneDocument,
-                    trackSource,
-                    "Turboism: Set Scene Track Work Area Reference",
-                    () -> core.handles()
-                            .trackCurve()
-                            .trackSceneSetWorkAreaReferenced()
-                            .invoke(trackSource, referenced),
-                    () -> core.flag(
-                                    core.handles()
-                                            .trackCurve()
-                                            .trackSceneWorkAreaReferenced()
-                                            .invoke(trackSource),
-                                    "Editor animation scene track work-area reference flag")
-                            == referenced);
+            track.runTrackWrite(
+                    AnimationTimelineLifecycleEvent.Operation.SET_TRACK_WORK_AREA_REFERENCED,
+                    OptionalInt.empty(),
+                    OptionalInt.empty(),
+                    () -> {
+                        core.write(
+                                sceneDocument,
+                                trackSource,
+                                "Turboism: Set Scene Track Work Area Reference",
+                                () -> core.handles()
+                                        .trackCurve()
+                                        .trackSceneSetWorkAreaReferenced()
+                                        .invoke(trackSource, referenced),
+                                () -> core.flag(
+                                                core.handles()
+                                                        .trackCurve()
+                                                        .trackSceneWorkAreaReferenced()
+                                                        .invoke(trackSource),
+                                                "Editor animation scene track work-area reference flag")
+                                        == referenced);
+                        return null;
+                    });
             return null;
         });
     }
@@ -793,30 +866,37 @@ final class ProjectedTrackEffectsSupport {
             core.requireCurrent();
             requireSceneTrack();
             final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-            core.write(
-                    sceneDocument,
-                    trackSource,
-                    "Turboism: Set Scene Track Time Remapping",
+            track.runTrackWrite(
+                    AnimationTimelineLifecycleEvent.Operation.SET_TRACK_TIME_REMAPPED,
+                    OptionalInt.empty(),
+                    OptionalInt.empty(),
                     () -> {
-                        if (enabled) {
-                            core.handles()
-                                    .trackCurve()
-                                    .trackSceneAddTimeRemapEffect()
-                                    .invoke(trackSource, Boolean.FALSE);
-                        } else {
-                            core.handles()
-                                    .trackCurve()
-                                    .trackSceneRemoveTimeRemapEffect()
-                                    .invoke(trackSource);
-                        }
-                    },
-                    () -> core.flag(
-                                    core.handles()
-                                            .trackCurve()
-                                            .trackSceneTimeRemapped()
-                                            .invoke(trackSource),
-                                    "Editor animation scene track time remapping flag")
-                            == enabled);
+                        core.write(
+                                sceneDocument,
+                                trackSource,
+                                "Turboism: Set Scene Track Time Remapping",
+                                () -> {
+                                    if (enabled) {
+                                        core.handles()
+                                                .trackCurve()
+                                                .trackSceneAddTimeRemapEffect()
+                                                .invoke(trackSource, Boolean.FALSE);
+                                    } else {
+                                        core.handles()
+                                                .trackCurve()
+                                                .trackSceneRemoveTimeRemapEffect()
+                                                .invoke(trackSource);
+                                    }
+                                },
+                                () -> core.flag(
+                                                core.handles()
+                                                        .trackCurve()
+                                                        .trackSceneTimeRemapped()
+                                                        .invoke(trackSource),
+                                                "Editor animation scene track time remapping flag")
+                                        == enabled);
+                        return null;
+                    });
             return null;
         });
     }

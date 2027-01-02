@@ -5,6 +5,7 @@ import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleE
 import dev.turboism.adapter.cubism.editor.texture.EditorRawImagePsdReimportAccess;
 import dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEvents;
+import dev.turboism.adapter.cubism.editor.transaction.AnimationBakeLifecycleEvents;
 import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLifecycleEvents;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract;
@@ -774,8 +775,8 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
     private final java.util.function.Consumer<NativeModelTemplateBridge.ExportTarget> templateExporter;
     volatile PsdTextureReplaceLifecycleEvents psdTextureReplaceLifecycleEvents = new PsdTextureReplaceLifecycleEvents();
     volatile java.util.function.Supplier<String> psdModelIdentitySupplier;
-    private final Supplier<dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEvents>
-            animationResourceLifecycleEventsSupplier;
+    private final Supplier<AnimationResourceLifecycleEvents> animationResourceLifecycleEventsSupplier;
+    private volatile AnimationBakeLifecycleEvents animationBakeLifecycleEvents = AnimationBakeLifecycleEvents.NO_OP;
 
     VerifiedTypedEditorCommandOperations(final VerifiedMemberResolver resolver) {
         this(resolver, resolver);
@@ -1054,6 +1055,10 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
         state.bindTextureAtlasLifecycleEvents(events);
     }
 
+    void bindAnimationBakeLifecycleEvents(final AnimationBakeLifecycleEvents events) {
+        this.animationBakeLifecycleEvents = Objects.requireNonNull(events, "events");
+    }
+
     void bindCommandLifecycleHooks(
             final dev.turboism.adapter.cubism.command.modeling.EditorCommandLifecycleHooks hooks) {
         state.bindCommandLifecycleHooks(hooks);
@@ -1136,17 +1141,13 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
             return VerifiedEditorFileCommandOperations.VideoRenderStaging.immediate(
                     new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, command.commandId()));
         }
-        final VerifiedEditorFileCommandOperations fileOps = new VerifiedEditorFileCommandOperations(
-                resolver, editorModelResolver, appInstanceAlias, authoringWriter, templateApplier);
-        return fileOps.renderVideoFramesOnEdt(command);
+        return fileOps().renderVideoFramesOnEdt(command);
     }
 
     EditorCommandResult encodeRenderedVideoOffEdt(
             final ResolvedEditorFileCommand command,
             final VerifiedEditorFileCommandOperations.VideoRenderStaging staging) {
-        final VerifiedEditorFileCommandOperations fileOps = new VerifiedEditorFileCommandOperations(
-                resolver, editorModelResolver, appInstanceAlias, authoringWriter, templateApplier);
-        return fileOps.encodeRenderedVideoOffEdt(command, staging);
+        return fileOps().encodeRenderedVideoOffEdt(command, staging);
     }
 
     CollectedAnimationExporter.CollectedAnimationStaging prepareCollectedAnimationOnEdt(
@@ -1156,9 +1157,7 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
             return CollectedAnimationExporter.CollectedAnimationStaging.immediate(
                     new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, command.commandId()));
         }
-        final VerifiedEditorFileCommandOperations fileOps = new VerifiedEditorFileCommandOperations(
-                resolver, editorModelResolver, appInstanceAlias, authoringWriter, templateApplier);
-        return fileOps.prepareCollectedAnimationOnEdt(command);
+        return fileOps().prepareCollectedAnimationOnEdt(command);
     }
 
     EditorCommandResult exportCollectedAnimationOffEdt(
@@ -1169,22 +1168,22 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
         if (!command.command().supports(resolver.cubismVersion())) {
             return new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, command.commandId());
         }
-        final VerifiedEditorFileCommandOperations fileOps = new VerifiedEditorFileCommandOperations(
-                resolver, editorModelResolver, appInstanceAlias, authoringWriter, templateApplier);
-        return fileOps.exportCollectedAnimationOffEdt(command, staging);
+        return fileOps().exportCollectedAnimationOffEdt(command, staging);
     }
 
     EditorCommandResult executeCreateSceneFromSounds(
-            final java.util.List<File> soundFiles, final java.util.Optional<String> targetModelName) {
-        final VerifiedEditorFileCommandOperations fileOps = new VerifiedEditorFileCommandOperations(
-                resolver, editorModelResolver, appInstanceAlias, authoringWriter, templateApplier);
-        return fileOps.createSceneFromSounds(soundFiles, targetModelName);
+            final java.util.List<File> soundFiles, final Optional<String> targetModelName) {
+        return VerifiedAnimationCommandExecutor.withCreateSceneFromSoundsHook(
+                animationBakeLifecycleEvents, () -> fileOps().createSceneFromSounds(soundFiles, targetModelName));
     }
 
     dev.turboism.sdk.cubism.model.PartPackageSummary inspectModelPartPackage(final Path sourceFile) {
-        final VerifiedEditorFileCommandOperations fileOps = new VerifiedEditorFileCommandOperations(
+        return fileOps().inspectModelPartPackage(sourceFile);
+    }
+
+    private VerifiedEditorFileCommandOperations fileOps() {
+        return new VerifiedEditorFileCommandOperations(
                 resolver, editorModelResolver, appInstanceAlias, authoringWriter, templateApplier);
-        return fileOps.inspectModelPartPackage(sourceFile);
     }
 
     private EditorCommandResult openModel(final ResolvedEditorFileCommand command) {

@@ -2,7 +2,11 @@ package dev.turboism.adapter.cubism.command.lipsync;
 
 import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import java.io.File;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Package-private scene construction, visual transform copying, and lip-sync baking helpers for
@@ -30,7 +34,9 @@ final class CreateSceneFromSoundsSceneBuilder {
         return rawLipSyncParams instanceof List<?> lipSyncParams && !lipSyncParams.isEmpty();
     }
 
-    static Object buildSceneForSound(
+    record BuiltSceneResult(Object sceneSource, int keyframesWritten) {}
+
+    static BuiltSceneResult buildSceneForSound(
             final GeneratedCreateSceneFromSoundsCallSites sites,
             final Object animation,
             final Object modelCompanion,
@@ -75,7 +81,8 @@ final class CreateSceneFromSoundsSceneBuilder {
         }
         sites.trackGroupAddChild().invoke(rootTrack, soundTrack, 0, Boolean.TRUE);
 
-        bakeLipSyncIfConfigured(sites, lipSyncEnum, newModelTrack, soundTrack, movieInfo, preSampled);
+        final int keyframesWritten =
+                bakeLipSyncIfConfigured(sites, lipSyncEnum, newModelTrack, soundTrack, movieInfo, preSampled);
 
         final Object rawDuration = sites.mediaTrackDuration().invoke(soundTrack);
         if (!(rawDuration instanceof Number durationNum)) {
@@ -87,7 +94,7 @@ final class CreateSceneFromSoundsSceneBuilder {
         sites.movieInfoSetWorkspaceEnd().invoke(movieInfo, duration);
         sites.imageCanvasSetPixelWidth().invoke(canvas, sceneWidth);
         sites.imageCanvasSetPixelHeight().invoke(canvas, sceneHeight);
-        return sceneSource;
+        return new BuiltSceneResult(sceneSource, keyframesWritten);
     }
 
     private static void copyVisualTransform(
@@ -142,7 +149,7 @@ final class CreateSceneFromSoundsSceneBuilder {
         }
     }
 
-    private static void bakeLipSyncIfConfigured(
+    private static int bakeLipSyncIfConfigured(
             final GeneratedCreateSceneFromSoundsCallSites sites,
             final Object lipSyncEnum,
             final Object modelTrack,
@@ -151,7 +158,7 @@ final class CreateSceneFromSoundsSceneBuilder {
             final OfflineWavLipSyncSampler.PreSampledAudio preSampled) {
         if (!hasLipSyncParameters(sites, lipSyncEnum, modelTrack)) {
             // Model has no LIPSYNC parameters configured: skip lip-sync baking without showing HintLipSyncSetting.
-            return;
+            return 0;
         }
 
         final Object lipSyncEffect = sites.trackLive2DModelLipSyncEffect().invoke(modelTrack);
@@ -195,11 +202,13 @@ final class CreateSceneFromSoundsSceneBuilder {
         // The newly created CSceneSource has an empty CMutableSequence for ATTR_SOUND_LEVEL, so
         // per-frame mutableSequenceRemoveDoubleValueAuto calls are unnecessary. Write only even
         // frames (step 2) via unboxed primitive call sites to avoid boxing and varargs allocations.
+        int keyframesWritten = 0;
         final VerifiedMethodCallSite setDoubleValueAuto = sites.mutableSequenceSetDoubleValueAuto();
         if (preSampled != null && preSampled.offlineSampled()) {
             for (int frame = trackStart; frame <= trackEnd; frame += 2) {
                 final double level01 = preSampled.levelAt(frame, trackStart, soundStartFrame, fps);
                 setDoubleValueAuto.invokeVoid(valueData, frame, Double.isFinite(level01) ? level01 : 0.0);
+                keyframesWritten++;
             }
         } else {
             final Object nullProgress = sites.nullProgressMonitorCreate().construct();
@@ -216,6 +225,7 @@ final class CreateSceneFromSoundsSceneBuilder {
                 final double rawLevel = getLevel01.invokeDouble(soundLevel, sec);
                 final double level01 = Double.isFinite(rawLevel) ? rawLevel : 0.0;
                 setDoubleValueAuto.invokeVoid(valueData, frame, level01);
+                keyframesWritten++;
             }
         }
 
@@ -223,6 +233,7 @@ final class CreateSceneFromSoundsSceneBuilder {
         if (seqCompanion != null) {
             sites.mutableSequenceOptimizeCurve().invoke(seqCompanion, valueData, null);
         }
+        return keyframesWritten;
     }
 
     private static String stripExtension(final String fileName) {
@@ -234,5 +245,135 @@ final class CreateSceneFromSoundsSceneBuilder {
             return fileName;
         }
         return fileName.substring(0, dot);
+    }
+
+    static double snapshotSceneFps(
+            final GeneratedCreateSceneFromSoundsCallSites sites, final Object animation, final double defaultFps) {
+        final Object currentScene = sites.animationCurrentScene().invoke(animation);
+        if (currentScene == null) {
+            return defaultFps;
+        }
+        final Object movieInfo = sites.sceneMovieInfo().invoke(currentScene);
+        if (movieInfo == null) {
+            return defaultFps;
+        }
+        final Object rawFps = sites.movieInfoFps().invoke(movieInfo);
+        if (rawFps instanceof Number fpsNum && Double.isFinite(fpsNum.doubleValue()) && fpsNum.doubleValue() > 0.0) {
+            return fpsNum.doubleValue();
+        }
+        return defaultFps;
+    }
+
+    static void addBuiltScenes(
+            final GeneratedCreateSceneFromSoundsCallSites sites, final Object content, final List<Object> builtScenes) {
+        final int lastIndex = builtScenes.size() - 1;
+        for (int i = 0; i < builtScenes.size(); i++) {
+            final boolean openScene = i == lastIndex;
+            sites.animationContentAddScene().invoke(content, builtScenes.get(i), Boolean.valueOf(openScene));
+        }
+    }
+
+    static void refreshAnimationScenesAndDirty(
+            final GeneratedCreateSceneFromSoundsCallSites sites, final Object content) {
+        final Object completePack = sites.animationContentCompletePack().invoke(content);
+        if (completePack != null) {
+            final Object updateManager = sites.completePackUpdateManager().invoke(completePack);
+            if (updateManager != null) {
+                sites.updateManagerUpdateScene().invoke(updateManager, content);
+            }
+        }
+        sites.animationContentUpdateLastModified().invoke(content);
+    }
+
+    static void cancelOpenAnimationEdit(final GeneratedCreateSceneFromSoundsCallSites sites, final Object editMode) {
+        try {
+            if (Boolean.TRUE.equals(sites.sceneEditModeIsEditing().invoke(editMode))) {
+                sites.sceneEditModeEndEdit().invoke(editMode, Boolean.TRUE, null);
+            }
+        } catch (RuntimeException ignored) {
+            // Best-effort cleanup before reporting FAILED.
+        }
+    }
+
+    static Set<Object> snapshotSceneDocs(final GeneratedCreateSceneFromSoundsCallSites sites, final Object content) {
+        final Set<Object> snapshot = Collections.newSetFromMap(new IdentityHashMap<>());
+        final Object rawDocs = sites.animationContentSceneDocs().invoke(content);
+        if (rawDocs instanceof List<?> docs) {
+            snapshot.addAll(docs);
+        }
+        return snapshot;
+    }
+
+    static List<Object> collectAddedSceneDocs(
+            final GeneratedCreateSceneFromSoundsCallSites sites,
+            final Object content,
+            final Set<Object> existingSceneDocs) {
+        final Object rawDocs = sites.animationContentSceneDocs().invoke(content);
+        if (!(rawDocs instanceof List<?> currentDocs)) {
+            return List.of();
+        }
+        final List<Object> addedDocs = new ArrayList<>();
+        for (final Object doc : currentDocs) {
+            if (doc != null && !existingSceneDocs.contains(doc)) {
+                addedDocs.add(doc);
+            }
+        }
+        return addedDocs;
+    }
+
+    static void rollbackAddedSceneDocs(
+            final GeneratedCreateSceneFromSoundsCallSites sites,
+            final Object content,
+            final Set<Object> existingSceneDocs) {
+        try {
+            final List<Object> addedDocs = collectAddedSceneDocs(sites, content, existingSceneDocs);
+            for (int i = addedDocs.size() - 1; i >= 0; i--) {
+                sites.animationContentDeleteScene().invoke(content, addedDocs.get(i));
+            }
+        } catch (RuntimeException ignored) {
+            // Best-effort rollback before reporting FAILED.
+        }
+    }
+
+    static Set<Object> snapshotResourceEntries(
+            final GeneratedCreateSceneFromSoundsCallSites sites, final Object resourceManager) {
+        final Set<Object> snapshot = Collections.newSetFromMap(new IdentityHashMap<>());
+        final Object rawEntries = sites.resourceManagerRefList().invoke(resourceManager);
+        if (rawEntries instanceof List<?> entries) {
+            snapshot.addAll(entries);
+        }
+        return snapshot;
+    }
+
+    static List<Object> collectAddedResourceEntries(
+            final GeneratedCreateSceneFromSoundsCallSites sites,
+            final Object resourceManager,
+            final Set<Object> existingEntries) {
+        final Object rawEntries = sites.resourceManagerRefList().invoke(resourceManager);
+        if (!(rawEntries instanceof List<?> currentEntries)) {
+            return List.of();
+        }
+        final List<Object> addedEntries = new ArrayList<>();
+        for (final Object entry : currentEntries) {
+            if (entry != null && !existingEntries.contains(entry)) {
+                addedEntries.add(entry);
+            }
+        }
+        return addedEntries;
+    }
+
+    static void rollbackAddedResourceEntries(
+            final GeneratedCreateSceneFromSoundsCallSites sites,
+            final Object resourceManager,
+            final Object rootGroup,
+            final Set<Object> existingEntries) {
+        try {
+            final List<Object> addedEntries = collectAddedResourceEntries(sites, resourceManager, existingEntries);
+            for (int i = addedEntries.size() - 1; i >= 0; i--) {
+                sites.resourceGroupRemove().invoke(rootGroup, addedEntries.get(i));
+            }
+        } catch (RuntimeException ignored) {
+            // Best-effort rollback before reporting FAILED.
+        }
     }
 }

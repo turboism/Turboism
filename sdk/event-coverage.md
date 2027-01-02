@@ -119,6 +119,33 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   observation phases require `turboism.cubism.model.observe` and the
   synchronous `BeforeVeto` state requires
   `turboism.cubism.animation-resource.intercept`.
+- `sdk.cubism.animation.AnimationTimelineLifecycleEvent` — animation timeline
+  write operations across document, scene, track, attribute, and form-animation
+  scopes (`CREATE_SCENE`, `DUPLICATE_SCENE`, `REORDER_SCENE`, `DELETE_SCENE`,
+  `SET_DOCUMENT_SETTINGS`, `SEEK_PLAYHEAD`, `ACTIVATE_SCENE`, `RENAME_SCENE`,
+  `SET_SCENE_PROPERTY`, `SET_MARKER`, `REMOVE_MARKER`, `ADD_TRACK`,
+  `REMOVE_TRACK`, `REORDER_TRACK`, `APPLY_TEMPLATE`, `APPLY_KEYFRAME_BATCH`,
+  `RETIME_SELECTION`, `PASTE_KEYS_WITH_CURVES`, `APPLY_CYCLIC_PHASE_OFFSET`,
+  `SET_TRACK_PROPERTY`, `SHIFT_TRACK`, `ADD_CHILD_TRACK`, `MOVE_CHILD_TRACK`,
+  `REMOVE_CHILD_TRACK`, `BIND_TRACK_ASSET`, `SET_TEXT_STYLE`,
+  `SET_USER_DATA_EVENT`, `REMOVE_USER_DATA_EVENT`, `SET_PARAMETER_KEYFRAMES`,
+  `SET_TRACK_EFFECT`, `SET_SCENE_TRACK_SETTING`, `UPDATE_TEMP_MOTION_SYNC`,
+  `SET_ATTRIBUTE_PROPERTY`, `SET_KEYFRAME`, `SET_KEYFRAMES_BATCH`,
+  `REMOVE_KEYFRAME`, `OFFSET_KEYFRAMES`, `SCALE_KEYFRAME_TIMES`,
+  `QUANTIZE_KEYFRAMES`, `COPY_KEYFRAMES`, `APPLY_CURVE_TYPE`,
+  `SET_BEZIER_HANDLES`, `SET_POINT_CORNER`, `SET_FADE_MILLIS`,
+  `BAKE_EVALUATED_KEYFRAMES`, `CREATE_FORM_KEYFRAME`, `UPDATE_FORM_KEYFRAME`,
+  `REMOVE_FORM_KEYFRAME`, `RESET_FORM_KEYFRAME`); the observation phases
+  require `turboism.cubism.model.observe` and the synchronous `BeforeVeto`
+  state requires `turboism.cubism.animation-timeline.intercept`.
+- `sdk.cubism.animation.AnimationBakeLifecycleEvent` — animation effect and
+  MotionSync baking (`LIP_SYNC_KEYFRAMES`, `LIP_SYNC_TO_PARAMETERS`,
+  `EYE_BLINK_TO_PARAMETERS`, `MOTION_SYNC_MODEL_BAKE`,
+  `MOTION_SYNC_TRACK_BAKE`, `EFFECT_PARAMETER_GROUPS_REPLACE`,
+  `MOTION_SYNC_SETTINGS_REPLACE`, `CREATE_SCENE_FROM_SOUNDS`) in `SYNC` and
+  `ASYNC` modes; the observation phases require `turboism.cubism.model.observe`
+  and the synchronous `BeforeVeto` state requires
+  `turboism.cubism.animation-bake.intercept`.
 - `sdk.cubism.event.AnimationParameterGroupLifecycleEvent` — animation parameter
   group property edits (`SET_SHY_MODE`, `SET_FREEZE_MODE`, `SET_EXPANDED`),
   parameter-group native non-destructive frame-step edits
@@ -346,6 +373,8 @@ synchronous subtypes.
   `MeshEditLifecycleEvent.BeforeVeto`,
   `PsdTextureReplaceLifecycleEvent.BeforeVeto`,
   `AnimationResourceLifecycleEvent.BeforeVeto`,
+  `AnimationTimelineLifecycleEvent.BeforeVeto`,
+  `AnimationBakeLifecycleEvent.BeforeVeto`,
   `ParameterControllerLifecycleEvent.BeforeVeto`,
   `ParameterStructureLifecycleEvent.BeforeVeto`,
   `ShapeCopyPasteLifecycleEvent.BeforeVeto`,
@@ -370,10 +399,12 @@ synchronous subtypes.
   via `publishRuntimeSync` so both Java and Python subscribers complete before
   editor exit or file operations settle, with bounded timeout and
   shutdown/unload deadlock protection for Python callbacks.
-- **Synchronous read-only observations (`SYNCHRONOUS_OBSERVATION`, 28 types)**:
+- **Synchronous read-only observations (`SYNCHRONOUS_OBSERVATION`, 30 types)**:
   Immutable observational `Before` records — `ActionInvocationEvent.Before`,
+  `AnimationBakeLifecycleEvent.Before`,
   `AnimationParameterBookmarkLifecycleEvent.Before`,
   `AnimationResourceLifecycleEvent.Before`,
+  `AnimationTimelineLifecycleEvent.Before`,
   `AppearanceChangedEvent.Before`, `ArtMeshMirrorLifecycleEvent.Before`,
   `AuthoringTransactionLifecycleEvent.Before`,
   `BackupLifecycleEvent.Before`, `CubismOperationLifecycleEvent.Before`,
@@ -466,7 +497,12 @@ synchronous subtypes.
   and `REIMPORT_PSD_REPLACE_RAW_IMAGES`;
   `AnimationResourceLifecycleEvent.BeforeVeto` covers `REPLACE_MODEL`,
   `REPLACE_MODEL_RESOURCE`, `RENAME_RESOURCE`, `RELINK_RESOURCE`,
-  `CREATE_GROUP`, `RENAME_GROUP`, `MOVE_ENTRY`, and `REMOVE_GROUP`; and
+  `CREATE_GROUP`, `RENAME_GROUP`, `MOVE_ENTRY`, and `REMOVE_GROUP`;
+  `AnimationTimelineLifecycleEvent.BeforeVeto` covers document, scene, track,
+  attribute, and form-animation timeline write operations;
+  `AnimationBakeLifecycleEvent.BeforeVeto` covers LipSync/EyeBlink/MotionSync
+  bakes, Effect/MotionSync settings replacement, and
+  `CREATE_SCENE_FROM_SOUNDS`;
   `ParameterControllerLifecycleEvent.BeforeVeto` covers `UPSERT_POINT`,
   `MOVE_POINT`, `REMOVE_POINT`, `UPSERT_CONTROLLER`, `REMOVE_CONTROLLER`,
   `CONVERT_TO_LINE_CONTROLLER`, `SPLIT_LINE_CONTROLLER`,
@@ -522,6 +558,8 @@ synchronous subtypes.
   `turboism.cubism.mesh-edit.intercept`,
   `turboism.cubism.psd-replace.intercept`,
   `turboism.cubism.animation-resource.intercept`,
+  `turboism.cubism.animation-timeline.intercept`,
+  `turboism.cubism.animation-bake.intercept`,
   `turboism.cubism.parameter-structure.intercept`,
   `turboism.cubism.shape-copy-paste.intercept`,
   `turboism.cubism.animation-parameter-bookmark.intercept`,

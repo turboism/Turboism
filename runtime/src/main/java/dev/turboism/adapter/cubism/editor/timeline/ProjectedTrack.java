@@ -6,8 +6,8 @@ import static dev.turboism.adapter.cubism.editor.timeline.TimelineTrackBindingSu
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.ow.MotionSyncBakeCommitTarget;
 import dev.turboism.adapter.cubism.editor.timeline.shift.ProjectedTrackShiftSupport;
-import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
+import dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationEyeBlinkEffect;
@@ -26,19 +26,15 @@ import dev.turboism.sdk.cubism.model.MotionSyncSettings;
 import dev.turboism.sdk.cubism.model.ParameterControllers;
 import dev.turboism.sdk.cubism.model.Point2;
 import java.io.File;
-import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
-import java.util.IdentityHashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
-import java.util.Set;
 import java.util.concurrent.CompletionStage;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 final class ProjectedTrack
         implements AnimationTrack, MotionSyncBakeCommitTarget, DeferredSemanticLifecycleScope.VetoGuarded {
@@ -217,15 +213,25 @@ final class ProjectedTrack
                 throw new IllegalStateException("Text track has no TextLayer: " + guid);
             }
             final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-            core.write(
-                    sceneDocument,
-                    trackSource,
-                    "Turboism: Set Track Text Style",
+            runTrackWrite(
+                    AnimationTimelineLifecycleEvent.Operation.SET_TRACK_TEXT_CONTENT,
+                    OptionalInt.empty(),
+                    OptionalInt.empty(),
                     () -> {
-                        applyTextStyleToLayer(core, textLayer, style);
-                        core.handles().trackCurve().trackSourceSetDirty().invoke(trackSource);
-                    },
-                    () -> matchesTextStyle(core, textLayer, style));
+                        core.write(
+                                sceneDocument,
+                                trackSource,
+                                "Turboism: Set Track Text Style",
+                                () -> {
+                                    applyTextStyleToLayer(core, textLayer, style);
+                                    core.handles()
+                                            .trackCurve()
+                                            .trackSourceSetDirty()
+                                            .invoke(trackSource);
+                                },
+                                () -> matchesTextStyle(core, textLayer, style));
+                        return null;
+                    });
             return null;
         });
     }
@@ -256,17 +262,17 @@ final class ProjectedTrack
 
     @Override
     public List<AnimationParameterGroup> parameterGroups() {
-        return ProjectedTrackParameterGroupSupport.parameterGroups(this);
+        return ProjectedTrackWriteSupport.ParameterGroupSupport.parameterGroups(this);
     }
 
     @Override
     public Optional<AnimationAttribute> visualFrameStepAttribute() {
-        return ProjectedTrackParameterGroupSupport.visualFrameStepAttribute(this);
+        return ProjectedTrackWriteSupport.ParameterGroupSupport.visualFrameStepAttribute(this);
     }
 
     @Override
     public void setVisualFrameStepAttribute(final AnimationAttribute attribute) {
-        ProjectedTrackParameterGroupSupport.setVisualFrameStepAttribute(this, attribute);
+        ProjectedTrackWriteSupport.ParameterGroupSupport.setVisualFrameStepAttribute(this, attribute);
     }
 
     @Override
@@ -280,6 +286,9 @@ final class ProjectedTrack
             throw new IllegalArgumentException("user data event value must be non-blank");
         }
         editTrack(
+                AnimationTimelineLifecycleEvent.Operation.SET_TRACK_USER_DATA,
+                OptionalInt.of(frame),
+                OptionalInt.of(frame),
                 "Turboism: Set Track User Data Event",
                 () -> {
                     final HashMap<Integer, String> updated = copyUserData();
@@ -292,6 +301,9 @@ final class ProjectedTrack
     @Override
     public void removeUserDataEvent(final int frame) {
         editTrack(
+                AnimationTimelineLifecycleEvent.Operation.SET_TRACK_USER_DATA,
+                OptionalInt.of(frame),
+                OptionalInt.of(frame),
                 "Turboism: Remove Track User Data Event",
                 () -> {
                     final HashMap<Integer, String> updated = copyUserData();
@@ -307,6 +319,7 @@ final class ProjectedTrack
             throw new IllegalArgumentException("track name must be non-blank");
         }
         editTrack(
+                AnimationTimelineLifecycleEvent.Operation.SET_TRACK_NAME,
                 "Turboism: Rename Track",
                 () -> core.handles().trackCurve().trackSourceSetName().invoke(trackSource, newName),
                 () -> newName.equals(
@@ -320,22 +333,46 @@ final class ProjectedTrack
 
     @Override
     public void shiftBy(final int deltaFrames) {
-        ProjectedTrackShiftSupport.shiftBy(shiftContext(), deltaFrames, true);
+        shiftBy(deltaFrames, true);
     }
 
     @Override
     public void shiftBy(final int deltaFrames, final boolean includeChildren) {
-        ProjectedTrackShiftSupport.shiftBy(shiftContext(), deltaFrames, includeChildren);
+        EditorHostThread.dispatch("Cubism animation track shift", () -> {
+            core.requireWriteAuthorization();
+            core.requireCurrent();
+            runTrackWrite(
+                    AnimationTimelineLifecycleEvent.Operation.SHIFT_TRACK,
+                    OptionalInt.of(startFrame),
+                    OptionalInt.of(startFrame + deltaFrames),
+                    () -> {
+                        ProjectedTrackShiftSupport.shiftBy(shiftContext(), deltaFrames, includeChildren);
+                        return null;
+                    });
+            return null;
+        });
     }
 
     @Override
     public void shiftStartFrame(final int newStartFrame) {
-        ProjectedTrackShiftSupport.shiftStartFrame(shiftContext(), newStartFrame, true);
+        shiftStartFrame(newStartFrame, true);
     }
 
     @Override
     public void shiftStartFrame(final int newStartFrame, final boolean includeChildren) {
-        ProjectedTrackShiftSupport.shiftStartFrame(shiftContext(), newStartFrame, includeChildren);
+        EditorHostThread.dispatch("Cubism animation track shift", () -> {
+            core.requireWriteAuthorization();
+            core.requireCurrent();
+            runTrackWrite(
+                    AnimationTimelineLifecycleEvent.Operation.SHIFT_TRACK_START_FRAME,
+                    OptionalInt.of(startFrame),
+                    OptionalInt.of(newStartFrame),
+                    () -> {
+                        ProjectedTrackShiftSupport.shiftStartFrame(shiftContext(), newStartFrame, includeChildren);
+                        return null;
+                    });
+            return null;
+        });
     }
 
     private ProjectedTrackShiftSupport.ShiftContext shiftContext() {
@@ -371,6 +408,9 @@ final class ProjectedTrack
             throw new IllegalArgumentException("durationFrames must be > 0");
         }
         editTrack(
+                AnimationTimelineLifecycleEvent.Operation.SET_TRACK_DURATION,
+                OptionalInt.of(startFrame),
+                OptionalInt.of(startFrame + newDurationFrames),
                 "Turboism: Set Track Duration",
                 () -> core.handles().trackCurve().trackSourceSetDuration().invoke(trackSource, newDurationFrames),
                 () -> core.intValue(
@@ -385,6 +425,7 @@ final class ProjectedTrack
     @Override
     public void setVisible(final boolean newVisible) {
         editTrack(
+                AnimationTimelineLifecycleEvent.Operation.SET_TRACK_VISIBLE,
                 "Turboism: Set Track Visibility",
                 () -> core.handles().trackCurve().trackSourceSetVisible().invoke(trackSource, newVisible),
                 () -> core.flag(
@@ -396,6 +437,7 @@ final class ProjectedTrack
     @Override
     public void setEditable(final boolean newEditable) {
         editTrack(
+                AnimationTimelineLifecycleEvent.Operation.SET_TRACK_LOCKED,
                 "Turboism: Set Track Editability",
                 () -> core.handles().trackCurve().trackSourceSetEditable().invoke(trackSource, newEditable),
                 () -> core.flag(
@@ -410,6 +452,7 @@ final class ProjectedTrack
     @Override
     public void setMuted(final boolean newMuted) {
         editTrack(
+                AnimationTimelineLifecycleEvent.Operation.SET_TRACK_MUTE,
                 "Turboism: Set Track Mute",
                 () -> core.handles().trackCurve().trackSourceSetMute().invoke(trackSource, newMuted),
                 () -> core.flag(
@@ -421,6 +464,7 @@ final class ProjectedTrack
     @Override
     public void setRepeat(final boolean newRepeat) {
         editTrack(
+                AnimationTimelineLifecycleEvent.Operation.SET_TRACK_DURATION,
                 "Turboism: Set Track Repeat",
                 () -> core.handles().trackCurve().trackSourceSetRepeat().invoke(trackSource, newRepeat),
                 () -> core.flag(
@@ -432,6 +476,7 @@ final class ProjectedTrack
     @Override
     public void setGuide(final boolean newGuide) {
         editTrack(
+                AnimationTimelineLifecycleEvent.Operation.SET_TRACK_SHY,
                 "Turboism: Set Track Guide",
                 () -> core.handles().trackCurve().trackSourceSetGuide().invoke(trackSource, newGuide),
                 () -> core.flag(
@@ -453,6 +498,7 @@ final class ProjectedTrack
     @Override
     public void setSoloSwitch(final boolean soloSwitch) {
         editTrack(
+                AnimationTimelineLifecycleEvent.Operation.SET_TRACK_SOLO,
                 "Turboism: Set Track Solo Switch",
                 () -> core.handles().trackCurve().trackSourceSetSoloSwitch().invoke(trackSource, soloSwitch),
                 () -> core.flag(
@@ -487,6 +533,9 @@ final class ProjectedTrack
     @Override
     public void setInternalOffset(final int internalOffset) {
         editTrack(
+                AnimationTimelineLifecycleEvent.Operation.SET_TRACK_OFFSET_FRAME,
+                OptionalInt.of(internalOffset),
+                OptionalInt.empty(),
                 "Turboism: Set Track Internal Offset",
                 () -> core.handles().trackCurve().trackSourceSetInternalOffset().invoke(trackSource, internalOffset),
                 () -> core.intValue(
@@ -514,30 +563,42 @@ final class ProjectedTrack
         EditorHostThread.dispatch("Cubism animation track write", () -> {
             core.requireWriteAuthorization();
             core.requireCurrent();
-            final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-            final Point2 previous = core.point2Value(
-                    core.handles().trackCurve().trackSourceOriginPoint().invoke(trackSource),
-                    "Editor animation track origin point");
-            core.writeWithLambdaUndo(
-                    sceneDocument,
-                    trackSource,
-                    "Turboism: Set Track Origin Point",
-                    () -> core.handles()
-                            .trackCurve()
-                            .trackSourceSetOriginPoint()
-                            .invoke(trackSource, core.vector2(previous)),
-                    () -> core.handles()
-                            .trackCurve()
-                            .trackSourceSetOriginPoint()
-                            .invoke(trackSource, core.vector2(originPoint)),
-                    () -> core.handles()
-                            .trackCurve()
-                            .trackSourceSetOriginPoint()
-                            .invoke(trackSource, core.vector2(originPoint)),
-                    () -> originPoint.equals(core.point2Value(
-                            core.handles().trackCurve().trackSourceOriginPoint().invoke(trackSource),
-                            "Editor animation track origin point")));
-            return null;
+            return runTrackWrite(
+                    AnimationTimelineLifecycleEvent.Operation.SET_TRACK_OFFSET_FRAME,
+                    OptionalInt.empty(),
+                    OptionalInt.empty(),
+                    () -> {
+                        final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+                        final Point2 previous = core.point2Value(
+                                core.handles()
+                                        .trackCurve()
+                                        .trackSourceOriginPoint()
+                                        .invoke(trackSource),
+                                "Editor animation track origin point");
+                        core.writeWithLambdaUndo(
+                                sceneDocument,
+                                trackSource,
+                                "Turboism: Set Track Origin Point",
+                                () -> core.handles()
+                                        .trackCurve()
+                                        .trackSourceSetOriginPoint()
+                                        .invoke(trackSource, core.vector2(previous)),
+                                () -> core.handles()
+                                        .trackCurve()
+                                        .trackSourceSetOriginPoint()
+                                        .invoke(trackSource, core.vector2(originPoint)),
+                                () -> core.handles()
+                                        .trackCurve()
+                                        .trackSourceSetOriginPoint()
+                                        .invoke(trackSource, core.vector2(originPoint)),
+                                () -> originPoint.equals(core.point2Value(
+                                        core.handles()
+                                                .trackCurve()
+                                                .trackSourceOriginPoint()
+                                                .invoke(trackSource),
+                                        "Editor animation track origin point")));
+                        return null;
+                    });
         });
     }
 
@@ -558,25 +619,34 @@ final class ProjectedTrack
             core.requireWriteAuthorization();
             core.requireCurrent();
             requireGroupTrack();
-            final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-            final Object created = createTrack(core, sceneSource, childKind, childName, false);
-            final int insertIndex = core.list(
-                            core.handles().trackCurve().trackGroupChildren().invoke(trackSource),
-                            "Editor animation group track children")
-                    .size();
-            core.write(
-                    sceneDocument,
-                    trackSource,
-                    childKind == AnimationTrackKind.GROUP
-                            ? "Turboism: Add Child Group Track"
-                            : "Turboism: Add Child Animation Track",
-                    () -> core.handles()
-                            .trackCurve()
-                            .trackGroupAddChild()
-                            .invoke(trackSource, created, insertIndex, Boolean.TRUE),
-                    () -> containsTrack(core, trackSource, created)
-                            && verifyTrackDefaultInvariants(core, created, childKind));
-            return projector.track(created, sceneSource, fileContent, 1);
+            return runTrackWrite(
+                    ProjectedTrackWriteSupport.createTrackOperation(childKind),
+                    OptionalInt.empty(),
+                    OptionalInt.empty(),
+                    () -> {
+                        final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+                        final Object created = createTrack(core, sceneSource, childKind, childName, false);
+                        final int insertIndex = core.list(
+                                        core.handles()
+                                                .trackCurve()
+                                                .trackGroupChildren()
+                                                .invoke(trackSource),
+                                        "Editor animation group track children")
+                                .size();
+                        core.write(
+                                sceneDocument,
+                                trackSource,
+                                childKind == AnimationTrackKind.GROUP
+                                        ? "Turboism: Add Child Group Track"
+                                        : "Turboism: Add Child Animation Track",
+                                () -> core.handles()
+                                        .trackCurve()
+                                        .trackGroupAddChild()
+                                        .invoke(trackSource, created, insertIndex, Boolean.TRUE),
+                                () -> containsTrack(core, trackSource, created)
+                                        && verifyTrackDefaultInvariants(core, created, childKind));
+                        return projector.track(created, sceneSource, fileContent, 1);
+                    });
         });
     }
 
@@ -597,26 +667,36 @@ final class ProjectedTrack
             core.requireCurrent();
             requireGroupTrack();
             requireBindableSceneReference(core, fileContent, sceneSource, childKind, binding);
-            final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-            final Object created = createTrack(core, sceneSource, childKind, childName, true);
-            final int insertIndex = core.list(
-                            core.handles().trackCurve().trackGroupChildren().invoke(trackSource),
-                            "Editor animation group track children")
-                    .size();
-            core.write(
-                    sceneDocument,
-                    trackSource,
-                    "Turboism: Add Bound Child Animation Track",
+            return runTrackWrite(
+                    ProjectedTrackWriteSupport.createTrackOperation(childKind),
+                    OptionalInt.empty(),
+                    OptionalInt.empty(),
                     () -> {
-                        applyTrackAssetBinding(core, sceneSource, created, childKind, binding, resolvedFile, true);
-                        core.handles()
-                                .trackCurve()
-                                .trackGroupAddChild()
-                                .invoke(trackSource, created, insertIndex, Boolean.TRUE);
-                    },
-                    () -> containsTrack(core, trackSource, created)
-                            && verifyTrackAssetBinding(core, created, childKind, binding));
-            return projector.track(created, sceneSource, fileContent, 1);
+                        final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+                        final Object created = createTrack(core, sceneSource, childKind, childName, true);
+                        final int insertIndex = core.list(
+                                        core.handles()
+                                                .trackCurve()
+                                                .trackGroupChildren()
+                                                .invoke(trackSource),
+                                        "Editor animation group track children")
+                                .size();
+                        core.write(
+                                sceneDocument,
+                                trackSource,
+                                "Turboism: Add Bound Child Animation Track",
+                                () -> {
+                                    applyTrackAssetBinding(
+                                            core, sceneSource, created, childKind, binding, resolvedFile, true);
+                                    core.handles()
+                                            .trackCurve()
+                                            .trackGroupAddChild()
+                                            .invoke(trackSource, created, insertIndex, Boolean.TRUE);
+                                },
+                                () -> containsTrack(core, trackSource, created)
+                                        && verifyTrackAssetBinding(core, created, childKind, binding));
+                        return projector.track(created, sceneSource, fileContent, 1);
+                    });
         });
     }
 
@@ -629,14 +709,21 @@ final class ProjectedTrack
             core.requireWriteAuthorization();
             core.requireCurrent();
             requireBindableSceneReference(core, fileContent, sceneSource, kind, binding);
-            final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-            core.write(
-                    sceneDocument,
-                    trackSource,
-                    "Turboism: Bind Track Asset",
-                    () -> applyTrackAssetBinding(core, sceneSource, trackSource, kind, binding, resolvedFile, false),
-                    () -> verifyTrackAssetBinding(core, trackSource, kind, binding));
-            return null;
+            return runTrackWrite(
+                    AnimationTimelineLifecycleEvent.Operation.SET_SCENE_MODEL_TRACK_BINDINGS,
+                    OptionalInt.empty(),
+                    OptionalInt.empty(),
+                    () -> {
+                        final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+                        core.write(
+                                sceneDocument,
+                                trackSource,
+                                "Turboism: Bind Track Asset",
+                                () -> applyTrackAssetBinding(
+                                        core, sceneSource, trackSource, kind, binding, resolvedFile, false),
+                                () -> verifyTrackAssetBinding(core, trackSource, kind, binding));
+                        return null;
+                    });
         });
     }
 
@@ -652,10 +739,21 @@ final class ProjectedTrack
             core.requireWriteAuthorization();
             core.requireCurrent();
             requireGroupTrack();
-            final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-            reorderChildInGroup(
-                    core, sceneDocument, trackSource, childTrackGuid, targetIndex, "Turboism: Move Child Track");
-            return null;
+            return runTrackWrite(
+                    AnimationTimelineLifecycleEvent.Operation.REORDER_TRACK,
+                    OptionalInt.empty(),
+                    OptionalInt.empty(),
+                    () -> {
+                        final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+                        reorderChildInGroup(
+                                core,
+                                sceneDocument,
+                                trackSource,
+                                childTrackGuid,
+                                targetIndex,
+                                "Turboism: Move Child Track");
+                        return null;
+                    });
         });
     }
 
@@ -673,157 +771,87 @@ final class ProjectedTrack
             if (child == null) {
                 throw new IllegalArgumentException("Child animation track not found: " + childTrackGuid);
             }
-            core.write(
-                    sceneDocument,
-                    trackSource,
-                    "Turboism: Remove Child Track",
-                    () -> core.handles().trackCurve().trackGroupRemoveChild().invoke(trackSource, child, Boolean.TRUE),
-                    () -> !containsTrack(core, trackSource, child));
-            return null;
+            return runTrackWrite(
+                    AnimationTimelineLifecycleEvent.Operation.DELETE_TRACK,
+                    OptionalInt.empty(),
+                    OptionalInt.empty(),
+                    () -> {
+                        core.write(
+                                sceneDocument,
+                                trackSource,
+                                "Turboism: Remove Child Track",
+                                () -> core.handles()
+                                        .trackCurve()
+                                        .trackGroupRemoveChild()
+                                        .invoke(trackSource, child, Boolean.TRUE),
+                                () -> !containsTrack(core, trackSource, child));
+                        return null;
+                    });
         });
     }
 
     @Override
     public int setParameterKeyframes(
             final Map<ParameterId, Map<Integer, Double>> parameterKeyframes, final OptionalInt durationFrames) {
-        Objects.requireNonNull(parameterKeyframes, "parameterKeyframes");
-        Objects.requireNonNull(durationFrames, "durationFrames");
-        if (durationFrames.isPresent() && durationFrames.getAsInt() <= 0) {
-            throw new IllegalArgumentException("durationFrames must be > 0");
-        }
-        final Map<ParameterId, Map<Integer, Double>> validated = new LinkedHashMap<>(parameterKeyframes.size());
-        for (final Map.Entry<ParameterId, Map<Integer, Double>> entry : parameterKeyframes.entrySet()) {
-            final ParameterId paramId = Objects.requireNonNull(entry.getKey(), "parameterId");
-            final Map<Integer, Double> frames = Objects.requireNonNull(entry.getValue(), "keyframes");
-            final Map<Integer, Double> frameCopy = new LinkedHashMap<>(frames.size());
-            for (final Map.Entry<Integer, Double> kf : frames.entrySet()) {
-                final Integer frame = Objects.requireNonNull(kf.getKey(), "frame");
-                final Double value = Objects.requireNonNull(kf.getValue(), "value");
-                if (!Double.isFinite(value)) {
-                    throw new IllegalArgumentException("keyframe value must be finite");
-                }
-                frameCopy.put(frame, value);
-            }
-            validated.put(paramId, frameCopy);
-        }
-        return EditorHostThread.dispatch(
-                "Cubism animation track batch keyframe write",
-                () -> setParameterKeyframesOnEdt(validated, durationFrames));
+        return ProjectedTrackWriteSupport.setParameterKeyframes(this, parameterKeyframes, durationFrames);
     }
 
-    private int setParameterKeyframesOnEdt(
-            final Map<ParameterId, Map<Integer, Double>> parameterKeyframes, final OptionalInt durationFrames) {
-        core.requireWriteAuthorization();
-        core.requireCurrent();
-        final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-
-        final AnimationBakingBridge.SessionToken token =
-                AnimationBakingBridge.enterBakeSession(trackSource, AnimationBakingBridge.BakeKind.SCENE_BAKE);
-        try {
-            final Map<ParameterId, ProjectedAttribute> attrsByParam = new LinkedHashMap<>();
-            for (final AnimationAttribute attr : attributes) {
-                if (attr instanceof ProjectedAttribute projected) {
-                    projected.parameterId().ifPresent(paramId -> attrsByParam.putIfAbsent(paramId, projected));
-                }
-            }
-
-            final List<Map.Entry<ProjectedAttribute, Map<Integer, Double>>> matched = new ArrayList<>();
-            final List<Object> undoTargets = new ArrayList<>();
-            final IdentityHashMap<Object, Boolean> seenTargets = new IdentityHashMap<>();
-            if (durationFrames.isPresent()) {
-                undoTargets.add(trackSource);
-                seenTargets.put(trackSource, Boolean.TRUE);
-            }
-            for (final Map.Entry<ParameterId, Map<Integer, Double>> entry : parameterKeyframes.entrySet()) {
-                final Map<Integer, Double> frames = entry.getValue();
-                if (frames.isEmpty()) {
-                    continue;
-                }
-                final ProjectedAttribute attr = AnimationBakingBridge.resolveParameterTrack(
-                        trackSource, entry.getKey(), () -> attrsByParam.get(entry.getKey()));
-                if (attr == null) {
-                    continue;
-                }
-                attr.validateScalarWritable();
-                matched.add(Map.entry(attr, frames));
-                final Object nativeAttr =
-                        AnimationBakingBridge.resolveCurveBuilder(trackSource, attr, attr::nativeAttribute);
-                if (seenTargets.putIfAbsent(nativeAttr, Boolean.TRUE) == null) {
-                    undoTargets.add(nativeAttr);
-                }
-            }
-
-            if (undoTargets.isEmpty()) {
-                return 0;
-            }
-
-            final int[] written = {0};
-            core.writeBatch(
-                    sceneDocument,
-                    undoTargets,
-                    "Turboism: Set Track Parameter Keyframes",
-                    () -> {
-                        if (durationFrames.isPresent()) {
-                            core.handles()
-                                    .trackCurve()
-                                    .trackSourceSetDuration()
-                                    .invoke(trackSource, durationFrames.getAsInt());
-                        }
-                        for (final Map.Entry<ProjectedAttribute, Map<Integer, Double>> entry : matched) {
-                            final Object nativeAttr = AnimationBakingBridge.resolveCurveBuilder(
-                                    trackSource, entry.getKey(), entry.getKey()::nativeAttribute);
-                            for (final Map.Entry<Integer, Double> kf :
-                                    entry.getValue().entrySet()) {
-                                core.handles()
-                                        .trackCurve()
-                                        .attrSetValueAuto()
-                                        .invoke(nativeAttr, kf.getKey(), kf.getValue());
-                                written[0]++;
-                            }
-                        }
-                    },
-                    () -> {
-                        if (durationFrames.isPresent()
-                                && core.intValue(
-                                                core.handles()
-                                                        .trackCurve()
-                                                        .trackSourceDuration()
-                                                        .invoke(trackSource),
-                                                "Editor animation track duration")
-                                        != durationFrames.getAsInt()) {
-                            return false;
-                        }
-                        final IdentityHashMap<Object, Set<Integer>> actualFramesByNativeAttr = new IdentityHashMap<>();
-                        for (final Map.Entry<ProjectedAttribute, Map<Integer, Double>> entry : matched) {
-                            final Map<Integer, Double> expectedFrames = entry.getValue();
-                            if (expectedFrames.isEmpty()) {
-                                continue;
-                            }
-                            final ProjectedAttribute attr = entry.getKey();
-                            final Set<Integer> actualFrameSet = actualFramesByNativeAttr.computeIfAbsent(
-                                    attr.nativeAttribute(),
-                                    nativeAttr -> new HashSet<>(core.keyframeFrames(nativeAttr)));
-                            for (final Map.Entry<Integer, Double> kf : expectedFrames.entrySet()) {
-                                if (!attr.matchesScalarKeyframe(actualFrameSet, kf.getKey(), kf.getValue())) {
-                                    return false;
-                                }
-                            }
-                        }
-                        return true;
-                    });
-            return written[0];
-        } finally {
-            AnimationBakingBridge.exitBakeSession(token);
+    Optional<String> resolveSceneGuidOnEdt() {
+        if (core.timelineEvents()
+                        == dev.turboism.adapter.cubism.editor.transaction.AnimationTimelineLifecycleEvents.NO_OP
+                && core.bakeEvents()
+                        == dev.turboism.adapter.cubism.editor.transaction.AnimationBakeLifecycleEvents.NO_OP) {
+            return Optional.empty();
         }
+        return Optional.of(core.guidValue(
+                core.handles().animation().sceneSourceGuid().invoke(sceneSource), "Editor animation scene guid"));
     }
 
-    void editTrack(final String label, final Runnable mutation, final BooleanSupplier verifyApplied) {
+    <T> T runTrackWrite(
+            final AnimationTimelineLifecycleEvent.Operation operation,
+            final OptionalInt startFrame,
+            final OptionalInt endFrame,
+            final Supplier<T> action) {
+        if (core.timelineEvents()
+                == dev.turboism.adapter.cubism.editor.transaction.AnimationTimelineLifecycleEvents.NO_OP) {
+            return action.get();
+        }
+        return core.timelineEvents()
+                .execute(
+                        operation,
+                        AnimationTimelineLifecycleEvent.Scope.TRACK,
+                        guid,
+                        resolveSceneGuidOnEdt(),
+                        Optional.of(guid),
+                        Optional.empty(),
+                        startFrame,
+                        endFrame,
+                        action);
+    }
+
+    void editTrack(
+            final AnimationTimelineLifecycleEvent.Operation operation,
+            final String label,
+            final Runnable mutation,
+            final BooleanSupplier verifyApplied) {
+        editTrack(operation, OptionalInt.empty(), OptionalInt.empty(), label, mutation, verifyApplied);
+    }
+
+    void editTrack(
+            final AnimationTimelineLifecycleEvent.Operation operation,
+            final OptionalInt startFrame,
+            final OptionalInt endFrame,
+            final String label,
+            final Runnable mutation,
+            final BooleanSupplier verifyApplied) {
         EditorHostThread.dispatch("Cubism animation track write", () -> {
             core.requireWriteAuthorization();
             core.requireCurrent();
-            final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-            core.write(sceneDocument, trackSource, label, mutation, verifyApplied);
-            return null;
+            return runTrackWrite(operation, startFrame, endFrame, () -> {
+                final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+                core.write(sceneDocument, trackSource, label, mutation, verifyApplied);
+                return null;
+            });
         });
     }
 
@@ -892,12 +920,12 @@ final class ProjectedTrack
 
     @Override
     public EffectParameterBakeResult bakeLipSyncToParameters(final boolean clearSourceEffect) {
-        return ProjectedTrackMotionSyncSupport.bakeEffectToParameters(this, true, clearSourceEffect);
+        return ProjectedTrackWriteSupport.bakeEffectToParameters(this, true, clearSourceEffect);
     }
 
     @Override
     public EffectParameterBakeResult bakeEyeBlinkToParameters(final boolean clearSourceEffect) {
-        return ProjectedTrackMotionSyncSupport.bakeEffectToParameters(this, false, clearSourceEffect);
+        return ProjectedTrackWriteSupport.bakeEffectToParameters(this, false, clearSourceEffect);
     }
 
     @Override

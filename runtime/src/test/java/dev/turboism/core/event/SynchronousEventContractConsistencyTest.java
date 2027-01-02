@@ -136,6 +136,8 @@ final class SynchronousEventContractConsistencyTest {
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.PsdTextureReplaceLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(dev.turboism.sdk.cubism.animation.AnimationBakeLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(
                 dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(
@@ -168,6 +170,8 @@ final class SynchronousEventContractConsistencyTest {
                 dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.AnimationParameterGroupLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.animation.AnimationBakeLifecycleEvent.Before.class,
                 dev.turboism.sdk.appearance.AppearanceChangedEvent.Before.class,
                 dev.turboism.sdk.cubism.modeling.ArtMeshMirrorLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent.Before.class,
@@ -373,6 +377,12 @@ final class SynchronousEventContractConsistencyTest {
         assertTrue(
                 coverageText.contains("`AnimationResourceLifecycleEvent.BeforeVeto`"),
                 "sdk/event-coverage.md must document AnimationResourceLifecycleEvent.BeforeVeto as cancellable");
+        assertTrue(
+                coverageText.contains("`AnimationTimelineLifecycleEvent.BeforeVeto`"),
+                "sdk/event-coverage.md must document AnimationTimelineLifecycleEvent.BeforeVeto as cancellable");
+        assertTrue(
+                coverageText.contains("`AnimationBakeLifecycleEvent.BeforeVeto`"),
+                "sdk/event-coverage.md must document AnimationBakeLifecycleEvent.BeforeVeto as cancellable");
         assertTrue(
                 coverageText.contains("`ParameterStructureLifecycleEvent.BeforeVeto`"),
                 "sdk/event-coverage.md must document ParameterStructureLifecycleEvent.BeforeVeto as cancellable");

@@ -1904,6 +1904,12 @@
       "eventType": "dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent$BeforeVeto",
       "permissions": [ "turboism.cubism.animation-resource.intercept" ]
     }, {
+      "eventType": "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.animation-timeline.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.animation.AnimationBakeLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.animation-bake.intercept" ]
+    }, {
       "eventType": "dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent$BeforeVeto",
       "permissions": [ "turboism.cubism.parameter-structure.intercept" ]
     }, {
@@ -2273,6 +2279,12 @@
       "permissions": [ "turboism.cubism.model.observe" ]
     }, {
       "eventType": "dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.animation.AnimationBakeLifecycleEvent",
       "permissions": [ "turboism.cubism.model.observe" ]
     }, {
       "eventType": "dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent",
@@ -2743,7 +2755,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_ATTRIBUTE",
         "subject": "PermissionCheckedEntityHooks.attributeSubjectId(delegate)"
       }
@@ -2753,7 +2765,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_ATTRIBUTE",
         "subject": "PermissionCheckedEntityHooks.attributeSubjectId(delegate)"
       }
@@ -2798,7 +2810,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_ATTRIBUTE",
         "subject": "PermissionCheckedEntityHooks.attributeSubjectId(delegate)"
       }
@@ -2813,7 +2825,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_ATTRIBUTE",
         "subject": "PermissionCheckedEntityHooks.attributeSubjectId(delegate)"
       }
@@ -2833,7 +2845,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_ATTRIBUTE",
         "subject": "PermissionCheckedEntityHooks.attributeSubjectId(delegate)"
       }
@@ -2848,7 +2860,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_ATTRIBUTE",
         "subject": "PermissionCheckedEntityHooks.attributeSubjectId(delegate)"
       }
@@ -2864,7 +2876,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_ATTRIBUTE",
         "subject": "PermissionCheckedEntityHooks.attributeSubjectId(delegate)"
       }
@@ -2874,7 +2886,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticWithOutcome",
+        "kind": "runVetoGuardedSemantic",
         "operation": "UPDATE_ANIMATION_ATTRIBUTE",
         "subject": "PermissionCheckedEntityHooks.attributeSubjectId(delegate)",
         "confirmedPredicate": "count -> count > 0"
@@ -2886,7 +2898,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_ATTRIBUTE",
         "subject": "PermissionCheckedEntityHooks.attributeSubjectId(delegate)"
       }
@@ -2897,7 +2909,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_ATTRIBUTE",
         "subject": "PermissionCheckedEntityHooks.attributeSubjectId(delegate)"
       }
@@ -2908,7 +2920,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_ATTRIBUTE",
         "subject": "PermissionCheckedEntityHooks.attributeSubjectId(delegate)"
       }
@@ -2918,7 +2930,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_ATTRIBUTE",
         "subject": "PermissionCheckedEntityHooks.attributeSubjectId(delegate)"
       }
@@ -2928,7 +2940,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticWithOutcome",
+        "kind": "runVetoGuardedSemantic",
         "operation": "UPDATE_ANIMATION_ATTRIBUTE",
         "subject": "PermissionCheckedEntityHooks.attributeSubjectId(delegate)",
         "confirmedPredicate": "count -> count > 0"
@@ -2939,7 +2951,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticWithOutcome",
+        "kind": "runVetoGuardedSemantic",
         "operation": "UPDATE_ANIMATION_ATTRIBUTE",
         "subject": "PermissionCheckedEntityHooks.attributeSubjectId(delegate)",
         "confirmedPredicate": "count -> count > 0"
@@ -2950,7 +2962,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticWithOutcome",
+        "kind": "runVetoGuardedSemantic",
         "operation": "UPDATE_ANIMATION_ATTRIBUTE",
         "subject": "PermissionCheckedEntityHooks.attributeSubjectId(delegate)",
         "confirmedPredicate": "count -> count > 0"
@@ -2961,7 +2973,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticWithOutcome",
+        "kind": "runVetoGuardedSemantic",
         "operation": "UPDATE_ANIMATION_ATTRIBUTE",
         "subject": "PermissionCheckedEntityHooks.attributeSubjectId(delegate)",
         "confirmedPredicate": "count -> count > 0"
@@ -2980,7 +2992,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticWithOutcome",
+        "kind": "runVetoGuardedSemantic",
         "operation": "UPDATE_ANIMATION_ATTRIBUTE",
         "subject": "PermissionCheckedEntityHooks.attributeSubjectId(delegate)",
         "confirmedPredicate": "count -> count > 0"
@@ -2992,7 +3004,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticWithOutcome",
+        "kind": "runVetoGuardedSemantic",
         "operation": "UPDATE_ANIMATION_ATTRIBUTE",
         "subject": "PermissionCheckedEntityHooks.attributeSubjectId(delegate)",
         "confirmedPredicate": "count -> count > 0"
@@ -3003,7 +3015,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_ATTRIBUTE",
         "subject": "PermissionCheckedEntityHooks.attributeSubjectId(delegate)"
       }
@@ -3013,7 +3025,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticWithOutcome",
+        "kind": "runVetoGuardedSemantic",
         "operation": "UPDATE_ANIMATION_ATTRIBUTE",
         "subject": "PermissionCheckedEntityHooks.attributeSubjectId(delegate)",
         "confirmedPredicate": "count -> count > 0"
@@ -3024,7 +3036,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_ATTRIBUTE",
         "subject": "PermissionCheckedEntityHooks.attributeSubjectId(delegate)"
       }
@@ -3034,7 +3046,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_ATTRIBUTE",
         "subject": "PermissionCheckedEntityHooks.attributeSubjectId(delegate)"
       }
@@ -3044,7 +3056,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_ATTRIBUTE",
         "subject": "PermissionCheckedEntityHooks.attributeSubjectId(delegate)"
       }
@@ -3054,7 +3066,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_ATTRIBUTE",
         "subject": "PermissionCheckedEntityHooks.attributeSubjectId(delegate)"
       }
@@ -3064,7 +3076,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_ATTRIBUTE",
         "subject": "PermissionCheckedEntityHooks.attributeSubjectId(delegate)"
       }
@@ -3084,7 +3096,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_ATTRIBUTE",
         "subject": "PermissionCheckedEntityHooks.attributeSubjectId(delegate)"
       }
@@ -3094,7 +3106,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_ATTRIBUTE",
         "subject": "PermissionCheckedEntityHooks.attributeSubjectId(delegate)"
       }
@@ -3104,7 +3116,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_ATTRIBUTE",
         "subject": "PermissionCheckedEntityHooks.attributeSubjectId(delegate)"
       }
@@ -3162,7 +3174,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "MANAGE_ANIMATION_SCENES",
         "subject": "delegate.animationName()"
       }
@@ -3177,7 +3189,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "MANAGE_ANIMATION_SCENES",
         "subject": "delegate.animationName()"
       }
@@ -3187,7 +3199,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticWithOutcome",
+        "kind": "runVetoGuardedSemantic",
         "operation": "MANAGE_ANIMATION_SCENES",
         "subject": "delegate.animationName()"
       },
@@ -3279,7 +3291,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticWithOutcome",
+        "kind": "runVetoGuardedSemantic",
         "operation": "UPDATE_ANIMATION_ATTRIBUTE",
         "subject": "arg0"
       }
@@ -3289,7 +3301,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_ATTRIBUTE",
         "subject": "arg0"
       }
@@ -3299,7 +3311,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_ATTRIBUTE",
         "subject": "arg0"
       }
@@ -3309,7 +3321,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_ATTRIBUTE",
         "subject": "arg0"
       }
@@ -3319,7 +3331,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_ATTRIBUTE",
         "subject": "arg0"
       }
@@ -3539,7 +3551,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_SCENE",
         "subject": "delegate.guid()"
       }
@@ -3554,7 +3566,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_SCENE",
         "subject": "delegate.guid()"
       }
@@ -3569,7 +3581,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_SCENE",
         "subject": "delegate.guid()"
       }
@@ -3584,7 +3596,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_SCENE",
         "subject": "delegate.guid()"
       }
@@ -3599,7 +3611,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_SCENE",
         "subject": "delegate.guid()"
       }
@@ -3614,7 +3626,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_SCENE",
         "subject": "delegate.guid()"
       }
@@ -3629,7 +3641,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_SCENE",
         "subject": "delegate.guid()"
       }
@@ -3644,7 +3656,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_SCENE",
         "subject": "delegate.guid()"
       }
@@ -3659,7 +3671,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_SCENE",
         "subject": "delegate.guid()"
       }
@@ -3674,7 +3686,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_SCENE",
         "subject": "delegate.guid()"
       }
@@ -3689,7 +3701,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_SCENE",
         "subject": "delegate.guid()"
       }
@@ -3704,7 +3716,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_SCENE",
         "subject": "delegate.guid()"
       }
@@ -3719,7 +3731,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_SCENE",
         "subject": "delegate.guid()"
       }
@@ -3734,7 +3746,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_SCENE",
         "subject": "delegate.guid()"
       }
@@ -3749,7 +3761,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_SCENE",
         "subject": "delegate.guid()"
       }
@@ -3764,7 +3776,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_SCENE",
         "subject": "delegate.guid()"
       }
@@ -3779,7 +3791,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_SCENE",
         "subject": "delegate.guid()"
       }
@@ -3789,7 +3801,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_SCENE",
         "subject": "delegate.guid()"
       }
@@ -3799,7 +3811,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_SCENE",
         "subject": "delegate.guid()"
       }
@@ -3809,7 +3821,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_SCENE",
         "subject": "delegate.guid()"
       }
@@ -3819,7 +3831,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_SCENE",
         "subject": "delegate.guid()"
       }
@@ -3829,7 +3841,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_SCENE",
         "subject": "delegate.guid()"
       }
@@ -3839,7 +3851,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_SCENE",
         "subject": "delegate.guid()"
       }
@@ -3849,7 +3861,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_SCENE",
         "subject": "delegate.guid()"
       }
@@ -3859,7 +3871,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_SCENE",
         "subject": "delegate.guid()"
       }
@@ -3869,7 +3881,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_SCENE",
         "subject": "delegate.guid()"
       }
@@ -3879,7 +3891,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_SCENE",
         "subject": "delegate.guid()"
       }
@@ -3889,7 +3901,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_SCENE",
         "subject": "delegate.guid()"
       }
@@ -3899,7 +3911,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticWithOutcome",
+        "kind": "runVetoGuardedSemantic",
         "operation": "UPDATE_ANIMATION_SCENE",
         "subject": "delegate.guid()"
       },
@@ -3911,7 +3923,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticWithOutcome",
+        "kind": "runVetoGuardedSemantic",
         "operation": "UPDATE_ANIMATION_SCENE",
         "subject": "delegate.guid()"
       },
@@ -3929,7 +3941,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_SCENE",
         "subject": "delegate.guid()"
       }
@@ -3939,7 +3951,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_SCENE",
         "subject": "delegate.guid()"
       }
@@ -3954,7 +3966,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticWithOutcome",
+        "kind": "runVetoGuardedSemantic",
         "operation": "UPDATE_ANIMATION_SCENE",
         "subject": "delegate.guid()",
         "confirmedPredicate": "result -> result.matchedAttributes() > 0"
@@ -3965,7 +3977,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticWithOutcome",
+        "kind": "runVetoGuardedSemantic",
         "operation": "UPDATE_ANIMATION_SCENE",
         "subject": "delegate.guid()",
         "confirmedPredicate": "result -> result.appliedOperations() > 0"
@@ -3982,7 +3994,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticWithOutcome",
+        "kind": "runVetoGuardedSemantic",
         "operation": "UPDATE_ANIMATION_SCENE",
         "subject": "delegate.guid()",
         "confirmedPredicate": "result -> result.affectedAttributes() > 0 || result.movedKeyframes() > 0 || result.movedMarkers() > 0 || result.movedUserDataEvents() > 0"
@@ -4003,7 +4015,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticWithOutcome",
+        "kind": "runVetoGuardedSemantic",
         "operation": "UPDATE_ANIMATION_SCENE",
         "subject": "delegate.guid()",
         "confirmedPredicate": "result -> result.affectedAttributes() > 0 || result.writtenKeyframes() > 0 || result.createdAttributes() > 0 || result.activatedAttributes() > 0"
@@ -4024,7 +4036,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticWithOutcome",
+        "kind": "runVetoGuardedSemantic",
         "operation": "UPDATE_ANIMATION_SCENE",
         "subject": "delegate.guid()",
         "confirmedPredicate": "result -> result.affectedAttributes() > 0 || result.movedKeyframes() > 0 || result.boundaryKeyframesInserted() > 0"
@@ -4212,7 +4224,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_TRACK",
         "subject": "delegate.guid()"
       }
@@ -4222,7 +4234,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_TRACK",
         "subject": "delegate.guid()"
       }
@@ -4232,7 +4244,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_TRACK",
         "subject": "delegate.guid()"
       }
@@ -4242,7 +4254,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_TRACK",
         "subject": "delegate.guid()"
       }
@@ -4253,7 +4265,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_TRACK",
         "subject": "delegate.guid()"
       }
@@ -4264,7 +4276,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_TRACK",
         "subject": "delegate.guid()"
       }
@@ -4275,7 +4287,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_TRACK",
         "subject": "delegate.guid()"
       }
@@ -4286,7 +4298,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_TRACK",
         "subject": "delegate.guid()"
       }
@@ -4296,7 +4308,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_TRACK",
         "subject": "delegate.guid()"
       }
@@ -4306,7 +4318,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_TRACK",
         "subject": "delegate.guid()"
       }
@@ -4316,7 +4328,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_TRACK",
         "subject": "delegate.guid()"
       }
@@ -4326,7 +4338,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_TRACK",
         "subject": "delegate.guid()"
       }
@@ -4336,7 +4348,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_TRACK",
         "subject": "delegate.guid()"
       }
@@ -4351,7 +4363,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_TRACK",
         "subject": "delegate.guid()"
       }
@@ -4366,7 +4378,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_TRACK",
         "subject": "delegate.guid()"
       }
@@ -4386,7 +4398,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_TRACK",
         "subject": "delegate.guid()"
       }
@@ -4401,7 +4413,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_TRACK",
         "subject": "delegate.guid()"
       }
@@ -4411,7 +4423,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticWithOutcome",
+        "kind": "runVetoGuardedSemantic",
         "operation": "UPDATE_ANIMATION_TRACK",
         "subject": "delegate.guid()"
       },
@@ -4423,7 +4435,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticWithOutcome",
+        "kind": "runVetoGuardedSemantic",
         "operation": "UPDATE_ANIMATION_TRACK",
         "subject": "delegate.guid()"
       },
@@ -4434,7 +4446,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_TRACK",
         "subject": "delegate.guid()"
       }
@@ -4444,7 +4456,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_TRACK",
         "subject": "delegate.guid()"
       }
@@ -4470,7 +4482,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_TRACK",
         "subject": "delegate.guid()"
       },
@@ -4497,7 +4509,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticWithOutcome",
+        "kind": "runVetoGuardedSemantic",
         "operation": "UPDATE_ANIMATION_TRACK",
         "subject": "delegate.guid()",
         "confirmedPredicate": "count -> count > 0"
@@ -4513,7 +4525,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_TRACK",
         "subject": "delegate.guid()"
       }
@@ -4528,7 +4540,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_TRACK",
         "subject": "delegate.guid()"
       }
@@ -4539,7 +4551,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticWithOutcome",
+        "kind": "runVetoGuardedSemantic",
         "operation": "UPDATE_ANIMATION_TRACK",
         "subject": "delegate.guid()"
       }
@@ -4550,7 +4562,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticWithOutcome",
+        "kind": "runVetoGuardedSemantic",
         "operation": "UPDATE_ANIMATION_TRACK",
         "subject": "delegate.guid()"
       }
@@ -4561,7 +4573,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticWithOutcome",
+        "kind": "runVetoGuardedSemantic",
         "operation": "UPDATE_ANIMATION_TRACK",
         "subject": "delegate.guid()"
       }
@@ -4576,7 +4588,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_TRACK",
         "subject": "delegate.guid()"
       }
@@ -4591,7 +4603,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_TRACK",
         "subject": "delegate.guid()"
       }
@@ -4601,7 +4613,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_TRACK",
         "subject": "delegate.guid()"
       }
@@ -4616,7 +4628,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticWithOutcome",
+        "kind": "runVetoGuardedSemantic",
         "operation": "UPDATE_ANIMATION_TRACK",
         "subject": "delegate.guid()"
       }
@@ -4626,7 +4638,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticWithOutcome",
+        "kind": "runVetoGuardedSemantic",
         "operation": "UPDATE_ANIMATION_TRACK",
         "subject": "delegate.guid()"
       }
@@ -4636,7 +4648,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ANIMATION_TRACK",
         "subject": "delegate.guid()"
       }
@@ -4647,7 +4659,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticAsyncWithOutcome",
+        "kind": "runVetoGuardedSemanticAsync",
         "operation": "BAKE_MOTION_SYNC",
         "subject": "delegate.guid()"
       },
@@ -4693,7 +4705,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticWithOutcome",
+        "kind": "runVetoGuardedSemantic",
         "operation": "UPDATE_ANIMATION_TRACK",
         "subject": "delegate.guid()"
       }
@@ -4704,7 +4716,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticWithOutcome",
+        "kind": "runVetoGuardedSemantic",
         "operation": "UPDATE_ANIMATION_TRACK",
         "subject": "delegate.guid()"
       }
@@ -4715,7 +4727,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticWithOutcome",
+        "kind": "runVetoGuardedSemantic",
         "operation": "UPDATE_ANIMATION_TRACK",
         "subject": "delegate.guid()"
       }
@@ -4726,7 +4738,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticWithOutcome",
+        "kind": "runVetoGuardedSemantic",
         "operation": "UPDATE_ANIMATION_TRACK",
         "subject": "delegate.guid()"
       }

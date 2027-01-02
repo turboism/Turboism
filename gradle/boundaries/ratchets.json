@@ -708,7 +708,7 @@
         "cubism/command/VerifiedEditorFileCommandOperations.java": 1047,
         "cubism/command/VerifiedMediaExportCommandExecutor.java": 1091,
         "cubism/command/VerifiedSnapshotCommandExecutor.java": 1223,
-        "cubism/command/VerifiedTypedEditorCommandOperations.java": 1361,
+        "cubism/command/VerifiedTypedEditorCommandOperations.java": 1360,
         "cubism/customtree/CustomTreeAdapterCore.java": 1465,
         "cubism/edit/SessionPartObjectOps.java": 1218,
         "cubism/editor/deformer/NativeDeformPathBridge.java": 1570,
@@ -725,7 +725,7 @@
         "cubism/editor/object/EditorObjectInspectorAccess.java": 1184,
         "cubism/editor/object/EditorObjectPropertyWriteSupport.java": 1127,
         "cubism/editor/ow/NativeExpressionPoseBridge.java": 1412,
-        "cubism/editor/ow/NativeMotionSyncBridge.java": 1311,
+        "cubism/editor/ow/NativeMotionSyncBridge.java": 1246,
         "cubism/editor/ow/NativeMotionSyncServiceBridge.java": 1145,
         "cubism/editor/parameter/EditorParameterBindingBatchAccess.java": 1114,
         "cubism/editor/parameter/EditorParameterInterpolationAccess.java": 1411,
@@ -737,10 +737,9 @@
         "cubism/editor/physics/NativePhysicsWindowController.java": 1137,
         "cubism/editor/texture/EditorTextureRegistrationBindingAccess.java": 1387,
         "cubism/editor/texture/EditorTextureReplacementDiagnostic.java": 1017,
-        "cubism/editor/timeline/EditorAnimationTimelineAccess.java": 1265,
-        "cubism/editor/timeline/EditorTimelineAccessCore.java": 1083,
+        "cubism/editor/timeline/EditorAnimationTimelineAccess.java": 1045,
+        "cubism/editor/timeline/EditorTimelineAccessCore.java": 1082,
         "cubism/editor/timeline/NativeAnimationParameterBookmarkService.java": 1242,
-        "cubism/editor/timeline/ProjectedScene.java": 1078,
         "cubism/editor/transaction/EditorAuthoringTransactionCoordinator.java": 1103,
         "cubism/editor/warp/EditorDeformerAndGlueReadViews.java": 1473,
         "cubism/editor/warp/EditorWarpMirrorAccess.java": 1523,
@@ -1034,7 +1033,7 @@
       },
       "dev.turboism.sdk.event": {
         "maxOutgoing": 1,
-        "maxIncoming": 18
+        "maxIncoming": 19
       },
       "dev.turboism.sdk.plugin": {
         "maxOutgoing": 51,

@@ -12,8 +12,6 @@ import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,6 +22,7 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -173,6 +172,8 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
             String commandId,
             GeneratedCreateSceneFromSoundsCallSites sites,
             List<File> soundFiles,
+            String targetId,
+            Optional<String> audioSourceId,
             Object sceneDoc,
             Object content,
             Object animation,
@@ -287,6 +288,102 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
     private final Supplier<Object> activeAnimation;
     private final Function<EditorModelTrackTarget, Object> resolveLive2DModelTrack;
     private volatile GeneratedCreateSceneFromSoundsCallSites callSites;
+    private volatile BakeLifecycleHook bakeLifecycleHook = BakeLifecycleHook.NO_OP;
+    private static final ThreadLocal<BakeLifecycleHook> SCOPED_BAKE_HOOK = new ThreadLocal<>();
+
+    /**
+     * Runs {@code action} with {@code hook} bound as the active bake lifecycle hook on the current thread.
+     *
+     * @param <T> result type returned by {@code action}
+     * @param hook bake lifecycle hook to bind for the duration of {@code action} (falls back to {@link BakeLifecycleHook#NO_OP} when {@code null})
+     * @param action action to execute while {@code hook} is bound
+     * @return result returned by {@code action}
+     */
+    public static <T> T withBakeLifecycleHook(final BakeLifecycleHook hook, final Supplier<T> action) {
+        final BakeLifecycleHook previous = SCOPED_BAKE_HOOK.get();
+        SCOPED_BAKE_HOOK.set(hook == null ? BakeLifecycleHook.NO_OP : hook);
+        try {
+            return action.get();
+        } finally {
+            if (previous == null) {
+                SCOPED_BAKE_HOOK.remove();
+            } else {
+                SCOPED_BAKE_HOOK.set(previous);
+            }
+        }
+    }
+
+    /** Lifecycle hook for {@code CREATE_SCENE_FROM_SOUNDS} bake events. */
+    public interface BakeLifecycleHook {
+        /** No-op hook used when no session lifecycle publisher is bound. */
+        BakeLifecycleHook NO_OP = new BakeLifecycleHook() {
+            @Override
+            public Optional<String> checkBeforeVetoAndPublishBefore(
+                    final String targetId, final Optional<String> audioSourceId) {
+                return Optional.empty();
+            }
+
+            @Override
+            public void publishOn(
+                    final String targetId,
+                    final Optional<String> audioSourceId,
+                    final int bakedParameterCount,
+                    final int totalKeyframesWritten,
+                    final int createdSceneCount) {}
+
+            @Override
+            public void publishAfter(
+                    final String targetId,
+                    final Optional<String> audioSourceId,
+                    final int bakedParameterCount,
+                    final int totalKeyframesWritten,
+                    final int createdSceneCount,
+                    final boolean succeeded) {}
+        };
+
+        /**
+         * Runs the synchronous {@code BeforeVeto} check and, when allowed, publishes the {@code Before} phase.
+         *
+         * @param targetId logical bake target identifier
+         * @param audioSourceId optional audio source identifier for the bake
+         * @return non-empty veto reason when cancelled, or {@link Optional#empty()} when allowed
+         */
+        Optional<String> checkBeforeVetoAndPublishBefore(String targetId, Optional<String> audioSourceId);
+
+        /**
+         * Publishes the {@code On} phase after the bake commits successfully.
+         *
+         * @param targetId logical bake target identifier
+         * @param audioSourceId optional audio source identifier for the bake
+         * @param bakedParameterCount number of parameters baked
+         * @param totalKeyframesWritten total keyframes written
+         * @param createdSceneCount number of scenes created
+         */
+        void publishOn(
+                String targetId,
+                Optional<String> audioSourceId,
+                int bakedParameterCount,
+                int totalKeyframesWritten,
+                int createdSceneCount);
+
+        /**
+         * Publishes the terminal {@code After} phase once the bake finishes or fails.
+         *
+         * @param targetId logical bake target identifier
+         * @param audioSourceId optional audio source identifier for the bake
+         * @param bakedParameterCount number of parameters baked
+         * @param totalKeyframesWritten total keyframes written
+         * @param createdSceneCount number of scenes created
+         * @param succeeded whether the bake committed successfully
+         */
+        void publishAfter(
+                String targetId,
+                Optional<String> audioSourceId,
+                int bakedParameterCount,
+                int totalKeyframesWritten,
+                int createdSceneCount,
+                boolean succeeded);
+    }
 
     /**
      * Creates a headless executor for creating scenes from audio files.
@@ -344,8 +441,26 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
      * @return command execution result describing success, rejection, unavailability, invalid state, or failure
      */
     public EditorCommandResult execute(final List<File> soundFiles, final Optional<String> targetModelName) {
+        return execute(soundFiles, targetModelName, resolveActiveHook());
+    }
+
+    /**
+     * Creates one scene per audio file using the three-stage off-EDT pipeline and the supplied
+     * {@link BakeLifecycleHook}.
+     *
+     * @param soundFiles ordered non-empty list of audio files to turn into scenes
+     * @param targetModelName optional model track name to copy and bind into each created scene
+     * @param hook lifecycle hook invoked for {@code BeforeVeto}/{@code Before}/{@code On}/{@code After} phases
+     * @return command execution result describing success, rejection, unavailability, invalid state, or failure
+     */
+    public EditorCommandResult execute(
+            final List<File> soundFiles, final Optional<String> targetModelName, final BakeLifecycleHook hook) {
         return execute(
-                soundFiles, targetModelName, WorkerLaneHolder.INSTANCE, OfflineWavLipSyncSampler::decodeAndPreSample);
+                soundFiles,
+                targetModelName,
+                hook,
+                WorkerLaneHolder.INSTANCE,
+                OfflineWavLipSyncSampler::decodeAndPreSample);
     }
 
     EditorCommandResult execute(
@@ -353,6 +468,16 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
             final Optional<String> targetModelName,
             final Executor workerExecutor,
             final AudioPreSampler preSampler) {
+        return execute(soundFiles, targetModelName, resolveActiveHook(), workerExecutor, preSampler);
+    }
+
+    private EditorCommandResult execute(
+            final List<File> soundFiles,
+            final Optional<String> targetModelName,
+            final BakeLifecycleHook hook,
+            final Executor workerExecutor,
+            final AudioPreSampler preSampler) {
+        final BakeLifecycleHook activeHook = hook == null ? BakeLifecycleHook.NO_OP : hook;
         final String commandId = EditorParameterizedCommand.CREATE_SCENE_FROM_SOUNDS.id();
         if (SwingUtilities.isEventDispatchThread()) {
             final Stage1Outcome stage1 = captureSnapshotOnEdt(soundFiles, targetModelName);
@@ -360,6 +485,12 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
                 return stage1.immediateResult();
             }
             final CreateSceneSnapshot snapshot = stage1.snapshot();
+            final Optional<String> vetoReason =
+                    activeHook.checkBeforeVetoAndPublishBefore(snapshot.targetId(), snapshot.audioSourceId());
+            if (vetoReason.isPresent()) {
+                return new EditorCommandResult(EditorCommandResult.Status.REJECTED, commandId);
+            }
+            final AtomicBoolean afterPublished = new AtomicBoolean(false);
             final List<OfflineWavLipSyncSampler.PreSampledAudio> preSampled;
             try {
                 preSampled = CompletableFuture.supplyAsync(
@@ -367,14 +498,16 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
                         .get();
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
+                publishAfterOnce(afterPublished, activeHook, snapshot, 0, 0, 0, false);
                 return new EditorCommandResult(EditorCommandResult.Status.FAILED, commandId);
             } catch (ExecutionException | RuntimeException failure) {
+                publishAfterOnce(afterPublished, activeHook, snapshot, 0, 0, 0, false);
                 return new EditorCommandResult(EditorCommandResult.Status.FAILED, commandId);
             }
-            return commitPreSampledOnEdt(snapshot, preSampled);
+            return commitPreSampledOnEdt(snapshot, preSampled, activeHook, afterPublished);
         }
         final CompletableFuture<EditorCommandResult> future =
-                executeAsync(soundFiles, targetModelName, workerExecutor, preSampler);
+                executeAsync(soundFiles, targetModelName, activeHook, workerExecutor, preSampler);
         try {
             return future.get();
         } catch (InterruptedException interrupted) {
@@ -419,8 +552,18 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
             final Optional<String> targetModelName,
             final Executor workerExecutor,
             final AudioPreSampler preSampler) {
+        return executeAsync(soundFiles, targetModelName, resolveActiveHook(), workerExecutor, preSampler);
+    }
+
+    private CompletableFuture<EditorCommandResult> executeAsync(
+            final List<File> soundFiles,
+            final Optional<String> targetModelName,
+            final BakeLifecycleHook hook,
+            final Executor workerExecutor,
+            final AudioPreSampler preSampler) {
         Objects.requireNonNull(workerExecutor, "workerExecutor");
         Objects.requireNonNull(preSampler, "preSampler");
+        final BakeLifecycleHook activeHook = hook == null ? BakeLifecycleHook.NO_OP : hook;
         final String commandId = EditorParameterizedCommand.CREATE_SCENE_FROM_SOUNDS.id();
         final Stage1Outcome stage1;
         try {
@@ -433,28 +576,39 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
             return CompletableFuture.completedFuture(stage1.immediateResult());
         }
         final CreateSceneSnapshot snapshot = stage1.snapshot();
+        final Optional<String> vetoReason =
+                activeHook.checkBeforeVetoAndPublishBefore(snapshot.targetId(), snapshot.audioSourceId());
+        if (vetoReason.isPresent()) {
+            return CompletableFuture.completedFuture(
+                    new EditorCommandResult(EditorCommandResult.Status.REJECTED, commandId));
+        }
+        final AtomicBoolean afterPublished = new AtomicBoolean(false);
         final CompletableFuture<List<OfflineWavLipSyncSampler.PreSampledAudio>> sampleFuture;
         try {
             sampleFuture = CompletableFuture.supplyAsync(
                     () -> preSampleAudioBatchOffEdt(snapshot, preSampler), workerExecutor);
         } catch (RuntimeException rejected) {
+            publishAfterOnce(afterPublished, activeHook, snapshot, 0, 0, 0, false);
             return CompletableFuture.completedFuture(
                     new EditorCommandResult(EditorCommandResult.Status.FAILED, commandId));
         }
         final CompletableFuture<EditorCommandResult> resultFuture = new CompletableFuture<>();
         sampleFuture.whenComplete((preSampled, failure) -> {
             if (failure != null) {
+                publishAfterOnce(afterPublished, activeHook, snapshot, 0, 0, 0, false);
                 resultFuture.complete(new EditorCommandResult(EditorCommandResult.Status.FAILED, commandId));
                 return;
             }
             EdtDispatch.postDeferred(STAGE3_EDT_LABEL, () -> {
                 if (resultFuture.isCancelled()) {
+                    publishAfterOnce(afterPublished, activeHook, snapshot, 0, 0, 0, false);
                     return;
                 }
                 try {
-                    resultFuture.complete(commitPreSampledOnEdt(snapshot, preSampled));
+                    resultFuture.complete(commitPreSampledOnEdt(snapshot, preSampled, activeHook, afterPublished));
                 } catch (final Throwable commitFailure) {
                     FatalErrors.rethrowIfFatal(commitFailure);
+                    publishAfterOnce(afterPublished, activeHook, snapshot, 0, 0, 0, false);
                     resultFuture.complete(new EditorCommandResult(EditorCommandResult.Status.FAILED, commandId));
                 }
             });
@@ -462,9 +616,34 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
         resultFuture.whenComplete((ignored, failure) -> {
             if (resultFuture.isCancelled()) {
                 sampleFuture.cancel(false);
+                publishAfterOnce(afterPublished, activeHook, snapshot, 0, 0, 0, false);
             }
         });
         return resultFuture;
+    }
+
+    private BakeLifecycleHook resolveActiveHook() {
+        final BakeLifecycleHook scoped = SCOPED_BAKE_HOOK.get();
+        return scoped != null ? scoped : bakeLifecycleHook;
+    }
+
+    private static void publishAfterOnce(
+            final AtomicBoolean afterPublished,
+            final BakeLifecycleHook hook,
+            final CreateSceneSnapshot snapshot,
+            final int bakedParams,
+            final int totalKeyframes,
+            final int createdScenes,
+            final boolean succeeded) {
+        if (afterPublished.compareAndSet(false, true)) {
+            hook.publishAfter(
+                    snapshot.targetId(),
+                    snapshot.audioSourceId(),
+                    bakedParams,
+                    totalKeyframes,
+                    createdScenes,
+                    succeeded);
+        }
     }
 
     private Stage1Outcome captureSnapshotOnEdt(final List<File> soundFiles, final Optional<String> targetModelName) {
@@ -548,13 +727,18 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
         }
         final int sceneWidth = widthNum.intValue();
         final int sceneHeight = heightNum.intValue();
-        final double sceneFps = snapshotSceneFps(sites, animation);
+        final double sceneFps = CreateSceneFromSoundsSceneBuilder.snapshotSceneFps(sites, animation, DEFAULT_SCENE_FPS);
         final boolean lipSyncConfigured =
                 CreateSceneFromSoundsSceneBuilder.hasLipSyncParameters(sites, lipSyncEnum, sourceModelTrack);
+        final String targetId = targetModelName.filter(s -> !s.isBlank()).orElse(modelSrcFile.getName());
+        final Optional<String> audioSourceId =
+                soundFiles.size() == 1 ? Optional.of(soundFiles.get(0).getPath()) : Optional.empty();
         return Stage1Outcome.ready(new CreateSceneSnapshot(
                 commandId,
                 sites,
                 List.copyOf(soundFiles),
+                targetId,
+                audioSourceId,
                 sceneDoc,
                 content,
                 animation,
@@ -592,9 +776,13 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
     }
 
     private EditorCommandResult commitPreSampledOnEdt(
-            final CreateSceneSnapshot snapshot, final List<OfflineWavLipSyncSampler.PreSampledAudio> preSampled) {
+            final CreateSceneSnapshot snapshot,
+            final List<OfflineWavLipSyncSampler.PreSampledAudio> preSampled,
+            final BakeLifecycleHook bakeHook,
+            final AtomicBoolean afterPublished) {
         final String commandId = snapshot.commandId();
         if (!isSnapshotContextStillValid(snapshot)) {
+            publishAfterOnce(afterPublished, bakeHook, snapshot, 0, 0, 0, false);
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
         }
         final GeneratedCreateSceneFromSoundsCallSites sites = snapshot.sites();
@@ -605,9 +793,14 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
         final Object rootGroup = snapshot.rootGroup();
         final List<File> soundFiles = snapshot.soundFiles();
 
-        final Set<Object> existingSceneDocs = snapshotSceneDocs(sites, content);
-        final Set<Object> existingResourceEntries = snapshotResourceEntries(sites, resourceManager);
+        final Set<Object> existingSceneDocs = CreateSceneFromSoundsSceneBuilder.snapshotSceneDocs(sites, content);
+        final Set<Object> existingResourceEntries =
+                CreateSceneFromSoundsSceneBuilder.snapshotResourceEntries(sites, resourceManager);
         boolean editBegun = false;
+        boolean succeeded = false;
+        int bakedParamsMetric = 0;
+        int totalKeyframesMetric = 0;
+        int createdScenesMetric = 0;
         try {
             final Object groupUndo =
                     sites.sceneEditModeBeginEdit().invoke(editMode, CREATE_SCENE_FROM_SOUNDS_UNDO_LABEL);
@@ -639,32 +832,40 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
             }
 
             final List<Object> builtScenes = new ArrayList<>(resolvedSoundResources.size());
+            int totalBakedKeyframes = 0;
+            int bakedSceneCount = 0;
             for (int i = 0; i < resolvedSoundResources.size(); i++) {
                 final File soundFile = soundFiles.get(i);
                 final Object soundResource = resolvedSoundResources.get(i);
-                final Object sceneSource = CreateSceneFromSoundsSceneBuilder.buildSceneForSound(
-                        sites,
-                        animation,
-                        snapshot.modelCompanion(),
-                        snapshot.lipSyncEnum(),
-                        snapshot.modelSrcFile(),
-                        snapshot.sourceModelTrack(),
-                        soundFile,
-                        soundResource,
-                        preSampled.get(i),
-                        snapshot.sceneWidth(),
-                        snapshot.sceneHeight());
-                builtScenes.add(sceneSource);
+                final CreateSceneFromSoundsSceneBuilder.BuiltSceneResult built =
+                        CreateSceneFromSoundsSceneBuilder.buildSceneForSound(
+                                sites,
+                                animation,
+                                snapshot.modelCompanion(),
+                                snapshot.lipSyncEnum(),
+                                snapshot.modelSrcFile(),
+                                snapshot.sourceModelTrack(),
+                                soundFile,
+                                soundResource,
+                                preSampled.get(i),
+                                snapshot.sceneWidth(),
+                                snapshot.sceneHeight());
+                builtScenes.add(built.sceneSource());
+                if (built.keyframesWritten() > 0) {
+                    bakedSceneCount++;
+                    totalBakedKeyframes += built.keyframesWritten();
+                }
             }
 
             final List<Object> immutableNewSoundResources = List.copyOf(newlyCreatedSoundResources);
             final List<Object> immutableBuiltScenes = List.copyOf(builtScenes);
-            addBuiltScenes(sites, content, immutableBuiltScenes);
+            CreateSceneFromSoundsSceneBuilder.addBuiltScenes(sites, content, immutableBuiltScenes);
 
-            final List<Object> trackedAddedDocs =
-                    new ArrayList<>(collectAddedSceneDocs(sites, content, existingSceneDocs));
+            final List<Object> trackedAddedDocs = new ArrayList<>(
+                    CreateSceneFromSoundsSceneBuilder.collectAddedSceneDocs(sites, content, existingSceneDocs));
             final List<Object> trackedAddedResourceEntries =
-                    new ArrayList<>(collectAddedResourceEntries(sites, resourceManager, existingResourceEntries));
+                    new ArrayList<>(CreateSceneFromSoundsSceneBuilder.collectAddedResourceEntries(
+                            sites, resourceManager, existingResourceEntries));
 
             final Runnable undoAction = () -> {
                 for (int i = trackedAddedDocs.size() - 1; i >= 0; i--) {
@@ -678,18 +879,20 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
             };
 
             final Runnable redoAction = () -> {
-                final Set<Object> beforeRedoResources = snapshotResourceEntries(sites, resourceManager);
+                final Set<Object> beforeRedoResources =
+                        CreateSceneFromSoundsSceneBuilder.snapshotResourceEntries(sites, resourceManager);
                 for (final Object soundResource : immutableNewSoundResources) {
                     sites.resourceGroupAdd().invoke(rootGroup, soundResource, -1);
                 }
                 trackedAddedResourceEntries.clear();
-                trackedAddedResourceEntries.addAll(
-                        collectAddedResourceEntries(sites, resourceManager, beforeRedoResources));
+                trackedAddedResourceEntries.addAll(CreateSceneFromSoundsSceneBuilder.collectAddedResourceEntries(
+                        sites, resourceManager, beforeRedoResources));
 
-                final Set<Object> beforeRedoDocs = snapshotSceneDocs(sites, content);
-                addBuiltScenes(sites, content, immutableBuiltScenes);
+                final Set<Object> beforeRedoDocs = CreateSceneFromSoundsSceneBuilder.snapshotSceneDocs(sites, content);
+                CreateSceneFromSoundsSceneBuilder.addBuiltScenes(sites, content, immutableBuiltScenes);
                 trackedAddedDocs.clear();
-                trackedAddedDocs.addAll(collectAddedSceneDocs(sites, content, beforeRedoDocs));
+                trackedAddedDocs.addAll(
+                        CreateSceneFromSoundsSceneBuilder.collectAddedSceneDocs(sites, content, beforeRedoDocs));
             };
 
             final VerifiedMemberResolver resolver = resolverSupplier.get();
@@ -702,7 +905,7 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
                 return null;
             });
             final Object updatedProxy = resolver.createFunctionalArgumentProxy(FILE_UNDO_FACTORY_CREATE, 4, ignored -> {
-                refreshAnimationScenesAndDirty(sites, content);
+                CreateSceneFromSoundsSceneBuilder.refreshAnimationScenesAndDirty(sites, content);
                 return null;
             });
 
@@ -727,16 +930,45 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
                 throw new IllegalStateException("Animation endEdit did not commit undo group");
             }
             editBegun = false;
-            refreshAnimationScenesAndDirty(sites, content);
+            CreateSceneFromSoundsSceneBuilder.refreshAnimationScenesAndDirty(sites, content);
+            bakedParamsMetric = bakedSceneCount;
+            totalKeyframesMetric = totalBakedKeyframes;
+            createdScenesMetric = immutableBuiltScenes.size();
+            succeeded = true;
+            bakeHook.publishOn(
+                    snapshot.targetId(),
+                    snapshot.audioSourceId(),
+                    bakedParamsMetric,
+                    totalKeyframesMetric,
+                    createdScenesMetric);
             return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, commandId);
         } catch (RuntimeException failure) {
-            rollbackAddedSceneDocs(sites, content, existingSceneDocs);
-            rollbackAddedResourceEntries(sites, resourceManager, rootGroup, existingResourceEntries);
+            CreateSceneFromSoundsSceneBuilder.rollbackAddedSceneDocs(sites, content, existingSceneDocs);
+            CreateSceneFromSoundsSceneBuilder.rollbackAddedResourceEntries(
+                    sites, resourceManager, rootGroup, existingResourceEntries);
             if (editBegun) {
-                cancelOpenAnimationEdit(sites, editMode);
+                CreateSceneFromSoundsSceneBuilder.cancelOpenAnimationEdit(sites, editMode);
             }
             return new EditorCommandResult(EditorCommandResult.Status.FAILED, commandId);
+        } finally {
+            publishAfterOnce(
+                    afterPublished,
+                    bakeHook,
+                    snapshot,
+                    bakedParamsMetric,
+                    totalKeyframesMetric,
+                    createdScenesMetric,
+                    succeeded);
         }
+    }
+
+    /**
+     * Binds the session-owned bake lifecycle hook.
+     *
+     * @param hook bake lifecycle hook
+     */
+    public void bindBakeLifecycleHook(final BakeLifecycleHook hook) {
+        this.bakeLifecycleHook = Objects.requireNonNull(hook, "hook");
     }
 
     private boolean isSnapshotContextStillValid(final CreateSceneSnapshot snapshot) {
@@ -755,135 +987,5 @@ public final class VerifiedCreateSceneFromSoundsExecutor {
             return false;
         }
         return !Boolean.TRUE.equals(snapshot.sites().sceneEditModeIsEditing().invoke(currentEditMode));
-    }
-
-    private static double snapshotSceneFps(
-            final GeneratedCreateSceneFromSoundsCallSites sites, final Object animation) {
-        final Object currentScene = sites.animationCurrentScene().invoke(animation);
-        if (currentScene == null) {
-            return DEFAULT_SCENE_FPS;
-        }
-        final Object movieInfo = sites.sceneMovieInfo().invoke(currentScene);
-        if (movieInfo == null) {
-            return DEFAULT_SCENE_FPS;
-        }
-        final Object rawFps = sites.movieInfoFps().invoke(movieInfo);
-        if (rawFps instanceof Number fpsNum && Double.isFinite(fpsNum.doubleValue()) && fpsNum.doubleValue() > 0.0) {
-            return fpsNum.doubleValue();
-        }
-        return DEFAULT_SCENE_FPS;
-    }
-
-    private void addBuiltScenes(
-            final GeneratedCreateSceneFromSoundsCallSites sites, final Object content, final List<Object> builtScenes) {
-        final int lastIndex = builtScenes.size() - 1;
-        for (int i = 0; i < builtScenes.size(); i++) {
-            final boolean openScene = i == lastIndex;
-            sites.animationContentAddScene().invoke(content, builtScenes.get(i), Boolean.valueOf(openScene));
-        }
-    }
-
-    private void refreshAnimationScenesAndDirty(
-            final GeneratedCreateSceneFromSoundsCallSites sites, final Object content) {
-        final Object completePack = sites.animationContentCompletePack().invoke(content);
-        if (completePack != null) {
-            final Object updateManager = sites.completePackUpdateManager().invoke(completePack);
-            if (updateManager != null) {
-                sites.updateManagerUpdateScene().invoke(updateManager, content);
-            }
-        }
-        sites.animationContentUpdateLastModified().invoke(content);
-    }
-
-    private void cancelOpenAnimationEdit(final GeneratedCreateSceneFromSoundsCallSites sites, final Object editMode) {
-        try {
-            if (Boolean.TRUE.equals(sites.sceneEditModeIsEditing().invoke(editMode))) {
-                sites.sceneEditModeEndEdit().invoke(editMode, Boolean.TRUE, null);
-            }
-        } catch (RuntimeException ignored) {
-            // Best-effort cleanup before reporting FAILED.
-        }
-    }
-
-    private Set<Object> snapshotSceneDocs(final GeneratedCreateSceneFromSoundsCallSites sites, final Object content) {
-        final Set<Object> snapshot = Collections.newSetFromMap(new IdentityHashMap<>());
-        final Object rawDocs = sites.animationContentSceneDocs().invoke(content);
-        if (rawDocs instanceof List<?> docs) {
-            snapshot.addAll(docs);
-        }
-        return snapshot;
-    }
-
-    private List<Object> collectAddedSceneDocs(
-            final GeneratedCreateSceneFromSoundsCallSites sites,
-            final Object content,
-            final Set<Object> existingSceneDocs) {
-        final Object rawDocs = sites.animationContentSceneDocs().invoke(content);
-        if (!(rawDocs instanceof List<?> currentDocs)) {
-            return List.of();
-        }
-        final List<Object> addedDocs = new ArrayList<>();
-        for (final Object doc : currentDocs) {
-            if (doc != null && !existingSceneDocs.contains(doc)) {
-                addedDocs.add(doc);
-            }
-        }
-        return addedDocs;
-    }
-
-    private void rollbackAddedSceneDocs(
-            final GeneratedCreateSceneFromSoundsCallSites sites,
-            final Object content,
-            final Set<Object> existingSceneDocs) {
-        try {
-            final List<Object> addedDocs = collectAddedSceneDocs(sites, content, existingSceneDocs);
-            for (int i = addedDocs.size() - 1; i >= 0; i--) {
-                sites.animationContentDeleteScene().invoke(content, addedDocs.get(i));
-            }
-        } catch (RuntimeException ignored) {
-            // Best-effort rollback before reporting FAILED.
-        }
-    }
-
-    private Set<Object> snapshotResourceEntries(
-            final GeneratedCreateSceneFromSoundsCallSites sites, final Object resourceManager) {
-        final Set<Object> snapshot = Collections.newSetFromMap(new IdentityHashMap<>());
-        final Object rawEntries = sites.resourceManagerRefList().invoke(resourceManager);
-        if (rawEntries instanceof List<?> entries) {
-            snapshot.addAll(entries);
-        }
-        return snapshot;
-    }
-
-    private List<Object> collectAddedResourceEntries(
-            final GeneratedCreateSceneFromSoundsCallSites sites,
-            final Object resourceManager,
-            final Set<Object> existingEntries) {
-        final Object rawEntries = sites.resourceManagerRefList().invoke(resourceManager);
-        if (!(rawEntries instanceof List<?> currentEntries)) {
-            return List.of();
-        }
-        final List<Object> addedEntries = new ArrayList<>();
-        for (final Object entry : currentEntries) {
-            if (entry != null && !existingEntries.contains(entry)) {
-                addedEntries.add(entry);
-            }
-        }
-        return addedEntries;
-    }
-
-    private void rollbackAddedResourceEntries(
-            final GeneratedCreateSceneFromSoundsCallSites sites,
-            final Object resourceManager,
-            final Object rootGroup,
-            final Set<Object> existingEntries) {
-        try {
-            final List<Object> addedEntries = collectAddedResourceEntries(sites, resourceManager, existingEntries);
-            for (int i = addedEntries.size() - 1; i >= 0; i--) {
-                sites.resourceGroupRemove().invoke(rootGroup, addedEntries.get(i));
-            }
-        } catch (RuntimeException ignored) {
-            // Best-effort rollback before reporting FAILED.
-        }
     }
 }

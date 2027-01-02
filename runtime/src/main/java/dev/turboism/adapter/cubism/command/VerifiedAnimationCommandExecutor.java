@@ -1,14 +1,18 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
+import dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor;
+import dev.turboism.adapter.cubism.editor.transaction.AnimationBakeLifecycleEvents;
 import dev.turboism.mapping.verification.EditorCommandAnimationVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.animation.AnimationBakeLifecycleEvent;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorNewAnimationRequest;
 import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
 import java.nio.file.Path;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -84,5 +88,66 @@ final class VerifiedAnimationCommandExecutor implements VerifiedParameterizedCom
         return opened != null
                 ? new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId())
                 : new EditorCommandResult(EditorCommandResult.Status.FAILED, request.commandId());
+    }
+
+    static EditorCommandResult withCreateSceneFromSoundsHook(
+            final AnimationBakeLifecycleEvents events, final java.util.function.Supplier<EditorCommandResult> action) {
+        return VerifiedCreateSceneFromSoundsExecutor.withBakeLifecycleHook(createSceneFromSoundsHook(events), action);
+    }
+
+    static VerifiedCreateSceneFromSoundsExecutor.BakeLifecycleHook createSceneFromSoundsHook(
+            final AnimationBakeLifecycleEvents events) {
+        final AnimationBakeLifecycleEvents resolved = events == null ? AnimationBakeLifecycleEvents.NO_OP : events;
+        return new VerifiedCreateSceneFromSoundsExecutor.BakeLifecycleHook() {
+            @Override
+            public Optional<String> checkBeforeVetoAndPublishBefore(
+                    final String targetId, final Optional<String> audioSourceId) {
+                return resolved.checkBeforeVetoAndPublishBefore(
+                        AnimationBakeLifecycleEvent.Kind.CREATE_SCENE_FROM_SOUNDS,
+                        AnimationBakeLifecycleEvent.Mode.SYNC,
+                        targetId,
+                        Optional.empty(),
+                        Optional.empty(),
+                        audioSourceId);
+            }
+
+            @Override
+            public void publishOn(
+                    final String targetId,
+                    final Optional<String> audioSourceId,
+                    final int bakedParameterCount,
+                    final int totalKeyframesWritten,
+                    final int createdSceneCount) {
+                resolved.publishOn(
+                        AnimationBakeLifecycleEvent.Kind.CREATE_SCENE_FROM_SOUNDS,
+                        AnimationBakeLifecycleEvent.Mode.SYNC,
+                        targetId,
+                        Optional.empty(),
+                        Optional.empty(),
+                        audioSourceId,
+                        new AnimationBakeLifecycleEvents.BakeMetrics(
+                                bakedParameterCount, totalKeyframesWritten, createdSceneCount));
+            }
+
+            @Override
+            public void publishAfter(
+                    final String targetId,
+                    final Optional<String> audioSourceId,
+                    final int bakedParameterCount,
+                    final int totalKeyframesWritten,
+                    final int createdSceneCount,
+                    final boolean succeeded) {
+                resolved.publishAfter(
+                        AnimationBakeLifecycleEvent.Kind.CREATE_SCENE_FROM_SOUNDS,
+                        AnimationBakeLifecycleEvent.Mode.SYNC,
+                        targetId,
+                        Optional.empty(),
+                        Optional.empty(),
+                        audioSourceId,
+                        new AnimationBakeLifecycleEvents.BakeMetrics(
+                                bakedParameterCount, totalKeyframesWritten, createdSceneCount),
+                        succeeded);
+            }
+        };
     }
 }

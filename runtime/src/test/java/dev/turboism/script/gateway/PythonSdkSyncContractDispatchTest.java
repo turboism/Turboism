@@ -17,6 +17,8 @@ import dev.turboism.sdk.appearance.AppearanceChangedEvent;
 import dev.turboism.sdk.appearance.AppearanceStatus;
 import dev.turboism.sdk.config.PluginConfigChangedEvent;
 import dev.turboism.sdk.cubism.EditorLifecycleSnapshot;
+import dev.turboism.sdk.cubism.animation.AnimationBakeLifecycleEvent;
+import dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent;
 import dev.turboism.sdk.cubism.backup.BackupLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent;
 import dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent;
@@ -681,6 +683,43 @@ final class PythonSdkSyncContractDispatchTest {
                 assertTrue(cb.event().isCancelled());
                 assertEquals(
                         Optional.of("animation-resource-vetoed"), cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
+            // 19b. AnimationTimelineLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(AnimationTimelineLifecycleEvent.BeforeVeto.class);
+            cancelReasonToApply.set("animation-timeline-vetoed");
+            try (var cb = AnimationTimelineLifecycleEvent.BeforeVeto.openCallback(
+                    AnimationTimelineLifecycleEvent.Operation.SET_SCENE_NAME,
+                    AnimationTimelineLifecycleEvent.Scope.SCENE,
+                    "scene-1",
+                    Optional.of("scene-1"),
+                    Optional.empty(),
+                    Optional.empty(),
+                    java.util.OptionalInt.empty(),
+                    java.util.OptionalInt.empty())) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(
+                        Optional.of("animation-timeline-vetoed"), cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
+            // 19c. AnimationBakeLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(AnimationBakeLifecycleEvent.BeforeVeto.class);
+            cancelReasonToApply.set("animation-bake-vetoed");
+            try (var cb = AnimationBakeLifecycleEvent.BeforeVeto.openCallback(
+                    AnimationBakeLifecycleEvent.Kind.LIP_SYNC_KEYFRAMES,
+                    AnimationBakeLifecycleEvent.Mode.SYNC,
+                    "track-1",
+                    Optional.of("scene-1"),
+                    Optional.of("track-1"),
+                    Optional.of("sound-1"))) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("animation-bake-vetoed"), cb.event().cancellationReason());
             }
             assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
 
@@ -1477,6 +1516,22 @@ final class PythonSdkSyncContractDispatchTest {
                         Optional.of("res-guid-1"),
                         Optional.empty(),
                         Optional.of("Hero.cmo3")),
+                new AnimationTimelineLifecycleEvent.Before(
+                        AnimationTimelineLifecycleEvent.Operation.SET_SCENE_NAME,
+                        AnimationTimelineLifecycleEvent.Scope.SCENE,
+                        "scene-1",
+                        Optional.of("scene-1"),
+                        Optional.empty(),
+                        Optional.empty(),
+                        java.util.OptionalInt.empty(),
+                        java.util.OptionalInt.empty()),
+                new AnimationBakeLifecycleEvent.Before(
+                        AnimationBakeLifecycleEvent.Kind.LIP_SYNC_KEYFRAMES,
+                        AnimationBakeLifecycleEvent.Mode.SYNC,
+                        "track-1",
+                        Optional.of("scene-1"),
+                        Optional.of("track-1"),
+                        Optional.of("sound-1")),
                 new ParameterControllerLifecycleEvent.Before(
                         ParameterControllerLifecycleEvent.Operation.UPSERT_CONTROLLER,
                         "model-1",

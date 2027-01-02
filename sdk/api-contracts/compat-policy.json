@@ -1,6 +1,12 @@
 {
   "schema_version": 1,
   "extensible_sealed_types": [ {
+    "symbol": "dev.turboism.sdk.cubism.animation.AnimationBakeLifecycleEvent",
+    "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
+  }, {
+    "symbol": "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent",
+    "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
+  }, {
     "symbol": "dev.turboism.sdk.cubism.archive.DocumentArchiveLifecycleEvent",
     "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
   }, {

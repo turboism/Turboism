@@ -175,7 +175,8 @@ public final class EditorCommandRouting {
                     MODELING_REFLECTION,
                     CONVERT_ID_MODEL,
                     SHOW_VIEWER,
-                    TEXTURE_ATLAS -> true;
+                    TEXTURE_ATLAS,
+                    CREATE_SCENE_FROM_SOUNDS -> true;
             default -> false;
         };
     }
