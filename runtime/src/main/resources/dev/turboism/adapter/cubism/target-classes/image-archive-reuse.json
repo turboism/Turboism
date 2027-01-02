@@ -1,5 +1,6 @@
 {
-  "format": "turboism.host-table/v2",
-  "schemaVersion": 2,
-  "default": [ "@graphics.CImageResource", "@graphics.CWritableImage" ]
+  "format": "turboism.host-table/v3",
+  "schemaVersion": 3,
+  "includes": [ "base-tables/cubism-image-resource-classes.json" ],
+  "default": [ ]
 }
