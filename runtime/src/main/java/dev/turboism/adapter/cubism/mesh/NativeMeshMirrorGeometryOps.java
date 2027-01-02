@@ -46,7 +46,7 @@ final class NativeMeshMirrorGeometryOps {
     private static final String HOST_REMOVE_EDGES_INTO_REMOVE = hostSymbol("removeEdgesInto.remove");
     private static final boolean CHECK_LAYOUT_EDGE_CROSSINGS = true;
     private static final String HOST_POSITIONS = "getGlPositions";
-    private static final String HOST_TRIANGLES = "getGlIndices$default";
+    private static final String HOST_TRIANGLES = hostSymbol("gEditableMesh2.getGlIndicesDefault");
     private static final int HOST_TRIANGLE_DEFAULTS = 3;
     private static final int HOST_TRIANGLE_PARAMETER_COUNT = 5;
     private static final String LAYOUT_UNDO_UNAVAILABLE = "geometric layout requires a mesh undo group";
@@ -186,7 +186,7 @@ final class NativeMeshMirrorGeometryOps {
             }
         }
         if (addPointHandle == null) {
-            for (Method method : HostMemberReflector.overloads(meshType, "addPoint", 4)) {
+            for (Method method : HostMemberReflector.overloads(meshType, hostSymbol("gEditableMesh2.addPoint"), 4)) {
                 final Class<?>[] parameters = method.getParameterTypes();
                 if (parameters[0] == float.class
                         && parameters[1] == float.class
@@ -223,7 +223,7 @@ final class NativeMeshMirrorGeometryOps {
             }
         }
         if (addEdgeHandle == null) {
-            for (Method method : HostMemberReflector.overloads(meshType, "addEdge", 5)) {
+            for (Method method : HostMemberReflector.overloads(meshType, hostSymbol("gEditableMesh2.addEdge"), 5)) {
                 final Class<?>[] parameters = method.getParameterTypes();
                 if (parameters[0] == int.class
                         && parameters[1] == int.class

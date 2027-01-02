@@ -4,6 +4,7 @@ import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.desc;
 import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.internal;
 import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.method;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.mapping.verification.StaticSelector;
@@ -439,7 +440,14 @@ class ExactRouteGroupUndoWriterScanRegressionTest {
         final VerifiedMemberResolver fullResolver = resolver(allSelectors());
         final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();
 
-        final ArtMeshDouble model = new ArtMeshDouble("ModelFinal", "ModelFinal");
+        final TextureAtlasDouble atlasBefore = new TextureAtlasDouble("atlas-1", "Atlas1", 0f);
+        final TextureAtlasDouble atlasAfter = new TextureAtlasDouble("atlas-1", "Atlas1Updated", 1f);
+        final TextureAtlasDouble atlasOther = new TextureAtlasDouble("atlas-2", "Atlas2", 0f);
+        final List<TextureAtlasDouble> atlases = new ArrayList<>(List.of(atlasAfter));
+        final TextureManagerDouble textureManager = new TextureManagerDouble(atlases);
+        final ArtMeshDouble model = new ArtMeshDouble("ModelFinal", "ModelFinal", textureManager);
+        final TextureManagerDouble otherTextureManager = new TextureManagerDouble(new ArrayList<>(List.of(atlasOther)));
+        final ArtMeshDouble otherModel = new ArtMeshDouble("ModelOther", "ModelOther", otherTextureManager);
         final ArtMeshDouble meshA = new ArtMeshDouble("MeshA", "AfterA");
 
         // 1. Orthogonal TEXTURE_ATLAS scope does not conflict with DEFAULT PropertyUndo on model or meshA.
@@ -455,19 +463,95 @@ class ExactRouteGroupUndoWriterScanRegressionTest {
         assertEquals(HistoryAction.DetailLevel.FULL, orthogonalChildren.get(1).detailLevel());
         assertTrue(orthogonalChildren.get(1).degradationCode().isEmpty());
 
-        // 2. Fail-closed when optional model-source alias is missing or returns null.
-        final VerifiedMemberResolver withoutModelSourceAlias = resolver(allSelectors().stream()
-                .filter(s -> !s.alias().equals("cubism.editor-history.semantic.atlas-update.model-source"))
-                .toList());
-        assertWithheld(decodeChildren(
-                        registry,
-                        withoutModelSourceAlias,
-                        new GroupEntry(
-                                "AtlasUpdate missing alias",
-                                List.of(
-                                        propertyUndo("Rename meshA", meshA, "BeforeA"),
-                                        new AtlasUpdateEntry(model, List.of("a1"), List.of("a1", "a2")))))
+        // 2. UndoAddOrRemove_TextureAtlas on modelSource aligns on TargetScope.TEXTURE_ATLAS with AtlasUpdateEntry.
+        final TextureAtlasAddRemoveUndo addRemoveSameModel = new TextureAtlasAddRemoveUndo(model, atlasAfter, true, 0);
+        try (NativeHistoryDecodeContext sameModelContext = new NativeHistoryDecodeContext(fullResolver, true)) {
+            final GroupEntry addRemoveSameModelGroup = new GroupEntry(
+                    "UndoAddOrRemove_TextureAtlas + AtlasUpdate same model",
+                    List.of(addRemoveSameModel, new AtlasUpdateEntry(model, List.of("a1"), List.of("a1", "a2"))));
+            final NativeHistoryDecodeResult result = registry.decode(
+                    addRemoveSameModelGroup, addRemoveSameModelGroup.presentationName(), sameModelContext, 0);
+            assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, result.outcome(), result.diagnosticId());
+            assertFalse(sameModelContext.mayReadLiveTarget(addRemoveSameModel));
+        }
+        final TextureAtlasAddRemoveUndo addRemoveDistinctModel =
+                new TextureAtlasAddRemoveUndo(model, atlasAfter, true, 0);
+        try (NativeHistoryDecodeContext distinctModelContext = new NativeHistoryDecodeContext(fullResolver, true)) {
+            final GroupEntry addRemoveDistinctModelGroup = new GroupEntry(
+                    "UndoAddOrRemove_TextureAtlas + AtlasUpdate distinct model",
+                    List.of(
+                            addRemoveDistinctModel,
+                            new AtlasUpdateEntry(otherModel, List.of("a1"), List.of("a1", "a2"))));
+            final NativeHistoryDecodeResult result = registry.decode(
+                    addRemoveDistinctModelGroup,
+                    addRemoveDistinctModelGroup.presentationName(),
+                    distinctModelContext,
+                    0);
+            assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, result.outcome(), result.diagnosticId());
+            assertTrue(distinctModelContext.mayReadLiveTarget(addRemoveDistinctModel));
+        }
+
+        // 3. SimpleUndo targeting CTextureManager is withheld before AtlasUpdateEntry on the same modelSource,
+        // while staying FULL before an AtlasUpdateEntry on a distinct modelSource.
+        final TextureManagerDouble beforeTextureManager = new TextureManagerDouble(List.of(atlasBefore));
+        final GroupEntry simpleManagerConflictGroup = new GroupEntry(
+                "SimpleUndo(CTextureManager) + AtlasUpdate same model",
+                List.of(
+                        new SimpleEntry("Edit texture manager", textureManager, beforeTextureManager, null),
+                        new AtlasUpdateEntry(model, List.of("a1"), List.of("a1", "a2"))));
+        assertWithheld(decodeChildren(registry, fullResolver, simpleManagerConflictGroup)
                 .get(0));
+
+        final GroupEntry simpleManagerDistinctGroup = new GroupEntry(
+                "SimpleUndo(CTextureManager) + AtlasUpdate distinct model",
+                List.of(
+                        new SimpleEntry("Edit texture manager", textureManager, beforeTextureManager, null),
+                        new AtlasUpdateEntry(otherModel, List.of("a1"), List.of("a1", "a2"))));
+        final HistoryEntryDetail simpleManagerDistinct = decodeChildren(
+                        registry, fullResolver, simpleManagerDistinctGroup)
+                .get(0);
+        assertEquals(HistoryAction.DetailLevel.FULL, simpleManagerDistinct.detailLevel());
+        assertTrue(simpleManagerDistinct.degradationCode().isEmpty());
+
+        // 4. ListUndo targeting textureAtlases is withheld before AtlasUpdateEntry on the same modelSource,
+        // while staying FULL before an AtlasUpdateEntry on a distinct modelSource.
+        final GroupEntry listAtlasesConflictGroup = new GroupEntry(
+                "ListUndo(textureAtlases) + AtlasUpdate same model",
+                List.of(
+                        new ListEntry("Edit texture atlases", atlases, List.of(atlasBefore), null),
+                        new AtlasUpdateEntry(model, List.of("a1"), List.of("a1", "a2"))));
+        assertWithheld(
+                decodeChildren(registry, fullResolver, listAtlasesConflictGroup).get(0));
+
+        final GroupEntry listAtlasesDistinctGroup = new GroupEntry(
+                "ListUndo(textureAtlases) + AtlasUpdate distinct model",
+                List.of(
+                        new ListEntry("Edit texture atlases", atlases, List.of(atlasBefore), null),
+                        new AtlasUpdateEntry(otherModel, List.of("a1"), List.of("a1", "a2"))));
+        final HistoryEntryDetail listAtlasesDistinct =
+                decodeChildren(registry, fullResolver, listAtlasesDistinctGroup).get(0);
+        assertEquals(HistoryAction.DetailLevel.FULL, listAtlasesDistinct.detailLevel());
+        assertTrue(listAtlasesDistinct.degradationCode().isEmpty());
+
+        // 5. Fail-closed when optional model-source, texture-manager, or texture-atlases alias is missing
+        // or returns null.
+        for (final String missingAlias : List.of(
+                "cubism.editor-history.semantic.atlas-update.model-source",
+                "cubism.editor-model.model-source.texture-manager",
+                "cubism.editor-model.texture-manager.texture-atlases")) {
+            final VerifiedMemberResolver withoutAlias = resolver(allSelectors().stream()
+                    .filter(s -> !s.alias().equals(missingAlias))
+                    .toList());
+            assertWithheld(decodeChildren(
+                            registry,
+                            withoutAlias,
+                            new GroupEntry(
+                                    "AtlasUpdate missing " + missingAlias,
+                                    List.of(
+                                            propertyUndo("Rename meshA", meshA, "BeforeA"),
+                                            new AtlasUpdateEntry(model, List.of("a1"), List.of("a1", "a2")))))
+                    .get(0));
+        }
         assertWithheld(decodeChildren(
                         registry,
                         fullResolver,
@@ -476,6 +560,27 @@ class ExactRouteGroupUndoWriterScanRegressionTest {
                                 List.of(
                                         propertyUndo("Rename meshA", meshA, "BeforeA"),
                                         new AtlasUpdateEntry(null, List.of("a1"), List.of("a1", "a2")))))
+                .get(0));
+        final ArtMeshDouble modelNullManager = new ArtMeshDouble("ModelNullMgr", "ModelNullMgr", null);
+        assertWithheld(decodeChildren(
+                        registry,
+                        fullResolver,
+                        new GroupEntry(
+                                "AtlasUpdate null textureManager",
+                                List.of(
+                                        propertyUndo("Rename meshA", meshA, "BeforeA"),
+                                        new AtlasUpdateEntry(modelNullManager, List.of("a1"), List.of("a1", "a2")))))
+                .get(0));
+        final ArtMeshDouble modelNullAtlases =
+                new ArtMeshDouble("ModelNullAtlases", "ModelNullAtlases", new TextureManagerDouble(null));
+        assertWithheld(decodeChildren(
+                        registry,
+                        fullResolver,
+                        new GroupEntry(
+                                "AtlasUpdate null textureAtlases",
+                                List.of(
+                                        propertyUndo("Rename meshA", meshA, "BeforeA"),
+                                        new AtlasUpdateEntry(modelNullAtlases, List.of("a1"), List.of("a1", "a2")))))
                 .get(0));
     }
 
@@ -884,7 +989,68 @@ class ExactRouteGroupUndoWriterScanRegressionTest {
                 "isAdd",
                 "()Z"));
 
-        // TextureAtlasUpdate
+        // TextureAtlasUpdate, UndoAddOrRemove_TextureAtlas, SimpleUndo, ListUndo
+        s.add(StaticSelector.classSelector("cubism.editor-history.semantic.simple.class", internal(SimpleEntry.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.simple.target",
+                SimpleEntry.class,
+                "getTargetData",
+                "()Ljava/lang/Object;"));
+        s.add(method(
+                "cubism.editor-history.semantic.simple.undo",
+                SimpleEntry.class,
+                "getUndoData",
+                "()Ljava/lang/Object;"));
+        s.add(method(
+                "cubism.editor-history.semantic.simple.redo",
+                SimpleEntry.class,
+                "getRedoData",
+                "()Ljava/lang/Object;"));
+        s.add(StaticSelector.classSelector("cubism.editor-history.semantic.list.class", internal(ListEntry.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.list.target", ListEntry.class, "getTargetList", "()Ljava/util/List;"));
+        s.add(method("cubism.editor-history.semantic.list.undo", ListEntry.class, "getUndoList", "()Ljava/util/List;"));
+        s.add(method("cubism.editor-history.semantic.list.redo", ListEntry.class, "getRedoList", "()Ljava/util/List;"));
+        s.add(StaticSelector.classSelector(
+                "cubism.editor-history.semantic.add-remove.texture-atlas.class",
+                internal(TextureAtlasAddRemoveUndo.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.add-remove.texture-atlas.item",
+                TextureAtlasAddRemoveUndo.class,
+                "getItem",
+                desc(TextureAtlasDouble.class)));
+        s.add(method(
+                "cubism.editor-model.texture-atlas.name", TextureAtlasDouble.class, "getName", "()Ljava/lang/String;"));
+        s.add(StaticSelector.classSelector(
+                "cubism.editor-model.guides-setting.class", internal(TextureManagerDouble.class)));
+        s.add(method(
+                "cubism.editor-model.guides-setting.guides-modeling",
+                TextureManagerDouble.class,
+                "getTextureAtlases",
+                "()Ljava/util/List;"));
+        s.add(StaticSelector.classSelector(
+                "cubism.editor-model.guide-modeling.class", internal(TextureAtlasDouble.class)));
+        s.add(method(
+                "cubism.editor-model.guide-modeling.guid",
+                TextureAtlasDouble.class,
+                "getGuid",
+                desc(GuidDouble.class)));
+        s.add(method("cubism.editor-model.guide-modeling.position", TextureAtlasDouble.class, "getPosition", "()F"));
+        s.add(method(
+                "cubism.editor-model.guide-modeling.memo",
+                TextureAtlasDouble.class,
+                "getName",
+                "()Ljava/lang/String;"));
+        s.add(method(
+                "cubism.editor-model.model-source.texture-manager",
+                ArtMeshDouble.class,
+                "getTextureManager",
+                desc(TextureManagerDouble.class)));
+        s.add(method(
+                "cubism.editor-model.texture-manager.texture-atlases",
+                TextureManagerDouble.class,
+                "getTextureAtlases",
+                "()Ljava/util/List;"));
         s.add(StaticSelector.classSelector(
                 "cubism.editor-history.semantic.atlas-update.class", internal(AtlasUpdateEntry.class)));
         s.add(method(
@@ -1024,14 +1190,24 @@ class ExactRouteGroupUndoWriterScanRegressionTest {
 
     public static class ArtMeshDouble extends ControllableDouble {
         private final GuidDouble guid;
+        private final TextureManagerDouble textureManager;
 
         ArtMeshDouble(final String id, final String localName) {
+            this(id, localName, null);
+        }
+
+        ArtMeshDouble(final String id, final String localName, final TextureManagerDouble textureManager) {
             super(id, localName);
             this.guid = new GuidDouble(id);
+            this.textureManager = textureManager;
         }
 
         public GuidDouble getGuid() {
             return guid;
+        }
+
+        public TextureManagerDouble getTextureManager() {
+            return textureManager;
         }
 
         @Override
@@ -1505,6 +1681,106 @@ class ExactRouteGroupUndoWriterScanRegressionTest {
 
         public boolean isAdd() {
             return add;
+        }
+    }
+
+    public static final class TextureManagerDouble {
+        private final List<TextureAtlasDouble> textureAtlases;
+
+        TextureManagerDouble(final List<TextureAtlasDouble> textureAtlases) {
+            this.textureAtlases = textureAtlases;
+        }
+
+        public List<TextureAtlasDouble> getTextureAtlases() {
+            return textureAtlases;
+        }
+    }
+
+    public static final class TextureAtlasDouble {
+        private final GuidDouble guid;
+        private final String name;
+        private final float position;
+
+        TextureAtlasDouble(final String guid, final String name, final float position) {
+            this.guid = new GuidDouble(guid);
+            this.name = name;
+            this.position = position;
+        }
+
+        public GuidDouble getGuid() {
+            return guid;
+        }
+
+        public String getName() {
+            return name;
+        }
+
+        public float getPosition() {
+            return position;
+        }
+    }
+
+    public static final class TextureAtlasAddRemoveUndo extends BaseAddRemoveUndo {
+        private final TextureAtlasDouble item;
+
+        TextureAtlasAddRemoveUndo(
+                final Object target, final TextureAtlasDouble item, final boolean add, final int idx) {
+            super("AddOrRemoveTextureAtlas", target, add, idx);
+            this.item = item;
+        }
+
+        public TextureAtlasDouble getItem() {
+            return item;
+        }
+    }
+
+    public static final class SimpleEntry extends BaseUndo {
+        private final Object targetData;
+        private final Object undoData;
+        private final Object redoData;
+
+        SimpleEntry(final String name, final Object targetData, final Object undoData, final Object redoData) {
+            super(name);
+            this.targetData = targetData;
+            this.undoData = undoData;
+            this.redoData = redoData;
+        }
+
+        public Object getTargetData() {
+            return targetData;
+        }
+
+        public Object getUndoData() {
+            return undoData;
+        }
+
+        public Object getRedoData() {
+            return redoData;
+        }
+    }
+
+    public static final class ListEntry extends BaseUndo {
+        private final List<?> targetList;
+        private final List<?> undoList;
+        private final List<?> redoList;
+
+        ListEntry(final String name, final List<?> targetList, final List<?> undoList, final List<?> redoList) {
+            super(name);
+            this.targetList = targetList;
+            this.undoList = undoList;
+            this.redoList = redoList;
+        }
+
+        public List<?> getTargetList() {
+            return targetList;
+        }
+
+        public List<?> getUndoList() {
+            return undoList;
+        }
+
+        public List<?> getRedoList() {
+            return redoList;
         }
     }
 

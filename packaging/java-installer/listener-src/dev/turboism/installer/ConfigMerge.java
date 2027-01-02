@@ -80,7 +80,7 @@ final class ConfigMerge {
 
     static final String INSTALLATION_STATE_FILE = "cubism-installations.json";
     static final String TEMPLATE_RESOURCE = "/turboism/config.template.json";
-    static final long CURRENT_OPTIMIZATION_DEFAULTS_VERSION = 2L;
+    static final long CURRENT_OPTIMIZATION_DEFAULTS_VERSION = 3L;
     private static final Set<String> ROOT_OPTIMIZATION_FIELDS = Set.of(
             "meshTriangulationHashFix",
             "atlasTileBbox",
@@ -97,6 +97,8 @@ final class ConfigMerge {
             "clipMaskPicker",
             "animationBaking");
     private static final Set<String> LEGACY_PROMOTED_DEFAULT_OFF_FIELDS = Set.of(
+            "incrementalUpdate",
+            "incrementalUpdateAffecters",
             "mesaGlThread",
             "meshInterpolation",
             "shaderUniform",
