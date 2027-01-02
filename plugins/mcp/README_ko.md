@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.61
+version: 0.68.62
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.61` |
+| 버전 | `0.68.62` |
 | 플러그인 ID | `dev.turboism.plugin.mcp` |
 | 공개 카탈로그 | 248 도구 · 27 리소스 · 2 템플릿 · 11 프롬프트 |
 | Cubism 필요 여부 | 예 |
@@ -639,6 +639,10 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 | 리소스가 권한 거부를 반환함 | 플러그인 디스크립터 승인과 위에 명시된 특정 런타임 권한을 확인하십시오. |
 
 ## 변경 이력
+
+### 0.68.62
+
+- MCP 연결 창의 클라이언트 설정 프리셋을 11종으로 확장(WorkBuddy / CodeBuddy, Cursor, VS Code / Copilot, OpenCode, Gemini CLI, TRAE / Qoder / Cline / Kiro 추가)하고 클라이언트 선택 UI를 탭에서 클라이언트별 안내 문구가 포함된 콤보 박스로 업그레이드했습니다.
 
 ### 0.68.61
 

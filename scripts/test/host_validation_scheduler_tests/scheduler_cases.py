@@ -122,6 +122,7 @@ class HostValidationSchedulerTest(unittest.TestCase):
             "geometric-mesh-layout",
             "main-view-ime-lock",
             "model-template-workbench",
+            "shape-paste-workbench",
             "skinning-weight-tools",
             "viewport-solo-bar",
             "viewport-temp-snapshot-bar",
