@@ -1,10 +1,12 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
+import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.MAX_ID_LENGTH;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.MAX_VALUE_LENGTH;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.OBJECT_CONTEXT;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.authorized;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.invoke;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.isExactInstance;
+import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.optionalHostGuid;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.optionalText;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.readField;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.summary;
@@ -104,15 +106,48 @@ final class SwingPhysicsUndoDecoder {
         registrar.registerContextual(
                 EditorSwingHistorySliceLoader.PHYSICS_SETTING_EDIT_CLASS_ALIAS,
                 SETTING_ALIASES,
-                (resolver, edit, label, context) -> Optional.of(decodeSettingEdit(resolver, edit, label, context)));
+                (resolver, edit, label, context) -> Optional.of(decodeSettingEdit(resolver, edit, label, context)),
+                this::extractSettingEditTarget);
         registrar.registerContextual(
                 EditorSwingHistorySliceLoader.PHYSICS_PRESET_EDIT_CLASS_ALIAS,
                 PRESET_ALIASES,
-                (resolver, edit, label, context) -> Optional.of(decodePresetEdit(resolver, edit, label, context)));
+                (resolver, edit, label, context) -> Optional.of(decodePresetEdit(resolver, edit, label, context)),
+                (resolver, edit, collector) -> {
+                    if (authorized(resolver, PRESET_LIVE_ALIASES)) {
+                        readField(resolver, EditorSwingHistorySliceLoader.PHYSICS_PRESET_EDIT_TARGET_ALIAS, edit)
+                                .ifPresent(collector::recordIdentity);
+                    }
+                });
         registrar.registerContextual(
                 EditorSwingHistorySliceLoader.PHYSICS_SETTINGS_SET_EDIT_CLASS_ALIAS,
                 SETTINGS_SET_ALIASES,
-                (resolver, edit, label, context) -> Optional.of(decodeSettingsSetEdit(resolver, edit, label, context)));
+                (resolver, edit, label, context) -> Optional.of(decodeSettingsSetEdit(resolver, edit, label, context)),
+                (resolver, edit, collector) -> {
+                    if (authorized(resolver, SETTINGS_SET_LIVE_ALIASES)) {
+                        readField(resolver, EditorSwingHistorySliceLoader.PHYSICS_SETTINGS_SET_EDIT_TARGET_ALIAS, edit)
+                                .ifPresent(collector::recordIdentity);
+                    }
+                });
+    }
+
+    private void extractSettingEditTarget(
+            final VerifiedMemberResolver resolver,
+            final Object edit,
+            final SwingUndoDecoderRegistry.LiveTargetCollector collector) {
+        if (!authorized(resolver, SETTING_LIVE_ALIASES)) {
+            return;
+        }
+        final Optional<Object> sourceSet =
+                readField(resolver, EditorSwingHistorySliceLoader.PHYSICS_SETTING_EDIT_SOURCE_SET_ALIAS, edit);
+        final Optional<Object> guid =
+                readField(resolver, EditorSwingHistorySliceLoader.PHYSICS_SETTING_EDIT_GUID_ALIAS, edit);
+        if (sourceSet.isPresent() && guid.isPresent()) {
+            final Object rawGuid = guid.orElseThrow();
+            final Object guidKey = optionalHostGuid(resolver, rawGuid, MAX_ID_LENGTH)
+                    .<Object>map(text -> text)
+                    .orElse(rawGuid);
+            collector.recordComposite(sourceSet.orElseThrow(), guidKey);
+        }
     }
 
     Optional<HistoryEntryDetail> decode(final VerifiedMemberResolver resolver, final Object edit, final String label) {
