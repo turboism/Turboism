@@ -107,7 +107,6 @@ public final class StreamingXmlDeserializeBridge {
     private static final String PI_VERSION = "version";
     private static final String DEBUG_FILE_NOT_INIT = "not init";
     private static final String ENUM_CUSTOM_VALUE_OF = "customValueOf";
-    private static final String ENUM_VALUE_OF = "valueOf";
 
     private static final long NO_FILE_FORMAT_VERSION = -1L;
     private static final int NO_SEEK_OFFSET = -1;
