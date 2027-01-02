@@ -3,7 +3,6 @@ package dev.turboism.adapter.cubism.temporarydeform;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
@@ -143,13 +142,13 @@ final class NativeArtMeshTargetAdapter extends AbstractNativeTargetAdapter
     private Method resolveGetAllPointRefEx(final Class<?> formClass) {
         final Optional<Class<?>> transformInterface = classes().optionalLoad(TRANSFORM_INTERFACE);
         if (transformInterface.isPresent()) {
-            final Method byInterface = HostHandleBinder.optionalPublicMethod(
+            final Method byInterface = TemporaryDeformHostBindings.optionalPublicMethod(
                     formClass, hostSymbol("artMeshForm.getAllPointRefEx"), transformInterface.get());
             if (byInterface != null) {
                 return byInterface;
             }
         }
-        return HostHandleBinder.optionalPublicMethod(
+        return TemporaryDeformHostBindings.optionalPublicMethod(
                 formClass, hostSymbol("artMeshForm.getAllPointRefEx"), model().getClass());
     }
 }
