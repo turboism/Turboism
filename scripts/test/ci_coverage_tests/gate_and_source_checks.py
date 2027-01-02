@@ -20,6 +20,9 @@ from ci_coverage_tests.manifest_and_parser import (
     RELEASE_FLAGS,
     RELEASE_ROSTER,
     ROOT,
+    SHARD_GATES,
+    SHARD_PLUGINS_GATE,
+    SHARD_RUNTIME_GATE,
     XVFB_GATES,
     Manifest,
     aggregate_graph,
@@ -51,9 +54,116 @@ def member_names(gates: set[str]) -> set[str]:
     return {name.rsplit(":", 1)[-1] for name in gates if not name.startswith("@")}
 
 
+def subproject_paths(root: Path) -> list[str]:
+    """Return every Gradle subproject path that settings.gradle.kts includes."""
+    settings = (root / "settings.gradle.kts").read_text(encoding="utf-8")
+    include_match = re.search(r"\binclude\s*\(([\s\S]*?)\)", settings)
+    assert include_match, "settings.gradle.kts must declare include(...)"
+    included = re.findall(r'"([^"]+)"', include_match.group(1))
+    assert included, "settings.gradle.kts include(...) declares no subprojects"
+    return sorted(":" + raw.lstrip(":") for raw in included)
+
+
+def expand_gate_tasks(root: Path, names: set[str]) -> set[str]:
+    """Expand dynamic gate tokens into the concrete task paths Gradle schedules."""
+    subprojects = subproject_paths(root)
+    production = [path for path in subprojects if path != ":testing:integration-tests"]
+    tokens = {
+        "@all-module-classes": {f"{path}:classes" for path in production},
+        "@non-plugin-module-classes": {
+            f"{path}:classes" for path in production if not path.startswith(":plugins:")
+        },
+        "@plugin-module-classes": {
+            f"{path}:classes" for path in production if path.startswith(":plugins:")
+        },
+        "@all-module-tests": {f"{path}:test" for path in subprojects},
+        "@non-plugin-module-tests": {
+            f"{path}:test" for path in subprojects if not path.startswith(":plugins:")
+        },
+        "@plugin-module-tests": {
+            f"{path}:test" for path in subprojects if path.startswith(":plugins:")
+        },
+        "@all-module-spotless": {
+            ":spotlessCheck",
+            *(f"{path}:spotlessCheck" for path in subprojects),
+        },
+        "@all-plugin-javadoc": {
+            f"{path}:javadoc" for path in subprojects if path.startswith(":plugins:")
+        },
+        "@shared-plugin-javadoc": {
+            f"{path}:javadoc" for path in subprojects if path.startswith(":plugins:shared:")
+        },
+        "@matching:checkGeneratedSubscriberCatalogs": {":checkGeneratedSubscriberCatalogs"},
+    }
+    expanded: set[str] = set()
+    for name in names:
+        assert name in tokens or not name.startswith("@"), f"unexpanded gate token: {name}"
+        expanded.update(tokens.get(name, {name}))
+    return expanded
+
+
+def check_shard_partition(root: Path, manifest: Manifest, graph: dict[str, set[str]]) -> None:
+    """The two CI shards must partition the exact ordinary gate closure without overlap."""
+    for gate in SHARD_GATES:
+        assert gate in manifest.aggregates, f"gradle/gates.txt must declare {gate}"
+    aggregates = set(manifest.aggregates)
+    symbolic = aggregate_graph(manifest)
+    ordinary_members = reachable(symbolic, set(ORDINARY_GATES)) - aggregates
+    runtime_members = reachable(symbolic, {SHARD_RUNTIME_GATE}) - aggregates
+    plugins_members = reachable(symbolic, {SHARD_PLUGINS_GATE}) - aggregates
+    for gate in SHARD_GATES:
+        assert set(manifest.aggregates[gate].members).isdisjoint(aggregates), (
+            f"{gate} must list leaf tasks rather than aggregate members"
+        )
+    expanded_ordinary = expand_gate_tasks(root, ordinary_members)
+    expanded_runtime = expand_gate_tasks(root, runtime_members)
+    expanded_plugins = expand_gate_tasks(root, plugins_members)
+    overlap = sorted(expanded_runtime & expanded_plugins)
+    assert not overlap, f"CI shard aggregates must not share declared tasks: {overlap}"
+    missing = sorted(expanded_ordinary - (expanded_runtime | expanded_plugins))
+    unexpected = sorted((expanded_runtime | expanded_plugins) - expanded_ordinary)
+    assert not missing and not unexpected, (
+        "CI shards must partition the exact devCheck plus checkCompletedCommit closure; "
+        f"missing: {missing}; unexpected: {unexpected}"
+    )
+    plugin_tests = {
+        f"{path}:test" for path in subproject_paths(root) if path.startswith(":plugins:")
+    }
+    assert plugin_tests <= expanded_plugins, (
+        "every plugin test task must run in the plugins-and-gates shard"
+    )
+    assert not plugin_tests & expanded_runtime, (
+        "plugin test tasks must stay out of the runtime-and-integration shard"
+    )
+    required_runtime = {
+        ":runtime:test",
+        ":runtime:updateUiRegressionTest",
+        ":testing:integration-tests:test",
+        ":bootstrap:test",
+        ":sdk:test",
+        ":core-contract:test",
+        ":persistence-core:test",
+        ":compatibility-policy:test",
+        ":event-processor:test",
+        ":testing:test-support:test",
+    }
+    missing_runtime = sorted(required_runtime - expanded_runtime)
+    assert not missing_runtime, (
+        f"runtime-and-integration shard lost required suites: {missing_runtime}"
+    )
+    ordinary_closure = expand_gate_tasks(root, reachable(graph, set(ORDINARY_GATES)) - aggregates)
+    shard_closure = expand_gate_tasks(root, reachable(graph, set(SHARD_GATES)) - aggregates)
+    missing = sorted(ordinary_closure - shard_closure)
+    unexpected = sorted(shard_closure - ordinary_closure)
+    assert not missing and not unexpected, (
+        "CI shard closure must equal the exact devCheck plus checkCompletedCommit closure; "
+        f"missing: {missing}; unexpected: {unexpected}"
+    )
+
+
 def check_manifest(manifest: Manifest, graph: dict[str, set[str]]) -> None:
     """The manifest declares the launched aggregates and composes them as the contract expects."""
-    for gate in GATE_TASKS:
+    for gate in (*GATE_TASKS, *SHARD_GATES):
         assert gate in manifest.aggregates, f"gradle/gates.txt must declare {gate}"
     release = reachable(graph, {FORMAL_RELEASE_GATE})
     assert "checkCompletedCommit" in release, "release gate must include completed commits"
@@ -73,15 +183,19 @@ def check_manifest(manifest: Manifest, graph: dict[str, set[str]]) -> None:
         assert options[gate] == expected, (
             f"{gate} declares {options[gate]} but the workflow contract requires {expected}"
         )
+    for gate in SHARD_GATES:
+        expected = {"release_flags": False, "require_xvfb": False}
+        assert options[gate] == expected, (
+            f"{gate} declares {options[gate]} but the workflow contract requires {expected}"
+        )
 
 
 def check_gate_ownership(root: Path, manifest: Manifest, gates: dict[str, set[str]]) -> None:
-    """`owner=` names the workflow and line that launch the aggregate, and every gate is reached."""
-    for gate in GATE_TASKS:
+    """Direct aggregates name their workflow launch line; via-owned gates name their caller."""
+    for gate in manifest.order:
         owner = manifest.aggregates[gate].owner
-        assert not owner.startswith("via:"), (
-            f"{gate} is launched by a workflow, not through another gate"
-        )
+        if owner.startswith("via:"):
+            continue
         path, _, line = owner.rpartition(":")
         assert line.isdigit(), f"{gate} owner must be <workflow>:<line>: {owner}"
         workflows = sorted(name for name, found in gates.items() if gate in found)
@@ -89,12 +203,13 @@ def check_gate_ownership(root: Path, manifest: Manifest, gates: dict[str, set[st
         source = (root / path).read_text(encoding="utf-8").splitlines()
         assert int(line) <= len(source), f"{owner} is past the end of {path}"
         invocation = source[int(line) - 1]
-        assert "./gradlew" in invocation and gate in invocation, (
+        token_pattern = rf"(?<![\w:-]){re.escape(gate)}(?![\w:-])"
+        assert "./gradlew" in invocation and re.search(token_pattern, invocation), (
             f"{owner} does not launch {gate}: {invocation!r}"
         )
     graph = aggregate_graph(manifest)
     launched = {
-        gate for gate in GATE_TASKS if not manifest.aggregates[gate].owner.startswith("via:")
+        name for name in manifest.order if not manifest.aggregates[name].owner.startswith("via:")
     }
     unreachable = [name for name in manifest.order if name not in reachable(graph, launched)]
     assert not unreachable, f"aggregates no workflow reaches: {unreachable}"
@@ -190,8 +305,24 @@ def check_gates(
         f"in gradle/gates.txt: {orphans}"
     )
     dev_check = reachable(graph, {"devCheck"})
+    runtime_shard = reachable(graph, {SHARD_RUNTIME_GATE})
+    plugins_shard = reachable(graph, {SHARD_PLUGINS_GATE})
+    assert "@non-plugin-module-classes" in runtime_shard
+    assert "@non-plugin-module-tests" in runtime_shard
+    assert "@plugin-module-classes" not in runtime_shard
+    assert "@plugin-module-tests" not in runtime_shard
+    assert ":runtime:updateUiRegressionTest" in runtime_shard
+    assert ":bootstrap:test" in runtime_shard
+    assert ":testing:integration-tests:previewPluginRuntimeTest" in runtime_shard
+    assert "@plugin-module-classes" in plugins_shard
+    assert "@plugin-module-tests" in plugins_shard
+    assert "@all-plugin-javadoc" in plugins_shard
+    assert "@all-module-spotless" in plugins_shard
+    assert ":runtime:javadoc" in plugins_shard
     assert "checkHostToolingSelfTest" in covered, "host tooling selftest is orphaned"
     assert "checkHostToolingSelfTest" not in dev_check, "host tooling belongs to completed commits"
+    assert "checkHostToolingSelfTest" in plugins_shard
+    assert "checkHostToolingSelfTest" not in runtime_shard
     assert "@all-module-tests" in covered, "all module tests must run on completed commits"
     assert "@all-module-spotless" in dev_check, "spotless formatting must run in devCheck"
     assert "@shared-plugin-javadoc" in dev_check, (
