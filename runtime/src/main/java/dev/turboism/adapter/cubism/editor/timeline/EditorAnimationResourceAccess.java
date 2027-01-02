@@ -148,6 +148,8 @@ final class EditorAnimationResourceAccess {
         });
     }
 
+    private record RelinkTarget(Object hostSceneDoc, Object resourceRef, boolean isLinkedModel) {}
+
     AnimationResourceEntry relinkResource(
             final Object fileContent, final Object animation, final String resourceGuid, final UserFileHandle file) {
         if (resourceGuid == null || resourceGuid.isBlank()) {
@@ -169,8 +171,7 @@ final class EditorAnimationResourceAccess {
             throw new IllegalArgumentException(
                     "Replacement resource file does not exist: " + resolvedPath.getFileName());
         }
-        final File newFile = resolvedPath.toFile();
-        return EditorHostThread.dispatch("Cubism animation resource relink", () -> {
+        final RelinkTarget target = EditorHostThread.dispatch("Cubism animation resource relink lookup", () -> {
             core.requireResourceWriteAuthorization();
             core.requireCurrent();
             final Object resourceManager = resourceManager(animation);
@@ -183,17 +184,24 @@ final class EditorAnimationResourceAccess {
                 throw new IllegalArgumentException(
                         "Animation resource entry is not file-backed and cannot be relinked: " + resourceGuid);
             }
+            final boolean isLinkedModel =
+                    core.handles().animation().resourceLinkedModelClass().isInstance(resourceRef);
             final Object hostSceneDoc = core.anySceneDocument(fileContent);
-            replacementService.relinkResource(
-                    hostSceneDoc,
-                    animation,
-                    resourceRef,
-                    newFile,
-                    false,
-                    AnimationResourceLifecycleEvent.Operation.RELINK_RESOURCE,
-                    Optional.of(resourceGuid));
-            return findProjectedEntry(readTreeOnHostThread(animation), resourceGuid);
+            return new RelinkTarget(hostSceneDoc, resourceRef, isLinkedModel);
         });
+        final EditorAnimationModelReplacementService.PreparedCmo3File preparedCmo3 =
+                target.isLinkedModel() ? EditorAnimationModelReplacementService.prepareCmo3File(resolvedPath) : null;
+        final File newFile = preparedCmo3 != null ? preparedCmo3.file() : resolvedPath.toFile();
+        return replacementService.relinkResourceAndReadOnEdt(
+                target.hostSceneDoc(),
+                animation,
+                target.resourceRef(),
+                newFile,
+                target.isLinkedModel(),
+                preparedCmo3,
+                AnimationResourceLifecycleEvent.Operation.RELINK_RESOURCE,
+                Optional.of(resourceGuid),
+                () -> findProjectedEntry(readTreeOnHostThread(animation), resourceGuid));
     }
 
     AnimationResourceGroup createResourceGroup(
