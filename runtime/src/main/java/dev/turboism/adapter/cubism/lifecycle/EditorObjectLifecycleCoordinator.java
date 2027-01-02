@@ -2,6 +2,8 @@ package dev.turboism.adapter.cubism.lifecycle;
 
 import dev.turboism.adapter.cubism.command.export.ImportLifecycleCoordinator;
 import dev.turboism.adapter.cubism.editor.history.HistoryLifecycleEvents;
+import dev.turboism.adapter.cubism.lifecycle.property.EntityRenderingPropertyLifecycleCoordinator;
+import dev.turboism.adapter.cubism.lifecycle.property.ModelSettingsLifecycleCoordinator;
 import java.util.Objects;
 
 /** Owns object-specific and shared semantic lifecycle coordinators for one host session. */

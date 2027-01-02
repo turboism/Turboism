@@ -2,11 +2,11 @@ package dev.turboism.adapter.cubism.lifecycle;
 
 import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.core.event.RuntimeEventBroker;
-import dev.turboism.sdk.cubism.event.PartLockEvent;
 import dev.turboism.sdk.cubism.event.PartNameEvent;
 import dev.turboism.sdk.cubism.event.PartOpacityEvent;
-import dev.turboism.sdk.cubism.event.PartVisibilityEvent;
 import dev.turboism.sdk.cubism.hook.PartHooks;
+import dev.turboism.sdk.cubism.modeling.PartLockEvent;
+import dev.turboism.sdk.cubism.modeling.PartVisibilityEvent;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.PluginLogger;

@@ -42,7 +42,7 @@
     "requiredAllPermissions": [ "turboism.cubism.model.read" ],
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/event/PartLockEvent$Before",
+    "owner": "dev/turboism/sdk/cubism/modeling/PartLockEvent$Before",
     "method": "openCallback",
     "requiredAllPermissions": [ "turboism.cubism.model.read" ],
     "readOnly": true
@@ -57,7 +57,7 @@
     "requiredAllPermissions": [ "turboism.cubism.model.read" ],
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/event/PartVisibilityEvent$Before",
+    "owner": "dev/turboism/sdk/cubism/modeling/PartVisibilityEvent$Before",
     "method": "openCallback",
     "requiredAllPermissions": [ "turboism.cubism.model.read" ],
     "readOnly": true

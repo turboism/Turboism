@@ -1,11 +1,11 @@
 package dev.turboism.adapter.cubism.permission;
 
 import dev.turboism.sdk.cubism.event.CubismOperation;
-import dev.turboism.sdk.cubism.event.ModelSettingsLifecycleEvent;
 import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.ParameterGroups;
 import dev.turboism.sdk.cubism.model.Parameters;
+import dev.turboism.sdk.cubism.modeling.ModelSettingsLifecycleEvent;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;

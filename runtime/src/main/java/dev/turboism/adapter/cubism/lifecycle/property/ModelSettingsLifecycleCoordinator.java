@@ -1,8 +1,8 @@
-package dev.turboism.adapter.cubism.lifecycle;
+package dev.turboism.adapter.cubism.lifecycle.property;
 
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.sdk.cubism.event.ModelSettingsLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.ModelSettingsLifecycleEvent;
 import dev.turboism.sdk.event.TurboismEvent;
 import java.util.Objects;
 import java.util.Optional;
@@ -13,8 +13,8 @@ import java.util.Optional;
  */
 public final class ModelSettingsLifecycleCoordinator {
 
-    private final LifecycleReentrancyGuard reentrancyGuard =
-            new LifecycleReentrancyGuard("Recursive model settings lifecycle is not allowed.");
+    private final PropertyLifecycleReentrancyGuard reentrancyGuard =
+            new PropertyLifecycleReentrancyGuard("Recursive model settings lifecycle is not allowed.");
     private volatile RuntimeEventBroker eventBroker;
 
     /**
@@ -33,7 +33,7 @@ public final class ModelSettingsLifecycleCoordinator {
     }
 
     /**
-     * Executes one model settings write guarded by {@link LifecycleReentrancyGuard} and the
+     * Executes one model settings write guarded by {@link PropertyLifecycleReentrancyGuard} and the
      * 4-phase {@link ModelSettingsLifecycleEvent} contract.
      *
      * <p>If a synchronous {@link ModelSettingsLifecycleEvent.BeforeVeto} subscriber cancels the
@@ -45,9 +45,7 @@ public final class ModelSettingsLifecycleCoordinator {
      * @param writeAction underlying host write action
      */
     public void run(
-            final ModelSettingsLifecycleEvent.Operation operation,
-            final String targetId,
-            final Runnable writeAction) {
+            final ModelSettingsLifecycleEvent.Operation operation, final String targetId, final Runnable writeAction) {
         Objects.requireNonNull(operation, "operation");
         Objects.requireNonNull(targetId, "targetId");
         Objects.requireNonNull(writeAction, "writeAction");
@@ -55,9 +53,7 @@ public final class ModelSettingsLifecycleCoordinator {
     }
 
     private void runGuarded(
-            final ModelSettingsLifecycleEvent.Operation operation,
-            final String targetId,
-            final Runnable writeAction) {
+            final ModelSettingsLifecycleEvent.Operation operation, final String targetId, final Runnable writeAction) {
         if (veto(operation, targetId).isPresent()) {
             return;
         }

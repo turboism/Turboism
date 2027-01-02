@@ -13,10 +13,8 @@ import dev.turboism.sdk.cubism.event.DeformerVisibilityEvent;
 import dev.turboism.sdk.cubism.event.DrawableLockEvent;
 import dev.turboism.sdk.cubism.event.DrawableOpacityEvent;
 import dev.turboism.sdk.cubism.event.DrawableVisibilityEvent;
-import dev.turboism.sdk.cubism.event.PartLockEvent;
 import dev.turboism.sdk.cubism.event.PartNameEvent;
 import dev.turboism.sdk.cubism.event.PartOpacityEvent;
-import dev.turboism.sdk.cubism.event.PartVisibilityEvent;
 import dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
@@ -25,6 +23,8 @@ import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryGroup;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
+import dev.turboism.sdk.cubism.modeling.PartLockEvent;
+import dev.turboism.sdk.cubism.modeling.PartVisibilityEvent;
 import dev.turboism.sdk.event.SubscribeEvent;
 import dev.turboism.testkit.RuntimeTestKit;
 import java.util.List;
@@ -351,8 +351,8 @@ class NativeHistoryObjectStatePublisherTest {
 
         @SubscribeEvent
         public void onPartLocked(final PartLockEvent.On event) {
-            events.add("part-locked-on:" + event.part().id().value() + ":" + event.oldLocked() + "->"
-                    + event.newLocked());
+            events.add(
+                    "part-locked-on:" + event.part().id().value() + ":" + event.oldLocked() + "->" + event.newLocked());
             delivered.countDown();
         }
 

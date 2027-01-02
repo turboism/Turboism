@@ -69,12 +69,12 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   re-entrancy guards preventing double publication); the observation phases
   require `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
   requires `turboism.cubism.model-object.intercept`.
-- `sdk.cubism.event.EntityRenderingPropertyLifecycleEvent` — unified four-phase
+- `sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent` — unified four-phase
   lifecycle (`BeforeVeto`, `Before`, `On`, `After`) for Part, Drawable, and
   Deformer rendering, compositing, color, mesh-generation, and metadata property
   writes; the observation phases require `turboism.cubism.model.observe` and the
   synchronous `BeforeVeto` state requires `turboism.cubism.model.intercept`.
-- `sdk.cubism.event.ModelSettingsLifecycleEvent` — four-phase lifecycle
+- `sdk.cubism.modeling.ModelSettingsLifecycleEvent` — four-phase lifecycle
   (`BeforeVeto`, `Before`, `On`, `After`) for model-level settings writes
   (`SET_NAME`, `SET_DEFAULT_KEYFORM_LOCKED`, `SET_EDIT_LEVEL`,
   `SET_TARGET_VERSION`); the observation phases require

@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.PartId;
+import dev.turboism.sdk.cubism.modeling.PartLockEvent;
+import dev.turboism.sdk.cubism.modeling.PartVisibilityEvent;
 import org.junit.jupiter.api.Test;
 
 class PartEventTest {

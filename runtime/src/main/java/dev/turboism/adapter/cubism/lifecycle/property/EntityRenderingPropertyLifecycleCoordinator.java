@@ -1,8 +1,8 @@
-package dev.turboism.adapter.cubism.lifecycle;
+package dev.turboism.adapter.cubism.lifecycle.property;
 
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.sdk.cubism.event.EntityRenderingPropertyLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent;
 import dev.turboism.sdk.event.TurboismEvent;
 import java.util.Objects;
 import java.util.Optional;
@@ -13,8 +13,8 @@ import java.util.Optional;
  */
 public final class EntityRenderingPropertyLifecycleCoordinator {
 
-    private final LifecycleReentrancyGuard reentrancyGuard =
-            new LifecycleReentrancyGuard("Recursive entity rendering property lifecycle is not allowed.");
+    private final PropertyLifecycleReentrancyGuard reentrancyGuard =
+            new PropertyLifecycleReentrancyGuard("Recursive entity rendering property lifecycle is not allowed.");
     private volatile RuntimeEventBroker eventBroker;
 
     /**
@@ -34,7 +34,7 @@ public final class EntityRenderingPropertyLifecycleCoordinator {
     }
 
     /**
-     * Executes one entity rendering property write guarded by {@link LifecycleReentrancyGuard} and
+     * Executes one entity rendering property write guarded by {@link PropertyLifecycleReentrancyGuard} and
      * the 4-phase {@link EntityRenderingPropertyLifecycleEvent} contract.
      *
      * <p>If a synchronous {@link EntityRenderingPropertyLifecycleEvent.BeforeVeto} subscriber cancels
@@ -89,21 +89,23 @@ public final class EntityRenderingPropertyLifecycleCoordinator {
             return Optional.empty();
         }
         try {
-            return broker.publishRuntimeCancellableScoped(EntityRenderingPropertyLifecycleEvent.BeforeVeto.class, () -> {
-                final EntityRenderingPropertyLifecycleEvent.BeforeVeto.Callback callback =
-                        EntityRenderingPropertyLifecycleEvent.BeforeVeto.openCallback(entityKind, operation, targetId);
-                return new RuntimeEventBroker.CancellableCallback() {
-                    @Override
-                    public EntityRenderingPropertyLifecycleEvent.BeforeVeto event() {
-                        return callback.event();
-                    }
+            return broker.publishRuntimeCancellableScoped(
+                    EntityRenderingPropertyLifecycleEvent.BeforeVeto.class, () -> {
+                        final EntityRenderingPropertyLifecycleEvent.BeforeVeto.Callback callback =
+                                EntityRenderingPropertyLifecycleEvent.BeforeVeto.openCallback(
+                                        entityKind, operation, targetId);
+                        return new RuntimeEventBroker.CancellableCallback() {
+                            @Override
+                            public EntityRenderingPropertyLifecycleEvent.BeforeVeto event() {
+                                return callback.event();
+                            }
 
-                    @Override
-                    public void close() {
-                        callback.close();
-                    }
-                };
-            });
+                            @Override
+                            public void close() {
+                                callback.close();
+                            }
+                        };
+                    });
         } catch (RuntimeException | Error failure) {
             FatalErrors.rethrowIfFatal(failure);
             return Optional.empty();

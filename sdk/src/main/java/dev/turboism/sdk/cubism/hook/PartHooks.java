@@ -8,8 +8,8 @@ import dev.turboism.sdk.cubism.model.Part;
  *
  * @deprecated Subscribe to {@link dev.turboism.sdk.cubism.event.PartNameEvent},
  *     {@link dev.turboism.sdk.cubism.event.PartOpacityEvent},
- *     {@link dev.turboism.sdk.cubism.event.PartVisibilityEvent}, and
- *     {@link dev.turboism.sdk.cubism.event.PartLockEvent} via {@code EventBus} instead.
+ *     {@link dev.turboism.sdk.cubism.modeling.PartVisibilityEvent}, and
+ *     {@link dev.turboism.sdk.cubism.modeling.PartLockEvent} via {@code EventBus} instead.
  */
 @Deprecated(since = "0.70.20", forRemoval = false)
 @CubismEditor

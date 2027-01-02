@@ -1,4 +1,4 @@
-package dev.turboism.sdk.cubism.event;
+package dev.turboism.sdk.cubism.modeling;
 
 import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.event.CancellableEvent;
@@ -73,8 +73,7 @@ public sealed interface ModelSettingsLifecycleEvent extends TurboismEvent
             this(operation, targetId, null);
         }
 
-        private BeforeVeto(
-                final Operation operation, final String targetId, final CallbackScope callbackScope) {
+        private BeforeVeto(final Operation operation, final String targetId, final CallbackScope callbackScope) {
             this.operation = Objects.requireNonNull(operation, "operation");
             this.targetId = Objects.requireNonNull(targetId, "targetId");
             this.callbackScope = callbackScope;

@@ -11,6 +11,8 @@ import dev.turboism.sdk.cubism.id.RawImageId;
 import dev.turboism.sdk.cubism.model.ModelObjectDeletePolicy;
 import dev.turboism.sdk.cubism.model.ModelObjectKind;
 import dev.turboism.sdk.cubism.model.ModelObjectReference;
+import dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.ModelSettingsLifecycleEvent;
 import dev.turboism.sdk.event.CancellableEvent;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -374,8 +376,9 @@ final class HookFamilyBeforeVetoContractTest {
         assertThrows(IllegalStateException.class, () -> entityPropertyEscaped.cancel("late"));
 
         final ModelSettingsLifecycleEvent.BeforeVeto modelSettingsEscaped;
-        try (ModelSettingsLifecycleEvent.BeforeVeto.Callback callback = ModelSettingsLifecycleEvent.BeforeVeto
-                .openCallback(ModelSettingsLifecycleEvent.Operation.SET_NAME, "Model1")) {
+        try (ModelSettingsLifecycleEvent.BeforeVeto.Callback callback =
+                ModelSettingsLifecycleEvent.BeforeVeto.openCallback(
+                        ModelSettingsLifecycleEvent.Operation.SET_NAME, "Model1")) {
             final ModelSettingsLifecycleEvent.BeforeVeto event = callback.event();
             modelSettingsEscaped = event;
             assertTrue(event instanceof CancellableEvent);

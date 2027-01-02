@@ -3,12 +3,12 @@ package dev.turboism.adapter.cubism.lifecycle;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
-import dev.turboism.sdk.cubism.event.PartLockEvent;
 import dev.turboism.sdk.cubism.event.PartNameEvent;
 import dev.turboism.sdk.cubism.event.PartOpacityEvent;
-import dev.turboism.sdk.cubism.event.PartVisibilityEvent;
 import dev.turboism.sdk.cubism.hook.PartHooks;
 import dev.turboism.sdk.cubism.model.Part;
+import dev.turboism.sdk.cubism.modeling.PartLockEvent;
+import dev.turboism.sdk.cubism.modeling.PartVisibilityEvent;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.PluginLogger;
 import java.util.List;
@@ -16,6 +16,7 @@ import java.util.Objects;
 import java.util.function.Consumer;
 
 /** Runtime-owned lifecycle coordinator for the semantic Part opacity operation. */
+@SuppressWarnings("deprecation") // Dispatches legacy PartHooks in standalone mode
 public final class PartLifecycleCoordinator implements AutoCloseable {
 
     /** Operation id. */
@@ -184,7 +185,6 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
         lockGuard.runGuarded(() -> setLockedGuarded(part, requestedLocked, nativeOperation));
     }
 
-    @SuppressWarnings("deprecation") // Dispatches legacy PartHooks in standalone mode
     private void setOpacityGuarded(
             final Part part, final float requestedOpacity, final Consumer<Float> nativeOperation) {
         float effectiveOpacity = requestedOpacity;
@@ -237,7 +237,6 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
         publishCompletion(broker, part, oldOpacity, finalOpacity, hasOn, hasAfter);
     }
 
-    @SuppressWarnings("deprecation") // Dispatches legacy PartHooks in standalone mode
     private void setNameGuarded(final Part part, final String requestedName, final Consumer<String> nativeOperation) {
         String effectiveName = requireName(requestedName);
         final RuntimeEventBroker broker = registrations.eventBroker();
@@ -284,7 +283,6 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
         publishNameCompletion(broker, part, oldName, finalName, hasOn, hasAfter);
     }
 
-    @SuppressWarnings("deprecation") // Dispatches legacy PartHooks in standalone mode
     private void setVisibleGuarded(
             final Part part, final boolean requestedVisible, final Consumer<Boolean> nativeOperation) {
         boolean effectiveVisible = requestedVisible;
@@ -332,7 +330,6 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
         publishVisibilityCompletion(broker, part, oldVisible, finalVisible, hasOn, hasAfter);
     }
 
-    @SuppressWarnings("deprecation") // Dispatches legacy PartHooks in standalone mode
     private void setLockedGuarded(
             final Part part, final boolean requestedLocked, final Consumer<Boolean> nativeOperation) {
         boolean effectiveLocked = requestedLocked;
@@ -380,7 +377,6 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
         publishLockCompletion(broker, part, oldLocked, finalLocked, hasOn, hasAfter);
     }
 
-    @SuppressWarnings("deprecation") // Dispatches legacy PartHooks in standalone mode
     private void publishCompletion(
             final RuntimeEventBroker broker,
             final Part part,
@@ -414,7 +410,6 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
                 hook -> hook.afterSetPartOpacity(part, finalOpacity));
     }
 
-    @SuppressWarnings("deprecation") // Dispatches legacy PartHooks in standalone mode
     private void publishNameCompletion(
             final RuntimeEventBroker broker,
             final Part part,
@@ -448,7 +443,6 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
                 hook -> hook.afterSetPartName(part, finalName));
     }
 
-    @SuppressWarnings("deprecation") // Dispatches legacy PartHooks in standalone mode
     private void publishVisibilityCompletion(
             final RuntimeEventBroker broker,
             final Part part,
@@ -482,7 +476,6 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
                 hook -> hook.afterSetPartVisible(part, finalVisible));
     }
 
-    @SuppressWarnings("deprecation") // Dispatches legacy PartHooks in standalone mode
     private void publishLockCompletion(
             final RuntimeEventBroker broker,
             final Part part,
@@ -516,7 +509,6 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
                 hook -> hook.afterSetPartLocked(part, finalLocked));
     }
 
-    @SuppressWarnings("deprecation") // Dispatches legacy PartHooks in standalone mode
     void publishObservedOpacity(final Part detached, final float oldOpacity, final float finalOpacity) {
         if (!Float.isFinite(oldOpacity) || !Float.isFinite(finalOpacity)) return;
         final boolean changed = Float.compare(oldOpacity, finalOpacity) != 0;
@@ -541,7 +533,6 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
                 hook -> hook.afterSetPartOpacity(detached, finalOpacity));
     }
 
-    @SuppressWarnings("deprecation") // Dispatches legacy PartHooks in standalone mode
     void publishObservedName(final Part detached, final String oldName, final String finalName) {
         if (oldName == null || finalName == null || finalName.isBlank()) return;
         final boolean changed = !Objects.equals(oldName, finalName);
@@ -566,7 +557,6 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
                 hook -> hook.afterSetPartName(detached, finalName));
     }
 
-    @SuppressWarnings("deprecation") // Dispatches legacy PartHooks in standalone mode
     void publishObservedVisible(final Part detached, final boolean oldVisible, final boolean finalVisible) {
         final boolean changed = oldVisible != finalVisible;
         final RuntimeEventBroker broker = registrations.eventBroker();
@@ -590,7 +580,6 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
                 hook -> hook.afterSetPartVisible(detached, finalVisible));
     }
 
-    @SuppressWarnings("deprecation") // Dispatches legacy PartHooks in standalone mode
     void publishObservedLocked(final Part detached, final boolean oldLocked, final boolean finalLocked) {
         final boolean changed = oldLocked != finalLocked;
         final RuntimeEventBroker broker = registrations.eventBroker();
@@ -641,7 +630,6 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
      */
     public record PluginHooks(
             PluginDescriptor descriptor,
-            @SuppressWarnings("deprecation") // Retains legacy PartHooks entrypoints for standalone compatibility
             List<? extends PartHooks> entrypoints,
             PluginLogger logger,
             boolean interceptAllowed,
@@ -653,7 +641,6 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
          * @param entrypoints the plugin's Part hooks
          * @param logger sink for hook failures raised by this plugin
          */
-        @SuppressWarnings("deprecation") // Retains legacy PartHooks constructor for standalone compatibility
         public PluginHooks(
                 final PluginDescriptor descriptor,
                 final List<? extends PartHooks> entrypoints,

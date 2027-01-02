@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.lifecycle.property.EntityRenderingPropertyLifecycleCoordinator;
+import dev.turboism.adapter.cubism.lifecycle.property.ModelSettingsLifecycleCoordinator;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.sdk.cubism.event.DeformerLockEvent;
@@ -14,13 +16,9 @@ import dev.turboism.sdk.cubism.event.DrawableGeometryEvent;
 import dev.turboism.sdk.cubism.event.DrawableLockEvent;
 import dev.turboism.sdk.cubism.event.DrawableOpacityEvent;
 import dev.turboism.sdk.cubism.event.DrawableVisibilityEvent;
-import dev.turboism.sdk.cubism.event.EntityRenderingPropertyLifecycleEvent;
-import dev.turboism.sdk.cubism.event.ModelSettingsLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ParameterValueEvent;
-import dev.turboism.sdk.cubism.event.PartLockEvent;
 import dev.turboism.sdk.cubism.event.PartNameEvent;
 import dev.turboism.sdk.cubism.event.PartOpacityEvent;
-import dev.turboism.sdk.cubism.event.PartVisibilityEvent;
 import dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent;
 import dev.turboism.sdk.cubism.event.RotationDeformerFormEvent;
 import dev.turboism.sdk.cubism.event.WarpDeformerGridEvent;
@@ -41,6 +39,10 @@ import dev.turboism.sdk.cubism.model.RotationDeformer;
 import dev.turboism.sdk.cubism.model.RotationDeformerForm;
 import dev.turboism.sdk.cubism.model.WarpDeformer;
 import dev.turboism.sdk.cubism.model.WarpGrid;
+import dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.ModelSettingsLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.PartLockEvent;
+import dev.turboism.sdk.cubism.modeling.PartVisibilityEvent;
 import dev.turboism.sdk.event.CancellableEvent;
 import dev.turboism.test.Stubs;
 import dev.turboism.testkit.RuntimeTestKit;
@@ -177,11 +179,17 @@ class SyncVetoTransformContractTest {
                 }
             });
             broker.subscribe(
-                    owner.key(), EntityRenderingPropertyLifecycleEvent.Before.class, ignored -> laterPhases.incrementAndGet());
+                    owner.key(),
+                    EntityRenderingPropertyLifecycleEvent.Before.class,
+                    ignored -> laterPhases.incrementAndGet());
             broker.subscribe(
-                    owner.key(), EntityRenderingPropertyLifecycleEvent.On.class, ignored -> laterPhases.incrementAndGet());
+                    owner.key(),
+                    EntityRenderingPropertyLifecycleEvent.On.class,
+                    ignored -> laterPhases.incrementAndGet());
             broker.subscribe(
-                    owner.key(), EntityRenderingPropertyLifecycleEvent.After.class, ignored -> laterPhases.incrementAndGet());
+                    owner.key(),
+                    EntityRenderingPropertyLifecycleEvent.After.class,
+                    ignored -> laterPhases.incrementAndGet());
             broker.subscribe(owner.key(), ModelSettingsLifecycleEvent.BeforeVeto.class, e -> {
                 if (veto.get()) {
                     e.cancel("settings-veto");
@@ -189,7 +197,8 @@ class SyncVetoTransformContractTest {
             });
             broker.subscribe(
                     owner.key(), ModelSettingsLifecycleEvent.Before.class, ignored -> laterPhases.incrementAndGet());
-            broker.subscribe(owner.key(), ModelSettingsLifecycleEvent.On.class, ignored -> laterPhases.incrementAndGet());
+            broker.subscribe(
+                    owner.key(), ModelSettingsLifecycleEvent.On.class, ignored -> laterPhases.incrementAndGet());
             broker.subscribe(
                     owner.key(), ModelSettingsLifecycleEvent.After.class, ignored -> laterPhases.incrementAndGet());
             owner.activate();
@@ -200,8 +209,7 @@ class SyncVetoTransformContractTest {
                     EntityRenderingPropertyLifecycleEvent.Operation.SET_COLOR_COMPOSITION,
                     "ArtMesh1",
                     writes::incrementAndGet);
-            settingsCoordinator.run(
-                    ModelSettingsLifecycleEvent.Operation.SET_NAME, "Model1", writes::incrementAndGet);
+            settingsCoordinator.run(ModelSettingsLifecycleEvent.Operation.SET_NAME, "Model1", writes::incrementAndGet);
             assertEquals(0, writes.get());
             assertEquals(0, laterPhases.get());
 
@@ -211,8 +219,7 @@ class SyncVetoTransformContractTest {
                     EntityRenderingPropertyLifecycleEvent.Operation.SET_COLOR_COMPOSITION,
                     "ArtMesh1",
                     writes::incrementAndGet);
-            settingsCoordinator.run(
-                    ModelSettingsLifecycleEvent.Operation.SET_NAME, "Model1", writes::incrementAndGet);
+            settingsCoordinator.run(ModelSettingsLifecycleEvent.Operation.SET_NAME, "Model1", writes::incrementAndGet);
             assertEquals(2, writes.get());
         } finally {
             scheduler.shutdown();

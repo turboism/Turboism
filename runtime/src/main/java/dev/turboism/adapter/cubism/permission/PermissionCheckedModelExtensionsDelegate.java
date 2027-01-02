@@ -1,8 +1,8 @@
 package dev.turboism.adapter.cubism.permission;
 
 import dev.turboism.sdk.cubism.event.CubismOperation;
-import dev.turboism.sdk.cubism.event.EntityRenderingPropertyLifecycleEvent;
 import dev.turboism.sdk.cubism.model.CubismModel;
+import dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent;
 import java.util.List;
 
 /** Package-private delegate for permission-checked auto-rigging, preset, and canvas views. */

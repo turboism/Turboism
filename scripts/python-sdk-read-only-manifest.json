@@ -1314,43 +1314,43 @@
     "method": "editor",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/event/EntityRenderingPropertyLifecycleEvent",
+    "owner": "dev/turboism/sdk/cubism/modeling/EntityRenderingPropertyLifecycleEvent",
     "method": "entityKind",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/event/EntityRenderingPropertyLifecycleEvent",
+    "owner": "dev/turboism/sdk/cubism/modeling/EntityRenderingPropertyLifecycleEvent",
     "method": "operation",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/event/EntityRenderingPropertyLifecycleEvent",
+    "owner": "dev/turboism/sdk/cubism/modeling/EntityRenderingPropertyLifecycleEvent",
     "method": "targetId",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/event/EntityRenderingPropertyLifecycleEvent$BeforeVeto",
+    "owner": "dev/turboism/sdk/cubism/modeling/EntityRenderingPropertyLifecycleEvent$BeforeVeto",
     "method": "cancellationReason",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/event/EntityRenderingPropertyLifecycleEvent$BeforeVeto",
+    "owner": "dev/turboism/sdk/cubism/modeling/EntityRenderingPropertyLifecycleEvent$BeforeVeto",
     "method": "entityKind",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/event/EntityRenderingPropertyLifecycleEvent$BeforeVeto",
+    "owner": "dev/turboism/sdk/cubism/modeling/EntityRenderingPropertyLifecycleEvent$BeforeVeto",
     "method": "isCancelled",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/event/EntityRenderingPropertyLifecycleEvent$BeforeVeto",
+    "owner": "dev/turboism/sdk/cubism/modeling/EntityRenderingPropertyLifecycleEvent$BeforeVeto",
     "method": "openCallback",
     "readOnly": false
   }, {
-    "owner": "dev/turboism/sdk/cubism/event/EntityRenderingPropertyLifecycleEvent$BeforeVeto",
+    "owner": "dev/turboism/sdk/cubism/modeling/EntityRenderingPropertyLifecycleEvent$BeforeVeto",
     "method": "operation",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/event/EntityRenderingPropertyLifecycleEvent$BeforeVeto",
+    "owner": "dev/turboism/sdk/cubism/modeling/EntityRenderingPropertyLifecycleEvent$BeforeVeto",
     "method": "targetId",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/event/EntityRenderingPropertyLifecycleEvent$BeforeVeto$Callback",
+    "owner": "dev/turboism/sdk/cubism/modeling/EntityRenderingPropertyLifecycleEvent$BeforeVeto$Callback",
     "method": "event",
     "readOnly": true
   }, {
@@ -1554,35 +1554,35 @@
     "method": "event",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/event/ModelSettingsLifecycleEvent",
+    "owner": "dev/turboism/sdk/cubism/modeling/ModelSettingsLifecycleEvent",
     "method": "operation",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/event/ModelSettingsLifecycleEvent",
+    "owner": "dev/turboism/sdk/cubism/modeling/ModelSettingsLifecycleEvent",
     "method": "targetId",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/event/ModelSettingsLifecycleEvent$BeforeVeto",
+    "owner": "dev/turboism/sdk/cubism/modeling/ModelSettingsLifecycleEvent$BeforeVeto",
     "method": "cancellationReason",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/event/ModelSettingsLifecycleEvent$BeforeVeto",
+    "owner": "dev/turboism/sdk/cubism/modeling/ModelSettingsLifecycleEvent$BeforeVeto",
     "method": "isCancelled",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/event/ModelSettingsLifecycleEvent$BeforeVeto",
+    "owner": "dev/turboism/sdk/cubism/modeling/ModelSettingsLifecycleEvent$BeforeVeto",
     "method": "openCallback",
     "readOnly": false
   }, {
-    "owner": "dev/turboism/sdk/cubism/event/ModelSettingsLifecycleEvent$BeforeVeto",
+    "owner": "dev/turboism/sdk/cubism/modeling/ModelSettingsLifecycleEvent$BeforeVeto",
     "method": "operation",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/event/ModelSettingsLifecycleEvent$BeforeVeto",
+    "owner": "dev/turboism/sdk/cubism/modeling/ModelSettingsLifecycleEvent$BeforeVeto",
     "method": "targetId",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/event/ModelSettingsLifecycleEvent$BeforeVeto$Callback",
+    "owner": "dev/turboism/sdk/cubism/modeling/ModelSettingsLifecycleEvent$BeforeVeto$Callback",
     "method": "event",
     "readOnly": true
   }, {
@@ -1742,35 +1742,35 @@
     "method": "event",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/event/PartLockEvent",
+    "owner": "dev/turboism/sdk/cubism/modeling/PartLockEvent",
     "method": "part",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/event/PartLockEvent$Before",
+    "owner": "dev/turboism/sdk/cubism/modeling/PartLockEvent$Before",
     "method": "cancellationReason",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/event/PartLockEvent$Before",
+    "owner": "dev/turboism/sdk/cubism/modeling/PartLockEvent$Before",
     "method": "isCancelled",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/event/PartLockEvent$Before",
+    "owner": "dev/turboism/sdk/cubism/modeling/PartLockEvent$Before",
     "method": "locked",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/event/PartLockEvent$Before",
+    "owner": "dev/turboism/sdk/cubism/modeling/PartLockEvent$Before",
     "method": "openCallback",
     "readOnly": false
   }, {
-    "owner": "dev/turboism/sdk/cubism/event/PartLockEvent$Before",
+    "owner": "dev/turboism/sdk/cubism/modeling/PartLockEvent$Before",
     "method": "part",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/event/PartLockEvent$Before",
+    "owner": "dev/turboism/sdk/cubism/modeling/PartLockEvent$Before",
     "method": "requestedLocked",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/event/PartLockEvent$Before$Callback",
+    "owner": "dev/turboism/sdk/cubism/modeling/PartLockEvent$Before$Callback",
     "method": "event",
     "readOnly": true
   }, {
@@ -1838,35 +1838,35 @@
     "method": "event",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/event/PartVisibilityEvent",
+    "owner": "dev/turboism/sdk/cubism/modeling/PartVisibilityEvent",
     "method": "part",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/event/PartVisibilityEvent$Before",
+    "owner": "dev/turboism/sdk/cubism/modeling/PartVisibilityEvent$Before",
     "method": "cancellationReason",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/event/PartVisibilityEvent$Before",
+    "owner": "dev/turboism/sdk/cubism/modeling/PartVisibilityEvent$Before",
     "method": "isCancelled",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/event/PartVisibilityEvent$Before",
+    "owner": "dev/turboism/sdk/cubism/modeling/PartVisibilityEvent$Before",
     "method": "openCallback",
     "readOnly": false
   }, {
-    "owner": "dev/turboism/sdk/cubism/event/PartVisibilityEvent$Before",
+    "owner": "dev/turboism/sdk/cubism/modeling/PartVisibilityEvent$Before",
     "method": "part",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/event/PartVisibilityEvent$Before",
+    "owner": "dev/turboism/sdk/cubism/modeling/PartVisibilityEvent$Before",
     "method": "requestedVisible",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/event/PartVisibilityEvent$Before",
+    "owner": "dev/turboism/sdk/cubism/modeling/PartVisibilityEvent$Before",
     "method": "visible",
     "readOnly": true
   }, {
-    "owner": "dev/turboism/sdk/cubism/event/PartVisibilityEvent$Before$Callback",
+    "owner": "dev/turboism/sdk/cubism/modeling/PartVisibilityEvent$Before$Callback",
     "method": "event",
     "readOnly": true
   }, {

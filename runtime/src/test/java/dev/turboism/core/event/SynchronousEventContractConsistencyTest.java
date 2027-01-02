@@ -22,10 +22,8 @@ import dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
 import dev.turboism.sdk.cubism.event.ParameterValueEvent;
-import dev.turboism.sdk.cubism.event.PartLockEvent;
 import dev.turboism.sdk.cubism.event.PartNameEvent;
 import dev.turboism.sdk.cubism.event.PartOpacityEvent;
-import dev.turboism.sdk.cubism.event.PartVisibilityEvent;
 import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
 import dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent;
 import dev.turboism.sdk.cubism.event.RotationDeformerFormEvent;
@@ -37,6 +35,8 @@ import dev.turboism.sdk.cubism.mirror.MirrorConflictEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorParametersAutoMappedEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent;
 import dev.turboism.sdk.cubism.modeling.ImportLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.PartLockEvent;
+import dev.turboism.sdk.cubism.modeling.PartVisibilityEvent;
 import dev.turboism.sdk.cubism.preview.PreviewFocusEvent;
 import dev.turboism.sdk.event.CancellableEvent;
 import dev.turboism.sdk.event.EventBus;
@@ -129,8 +129,8 @@ final class SynchronousEventContractConsistencyTest {
         expectedInterceptEvents.add(TemporaryDeformLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(
-                dev.turboism.sdk.cubism.event.EntityRenderingPropertyLifecycleEvent.BeforeVeto.class);
-        expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.ModelSettingsLifecycleEvent.BeforeVeto.class);
+                dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(dev.turboism.sdk.cubism.modeling.ModelSettingsLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.PhysicsBakeLifecycleEvent.BeforeVeto.class);
@@ -178,7 +178,7 @@ final class SynchronousEventContractConsistencyTest {
                 EditSessionLifecycleEvent.Before.class,
                 EditorClipboardLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.EditorStartupEvent.Before.class,
-                dev.turboism.sdk.cubism.event.EntityRenderingPropertyLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent.Before.class,
                 ExportLifecycleEvent.Before.class,
                 ExternalAppLinkLifecycleEvent.Before.class,
                 HistoryLifecycleEvent.Before.class,
@@ -186,7 +186,7 @@ final class SynchronousEventContractConsistencyTest {
                 dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.Before.class,
-                dev.turboism.sdk.cubism.event.ModelSettingsLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.modeling.ModelSettingsLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent.Before.class,
                 ModelUpdateEvent.Before.class,
                 dev.turboism.sdk.cubism.modeling.ModelingGuideLifecycleEvent.Before.class,

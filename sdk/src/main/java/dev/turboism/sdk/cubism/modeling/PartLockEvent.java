@@ -1,4 +1,4 @@
-package dev.turboism.sdk.cubism.event;
+package dev.turboism.sdk.cubism.modeling;
 
 import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.cubism.model.Part;
@@ -7,10 +7,10 @@ import dev.turboism.sdk.event.TurboismEvent;
 import java.util.Objects;
 import java.util.Optional;
 
-/** Typed states of the semantic Part visibility write event family. */
+/** Typed states of the semantic Part lock write event family. */
 @CubismEditor
-public sealed interface PartVisibilityEvent extends TurboismEvent
-        permits PartVisibilityEvent.Before, PartVisibilityEvent.On, PartVisibilityEvent.After {
+public sealed interface PartLockEvent extends TurboismEvent
+        permits PartLockEvent.Before, PartLockEvent.On, PartLockEvent.After {
 
     /**
      * Returns the detached Part projection participating in the operation.
@@ -19,47 +19,47 @@ public sealed interface PartVisibilityEvent extends TurboismEvent
      */
     Part part();
 
-    /** Synchronous state published before the host visibility write. */
+    /** Synchronous state published before the host lock-state write. */
     @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_INTERCEPT)
-    final class Before implements PartVisibilityEvent, CancellableEvent {
+    final class Before implements PartLockEvent, CancellableEvent {
         private final Part part;
-        private final boolean requestedVisible;
+        private final boolean requestedLocked;
         private final CallbackScope callbackScope;
-        private boolean visible;
+        private boolean locked;
         private volatile String cancellationReason;
 
         /**
          * Creates a new {@code Before} instance.
          *
          * @param part the part
-         * @param requestedVisible the requested visible
-         * @param visible the visible
+         * @param requestedLocked the requested locked
+         * @param locked the locked
          */
-        public Before(final Part part, final boolean requestedVisible, final boolean visible) {
-            this(part, requestedVisible, visible, null);
+        public Before(final Part part, final boolean requestedLocked, final boolean locked) {
+            this(part, requestedLocked, locked, null);
         }
 
         private Before(
                 final Part part,
-                final boolean requestedVisible,
-                final boolean visible,
+                final boolean requestedLocked,
+                final boolean locked,
                 final CallbackScope callbackScope) {
             this.part = Objects.requireNonNull(part, "part");
-            this.requestedVisible = requestedVisible;
-            this.visible = visible;
+            this.requestedLocked = requestedLocked;
+            this.locked = locked;
             this.callbackScope = callbackScope;
         }
 
         /**
-         * Opens a callback-scoped mutable candidate for the intercepted visibility edit.
+         * Opens a callback-scoped mutable candidate for the intercepted lock-state edit.
          *
          * @param part the part
-         * @param requestedVisible the requested visible
-         * @param visible the visible
+         * @param requestedLocked the requested locked
+         * @param locked the locked
          * @return the open callback
          */
-        public static Callback openCallback(final Part part, final boolean requestedVisible, final boolean visible) {
-            return new Callback(part, requestedVisible, visible);
+        public static Callback openCallback(final Part part, final boolean requestedLocked, final boolean locked) {
+            return new Callback(part, requestedLocked, locked);
         }
 
         @Override
@@ -68,31 +68,31 @@ public sealed interface PartVisibilityEvent extends TurboismEvent
         }
 
         /**
-         * Returns the visibility value originally requested by the write call.
+         * Returns the lock-state value originally requested by the write call.
          *
-         * @return {@code true} if visibility was requested to be shown, otherwise {@code false}
+         * @return {@code true} if locking was requested, otherwise {@code false}
          */
-        public boolean requestedVisible() {
-            return requestedVisible;
+        public boolean requestedLocked() {
+            return requestedLocked;
         }
 
         /**
-         * Returns the candidate visibility value that will be applied.
+         * Returns the candidate lock-state value that will be applied.
          *
-         * @return {@code true} if the part will be shown, otherwise {@code false}
+         * @return {@code true} if the part will be locked, otherwise {@code false}
          */
-        public boolean visible() {
-            return visible;
+        public boolean locked() {
+            return locked;
         }
 
         /**
-         * Replaces the candidate visibility value for the current callback.
+         * Replaces the candidate lock-state value for the current callback.
          *
-         * @param visible the visible
+         * @param locked the locked
          */
-        public void setVisible(final boolean visible) {
+        public void setLocked(final boolean locked) {
             if (callbackScope != null) callbackScope.requireOpen();
-            this.visible = visible;
+            this.locked = locked;
         }
 
         @Override
@@ -126,8 +126,8 @@ public sealed interface PartVisibilityEvent extends TurboismEvent
             private final CallbackScope scope = new CallbackScope(Thread.currentThread());
             private final Before event;
 
-            private Callback(final Part part, final boolean requestedVisible, final boolean visible) {
-                event = new Before(part, requestedVisible, visible, scope);
+            private Callback(final Part part, final boolean requestedLocked, final boolean locked) {
+                event = new Before(part, requestedLocked, locked, scope);
             }
 
             /**
@@ -156,8 +156,7 @@ public sealed interface PartVisibilityEvent extends TurboismEvent
 
             private void requireOpen() {
                 if (!open || Thread.currentThread() != ownerThread) {
-                    throw new IllegalStateException(
-                            "Part visibility before-event mutation is outside its callback scope.");
+                    throw new IllegalStateException("Part lock before-event mutation is outside its callback scope.");
                 }
             }
 
@@ -169,20 +168,20 @@ public sealed interface PartVisibilityEvent extends TurboismEvent
     }
 
     /**
-     * State published after a successful visibility write that changed the value.
+     * State published after a successful lock-state write that changed the value.
      *
      * @param part the part
-     * @param oldVisible the old visible
-     * @param newVisible the new visible
+     * @param oldLocked the old locked
+     * @param newLocked the new locked
      */
     @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
-    record On(Part part, boolean oldVisible, boolean newVisible) implements PartVisibilityEvent {
+    record On(Part part, boolean oldLocked, boolean newLocked) implements PartLockEvent {
         /**
          * Creates a new {@code On} instance.
          *
          * @param part the part
-         * @param oldVisible the old visible
-         * @param newVisible the new visible
+         * @param oldLocked the old locked
+         * @param newLocked the new locked
          */
         public On {
             part = Objects.requireNonNull(part, "part");
@@ -190,18 +189,18 @@ public sealed interface PartVisibilityEvent extends TurboismEvent
     }
 
     /**
-     * State published after every successful visibility write.
+     * State published after every successful lock-state write.
      *
      * @param part the part
-     * @param finalVisible the final visible
+     * @param finalLocked the final locked
      */
     @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
-    record After(Part part, boolean finalVisible) implements PartVisibilityEvent {
+    record After(Part part, boolean finalLocked) implements PartLockEvent {
         /**
          * Creates a new {@code After} instance.
          *
          * @param part the part
-         * @param finalVisible the final visible
+         * @param finalLocked the final locked
          */
         public After {
             part = Objects.requireNonNull(part, "part");

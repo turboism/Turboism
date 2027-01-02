@@ -1862,10 +1862,10 @@
       "eventType": "dev.turboism.sdk.ui.workspace.event.WorkspaceLifecycleEvent$BeforeVeto",
       "permissions": [ "turboism.ui.workspace.intercept" ]
     }, {
-      "eventType": "dev.turboism.sdk.cubism.event.EntityRenderingPropertyLifecycleEvent$BeforeVeto",
+      "eventType": "dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent$BeforeVeto",
       "permissions": [ "turboism.cubism.model.intercept" ]
     }, {
-      "eventType": "dev.turboism.sdk.cubism.event.ModelSettingsLifecycleEvent$BeforeVeto",
+      "eventType": "dev.turboism.sdk.cubism.modeling.ModelSettingsLifecycleEvent$BeforeVeto",
       "permissions": [ "turboism.cubism.model.intercept" ]
     } ],
     "assignableRules": [ {
@@ -1878,10 +1878,10 @@
       "eventType": "dev.turboism.sdk.cubism.event.PartNameEvent$Before",
       "permissions": [ "turboism.cubism.model.intercept" ]
     }, {
-      "eventType": "dev.turboism.sdk.cubism.event.PartVisibilityEvent$Before",
+      "eventType": "dev.turboism.sdk.cubism.modeling.PartVisibilityEvent$Before",
       "permissions": [ "turboism.cubism.model.intercept" ]
     }, {
-      "eventType": "dev.turboism.sdk.cubism.event.PartLockEvent$Before",
+      "eventType": "dev.turboism.sdk.cubism.modeling.PartLockEvent$Before",
       "permissions": [ "turboism.cubism.model.intercept" ]
     }, {
       "eventType": "dev.turboism.sdk.cubism.event.DrawableOpacityEvent$Before",
@@ -1965,16 +1965,16 @@
       "eventType": "dev.turboism.sdk.cubism.event.PartNameEvent$After",
       "permissions": [ "turboism.cubism.model.observe" ]
     }, {
-      "eventType": "dev.turboism.sdk.cubism.event.PartVisibilityEvent$On",
+      "eventType": "dev.turboism.sdk.cubism.modeling.PartVisibilityEvent$On",
       "permissions": [ "turboism.cubism.model.observe" ]
     }, {
-      "eventType": "dev.turboism.sdk.cubism.event.PartVisibilityEvent$After",
+      "eventType": "dev.turboism.sdk.cubism.modeling.PartVisibilityEvent$After",
       "permissions": [ "turboism.cubism.model.observe" ]
     }, {
-      "eventType": "dev.turboism.sdk.cubism.event.PartLockEvent$On",
+      "eventType": "dev.turboism.sdk.cubism.modeling.PartLockEvent$On",
       "permissions": [ "turboism.cubism.model.observe" ]
     }, {
-      "eventType": "dev.turboism.sdk.cubism.event.PartLockEvent$After",
+      "eventType": "dev.turboism.sdk.cubism.modeling.PartLockEvent$After",
       "permissions": [ "turboism.cubism.model.observe" ]
     }, {
       "eventType": "dev.turboism.sdk.cubism.event.DrawableOpacityEvent$On",
@@ -2161,10 +2161,10 @@
       "eventType": "dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent",
       "permissions": [ "turboism.cubism.model.observe" ]
     }, {
-      "eventType": "dev.turboism.sdk.cubism.event.EntityRenderingPropertyLifecycleEvent",
+      "eventType": "dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent",
       "permissions": [ "turboism.cubism.model.observe" ]
     }, {
-      "eventType": "dev.turboism.sdk.cubism.event.ModelSettingsLifecycleEvent",
+      "eventType": "dev.turboism.sdk.cubism.modeling.ModelSettingsLifecycleEvent",
       "permissions": [ "turboism.cubism.model.observe" ]
     }, {
       "eventType": "dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent",

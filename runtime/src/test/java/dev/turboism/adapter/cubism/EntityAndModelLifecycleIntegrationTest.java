@@ -17,10 +17,6 @@ import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.permissions.CubismPermissionGate;
 import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
-import dev.turboism.sdk.cubism.event.EntityRenderingPropertyLifecycleEvent;
-import dev.turboism.sdk.cubism.event.ModelSettingsLifecycleEvent;
-import dev.turboism.sdk.cubism.event.PartLockEvent;
-import dev.turboism.sdk.cubism.event.PartVisibilityEvent;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ModelId;
@@ -42,6 +38,10 @@ import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.cubism.model.Parts;
 import dev.turboism.sdk.cubism.model.WarpDeformer;
+import dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.ModelSettingsLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.PartLockEvent;
+import dev.turboism.sdk.cubism.modeling.PartVisibilityEvent;
 import dev.turboism.testkit.RuntimeTestKit;
 import java.lang.reflect.Proxy;
 import java.util.List;
@@ -371,7 +371,9 @@ final class EntityAndModelLifecycleIntegrationTest {
                 latch.get().countDown();
             });
             broker.subscribe(
-                    owner.key(), CubismOperationLifecycleEvent.Before.class, ignored -> semanticEvents.incrementAndGet());
+                    owner.key(),
+                    CubismOperationLifecycleEvent.Before.class,
+                    ignored -> semanticEvents.incrementAndGet());
             owner.activate();
 
             // 1) Allowed pass for all 28 writes
@@ -386,8 +388,10 @@ final class EntityAndModelLifecycleIntegrationTest {
                 final String key = writeCase.kind() + ":" + writeCase.operation() + ":" + writeCase.targetId();
                 assertEquals(List.of("veto:" + key, "before:" + key, "on:" + key, "after:" + key), events);
                 assertFalse(hostCalls.isEmpty(), () -> "Expected host write for " + key);
-                assertFalse(hostCalls.contains("updateMesh"), "autoMeshPresets().applyTo() must not trigger updateMesh");
-                assertThrows(IllegalStateException.class, () -> lastBeforeVeto.get().cancel("post-close"));
+                assertFalse(
+                        hostCalls.contains("updateMesh"), "autoMeshPresets().applyTo() must not trigger updateMesh");
+                assertThrows(
+                        IllegalStateException.class, () -> lastBeforeVeto.get().cancel("post-close"));
             }
 
             // 2) Veto pass for all 28 writes
@@ -465,7 +469,9 @@ final class EntityAndModelLifecycleIntegrationTest {
                 latch.get().countDown();
             });
             broker.subscribe(
-                    owner.key(), CubismOperationLifecycleEvent.Before.class, ignored -> semanticEvents.incrementAndGet());
+                    owner.key(),
+                    CubismOperationLifecycleEvent.Before.class,
+                    ignored -> semanticEvents.incrementAndGet());
             owner.activate();
 
             for (final SettingsCase settingsCase : all4) {
@@ -477,7 +483,8 @@ final class EntityAndModelLifecycleIntegrationTest {
                 final String key = settingsCase.operation() + ":" + settingsCase.targetId();
                 assertEquals(List.of("veto:" + key, "before:" + key, "on:" + key, "after:" + key), events);
                 assertFalse(hostCalls.isEmpty());
-                assertThrows(IllegalStateException.class, () -> lastBeforeVeto.get().cancel("post-close"));
+                assertThrows(
+                        IllegalStateException.class, () -> lastBeforeVeto.get().cancel("post-close"));
             }
 
             veto.set(true);
@@ -577,10 +584,7 @@ final class EntityAndModelLifecycleIntegrationTest {
     }
 
     private static Part proxyPart(
-            final String id,
-            final AtomicBoolean visible,
-            final AtomicBoolean locked,
-            final List<String> hostCalls) {
+            final String id, final AtomicBoolean visible, final AtomicBoolean locked, final List<String> hostCalls) {
         return (Part) Proxy.newProxyInstance(Part.class.getClassLoader(), new Class<?>[] {Part.class}, (p, m, a) -> {
             return switch (m.getName()) {
                 case "id" -> new PartId(id);
