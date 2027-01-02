@@ -767,6 +767,7 @@ abstract class EditorModelAccessSupport {
             parameterStructureAccess,
             parameterGroupsAccess,
             morphTargetAccess,
+            modelTemplateBridge,
             textureCallSites,
             coreCallSites,
             objectCallSites,
