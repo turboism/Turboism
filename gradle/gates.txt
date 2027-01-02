@@ -187,6 +187,7 @@ member checkCompletedCommit checkNativeTextureFactorySelection
 aggregate devCheckRuntimeIntegration group="verification" owner=".github/workflows/ci.yml:198" description="Runs runtime, bootstrap, core-module, and integration verification on merge queue and main pushes." harm="a runtime, bootstrap, core-module or packaged-integration regression reaches main because the parallel runtime shard dropped coverage"
 member devCheckRuntimeIntegration @non-plugin-module-classes
 member devCheckRuntimeIntegration @non-plugin-module-tests
+member devCheckRuntimeIntegration :runtime:swingUiTest
 member devCheckRuntimeIntegration :runtime:updateUiRegressionTest
 member devCheckRuntimeIntegration :runtime:persistenceGoldenSnapshotsTest
 member devCheckRuntimeIntegration :runtime:admissionPreflightTest

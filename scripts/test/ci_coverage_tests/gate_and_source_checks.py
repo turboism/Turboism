@@ -137,6 +137,7 @@ def check_shard_partition(root: Path, manifest: Manifest, graph: dict[str, set[s
     )
     required_runtime = {
         ":runtime:test",
+        ":runtime:swingUiTest",
         ":runtime:updateUiRegressionTest",
         ":testing:integration-tests:test",
         ":bootstrap:test",
@@ -311,7 +312,9 @@ def check_gates(
     assert "@non-plugin-module-tests" in runtime_shard
     assert "@plugin-module-classes" not in runtime_shard
     assert "@plugin-module-tests" not in runtime_shard
+    assert ":runtime:swingUiTest" in runtime_shard
     assert ":runtime:updateUiRegressionTest" in runtime_shard
+    assert ":runtime:swingUiTest" not in plugins_shard
     assert ":bootstrap:test" in runtime_shard
     assert ":testing:integration-tests:previewPluginRuntimeTest" in runtime_shard
     assert "@plugin-module-classes" in plugins_shard
