@@ -147,6 +147,7 @@ public final class VerifiedSkippedFrameMeshSetupElisionInstaller implements Auto
         return VerifiedInstall.admitsLaunch(ADMISSION, context, VerifiedSkippedFrameMeshSetupElisionInstaller::resolve);
     }
 
+    /** Declarative weave plan for this verified installer. */
     public static final WeavePlan<SkippedFrameMeshSetupElisionTarget> PLAN = WeavePlan.parallelPrepare(
             VerifiedSkippedFrameMeshSetupElisionInstaller::targets,
             VerifiedSkippedFrameMeshSetupElisionInstaller::guardProven);

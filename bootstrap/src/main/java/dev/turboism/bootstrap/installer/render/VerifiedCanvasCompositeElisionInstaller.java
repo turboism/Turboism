@@ -83,6 +83,7 @@ public final class VerifiedCanvasCompositeElisionInstaller implements AutoClosea
         return context.hostProfile(CanvasCompositeElisionTarget::of, CanvasCompositeElisionTarget::forReviewedVersion);
     }
 
+    /** Declarative weave plan for this verified installer. */
     public static final WeavePlan<CanvasCompositeElisionTarget> PLAN = WeavePlan.parallelPrepare(
             VerifiedCanvasCompositeElisionInstaller::targets, VerifiedCanvasCompositeElisionInstaller::sitesProven);
 

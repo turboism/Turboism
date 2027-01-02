@@ -66,6 +66,7 @@ public final class VerifiedWarpGridInterpolationInstaller implements VerifiedHoo
                             .toList(),
                     ignored -> HOOK_ID);
 
+    /** Declarative weave specification for this verified installer. */
     public static final WeaveSpec<WarpGridInterpolationTarget> SPEC = new WeaveSpec<>(
             ADMISSION,
             FEATURE_NAME,

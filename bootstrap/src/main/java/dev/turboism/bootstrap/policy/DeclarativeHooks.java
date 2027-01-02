@@ -82,7 +82,7 @@ public final class DeclarativeHooks {
 
     /**
      * One declarative install-time hook entry: the facts a hook family used to restate in one
-     * {@link HookContributor} subclass per install, expressed as data over {@link HookManifest} and
+     * {@link HookContributor} subclass per install, expressed as data over {@code HookManifest} and
      * {@link WeavePlan}.
      *
      * <p>The installer keeps its reviewed contract table, {@link Admission} row, {@link WeaveSpec} and

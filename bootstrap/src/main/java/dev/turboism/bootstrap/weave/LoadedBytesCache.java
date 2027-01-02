@@ -15,6 +15,7 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class LoadedBytesCache {
 
+    /** Creates an active phase-scoped loaded-classfile bytes cache. */
     public LoadedBytesCache() {}
 
     private final ConcurrentHashMap<Class<?>, byte[]> entries = new ConcurrentHashMap<>();

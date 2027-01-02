@@ -219,6 +219,13 @@ public final class OptimizationPlan {
         record Refused(String reasonCode, Optional<Optimization.Relation> cause, Optional<String> preferenceSource)
                 implements Decision {
 
+            /**
+             * Validates that all refusal fields are non-null.
+             *
+             * @param reasonCode user-visible refusal code
+             * @param cause relation that refused, or empty when refused by preference
+             * @param preferenceSource preference resolution source
+             */
             public Refused {
                 Objects.requireNonNull(reasonCode, "reasonCode");
                 Objects.requireNonNull(cause, "cause");

@@ -51,6 +51,7 @@ public final class VerifiedGlGetErrorElisionInstaller implements AutoCloseable {
         }
     };
 
+    /** Declarative weave specification for this verified installer. */
     public static final WeaveSpec<GlGetErrorElisionTarget> SPEC = new WeaveSpec<>(
             ADMISSION,
             "glGetError elision",

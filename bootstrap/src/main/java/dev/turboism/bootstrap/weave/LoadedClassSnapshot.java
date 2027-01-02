@@ -10,7 +10,7 @@ import java.lang.instrument.Instrumentation;
  * phase reuses it. {@link #invalidateUnlessContains(Iterable)} drops the sample when a hook defines
  * a class the sample cannot answer for, so the next reader observes it.</p>
  *
- * <p>A provider is bound to one {@link HookContributor.Phase} pass: the agent creates a new one for
+ * <p>A provider is bound to one {@code HookContributor.Phase} pass: the agent creates a new one for
  * every phase, so a snapshot can never leak across {@code PREMAIN}, {@code HOST_RESOLVED} and
  * {@code RUNTIME_STARTED}.</p>
  */

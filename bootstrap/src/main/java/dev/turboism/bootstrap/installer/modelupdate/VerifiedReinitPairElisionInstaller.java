@@ -38,6 +38,7 @@ public final class VerifiedReinitPairElisionInstaller implements VerifiedHookIns
     private static final List<ReviewedHostContract.Candidate<String>> CANDIDATES =
             ReviewedHostContract.candidates(ReinitPairElisionTransformer.targetClasses(), version -> HOOK_ID);
 
+    /** Declarative weave specification for this verified installer. */
     public static final WeaveSpec<ReviewedHostContract.Bound<String>> SPEC = new WeaveSpec<>(
             ADMISSION,
             "reinit Pair elision",

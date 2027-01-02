@@ -38,6 +38,7 @@ public final class VerifiedPsdPassThroughBlendInstaller implements VerifiedHookI
     private static final List<ReviewedHostContract.Candidate<String>> CANDIDATES =
             ReviewedHostContract.candidates(PsdPassThroughBlendTransformer.targetClasses(), version -> HOOK_ID);
 
+    /** Declarative weave specification for this verified installer. */
     public static final WeaveSpec<ReviewedHostContract.Bound<String>> SPEC = new WeaveSpec<>(
             ADMISSION,
             DESCRIPTION,

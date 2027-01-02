@@ -117,6 +117,7 @@ public final class VerifiedRenderPassTraversalInstaller implements VerifiedHookI
                             target.sortingLayerType(),
                             target.expectedSites()));
 
+    /** Declarative weave specification for this verified installer. */
     public static final WeaveSpec<RenderPassTraversalTarget> SPEC = new WeaveSpec<>(
             ADMISSION,
             FEATURE_NAME,

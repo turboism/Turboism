@@ -135,7 +135,13 @@ public final class EditApiDispatchHookContributor implements HookContributor {
         }
     }
 
-    /** Removes the dispatcher first, then all optional toggle resources, despite cleanup failure. */
+    /**
+     * Removes the dispatcher first, then all optional toggle resources, despite cleanup failure.
+     *
+     * @param toggleResources optional toggle handles to close
+     * @param installer primary dispatch installer handle, or {@code null}
+     * @throws Exception if closing any resource fails
+     */
     public static void closeResources(
             final java.util.List<AutoCloseable> toggleResources, final AutoCloseable installer) throws Exception {
         final java.util.List<AutoCloseable> resources = new java.util.ArrayList<>(toggleResources);

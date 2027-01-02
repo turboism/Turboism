@@ -60,6 +60,7 @@ public final class VerifiedRedundantStateElisionInstaller implements AutoCloseab
         this.context = InstallContext.of(instrumentation, artifact, loader);
     }
 
+    /** Declarative weave plan for this verified installer. */
     public static final WeavePlan<Path> PLAN =
             WeavePlan.parallelPrepare(VerifiedRedundantStateElisionInstaller::targets, WeavePlan.PostCheck.NONE);
 

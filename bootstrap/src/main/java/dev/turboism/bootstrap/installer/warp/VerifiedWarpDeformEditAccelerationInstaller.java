@@ -99,6 +99,11 @@ public final class VerifiedWarpDeformEditAccelerationInstaller implements Verifi
         this.projectFileLifecycle = projectFileLifecycle;
     }
 
+    /**
+     * Returns the parallel-prepare weave plan for warp-deform edit acceleration.
+     *
+     * @return weave plan for this installer
+     */
     public WeavePlan<WarpDeformEditTarget> plan() {
         return WeavePlan.parallelPrepare(this::targets, VerifiedWarpDeformEditAccelerationInstaller::sitesProven);
     }

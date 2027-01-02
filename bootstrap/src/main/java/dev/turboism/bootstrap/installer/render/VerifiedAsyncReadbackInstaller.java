@@ -57,6 +57,7 @@ public final class VerifiedAsyncReadbackInstaller implements AutoCloseable {
     /** The close proof restores the one rewritten class; pinned by {@code WeaveSpecTest}. */
     public static final int EXPECTED_OWNERS = 1;
 
+    /** Declarative weave specification for this verified installer. */
     public static final WeaveSpec<Path> SPEC = new WeaveSpec<Path>(
             ADMISSION,
             "async readback",

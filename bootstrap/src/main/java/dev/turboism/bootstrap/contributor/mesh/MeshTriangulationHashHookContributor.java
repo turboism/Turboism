@@ -13,6 +13,7 @@ import dev.turboism.runtime.log.RuntimeDiagnostics;
  */
 public final class MeshTriangulationHashHookContributor implements ReportedHookContributor {
 
+    /** Startup policy identifier governing the mesh triangulation hash hook. */
     public static final String HOOK_POLICY_ID = "cubism.mesh.triangulation-hash";
 
     @Override

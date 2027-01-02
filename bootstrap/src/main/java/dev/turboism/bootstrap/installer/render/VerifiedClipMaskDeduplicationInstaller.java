@@ -76,6 +76,7 @@ public final class VerifiedClipMaskDeduplicationInstaller implements AutoCloseab
         context = InstallContext.of(instrumentation, artifact, loader);
     }
 
+    /** Declarative weave plan for this verified installer. */
     public static final WeavePlan<String> PLAN =
             WeavePlan.parallelPrepare(VerifiedClipMaskDeduplicationInstaller::targets, WeavePlan.PostCheck.NONE);
 

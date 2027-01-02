@@ -32,6 +32,7 @@ public final class HookRegistry {
 
     private final List<Entry> entries = new CopyOnWriteArrayList<>();
 
+    /** Creates an empty hook registry. */
     public HookRegistry() {}
 
     /**
@@ -46,13 +47,22 @@ public final class HookRegistry {
     }
 
     /**
+     * Checks whether a hook with the given identity is actively enrolled.
+     *
+     * @param id hook contributor identity
      * @return {@code true} when a hook with this identity is actively enrolled
      */
     public boolean contains(final String id) {
         return entries.stream().anyMatch(entry -> entry.id.equals(id) && entry.isActive());
     }
 
-    /** Closes a failed binding without disabling independent installed hooks. */
+    /**
+     * Closes a failed binding without disabling independent installed hooks.
+     *
+     * @param id hook contributor identity to close
+     * @param warn receives one message per failed close
+     * @param info receives the {@code cleanup=COMPLETE} protocol lines
+     */
     public void closeHook(final String id, final Consumer<String> warn, final Consumer<String> info) {
         closeMatching(warn, info, false, "binding-failure", entry -> entry.id.equals(id));
     }

@@ -135,6 +135,7 @@ public final class VerifiedAnimationAccelerationInstaller implements AutoCloseab
                 context, CANDIDATES, AnimationAccelerationTarget::forReviewedVersion);
     }
 
+    /** Declarative weave plan for this verified installer. */
     public static final WeavePlan<AnimationAccelerationTarget> PLAN = WeavePlan.parallelPrepare(
             VerifiedAnimationAccelerationInstaller::targets, VerifiedAnimationAccelerationInstaller::sitesProven);
 

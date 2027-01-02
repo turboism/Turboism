@@ -149,6 +149,7 @@ public final class VerifiedEditDragResponsivenessInstaller implements AutoClosea
                 context, CANDIDATES, EditDragResponsivenessTarget::forReviewedVersion);
     }
 
+    /** Declarative weave plan for this verified installer. */
     public static final WeavePlan<EditDragResponsivenessTarget> PLAN = WeavePlan.parallelPrepare(
             VerifiedEditDragResponsivenessInstaller::targets, VerifiedEditDragResponsivenessInstaller::sitesProven);
 

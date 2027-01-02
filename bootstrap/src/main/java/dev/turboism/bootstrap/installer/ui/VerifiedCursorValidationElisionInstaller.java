@@ -89,6 +89,7 @@ public final class VerifiedCursorValidationElisionInstaller implements VerifiedH
                 ADMISSION, config, requested, jvm, () -> ReviewedTargetContractSupport.resolved(artifact, CANDIDATES));
     }
 
+    /** Declarative weave plan for this verified installer. */
     public static final WeavePlan<CursorValidationElisionTarget> PLAN = WeavePlan.parallelPrepare(
             VerifiedCursorValidationElisionInstaller::targets, VerifiedCursorValidationElisionInstaller::sitesProven);
 

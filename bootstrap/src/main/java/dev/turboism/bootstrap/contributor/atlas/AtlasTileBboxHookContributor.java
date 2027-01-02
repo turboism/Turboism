@@ -41,6 +41,13 @@ public final class AtlasTileBboxHookContributor implements ReportedHookContribut
         return true;
     }
 
+    /**
+     * Evaluates whether the atlas tile bbox hook is enabled by startup policy and persisted preference.
+     *
+     * @param policy loaded startup policy, or {@code null}
+     * @param turboismHome Turboism home directory
+     * @return {@code true} when both policy and preference enable the hook
+     */
     public static boolean enabled(
             final dev.turboism.config.RuntimeStartupConfig policy, final java.nio.file.Path turboismHome) {
         return policy != null && policy.hookEnabled(HOOK_POLICY_ID) && AtlasTileBboxPreference.read(turboismHome);

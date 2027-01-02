@@ -62,6 +62,7 @@ public final class VerifiedModelInstanceCoalesceInstaller implements AutoCloseab
             ReviewedHostContract.candidates(
                     ModelInstanceCoalesceTarget.targetClasses(), ModelInstanceCoalesceTarget::new);
 
+    /** Declarative weave plan for this verified installer. */
     public static final WeavePlan<ReviewedHostContract.Bound<ModelInstanceCoalesceTarget>> PLAN =
             WeavePlan.parallelPrepare(VerifiedModelInstanceCoalesceInstaller::targets, WeavePlan.PostCheck.NONE);
 

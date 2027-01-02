@@ -59,6 +59,7 @@ public final class VerifiedTextureUploadPreparationInstaller implements Verified
                             FACTORY_METHOD,
                             TextureUploadPreparationTransformer.METHOD_DESCRIPTOR)));
 
+    /** Declarative weave specification for this verified installer. */
     public static final WeaveSpec<ReviewedHostContract.Bound<String>> SPEC = new WeaveSpec<
             ReviewedHostContract.Bound<String>>(
             ADMISSION,

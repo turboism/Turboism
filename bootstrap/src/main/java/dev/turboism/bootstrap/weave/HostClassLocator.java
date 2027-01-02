@@ -19,6 +19,15 @@ import java.util.concurrent.atomic.AtomicReference;
 /** Locates the Cubism Editor host anchor class, its defining class loader, and its backing JAR artifact. */
 public final class HostClassLocator {
 
+    /**
+     * Waits up to {@code timeout} for the host anchor class to be loaded and resolves its artifact.
+     *
+     * @param instrumentation active JVM instrumentation instance
+     * @param hostClassName fully-qualified host anchor class name
+     * @param timeout maximum duration to wait for class loading
+     * @return located host metadata, or empty if not loaded before timeout
+     * @throws InterruptedException if interrupted while awaiting class load
+     */
     public Optional<LocatedHost> await(
             final Instrumentation instrumentation, final String hostClassName, final Duration timeout)
             throws InterruptedException {
@@ -105,6 +114,13 @@ public final class HostClassLocator {
         }
     }
 
+    /**
+     * Searches already-loaded JVM classes for {@code hostClassName}.
+     *
+     * @param instrumentation active JVM instrumentation instance
+     * @param hostClassName fully-qualified host anchor class name
+     * @return located host metadata, or empty if not yet loaded
+     */
     public Optional<LocatedHost> findLoaded(final Instrumentation instrumentation, final String hostClassName) {
         final Class<?>[] loadedClasses = instrumentation.getAllLoadedClasses();
         if (loadedClasses == null) {

@@ -78,7 +78,9 @@ public final class VerifiedDeferredGlErrorCheckInstaller implements AutoCloseabl
                                     DeferredGlErrorCheckTarget.FRAME_DESCRIPTOR)),
                     target -> List.of(target.errorOwner(), target.frameOwner()));
 
+    /** Declarative weave specification for this verified installer. */
     public static final WeaveSpec<DeferredGlErrorCheckTarget> SPEC = buildSpec(false);
+    /** Standalone declarative weave specification for this verified installer. */
     public static final WeaveSpec<DeferredGlErrorCheckTarget> STANDALONE_SPEC = buildSpec(true);
 
     private final InstallContext context;

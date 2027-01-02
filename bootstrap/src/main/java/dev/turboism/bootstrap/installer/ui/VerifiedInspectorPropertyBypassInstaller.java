@@ -121,6 +121,7 @@ public final class VerifiedInspectorPropertyBypassInstaller implements AutoClose
         return Optional.of(version);
     }
 
+    /** Declarative weave plan for this verified installer. */
     public static final WeavePlan<String> PLAN =
             WeavePlan.parallelPrepare(VerifiedInspectorPropertyBypassInstaller::targets, WeavePlan.PostCheck.NONE);
 

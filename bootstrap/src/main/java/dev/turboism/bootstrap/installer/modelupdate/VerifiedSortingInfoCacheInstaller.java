@@ -78,6 +78,7 @@ public final class VerifiedSortingInfoCacheInstaller implements AutoCloseable {
                     },
                     ignored -> HOOK_ID);
 
+    /** Declarative weave specification for this verified installer. */
     public static final WeaveSpec<SortingInfoCacheTarget> SPEC = new WeaveSpec<SortingInfoCacheTarget>(
             ADMISSION,
             "sorting-info cache",

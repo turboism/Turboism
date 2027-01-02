@@ -280,7 +280,11 @@ public final class VerifiedInstall<T> implements AutoCloseable {
         }
     }
 
-    /** Registers a callback invoked when a lazy load-time weave fails verification. */
+    /**
+     * Registers a callback invoked when a lazy load-time weave fails verification.
+     *
+     * @param callback failure callback, or {@code null} to clear
+     */
     public void setLazyFailureCallback(final Runnable callback) {
         this.lazyFailureCallback = callback;
     }
@@ -506,7 +510,11 @@ public final class VerifiedInstall<T> implements AutoCloseable {
         return new PreparedTargets(List.copyOf(prepared), source.loadedClasses());
     }
 
-    /** Package-private test hook reporting whether pre-prepared targets are currently retained. */
+    /**
+     * Test hook reporting whether pre-prepared targets are currently retained.
+     *
+     * @return {@code true} when pre-prepared targets are retained
+     */
     public boolean hasPrePreparedTargets() {
         return prePreparedTargets != null;
     }

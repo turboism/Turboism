@@ -169,6 +169,7 @@ public final class VerifiedInputPathElisionInstaller implements AutoCloseable {
         this.context = context;
     }
 
+    /** Declarative weave plan for this verified installer. */
     public static final WeavePlan<InputPathElisionTarget> PLAN = WeavePlan.parallelPrepare(
             VerifiedInputPathElisionInstaller::targets, VerifiedInputPathElisionInstaller::sitesProven);
 

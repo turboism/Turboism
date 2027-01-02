@@ -121,6 +121,7 @@ public final class VerifiedLineRendererUploadSplitInstaller implements AutoClose
                 context, CANDIDATES, LineRendererUploadSplitTarget::forReviewedVersion);
     }
 
+    /** Declarative weave plan for this verified installer. */
     public static final WeavePlan<LineRendererUploadSplitTarget> PLAN =
             WeavePlan.parallelPrepare(VerifiedLineRendererUploadSplitInstaller::targets, WeavePlan.PostCheck.NONE);
 

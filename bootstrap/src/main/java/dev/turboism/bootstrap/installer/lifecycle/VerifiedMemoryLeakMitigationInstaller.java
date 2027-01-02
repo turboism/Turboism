@@ -113,6 +113,7 @@ public final class VerifiedMemoryLeakMitigationInstaller implements VerifiedHook
                 ADMISSION, config, requested, jvm, () -> ReviewedTargetContractSupport.resolved(artifact, CANDIDATES));
     }
 
+    /** Declarative weave plan for this verified installer. */
     public static final WeavePlan<MemoryLeakMitigationTarget> PLAN = WeavePlan.parallelPrepare(
             VerifiedMemoryLeakMitigationInstaller::targets, VerifiedMemoryLeakMitigationInstaller::sitesProven);
 

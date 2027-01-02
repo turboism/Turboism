@@ -147,6 +147,7 @@ public final class VerifiedPhysicsViewerInstaller implements VerifiedHookInstall
                 context, CANDIDATES, PhysicsViewerTarget::forReviewedVersion);
     }
 
+    /** Declarative weave plan for this verified installer. */
     public static final WeavePlan<PhysicsViewerTarget> PLAN = WeavePlan.parallelPrepare(
             VerifiedPhysicsViewerInstaller::targets, VerifiedPhysicsViewerInstaller::sitesProven);
 

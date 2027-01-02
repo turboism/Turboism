@@ -63,6 +63,7 @@ public final class VerifiedExtendedInterpolationSiblingInstaller implements Veri
                             .toList(),
                     ignored -> HOOK_ID);
 
+    /** Declarative weave specification for this verified installer. */
     public static final WeaveSpec<ExtendedInterpolationSiblingTarget> SPEC = new WeaveSpec<>(
             ADMISSION,
             FEATURE_NAME,

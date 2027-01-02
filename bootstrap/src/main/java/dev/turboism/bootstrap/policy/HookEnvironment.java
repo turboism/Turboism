@@ -77,6 +77,12 @@ public final class HookEnvironment {
                 : StartupSuppressionInstaller.HostArtifactContext.of(this.classPath, this.workingDirectory);
     }
 
+    /**
+     * Returns a copy of this environment whose instrumentation is wrapped for {@code hookId}.
+     *
+     * @param hookId hook contributor identifier
+     * @return hook-scoped environment
+     */
     public HookEnvironment forHook(final String hookId) {
         return builder()
                 .instrumentation(HookInstrumentation.wrap(instrumentation, hookId, loadedClasses, captureCache))
@@ -121,9 +127,7 @@ public final class HookEnvironment {
         return loadedClasses.current();
     }
 
-    /**
-     * @return the provider of this phase's snapshot, for a hook that must also invalidate it
-     */
+    /** @return the provider of this phase's snapshot, for a hook that must also invalidate it */
     public LoadedClassSnapshot loadedClassSnapshot() {
         return loadedClasses;
     }
@@ -173,59 +177,37 @@ public final class HookEnvironment {
         return resolved;
     }
 
-    /**
-     * Returns the active JVM {@link Instrumentation} instance.
-     *
-     * @return the JVM instrumentation handle
-     */
+    /** @return the JVM instrumentation handle */
     public Instrumentation instrumentation() {
         return instrumentation;
     }
 
-    /**
-     * Executes {@code attachmentMode}.
-     *
-     * @return the result
-     */
+    /** @return the agent attachment mode */
     public StartupSuppressionInstaller.AttachmentMode attachmentMode() {
         return attachmentMode;
     }
 
-    /**
-     * @return the resolved agent options; package-visible because the option
-     *     record is an agent internal
-     */
+    /** @return the resolved agent options */
     public AgentOptions options() {
         return options;
     }
 
-    /**
-     * @return the located host, present from {@link HookContributor.Phase#HOST_RESOLVED}
-     *     onward
-     */
+    /** @return the located host, present from {@link HookContributor.Phase#HOST_RESOLVED} onward */
     public Optional<HostClassLocator.LocatedHost> host() {
         return Optional.ofNullable(host);
     }
 
-    /**
-     * @return the started preview runtime, present only in
-     *     {@link HookContributor.Phase#RUNTIME_STARTED}
-     */
+    /** @return the started preview runtime, present only in {@link HookContributor.Phase#RUNTIME_STARTED} */
     public Optional<KernelRuntime> runtime() {
         return Optional.ofNullable(runtime);
     }
 
-    /**
-     * @return the reviewed Cubism version profile of the located host, or
-     *     {@code null} before the host is resolved
-     */
+    /** @return the reviewed Cubism version profile of the located host, or {@code null} before host resolution */
     public String profile() {
         return profile;
     }
 
-    /**
-     * @return whether the located host passed full-runtime admission
-     */
+    /** @return whether the located host passed full-runtime admission */
     public boolean fullRuntimeAdmission() {
         return fullRuntimeAdmission;
     }
@@ -290,10 +272,7 @@ public final class HookEnvironment {
                 : hostResolution.runtimeAdmitted() && sliceAdmitted(sliceId);
     }
 
-    /**
-     * @return whether the runtime is both reviewed-admitted and full-runtime admitted
-     *     for the located host profile
-     */
+    /** @return whether the runtime is both reviewed-admitted and full-runtime admitted for the host profile */
     public boolean ordinaryReviewedRuntimeAdmitted() {
         return fullRuntimeAdmission && profile != null && ReviewedHostArtifacts.admitsFullRuntime(profile);
     }
@@ -436,16 +415,12 @@ public final class HookEnvironment {
         return factory.create(verificationRecord(recordFileName), located.artifact(), located.classLoader());
     }
 
-    /**
-     * @return whether startup suppression detected safe mode
-     */
+    /** @return whether startup suppression detected safe mode */
     public boolean safeMode() {
         return safeMode;
     }
 
-    /**
-     * @return the directory verification records were extracted into
-     */
+    /** @return the directory verification records were extracted into */
     public Path verificationDirectory() {
         return verificationDirectory;
     }
@@ -468,6 +443,11 @@ public final class HookEnvironment {
      * Extracts {@code fileName} from {@code META-INF/turboism/verification/}
      * into {@code verificationDirectory}. Fail-closed: a missing embedded
      * record aborts the caller.
+     *
+     * @param verificationDirectory destination directory for extracted records
+     * @param fileName embedded verification record file name
+     * @return normalized path to the extracted verification record
+     * @throws java.io.IOException if the embedded record is missing or cannot be written
      */
     public static synchronized Path extractVerificationRecord(final Path verificationDirectory, final String fileName)
             throws java.io.IOException {
@@ -492,30 +472,22 @@ public final class HookEnvironment {
         return target;
     }
 
-    /**
-     * @return the process classpath used to locate the host artifact in premain
-     */
+    /** @return the process classpath used to locate the host artifact in premain */
     public String classPath() {
         return classPath;
     }
 
-    /**
-     * @return the process working directory used to locate the host artifact in premain
-     */
+    /** @return the process working directory used to locate the host artifact in premain */
     public Path workingDirectory() {
         return workingDirectory;
     }
 
-    /**
-     * @return the loaded startup policy, {@code null} when unavailable
-     */
+    /** @return the loaded startup policy, {@code null} when unavailable */
     public RuntimeStartupConfig startupPolicy() {
         return startupPolicy;
     }
 
-    /**
-     * @return the startup timeline recorder when the performance probe is enabled, empty otherwise
-     */
+    /** @return the startup timeline recorder when the performance probe is enabled, empty otherwise */
     public Optional<PerformanceProbeStartupTimeline> startupTimeline() {
         return Optional.ofNullable(startupTimeline);
     }
@@ -552,10 +524,16 @@ public final class HookEnvironment {
         return resolution;
     }
 
+    /**
+     * Creates a new {@link HookEnvironment} builder.
+     *
+     * @return empty builder
+     */
     public static Builder builder() {
         return new Builder();
     }
 
+    /** Fluent builder for {@link HookEnvironment}. */
     public static final class Builder {
         private Instrumentation instrumentation;
         private StartupSuppressionInstaller.AttachmentMode attachmentMode =
@@ -577,96 +555,169 @@ public final class HookEnvironment {
         private PerformanceProbeStartupTimeline startupTimeline;
         private StartupSuppressionInstaller.HostArtifactContext hostArtifactContext;
 
+        /**
+         * @param value optimization plan
+         * @return this builder
+         */
         public Builder plan(final OptimizationPlan value) {
             this.plan = value;
             return this;
         }
 
+        /**
+         * @param value instrumentation
+         * @return this builder
+         */
         public Builder instrumentation(final Instrumentation value) {
             this.instrumentation = value;
             return this;
         }
 
+        /**
+         * @param value attachment mode
+         * @return this builder
+         */
         public Builder attachmentMode(final StartupSuppressionInstaller.AttachmentMode value) {
             this.attachmentMode = Objects.requireNonNull(value, "attachmentMode");
             return this;
         }
 
+        /**
+         * @param value agent options
+         * @return this builder
+         */
         public Builder options(final AgentOptions value) {
             this.options = value;
             return this;
         }
 
+        /**
+         * @param value located host
+         * @return this builder
+         */
         public Builder host(final HostClassLocator.LocatedHost value) {
             this.host = value;
             return this;
         }
 
+        /**
+         * @param value kernel runtime
+         * @return this builder
+         */
         public Builder runtime(final KernelRuntime value) {
             this.runtime = value;
             return this;
         }
 
+        /**
+         * @param value profile identifier
+         * @return this builder
+         */
         public Builder profile(final String value) {
             this.profile = value;
             return this;
         }
 
+        /**
+         * @param value host resolution
+         * @return this builder
+         */
         public Builder hostResolution(final CompatibilityResolution value) {
             this.hostResolution = value;
             return this;
         }
 
+        /**
+         * @param value admission flag
+         * @return this builder
+         */
         public Builder fullRuntimeAdmission(final boolean value) {
             this.fullRuntimeAdmission = value;
             return this;
         }
 
+        /**
+         * @param value safe-mode flag
+         * @return this builder
+         */
         public Builder safeMode(final boolean value) {
             this.safeMode = value;
             return this;
         }
 
+        /**
+         * @param value verification directory
+         * @return this builder
+         */
         public Builder verificationDirectory(final Path value) {
             this.verificationDirectory = value;
             return this;
         }
 
+        /**
+         * @param value classpath string
+         * @return this builder
+         */
         public Builder classPath(final String value) {
             this.classPath = value == null ? "" : value;
             return this;
         }
 
+        /**
+         * @param value working directory
+         * @return this builder
+         */
         public Builder workingDirectory(final Path value) {
             this.workingDirectory = Objects.requireNonNull(value, "workingDirectory");
             return this;
         }
 
+        /**
+         * @param value startup policy
+         * @return this builder
+         */
         public Builder startupPolicy(final RuntimeStartupConfig value) {
             this.startupPolicy = value;
             return this;
         }
 
+        /**
+         * @param value loaded-class snapshot
+         * @return this builder
+         */
         public Builder loadedClasses(final LoadedClassSnapshot value) {
             this.loadedClasses = value;
             return this;
         }
 
+        /**
+         * @param value capture cache
+         * @return this builder
+         */
         public Builder captureCache(final LoadedBytesCache value) {
             this.captureCache = value;
             return this;
         }
 
+        /**
+         * @param value startup timeline
+         * @return this builder
+         */
         public Builder startupTimeline(final PerformanceProbeStartupTimeline value) {
             this.startupTimeline = value;
             return this;
         }
 
+        /**
+         * @param value host artifact context
+         * @return this builder
+         */
         public Builder hostArtifactContext(final StartupSuppressionInstaller.HostArtifactContext value) {
             this.hostArtifactContext = value;
             return this;
         }
 
+        /** @return constructed {@link HookEnvironment} */
         public HookEnvironment build() {
             return new HookEnvironment(this);
         }

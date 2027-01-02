@@ -44,6 +44,7 @@ import java.util.regex.Pattern;
  */
 public final class HookManifest {
 
+    /** Classpath resource path of the packaged hook contributor manifest. */
     public static final String RESOURCE = "META-INF/turboism/hooks";
 
     /** Prefix that marks a manifest line as a {@link DeclarativeHooks} token instead of a class name. */
@@ -330,6 +331,7 @@ public final class HookManifest {
                 implements RawEntry {}
     }
 
+    /** Thrown when the hook manifest is missing, malformed, or fails validation. */
     public static final class HookManifestException extends Exception {
         HookManifestException(final String message) {
             super(message);

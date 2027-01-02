@@ -106,6 +106,7 @@ public final class VerifiedModelUpdateSkipInstaller implements VerifiedHookInsta
         this.projectFileLifecycle = projectFileLifecycle;
     }
 
+    /** Declarative weave plan for this verified installer. */
     public static final WeavePlan<ReviewedHostContract.Bound<ModelUpdateSkipTarget>> PLAN =
             WeavePlan.parallelPrepare(VerifiedModelUpdateSkipInstaller::targets, WeavePlan.PostCheck.NONE);
 

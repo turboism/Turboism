@@ -92,6 +92,7 @@ public final class VerifiedCameraMatrixCacheInstaller implements VerifiedHookIns
                 ADMISSION, config, requested, jvm, () -> ReviewedTargetContractSupport.resolved(artifact, CANDIDATES));
     }
 
+    /** Declarative weave plan for this verified installer. */
     public static final WeavePlan<CameraMatrixCacheTarget> PLAN = WeavePlan.parallelPrepare(
             VerifiedCameraMatrixCacheInstaller::targets, VerifiedCameraMatrixCacheInstaller::sitesProven);
 

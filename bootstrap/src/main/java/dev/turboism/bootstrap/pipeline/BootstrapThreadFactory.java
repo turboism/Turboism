@@ -28,6 +28,12 @@ public final class BootstrapThreadFactory {
 
     private BootstrapThreadFactory() {}
 
+    /**
+     * Creates a daemon bootstrap thread seeded with the system class loader as its context loader.
+     *
+     * @param action runnable to execute on the bootstrap thread
+     * @return the configured daemon thread
+     */
     public static Thread create(final Runnable action) {
         final Thread thread = new Thread(Objects.requireNonNull(action, "action"), "turboism-bootstrap");
         thread.setDaemon(true);

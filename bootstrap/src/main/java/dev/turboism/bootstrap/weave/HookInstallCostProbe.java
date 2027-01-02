@@ -35,12 +35,22 @@ public final class HookInstallCostProbe {
         STEPS.get().clear();
     }
 
+    /**
+     * Records one reference-byte read duration on the current thread.
+     *
+     * @param nanos elapsed duration in nanoseconds
+     */
     public static void recordReferenceRead(final long nanos) {
         final long[] cost = COST.get();
         cost[0]++;
         cost[1] += nanos;
     }
 
+    /**
+     * Records one uncached loaded-byte capture duration on the current thread.
+     *
+     * @param nanos elapsed duration in nanoseconds
+     */
     public static void recordLoadedCapture(final long nanos) {
         final long[] cost = COST.get();
         cost[2]++;
@@ -67,12 +77,22 @@ public final class HookInstallCostProbe {
         return COST.get()[3];
     }
 
-    /** Adds {@code nanos} to the named step of the hook that {@link #begin()} last started. */
+    /**
+     * Adds {@code nanos} to the named step of the hook that {@link #begin()} last started.
+     *
+     * @param step telemetry step name
+     * @param nanos elapsed duration in nanoseconds
+     */
     public static void recordStep(final String step, final long nanos) {
         STEPS.get().merge(step, nanos, Long::sum);
     }
 
-    /** @return total nanoseconds recorded for {@code step} since {@link #begin()} on this thread */
+    /**
+     * Returns total nanoseconds recorded for the named step on this thread.
+     *
+     * @param step telemetry step name
+     * @return total nanoseconds recorded for {@code step} since {@link #begin()} on this thread
+     */
     public static long stepNanos(final String step) {
         return STEPS.get().getOrDefault(step, 0L);
     }
@@ -93,17 +113,28 @@ public final class HookInstallCostProbe {
 
     /** Thread-safe per-phase telemetry accumulated across pre-capture, bind workers, and weave. */
     public static final class PhaseTotals {
+        /** Total uncached loaded-byte captures across the phase. */
         public final AtomicLong loadedCaptures = new AtomicLong();
+        /** Total nanoseconds spent in uncached loaded-byte captures. */
         public final AtomicLong loadedCaptureNanos = new AtomicLong();
+        /** Total reference-byte reads across the phase. */
         public final AtomicLong referenceReads = new AtomicLong();
+        /** Total nanoseconds spent in reference-byte reads. */
         public final AtomicLong referenceReadNanos = new AtomicLong();
+        /** Total accumulated per-hook preparation nanoseconds. */
         public final AtomicLong prepareNanos = new AtomicLong();
+        /** Total wall-clock nanoseconds spent in phase pre-capture. */
         public final AtomicLong precaptureNanos = new AtomicLong();
+        /** Total wall-clock nanoseconds spent binding phase hooks. */
         public final AtomicLong bindNanos = new AtomicLong();
+        /** Total wall-clock nanoseconds spent in parallel preparation. */
         public final AtomicLong prepareWallNanos = new AtomicLong();
+        /** Total wall-clock nanoseconds spent in batch retransformation. */
         public final AtomicLong retransformNanos = new AtomicLong();
+        /** Total number of batch retransformation calls issued in the phase. */
         public final AtomicLong batchRetransforms = new AtomicLong();
 
+        /** Adds the current thread's probe counters into these phase totals. */
         public void recordProbeTotals() {
             final long captures = loadedCaptures();
             final long captureNanos = loadedCaptureNanos();
@@ -123,6 +154,16 @@ public final class HookInstallCostProbe {
             }
         }
 
+        /**
+         * Records phase telemetry into the optional startup timeline and formats the completion log line.
+         *
+         * @param phaseName name of the completed hook phase
+         * @param startupTimeline optional startup timeline collector
+         * @param installedCount number of hooks installed in this phase
+         * @param totalCount total number of hooks in the manifest
+         * @param elapsedMs total wall-clock phase duration in milliseconds
+         * @return formatted completion log line
+         */
         public String recordAndFormatCompletion(
                 final String phaseName,
                 final Optional<PerformanceProbeStartupTimeline> startupTimeline,

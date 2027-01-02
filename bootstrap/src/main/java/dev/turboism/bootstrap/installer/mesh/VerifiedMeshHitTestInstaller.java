@@ -65,6 +65,7 @@ public final class VerifiedMeshHitTestInstaller implements VerifiedHookInstaller
                             .toList(),
                     ignored -> HOOK_ID);
 
+    /** Declarative weave specification for this verified installer. */
     public static final WeaveSpec<MeshHitTestTarget> SPEC = new WeaveSpec<>(
             ADMISSION,
             FEATURE_NAME,

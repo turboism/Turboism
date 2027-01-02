@@ -144,6 +144,7 @@ public final class VerifiedPhysicsAccelerationInstaller implements AutoCloseable
                 context, CANDIDATES, PhysicsAccelerationTarget::forReviewedVersion);
     }
 
+    /** Declarative weave plan for this verified installer. */
     public static final WeavePlan<PhysicsAccelerationTarget> PLAN = WeavePlan.parallelPrepare(
             VerifiedPhysicsAccelerationInstaller::targets, VerifiedPhysicsAccelerationInstaller::sitesProven);
 

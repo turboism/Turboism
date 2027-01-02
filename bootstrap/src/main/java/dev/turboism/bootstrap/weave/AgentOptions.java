@@ -84,6 +84,13 @@ public record AgentOptions(
     private static final String HOME_SYSTEM_PROPERTY = "turboism.home";
     private static final String DEFAULT_HOME_DIR_NAME = "turboism-preview";
 
+    /**
+     * Parses semicolon-delimited {@code key=value} javaagent options.
+     *
+     * @param rawOptions raw agent argument string, or {@code null}
+     * @param defaultHome fallback home directory when {@code home} is not specified
+     * @return parsed agent options
+     */
     public static AgentOptions parse(final String rawOptions, final Path defaultHome) {
         final Map<String, String> values = new LinkedHashMap<>();
         if (rawOptions != null && !rawOptions.isBlank()) {
@@ -236,6 +243,11 @@ public record AgentOptions(
         }
     }
 
+    /**
+     * Resolves the default Turboism home directory from {@code turboism.home} or the agent JAR location.
+     *
+     * @return normalized default home directory path
+     */
     public static Path defaultHome() {
         final String configured = System.getProperty(HOME_SYSTEM_PROPERTY);
         if (configured != null && !configured.isBlank()) {

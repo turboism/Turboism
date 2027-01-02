@@ -73,8 +73,15 @@ public final class KernelRuntimeLauncher {
         }
     }
 
+    /** Callback that creates and starts the kernel runtime instance. */
     @FunctionalInterface
     public interface KernelRuntimeStarter {
+        /**
+         * Starts the kernel runtime.
+         *
+         * @return the started kernel runtime
+         * @throws Throwable when runtime startup fails
+         */
         KernelRuntime start() throws Throwable;
     }
 
@@ -82,6 +89,11 @@ public final class KernelRuntimeLauncher {
      * Awaits the Cubism host class and resolves declared identity plus slice
      * admission. Empty when the host was never observed; throws when the host
      * is present but its identity or base capability fails admission.
+     *
+     * @param instrumentation active JVM instrumentation instance
+     * @param options parsed agent options
+     * @return resolved host information, or empty when the host class was never observed
+     * @throws Exception when host identity or base runtime admission fails
      */
     public static Optional<ResolvedHost> resolveHost(final Instrumentation instrumentation, final AgentOptions options)
             throws Exception {
@@ -122,6 +134,12 @@ public final class KernelRuntimeLauncher {
     /**
      * Runs {@code starter}; on failure the currently installed premain
      * transformer hooks are closed if they are still the given candidates.
+     *
+     * @param candidate installed premain mesh-mirror hook handle, or {@code null}
+     * @param warpAltCandidate installed premain warp-alt-mirror hook handle, or {@code null}
+     * @param starter runtime startup callback
+     * @return the started kernel runtime
+     * @throws Throwable when startup or cleanup fails
      */
     public static KernelRuntime startKernelRuntime(
             final AutoCloseable candidate, final AutoCloseable warpAltCandidate, final KernelRuntimeStarter starter)
@@ -142,6 +160,14 @@ public final class KernelRuntimeLauncher {
         }
     }
 
+    /**
+     * Closes a duplicate kernel runtime and its associated premain hook candidates, ensuring hook
+     * cleanup still executes if runtime shutdown throws.
+     *
+     * @param runtimeClose runnable that closes the duplicate runtime
+     * @param candidate installed premain mesh-mirror hook handle, or {@code null}
+     * @param warpAltCandidate installed premain warp-alt-mirror hook handle, or {@code null}
+     */
     public static void closeDuplicateRuntimeAndHooks(
             final Runnable runtimeClose, final AutoCloseable candidate, final AutoCloseable warpAltCandidate) {
         try {
@@ -160,7 +186,12 @@ public final class KernelRuntimeLauncher {
         closePremainRuntimeHooks(candidate, warpAltCandidate);
     }
 
-    /** Closes both runtime-dependent premain hooks even when either cleanup fails. */
+    /**
+     * Closes both runtime-dependent premain hooks even when either cleanup fails.
+     *
+     * @param mesh installed premain mesh-mirror hook handle, or {@code null}
+     * @param warp installed premain warp-alt-mirror hook handle, or {@code null}
+     */
     public static void closePremainRuntimeHooks(final AutoCloseable mesh, final AutoCloseable warp) {
         Throwable failure = null;
         try {
@@ -185,12 +216,25 @@ public final class KernelRuntimeLauncher {
      * Extracts the record set the resolution admitted and starts the preview
      * runtime. Slices the resolution rejected contribute no record, so the
      * runtime degrades exactly those capabilities.
+     *
+     * @param options parsed agent options
+     * @param resolved resolved Cubism host details
+     * @return the started kernel runtime
+     * @throws Throwable when runtime startup fails
      */
     public static KernelRuntime start(final AgentOptions options, final ResolvedHost resolved) throws Throwable {
         return start(options, resolved, runtime -> {});
     }
 
-    /** Starts plugins only after the caller finishes binding the runtime-dependent hooks. */
+    /**
+     * Starts plugins only after the caller finishes binding the runtime-dependent hooks.
+     *
+     * @param options parsed agent options
+     * @param resolved resolved Cubism host details
+     * @param beforePlugins callback invoked before plugins load
+     * @return the started kernel runtime
+     * @throws Throwable when runtime startup fails
+     */
     public static KernelRuntime start(
             final AgentOptions options,
             final ResolvedHost resolved,
@@ -199,6 +243,17 @@ public final class KernelRuntimeLauncher {
         return start(options, resolved, beforePlugins, runtime -> {});
     }
 
+    /**
+     * Extracts admitted verification records and starts the kernel runtime with pre- and
+     * post-plugin lifecycle callbacks.
+     *
+     * @param options parsed agent options
+     * @param resolved resolved Cubism host details
+     * @param beforePlugins callback invoked before plugins load
+     * @param afterPlugins callback invoked after plugins load
+     * @return the started kernel runtime
+     * @throws Throwable when runtime startup fails
+     */
     public static KernelRuntime start(
             final AgentOptions options,
             final ResolvedHost resolved,

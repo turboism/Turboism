@@ -118,6 +118,7 @@ public final class VerifiedIncrementalUpdateInstaller implements VerifiedHookIns
                 : Optional.empty();
     }
 
+    /** Declarative weave plan for this verified installer. */
     public static final WeavePlan<ReviewedHostContract.Bound<IncrementalUpdateTarget>> PLAN = WeavePlan.parallelPrepare(
             VerifiedIncrementalUpdateInstaller::targets, VerifiedIncrementalUpdateInstaller::everyClassTouched);
 

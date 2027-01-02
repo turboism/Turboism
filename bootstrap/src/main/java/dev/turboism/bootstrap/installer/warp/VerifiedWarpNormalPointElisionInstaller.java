@@ -60,6 +60,7 @@ public final class VerifiedWarpNormalPointElisionInstaller implements VerifiedHo
                             WarpNormalPointElisionTarget.DRAW_NORMAL_POINT_DESCRIPTOR)),
                     ignored -> HOOK_ID);
 
+    /** Declarative weave specification for this verified installer. */
     public static final WeaveSpec<WarpNormalPointElisionTarget> SPEC = new WeaveSpec<>(
             ADMISSION,
             "warp normal-point elision",

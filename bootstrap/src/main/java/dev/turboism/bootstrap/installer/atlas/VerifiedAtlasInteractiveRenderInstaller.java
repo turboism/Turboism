@@ -78,6 +78,7 @@ public final class VerifiedAtlasInteractiveRenderInstaller implements VerifiedHo
                     },
                     AtlasInteractiveRenderTarget::generation);
 
+    /** Declarative weave specification for this verified installer. */
     public static final WeaveSpec<AtlasInteractiveRenderTarget> SPEC = new WeaveSpec<>(
             ADMISSION,
             FEATURE_NAME,

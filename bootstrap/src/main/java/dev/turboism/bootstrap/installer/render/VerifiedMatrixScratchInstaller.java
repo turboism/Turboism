@@ -146,6 +146,11 @@ public final class VerifiedMatrixScratchInstaller implements AutoCloseable {
                 : Optional.empty();
     }
 
+    /**
+     * Returns the parallel-prepare weave plan for the matrix scratch optimization.
+     *
+     * @return weave plan for this installer
+     */
     public WeavePlan<ReviewedHostContract.Bound<String>> plan() {
         return WeavePlan.parallelPrepare(this::targets, this::unchanged);
     }

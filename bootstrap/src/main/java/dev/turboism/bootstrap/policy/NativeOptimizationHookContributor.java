@@ -35,6 +35,11 @@ public abstract class NativeOptimizationHookContributor implements ReportedHookC
     /** Refusal code a hook reports when its persisted preference is off. */
     static final String REFUSED_PREFERENCE_DISABLED = "preference-disabled";
 
+    /**
+     * Creates a native optimization hook contributor whose policy id matches its protocol id.
+     *
+     * @param protocolId diagnostics and reporting protocol identifier
+     */
     protected NativeOptimizationHookContributor(final String protocolId) {
         this(protocolId, protocolId);
     }
@@ -199,7 +204,11 @@ public abstract class NativeOptimizationHookContributor implements ReportedHookC
         }
     }
 
-    /** Records a deferred weave refusal after concurrent bind so diagnostics and bind state stay consistent. */
+    /**
+     * Records a deferred weave refusal after concurrent bind so diagnostics and bind state stay consistent.
+     *
+     * @param reason refusal reason code
+     */
     public final void markDeferredRefusal(final String reason) {
         complete = false;
         dev.turboism.config.NativeOptimizationDiagnostics.installed(protocolId, "not-installed", reason);
@@ -211,6 +220,11 @@ public abstract class NativeOptimizationHookContributor implements ReportedHookC
         return NOT_INSTALLED;
     }
 
+    /**
+     * Returns the shared no-op closeable sentinel used when a hook is not installed.
+     *
+     * @return no-op closeable sentinel
+     */
     protected static AutoCloseable noOp() {
         return NOT_INSTALLED;
     }

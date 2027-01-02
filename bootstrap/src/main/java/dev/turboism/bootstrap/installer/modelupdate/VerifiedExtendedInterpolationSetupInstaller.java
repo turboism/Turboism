@@ -66,6 +66,7 @@ public final class VerifiedExtendedInterpolationSetupInstaller implements AutoCl
         context = InstallContext.of(instrumentation, artifact, loader);
     }
 
+    /** Declarative weave plan for this verified installer. */
     public static final WeavePlan<String> PLAN =
             WeavePlan.parallelPrepare(VerifiedExtendedInterpolationSetupInstaller::targets, WeavePlan.PostCheck.NONE);
 

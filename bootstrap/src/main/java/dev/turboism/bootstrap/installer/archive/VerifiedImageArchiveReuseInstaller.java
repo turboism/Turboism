@@ -47,6 +47,7 @@ public final class VerifiedImageArchiveReuseInstaller implements VerifiedHookIns
     private static final List<ReviewedHostContract.Candidate<String>> CANDIDATES =
             ReviewedHostContract.candidates(ImageArchiveReuseTransformer.targetClasses(), version -> HOOK_ID);
 
+    /** Declarative weave specification for this verified installer. */
     public static final WeaveSpec<ReviewedHostContract.Bound<String>> SPEC =
             new WeaveSpec<ReviewedHostContract.Bound<String>>(
                     ADMISSION,

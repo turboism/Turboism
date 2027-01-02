@@ -65,6 +65,7 @@ public final class VerifiedClipMaskPickerInstaller implements VerifiedHookInstal
                             target.openedOwner(),
                             target.treeNodeChildrenMethod()));
 
+    /** Declarative weave specification for this verified installer. */
     public static final WeaveSpec<ClipMaskPickerTarget> SPEC = new WeaveSpec<>(
             ADMISSION,
             FEATURE_NAME,

@@ -181,6 +181,7 @@ public final class VerifiedAnimationBakingInstaller implements AutoCloseable {
                 context, CANDIDATES, AnimationBakingTarget::forReviewedVersion);
     }
 
+    /** Declarative weave plan for this verified installer. */
     public static final WeavePlan<AnimationBakingTarget> PLAN = WeavePlan.parallelPrepare(
             VerifiedAnimationBakingInstaller::targets, VerifiedAnimationBakingInstaller::sitesProven);
 

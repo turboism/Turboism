@@ -102,6 +102,7 @@ public final class VerifiedSceneHandlerCacheInstaller implements VerifiedHookIns
                 ADMISSION, config, requested, jvm, () -> ReviewedTargetContractSupport.resolved(artifact, CANDIDATES));
     }
 
+    /** Declarative weave plan for this verified installer. */
     public static final WeavePlan<SceneHandlerCacheTarget> PLAN = WeavePlan.parallelPrepare(
             VerifiedSceneHandlerCacheInstaller::targets, VerifiedSceneHandlerCacheInstaller::sitesProven);
 

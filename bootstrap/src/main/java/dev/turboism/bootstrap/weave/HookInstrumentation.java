@@ -52,6 +52,8 @@ public final class HookInstrumentation {
      * <p>Holding pending entries dormant prevents read-only {@code captureLoadedBytes} probes or
      * per-hook preparation rollbacks from prematurely invoking an earlier hook's transformer before
      * the phase batch retransform executes.</p>
+     *
+     * @return scope handle whose {@link BatchPrepareScope#close()} activates queued transformers
      */
     public static BatchPrepareScope beginBatchPrepare() {
         final List<TransformerLane.Entry> existing = BATCH_PREPARE_ENTRIES.get();
@@ -63,6 +65,7 @@ public final class HookInstrumentation {
         return new BatchPrepareScope(entries);
     }
 
+    /** Scope that holds newly registered retransform-lane transformers dormant until closed. */
     public static final class BatchPrepareScope implements AutoCloseable {
         private final List<TransformerLane.Entry> entries;
         private boolean closed;
@@ -87,10 +90,27 @@ public final class HookInstrumentation {
         }
     }
 
+    /**
+     * Wraps {@code instrumentation} with per-hook reporting and transformer multiplexing.
+     *
+     * @param instrumentation base JVM instrumentation, or {@code null}
+     * @param hookId owning hook identifier
+     * @return wrapped instrumentation, or {@code null} when {@code instrumentation} is {@code null}
+     */
     public static Instrumentation wrap(final Instrumentation instrumentation, final String hookId) {
         return wrap(instrumentation, hookId, null, null);
     }
 
+    /**
+     * Wraps {@code instrumentation} with per-hook reporting, transformer multiplexing, and optional
+     * phase-scoped loaded-class and bytecode caches.
+     *
+     * @param instrumentation base JVM instrumentation, or {@code null}
+     * @param hookId owning hook identifier
+     * @param loadedClasses optional phase-scoped loaded-class snapshot
+     * @param captureCache optional phase-scoped bytecode capture cache
+     * @return wrapped instrumentation, or {@code null} when {@code instrumentation} is {@code null}
+     */
     public static Instrumentation wrap(
             final Instrumentation instrumentation,
             final String hookId,
@@ -135,7 +155,13 @@ public final class HookInstrumentation {
         return null;
     }
 
-    /** Returns the number of active wildcard entries in the requested lane, or {@code 0} if not multiplexed. */
+    /**
+     * Returns the number of active wildcard entries in the requested lane, or {@code 0} if not multiplexed.
+     *
+     * @param instrumentation wrapped or raw instrumentation instance
+     * @param canRetransform {@code true} for the retransform lane, {@code false} for the load-time lane
+     * @return active wildcard transformer count
+     */
     public static int wildcardCount(final Instrumentation instrumentation, final boolean canRetransform) {
         if (instrumentation instanceof ReportingInstrumentation reporting) {
             final TransformerLane lane =
@@ -145,7 +171,13 @@ public final class HookInstrumentation {
         return 0;
     }
 
-    /** Returns the number of active entries in the requested lane, or {@code 0} if not multiplexed. */
+    /**
+     * Returns the number of active entries in the requested lane, or {@code 0} if not multiplexed.
+     *
+     * @param instrumentation wrapped or raw instrumentation instance
+     * @param canRetransform {@code true} for the retransform lane, {@code false} for the load-time lane
+     * @return total active transformer count
+     */
     public static int entryCount(final Instrumentation instrumentation, final boolean canRetransform) {
         if (instrumentation instanceof ReportingInstrumentation reporting) {
             final TransformerLane lane =
@@ -179,6 +211,12 @@ public final class HookInstrumentation {
         }
     }
 
+    /**
+     * Unwraps any {@code ReportingInstrumentation} layers to return the underlying JVM instrumentation.
+     *
+     * @param instrumentation wrapped or raw instrumentation instance
+     * @return underlying base instrumentation
+     */
     public static Instrumentation unwrapBase(final Instrumentation instrumentation) {
         Instrumentation current = instrumentation;
         while (current instanceof ReportingInstrumentation reporting) {

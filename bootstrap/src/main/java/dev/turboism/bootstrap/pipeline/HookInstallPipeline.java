@@ -88,7 +88,13 @@ public final class HookInstallPipeline {
                 TimeUnit.SECONDS.toNanos(PARALLEL_PREPARE_QUIESCE_SECONDS));
     }
 
-    /** Package-private test hook allowing deterministic short parallel-prepare timeout/quiesce bounds. */
+    /**
+     * Test hook allowing deterministic short parallel-prepare timeout and quiesce bounds.
+     *
+     * @param timeoutNanos maximum parallel preparation timeout in nanoseconds
+     * @param quiesceNanos maximum post-timeout worker quiescence wait in nanoseconds
+     * @return a pipeline copy configured with the specified bounds
+     */
     public HookInstallPipeline withPrepareTimeouts(final long timeoutNanos, final long quiesceNanos) {
         return new HookInstallPipeline(registry, info, warn, retransform, timeoutNanos, quiesceNanos);
     }
@@ -96,12 +102,24 @@ public final class HookInstallPipeline {
     /**
      * Resolves the bounded adaptive worker count for a hook phase from available CPU cores, with an
      * optional explicit system property override ({@value #PHASE_THREADS_PROPERTY}).
+     *
+     * @param workItems number of hook work items scheduled for the phase
+     * @return bounded worker thread count
      */
     public static int resolvePhaseThreadCount(final int workItems) {
         return resolvePhaseThreadCount(
                 workItems, Runtime.getRuntime().availableProcessors(), System.getProperty(PHASE_THREADS_PROPERTY));
     }
 
+    /**
+     * Resolves the bounded adaptive worker count for a hook phase using explicit processor count
+     * and override property inputs.
+     *
+     * @param workItems number of hook work items scheduled for the phase
+     * @param availableProcessors available CPU processor count
+     * @param overrideProperty optional thread-count override string, or {@code null}
+     * @return bounded worker thread count
+     */
     public static int resolvePhaseThreadCount(
             final int workItems, final int availableProcessors, final String overrideProperty) {
         return BootstrapThreadFactory.resolvePhaseThreadCount(workItems, availableProcessors, overrideProperty);
@@ -224,7 +242,7 @@ public final class HookInstallPipeline {
 
     /**
      * Installs one hook on the calling thread. The weave runs inline unless the calling thread opened
-     * a {@link WeaveDeferral.Batch}; a batch is what lets the phase bind every verified hook before
+     * a {@code WeaveDeferral.Batch}; a batch is what lets the phase bind every verified hook before
      * any retransformation runs.
      *
      * @param contributor the hook to install

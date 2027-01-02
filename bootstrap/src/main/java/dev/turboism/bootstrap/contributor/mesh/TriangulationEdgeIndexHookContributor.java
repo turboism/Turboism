@@ -13,6 +13,7 @@ import dev.turboism.runtime.log.RuntimeDiagnostics;
  */
 public final class TriangulationEdgeIndexHookContributor implements ReportedHookContributor {
 
+    /** Startup policy identifier governing the triangulation edge-index hook. */
     public static final String HOOK_POLICY_ID = "cubism.mesh.triangulation-edge-index";
 
     @Override
@@ -35,6 +36,13 @@ public final class TriangulationEdgeIndexHookContributor implements ReportedHook
         return true;
     }
 
+    /**
+     * Evaluates whether the triangulation edge-index hook is enabled by startup policy and persisted preference.
+     *
+     * @param policy loaded startup policy, or {@code null}
+     * @param turboismHome Turboism home directory
+     * @return {@code true} when both policy and preference enable the hook
+     */
     public static boolean enabled(
             final dev.turboism.config.RuntimeStartupConfig policy, final java.nio.file.Path turboismHome) {
         return policy != null

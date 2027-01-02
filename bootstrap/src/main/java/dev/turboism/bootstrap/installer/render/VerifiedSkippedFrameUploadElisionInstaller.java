@@ -175,6 +175,7 @@ public final class VerifiedSkippedFrameUploadElisionInstaller implements AutoClo
                 () -> SkippedFrameUploadElisionTarget.of(digest).isPresent());
     }
 
+    /** Declarative weave plan for this verified installer. */
     public static final WeavePlan<SkippedFrameUploadElisionTarget> PLAN = WeavePlan.parallelPrepare(
             VerifiedSkippedFrameUploadElisionInstaller::targets,
             VerifiedSkippedFrameUploadElisionInstaller::guardsProven);
