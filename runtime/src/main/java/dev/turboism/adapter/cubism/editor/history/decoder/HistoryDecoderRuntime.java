@@ -15,6 +15,7 @@ import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,6 +36,7 @@ import java.util.function.Function;
 final class HistoryDecoderRuntime implements AutoCloseable {
 
     private static final String MISSING_HANDLE_MESSAGE = "Verified host selector is unavailable in the access plan.";
+    private static final String FORM_KEY_FORMS_KEYFRAMES = "cubism.editor-model.form-key-forms.keyframes";
 
     static final String POST_STATE_UNAVAILABLE = "history.detail.post-state-unavailable";
     static final HistoryEditContext OBJECT_CONTEXT =
@@ -43,6 +45,10 @@ final class HistoryDecoderRuntime implements AutoCloseable {
     record BoundedString(String value, boolean truncated, boolean invalid) {
         static final BoundedString EMPTY = new BoundedString("", false, false);
         static final BoundedString INVALID = new BoundedString("", false, true);
+    }
+
+    record FormScopeSummary(int targets, int keyframes, boolean truncated) {
+        static final FormScopeSummary EMPTY = new FormScopeSummary(0, 0, false);
     }
 
     private record ActiveScope(VerifiedMemberResolver resolver, HistoryDecoderRuntime handles) {}
@@ -392,6 +398,72 @@ final class HistoryDecoderRuntime implements AutoCloseable {
             return redo;
         }
         return mayReadLiveTarget ? target : null;
+    }
+
+    static FormScopeSummary summarizeFormScope(
+            final VerifiedMemberResolver resolver,
+            final HistoryDecoderRuntime handles,
+            final Object formAnimationSet,
+            final Boolean isLocal) {
+        final Object rawMap = handles.basicData().formAnimationSetFormMap().invoke(formAnimationSet, isLocal);
+        if (!(rawMap instanceof Map<?, ?> formMap)) {
+            return null;
+        }
+        int targets = 0;
+        int keyframes = 0;
+        boolean truncated = false;
+        for (final Object value : formMap.values()) {
+            if (targets >= NativeHistoryDecodeContext.MAX_NODES) {
+                truncated = true;
+                break;
+            }
+            targets++;
+            if (value instanceof Map<?, ?> nestedMap) {
+                keyframes += nestedMap.size();
+            } else if (value instanceof Collection<?> nestedCollection) {
+                keyframes += nestedCollection.size();
+            } else if (value != null && resolver.hasAlias(FORM_KEY_FORMS_KEYFRAMES)) {
+                final Object rawList =
+                        handles.basicData().formKeyFormsKeyframes().invoke(value);
+                if (rawList instanceof Collection<?> keyformList) {
+                    keyframes += keyformList.size();
+                }
+            }
+        }
+        return new FormScopeSummary(formMap.size(), keyframes, truncated);
+    }
+
+    static Object safeInvoke(final VerifiedMemberResolver resolver, final String alias, final Object receiver) {
+        if (receiver == null || !resolver.hasAlias(alias)) {
+            return null;
+        }
+        try {
+            return withHandles(resolver, handles -> safeInvoke(handles, alias, receiver));
+        } catch (RuntimeException unavailable) {
+            return null;
+        }
+    }
+
+    static Object safeInvoke(final HistoryDecoderRuntime handles, final String alias, final Object receiver) {
+        if (receiver == null || !handles.hasMethod(alias)) {
+            return null;
+        }
+        try {
+            return handles.catalogMethod(alias).invoke(receiver);
+        } catch (RuntimeException unavailable) {
+            return null;
+        }
+    }
+
+    static Object safeReadField(final VerifiedMemberResolver resolver, final String alias, final Object receiver) {
+        if (receiver == null || !resolver.hasAlias(alias)) {
+            return null;
+        }
+        try {
+            return withHandles(resolver, handles -> handles.catalogField(alias).read(receiver));
+        } catch (RuntimeException unavailable) {
+            return null;
+        }
     }
 
     static NativeHistoryDecodeResult targetWithoutPostState(final String label, final HistoryTarget target) {
