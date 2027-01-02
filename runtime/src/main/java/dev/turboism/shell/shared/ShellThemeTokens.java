@@ -55,6 +55,10 @@ public final class ShellThemeTokens {
             new BadgeColors(new Color(0xD8E2FF), new Color(0x001A43), new Color(0x9CB1E2));
     private static final BadgeColors SEGMENT_ACTIVE_DARK =
             new BadgeColors(new Color(0x2E436E), new Color(0xD8E2FF), new Color(0x495E8B));
+    private static final BadgeColors WARNING_BANNER_LIGHT =
+            new BadgeColors(new Color(0xFEF3C7), new Color(0x8A5A00), new Color(0xF5D08A));
+    private static final BadgeColors WARNING_BANNER_DARK =
+            new BadgeColors(new Color(0x4A3200), new Color(0xFFD166), new Color(0x7A5600));
 
     /** Shell UI badge colors type. */
     public record BadgeColors(Color background, Color foreground, Color border) {}
@@ -497,6 +501,25 @@ public final class ShellThemeTokens {
      */
     public static BadgeColors segmentActiveBadge(final boolean dark) {
         return dark ? SEGMENT_ACTIVE_DARK : SEGMENT_ACTIVE_LIGHT;
+    }
+
+    /**
+     * Returns warning banner badge colors for the active Look and Feel polarity.
+     *
+     * @return the warning banner colors
+     */
+    public static BadgeColors warningBanner() {
+        return warningBanner(isDark());
+    }
+
+    /**
+     * Returns warning banner badge colors for the requested theme polarity.
+     *
+     * @param dark whether dark theme colors should be returned
+     * @return the warning banner colors
+     */
+    public static BadgeColors warningBanner(final boolean dark) {
+        return dark ? WARNING_BANNER_DARK : WARNING_BANNER_LIGHT;
     }
 
     /**

@@ -23,11 +23,18 @@ import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.GraphicsEnvironment;
+import java.awt.KeyboardFocusManager;
 import java.awt.Point;
 import java.awt.Rectangle;
+import java.awt.Toolkit;
+import java.awt.Window;
+import java.awt.event.ActionEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
+import java.awt.event.WindowEvent;
+import java.awt.event.WindowFocusListener;
+import java.awt.event.WindowListener;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.lang.reflect.Field;
@@ -48,13 +55,20 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import javax.swing.Action;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
+import javax.swing.JComponent;
 import javax.swing.JDialog;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
 import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.JToggleButton;
+import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
+import javax.swing.UIManager;
+import javax.swing.WindowConstants;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -425,12 +439,21 @@ class KeybindingsWindowTest {
                 loadLocalization("META-INF/turboism/i18n/messages_en.properties", Locale.ENGLISH);
         final StubKeybindingService service = new StubKeybindingService(SAMPLE_ROWS);
         final KeybindingsWindow window = new KeybindingsWindow(i18n, service, (owner, title) -> null);
+        window.setActiveWindowPredicateForTest(Window::isShowing);
 
         final JDialog[] dialogRef = {null};
         SwingUtilities.invokeAndWait(() -> {
             final JDialog dialog = window.createDialog();
             dialogRef[0] = dialog;
             window.refresh();
+            dialog.setVisible(true);
+            dialog.toFront();
+            dialog.requestFocus();
+        });
+        Toolkit.getDefaultToolkit().sync();
+        SwingUtilities.invokeAndWait(() -> {});
+        SwingUtilities.invokeAndWait(() -> {
+            final JDialog dialog = dialogRef[0];
             final JTable table = (JTable) get(window, "table");
             final JTextField filterField = (JTextField) get(window, "filterField");
             final JToggleButton recordKeys = (JToggleButton) get(window, "recordKeys");
@@ -450,14 +473,13 @@ class KeybindingsWindowTest {
             assertEquals(3, table.getRowCount());
             recordKeys.doClick();
             assertEquals(1, service.activeSuspensions.get());
-            final java.awt.KeyEventDispatcher dispatcher =
-                    (java.awt.KeyEventDispatcher) get(window, "recordDispatcher");
-            assertNotNull(dispatcher);
+            final KeyRecordingSession session = window.recordSession();
+            assertNotNull(session);
 
             // Ctrl+Z + Conflicts Only => 0 rows because Undo has no conflict
             final KeyEvent ctrlZ =
                     new KeyEvent(filterField, KeyEvent.KEY_PRESSED, 0L, InputEvent.CTRL_DOWN_MASK, KeyEvent.VK_Z, 'z');
-            assertTrue(dispatcher.dispatchKeyEvent(ctrlZ));
+            assertTrue(session.dispatcher().dispatchKeyEvent(ctrlZ));
             assertEquals("Ctrl+Z", filterField.getText());
             assertEquals(0, table.getRowCount());
 
@@ -466,8 +488,7 @@ class KeybindingsWindowTest {
             assertEquals(1, table.getRowCount());
             assertEquals("Undo", table.getValueAt(0, 1));
 
-            // Hiding the dialog posts COMPONENT_HIDDEN which cleans up dispatcher and closes suspension
-            dialog.setVisible(true);
+            // Hiding the dialog posts COMPONENT_HIDDEN which cleans up session and closes suspension
             dialog.setVisible(false);
         });
         SwingUtilities.invokeAndWait(() -> {
@@ -475,7 +496,7 @@ class KeybindingsWindowTest {
                 final JToggleButton recordKeys = (JToggleButton) get(window, "recordKeys");
                 assertEquals(0, service.activeSuspensions.get());
                 assertFalse(recordKeys.isSelected());
-                assertEquals(null, get(window, "recordDispatcher"));
+                assertEquals(null, window.recordSession());
             } finally {
                 if (dialogRef[0] != null) {
                     dialogRef[0].dispose();
@@ -1158,5 +1179,292 @@ class KeybindingsWindowTest {
         } finally {
             window.close();
         }
+    }
+
+    @Test
+    void captureDialogReleasesSuspensionAndDispatcherOnCloseCancelAndEscape() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing dialog test requires a display");
+        final PluginLocalization i18n =
+                loadLocalization("META-INF/turboism/i18n/messages_en.properties", Locale.ENGLISH);
+        final StubKeybindingService service = new StubKeybindingService(SAMPLE_ROWS);
+        final KeybindingsWindow window = new KeybindingsWindow(i18n, service);
+
+        for (final String exitMode : List.of("WINDOW_CLOSING", "CANCEL_BUTTON", "ESCAPE_KEY")) {
+            final AtomicReference<JDialog> recorderRef = new AtomicReference<>();
+            final AtomicReference<String> capturedResult = new AtomicReference<>("UNSET");
+            final String title = "Capture-" + exitMode;
+
+            SwingUtilities.invokeAndWait(() -> {
+                SwingUtilities.invokeLater(() -> {
+                    final JDialog recorder = findVisibleModalDialog(title);
+                    assertNotNull(recorder, "modal capture dialog should be visible for " + exitMode);
+                    recorderRef.set(recorder);
+                    assertEquals(WindowConstants.DISPOSE_ON_CLOSE, recorder.getDefaultCloseOperation());
+                    assertEquals(1, service.activeSuspensions.get(), "suspension should be active while capturing");
+                    switch (exitMode) {
+                        case "WINDOW_CLOSING" ->
+                            recorder.dispatchEvent(new WindowEvent(recorder, WindowEvent.WINDOW_CLOSING));
+                        case "CANCEL_BUTTON" -> {
+                            final JButton cancel = findButton(recorder, i18n.text("common.cancel"));
+                            assertNotNull(cancel);
+                            cancel.doClick();
+                        }
+                        case "ESCAPE_KEY" -> triggerEscape(recorder);
+                        default -> throw new AssertionError(exitMode);
+                    }
+                });
+                capturedResult.set(window.capture(null, title));
+            });
+
+            assertEquals(null, capturedResult.get(), "cancelling capture via " + exitMode + " must return null");
+            assertEquals(
+                    0,
+                    service.activeSuspensions.get(),
+                    "suspension must be released after closing capture via " + exitMode);
+            final JDialog recorder = recorderRef.get();
+            assertNotNull(recorder);
+            assertFalse(recorder.isDisplayable(), "capture dialog must be disposed after " + exitMode);
+
+            // Verify no leaked global KeyEventDispatcher swallows subsequent keys
+            final AtomicBoolean reachedPostProcessor = new AtomicBoolean();
+            final java.awt.KeyEventPostProcessor probePostProcessor = event -> {
+                if (event.getKeyCode() == KeyEvent.VK_A) {
+                    reachedPostProcessor.set(true);
+                }
+                return false;
+            };
+            final KeyboardFocusManager kfm = KeyboardFocusManager.getCurrentKeyboardFocusManager();
+            kfm.addKeyEventPostProcessor(probePostProcessor);
+            try {
+                SwingUtilities.invokeAndWait(() -> {
+                    final JTextField probe = new JTextField();
+                    final KeyEvent key = new KeyEvent(probe, KeyEvent.KEY_PRESSED, 0L, 0, KeyEvent.VK_A, 'a');
+                    kfm.dispatchKeyEvent(key);
+                });
+            } finally {
+                kfm.removeKeyEventPostProcessor(probePostProcessor);
+            }
+            assertTrue(
+                    reachedPostProcessor.get(),
+                    "global KeyboardFocusManager must not retain capture dispatcher after " + exitMode);
+        }
+    }
+
+    @Test
+    void recordKeysStopsOnDeactivationFocusLossAndInactiveDispatchWithoutSwallowingOtherWindowKeys() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing dialog test requires a display");
+        final PluginLocalization i18n =
+                loadLocalization("META-INF/turboism/i18n/messages_en.properties", Locale.ENGLISH);
+        final StubKeybindingService service = new StubKeybindingService(SAMPLE_ROWS);
+        final KeybindingsWindow window = new KeybindingsWindow(i18n, service, (owner, title) -> null);
+
+        SwingUtilities.invokeAndWait(() -> {
+            final JDialog dialog = window.createDialog();
+            try {
+                window.refresh();
+                final JTextField filterField = (JTextField) get(window, "filterField");
+                final JToggleButton recordKeys = (JToggleButton) get(window, "recordKeys");
+
+                // 1. Window deactivation immediately stops Record Keys and deselects button
+                recordKeys.doClick();
+                assertTrue(recordKeys.isSelected());
+                assertEquals(1, service.activeSuspensions.get());
+                assertNotNull(window.recordSession());
+
+                final WindowEvent deactivated = new WindowEvent(dialog, WindowEvent.WINDOW_DEACTIVATED);
+                for (final WindowListener listener : dialog.getWindowListeners()) {
+                    listener.windowDeactivated(deactivated);
+                }
+                assertFalse(recordKeys.isSelected(), "windowDeactivated must deselect recordKeys");
+                assertEquals(0, service.activeSuspensions.get(), "windowDeactivated must release suspension");
+                assertEquals(null, window.recordSession(), "windowDeactivated must clear recordSession");
+
+                // 2. Window focus loss immediately stops Record Keys and deselects button
+                recordKeys.doClick();
+                assertTrue(recordKeys.isSelected());
+                assertEquals(1, service.activeSuspensions.get());
+
+                final WindowEvent lostFocus = new WindowEvent(dialog, WindowEvent.WINDOW_LOST_FOCUS);
+                for (final WindowFocusListener listener : dialog.getWindowFocusListeners()) {
+                    listener.windowLostFocus(lostFocus);
+                }
+                assertFalse(recordKeys.isSelected(), "windowLostFocus must deselect recordKeys");
+                assertEquals(0, service.activeSuspensions.get(), "windowLostFocus must release suspension");
+                assertEquals(null, window.recordSession(), "windowLostFocus must clear recordSession");
+
+                // 3. Dispatching a key while dialog is inactive passes event through and auto-terminates session
+                recordKeys.doClick();
+                assertTrue(recordKeys.isSelected());
+                final KeyRecordingSession session = window.recordSession();
+                assertNotNull(session);
+                assertFalse(dialog.isActive(), "hidden dialog must not be active");
+
+                final JTextField externalInput = new JTextField();
+                final KeyEvent externalKey = new KeyEvent(
+                        externalInput, KeyEvent.KEY_PRESSED, 0L, InputEvent.CTRL_DOWN_MASK, KeyEvent.VK_S, 's');
+                assertFalse(
+                        session.dispatcher().dispatchKeyEvent(externalKey),
+                        "inactive dialog must not swallow keys intended for another window");
+                assertEquals("", filterField.getText(), "filterField must not be modified by external keys");
+                assertFalse(recordKeys.isSelected(), "inactive dispatch must auto-deselect recordKeys");
+                assertEquals(0, service.activeSuspensions.get(), "inactive dispatch must release suspension");
+                assertEquals(null, window.recordSession(), "inactive dispatch must clear recordSession");
+            } finally {
+                window.close();
+                dialog.dispose();
+            }
+        });
+    }
+
+    @Test
+    void importPreviewAndAddNativeDialogsSetDisposeOnCloseAndCancelOnEscape() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing dialog test requires a display");
+        final PluginLocalization i18n =
+                loadLocalization("META-INF/turboism/i18n/messages_en.properties", Locale.ENGLISH);
+        final StubKeybindingService service = new StubKeybindingService(SAMPLE_ROWS);
+        final KeybindingsWindow window = new KeybindingsWindow(i18n, service, (owner, title) -> "Ctrl+Alt+K");
+
+        SwingUtilities.invokeAndWait(() -> {
+            final JDialog owner = window.createDialog();
+            try {
+                // 1. Import preview dialog: DISPOSE_ON_CLOSE + Escape cancels without accepting
+                final boolean[] accepted = {true};
+                final ProfileImportPreview preview = new ProfileImportPreview(
+                        List.of(new BindingChange(
+                                Scope.PLUGIN,
+                                "dev.example/run",
+                                "Example Plugin: Run Action",
+                                ChangeKind.MODIFIED,
+                                "Ctrl+S",
+                                "F6")),
+                        List.of(),
+                        List.of(),
+                        1);
+                final JDialog previewDialog = window.createImportPreviewDialog(owner, preview, accepted);
+                assertNotNull(previewDialog);
+                assertEquals(WindowConstants.DISPOSE_ON_CLOSE, previewDialog.getDefaultCloseOperation());
+                triggerEscape(previewDialog);
+                assertFalse(accepted[0], "Escape on import preview must cancel acceptance");
+                assertFalse(previewDialog.isDisplayable(), "Escape on import preview must dispose dialog");
+
+                // 2. Add Native Command dialog: DISPOSE_ON_CLOSE + Escape cancels without confirming
+                final JTextField label = new JTextField("Custom Action", 22);
+                final String[] captured = {"Ctrl+Alt+K"};
+                final boolean[] confirmed = {true};
+                final JDialog addNativeDialog = window.createAddNativeCommandDialog(owner, label, captured, confirmed);
+                assertNotNull(addNativeDialog);
+                assertEquals(WindowConstants.DISPOSE_ON_CLOSE, addNativeDialog.getDefaultCloseOperation());
+                triggerEscape(addNativeDialog);
+                assertFalse(confirmed[0], "Escape on Add Native Command dialog must cancel confirmation");
+                assertFalse(addNativeDialog.isDisplayable(), "Escape on Add Native Command dialog must dispose dialog");
+            } finally {
+                window.close();
+                owner.dispose();
+            }
+        });
+    }
+
+    @Test
+    void importPreviewConflictBannerUsesShellThemeTokensAndUpdatesOnLookAndFeelChange() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing dialog test requires a display");
+        final PluginLocalization i18n =
+                loadLocalization("META-INF/turboism/i18n/messages_en.properties", Locale.ENGLISH);
+        final StubKeybindingService service = new StubKeybindingService(SAMPLE_ROWS);
+        final KeybindingsWindow window = new KeybindingsWindow(i18n, service, (owner, title) -> null);
+
+        final ShellThemeTokens.BadgeColors lightPalette = ShellThemeTokens.warningBanner(false);
+        final ShellThemeTokens.BadgeColors darkPalette = ShellThemeTokens.warningBanner(true);
+        assertFalse(lightPalette.equals(darkPalette), "light and dark warning banner palettes must differ");
+
+        final boolean hadPanelBg = UIManager.getDefaults().containsKey("Panel.background");
+        final Object previousPanelBg = hadPanelBg ? UIManager.get("Panel.background") : null;
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                final ProfileImportPreview preview = new ProfileImportPreview(
+                        List.of(new BindingChange(
+                                Scope.PLUGIN,
+                                "dev.example/run",
+                                "Example Plugin: Run Action",
+                                ChangeKind.MODIFIED,
+                                "Ctrl+S",
+                                "F6")),
+                        List.of(),
+                        List.of(),
+                        2);
+
+                // Light theme
+                UIManager.put("Panel.background", new Color(0xF5F5F5));
+                final JDialog previewDialog = window.createImportPreviewDialog(null, preview, new boolean[] {false});
+                try {
+                    final JPanel banner = findNamedPanel(previewDialog, KeybindingsWindow.CONFLICT_BANNER_NAME);
+                    assertNotNull(banner, "conflict warning banner must be present");
+                    final JLabel label = findFirstLabel(banner);
+                    assertNotNull(label, "conflict warning banner label must be present");
+
+                    assertEquals(lightPalette.background(), banner.getBackground());
+                    assertEquals(lightPalette.foreground(), label.getForeground());
+
+                    // Switch to Dark theme and refresh UI tree
+                    UIManager.put("Panel.background", new Color(0x1E1F22));
+                    SwingUtilities.updateComponentTreeUI(previewDialog);
+
+                    assertEquals(darkPalette.background(), banner.getBackground());
+                    assertEquals(darkPalette.foreground(), label.getForeground());
+                } finally {
+                    previewDialog.dispose();
+                }
+            });
+        } finally {
+            SwingUtilities.invokeAndWait(() -> UIManager.put("Panel.background", previousPanelBg));
+        }
+    }
+
+    private static void triggerEscape(final JDialog dialog) {
+        final Object actionKey = dialog.getRootPane()
+                .getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
+                .get(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0));
+        assertNotNull(actionKey, "Escape input mapping must be installed on dialog root pane");
+        final Action escapeAction = dialog.getRootPane().getActionMap().get(actionKey);
+        assertNotNull(escapeAction, "Escape action must be installed on dialog root pane");
+        escapeAction.actionPerformed(new ActionEvent(dialog, ActionEvent.ACTION_PERFORMED, "escape"));
+    }
+
+    private static JDialog findVisibleModalDialog(final String title) {
+        for (final Window window : Window.getWindows()) {
+            if (window instanceof JDialog dialog && dialog.isShowing() && title.equals(dialog.getTitle())) {
+                return dialog;
+            }
+        }
+        return null;
+    }
+
+    private static JPanel findNamedPanel(final Container root, final String name) {
+        for (final Component child : root.getComponents()) {
+            if (child instanceof JPanel panel && name.equals(panel.getName())) {
+                return panel;
+            }
+            if (child instanceof Container container) {
+                final JPanel found = findNamedPanel(container, name);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static JLabel findFirstLabel(final Container root) {
+        for (final Component child : root.getComponents()) {
+            if (child instanceof JLabel label) {
+                return label;
+            }
+            if (child instanceof Container container) {
+                final JLabel found = findFirstLabel(container);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
     }
 }

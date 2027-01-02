@@ -5,11 +5,10 @@ import dev.turboism.core.io.WriteOptions;
 import dev.turboism.internal.core.KeybindingService;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.ui.window.TurboismCardPageView;
-import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import dev.turboism.shell.shared.ActionFeedback;
 import dev.turboism.shell.shared.CoreDialogs;
+import dev.turboism.shell.shared.ShellThemeTokens;
 import java.awt.BorderLayout;
-import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
@@ -41,9 +40,6 @@ final class KeybindingsTransferCoordinator {
 
     private static final int PREVIEW_WIDTH = 620;
     private static final int PREVIEW_HEIGHT = 460;
-    private static final Color CONFLICT_BANNER_BG = new Color(0xFFF7E6);
-    private static final Color CONFLICT_BANNER_BORDER = new Color(0xE6B800);
-    private static final Color CONFLICT_BANNER_FG = new Color(0x664D03);
 
     interface Host {
         boolean isClosed();
@@ -381,15 +377,30 @@ final class KeybindingsTransferCoordinator {
     private boolean showImportPreviewDialog(final Window owner, final KeybindingService.ProfileImportPreview preview) {
         final boolean[] accepted = {false};
         final JDialog previewDialog = createImportPreviewDialog(owner, preview, accepted);
-        previewDialog.setVisible(true);
-        previewDialog.dispose();
+        if (previewDialog == null) {
+            return false;
+        }
+        try {
+            previewDialog.setVisible(true);
+        } finally {
+            if (previewDialog.isDisplayable()) {
+                previewDialog.dispose();
+            }
+        }
         return accepted[0];
     }
 
     JDialog createImportPreviewDialog(
             final Window owner, final KeybindingService.ProfileImportPreview preview, final boolean[] accepted) {
-        final JDialog previewDialog =
-                TurboismWindowFactory.dialog(owner, text("keybindings.import.preview.title"), true);
+        final JDialog previewDialog = CoreDialogs.createModal(owner, text("keybindings.import.preview.title"));
+        if (previewDialog == null) {
+            return null;
+        }
+        final Runnable cancelPreview = () -> {
+            accepted[0] = false;
+            previewDialog.dispose();
+        };
+        CoreDialogs.installEscapeCancel(previewDialog, cancelPreview);
         previewDialog.setLayout(new BorderLayout(0, 8));
         previewDialog.setSize(PREVIEW_WIDTH, PREVIEW_HEIGHT);
         previewDialog.setMinimumSize(new Dimension(500, 340));
@@ -399,19 +410,11 @@ final class KeybindingsTransferCoordinator {
         content.setBorder(BorderFactory.createEmptyBorder(12, 14, 12, 14));
 
         if (preview.predictedConflicts() > 0) {
-            final JPanel banner = new JPanel(new BorderLayout());
-            banner.setBackground(CONFLICT_BANNER_BG);
-            banner.setBorder(BorderFactory.createCompoundBorder(
-                    BorderFactory.createLineBorder(CONFLICT_BANNER_BORDER),
-                    BorderFactory.createEmptyBorder(8, 10, 8, 10)));
-            final JLabel notice = new JLabel("<html><body style='width: 480px'>"
+            final String warningHtml = "<html><body style='width: 480px'>"
                     + TurboismCardPageView.escapeHtml(
                             i18n.format("keybindings.import.preview.conflicts-warning", preview.predictedConflicts()))
-                    + "</body></html>");
-            notice.setForeground(CONFLICT_BANNER_FG);
-            notice.setFont(notice.getFont().deriveFont(Font.BOLD));
-            banner.add(notice, BorderLayout.CENTER);
-            content.add(banner, BorderLayout.NORTH);
+                    + "</body></html>";
+            content.add(new ConflictWarningBanner(warningHtml), BorderLayout.NORTH);
         }
 
         final JTextArea summary = new JTextArea(formatImportPreviewSummary(preview));
@@ -427,15 +430,12 @@ final class KeybindingsTransferCoordinator {
 
         final JPanel footer = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 8));
         final JButton cancelButton = new JButton(text("keybindings.import.preview.cancel"));
-        cancelButton.addActionListener(ignored -> {
-            accepted[0] = false;
-            previewDialog.setVisible(false);
-        });
+        cancelButton.addActionListener(ignored -> cancelPreview.run());
         final JButton applyButton = new JButton(text("keybindings.import.preview.apply"));
         applyButton.setEnabled(preview.hasChanges());
         applyButton.addActionListener(ignored -> {
             accepted[0] = true;
-            previewDialog.setVisible(false);
+            previewDialog.dispose();
         });
         footer.add(cancelButton);
         footer.add(applyButton);
@@ -445,6 +445,38 @@ final class KeybindingsTransferCoordinator {
         previewDialog.getRootPane().setDefaultButton(preview.hasChanges() ? applyButton : cancelButton);
         previewDialog.setLocationRelativeTo(owner);
         return previewDialog;
+    }
+
+    /** Theme-aware warning banner for import preview conflicts; refreshes on Look and Feel changes. */
+    private static final class ConflictWarningBanner extends JPanel {
+        private static final long serialVersionUID = 1L;
+        private final JLabel notice;
+
+        private ConflictWarningBanner(final String htmlText) {
+            super(new BorderLayout());
+            setName(KeybindingsWindow.CONFLICT_BANNER_NAME);
+            setOpaque(true);
+            this.notice = new JLabel(htmlText);
+            this.notice.setFont(this.notice.getFont().deriveFont(Font.BOLD));
+            add(this.notice, BorderLayout.CENTER);
+            applyThemeColors();
+        }
+
+        @Override
+        public void updateUI() {
+            super.updateUI();
+            if (notice != null) {
+                applyThemeColors();
+            }
+        }
+
+        private void applyThemeColors() {
+            final ShellThemeTokens.BadgeColors palette = ShellThemeTokens.warningBanner();
+            setBackground(palette.background());
+            setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(palette.border()), BorderFactory.createEmptyBorder(8, 10, 8, 10)));
+            notice.setForeground(palette.foreground());
+        }
     }
 
     String formatImportPreviewSummary(final KeybindingService.ProfileImportPreview preview) {
