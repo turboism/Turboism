@@ -665,7 +665,7 @@
         "cubism/command/VerifiedEditorCommandAdapter.java": 1011,
         "cubism/command/VerifiedEditorFileCommandOperations.java": 1047,
         "cubism/command/VerifiedMediaExportCommandExecutor.java": 1091,
-        "cubism/command/VerifiedSnapshotCommandExecutor.java": 1241,
+        "cubism/command/VerifiedSnapshotCommandExecutor.java": 1228,
         "cubism/command/VerifiedTypedEditorCommandOperations.java": 1364,
         "cubism/customtree/CustomTreeAdapterCore.java": 1465,
         "cubism/edit/SessionPartObjectOps.java": 1262,
