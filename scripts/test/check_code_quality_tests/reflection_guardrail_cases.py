@@ -41,6 +41,79 @@ def case_host_mapping_rejects_long_host_members_and_kotlin_synthetics(root: Path
             "}\n",
             "hardcoded Kotlin synthetic host member 'findSerializer$core'",
         ),
+        (
+            "runtime/src/main/java/dev/turboism/sample/MethodHandleCacheMethodBad.java",
+            "package dev.turboism.sample;\n"
+            "import dev.turboism.core.reflect.MethodHandleCache;\n"
+            "final class MethodHandleCacheMethodBad {\n"
+            '    Object m(Class<?> c) throws Exception { return MethodHandleCache.method(c, "getCompletePack"); }\n'
+            "}\n",
+            "hardcoded host reflection member 'getCompletePack'",
+        ),
+        (
+            "runtime/src/main/java/dev/turboism/sample/MethodHandleCacheDeclaredBad.java",
+            "package dev.turboism.sample;\n"
+            "import dev.turboism.core.reflect.MethodHandleCache;\n"
+            "final class MethodHandleCacheDeclaredBad {\n"
+            '    Object m(Class<?> c) throws Exception { return MethodHandleCache.declared(c, "setBezierCol", int.class); }\n'
+            "}\n",
+            "hardcoded host reflection member 'setBezierCol'",
+        ),
+        (
+            "runtime/src/main/java/dev/turboism/sample/MethodHandleCacheDeclaredUpBad.java",
+            "package dev.turboism.sample;\n"
+            "import dev.turboism.core.reflect.MethodHandleCache;\n"
+            "final class MethodHandleCacheDeclaredUpBad {\n"
+            '    Object m(Class<?> c) throws Exception { return MethodHandleCache.declaredUp(c, "getAllDocs"); }\n'
+            "}\n",
+            "hardcoded host reflection member 'getAllDocs'",
+        ),
+        (
+            "runtime/src/main/java/dev/turboism/sample/MethodHandleCacheDeclaredByArityBad.java",
+            "package dev.turboism.sample;\n"
+            "import dev.turboism.core.reflect.MethodHandleCache;\n"
+            "final class MethodHandleCacheDeclaredByArityBad {\n"
+            '    Object m(Class<?> c) throws Exception { return MethodHandleCache.declaredByArity(c, "getPosOnCanvas", 1); }\n'
+            "}\n",
+            "hardcoded host reflection member 'getPosOnCanvas'",
+        ),
+        (
+            "runtime/src/main/java/dev/turboism/sample/MethodHandleCacheDeclaredFieldBad.java",
+            "package dev.turboism.sample;\n"
+            "import dev.turboism.core.reflect.MethodHandleCache;\n"
+            "final class MethodHandleCacheDeclaredFieldBad {\n"
+            '    Object m(Class<?> c) throws Exception { return MethodHandleCache.declaredField(c, "mirrorEditFoldingPane"); }\n'
+            "}\n",
+            "hardcoded host reflection member 'mirrorEditFoldingPane'",
+        ),
+        (
+            "runtime/src/main/java/dev/turboism/sample/MethodHandleCacheDeclaredFieldUpBad.java",
+            "package dev.turboism.sample;\n"
+            "import dev.turboism.core.reflect.MethodHandleCache;\n"
+            "final class MethodHandleCacheDeclaredFieldUpBad {\n"
+            '    Object m(Class<?> c) throws Exception { return MethodHandleCache.declaredFieldUp(c, "currentSubTool"); }\n'
+            "}\n",
+            "hardcoded host reflection member 'currentSubTool'",
+        ),
+        (
+            "runtime/src/main/java/dev/turboism/sample/MethodHandleCacheOverloadsKotlinSyntheticBad.java",
+            "package dev.turboism.sample;\n"
+            "import dev.turboism.core.reflect.MethodHandleCache;\n"
+            "final class MethodHandleCacheOverloadsKotlinSyntheticBad {\n"
+            '    Object m(Class<?> c) { return MethodHandleCache.overloads(c, "repaintCanvas$default", 3); }\n'
+            "}\n",
+            "hardcoded Kotlin synthetic host member 'repaintCanvas$default'",
+        ),
+        (
+            "runtime/src/main/java/dev/turboism/sample/MethodHandleCacheDeclaredOverloadsKotlinSyntheticBad.java",
+            "package dev.turboism.sample;\n"
+            "import dev.turboism.core.reflect.MethodHandleCache;\n"
+            "final class MethodHandleCacheDeclaredOverloadsKotlinSyntheticBad {\n"
+            '    private static final String COMP = "createWidgetMirrorEditForMeshEdit$createComp";\n'
+            "    Object m(Class<?> c) { return MethodHandleCache.declaredOverloads(c, COMP, 2); }\n"
+            "}\n",
+            "hardcoded Kotlin synthetic host member 'createWidgetMirrorEditForMeshEdit$createComp' via constant COMP",
+        ),
     ]
     for rel_path, content, expected in bad_samples:
         write(root, rel_path, content)
@@ -49,15 +122,18 @@ def case_host_mapping_rejects_long_host_members_and_kotlin_synthetics(root: Path
         assert expected in res.stdout, f"expected {expected!r} in:\n{res.stdout}"
         (root / rel_path).unlink()
 
-    # Standard JDK/library members and hostSymbol(...) lookups must pass.
+    # Standard JDK/library members (including third-party WebSocket send) and hostSymbol(...) lookups must pass.
     write(
         root,
         "runtime/src/main/java/dev/turboism/sample/LongHostMemberOk.java",
         "package dev.turboism.sample;\n"
         "import dev.turboism.core.reflect.HostHandleBinder;\n"
+        "import dev.turboism.core.reflect.MethodHandleCache;\n"
         "final class LongHostMemberOk {\n"
         "    Object ok(Class<?> c) throws Exception {\n"
         '        HostHandleBinder.publicMethod(c, "getName");\n'
+        '        MethodHandleCache.method(c, "send", String.class);\n'
+        '        MethodHandleCache.overloads(c, hostSymbol("cEUpdateManager.repaintCanvasDefault"), 3);\n'
         '        return HostHandleBinder.publicMethod(c, hostSymbol("textureManager.getTextureAtlases"));\n'
         "    }\n"
         "    static String hostSymbol(String k) { return k; }\n"

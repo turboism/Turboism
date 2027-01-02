@@ -40,10 +40,12 @@ import dev.turboism.sdk.cubism.model.ParameterGroups;
 import dev.turboism.sdk.cubism.model.Parameters;
 import dev.turboism.sdk.cubism.model.Parts;
 import dev.turboism.sdk.i18n.PluginLocalization;
+import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.DialogRequest;
 import dev.turboism.sdk.ui.FormDialogField;
 import dev.turboism.sdk.ui.FormDialogRequest;
 import dev.turboism.sdk.ui.StatusNotification;
+import dev.turboism.sdk.ui.UiScheduler;
 import dev.turboism.sdk.ui.UserFileAccessService;
 import dev.turboism.sdk.ui.UserFileError;
 import dev.turboism.sdk.ui.UserFileErrorCode;
@@ -61,7 +63,9 @@ import dev.turboism.test.ui.RecordingUiHost;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.text.MessageFormat;
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -70,8 +74,14 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 class NativeParameterCsvWorkflowTest {
@@ -408,6 +418,296 @@ class NativeParameterCsvWorkflowTest {
                 uiHost.notifications().get(1).id());
     }
 
+    @Test
+    void incrementalPreflightOnlyReadsBindingsForMatchedOrConflictingParametersInsideSingleReadScope() {
+        final CountingPreflightModel model = new CountingPreflightModel(100);
+        final String csv = """
+                GUID,Types,ID,Name,Group,Min,Default,Max,Repeat,Description,Label color
+                guid-param-0,PARAMETER,Param0,Angle 0,,-30,0,30,FALSE,,
+                ,PARAMETER,Param1,Conflict 1,,-30,0,30,FALSE,,
+                ,PARAMETER,ParamBrandNew,Brand New,,-30,0,30,FALSE,,
+                """;
+        final NativeParameterCsvPreflight.ParseResult parsed = NativeParameterCsvPreflight.parseText(csv);
+        assertTrue(parsed.errors().isEmpty(), parsed.errors().toString());
+
+        final NativeParameterCsvPreflight.ImportImpactSummary summary =
+                NativeParameterCsvPreflight.analyze(model, parsed, false);
+
+        assertEquals(1, model.openReadScopeCalls.get(), "analyze() must open exactly one ReadScope");
+        assertEquals(1, model.closeReadScopeCalls.get(), "analyze() must close its ReadScope");
+        assertEquals(
+                Map.of("Param0", 1, "Param1", 1),
+                model.bindingReadCallsByParamId,
+                "incremental preflight must only read bindings for matched or conflicting parameters");
+        assertEquals(100, summary.existingParameterCount());
+        assertEquals(3, summary.incomingParameterCount());
+        assertEquals(1, summary.addedParameterCount());
+        assertEquals(1, summary.updatedParameterCount());
+        assertEquals(1, summary.conflictCount());
+        assertEquals(2, summary.affectedBindingCount());
+        assertEquals(2, summary.affectedBoundParameterCount());
+    }
+
+    @Test
+    void replaceExistingPreflightReadsAllParametersInsideSingleReadScope() {
+        final CountingPreflightModel model = new CountingPreflightModel(50);
+        final String csv = """
+                GUID,Types,ID,Name,Group,Min,Default,Max,Repeat,Description,Label color
+                ,PARAMETER,ParamNew,New,,-30,0,30,FALSE,,
+                """;
+        final NativeParameterCsvPreflight.ParseResult parsed = NativeParameterCsvPreflight.parseText(csv);
+        assertTrue(parsed.errors().isEmpty(), parsed.errors().toString());
+
+        final NativeParameterCsvPreflight.ImportImpactSummary summary =
+                NativeParameterCsvPreflight.analyze(model, parsed, true);
+
+        assertEquals(1, model.openReadScopeCalls.get(), "replaceExisting must open exactly one ReadScope");
+        assertEquals(1, model.closeReadScopeCalls.get(), "replaceExisting must close its ReadScope");
+        assertEquals(50, model.bindingReadCallsByParamId.size());
+        assertEquals(50, model.readsInsideActiveScope.get(), "every binding read must occur inside the open ReadScope");
+        assertEquals(50, summary.existingParameterCount());
+        assertEquals(50, summary.removedParameterCount());
+        assertEquals(50, summary.affectedBindingCount());
+        assertEquals(50, summary.affectedBoundParameterCount());
+    }
+
+    @Test
+    void asyncReadPreviewDispatchesPreflightToUiThreadWithScopedReads() throws Exception {
+        final RecordingUiHost uiHost = new RecordingUiHost();
+        uiHost.setConfirmResult(false);
+        final CountingPreflightModel model = new CountingPreflightModel(40);
+        final ExecutorService ioExecutor = Executors.newSingleThreadExecutor(r -> {
+            final Thread t = new Thread(r, "test-io-thread");
+            t.setDaemon(true);
+            return t;
+        });
+        final ExecutorService uiExecutor = Executors.newSingleThreadExecutor(r -> {
+            final Thread t = new Thread(r, "test-ui-thread");
+            t.setDaemon(true);
+            return t;
+        });
+        try {
+            final AtomicReference<Thread> uiThreadRef = new AtomicReference<>();
+            uiExecutor.submit(() -> uiThreadRef.set(Thread.currentThread())).get(5, TimeUnit.SECONDS);
+
+            final AtomicInteger uiCallCount = new AtomicInteger();
+            final CountDownLatch completedLatch = new CountDownLatch(1);
+            final UiScheduler uiScheduler = new UiScheduler() {
+                @Override
+                public Registration runOnUiThread(final Runnable work) {
+                    uiExecutor.execute(work);
+                    return () -> {};
+                }
+
+                @Override
+                public Registration runOnUiThreadLater(final Runnable work, final Duration delay) {
+                    uiExecutor.execute(work);
+                    return () -> {};
+                }
+
+                @Override
+                public <T> T callOnUiThread(final Supplier<T> work, final Duration timeout) {
+                    uiCallCount.incrementAndGet();
+                    try {
+                        return uiExecutor.submit(work::get).get(timeout.toMillis(), TimeUnit.MILLISECONDS);
+                    } catch (Exception ex) {
+                        throw new IllegalStateException(ex);
+                    }
+                }
+            };
+
+            final CompletableFuture<UserFileReadResult<byte[]>> asyncRead = new CompletableFuture<>();
+            final FakeUserFileAccessService userFiles = new FakeUserFileAccessService() {
+                @Override
+                public CompletionStage<UserFileReadResult<byte[]>> readBytes(
+                        final UserFileHandle handle, final int maxBytes) {
+                    return asyncRead;
+                }
+            };
+            final FakeEditorCommandService editorCommands = new FakeEditorCommandService();
+            final CubismFacade cubism = new TestCubismFacade(true) {
+                @Override
+                public CubismModelAccess model() {
+                    return () -> model;
+                }
+            };
+            final FakePluginContext context =
+                    FakePluginContext.builder().uiScheduler(uiScheduler).build();
+            final ParameterCsvService service = new ParameterCsvService(
+                    cubism,
+                    context,
+                    uiHost,
+                    userFiles,
+                    editorCommands,
+                    englishLocalization(),
+                    () -> Optional.of("5.3.05"));
+
+            service.importNativeCsv();
+            uiHost.lastFormListener()
+                    .onResult(
+                            true,
+                            "accept",
+                            Map.of(
+                                    ParameterCsvService.FIELD_ENCODING,
+                                    "UTF-8",
+                                    ParameterCsvService.FIELD_IMPORT_MODE,
+                                    "Merge / Update Existing"));
+
+            final byte[] payload = """
+                    GUID,Types,ID,Name,Group,Min,Default,Max,Repeat,Description,Label color
+                    guid-param-0,PARAMETER,Param0,Angle 0,,-30,0,30,FALSE,,
+                    ,PARAMETER,ParamBrandNew,Brand New,,-30,0,30,FALSE,,
+                    """.getBytes(StandardCharsets.UTF_8);
+            ioExecutor.execute(() -> {
+                asyncRead.complete(new UserFileReadResult<>(Optional.of(payload), Optional.empty(), false));
+                completedLatch.countDown();
+            });
+            assertTrue(completedLatch.await(5, TimeUnit.SECONDS));
+
+            assertEquals(1, uiCallCount.get(), "async preflight must dispatch to UI thread once");
+            assertEquals(1, model.openReadScopeCalls.get());
+            assertEquals(1, model.closeReadScopeCalls.get());
+            assertSame(uiThreadRef.get(), model.openReadScopeThread.get(), "ReadScope must open on UI thread");
+            assertSame(uiThreadRef.get(), model.closeReadScopeThread.get(), "ReadScope must close on UI thread");
+            assertEquals(Map.of("Param0", 1), model.bindingReadCallsByParamId);
+        } finally {
+            ioExecutor.shutdownNow();
+            uiExecutor.shutdownNow();
+        }
+    }
+
+    private static final class CountingPreflightModel implements CubismModel {
+        final AtomicInteger openReadScopeCalls = new AtomicInteger();
+        final AtomicInteger closeReadScopeCalls = new AtomicInteger();
+        final AtomicInteger readsInsideActiveScope = new AtomicInteger();
+        final AtomicBoolean scopeOpen = new AtomicBoolean();
+        final AtomicReference<Thread> openReadScopeThread = new AtomicReference<>();
+        final AtomicReference<Thread> closeReadScopeThread = new AtomicReference<>();
+        final Map<String, Integer> bindingReadCallsByParamId = new LinkedHashMap<>();
+        private final List<Parameter> params;
+
+        CountingPreflightModel(final int count) {
+            final List<Parameter> list = new ArrayList<>(count);
+            for (int i = 0; i < count; i++) {
+                final String id = "Param" + i;
+                final String guid = "guid-param-" + i;
+                final ParameterId paramId = new ParameterId(id);
+                final ParameterBinding binding = new ParameterBinding(
+                        ParameterBindingTarget.artMesh(new ArtMeshId("Mesh" + i)),
+                        paramId,
+                        ParameterBindingFamily.KEYFORM_GRID,
+                        List.of());
+                list.add(new Parameter() {
+                    @Override
+                    public ParameterId id() {
+                        return paramId;
+                    }
+
+                    @Override
+                    public String guid() {
+                        return guid;
+                    }
+
+                    @Override
+                    public float getValue() {
+                        return 0f;
+                    }
+
+                    @Override
+                    public float getMinimumValue() {
+                        return -30f;
+                    }
+
+                    @Override
+                    public float getMaximumValue() {
+                        return 30f;
+                    }
+
+                    @Override
+                    public float getDefaultValue() {
+                        return 0f;
+                    }
+
+                    @Override
+                    public void setValue(final float value) {}
+
+                    @Override
+                    public List<ParameterBinding> getParameterBindings() {
+                        bindingReadCallsByParamId.merge(id, 1, Integer::sum);
+                        if (scopeOpen.get()) {
+                            readsInsideActiveScope.incrementAndGet();
+                        }
+                        return List.of(binding);
+                    }
+                });
+            }
+            this.params = List.copyOf(list);
+        }
+
+        @Override
+        public ReadScope openReadScope() {
+            openReadScopeCalls.incrementAndGet();
+            openReadScopeThread.set(Thread.currentThread());
+            scopeOpen.set(true);
+            return () -> {
+                closeReadScopeCalls.incrementAndGet();
+                closeReadScopeThread.set(Thread.currentThread());
+                scopeOpen.set(false);
+            };
+        }
+
+        @Override
+        public ModelId id() {
+            return new ModelId("counting-model");
+        }
+
+        @Override
+        public Parameters parameters() {
+            return new Parameters() {
+                @Override
+                public List<Parameter> all() {
+                    return params;
+                }
+
+                @Override
+                public Parameter find(final ParameterId id) {
+                    return params.stream()
+                            .filter(p -> p.id().equals(id))
+                            .findFirst()
+                            .orElseThrow();
+                }
+            };
+        }
+
+        @Override
+        public ParameterGroups parameterGroups() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Parts parts() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Drawables drawables() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Deformers deformers() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Glues glues() {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void update() {}
+    }
+
     private static FormDialogField field(final FormDialogRequest request, final String id) {
         return request.fields().stream()
                 .filter(candidate -> candidate.id().equals(id))
@@ -535,7 +835,7 @@ class NativeParameterCsvWorkflowTest {
         }
     }
 
-    private static final class FakeUserFileAccessService implements UserFileAccessService {
+    private static class FakeUserFileAccessService implements UserFileAccessService {
         final List<UserFileRequest> requests = new ArrayList<>();
         final List<FakeHandle> handles = new ArrayList<>();
         byte[] readBytesPayload = new byte[0];
@@ -623,7 +923,7 @@ class NativeParameterCsvWorkflowTest {
         }
     }
 
-    private static final class TestCubismFacade implements CubismFacade {
+    private static class TestCubismFacade implements CubismFacade {
         private final boolean hasActiveModel;
 
         TestCubismFacade(final boolean hasActiveModel) {

@@ -419,7 +419,7 @@ final class SharedComponentExpansionState {
             return Optional.empty();
         }
         Field match = null;
-        for (final Field field : superClass.getDeclaredFields()) {
+        for (final Field field : HostHandleBinder.declaredFields(superClass)) {
             if (Modifier.isStatic(field.getModifiers()) || field.getType() != boolean.class) {
                 continue;
             }

@@ -273,10 +273,7 @@ public final class McpParameterSupport {
                         model.deformers().find(new DeformerId(target.id())).getParameterBindings();
                     case PART -> model.parts().find(new PartId(target.id())).getParameterBindings();
                     case ALIAS -> model.aliases().find(new AliasId(target.id())).getParameterBindings();
-                    case GLUE ->
-                        model.parameters().all().stream()
-                                .flatMap(parameter -> parameter.getParameterBindings().stream())
-                                .toList();
+                    case GLUE -> model.glues().find(new GlueId(target.id())).getParameterBindings();
                 };
         return bindings.stream()
                 .filter(binding -> binding.target().equals(target))

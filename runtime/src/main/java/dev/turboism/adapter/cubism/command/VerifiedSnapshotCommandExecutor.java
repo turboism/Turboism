@@ -5,8 +5,8 @@ import static dev.turboism.adapter.cubism.command.VerifiedEditorFileCommandOpera
 import dev.turboism.adapter.cubism.command.csv.CsvParameterReplaceSupport;
 import dev.turboism.adapter.cubism.command.csv.CsvParameterReplaceSupport.PlannedObjectRow;
 import dev.turboism.adapter.cubism.command.csv.CsvParameterReplaceSupport.PlannedParamCsvRow;
+import dev.turboism.adapter.cubism.command.export.EmbeddedModelExportOrchestrator;
 import dev.turboism.adapter.cubism.command.export.NizimaThreeBundleZipExporter;
-import dev.turboism.adapter.cubism.command.export.RuntimeModelExportHooks;
 import dev.turboism.adapter.cubism.editor.EditorMocExportAccess;
 import dev.turboism.adapter.cubism.editor.EditorMocExportBundleLayout;
 import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
@@ -29,7 +29,6 @@ import dev.turboism.sdk.cubism.command.EditorFileCommandOptions;
 import dev.turboism.sdk.cubism.command.EditorModelTrackSelectionOptions;
 import dev.turboism.sdk.cubism.command.EditorModelTrackTarget;
 import dev.turboism.sdk.cubism.command.EditorSceneImportOptions;
-import dev.turboism.sdk.cubism.model.CubismMocExport;
 import dev.turboism.sdk.cubism.model.CubismMocExportSettings;
 import dev.turboism.sdk.cubism.model.CubismMocExportType;
 import java.io.IOException;
@@ -50,7 +49,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Predicate;
 
 /**
  * Package-private executor for CSV ID/parameter snapshots, scene imports, templates, physics, and
@@ -60,6 +58,7 @@ final class VerifiedSnapshotCommandExecutor {
 
     private static final String CSV_MODEL_IDS_OP = "cubism.file.csv-import-model-ids";
     private static final String CSV_PARAM_IDS_OP = "cubism.file.csv-import-model-ids-parameter";
+    static final String EMBEDDED_MODEL_EXPORT_HOST_SNAPSHOT_LABEL = EmbeddedModelExportOrchestrator.HOST_SNAPSHOT_LABEL;
 
     private final VerifiedEditorFileCommandOperations ops;
     private final CsvParameterReplaceSupport csvSupport;
@@ -999,7 +998,8 @@ final class VerifiedSnapshotCommandExecutor {
     EditorCommandResult exportEmbeddedModel(final ResolvedEditorFileCommand command) {
         if (!command.bundleScoped() || !ops.admit(command)) return rejected(command);
         final Path bundleRoot = command.file().getParent();
-        if (bundleRoot == null) return rejected(command);
+        final Path fileName = command.file().getFileName();
+        if (bundleRoot == null || fileName == null) return rejected(command);
         if (ops.editorModelResolver == null
                 || !ops.editorModelResolver.authorizesFeature(
                         EditorMocExportSelectorContract.ADAPTER_SLICE_ID,
@@ -1013,15 +1013,6 @@ final class VerifiedSnapshotCommandExecutor {
                         VerifiedTypedEditorCommandOperations.Aliases.CANVAS_MODEL_SOURCE)) {
             return unavailable(command);
         }
-        final Object source = ops.activeModelSource();
-        if (source == null) return invalidState(command);
-        final Object currentModel = ops.callSites(ops.editorModelResolver)
-                .modelSourceCurrentInstance()
-                .invoke(source);
-        if (currentModel == null) return invalidState(command);
-        final Path fileName = command.file().getFileName();
-        if (fileName == null) return rejected(command);
-        final String mocFileName = fileName.toString();
         final String baseName = EditorMocExportBundleLayout.deriveBaseNameFromMocPath(command.file());
         final CubismMocExportSettings settings = command.options().orElse(null)
                         instanceof EditorEmbeddedModelExportOptions embeddedOptions
@@ -1034,57 +1025,55 @@ final class VerifiedSnapshotCommandExecutor {
                                 EditorMocExportSelectorContract.DISPLAY_INFO_ALIASES),
                         hasAllIn(ops.editorModelResolver, EditorMocExportSelectorContract.MODEL_JSON_ALIASES),
                         hasAllIn(ops.editorModelResolver, EditorMocExportSelectorContract.PHYSICS_JSON_ALIASES));
+        final boolean isNizima = settings.exportType().orElse(CubismMocExportType.SDK) == CubismMocExportType.NIZIMA;
         final EditorMocExportAccess access = new EditorMocExportAccess(ops.editorModelResolver);
-        final Predicate<Path> writeAdmitter = outputPath -> EditorFileUsePointGuard.admitBundleWrite(
-                        bundleRoot, outputPath, command.overwritePolicy())
-                .allowed();
-        final NizimaThreeBundleZipExporter.Outcome outcome;
-        if (settings.exportType().orElse(CubismMocExportType.SDK) == CubismMocExportType.NIZIMA) {
-            outcome = NizimaThreeBundleZipExporter.writeNizimaExport(
-                    bundleRoot,
-                    () -> access.exportMoc(baseName, null, source, currentModel, settings),
-                    export -> {
-                        final var layout = EditorMocExportBundleLayout.forNizima(export);
-                        return new NizimaThreeBundleZipExporter.NizimaLayout(
-                                layout.exportZipName(),
-                                layout.previewZipName(),
-                                layout.originalZipName(),
-                                layout.mainLayout().mocFileName(),
-                                layout.mainLayout().texturePaths(),
-                                layout.mainLayout().companionJsonFiles(export),
-                                layout.previewLayout().mocFileName(),
-                                layout.previewLayout().texturePaths(),
-                                layout.companionJsonFilesForPreview(export),
-                                layout.originalCmo3EntryName());
-                    },
-                    EditorMocExportBundleLayout::resolve,
-                    writeAdmitter,
-                    VerifiedEditorFileCommandOperations::encodeTexturesPng);
-        } else {
-            final Path effectiveMocPath = RuntimeModelExportHooks.resolveEffectivePath(command.file());
-            final String effectiveMocFileName =
-                    RuntimeModelExportHooks.effectiveFileName(effectiveMocPath, mocFileName);
-            final CubismMocExport export =
-                    access.exportMoc(baseName, effectiveMocFileName, source, currentModel, settings);
-            final EditorMocExportBundleLayout layout =
-                    EditorMocExportBundleLayout.fromExport(baseName, effectiveMocFileName, export);
-            final ActiveModelingContext ctx = ops.activeModelingContext();
-            final String documentId = ctx != null && ctx.modelingDocument() != null
-                    ? dev.turboism.adapter.cubism.lifecycle.NativeProjectLifecycleBridge.resolveModelDocumentId(
-                            ctx.modelingDocument())
-                    : (baseName != null && !baseName.isBlank() ? baseName : "model");
-            outcome = NizimaThreeBundleZipExporter.writeSdkLooseBundle(
-                    bundleRoot,
-                    documentId,
-                    command.file(),
-                    effectiveMocPath,
-                    export,
-                    layout.texturePaths(),
-                    layout.companionJsonFiles(export),
-                    EditorMocExportBundleLayout::resolve,
-                    writeAdmitter,
-                    VerifiedEditorFileCommandOperations::encodeTexturesPng);
-        }
+        final NizimaThreeBundleZipExporter.Outcome outcome = EmbeddedModelExportOrchestrator.execute(
+                bundleRoot,
+                command.file(),
+                fileName.toString(),
+                settings,
+                () -> {
+                    final ActiveModelingContext ctx = ops.activeModelingContext();
+                    if (ctx == null) return null;
+                    final Object source = ctx.modelSource();
+                    final Object currentModel = ops.callSites(ops.editorModelResolver)
+                            .modelSourceCurrentInstance()
+                            .invoke(source);
+                    if (currentModel == null) return null;
+                    final String documentId = isNizima
+                            ? null
+                            : (ctx.modelingDocument() != null
+                                    ? dev.turboism.adapter.cubism.lifecycle.NativeProjectLifecycleBridge
+                                            .resolveModelDocumentId(ctx.modelingDocument())
+                                    : (baseName != null && !baseName.isBlank() ? baseName : "model"));
+                    return new EmbeddedModelExportOrchestrator.HostSnapshot(source, currentModel, documentId);
+                },
+                (snap, effectiveMocName) ->
+                        access.exportMoc(baseName, effectiveMocName, snap.source(), snap.currentModel(), settings),
+                export -> {
+                    final var layout = EditorMocExportBundleLayout.forNizima(export);
+                    return new NizimaThreeBundleZipExporter.NizimaLayout(
+                            layout.exportZipName(),
+                            layout.previewZipName(),
+                            layout.originalZipName(),
+                            layout.mainLayout().mocFileName(),
+                            layout.mainLayout().texturePaths(),
+                            layout.mainLayout().companionJsonFiles(export),
+                            layout.previewLayout().mocFileName(),
+                            layout.previewLayout().texturePaths(),
+                            layout.companionJsonFilesForPreview(export),
+                            layout.originalCmo3EntryName());
+                },
+                (effectiveMocName, export) -> {
+                    final var layout = EditorMocExportBundleLayout.fromExport(baseName, effectiveMocName, export);
+                    return new EmbeddedModelExportOrchestrator.SdkLayout(
+                            layout.texturePaths(), layout.companionJsonFiles(export));
+                },
+                EditorMocExportBundleLayout::resolve,
+                outputPath -> EditorFileUsePointGuard.admitBundleWrite(
+                                bundleRoot, outputPath, command.overwritePolicy())
+                        .allowed(),
+                VerifiedEditorFileCommandOperations::encodeTexturesPng);
         return switch (outcome) {
             case EXECUTED -> executed(command);
             case REJECTED -> rejected(command);

@@ -1515,6 +1515,11 @@ class VerifiedTypedEditorCommandAdapterTest {
             public void endEditCalled(boolean value) {
                 endEditCalled = value;
             }
+
+            public boolean endEdit(boolean refresh, Object callback) {
+                endEditCalled = true;
+                return true;
+            }
         }
 
         final class FakeModelSource {

@@ -3,6 +3,7 @@ package dev.turboism.update;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import dev.turboism.core.FrameworkBuildInfo;
+import dev.turboism.update.apply.FrameworkRuntimeArtifact;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
