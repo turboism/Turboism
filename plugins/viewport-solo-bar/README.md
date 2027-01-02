@@ -73,7 +73,8 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 - `turboism.ui.toolbar.main.contribute` (`application`): Mount the declarative viewport solo strip above the modeling canvas.
 - `turboism.ui.status.notify` (`application`): Show status bar feedback when solo actions are invoked without a selection or fail.
 - `turboism.cubism.model.read` (`application`): Read active modeling-view solo state and display-control availability.
-- `turboism.cubism.model.write` (`application`): Update modeling-view solo activation, target object set, mask color, and display controls.
+- `turboism.cubism.model.write` (`application`): Update modeling-view solo activation, target object set, mask color, and display controls, and apply transient Rest Pose preview values.
+- `turboism.cubism.model.observe` (`application`): Observe parameter value and structure changes to exit transient Rest Pose preview automatically without overwriting user edits.
 - `turboism.cubism.selection.observe` (`application`): Observe selection changes and read selected model object IDs when entering or updating solo mode.
 - `turboism.cubism.project.read` (`application`): Observe document switches and closes to refresh or hide the viewport solo strip.
 - `turboism.event.subscribe` (`application`): Subscribe to solo-state, selection, and document lifecycle events for purely event-driven refresh.

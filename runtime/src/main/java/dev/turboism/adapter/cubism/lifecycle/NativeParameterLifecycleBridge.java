@@ -16,6 +16,7 @@ public final class NativeParameterLifecycleBridge {
 
     private static final AtomicReference<NativeParameterLifecycleBridge> INSTALLED = new AtomicReference<>();
     private static final ThreadLocal<ArrayDeque<NativeFrame>> NATIVE_FRAMES = ThreadLocal.withInitial(ArrayDeque::new);
+    private static final ThreadLocal<Integer> TRANSIENT_PREVIEW_DEPTH = ThreadLocal.withInitial(() -> 0);
 
     private final ParameterLifecycleCoordinator coordinator;
     private final CubismModelAccess modelAccess;
@@ -68,6 +69,38 @@ public final class NativeParameterLifecycleBridge {
     }
 
     /**
+     * Reports whether the current thread is executing inside a Runtime-owned transient pose
+     * preview bypass scope.
+     *
+     * @return {@code true} while transient preview writes bypass parameter interception and events
+     */
+    public static boolean isTransientPreviewActive() {
+        return TRANSIENT_PREVIEW_DEPTH.get() > 0;
+    }
+
+    /**
+     * Executes {@code work} on the current thread while temporarily bypassing native parameter
+     * {@code Before} interception (including parameter-lock veto/clamping) and {@code On}/{@code After}
+     * observer broadcast. Intended exclusively for Runtime-owned transient pose preview writes.
+     *
+     * @param work host-thread work to run inside the bypass scope
+     */
+    public static void runWithTransientPreviewBypass(final Runnable work) {
+        Objects.requireNonNull(work, "work");
+        final int previous = TRANSIENT_PREVIEW_DEPTH.get();
+        TRANSIENT_PREVIEW_DEPTH.set(previous + 1);
+        try {
+            work.run();
+        } finally {
+            if (previous == 0) {
+                TRANSIENT_PREVIEW_DEPTH.remove();
+            } else {
+                TRANSIENT_PREVIEW_DEPTH.set(previous);
+            }
+        }
+    }
+
+    /**
      * Entry injected into the verified native parameter-palette operation.
      *
      * @param parameterId the parameter id
@@ -75,6 +108,10 @@ public final class NativeParameterLifecycleBridge {
      * @return the before native
      */
     public static float beforeNative(final String parameterId, final float requestedValue) {
+        if (TRANSIENT_PREVIEW_DEPTH.get() > 0) {
+            NATIVE_FRAMES.get().push(new NativeFrame(null, null));
+            return requestedValue;
+        }
         final NativeParameterLifecycleBridge bridge = INSTALLED.get();
         ParameterLifecycleCoordinator.NativeInvocation invocation = null;
         float effectiveValue = requestedValue;

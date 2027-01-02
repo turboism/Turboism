@@ -13,6 +13,7 @@ import dev.turboism.sdk.cubism.model.Parameters;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
@@ -31,6 +32,9 @@ abstract class EditorModelParameterSupport extends EditorModelAccessSupport {
 
     abstract void setParameterValueWithoutHistory(
             String expectedIdentity, Object expectedModel, ParameterId id, Object source, float expectedValue);
+
+    abstract void applyTransientParameterValues(
+            String expectedIdentity, Object expectedSource, Object expectedModel, Map<ParameterId, Float> values);
 
     abstract void updateParameterDefinition(
             String expectedIdentity, Object model, ParameterId id, ParameterDefinition definition);
@@ -336,6 +340,23 @@ abstract class EditorModelParameterSupport extends EditorModelAccessSupport {
             EditorHostThread.dispatch("Cubism Parameters", () -> {
                 current();
                 parameterStructureAccess.removeMany(identity, source, model, ids);
+                return null;
+            });
+        }
+
+        @Override
+        public void applyTransientValues(final Map<ParameterId, Float> values) {
+            Objects.requireNonNull(values, "values");
+            for (final Map.Entry<ParameterId, Float> entry : values.entrySet()) {
+                Objects.requireNonNull(entry.getKey(), "parameterId");
+                final Float target = Objects.requireNonNull(entry.getValue(), "value");
+                if (!Float.isFinite(target.floatValue())) {
+                    throw new IllegalArgumentException("value must be finite");
+                }
+            }
+            EditorHostThread.dispatch("Cubism Parameters", () -> {
+                current();
+                applyTransientParameterValues(identity, source, model, values);
                 return null;
             });
         }
