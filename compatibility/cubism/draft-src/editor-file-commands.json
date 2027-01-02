@@ -1,28 +1,6 @@
 {
   "family": "editor-file-commands",
-  "releases": [
-    "5.0.00",
-    "5.0.01",
-    "5.0.02",
-    "5.0.03",
-    "5.0.04",
-    "5.0.05",
-    "5.0.06",
-    "5.1.00",
-    "5.1.01",
-    "5.1.02",
-    "5.1.03",
-    "5.2.00",
-    "5.2.01",
-    "5.2.02",
-    "5.2.03",
-    "5.3.00",
-    "5.3.01",
-    "5.3.02",
-    "5.3.03",
-    "5.3.04",
-    "5.3.05"
-  ],
+  "releases": "5.0.00-",
   "templates": [
     {
       "annotations": {
@@ -52,193 +30,193 @@
   "entries": {
     "cubism.editor-command.canvas.current-view-context": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.canvas.model-source": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.canvas.modeling-doc": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.canvas.modeling-view": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.canvas.scene-doc": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.canvas.scene-view": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.file.animation-content.add-scene": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.animation-content.complete-pack": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.animation-content.delete-scene": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.animation-content.scene-docs": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.animation-content.update-last-modified": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.animation.class": [
       {
-        "versions": "5.0.03-5.3.05",
+        "versions": "5.0.03-",
         "template": 0
       }
     ],
     "cubism.editor-command.file.animation.current-scene": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.animation.file": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.animation.name": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.animation.resource-manager": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.animation.save-animation": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.animation.scenes": [
       {
-        "versions": "5.0.03-5.3.05",
+        "versions": "5.0.03-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.app-controller.instance": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.attr-f.class": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.file.attr-f.get-double-value": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.attr-f.get-value-data": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.attr-pt.get-point": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.attr-pt.set-value-auto": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.complete-pack.update-manager": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.complete-pack.update-parameter": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.copy-param.create": [
       {
-        "versions": "5.0.03-5.3.05",
+        "versions": "5.0.03-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.copy-param.drive": [
       {
-        "versions": "5.0.03-5.3.05",
+        "versions": "5.0.03-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.copy-param.mode-new-guid": [
       {
-        "versions": "5.0.03-5.3.05",
+        "versions": "5.0.03-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.csv.apply-param": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.csv.apply-param-group": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.csv.collect-object-rows": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
@@ -250,2282 +228,2294 @@
     ],
     "cubism.editor-command.file.csv.filter-create-v53": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.csv.format-param-guid-v534": [
       {
-        "versions": "5.3.04-5.3.05",
+        "versions": "5.3.04-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.csv.handler.apply": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.csv.instance": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.csv.object-header": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.csv.object-row.guid": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.csv.object-row.id": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.csv.object-row.name": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.csv.object-row.type": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.csv.param-header": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.csv.param-row.default": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.csv.param-row.guid": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.csv.param-row.id": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.csv.param-row.max": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.csv.param-row.min": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.csv.param-row.name": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.csv.param-row.type": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.csv.parse-object-row": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.csv.parse-param-row": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.csv.refresh-document": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.csv.type-handlers": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.effect-parameter-groups.parameter-group": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.effect-parameter-type.lipsync": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.effect.get-attr": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.group-undo.add-edit": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.group-undo.undo": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.guid.value": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.id-table.all-ids": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.id-validator.instance": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.id-validator.is-valid": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.image-canvas.set-pixel-height": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.image-canvas.set-pixel-width": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.import-scene.instance": [
       {
-        "versions": "5.0.03-5.3.05",
+        "versions": "5.0.03-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.import-scene.rebind-resources": [
       {
-        "versions": "5.0.03-5.3.05",
+        "versions": "5.0.03-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.label-color.type": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.lipsync-effect.attr-sound-level": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.lipsync-effect.companion": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.media.app-ctrl-instance": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.media.array-list-create": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.media.attr-volume.double-value": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.media.attr-volume.key-frames": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.media.canvas-create": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.media.export-gif": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.media.frame-time-create": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.media.frame-time-set": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.media.image-unpremultiply.apply": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.media.image-unpremultiply.instance": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.media.linked-track.resource-ref": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.media.progress-monitor.default": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.media.render-ctx-create": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.media.render-ctx-dispose": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.media.render-ctx-render-frame": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.media.resource-ref.src-file": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.media.scene-height": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.media.scene-width": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.media.sound-effect.attr-volume": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.media.sound-track": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
+      }
+    ],
+    "cubism.editor-command.file.media.sound-track-entry.clipped-end-frame": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.media.sound-track-entry.clipped-start-frame": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
       }
     ],
     "cubism.editor-command.file.media.sound-track-entry.effective-start-frame": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.media.sound-track-entry.parent-scene-track": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.media.sound-track-entry.track": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.media.sound-track.default-volume": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.media.sound-track.start-frame": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.media.track.duration": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.media.track.internal-offset": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.media.track.is-repeat": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.media.track.is-sound-track": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.media.track.mute": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.media.track.solo-or-visible": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.media.track.sound-effect": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.media.track.start": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.media.track.visible-in-hierarchy": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.media.writable-image.buffered-image": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.media.writable-image.write-image": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.model-handler.id-table": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.model-handler.remove-param": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.model-info.effect-parameter-groups": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.model.all-objects": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.model.all-parameters": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.model.all-parts": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.model.handler": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.model.model-info": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.model.parameter-set": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.model.root-part": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.model.update-param-instance": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.modeling-doc.complete-pack": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.modeling-doc.edit-mode": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.modeling-view.model": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.motion.export-json": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.motion.exporter-create": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.motion.import-callback": [
       {
-        "versions": "5.3.04-5.3.05",
+        "versions": "5.3.04-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.motion.import-callback-error": [
       {
-        "versions": "5.3.04-5.3.05",
+        "versions": "5.3.04-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.motion.import-callback-version": [
       {
-        "versions": "5.3.04-5.3.05",
+        "versions": "5.3.04-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.motion.import-json": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.motion.import-result-bezier-restricted": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.motion.import-result-duration": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.motion.importer-instance": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.motion.result-json": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.motion.result-success": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.file.movie-info.duration": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.movie-info.fps": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.movie-info.set-bezier-restricted": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.movie-info.set-duration": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.movie-info.set-workspace-end": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.movie-sound-level.get-level01": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.mutable-sequence.class": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.file.mutable-sequence.companion": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.mutable-sequence.optimize-curve": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.mutable-sequence.remove-double-value-auto": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.mutable-sequence.set-double-value-auto": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.null-progress-monitor.create": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.object.get-guid": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.object.get-id": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.object.get-name": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.object.set-name": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.open-model": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.param-group-guid.companion": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.param-group-guid.root": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.param-group-handler.remove-group": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.param-group-id.id-string": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.param-group.guid": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.param-group.handler": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.param-group.id": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.param-group.label-color": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.param-group.name": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.param-group.parent-group": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.param-group.visibility-color": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.param-id.id-string": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.param-set.companion": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.param-set.groups": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.param-set.params": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.param.get-default": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.param.get-description": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.param.get-id": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.param.get-max": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.param.get-min": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.param.get-name": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.param.guid": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.param.is-repeat": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.param.parent-group": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.param.set-default": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.param.set-description": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.param.set-max": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.param.set-min": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.param.set-name": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.param.set-repeat": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.alias-get-ref-guid": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.alias-set-ref-guid": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.alias-source": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.app-current-edit-mode": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.app-reset-texture-input": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.archive-format-instance": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.archive-format-tag-main-xml": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.archive-reader-close": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.archive-reader-create": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.archive-reader-first-by-tag": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.art-mesh-source": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.art-mesh-texture-input-ext": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.art-path-binding-extension": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.art-path-binding-map": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.art-path-binding-remapper-apply": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.art-path-binding-remapper-create": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.art-path-default-keyform": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.art-path-form-positions": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.art-path-keyforms": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.art-path-point-get-id": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.art-path-point-get-owner": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.art-path-point-guid-create": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.art-path-point-set-id": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.art-path-point-set-owner": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.art-path-source": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.atlas-entry-filter-create": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.atlas-entry-filter-test": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.atlas-entry-get-guid": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.atlas-entry-set-guid": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.atlas-get-model-images": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.atlas-guid-create": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.atlas-set-guid": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.atlas-setup": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.brush-setting-replace-guid": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.carraylist-create": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.clipboard-context-create": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.clipboard-ctx-begin": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.clipboard-ctx-end": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.companion-collect-parent-deformers": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.companion-collect-parent-parts": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.companion-export": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.companion-import": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.companion-import-brushes": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.companion-import-param-groups": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.companion-import-params": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.companion-insert-object": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.companion-insert-target-deformers": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.companion-resolve-drawable-guid": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.companion-wrap-root-deformer": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.constants-instance": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.controllable-get-guid": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.controller-extension": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.controller-set-need-bind": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.controller-sub-guids": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.data-brushes": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.data-changed-image-guid-map": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.data-class": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.file.part-package.data-companion": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.data-copy-objects": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.data-file-instance-guid": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.data-is-consumed": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.data-model-images": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.data-params-copied": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.data-params-deformers": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.data-raw-images": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.data-remap-image-guid": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.data-set-consumed": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.data-target-deformers": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.data-texture-atlases": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.deformer-guid-companion": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.deformer-guid-create": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.deformer-guid-none": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.deformer-id-create": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.deformer-set-guid": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.deformer-set-id": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.deformer-source": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.doc-file-instance-guid": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.drawable-clip-guids": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.drawable-guid": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.drawable-source": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.edit-mode-begin-edit": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.edit-mode-current-model": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.edit-mode-doc": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.edit-mode-end-edit": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.edit-mode-main": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.file.part-package.edit-mode-selector": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.file-extension": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.format-version": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.glue-get-target-a": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.glue-get-target-b": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.glue-set-target-a": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.glue-set-target-b": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.glue-source": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.group-undo-plus-assign": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.group-undo-undo": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.id-table-add": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.id-table-contains": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.id-table-create-unique": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.image-group-registrar-apply": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.image-group-registrar-create": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.layer-entry-get-guid": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.layer-input-data-get-layer": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.model-all-art-meshes": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.model-all-art-paths": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.model-all-objects": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.model-handler-apply-deformers": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.model-handler-apply-param": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.model-image-get-group": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.model-image-get-guid": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.model-image-layer-input-data": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.model-parameter-set": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.model-reinit": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.model-source-all-art-paths": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.model-source-brush-setting": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.model-source-setup": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.model-source-texture-manager": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.model-source-update-instances": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.morph-target-refresh-create": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.morph-target-refresh-run": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.morph-target-validate-create": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.morph-target-validate-run": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.object-get-extensions": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.object-get-local-name": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.object-get-parent": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.object-set-local-name": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.object-set-parent": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.object-set-target-deformer-guid": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.object-setup": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.param-get-guid": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.part-all-descendants": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.part-index-of": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.part-remove-all-children": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.part-source": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.file.part-package.remapper-apply-id": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.remapper-create": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.remapper-guid-map": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.remapper-record-guid": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.remapper-record-id": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.remapper-regenerate-guid": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.selector-add": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.selector-clear": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.selector-selected-objects": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.serialize-def-instance": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.serialize-def-version-key": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.serializer-compress-fast": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.serializer-instance": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.serializer-read-file": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.serializer-write-file": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.texture-binder-apply": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.texture-binder-instance": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.texture-handler-add-atlas": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.texture-handler-rebuild-atlases": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.texture-handler-update-textures": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.texture-input-ext-model-image": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.texture-input-model-image-guid": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.texture-manager-get-handler": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.texture-manager-get-model-image": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part-package.texture-manager-switch-to-model-image": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.part.children": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.physics.export-json": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.physics.exporter-create": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.physics.settings-set": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.physics.verified-set": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.resource-data.ref": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.resource-group.add": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.resource-group.remove": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.resource-manager.get-resource-for": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.resource-manager.ref-list": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.resource-manager.root-group": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.resource-manager.update-map": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.resource-ref.reload": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.resource.file-base": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.file.resource.fire-reload": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.resource.get-src-file": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.resource.linked-guide-images": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.file.resource.linked-moc3": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.file.resource.linked-model": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.file.resource.linked-model-create": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.resource.linked-model-reload": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.resource.linked-sound": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.file.resource.linked-sound-create": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.resource.reload-context-companion": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.resource.reload-context-create": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.resource.set-src-file": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.save-model": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.save-scene": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.scene-content": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.scene-doc.edit-mode": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.scene-doc.scene-source": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.scene-document": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.file.scene-document.reset-all-view-context": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.scene-edit-mode.begin-edit": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.scene-edit-mode.end-edit": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.scene-edit-mode.is-editing": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.scene-source.canvas": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.scene-source.create": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.scene-source.deep-copy": [
       {
-        "versions": "5.0.03-5.3.05",
+        "versions": "5.0.03-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.scene-source.guid": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.scene-source.is-export-motion-file": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.scene-source.root-track": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.scene-source.scene-name": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.scene-source.set-tag": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.scene-source.tag": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.scene.all-sound-tracks": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.scene.all-tracks": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.scene.animation": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.scene.movie-info": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.serialize.get-xml-from-file": [
       {
-        "versions": "5.0.03-5.3.05",
+        "versions": "5.0.03-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.serialize.instance": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.serialize.read-xml": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.serialize.write-xml": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.sound-track.get-sound-level": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.track.end": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.track.group.add-child": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.track.live2d-model": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.file.track.live2d-model.companion": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.track.live2d-model.create": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.track.live2d-model.lipsync-effect": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.track.live2d-model.model": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.track.motion-exportable": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "cubism.editor-command.file.track.reset-model": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.track.resource-ref": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.track.set-duration": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.track.sound.create": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.track.visual-effect": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.undo-factory.create": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.undo-factory.instance": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.update-manager.update-scene": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.value-sequence.set-base-value": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.vector2.create": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.visual-effect.attr-anchor-xy": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.visual-effect.attr-scale-x": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.visual-effect.attr-scale-y": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "cubism.editor-command.file.visual-effect.attr-xy": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ]
   },
   "envelopes": [
     {
-      "versions": "5.0.00-5.3.05",
+      "versions": "5.0.00-",
       "value": {
         "cubismVersion": "${version}",
         "format": "turboism.mapping.pack",

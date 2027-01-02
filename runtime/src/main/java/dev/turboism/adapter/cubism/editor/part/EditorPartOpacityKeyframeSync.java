@@ -602,14 +602,14 @@ final class EditorPartOpacityKeyframeSync {
 
         @Override
         public void setId(final PartId newId) {
-            writeOps.setPartId(
-                    identity,
-                    source,
-                    model,
-                    id,
-                    expectedSource,
-                    expectedPart,
-                    Objects.requireNonNull(newId, "id").value());
+            final PartId checked = Objects.requireNonNull(newId, "id");
+            EditorModelObjectLifecycleSupport.runSetId(
+                    context.modelObjectLifecycleEvents(),
+                    ModelObjectKind.PART,
+                    new ModelObjectReference(ModelObjectKind.PART, id.value()),
+                    checked.value(),
+                    () -> writeOps.setPartId(
+                            identity, source, model, id, expectedSource, expectedPart, checked.value()));
         }
 
         @Override

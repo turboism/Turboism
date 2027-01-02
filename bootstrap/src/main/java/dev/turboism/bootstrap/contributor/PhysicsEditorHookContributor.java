@@ -5,9 +5,12 @@ import dev.turboism.bootstrap.HookContributor;
 import dev.turboism.bootstrap.HookEnvironment;
 import dev.turboism.bootstrap.installer.VerifiedPhysicsEditorHookInstaller;
 import dev.turboism.mapping.verification.HostArtifactDigest;
+import java.util.concurrent.atomic.AtomicReference;
 
 /** Declarative contributor for the verified Physics Settings editor hook. */
 public final class PhysicsEditorHookContributor implements HookContributor {
+
+    private final AtomicReference<VerifiedPhysicsEditorHookInstaller> activeInstaller = new AtomicReference<>();
 
     @Override
     public String id() {
@@ -16,7 +19,12 @@ public final class PhysicsEditorHookContributor implements HookContributor {
 
     @Override
     public Phase phase() {
-        return Phase.RUNTIME_STARTED;
+        return Phase.HOST_RESOLVED;
+    }
+
+    @Override
+    public boolean hasPrecaptureTargets() {
+        return false;
     }
 
     @Override
@@ -36,7 +44,6 @@ public final class PhysicsEditorHookContributor implements HookContributor {
 
     @Override
     public AutoCloseable install(final HookEnvironment environment) throws Exception {
-        final var runtime = environment.runtime().orElseThrow();
         final var host = environment.host().orElseThrow();
         final PhysicsEditorHostProfile profile = environment
                 .hostProfile(
@@ -45,12 +52,22 @@ public final class PhysicsEditorHookContributor implements HookContributor {
                         PhysicsEditorHostProfile::forReviewedVersion)
                 .orElseThrow(() -> new IllegalStateException("Unsupported Physics Settings host artifact"));
         final VerifiedPhysicsEditorHookInstaller installer = new VerifiedPhysicsEditorHookInstaller(
-                environment.instrumentation(),
-                host.classLoader(),
-                runtime.hostAccess().physicsEditorCoordinator(),
-                profile,
-                environment.loadedClasses());
+                environment.instrumentation(), host.classLoader(), profile, environment.loadedClasses());
         installer.install();
-        return installer;
+        activeInstaller.set(installer);
+        return () -> {
+            activeInstaller.compareAndSet(installer, null);
+            installer.close();
+        };
+    }
+
+    @Override
+    public void bind(final HookEnvironment environment) {
+        final VerifiedPhysicsEditorHookInstaller installer = activeInstaller.get();
+        if (installer == null) {
+            return;
+        }
+        final var runtime = environment.runtime().orElseThrow();
+        installer.bind(runtime.hostAccess().physicsEditorCoordinator());
     }
 }

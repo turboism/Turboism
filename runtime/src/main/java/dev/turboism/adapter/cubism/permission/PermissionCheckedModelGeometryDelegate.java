@@ -227,7 +227,8 @@ final class PermissionCheckedModelGeometryDelegate {
                 facade.requireModelWrite("model.deformers.applyToChildren");
                 final dev.turboism.sdk.cubism.model.Deformer unwrapped =
                         PermissionCheckedUnwrappers.unwrapDeformer(wrapperOwner, deformer);
-                facade.runSemanticConfirmed(
+                facade.runVetoGuardedSemanticConfirmed(
+                        delegate,
                         CubismOperation.MANAGE_DEFORMERS,
                         unwrapped.id().value(),
                         () -> values.applyToChildren(unwrapped));
