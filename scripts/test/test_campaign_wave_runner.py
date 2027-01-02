@@ -45,6 +45,7 @@ PR883_SMOKE_TASKS = frozenset(
         "skinning-weight-tools",
         "texture-atlas-stats",
         "viewport-solo-bar",
+        "viewport-temp-snapshot-bar",
         "virtual-bone-deformer",
         "warp-row-column-deform",
     }

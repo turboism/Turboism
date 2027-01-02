@@ -329,9 +329,96 @@ final class ClosureRuleJarVerifierTest {
         assertTrue(result.isSuccess(), result.formatFailureSummary());
         assertEquals(reviewedVersions.size(), result.versionsChecked());
         assertEquals(9, result.rulesChecked());
-        assertEquals(358, result.classMappingsChecked());
-        assertEquals(3, result.captureFieldRulesChecked());
+        assertEquals(337, result.classMappingsChecked());
+        assertEquals(4, result.captureFieldRulesChecked());
         assertEquals(10, result.excludedVersionHits());
+    }
+
+    @Test
+    void validatesAllowedTargetTypesSchemaAndRejectsEmptyOrInvalidEntries() throws Exception {
+        final Map<String, HostTableJarVerifier.JarInventory> jars = Map.of(
+                "5.3.05",
+                inventoryOf(Map.of(
+                        "com/example/LabelUndo",
+                        generateClosureBytes(
+                                "com/example/LabelUndo",
+                                new String[] {FUNCTION_1},
+                                Map.of("a", "Lcom/live2d/cubism/doc/model/ACParameterControllableHandler;")))));
+
+        final Path validFile = writeFile("valid-allowlist.json", """
+                {
+                  "rules": [
+                    {
+                      "id": "lambda.valid-allowlist",
+                      "entryKind": "LAMBDA_UNDO",
+                      "captureField": "a",
+                      "captureFieldDescriptor": "Lcom/live2d/cubism/doc/model/ACParameterControllableHandler;",
+                      "allowedTargetTypes": [ "ART_MESH", "PART", "WARP_DEFORMER" ],
+                      "variants": [
+                        {
+                          "versions": "5.3.05",
+                          "closureClasses": [ "com.example.LabelUndo" ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+                """);
+        final var validResult = ClosureRuleJarVerifier.verifyInventories(jars, validFile);
+        assertTrue(validResult.isSuccess(), validResult.formatFailureSummary());
+
+        final Path invalidFile = writeFile("invalid-allowlist.json", """
+                {
+                  "rules": [
+                    {
+                      "id": "lambda.empty-allowlist",
+                      "entryKind": "LAMBDA_UNDO",
+                      "captureField": "a",
+                      "allowedTargetTypes": [],
+                      "variants": [
+                        { "versions": "5.3.05", "closureClasses": [ "com.example.LabelUndo" ] }
+                      ]
+                    },
+                    {
+                      "id": "lambda.non-array-allowlist",
+                      "entryKind": "LAMBDA_UNDO",
+                      "captureField": "a",
+                      "allowedTargetTypes": "ART_MESH",
+                      "variants": [
+                        { "versions": "5.3.05", "closureClasses": [ "com.example.LabelUndo" ] }
+                      ]
+                    },
+                    {
+                      "id": "lambda.blank-dup-unknown-allowlist",
+                      "entryKind": "LAMBDA_UNDO",
+                      "captureField": "a",
+                      "allowedTargetTypes": [ "ART_MESH", "ART_MESH", "  ", 42, "UNKNOWN_TARGET_TYPE" ],
+                      "variants": [
+                        { "versions": "5.3.05", "closureClasses": [ "com.example.LabelUndo" ] }
+                      ]
+                    },
+                    {
+                      "id": "lambda.allowlist-without-capture-field",
+                      "entryKind": "LAMBDA_UNDO",
+                      "allowedTargetTypes": [ "ART_MESH" ],
+                      "variants": [
+                        { "versions": "5.3.05", "closureClasses": [ "com.example.LabelUndo" ] }
+                      ]
+                    }
+                  ]
+                }
+                """);
+        final var invalidResult = ClosureRuleJarVerifier.verifyInventories(jars, invalidFile);
+        assertFalse(invalidResult.isSuccess());
+        final String summary = invalidResult.formatFailureSummary();
+        assertTrue(summary.contains("allowedTargetTypes must not be empty"), summary);
+        assertTrue(summary.contains("allowedTargetTypes must be a JSON array"), summary);
+        assertTrue(summary.contains("duplicate allowedTargetTypes entry 'ART_MESH'"), summary);
+        assertTrue(summary.contains("allowedTargetTypes contains blank or non-text entry"), summary);
+        assertTrue(
+                summary.contains("unknown allowedTargetTypes entry 'UNKNOWN_TARGET_TYPE' not in HistoryVocabulary"),
+                summary);
+        assertTrue(summary.contains("allowedTargetTypes declared without captureField"), summary);
     }
 
     private static HostTableJarVerifier.JarInventory inventoryOf(final Map<String, byte[]> classBytes) {

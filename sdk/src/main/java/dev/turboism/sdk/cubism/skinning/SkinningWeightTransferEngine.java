@@ -183,224 +183,243 @@ final class SkinningWeightTransferEngine {
     }
 
     private static TransferPlan buildTransferPlan(final CubismModel model, final WeightTransferRequest request) {
-        final Drawable sourceDrawable = model.drawables().find(new ArtMeshId(request.sourceArtMeshId()));
-        final Drawable targetDrawable = model.drawables().find(new ArtMeshId(request.targetArtMeshId()));
-        final ArtMeshGeometry sourceGeometry = readGeometry(sourceDrawable, request.geometrySpace());
-        final ArtMeshGeometry targetGeometry = readGeometry(targetDrawable, request.geometrySpace());
+        try (CubismModel.ReadScope ignored = model.openReadScope()) {
+            final ArtMeshId sourceMeshId = new ArtMeshId(request.sourceArtMeshId());
+            final ArtMeshId targetMeshId = new ArtMeshId(request.targetArtMeshId());
+            final Drawable sourceDrawable = model.drawables().find(sourceMeshId);
+            final Drawable targetDrawable = model.drawables().find(targetMeshId);
+            final ArtMeshGeometry sourceGeometry = readGeometry(sourceDrawable, request.geometrySpace());
+            final ArtMeshGeometry targetGeometry = readGeometry(targetDrawable, request.geometrySpace());
 
-        final int sourceVertexCount = sourceGeometry.positions().size();
-        final int targetVertexCount = targetGeometry.positions().size();
-        final int sourceTriangleCount = sourceGeometry.triangleIndices().size() / 3;
-        if (sourceVertexCount > MAX_SOURCE_VERTICES) {
-            throw new BudgetExceededException(
-                    "Source ArtMesh vertex count " + sourceVertexCount + " exceeds limit " + MAX_SOURCE_VERTICES);
-        }
-        if (targetVertexCount > MAX_TARGET_VERTICES) {
-            throw new BudgetExceededException(
-                    "Target ArtMesh vertex count " + targetVertexCount + " exceeds limit " + MAX_TARGET_VERTICES);
-        }
-        if (sourceTriangleCount > MAX_SOURCE_TRIANGLES) {
-            throw new BudgetExceededException(
-                    "Source ArtMesh triangle count " + sourceTriangleCount + " exceeds limit " + MAX_SOURCE_TRIANGLES);
-        }
-
-        if (request.mode() == TransferMode.TOPOLOGY) {
-            if (sourceVertexCount != targetVertexCount
-                    || !sourceGeometry.triangleIndices().equals(targetGeometry.triangleIndices())) {
-                throw new IllegalArgumentException(
-                        "TOPOLOGY mode requires identical vertex count and triangle indices between source and target");
+            final int sourceVertexCount = sourceGeometry.positions().size();
+            final int targetVertexCount = targetGeometry.positions().size();
+            final int sourceTriangleCount = sourceGeometry.triangleIndices().size() / 3;
+            if (sourceVertexCount > MAX_SOURCE_VERTICES) {
+                throw new BudgetExceededException(
+                        "Source ArtMesh vertex count " + sourceVertexCount + " exceeds limit " + MAX_SOURCE_VERTICES);
             }
-        }
+            if (targetVertexCount > MAX_TARGET_VERTICES) {
+                throw new BudgetExceededException(
+                        "Target ArtMesh vertex count " + targetVertexCount + " exceeds limit " + MAX_TARGET_VERTICES);
+            }
+            if (sourceTriangleCount > MAX_SOURCE_TRIANGLES) {
+                throw new BudgetExceededException("Source ArtMesh triangle count "
+                        + sourceTriangleCount
+                        + " exceeds limit "
+                        + MAX_SOURCE_TRIANGLES);
+            }
 
-        final int[] selectedTargetVertices = resolveTargetVertices(request.vertexIndices(), targetVertexCount);
-        final List<Glue> allGlues = model.glues().all();
-        if (allGlues.size() > MAX_GLUES_PER_REQUEST) {
-            throw new BudgetExceededException(
-                    "Model Glue count " + allGlues.size() + " exceeds limit " + MAX_GLUES_PER_REQUEST);
-        }
+            if (request.mode() == TransferMode.TOPOLOGY) {
+                if (sourceVertexCount != targetVertexCount
+                        || !sourceGeometry.triangleIndices().equals(targetGeometry.triangleIndices())) {
+                    throw new IllegalArgumentException(
+                            "TOPOLOGY mode requires identical vertex count and triangle indices between source and target");
+                }
+            }
 
-        final List<GlueRoute> routes = resolveGlueRoutes(model, allGlues, request);
-        if (routes.isEmpty()) {
-            throw new IllegalArgumentException("No matching source-to-target Glue mappings found for transfer");
-        }
-        if (routes.size() > MAX_GLUES_PER_REQUEST) {
-            throw new BudgetExceededException(
-                    "Resolved Glue count " + routes.size() + " exceeds limit " + MAX_GLUES_PER_REQUEST);
-        }
+            final int[] selectedTargetVertices = resolveTargetVertices(request.vertexIndices(), targetVertexCount);
+            final List<Glue> allGlues = model.glues().all();
+            if (allGlues.size() > MAX_GLUES_PER_REQUEST) {
+                throw new BudgetExceededException(
+                        "Model Glue count " + allGlues.size() + " exceeds limit " + MAX_GLUES_PER_REQUEST);
+            }
 
-        // Project source vertex coordinates (apply mirrorAxis if provided).
-        final float[] srcX = new float[sourceVertexCount];
-        final float[] srcY = new float[sourceVertexCount];
-        final boolean mirrored = request.mirrorAxis().isPresent();
-        final float mirrorAxis = mirrored ? request.mirrorAxis().get() : 0.0F;
-        for (int i = 0; i < sourceVertexCount; i++) {
-            final Point2 pt = sourceGeometry.positions().get(i);
-            srcX[i] = mirrored ? (2.0F * mirrorAxis - pt.x()) : pt.x();
-            srcY[i] = pt.y();
-        }
+            final List<GlueRoute> routes = resolveGlueRoutes(model, allGlues, request);
+            if (routes.isEmpty()) {
+                throw new IllegalArgumentException("No matching source-to-target Glue mappings found for transfer");
+            }
+            if (routes.size() > MAX_GLUES_PER_REQUEST) {
+                throw new BudgetExceededException(
+                        "Resolved Glue count " + routes.size() + " exceeds limit " + MAX_GLUES_PER_REQUEST);
+            }
 
-        // Build spatial index according to transfer mode.
-        final TriangleGrid triangleGrid = request.mode() == TransferMode.INTERPOLATE
-                ? TriangleGrid.build(srcX, srcY, sourceGeometry.triangleIndices())
-                : null;
-        final PointGrid pointGrid =
-                request.mode() == TransferMode.NEAREST ? PointGrid.build(srcX, srcY, request.tolerance()) : null;
+            // Project source vertex coordinates (apply mirrorAxis if provided).
+            final float[] srcX = new float[sourceVertexCount];
+            final float[] srcY = new float[sourceVertexCount];
+            final boolean mirrored = request.mirrorAxis().isPresent();
+            final float mirrorAxis = mirrored ? request.mirrorAxis().get() : 0.0F;
+            for (int i = 0; i < sourceVertexCount; i++) {
+                final Point2 pt = sourceGeometry.positions().get(i);
+                srcX[i] = mirrored ? (2.0F * mirrorAxis - pt.x()) : pt.x();
+                srcY[i] = pt.y();
+            }
 
-        // Pre-index source bindings per route by source vertex index.
-        final List<Map<Integer, VertexWeightSample>> sourceBindingsByRoute = new ArrayList<>(routes.size());
-        final List<Map<Integer, GlueVertexBinding>> existingTargetByRoute = new ArrayList<>(routes.size());
-        final List<Integer> partnerVertexCounts = new ArrayList<>(routes.size());
-        for (final GlueRoute route : routes) {
-            sourceBindingsByRoute.add(indexSourceBindings(route.sourceGlue, route.sourceOnSideA));
-            existingTargetByRoute.add(
-                    route.targetGlue != null
-                            ? indexExistingTargetBindings(route.targetGlue, route.targetOnSideA)
-                            : Map.of());
-            final Drawable partnerDrawable = model.drawables().find(new ArtMeshId(route.targetPartnerArtMeshId));
-            partnerVertexCounts.add(readGeometry(partnerDrawable, request.geometrySpace())
-                    .positions()
-                    .size());
-        }
+            // Build spatial index according to transfer mode.
+            final TriangleGrid triangleGrid = request.mode() == TransferMode.INTERPOLATE
+                    ? TriangleGrid.build(srcX, srcY, sourceGeometry.triangleIndices())
+                    : null;
+            final PointGrid pointGrid =
+                    request.mode() == TransferMode.NEAREST ? PointGrid.build(srcX, srcY, request.tolerance()) : null;
 
-        // Sample target vertices.
-        final SampleResult[] samples = new SampleResult[selectedTargetVertices.length];
-        int matched = 0;
-        int unmatched = 0;
-        final ArrayList<Integer> unmatchedSample = new ArrayList<>();
-        boolean unmatchedTruncated = false;
+            // Pre-index source/target bindings (caching each Glue's bindings at most once per GlueId)
+            // and cache partner vertex counts via lightweight geometry().
+            final Map<GlueId, List<GlueVertexBinding>> glueBindingsCache = new HashMap<>();
+            final Map<ArtMeshId, Integer> vertexCountByMeshId = new HashMap<>();
+            vertexCountByMeshId.put(sourceMeshId, sourceVertexCount);
+            vertexCountByMeshId.put(targetMeshId, targetVertexCount);
 
-        for (int s = 0; s < selectedTargetVertices.length; s++) {
-            final int tgtIdx = selectedTargetVertices[s];
-            final Point2 tgtPt = targetGeometry.positions().get(tgtIdx);
-            final SampleResult sample =
-                    switch (request.mode()) {
-                        case TOPOLOGY -> SampleResult.single(tgtIdx);
-                        case NEAREST -> pointGrid.findNearest(tgtPt.x(), tgtPt.y(), request.tolerance());
-                        case INTERPOLATE -> triangleGrid.sample(tgtPt.x(), tgtPt.y());
-                    };
-            samples[s] = sample;
-            if (sample != null) {
-                matched++;
-            } else {
-                unmatched++;
-                if (unmatchedSample.size() < MAX_UNMATCHED_SAMPLE) {
-                    unmatchedSample.add(tgtIdx);
+            final List<Map<Integer, VertexWeightSample>> sourceBindingsByRoute = new ArrayList<>(routes.size());
+            final List<Map<Integer, GlueVertexBinding>> existingTargetByRoute = new ArrayList<>(routes.size());
+            final List<List<GlueVertexBinding>> existingTargetBindingsByRoute = new ArrayList<>(routes.size());
+            final List<Integer> partnerVertexCounts = new ArrayList<>(routes.size());
+            for (final GlueRoute route : routes) {
+                final List<GlueVertexBinding> sourceBindings = readGlueBindings(glueBindingsCache, route.sourceGlue);
+                sourceBindingsByRoute.add(indexSourceBindings(sourceBindings, route.sourceOnSideA));
+                if (route.targetGlue != null) {
+                    final List<GlueVertexBinding> targetBindings =
+                            readGlueBindings(glueBindingsCache, route.targetGlue);
+                    existingTargetBindingsByRoute.add(targetBindings);
+                    existingTargetByRoute.add(indexExistingTargetBindings(targetBindings, route.targetOnSideA));
                 } else {
-                    unmatchedTruncated = true;
+                    existingTargetBindingsByRoute.add(List.of());
+                    existingTargetByRoute.add(Map.of());
                 }
+                final ArtMeshId partnerId = new ArtMeshId(route.targetPartnerArtMeshId);
+                final int partnerVertexCount = vertexCountByMeshId.computeIfAbsent(
+                        partnerId,
+                        id -> model.drawables().find(id).geometry().positions().size());
+                partnerVertexCounts.add(partnerVertexCount);
             }
-        }
 
-        // Assemble transferred bindings per route and per target vertex.
-        final Set<Integer> selectedSet = new HashSet<>(selectedTargetVertices.length * 2);
-        for (final int idx : selectedTargetVertices) {
-            selectedSet.add(idx);
-        }
+            // Sample target vertices.
+            final SampleResult[] samples = new SampleResult[selectedTargetVertices.length];
+            int matched = 0;
+            int unmatched = 0;
+            final ArrayList<Integer> unmatchedSample = new ArrayList<>();
+            boolean unmatchedTruncated = false;
 
-        // Per-route mutable map: targetVertexIndex -> VertexWeightSample
-        final List<LinkedHashMap<Integer, VertexWeightSample>> plannedByRoute = new ArrayList<>(routes.size());
-        for (int r = 0; r < routes.size(); r++) {
-            final LinkedHashMap<Integer, VertexWeightSample> map = new LinkedHashMap<>();
-            // Preserve existing bindings on non-selected target vertices.
-            if (routes.get(r).targetGlue != null) {
-                final boolean onSideA = routes.get(r).targetOnSideA;
-                for (final GlueVertexBinding existing : routes.get(r).targetGlue.vertexBindings()) {
-                    final int selfIdx = onSideA ? existing.vertexIndexA() : existing.vertexIndexB();
-                    if (!selectedSet.contains(selfIdx)) {
-                        final int partnerIdx = onSideA ? existing.vertexIndexB() : existing.vertexIndexA();
-                        final float selfW = onSideA ? existing.weightA() : existing.weightB();
-                        final float partnerW = onSideA ? existing.weightB() : existing.weightA();
-                        map.put(selfIdx, new VertexWeightSample(partnerIdx, selfW, partnerW));
+            for (int s = 0; s < selectedTargetVertices.length; s++) {
+                final int tgtIdx = selectedTargetVertices[s];
+                final Point2 tgtPt = targetGeometry.positions().get(tgtIdx);
+                final SampleResult sample =
+                        switch (request.mode()) {
+                            case TOPOLOGY -> SampleResult.single(tgtIdx);
+                            case NEAREST -> pointGrid.findNearest(tgtPt.x(), tgtPt.y(), request.tolerance());
+                            case INTERPOLATE -> triangleGrid.sample(tgtPt.x(), tgtPt.y());
+                        };
+                samples[s] = sample;
+                if (sample != null) {
+                    matched++;
+                } else {
+                    unmatched++;
+                    if (unmatchedSample.size() < MAX_UNMATCHED_SAMPLE) {
+                        unmatchedSample.add(tgtIdx);
+                    } else {
+                        unmatchedTruncated = true;
                     }
                 }
             }
-            plannedByRoute.add(map);
-        }
 
-        for (int s = 0; s < selectedTargetVertices.length; s++) {
-            final int tgtIdx = selectedTargetVertices[s];
-            final SampleResult sample = samples[s];
-            if (sample == null) {
-                // Unmatched vertices keep their existing target bindings if any.
+            // Assemble transferred bindings per route and per target vertex.
+            final Set<Integer> selectedSet = new HashSet<>(selectedTargetVertices.length * 2);
+            for (final int idx : selectedTargetVertices) {
+                selectedSet.add(idx);
+            }
+
+            // Per-route mutable map: targetVertexIndex -> VertexWeightSample
+            final List<LinkedHashMap<Integer, VertexWeightSample>> plannedByRoute = new ArrayList<>(routes.size());
+            for (int r = 0; r < routes.size(); r++) {
+                final LinkedHashMap<Integer, VertexWeightSample> map = new LinkedHashMap<>();
+                // Preserve existing bindings on non-selected target vertices.
+                if (routes.get(r).targetGlue != null) {
+                    final boolean onSideA = routes.get(r).targetOnSideA;
+                    for (final GlueVertexBinding existing : existingTargetBindingsByRoute.get(r)) {
+                        final int selfIdx = onSideA ? existing.vertexIndexA() : existing.vertexIndexB();
+                        if (!selectedSet.contains(selfIdx)) {
+                            final int partnerIdx = onSideA ? existing.vertexIndexB() : existing.vertexIndexA();
+                            final float selfW = onSideA ? existing.weightA() : existing.weightB();
+                            final float partnerW = onSideA ? existing.weightB() : existing.weightA();
+                            map.put(selfIdx, new VertexWeightSample(partnerIdx, selfW, partnerW));
+                        }
+                    }
+                }
+                plannedByRoute.add(map);
+            }
+
+            for (int s = 0; s < selectedTargetVertices.length; s++) {
+                final int tgtIdx = selectedTargetVertices[s];
+                final SampleResult sample = samples[s];
+                if (sample == null) {
+                    // Unmatched vertices keep their existing target bindings if any.
+                    for (int r = 0; r < routes.size(); r++) {
+                        final GlueVertexBinding existing =
+                                existingTargetByRoute.get(r).get(tgtIdx);
+                        if (existing != null) {
+                            final boolean onSideA = routes.get(r).targetOnSideA;
+                            final int partnerIdx = onSideA ? existing.vertexIndexB() : existing.vertexIndexA();
+                            final float selfW = onSideA ? existing.weightA() : existing.weightB();
+                            final float partnerW = onSideA ? existing.weightB() : existing.weightA();
+                            plannedByRoute.get(r).put(tgtIdx, new VertexWeightSample(partnerIdx, selfW, partnerW));
+                        }
+                    }
+                    continue;
+                }
+
                 for (int r = 0; r < routes.size(); r++) {
-                    final GlueVertexBinding existing =
+                    final Map<Integer, VertexWeightSample> srcMap = sourceBindingsByRoute.get(r);
+                    final GlueVertexBinding existingTarget =
                             existingTargetByRoute.get(r).get(tgtIdx);
-                    if (existing != null) {
-                        final boolean onSideA = routes.get(r).targetOnSideA;
-                        final int partnerIdx = onSideA ? existing.vertexIndexB() : existing.vertexIndexA();
-                        final float selfW = onSideA ? existing.weightA() : existing.weightB();
-                        final float partnerW = onSideA ? existing.weightB() : existing.weightA();
-                        plannedByRoute.get(r).put(tgtIdx, new VertexWeightSample(partnerIdx, selfW, partnerW));
+                    final int partnerMax = partnerVertexCounts.get(r);
+                    final VertexWeightSample interpolated =
+                            interpolateSample(sample, srcMap, existingTarget, routes.get(r).targetOnSideA, partnerMax);
+                    if (interpolated != null) {
+                        plannedByRoute.get(r).put(tgtIdx, interpolated);
                     }
                 }
-                continue;
             }
+
+            // Optional post-transfer cleanup over selected target vertices.
+            if (request.cleanup().isPresent()) {
+                SkinningWeightCleaner.applyInMemoryCleanupToTransfer(
+                        routes,
+                        plannedByRoute,
+                        selectedTargetVertices,
+                        request.cleanup().get());
+            }
+
+            // Convert planned maps back into GlueVertexBinding lists and compute diffs.
+            final ArrayList<PlannedGlueUpdate> updates = new ArrayList<>();
+            final ArrayList<PlannedGlueCreation> creations = new ArrayList<>();
+            final ArrayList<String> affectedExistingGlueIds = new ArrayList<>();
+            int totalResultBindings = 0;
+            int changedWeightCount = 0;
 
             for (int r = 0; r < routes.size(); r++) {
-                final Map<Integer, VertexWeightSample> srcMap = sourceBindingsByRoute.get(r);
-                final GlueVertexBinding existingTarget =
-                        existingTargetByRoute.get(r).get(tgtIdx);
-                final int partnerMax = partnerVertexCounts.get(r);
-                final VertexWeightSample interpolated =
-                        interpolateSample(sample, srcMap, existingTarget, routes.get(r).targetOnSideA, partnerMax);
-                if (interpolated != null) {
-                    plannedByRoute.get(r).put(tgtIdx, interpolated);
+                final GlueRoute route = routes.get(r);
+                final List<GlueVertexBinding> nextBindings =
+                        toSortedBindings(plannedByRoute.get(r), route.targetOnSideA);
+                totalResultBindings += nextBindings.size();
+                if (route.targetGlue != null) {
+                    final List<GlueVertexBinding> prevBindings = existingTargetBindingsByRoute.get(r);
+                    final int diffCount = SkinningWeightCleaner.countBindingDifferences(prevBindings, nextBindings);
+                    if (diffCount > 0) {
+                        updates.add(new PlannedGlueUpdate(route.targetGlue.id().value(), nextBindings));
+                        affectedExistingGlueIds.add(route.targetGlue.id().value());
+                        changedWeightCount += diffCount;
+                    }
+                } else if (!nextBindings.isEmpty()) {
+                    final ArtMeshId drawableA =
+                            route.targetOnSideA ? targetMeshId : new ArtMeshId(route.targetPartnerArtMeshId);
+                    final ArtMeshId drawableB =
+                            route.targetOnSideA ? new ArtMeshId(route.targetPartnerArtMeshId) : targetMeshId;
+                    final String name = request.targetArtMeshId() + "_" + route.targetPartnerArtMeshId + "_Glue";
+                    creations.add(new PlannedGlueCreation(name, drawableA, drawableB, nextBindings));
+                    changedWeightCount += nextBindings.size();
                 }
             }
+
+            affectedExistingGlueIds.sort(String::compareTo);
+            return new TransferPlan(
+                    matched,
+                    unmatched,
+                    List.copyOf(unmatchedSample),
+                    unmatchedTruncated,
+                    List.copyOf(affectedExistingGlueIds),
+                    List.copyOf(updates),
+                    List.copyOf(creations),
+                    totalResultBindings,
+                    changedWeightCount);
         }
-
-        // Optional post-transfer cleanup over selected target vertices.
-        if (request.cleanup().isPresent()) {
-            SkinningWeightCleaner.applyInMemoryCleanupToTransfer(
-                    routes,
-                    plannedByRoute,
-                    selectedTargetVertices,
-                    request.cleanup().get());
-        }
-
-        // Convert planned maps back into GlueVertexBinding lists and compute diffs.
-        final ArrayList<PlannedGlueUpdate> updates = new ArrayList<>();
-        final ArrayList<PlannedGlueCreation> creations = new ArrayList<>();
-        final ArrayList<String> affectedExistingGlueIds = new ArrayList<>();
-        int totalResultBindings = 0;
-        int changedWeightCount = 0;
-
-        for (int r = 0; r < routes.size(); r++) {
-            final GlueRoute route = routes.get(r);
-            final List<GlueVertexBinding> nextBindings = toSortedBindings(plannedByRoute.get(r), route.targetOnSideA);
-            totalResultBindings += nextBindings.size();
-            if (route.targetGlue != null) {
-                final List<GlueVertexBinding> prevBindings = route.targetGlue.vertexBindings();
-                final int diffCount = SkinningWeightCleaner.countBindingDifferences(prevBindings, nextBindings);
-                if (diffCount > 0) {
-                    updates.add(new PlannedGlueUpdate(route.targetGlue.id().value(), nextBindings));
-                    affectedExistingGlueIds.add(route.targetGlue.id().value());
-                    changedWeightCount += diffCount;
-                }
-            } else if (!nextBindings.isEmpty()) {
-                final ArtMeshId drawableA = route.targetOnSideA
-                        ? new ArtMeshId(request.targetArtMeshId())
-                        : new ArtMeshId(route.targetPartnerArtMeshId);
-                final ArtMeshId drawableB = route.targetOnSideA
-                        ? new ArtMeshId(route.targetPartnerArtMeshId)
-                        : new ArtMeshId(request.targetArtMeshId());
-                final String name = request.targetArtMeshId() + "_" + route.targetPartnerArtMeshId + "_Glue";
-                creations.add(new PlannedGlueCreation(name, drawableA, drawableB, nextBindings));
-                changedWeightCount += nextBindings.size();
-            }
-        }
-
-        affectedExistingGlueIds.sort(String::compareTo);
-        return new TransferPlan(
-                matched,
-                unmatched,
-                List.copyOf(unmatchedSample),
-                unmatchedTruncated,
-                List.copyOf(affectedExistingGlueIds),
-                List.copyOf(updates),
-                List.copyOf(creations),
-                totalResultBindings,
-                changedWeightCount);
     }
 
     private static VertexWeightSample interpolateSample(
@@ -608,9 +627,15 @@ final class SkinningWeightTransferEngine {
         return result;
     }
 
-    private static Map<Integer, VertexWeightSample> indexSourceBindings(final Glue glue, final boolean onSideA) {
+    private static List<GlueVertexBinding> readGlueBindings(
+            final Map<GlueId, List<GlueVertexBinding>> cache, final Glue glue) {
+        return cache.computeIfAbsent(glue.id(), ignored -> List.copyOf(glue.vertexBindings()));
+    }
+
+    private static Map<Integer, VertexWeightSample> indexSourceBindings(
+            final List<GlueVertexBinding> bindings, final boolean onSideA) {
         final HashMap<Integer, VertexWeightSample> map = new HashMap<>();
-        for (final GlueVertexBinding binding : glue.vertexBindings()) {
+        for (final GlueVertexBinding binding : bindings) {
             final int selfIdx = onSideA ? binding.vertexIndexA() : binding.vertexIndexB();
             final int partnerIdx = onSideA ? binding.vertexIndexB() : binding.vertexIndexA();
             final float selfW = onSideA ? binding.weightA() : binding.weightB();
@@ -623,9 +648,10 @@ final class SkinningWeightTransferEngine {
         return map;
     }
 
-    private static Map<Integer, GlueVertexBinding> indexExistingTargetBindings(final Glue glue, final boolean onSideA) {
+    private static Map<Integer, GlueVertexBinding> indexExistingTargetBindings(
+            final List<GlueVertexBinding> bindings, final boolean onSideA) {
         final HashMap<Integer, GlueVertexBinding> map = new HashMap<>();
-        for (final GlueVertexBinding binding : glue.vertexBindings()) {
+        for (final GlueVertexBinding binding : bindings) {
             final int selfIdx = onSideA ? binding.vertexIndexA() : binding.vertexIndexB();
             map.putIfAbsent(selfIdx, binding);
         }

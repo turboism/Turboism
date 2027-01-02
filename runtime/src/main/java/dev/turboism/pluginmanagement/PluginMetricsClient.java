@@ -3,14 +3,16 @@ package dev.turboism.pluginmanagement;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import dev.turboism.internal.TurboismEndpoints;
-import dev.turboism.runtime.json.RuntimeJson;
+import dev.turboism.delivery.http.HttpBoundedBodies;
+import dev.turboism.delivery.http.HttpConnectionFactory;
+import dev.turboism.delivery.http.HttpSecurityDefaults;
+import dev.turboism.pluginmanagement.update.CatalogDocumentFetcher;
+import dev.turboism.pluginmanagement.update.PluginJsonSupport;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URI;
-import java.net.URLConnection;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -31,11 +33,11 @@ import java.util.regex.Pattern;
 public final class PluginMetricsClient {
 
     /** Metrics uri. */
-    public static final URI METRICS_URI = URI.create(TurboismEndpoints.PLUGIN_METRICS_URL);
+    public static final URI METRICS_URI = CatalogDocumentFetcher.METRICS_URI;
     /** Download uri. */
-    public static final URI DOWNLOAD_URI = URI.create(TurboismEndpoints.PLUGIN_METRICS_DOWNLOAD_URL);
+    public static final URI DOWNLOAD_URI = CatalogDocumentFetcher.METRICS_DOWNLOAD_URI;
     /** Like uri. */
-    public static final URI LIKE_URI = URI.create(TurboismEndpoints.PLUGIN_METRICS_LIKE_URL);
+    public static final URI LIKE_URI = CatalogDocumentFetcher.METRICS_LIKE_URI;
 
     static final String CLIENT_ID_HEADER = "X-Turboism-Client-Id";
     private static final String CLIENT_ID_FILENAME = "plugin-metrics-client-id";
@@ -52,7 +54,7 @@ public final class PluginMetricsClient {
     private static final int MAX_RESPONSE_BYTES = 1024 * 1024;
     private static final long THOUSAND_THRESHOLD = 1_000L;
     private static final long MILLION_THRESHOLD = 1_000_000L;
-    private static final ObjectMapper JSON = RuntimeJson.strict();
+    private static final ObjectMapper JSON = PluginJsonSupport.strict();
 
     /**
      * Aggregate download and like counts for one plugin.
@@ -97,35 +99,14 @@ public final class PluginMetricsClient {
      */
     public record LikeToggleResult(String pluginId, boolean liked, long downloads, long likes) {}
 
-    /** Pluggable HTTP connection factory used by unit tests. */
-    @FunctionalInterface
-    public interface ConnectionFactory {
-        /**
-         * Opens an unconnected HTTP connection for one metrics endpoint.
-         *
-         * @param uri absolute endpoint URI
-         * @return an HTTP connection that the client configures and executes
-         * @throws IOException if the connection cannot be created
-         */
-        HttpURLConnection open(URI uri) throws IOException;
-    }
-
-    private static final ConnectionFactory DEFAULT_CONNECTION_FACTORY = uri -> {
-        final URLConnection opened = uri.toURL().openConnection();
-        if (!(opened instanceof HttpURLConnection http)) {
-            throw new IOException("URI did not open an HttpURLConnection: " + uri);
-        }
-        return http;
-    };
-
     private final URI metricsUri;
     private final URI downloadUri;
     private final URI likeUri;
-    private final ConnectionFactory connectionFactory;
+    private final HttpConnectionFactory connectionFactory;
 
     /** Creates a metrics client targeting the canonical Turboism directory endpoints. */
     public PluginMetricsClient() {
-        this(METRICS_URI, DOWNLOAD_URI, LIKE_URI, DEFAULT_CONNECTION_FACTORY);
+        this(METRICS_URI, DOWNLOAD_URI, LIKE_URI, HttpConnectionFactory.defaultFactory());
     }
 
     /**
@@ -137,7 +118,10 @@ public final class PluginMetricsClient {
      * @param connectionFactory the connection factory
      */
     public PluginMetricsClient(
-            final URI metricsUri, final URI downloadUri, final URI likeUri, final ConnectionFactory connectionFactory) {
+            final URI metricsUri,
+            final URI downloadUri,
+            final URI likeUri,
+            final HttpConnectionFactory connectionFactory) {
         this.metricsUri = Objects.requireNonNull(metricsUri, "metricsUri");
         this.downloadUri = Objects.requireNonNull(downloadUri, "downloadUri");
         this.likeUri = Objects.requireNonNull(likeUri, "likeUri");
@@ -308,9 +292,7 @@ public final class PluginMetricsClient {
     private HttpURLConnection openConnection(final URI uri, final String method, final String clientId)
             throws IOException {
         final HttpURLConnection conn = connectionFactory.open(uri);
-        conn.setRequestMethod(method);
-        conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
-        conn.setReadTimeout(READ_TIMEOUT_MS);
+        HttpSecurityDefaults.configure(conn, method, CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS);
         conn.setRequestProperty("Accept", JSON_CONTENT_TYPE);
         if (clientId != null && !clientId.isBlank()) {
             conn.setRequestProperty(CLIENT_ID_HEADER, clientId);
@@ -330,11 +312,7 @@ public final class PluginMetricsClient {
 
     private static byte[] readBoundedResponse(final HttpURLConnection conn) throws IOException {
         try (InputStream in = conn.getInputStream()) {
-            final byte[] bytes = in.readNBytes(MAX_RESPONSE_BYTES + 1);
-            if (bytes.length > MAX_RESPONSE_BYTES) {
-                throw new IOException("Metrics response exceeded byte limit");
-            }
-            return bytes;
+            return HttpBoundedBodies.readBoundedSimple(in, MAX_RESPONSE_BYTES, "Metrics response exceeded byte limit");
         }
     }
 }
