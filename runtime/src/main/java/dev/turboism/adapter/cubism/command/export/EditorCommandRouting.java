@@ -181,6 +181,41 @@ public final class EditorCommandRouting {
     }
 
     /**
+     * Reports whether a file command executes I/O, parsing, and encoding off the Swing EDT,
+     * bracketing only host access via {@code EdtDispatch}.
+     *
+     * @param command the file command
+     * @return {@code true} when the command must bypass the outer EDT wrapper
+     */
+    public static boolean isOffEdtFileCommand(final EditorFileCommand command) {
+        return switch (command) {
+            case OPEN,
+                    REIMPORT_PSD,
+                    IMPORT_MOTION,
+                    EXPORT_MOTION,
+                    EXPORT_MODEL_PART_PACKAGE,
+                    IMPORT_MODEL_PART_PACKAGE,
+                    EXPORT_PNG_SEQUENCE,
+                    EXPORT_EMBEDDED_MODEL -> true;
+            default -> false;
+        };
+    }
+
+    /**
+     * Reports whether a parameterized command executes path admission and encoding off the Swing
+     * EDT, bracketing only host rendering via {@code EdtDispatch}.
+     *
+     * @param command the parameterized command
+     * @return {@code true} when the command must bypass the outer EDT wrapper
+     */
+    public static boolean isOffEdtParameterizedCommand(final EditorParameterizedCommand command) {
+        return switch (command) {
+            case EXPORT_MODEL_AS_PNG, EXPORT_MODEL_AS_PSD -> true;
+            default -> false;
+        };
+    }
+
+    /**
      * Maps a file command to its {@link ExportLifecycleEvent.Kind}, or {@code null} if not an export.
      *
      * @param command the file command

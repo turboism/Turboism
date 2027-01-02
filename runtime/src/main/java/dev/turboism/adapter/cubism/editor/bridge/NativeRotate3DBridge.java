@@ -97,10 +97,10 @@ public final class NativeRotate3DBridge {
             modelGuard.requireCurrent(identity, model);
             final TargetSource target = resolveTargetSource(resolver, modelSource, binding.targetId());
             final Object paramGuid0 = binding.xParameterId() == null
-                    ? null
+                    ? resolveUninitializedParameterGuid(resolver)
                     : NativeExtensionBridgeSupport.resolveParameterGuid(resolver, model, binding.xParameterId());
             final Object paramGuid1 = binding.yParameterId() == null
-                    ? null
+                    ? resolveUninitializedParameterGuid(resolver)
                     : NativeExtensionBridgeSupport.resolveParameterGuid(resolver, model, binding.yParameterId());
             final Object completePack = NativeExtensionBridgeSupport.resolveCompletePack(
                     resolver, "Editor modeling context for 3D Rotation is unavailable.");
@@ -197,10 +197,12 @@ public final class NativeRotate3DBridge {
                                                 .invoke(ext, nativeFilter));
                                 NativeExtensionBridgeSupport.attachExtensionIfCreated(
                                         resolver, target.source(), createdExtension[0]);
-                                NativeExtensionBridgeSupport.withHandles(
-                                        resolver,
-                                        h -> h.rotate3dExtensionResetDepthBuffer()
-                                                .invoke(ext));
+                                if (binding.resetDepthBuffer()) {
+                                    NativeExtensionBridgeSupport.withHandles(
+                                            resolver,
+                                            h -> h.rotate3dExtensionResetDepthBuffer()
+                                                    .invoke(ext));
+                                }
                                 NativeExtensionBridgeSupport.withHandles(
                                         resolver,
                                         h -> h.rotate3dExtensionUpdateKeyforms().invoke(ext, completePack));
@@ -388,6 +390,20 @@ public final class NativeRotate3DBridge {
             }
         }
         throw new NoSuchElementException("3D Rotation target not found: " + targetId);
+    }
+
+    private static Object resolveUninitializedParameterGuid(final VerifiedMemberResolver resolver) {
+        final Object companion = NativeExtensionBridgeSupport.withHandles(
+                resolver, h -> h.parameterGuidCompanion().readStatic());
+        if (companion == null) {
+            throw new IllegalStateException("Native CParameterGuid companion is unavailable.");
+        }
+        final Object sentinel = NativeExtensionBridgeSupport.withHandles(
+                resolver, h -> h.parameterGuidNotInitialized().invoke(companion));
+        if (sentinel == null) {
+            throw new IllegalStateException("Native uninitialized CParameterGuid sentinel is unavailable.");
+        }
+        return sentinel;
     }
 
     private static Object toNativeMethod(final VerifiedMemberResolver resolver, final Rotate3DMethod method) {
