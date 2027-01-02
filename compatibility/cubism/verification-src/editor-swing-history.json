@@ -10828,7 +10828,7 @@
     },
     {
       "base": {
-        "alias": "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-b.slot-3.opaque",
+        "alias": "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-b.slot-3.before",
         "kind": "field",
         "ownerInternalName": "jp/live2d/cubism/f/B",
         "memberName": "d",
@@ -10858,7 +10858,7 @@
     },
     {
       "base": {
-        "alias": "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-b.slot-4.opaque",
+        "alias": "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-b.slot-4.after",
         "kind": "field",
         "ownerInternalName": "jp/live2d/cubism/f/B",
         "memberName": "e",
@@ -19105,6 +19105,66 @@
           "id": "cubism.mapping.v5_0_00.editor_swing_history.method.summary_basic_morph_point_count"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-swing-history.summary.i-color.get-color",
+        "kind": "method",
+        "ownerInternalName": "jp/noids/design/color/IColor",
+        "memberName": "getColor",
+        "descriptor": "(Ljp/noids/framework/range/b;)Ljp/live2d/type_editor/LDColor;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_swing_history.method.summary_i_color_get_color"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-swing-history.legacy-ui.point-shape-fill.get-stroke-color",
+        "kind": "method",
+        "ownerInternalName": "jp/noids/model3Dp/parts/draw/data/DDPointShapeFill",
+        "memberName": "getStrokeColor",
+        "descriptor": "()Ljp/noids/design/color/IColor;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_swing_history.method.legacy_ui_point_shape_fill_get_stroke_color"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -19685,7 +19745,9 @@
         632,
         633,
         634,
-        635
+        635,
+        636,
+        637
       ]
     },
     {
@@ -20265,7 +20327,9 @@
         632,
         633,
         634,
-        635
+        635,
+        636,
+        637
       ]
     },
     {
@@ -20846,7 +20910,9 @@
         632,
         633,
         634,
-        635
+        635,
+        636,
+        637
       ]
     },
     {
@@ -21427,7 +21493,9 @@
         632,
         633,
         634,
-        635
+        635,
+        636,
+        637
       ]
     },
     {
@@ -22008,7 +22076,9 @@
         632,
         633,
         634,
-        635
+        635,
+        636,
+        637
       ]
     },
     {
@@ -22589,7 +22659,9 @@
         632,
         633,
         634,
-        635
+        635,
+        636,
+        637
       ]
     },
     {
@@ -23174,7 +23246,9 @@
         632,
         633,
         634,
-        635
+        635,
+        636,
+        637
       ]
     }
   ],
