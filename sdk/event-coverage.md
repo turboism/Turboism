@@ -79,9 +79,19 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
 - `sdk.cubism.event.PhysicsSettingsLifecycleEvent` — physics-settings document
   replacement and simulator configuration writes (`REPLACE`, `APPLY_PRESET`,
   `ADJUST_OUTPUT_SCALE`, `IMPORT_JSON`, `RESET_CALCULATION_FPS`,
-  `CLEAN_INVALID_PARAMETERS`, `SIMULATE_TRANSIENT`); the observation phases require
+  `CLEAN_INVALID_PARAMETERS`, `SIMULATE_TRANSIENT`, `SIMULATE` when
+  `applyToLiveOutputs == true`); the observation phases require
   `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
   requires `turboism.cubism.physics-settings.intercept`.
+- `sdk.cubism.modeling.PhysicsSimulatorLifecycleEvent` — physics simulator preset
+  store, cursor tracking, parameter reset, scene-blending playlist, random-pose,
+  and window lifecycle mutations (`CREATE_PRESET`, `UPDATE_PRESET`,
+  `RENAME_PRESET`, `DELETE_PRESET`, `IMPORT_PRESETS_XML`, `RESET_PRESETS`,
+  `REPLACE_CURSOR_TRACKING_SETTINGS`, `RESET_PARAMETERS_TO_DEFAULT`,
+  `MANAGE_PLAYLISTS`, `UPDATE_RANDOM_POSE_CONFIG`, `EXECUTE_RANDOM_POSE`,
+  `OPEN_WINDOW`, `CLOSE_WINDOW`, `CONFIGURE_WINDOW`); the observation phases
+  require `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
+  requires `turboism.cubism.physics-simulator.intercept`.
 - `sdk.cubism.event.PhysicsBakeLifecycleEvent` — synchronous (`SYNC`) and
   event-driven asynchronous (`ASYNC`) physics baking into animation timelines;
   the observation phases require `turboism.cubism.model.observe` and the
@@ -288,20 +298,20 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
 ## Synchronous delivery contracts vs asynchronous observations
 
 Every concrete SDK `TurboismEvent` declares its authoritative delivery mode via
-`@TurboismEvent.Delivery(TurboismEvent.DeliveryMode)` (94 synchronous types and
-132 asynchronous types). `EventThreadAffinity.UI` is strictly rejected — at
+`@TurboismEvent.Delivery(TurboismEvent.DeliveryMode)` (96 synchronous types and
+134 asynchronous types). `EventThreadAffinity.UI` is strictly rejected — at
 compile time and across all runtime subscription entrypoints — for every
 synchronous event and for any supertype or sealed family root containing
 synchronous subtypes.
 
-- **Synchronous intercept (`SYNCHRONOUS_INTERCEPT`, 49 types)**:
+- **Synchronous intercept (`SYNCHRONOUS_INTERCEPT`, 50 types)**:
   The 13 object-state `Before` families (`ParameterValueEvent`,
   `PartOpacityEvent`, `PartNameEvent`, `DrawableOpacityEvent`,
   `DrawableVisibilityEvent`, `DrawableLockEvent`, `DrawableGeometryEvent`,
   `DeformerOpacityEvent`, `DeformerVisibilityEvent`, `DeformerLockEvent`,
   `WarpDeformerGridEvent`, `RotationDeformerBaseAngleEvent`, and
   `RotationDeformerFormEvent`), `PluginConfigChangedEvent.Before`, and the
-  35 pre-veto states (`ProjectFileLifecycleEvent.BeforeVeto`,
+  36 pre-veto states (`ProjectFileLifecycleEvent.BeforeVeto`,
   `EditorExitEvent.BeforeVeto`, `ActionInvocationEvent.BeforeVeto`,
   `BackupLifecycleEvent.BeforeVeto`, `DocumentArchiveLifecycleEvent.BeforeVeto`,
   `ExportLifecycleEvent.BeforeVeto`,
@@ -315,6 +325,7 @@ synchronous subtypes.
   `ModelObjectLifecycleEvent.BeforeVeto`,
   `AuthoringTransactionLifecycleEvent.BeforeVeto`,
   `PhysicsSettingsLifecycleEvent.BeforeVeto`,
+  `PhysicsSimulatorLifecycleEvent.BeforeVeto`,
   `PhysicsBakeLifecycleEvent.BeforeVeto`,
   `ModelTemplateLifecycleEvent.BeforeVeto`,
   `MeshEditLifecycleEvent.BeforeVeto`,
@@ -344,7 +355,7 @@ synchronous subtypes.
   via `publishRuntimeSync` so both Java and Python subscribers complete before
   editor exit or file operations settle, with bounded timeout and
   shutdown/unload deadlock protection for Python callbacks.
-- **Synchronous read-only observations (`SYNCHRONOUS_OBSERVATION`, 39 types)**:
+- **Synchronous read-only observations (`SYNCHRONOUS_OBSERVATION`, 40 types)**:
   Immutable observational `Before` records — `ActionInvocationEvent.Before`,
   `AnimationParameterBookmarkLifecycleEvent.Before`,
   `AnimationParameterGroupLifecycleEvent.Before`,
@@ -368,6 +379,7 @@ synchronous subtypes.
   `OwViewerLifecycleEvent.Before`, `ParameterControllerLifecycleEvent.Before`,
   `ParameterStructureLifecycleEvent.Before`,
   `PhysicsBakeLifecycleEvent.Before`, `PhysicsSettingsLifecycleEvent.Before`,
+  `PhysicsSimulatorLifecycleEvent.Before`,
   `PluginLifecycleEvent.Before`, `ProjectDocumentLifecycleEvent.Before`,
   `PsdTextureReplaceLifecycleEvent.Before`,
   `ShapeCopyPasteLifecycleEvent.Before`,
@@ -378,7 +390,7 @@ synchronous subtypes.
   delivered one-way asynchronously with slow-delivery telemetry for Python
   subscribers to avoid blocking the host UI. Subscribers cannot veto or mutate
   the operation through them.
-- **Asynchronous observations (`ASYNC`, 132 types)**:
+- **Asynchronous observations (`ASYNC`, 134 types)**:
   All remaining `On`, `After`, `Failed`, and single-point fact/telemetry events are
   queued through the per-owner asynchronous mailbox. Java plugins support both
   `EventThreadAffinity.ASYNC` and `EventThreadAffinity.UI`, whereas
@@ -388,7 +400,7 @@ synchronous subtypes.
   `UnsupportedOperationException`); marshal UI or authoring work via
   `UiScheduler.runOnUiThread` or `AuthoringTransactionService`.
 
-- For the 35 `BeforeVeto` states: `ProjectFileLifecycleEvent.BeforeVeto` covers
+- For the 36 `BeforeVeto` states: `ProjectFileLifecycleEvent.BeforeVeto` covers
   model and animation project-file operations (`ProjectFileOperation`) before
   host execution; `EditorExitEvent.BeforeVeto` covers Cubism Editor exit
   requests before shutdown proceeds; `ActionInvocationEvent.BeforeVeto` covers
@@ -431,7 +443,13 @@ synchronous subtypes.
   (rollback and recovery are never vetoable);
   `PhysicsSettingsLifecycleEvent.BeforeVeto` covers `REPLACE`, `APPLY_PRESET`,
   `ADJUST_OUTPUT_SCALE`, `IMPORT_JSON`, `RESET_CALCULATION_FPS`,
-  `CLEAN_INVALID_PARAMETERS`, and `SIMULATE_TRANSIENT`; `PhysicsBakeLifecycleEvent.BeforeVeto` covers `SYNC` and `ASYNC`
+  `CLEAN_INVALID_PARAMETERS`, `SIMULATE_TRANSIENT`, and `SIMULATE` (when
+  `applyToLiveOutputs == true`); `PhysicsSimulatorLifecycleEvent.BeforeVeto`
+  covers `CREATE_PRESET`, `UPDATE_PRESET`, `RENAME_PRESET`, `DELETE_PRESET`,
+  `IMPORT_PRESETS_XML`, `RESET_PRESETS`, `REPLACE_CURSOR_TRACKING_SETTINGS`,
+  `RESET_PARAMETERS_TO_DEFAULT`, `MANAGE_PLAYLISTS`,
+  `UPDATE_RANDOM_POSE_CONFIG`, `EXECUTE_RANDOM_POSE`, `OPEN_WINDOW`,
+  `CLOSE_WINDOW`, and `CONFIGURE_WINDOW`; `PhysicsBakeLifecycleEvent.BeforeVeto` covers `SYNC` and `ASYNC`
   physics bake start (cleanup and failure recovery are never vetoable);
   `ModelTemplateLifecycleEvent.BeforeVeto` covers `CREATE`, `IMPORT`, `DELETE`,
   `APPLY`, and `APPLY_FILE`; `MeshEditLifecycleEvent.BeforeVeto` covers `ADD_POINTS`,
@@ -502,6 +520,7 @@ synchronous subtypes.
   `turboism.cubism.model-object.intercept`,
   `turboism.cubism.authoring-transaction.intercept`,
   `turboism.cubism.physics-settings.intercept`,
+  `turboism.cubism.physics-simulator.intercept`,
   `turboism.cubism.physics-bake.intercept`,
   `turboism.cubism.model-template.intercept`,
   `turboism.cubism.mesh-edit.intercept`,

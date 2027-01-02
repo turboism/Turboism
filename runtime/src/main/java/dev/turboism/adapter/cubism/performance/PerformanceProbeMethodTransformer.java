@@ -1,9 +1,9 @@
 package dev.turboism.adapter.cubism.performance;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.core.runtime.work.ResilientListenerSet;
 import dev.turboism.mapping.verification.BytecodeContractTable;
-import java.lang.instrument.ClassFileTransformer;
 import java.net.URI;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
@@ -11,6 +11,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.objectweb.asm.ClassReader;
@@ -34,7 +35,7 @@ import org.objectweb.asm.Opcodes;
  * report can prove exactly what was modified. The transformer is called concurrently by
  * the JVM and keeps its counters and digests in concurrent maps.</p>
  */
-public final class PerformanceProbeMethodTransformer implements ClassFileTransformer {
+public final class PerformanceProbeMethodTransformer implements TargetedClassFileTransformer {
 
     private static final String CONTRACT_ID = "performance-probe";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
@@ -62,6 +63,11 @@ public final class PerformanceProbeMethodTransformer implements ClassFileTransfo
                 : expectedArtifact.toAbsolutePath().normalize();
         this.targets = List.copyOf(targets);
         this.targets.forEach(target -> matches.put(target, new AtomicInteger()));
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return targets.stream().map(Target::ownerInternalName).collect(java.util.stream.Collectors.toUnmodifiableSet());
     }
 
     @Override
