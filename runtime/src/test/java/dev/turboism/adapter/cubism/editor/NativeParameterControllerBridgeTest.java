@@ -1616,10 +1616,10 @@ final class NativeParameterControllerBridgeTest {
                     "countPreviewCachedFrames",
                     "(L" + EditorTestFixtures.internal(FakeScene.class) + ";Ljava/lang/Object;)I"));
             selectors.add(EditorTestFixtures.method(
-                    "cubism.editor-model.param-ctrl-bake-utils.refresh-preview-cache",
+                    "cubism.editor-model.param-ctrl-bake-utils.refresh-preview-cache-frame",
                     FakeBakeUtils.class,
-                    "refreshPreviewCache",
-                    "(Ljava/lang/Object;)Z"));
+                    "refreshPreviewCacheFrame",
+                    "(Ljava/lang/Object;I)Ljava/lang/Object;"));
             selectors.add(dev.turboism.mapping.verification.StaticSelector.field(
                     "cubism.editor-model.editor-window-holder.instance",
                     EditorTestFixtures.internal(FakeBakeUtils.class),
@@ -1637,6 +1637,15 @@ final class NativeParameterControllerBridgeTest {
                     FakeScene.class,
                     "sceneInstances",
                     "()Ljava/util/List;"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.scene-source.movie-info",
+                    FakeScene.class,
+                    "movieInfo",
+                    "()L" + EditorTestFixtures.internal(FakeMovieInfo.class) + ";"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.movie-info.workspace-start", FakeMovieInfo.class, "workspaceStart", "()I"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.movie-info.workspace-end", FakeMovieInfo.class, "workspaceEnd", "()I"));
             selectors.add(dev.turboism.mapping.verification.StaticSelector.field(
                     "cubism.editor-model.param-ctrl-json-serializer.companion",
                     EditorTestFixtures.internal(FakeBakeUtils.class),
@@ -1875,9 +1884,23 @@ final class NativeParameterControllerBridgeTest {
         }
     }
 
+    public static final class FakeMovieInfo {
+        int workspaceStart = 0;
+        int workspaceEnd = 5;
+
+        public int workspaceStart() {
+            return workspaceStart;
+        }
+
+        public int workspaceEnd() {
+            return workspaceEnd;
+        }
+    }
+
     public static final class FakeScene {
         final Object root;
         final FakeCalcOrderSet calcOrderSet;
+        final FakeMovieInfo movieInfo = new FakeMovieInfo();
 
         FakeScene(final Object root, final FakeCalcOrderSet calcOrderSet) {
             this.root = root;
@@ -1894,6 +1917,10 @@ final class NativeParameterControllerBridgeTest {
 
         public List<Object> sceneInstances() {
             return List.of("scene-instance-1");
+        }
+
+        public FakeMovieInfo movieInfo() {
+            return movieInfo;
         }
 
         public FakeCalcOrderSet calcOrderSet() {
@@ -2616,9 +2643,9 @@ final class NativeParameterControllerBridgeTest {
             return 1;
         }
 
-        public boolean refreshPreviewCache(final Object sceneInstance) {
+        public Object refreshPreviewCacheFrame(final Object sceneInstance, final int frame) {
             refreshPreviewCacheCalls++;
-            return true;
+            return new Object();
         }
 
         public Object activeFrame() {

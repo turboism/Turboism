@@ -816,7 +816,8 @@ public final class VerifiedEditorCommandAdapter
             if (operations == null) {
                 return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.commandId());
             }
-            if (command.command() == EditorFileCommand.REIMPORT_PSD
+            if (command.command() == EditorFileCommand.OPEN
+                    || command.command() == EditorFileCommand.REIMPORT_PSD
                     || command.command() == EditorFileCommand.IMPORT_MOTION
                     || command.command() == EditorFileCommand.EXPORT_MODEL_PART_PACKAGE
                     || command.command() == EditorFileCommand.IMPORT_MODEL_PART_PACKAGE
@@ -824,11 +825,11 @@ public final class VerifiedEditorCommandAdapter
                     || command.command() == EditorFileCommand.EXPORT_EMBEDDED_MODEL
                     || command.command() == EditorFileCommand.EXPORT_AS_TEMPLATE
                     || command.command() == EditorFileCommand.MODELING_TEMPLATE) {
+                // These commands keep I/O, parsing, and encoding off-EDT, bracketing only host access via EdtDispatch.
                 return operations.execute(command);
             }
             if (command.command() == EditorFileCommand.EXPORT_VIDEO) {
-                final VerifiedEditorFileCommandOperations.VideoRenderStaging staging =
-                        operations.renderVideoFramesOnEdt(command);
+                final var staging = operations.renderVideoFramesOnEdt(command);
                 if (staging.immediateResult() != null) {
                     return staging.immediateResult();
                 }
