@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor.timeline.bake;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -19,13 +20,30 @@ public final class RangeScopedCurveBakeSupport {
     private RangeScopedCurveBakeSupport() {}
 
     /**
-     * Summary of existing keyframes strictly outside a bake range {@code [minFrame, maxFrame]}.
+     * Summary of existing keyframes relative to a bake range {@code [minFrame, maxFrame]}.
      *
      * @param hasBefore whether at least one keyframe exists before {@code minFrame}
      * @param hasAfter whether at least one keyframe exists after {@code maxFrame}
      * @param preservedFrames immutable set of all keyframe indices strictly outside the bake range
+     * @param inRangeExistingFrames unmodifiable set of existing keyframe indices within
+     *     {@code [minFrame, maxFrame]}, or {@code null} when {@code attrKeyFrames} did not return
+     *     an {@code int[]} array and callers must fall back to frame-by-frame clearing
      */
-    public record OutOfRangeKeyframes(boolean hasBefore, boolean hasAfter, Set<Integer> preservedFrames) {
+    public record OutOfRangeKeyframes(
+            boolean hasBefore, boolean hasAfter, Set<Integer> preservedFrames, Set<Integer> inRangeExistingFrames) {
+        /**
+         * Creates a summary without sparse in-range keyframe data, forcing frame-by-frame fallback
+         * during range clearing.
+         *
+         * @param hasBefore whether at least one keyframe exists before {@code minFrame}
+         * @param hasAfter whether at least one keyframe exists after {@code maxFrame}
+         * @param preservedFrames immutable set of all keyframe indices strictly outside the bake range
+         */
+        public OutOfRangeKeyframes(
+                final boolean hasBefore, final boolean hasAfter, final Set<Integer> preservedFrames) {
+            this(hasBefore, hasAfter, preservedFrames, null);
+        }
+
         /**
          * Returns whether any keyframes exist strictly outside the bake range.
          *
@@ -303,22 +321,24 @@ public final class RangeScopedCurveBakeSupport {
     }
 
     /**
-     * Inspects existing keyframes on {@code nativeAttr} and classifies those strictly outside
-     * {@code [minFrame, maxFrame]}.
+     * Inspects existing keyframes on {@code nativeAttr} and classifies those strictly outside and
+     * inside {@code [minFrame, maxFrame]}.
      *
      * @param host host-bridge seam
      * @param nativeAttr native attribute object
      * @param minFrame inclusive start frame of the bake range
      * @param maxFrame inclusive end frame of the bake range
-     * @return summary of out-of-range keyframes
+     * @return summary of out-of-range and in-range existing keyframes
      */
     public static OutOfRangeKeyframes inspectOutOfRangeKeyframesOnEdt(
             final CurveBakeHost host, final Object nativeAttr, final int minFrame, final int maxFrame) {
         boolean hasBefore = false;
         boolean hasAfter = false;
         final Set<Integer> preserved = new LinkedHashSet<>();
+        final Set<Integer> inRange;
         final Object rawExistingFrames = host.attrKeyFrames(nativeAttr);
         if (rawExistingFrames instanceof int[] existingFrames) {
+            final Set<Integer> collectedInRange = new LinkedHashSet<>();
             for (final int frame : existingFrames) {
                 if (frame < minFrame) {
                     hasBefore = true;
@@ -326,10 +346,15 @@ public final class RangeScopedCurveBakeSupport {
                 } else if (frame > maxFrame) {
                     hasAfter = true;
                     preserved.add(frame);
+                } else {
+                    collectedInRange.add(frame);
                 }
             }
+            inRange = Collections.unmodifiableSet(collectedInRange);
+        } else {
+            inRange = null;
         }
-        return new OutOfRangeKeyframes(hasBefore, hasAfter, Set.copyOf(preserved));
+        return new OutOfRangeKeyframes(hasBefore, hasAfter, Set.copyOf(preserved), inRange);
     }
 
     /**
@@ -344,8 +369,8 @@ public final class RangeScopedCurveBakeSupport {
      * @param bakedKeyframes ordered map of baked frame indices to values
      * @param fitCurve whether to run native Bezier curve optimization
      * @param seqCompanion optional pre-resolved {@code CMutableSequence.Companion}
-     * @param hasOutOfRangeBefore whether keyframes exist strictly before {@code bakeStart}
-     * @param hasOutOfRangeAfter whether keyframes exist strictly after {@code bakeEnd}
+     * @param outOfRange pre-inspected keyframe summary for {@code [bakeStart, bakeEnd]}, or
+     *     {@code null} to assume no out-of-range keyframes and fall back to frame-by-frame clearing
      */
     public static void applyRangeScopedBakedCurveOnEdt(
             final CurveBakeHost host,
@@ -356,10 +381,13 @@ public final class RangeScopedCurveBakeSupport {
             final Map<Integer, Double> bakedKeyframes,
             final boolean fitCurve,
             final Object seqCompanion,
-            final boolean hasOutOfRangeBefore,
-            final boolean hasOutOfRangeAfter) {
+            final OutOfRangeKeyframes outOfRange) {
+        final boolean hasOutOfRangeBefore = outOfRange != null && outOfRange.hasBefore();
+        final boolean hasOutOfRangeAfter = outOfRange != null && outOfRange.hasAfter();
+        final Set<Integer> inRangeExistingFrames = outOfRange != null ? outOfRange.inRangeExistingFrames() : null;
         if (!host.isMutableSequence(valueData)) {
-            applyRangeScopedAttrFallbackOnEdt(host, nativeAttr, bakeStart, bakeEnd, bakedKeyframes);
+            applyRangeScopedAttrFallbackOnEdt(
+                    host, nativeAttr, bakeStart, bakeEnd, bakedKeyframes, inRangeExistingFrames);
             return;
         }
         if (!fitCurve) {
@@ -371,7 +399,8 @@ public final class RangeScopedCurveBakeSupport {
                     bakeEnd,
                     bakedKeyframes,
                     hasOutOfRangeBefore,
-                    hasOutOfRangeAfter);
+                    hasOutOfRangeAfter,
+                    inRangeExistingFrames);
             return;
         }
         final Object companion = seqCompanion != null ? seqCompanion : host.readMutableSequenceCompanion();
@@ -384,7 +413,8 @@ public final class RangeScopedCurveBakeSupport {
                     bakeEnd,
                     bakedKeyframes,
                     hasOutOfRangeBefore,
-                    hasOutOfRangeAfter);
+                    hasOutOfRangeAfter,
+                    inRangeExistingFrames);
             return;
         }
         if (hasOutOfRangeBefore || hasOutOfRangeAfter) {
@@ -397,7 +427,8 @@ public final class RangeScopedCurveBakeSupport {
                         bakeEnd,
                         bakedKeyframes,
                         hasOutOfRangeBefore,
-                        hasOutOfRangeAfter);
+                        hasOutOfRangeAfter,
+                        inRangeExistingFrames);
                 return;
             }
             final BoundaryHandleSnapshot startPrevSnapshot =
@@ -406,7 +437,7 @@ public final class RangeScopedCurveBakeSupport {
                     hasOutOfRangeAfter ? snapshotBezierHandleOnEdt(host, valueData, bakeEnd, false) : null;
             final Object endOutgoingCurveType =
                     hasOutOfRangeAfter ? host.mutableSequenceCurveType(valueData, bakeEnd) : null;
-            clearSequenceRangeOnEdt(host, nativeAttr, valueData, bakeStart, bakeEnd);
+            clearSequenceRangeOnEdt(host, nativeAttr, valueData, bakeStart, bakeEnd, inRangeExistingFrames);
             optimizeAndSplicePartialRangeOnEdt(
                     host,
                     nativeAttr,
@@ -434,7 +465,7 @@ public final class RangeScopedCurveBakeSupport {
         if (host.hasMutableSequenceClear()) {
             host.mutableSequenceClear(valueData);
         } else {
-            clearSequenceRangeOnEdt(host, nativeAttr, valueData, bakeStart, bakeEnd);
+            clearSequenceRangeOnEdt(host, nativeAttr, valueData, bakeStart, bakeEnd, inRangeExistingFrames);
         }
         writeSequenceKeyframesOnEdt(host, nativeAttr, valueData, bakedKeyframes);
         host.mutableSequenceOptimizeCurve(companion, valueData);
@@ -448,10 +479,19 @@ public final class RangeScopedCurveBakeSupport {
             final Object nativeAttr,
             final int bakeStart,
             final int bakeEnd,
-            final Map<Integer, Double> bakedKeyframes) {
+            final Map<Integer, Double> bakedKeyframes,
+            final Set<Integer> inRangeExistingFrames) {
         if (host.hasAttrRemoveValueAuto()) {
-            for (int frame = bakeStart; frame <= bakeEnd; frame++) {
-                host.attrRemoveValueAuto(nativeAttr, frame);
+            if (inRangeExistingFrames != null) {
+                for (final int frame : inRangeExistingFrames) {
+                    if (frame >= bakeStart && frame <= bakeEnd) {
+                        host.attrRemoveValueAuto(nativeAttr, frame);
+                    }
+                }
+            } else {
+                for (int frame = bakeStart; frame <= bakeEnd; frame++) {
+                    host.attrRemoveValueAuto(nativeAttr, frame);
+                }
             }
         }
         for (final Map.Entry<Integer, Double> entry : bakedKeyframes.entrySet()) {
@@ -467,7 +507,8 @@ public final class RangeScopedCurveBakeSupport {
             final int bakeEnd,
             final Map<Integer, Double> bakedKeyframes,
             final boolean hasOutOfRangeBefore,
-            final boolean hasOutOfRangeAfter) {
+            final boolean hasOutOfRangeAfter,
+            final Set<Integer> inRangeExistingFrames) {
         final boolean canPreserveBoundaryHandles = host.hasBoundaryHandleHandles();
         final boolean canPreserveOutgoingCurveType = host.hasOutgoingCurveTypeHandles();
         final BoundaryHandleSnapshot startPrevSnapshot = hasOutOfRangeBefore && canPreserveBoundaryHandles
@@ -479,7 +520,7 @@ public final class RangeScopedCurveBakeSupport {
         final Object endOutgoingCurveType = hasOutOfRangeAfter && canPreserveOutgoingCurveType
                 ? host.mutableSequenceCurveType(valueData, bakeEnd)
                 : null;
-        clearSequenceRangeOnEdt(host, nativeAttr, valueData, bakeStart, bakeEnd);
+        clearSequenceRangeOnEdt(host, nativeAttr, valueData, bakeStart, bakeEnd, inRangeExistingFrames);
         writeSequenceKeyframesOnEdt(host, nativeAttr, valueData, bakedKeyframes);
         if (startPrevSnapshot != null) {
             restoreBezierHandleOnEdt(host, valueData, bakeStart, true, startPrevSnapshot);
@@ -501,14 +542,31 @@ public final class RangeScopedCurveBakeSupport {
             final Object nativeAttr,
             final Object valueData,
             final int bakeStart,
-            final int bakeEnd) {
+            final int bakeEnd,
+            final Set<Integer> inRangeExistingFrames) {
         if (host.hasMutableSequenceRemoveDoubleValueAuto()) {
-            for (int frame = bakeStart; frame <= bakeEnd; frame++) {
-                host.mutableSequenceRemoveDoubleValueAuto(valueData, frame);
+            if (inRangeExistingFrames != null) {
+                for (final int frame : inRangeExistingFrames) {
+                    if (frame >= bakeStart && frame <= bakeEnd) {
+                        host.mutableSequenceRemoveDoubleValueAuto(valueData, frame);
+                    }
+                }
+            } else {
+                for (int frame = bakeStart; frame <= bakeEnd; frame++) {
+                    host.mutableSequenceRemoveDoubleValueAuto(valueData, frame);
+                }
             }
         } else if (host.hasAttrRemoveValueAuto()) {
-            for (int frame = bakeStart; frame <= bakeEnd; frame++) {
-                host.attrRemoveValueAuto(nativeAttr, frame);
+            if (inRangeExistingFrames != null) {
+                for (final int frame : inRangeExistingFrames) {
+                    if (frame >= bakeStart && frame <= bakeEnd) {
+                        host.attrRemoveValueAuto(nativeAttr, frame);
+                    }
+                }
+            } else {
+                for (int frame = bakeStart; frame <= bakeEnd; frame++) {
+                    host.attrRemoveValueAuto(nativeAttr, frame);
+                }
             }
         }
     }

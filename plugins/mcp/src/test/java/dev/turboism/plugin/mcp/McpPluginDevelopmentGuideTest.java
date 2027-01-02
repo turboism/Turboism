@@ -44,6 +44,7 @@ final class McpPluginDevelopmentGuideTest {
             "ModelObjectLifecycleEvent.BeforeVeto",
             "AuthoringTransactionLifecycleEvent.BeforeVeto",
             "PhysicsSettingsLifecycleEvent.BeforeVeto",
+            "PhysicsSimulatorLifecycleEvent.BeforeVeto",
             "PhysicsBakeLifecycleEvent.BeforeVeto",
             "ModelTemplateLifecycleEvent.BeforeVeto",
             "MeshEditLifecycleEvent.BeforeVeto",

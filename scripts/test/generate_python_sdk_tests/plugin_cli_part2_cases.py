@@ -247,6 +247,7 @@ class PluginCliAndWheelPart2Test(_PluginCliAndWheelBase):
                 "turboism.cubism.model-object.intercept",
                 "turboism.cubism.authoring-transaction.intercept",
                 "turboism.cubism.physics-settings.intercept",
+                "turboism.cubism.physics-simulator.intercept",
                 "turboism.cubism.physics-bake.intercept",
                 "turboism.cubism.model-template.intercept",
                 "turboism.cubism.mesh-edit.intercept",

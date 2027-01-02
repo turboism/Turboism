@@ -112,6 +112,23 @@ final class SpriteSheetPreviewPanelTest {
         }
     }
 
+    @Test
+    void loadingStateRendersWithoutExceptionAndPreservesExistingImage() {
+        final SpriteSheetPreviewPanel panel = new SpriteSheetPreviewPanel();
+        final BufferedImage img = new BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB);
+        panel.setSize(340, 240);
+        panel.update(img, dev.turboism.plugin.frameanimation.domain.SpriteSheetConfig.of(2, 2));
+
+        assertFalse(panel.isLoadingForTest());
+        panel.setLoading(true);
+        assertTrue(panel.isLoadingForTest());
+        paintToImage(panel);
+
+        panel.setLoading(false);
+        assertFalse(panel.isLoadingForTest());
+        paintToImage(panel);
+    }
+
     private static void paintToImage(final SpriteSheetPreviewPanel panel) {
         final BufferedImage buffer = new BufferedImage(340, 240, BufferedImage.TYPE_INT_ARGB);
         final Graphics2D g = buffer.createGraphics();

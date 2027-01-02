@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.plugin.mcp.domain.McpServerLauncher;
+import dev.turboism.plugin.mcp.support.McpCallTargetResolver;
 import dev.turboism.sdk.cubism.DocumentKind;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
@@ -28,6 +29,7 @@ import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -186,6 +188,41 @@ final class McpPortFallbackAndRegistryTest {
         assertTrue(Files.exists(instancesDir.resolve("inst-live.json")));
         assertTrue(Files.notExists(instancesDir.resolve("inst-dead-pid.json")));
         assertTrue(Files.notExists(instancesDir.resolve("inst-reused-pid.json")));
+    }
+
+    @Test
+    void registryIsProcessAliveMatchesResolverAcrossEdgeCases() {
+        assertFalse(McpInstanceRegistry.isProcessAlive(0L, null));
+        assertFalse(McpInstanceRegistry.isProcessAlive(-42L, "2026-01-01T00:00:00Z"));
+        assertEquals(McpCallTargetResolver.isProcessAlive(0L, null), McpInstanceRegistry.isProcessAlive(0L, null));
+        assertEquals(
+                McpCallTargetResolver.isProcessAlive(-42L, "2026-01-01T00:00:00Z"),
+                McpInstanceRegistry.isProcessAlive(-42L, "2026-01-01T00:00:00Z"));
+
+        final long livePid = ProcessHandle.current().pid();
+        assertTrue(McpInstanceRegistry.isProcessAlive(livePid, null));
+        assertTrue(McpInstanceRegistry.isProcessAlive(livePid, "   "));
+        assertFalse(McpInstanceRegistry.isProcessAlive(livePid, "not-an-instant"));
+        assertEquals(
+                McpCallTargetResolver.isProcessAlive(livePid, "not-an-instant"),
+                McpInstanceRegistry.isProcessAlive(livePid, "not-an-instant"));
+
+        final Optional<Instant> startOpt = ProcessHandle.current().info().startInstant();
+        if (startOpt.isPresent()) {
+            final Instant start = startOpt.get();
+            final String withinTolerance = start.plusMillis(McpCallTargetResolver.START_INSTANT_TOLERANCE_MILLIS)
+                    .toString();
+            final String beyondTolerance = start.plusMillis(McpCallTargetResolver.START_INSTANT_TOLERANCE_MILLIS + 1L)
+                    .toString();
+            assertTrue(McpInstanceRegistry.isProcessAlive(livePid, withinTolerance));
+            assertEquals(
+                    McpCallTargetResolver.isProcessAlive(livePid, withinTolerance),
+                    McpInstanceRegistry.isProcessAlive(livePid, withinTolerance));
+            assertFalse(McpInstanceRegistry.isProcessAlive(livePid, beyondTolerance));
+            assertEquals(
+                    McpCallTargetResolver.isProcessAlive(livePid, beyondTolerance),
+                    McpInstanceRegistry.isProcessAlive(livePid, beyondTolerance));
+        }
     }
 
     @Test

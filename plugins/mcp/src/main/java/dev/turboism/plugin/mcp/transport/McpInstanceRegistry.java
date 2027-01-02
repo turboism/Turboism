@@ -1,5 +1,6 @@
 package dev.turboism.plugin.mcp.transport;
 
+import dev.turboism.plugin.mcp.support.McpCallTargetResolver;
 import dev.turboism.sdk.json.Json;
 import java.io.IOException;
 import java.nio.file.DirectoryStream;
@@ -15,7 +16,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -28,8 +28,6 @@ public final class McpInstanceRegistry {
 
     /** Subdirectory inside {@code stateDir} storing per-instance discovery files. */
     public static final String INSTANCES_DIR_NAME = "instances";
-
-    private static final long START_INSTANT_TOLERANCE_MILLIS = 2_000L;
 
     private McpInstanceRegistry() {}
 
@@ -191,7 +189,7 @@ public final class McpInstanceRegistry {
                     continue;
                 }
                 if (!isProcessAlive(record.pid(), record.processStartInstant())) {
-                    deleteStaleFileQuietly(file);
+                    McpCallTargetResolver.deleteStaleFileQuietly(file);
                     continue;
                 }
                 live.add(record);
@@ -199,7 +197,10 @@ public final class McpInstanceRegistry {
         } catch (IOException ignored) {
             return List.of();
         }
-        live.sort(Comparator.comparing(McpInstanceRegistry::sortTimestamp, Comparator.reverseOrder())
+        live.sort(Comparator.comparing(
+                        (InstanceRecord record) ->
+                                McpCallTargetResolver.sortTimestamp(record.lastActiveAt(), record.startedAt()),
+                        Comparator.reverseOrder())
                 .thenComparing(InstanceRecord::startedAt, Comparator.nullsLast(Comparator.reverseOrder()))
                 .thenComparing(InstanceRecord::instanceId));
         return List.copyOf(live);
@@ -214,33 +215,7 @@ public final class McpInstanceRegistry {
      * @return {@code true} if the process is alive and matches the recorded start instant
      */
     public static boolean isProcessAlive(final long pid, final String processStartInstant) {
-        if (pid <= 0L) {
-            return false;
-        }
-        final Optional<ProcessHandle> handleOpt = ProcessHandle.of(pid);
-        if (handleOpt.isEmpty()) {
-            return false;
-        }
-        final ProcessHandle handle = handleOpt.get();
-        if (!handle.isAlive()) {
-            return false;
-        }
-        if (processStartInstant == null || processStartInstant.isBlank()) {
-            return true;
-        }
-        final Instant recorded;
-        try {
-            recorded = Instant.parse(processStartInstant.strip());
-        } catch (DateTimeParseException invalid) {
-            return false;
-        }
-        final Optional<Instant> actualOpt = handle.info().startInstant();
-        if (actualOpt.isEmpty()) {
-            return true;
-        }
-        final long diffMillis =
-                Math.abs(Duration.between(recorded, actualOpt.get()).toMillis());
-        return diffMillis <= START_INSTANT_TOLERANCE_MILLIS;
+        return McpCallTargetResolver.isProcessAlive(pid, processStartInstant);
     }
 
     private static boolean matchesOwnership(
@@ -266,7 +241,7 @@ public final class McpInstanceRegistry {
                     final long diffMillis =
                             Math.abs(Duration.between(Instant.parse(expectedStartInstant), Instant.parse(fileStart))
                                     .toMillis());
-                    if (diffMillis > START_INSTANT_TOLERANCE_MILLIS) {
+                    if (diffMillis > McpCallTargetResolver.START_INSTANT_TOLERANCE_MILLIS) {
                         return false;
                     }
                 } catch (DateTimeParseException invalid) {
@@ -275,36 +250,6 @@ public final class McpInstanceRegistry {
             }
         }
         return true;
-    }
-
-    private static Instant sortTimestamp(final InstanceRecord record) {
-        final Instant active = parseInstantOrNull(record.lastActiveAt());
-        if (active != null) {
-            return active;
-        }
-        final Instant started = parseInstantOrNull(record.startedAt());
-        return started != null ? started : Instant.EPOCH;
-    }
-
-    private static Instant parseInstantOrNull(final String raw) {
-        if (raw == null || raw.isBlank()) {
-            return null;
-        }
-        try {
-            return Instant.parse(raw.strip());
-        } catch (DateTimeParseException invalid) {
-            return null;
-        }
-    }
-
-    private static void deleteStaleFileQuietly(final Path file) {
-        try {
-            if (Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(file)) {
-                Files.deleteIfExists(file);
-            }
-        } catch (IOException ignored) {
-            // Best-effort lazy reclamation.
-        }
     }
 
     private static String requireSafeInstanceId(final String instanceId) {
