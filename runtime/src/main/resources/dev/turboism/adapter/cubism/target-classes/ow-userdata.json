@@ -1,10 +1,11 @@
 {
-  "format": "turboism.host-table/v2",
-  "schemaVersion": 2,
-  "default": [ "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.m.j", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.userData.OWUserDataEntry", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.b.d.a", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.OWData_Project", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.userData.OWWidget_UserData" ],
+  "format": "turboism.host-table/v3",
+  "schemaVersion": 3,
+  "includes": [ "base-tables/cubism-ow-project-classes.json" ],
+  "default": [ "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.m.j", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.userData.OWUserDataEntry", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.b.d.a", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.userData.OWWidget_UserData" ],
   "overrides": {
-    "5.0.00..5.1.03": [ "@cubism.doc.model.exporter.CUserDataJsonParser.b", "@cubism.doc.model.exporter.CUserDataJsonParser.c", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.b.g", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.OWData_Project", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.userData.OWData_UserData", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.userData.OWWidget_UserData" ],
-    "5.2.00..5.2.02": [ "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.l.j", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.userData.OWUserDataEntry", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.b.d.a", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.OWData_Project", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.userData.OWWidget_UserData" ]
+    "5.0.00..5.1.03": [ "@cubism.doc.model.exporter.CUserDataJsonParser.b", "@cubism.doc.model.exporter.CUserDataJsonParser.c", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.b.g", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.userData.OWData_UserData", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.userData.OWWidget_UserData" ],
+    "5.2.00..5.2.02": [ "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.l.j", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.application.userData.OWUserDataEntry", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.b.d.a", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.userData.OWWidget_UserData" ]
   },
   "values": {
     "default": {

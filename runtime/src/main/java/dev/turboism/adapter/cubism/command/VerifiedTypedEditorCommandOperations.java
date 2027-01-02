@@ -1194,18 +1194,16 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
         if (!resolver.hasAlias(Aliases.FILE_OPEN_MODEL)) {
             return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.commandId());
         }
-        final String lowerFileName = command.file().getFileName().toString().toLowerCase(java.util.Locale.ROOT);
-        final boolean supportedExtension = SUPPORTED_OPEN_SUFFIXES.stream().anyMatch(lowerFileName::endsWith);
-        if (!supportedExtension) {
+        final Path fileName = command.file().getFileName();
+        final String lowerFileName = fileName == null ? "" : fileName.toString().toLowerCase(java.util.Locale.ROOT);
+        if (SUPPORTED_OPEN_SUFFIXES.stream().noneMatch(lowerFileName::endsWith)) {
             return new EditorCommandResult(EditorCommandResult.Status.REJECTED, command.commandId());
         }
+        final boolean isPsd = lowerFileName.endsWith(".psd");
         final Optional<EditorFileCommandOptions> rawOptions = command.options();
         final EditorPsdImportOptions psdImportOptions;
         if (rawOptions.isPresent()) {
-            if (!(rawOptions.get() instanceof EditorPsdImportOptions options)) {
-                return new EditorCommandResult(EditorCommandResult.Status.REJECTED, command.commandId());
-            }
-            if (!lowerFileName.endsWith(".psd")) {
+            if (!(rawOptions.get() instanceof EditorPsdImportOptions options) || !isPsd) {
                 return new EditorCommandResult(EditorCommandResult.Status.REJECTED, command.commandId());
             }
             psdImportOptions = options;
@@ -1217,35 +1215,37 @@ final class VerifiedTypedEditorCommandOperations implements AutoCloseable {
                 : psdImportOptions.blendModePolicy();
         final OptionalInt previewReductionRatio =
                 psdImportOptions == null ? OptionalInt.empty() : psdImportOptions.previewReductionRatio();
-        if (lowerFileName.endsWith(".psd")
-                && !PsdModelImporter.supportsBlendModePolicy(resolver.admittedCubismVersion(), blendModePolicy)) {
+        if (isPsd && !PsdModelImporter.supportsBlendModePolicy(resolver.admittedCubismVersion(), blendModePolicy)) {
             return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.commandId());
         }
-        final VerifiedCommandSupport currentSupport = requireSupport();
-        currentSupport.requireResolvable(appInstanceAlias, Aliases.FILE_OPEN_MODEL);
-        final Object app = currentSupport.appInstance();
-        if (app == null) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, command.commandId());
-        }
-        if (!EditorFileUsePointGuard.admit(command).allowed()) {
-            return new EditorCommandResult(EditorCommandResult.Status.REJECTED, command.commandId());
-        }
         final File targetFile = command.file().toFile();
-        if (lowerFileName.endsWith(".psd")) {
-            try {
-                if (PsdModelImporter.importIntoNewModel(
-                        app, targetFile, resolver.admittedCubismVersion(), blendModePolicy, previewReductionRatio)) {
-                    return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, command.commandId());
-                }
-            } catch (Exception failure) {
-                throw new IllegalStateException("Non-interactive PSD import failed", failure);
-            }
-            if (blendModePolicy != PsdBlendModePolicy.FOLLOW_TARGET_VERSION || previewReductionRatio.isPresent()) {
-                return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.commandId());
-            }
+        if (isPsd) {
+            final boolean allowFallback =
+                    blendModePolicy == PsdBlendModePolicy.FOLLOW_TARGET_VERSION && previewReductionRatio.isEmpty();
+            return dev.turboism.adapter.cubism.command.modeling.PsdNewModelOpenPhases.execute(
+                    command.commandId(),
+                    allowFallback,
+                    () -> requireSupport().requireResolvable(appInstanceAlias, Aliases.FILE_OPEN_MODEL),
+                    () -> requireSupport().appInstance(),
+                    () -> EditorFileUsePointGuard.admit(command).allowed(),
+                    app -> PsdModelImporter.prepareNewModelImport(app, targetFile, previewReductionRatio),
+                    (app, prepared) -> PsdModelImporter.commitNewModelImport(
+                            app, prepared, resolver.admittedCubismVersion(), blendModePolicy),
+                    app -> callSites(resolver).fileOpenModel().invoke(app, targetFile, false));
         }
-        callSites(resolver).fileOpenModel().invoke(app, targetFile, false);
-        return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, command.commandId());
+        return EdtDispatch.call("Cubism open model", () -> {
+            final VerifiedCommandSupport currentSupport = requireSupport();
+            currentSupport.requireResolvable(appInstanceAlias, Aliases.FILE_OPEN_MODEL);
+            final Object app = currentSupport.appInstance();
+            if (app == null) {
+                return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, command.commandId());
+            }
+            if (!EditorFileUsePointGuard.admit(command).allowed()) {
+                return new EditorCommandResult(EditorCommandResult.Status.REJECTED, command.commandId());
+            }
+            callSites(resolver).fileOpenModel().invoke(app, targetFile, false);
+            return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, command.commandId());
+        });
     }
 
     private EditorCommandResult reimportPsd(final ResolvedEditorFileCommand command) {
