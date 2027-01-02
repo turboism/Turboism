@@ -47,7 +47,11 @@ public sealed interface ShapeCopyPasteLifecycleEvent extends TurboismEvent
         /** Applying a constraint-filtered shape paste onto the active selection. */
         CONSTRAINT_PASTE,
         /** Updating the Editor's shape paste blend settings. */
-        UPDATE_BLEND_SETTINGS
+        UPDATE_BLEND_SETTINGS,
+        /** Copying the current shape onto the Editor shape clipboard. */
+        COPY_SHAPE,
+        /** Pasting a previously copied shape onto the active selection. */
+        PASTE_SHAPE
     }
 
     /**

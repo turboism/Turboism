@@ -1,7 +1,9 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
+import dev.turboism.adapter.cubism.command.export.EditorCommandRouting;
 import dev.turboism.adapter.cubism.command.modeling.EditorCommandLifecycleHooks;
+import dev.turboism.adapter.cubism.command.modeling.NoArgEditorCommandLifecycleDispatcher;
 import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
 import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents;
@@ -620,6 +622,24 @@ interface VerifiedParameterizedCommandExecutor {
                 if (typed != null) typed.bindCommandLifecycleHooks(hooks);
                 if (typedFileCommands != null) typedFileCommands.bindCommandLifecycleHooks(hooks);
             }
+        }
+
+        EditorCommandLifecycleHooks boundLifecycleHooks() {
+            return boundLifecycleHooks;
+        }
+
+        EditorCommandResult dispatchNoArgWithBeforeVeto(
+                final EditorCommand command, final Supplier<EditorCommandResult> action) {
+            final EditorCommandRouting.PreVetoRoute route = EditorCommandRouting.preVetoRoute(command);
+            if (route == null) {
+                return action.get();
+            }
+            return NoArgEditorCommandLifecycleDispatcher.execute(
+                    command,
+                    route.name(),
+                    EditorCommandRouting.editorCommandCategory(command),
+                    boundLifecycleHooks,
+                    action);
         }
 
         @Override

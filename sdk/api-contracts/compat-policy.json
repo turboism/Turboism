@@ -37,6 +37,9 @@
     "symbol": "dev.turboism.sdk.cubism.event.EditorClipboardLifecycleEvent",
     "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
   }, {
+    "symbol": "dev.turboism.sdk.cubism.modeling.EditorCommandLifecycleEvent",
+    "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
+  }, {
     "symbol": "dev.turboism.sdk.cubism.event.EditorExitEvent",
     "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
   }, {

@@ -751,28 +751,28 @@ public final class VerifiedEditorCommandAdapter
         state.bindExternalAppStartDelegate(delegate);
     }
 
-    /** Binds the session-owned {@link ParameterStructureLifecycleEvents} publisher for parameter commands.
+    /** Binds {@link ParameterStructureLifecycleEvents}.
      * @param events the session parameter-structure lifecycle publisher */
     public void bindParameterStructureLifecycleEvents(final ParameterStructureLifecycleEvents events) {
         bindParameterStructureLifecycleEvents(events, null);
     }
 
-    /** Binds the session-owned {@link ParameterStructureLifecycleEvents} publisher and model-identity supplier.
+    /** Binds {@link ParameterStructureLifecycleEvents} and model identity.
      * @param events the session parameter-structure lifecycle publisher
-     * @param modelIdentitySupplier optional supplier returning the canonical {@code EditorModelGeneration} identity */
+     * @param modelIdentitySupplier optional supplier returning the canonical model identity */
     public void bindParameterStructureLifecycleEvents(
             final ParameterStructureLifecycleEvents events, final Supplier<String> modelIdentitySupplier) {
         state.bindParameterStructureLifecycleEvents(events, modelIdentitySupplier);
     }
 
-    /** Binds the session-owned {@link TextureAtlasLifecycleEvents} publisher for texture-atlas commands.
+    /** Binds the session-owned {@link TextureAtlasLifecycleEvents} publisher.
      * @param events the session texture-atlas lifecycle publisher */
     public void bindTextureAtlasLifecycleEvents(final TextureAtlasLifecycleEvents events) {
         state.bindTextureAtlasLifecycleEvents(events);
     }
 
-    /** Binds decoupled domain lifecycle hooks for parameterized modeling, rename, and paste-blend commands.
-     * @param hooks the session-owned command lifecycle hooks bundle */
+    /** Binds domain lifecycle hooks for editor commands.
+     * @param hooks lifecycle hooks bundle */
     public void bindCommandLifecycleHooks(
             final dev.turboism.adapter.cubism.command.modeling.EditorCommandLifecycleHooks hooks) {
         state.bindCommandLifecycleHooks(hooks);
@@ -783,7 +783,7 @@ public final class VerifiedEditorCommandAdapter
         Objects.requireNonNull(command, "command");
         if (!supported.contains(command)) return result(command, EditorCommandResult.Status.UNSUPPORTED_VERSION);
         try {
-            return onEdt(() -> invoke(command));
+            return state.dispatchNoArgWithBeforeVeto(command, () -> onEdt(() -> invoke(command)));
         } catch (RuntimeException exception) {
             return result(command, EditorCommandResult.Status.FAILED);
         }

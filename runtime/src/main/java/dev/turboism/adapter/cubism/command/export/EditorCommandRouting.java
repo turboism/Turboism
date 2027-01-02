@@ -8,6 +8,7 @@ import dev.turboism.sdk.cubism.command.EditorMotionImportOptions;
 import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.EditorCommandLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ImportLifecycleEvent;
 import dev.turboism.sdk.permission.PermissionIds;
 import java.nio.file.Path;
@@ -111,6 +112,181 @@ public final class EditorCommandRouting {
         };
     }
 
+    /** Declarative pre-dispatch {@code BeforeVeto} route target for a no-argument write {@link EditorCommand}. */
+    public enum PreVetoRoute {
+        /** Clipboard commands ({@code COPY}, {@code CUT}, {@code PASTE}) guarded by {@code EditorClipboardLifecycleCoordinator}. */
+        CLIPBOARD,
+        /** Native history commands ({@code UNDO}, {@code REDO}) guarded by {@code HistoryLifecycleEvent}. */
+        NATIVE_HISTORY,
+        /** Native project-file commands ({@code SAVE}, {@code NEW_MODEL}) guarded by {@code ProjectFileLifecycleEvent}. */
+        NATIVE_PROJECT_FILE,
+        /** Structural model-object delete/create commands guarded by {@code ModelObjectLifecycleEvent}. */
+        MODEL_OBJECT,
+        /** Shape copy/paste commands guarded by {@code ShapeCopyPasteLifecycleEvent}. */
+        SHAPE_COPY_PASTE,
+        /** Modeling temporary snapshot commands guarded by {@code ModelingTempSnapshotLifecycleEvent}. */
+        MODELING_TEMP_SNAPSHOT,
+        /** Workspace layout reset/save commands guarded by {@code WorkspaceLifecycleEvent}. */
+        WORKSPACE,
+        /** Texture-atlas raw-image restoration and preview reduction ratio commands guarded by {@code TextureAtlasLifecycleEvent}. */
+        TEXTURE_ATLAS,
+        /** Modeling reflection and point-merge commands guarded by {@code ModelingCommandLifecycleEvent}. */
+        MODELING_COMMAND,
+        /** Model reload command ({@code RELOAD_MODEL}) guarded by {@code ProjectFileLifecycleEvent}. */
+        PROJECT_FILE,
+        /** Remaining no-argument write commands guarded by {@code EditorCommandLifecycleEvent}. */
+        EDITOR_COMMAND
+    }
+
+    /**
+     * Maps a no-argument {@link EditorCommand} to its declarative pre-dispatch {@code BeforeVeto}
+     * route, or {@code null} for read-only/network/process commands that do not require
+     * {@code TURBOISM_CUBISM_MODEL_WRITE}.
+     *
+     * @param command the editor command
+     * @return pre-veto route target, or {@code null} when not a write command
+     */
+    public static PreVetoRoute preVetoRoute(final EditorCommand command) {
+        if (!permissions(command).contains(WRITE_PERMISSION)) {
+            return null;
+        }
+        return switch (command) {
+            case COPY, CUT, PASTE -> PreVetoRoute.CLIPBOARD;
+            case UNDO, REDO -> PreVetoRoute.NATIVE_HISTORY;
+            case SAVE, NEW_MODEL -> PreVetoRoute.NATIVE_PROJECT_FILE;
+            case DELETE,
+                    DELETE_DEFORMER_AND_CHILDREN,
+                    DELETE_DEFORMER_AND_SET_PARAM,
+                    CREATE_ARTMESH_FOR_HIT_TEST,
+                    CREATE_ART_PATH_COLLECT,
+                    CREATE_ART_PATH_INDIVISUALLY,
+                    CREATE_ALIAS -> PreVetoRoute.MODEL_OBJECT;
+            case COPY_SHAPE, PASTE_SHAPE, PASTE_AS_COPIED_SHAPE -> PreVetoRoute.SHAPE_COPY_PASTE;
+            case SAVE_TEMP_SNAP_SHOT_0,
+                    SAVE_TEMP_SNAP_SHOT_1,
+                    SAVE_TEMP_SNAP_SHOT_2,
+                    SAVE_TEMP_SNAP_SHOT_3,
+                    SHOW_TEMP_SNAP_SHOT_0,
+                    SHOW_TEMP_SNAP_SHOT_1,
+                    SHOW_TEMP_SNAP_SHOT_2,
+                    SHOW_TEMP_SNAP_SHOT_3 -> PreVetoRoute.MODELING_TEMP_SNAPSHOT;
+            case RESET_CURRENT_WORKSPACE_LAYOUT, STORE_CURRENT_WORKSPACE_LAYOUT_AS_DEFAULT -> PreVetoRoute.WORKSPACE;
+            case GENERATE_RAW_IMAGE_FROM_TEXTURE_ATLAS,
+                    PREVIEW_REDUCTION_RATIO_1,
+                    PREVIEW_REDUCTION_RATIO_2,
+                    PREVIEW_REDUCTION_RATIO_4,
+                    PREVIEW_REDUCTION_RATIO_8 -> PreVetoRoute.TEXTURE_ATLAS;
+            case MODELING_REFLECTION_H, MODELING_REFLECTION_V, MODELING_MERGE_POINTS -> PreVetoRoute.MODELING_COMMAND;
+            case RELOAD_MODEL -> PreVetoRoute.PROJECT_FILE;
+            default -> PreVetoRoute.EDITOR_COMMAND;
+        };
+    }
+
+    /**
+     * Maps a no-argument write {@link EditorCommand} routed to {@link PreVetoRoute#EDITOR_COMMAND}
+     * to its {@link EditorCommandLifecycleEvent.Category}, or {@code null} when handled by a
+     * specialized domain lifecycle or read-only.
+     *
+     * @param command the editor command
+     * @return the command category, or {@code null}
+     */
+    public static EditorCommandLifecycleEvent.Category editorCommandCategory(final EditorCommand command) {
+        if (preVetoRoute(command) != PreVetoRoute.EDITOR_COMMAND) {
+            return null;
+        }
+        return switch (command) {
+            case ALL_OBJECT_SHOW,
+                    ALL_OBJECT_UNLOCK,
+                    CHANGE_VISIBLE_GUIDE_IMAGE,
+                    COPY_PARAMETER_BOOKMARK_LABEL,
+                    DESELECT_INVISIBLE_AND_LOCK_OBJECTS,
+                    HIDE_OBJECT_SELECTION,
+                    HIDE_PARAMETER_BOOKMARK_LABEL,
+                    LOAD_VISIBLE_MAP,
+                    NOT_SELECTED_OBJECT_HIDE,
+                    NOT_SELECTED_OBJECT_LOCK,
+                    PART_PALETTE_CMD_CHANGE_VISIBLE_GUIDE_IMAGE,
+                    SELECTED_OBJECT_UNLOCK,
+                    SELECTED_OBJECT_VISIBLE,
+                    SOLO,
+                    SOLO_ENABLE_APPLY_COLOR,
+                    SOLO_ENABLE_APPLY_OPACITY -> EditorCommandLifecycleEvent.Category.VISIBILITY_AND_LOCK;
+            case SELECT_ALL,
+                    SELECT_CHILD_ELEMENTS_OF_DEFORMER,
+                    SELECT_CLIPPED_OBJECT,
+                    SELECT_CLIPPING_OBJECT,
+                    SELECT_OBJECT_BY_CURRENT_KEY_VALUE,
+                    SELECT_PARENT_DEFORMER -> EditorCommandLifecycleEvent.Category.SELECTION;
+            case CHANGE_DEFAULT_KEYFORM_LOCKED,
+                    CHANGE_SYNC_PARAMETER_TO_SAME_MODEL,
+                    COPY_PARAM_SET,
+                    PARAM_CONTROLLER_CONVERT_TO_LINE_PARAM_CTRL,
+                    PARAM_CONTROLLER_LINE_PARAM_CTRL_REVERSE_DIRECTION,
+                    PARAM_CONTROLLER_PREVIEW_BAKE,
+                    PARAM_CONTROLLER_SPLIT_LINE_PARAM_CTRL,
+                    PASTE_PARAM_SET,
+                    SET_CURRENT_PARAMETER_AS_DEFAULT,
+                    SET_DEFAULT_PARAMETERS,
+                    SET_SAME_PARAMETERS_TO_ALL_SELECTED,
+                    SYNC_PARAMETERS_ACROSS_TABS -> EditorCommandLifecycleEvent.Category.PARAMETER_AND_KEYFORM;
+            case ADD_SCENE,
+                    CREATE_FORMANIMATION_KEY,
+                    ENABLE_PLAYBACK_CACHE,
+                    MOVE_TRACK_INDICATOR,
+                    PLAY_OR_STOP_RANDOM_POSE,
+                    PLAY_STOP,
+                    PREVIEW_MOTIONPATH_ANIMATION,
+                    PREVIEW_ONIONSKIN_ANIMATOR,
+                    PREVIEW_ONIONSKIN_FORM_ANIMATION,
+                    PREVIEW_ONIONSKIN_MODELER,
+                    REMOVE_LABELS_ON_SELECTED_TRACKS,
+                    REVERSE_ENABLE_DRAW_INDICATOR_FRAME_RANGE,
+                    REVERSE_TIMELINE_DISPLAY_FRAMESTEP,
+                    REVERSE_TIMELINE_ENABLE_SCROLL_TO_PARAM_CTRL,
+                    REVERSE_TIMELINE_FOCUS_ROW_ON_CLICK,
+                    REVERSE_TIMELINE_FRAMESTEP_IGNORE_ADDORREMOVE,
+                    REVERSE_TIMELINE_OPERATION_OUTSIDE_DURATION,
+                    SET_END_TRACK,
+                    SET_END_WORKSPACE,
+                    SET_START_TRACK,
+                    SET_START_WORKSPACE -> EditorCommandLifecycleEvent.Category.TIMELINE_AND_ANIMATION;
+            case BRUSH_COMMON_SHAPE_NEXT,
+                    BRUSH_COMMON_SHAPE_PREV,
+                    CHANGE_SNAP_TO_GUIDE,
+                    DRAW_ORDER_RULER_EDITABLE,
+                    EDIT_LEVEL_1,
+                    EDIT_LEVEL_2,
+                    EDIT_LEVEL_3,
+                    ESC,
+                    SETTING_GUIDES_MODELING_ADD_CENTER,
+                    SETTING_GUIDES_MODELING_ADD_SELECTED_VERTICES,
+                    SWITCH_EDIT_MODE,
+                    SWITCH_HIGHTLIGHT_CONFLICT_POLYGON,
+                    SWITCH_LOOP_EDITING_SUPPORT,
+                    TOGGLE_DISPLAY_BOUNDINGBOX,
+                    TOOL_MODE_DEFORM_BRUSH_EXPANSION_BRUSH,
+                    TOOL_MODE_MESH_EDIT_ARROW,
+                    TOOL_MODE_MESH_EDIT_DEFORM_BRUSH,
+                    TOOL_MODE_MESH_EDIT_ERASER,
+                    TOOL_MODE_MESH_EDIT_LASSO,
+                    TOOL_MODE_MESH_EDIT_POINT_ADD,
+                    TOOL_MODE_MESH_EDIT_POINT_REMOVE,
+                    TOOL_MODE_MESH_EDIT_STROKE_MESH,
+                    TOOL_MODE_MESH_EDIT_SUBDIVIDE_MESH,
+                    TOOL_MODE_PARAM_CTRL_TARGET_EDIT -> EditorCommandLifecycleEvent.Category.TOOL_AND_EDIT_MODE;
+            case ADD_TAB_TABBOX,
+                    DEFORMER_PALETTE_RESTRICT_DRAG_AND_DROP,
+                    HIDE_OR_RESTORE_PALETTE,
+                    HIDE_PALETTE,
+                    PALETTE_MOVE_HERE,
+                    PALETTE_SET_MOVE_TARGET,
+                    PARAMETER_PALETTE_RESTRICT_DRAG_AND_DROP,
+                    PART_PALETTE_RESTRICT_DRAG_AND_DROP,
+                    RESET_MAINCANVAS -> EditorCommandLifecycleEvent.Category.PALETTE_AND_WORKSPACE;
+            default -> EditorCommandLifecycleEvent.Category.MESH_AND_DEFORMER;
+        };
+    }
+
     /**
      * Reports whether a no-argument command uses deferred semantic lifecycle publication.
      *
@@ -118,10 +294,7 @@ public final class EditorCommandRouting {
      * @return {@code true} when veto-guarded
      */
     public static boolean isVetoGuardedCommand(final EditorCommand command) {
-        return switch (command) {
-            case COPY, CUT, PASTE, UNDO, REDO, SAVE, NEW_MODEL -> true;
-            default -> false;
-        };
+        return preVetoRoute(command) != null;
     }
 
     /**
