@@ -48,10 +48,9 @@ jobs:
           set -euo pipefail
           (
             python3 -m venv "$RUNNER_TEMP/ci-tools-venv"
+            # Installs ast-grep-cli via pip so runners without npm stay self-contained.
             pip_pkgs=('PyYAML==6.0.3' 'ruff==0.16.9' 'mypy==2.4.1')
-            if ! command -v ast-grep >/dev/null; then
-              pip_pkgs+=('ast-grep-cli==0.51.4')
-            fi
+            command -v ast-grep >/dev/null || pip_pkgs+=('ast-grep-cli==0.51.4')
             "$RUNNER_TEMP/ci-tools-venv/bin/python" -m pip install "${pip_pkgs[@]}"
           ) &
           python_pid=$!
