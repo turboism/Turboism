@@ -37,11 +37,11 @@ emitted by earlier builds are not recoverable from this repository.
 
 | Fact | Value |
 | --- | --- |
-| Git tags | 50 |
-| GitHub releases | 40 (13 non-prerelease including one test-corpus release, 27 pre-release) |
-| Published **product** stable releases | 12: `v0.42.0`, `v0.43.0`, `v0.43.1`, `v0.43.2`, `v0.43.9`, `v0.43.10`, `v0.43.11`, `v0.44.0`, `v0.67.0`, `v0.67.1`, `v0.67.2`, `v0.67.4` |
-| Latest stable release | `v0.67.4` @ `d9d630c65` (2026-10-24) |
-| Newest release of any channel | `v0.68.1-0.nightly.88` @ `e44df0290` (2026-11-04) |
+| Inventory baseline | Synchronized against tagged releases through `v0.70.19-beta.1` (`2b47582470`, 2026-12-24) and `main` defaults-epoch v3 (`0cf0cccb69`) |
+| Git tags | 124 |
+| Published **product** stable release tags | 15: `v0.42.0`, `v0.43.0`, `v0.43.1`, `v0.43.2`, `v0.43.9`, `v0.43.10`, `v0.43.11`, `v0.44.0`, `v0.67.0`, `v0.67.1`, `v0.67.2`, `v0.67.4`, `v0.70.1`, `v0.70.2`, `v0.70.16` |
+| Latest stable release | `v0.70.16` @ `4125271d55` (2026-12-19) |
+| Newest release of any channel | `v0.70.19-beta.1` @ `2b47582470` (2026-12-24) |
 | Tagged but **never published** | `v0.43.3`–`v0.43.8`, `v0.43.10-0.nightly.2`, and the three internal boundary tags `preserve-pre-boundary-v0.42.0-20260826`, `rewrite-v0.42.0-final`, `rewrite-v0.42.0-pre-cleanup` |
 
 Consequence: a format change that only ever existed in `v0.43.3`–`v0.43.8` or in a nightly has
@@ -70,21 +70,21 @@ must pin.
 
 | Format ID | Family | First **published** writer | Last **published** writer | Envelope / schema | Migrations | Recovery point | Evidence status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `turboism.runtime.config` v1 (`config.json`) | 1 | `v0.42.0` @ `4f75113d7` | `v0.68.1-0.nightly.88` @ `e44df0290` | JSON object, `format`+`schemaVersion:1` | none (closed schema, fail-closed) | none | Confirmed emitted |
+| `turboism.runtime.config` v1 (`config.json`) | 1 | `v0.42.0` @ `4f75113d7` | `v0.70.19-beta.1` @ `2b47582470` (stable `v0.70.16` @ `4125271d55`) | JSON object, `format`+`schemaVersion:1` (+ `optimizationDefaultsVersion` from `v0.70.3-beta.3`) | schema stays v1 (closed, fail-closed); one-shot `optimizationDefaultsVersion` v1/v2→v3 defaults promotion | none | Confirmed emitted |
 | legacy `config.json` **v0** (no `schemaVersion`) | 1 | *pre-publication*; migrated by installers `v0.43.9`–`v0.44.1-0.nightly.11` | handled by installer normalisation from `v0.67.0` | JSON object without `schemaVersion`; root-level `cubismJvm`/`graalVmPath` | installer-side v0→v1 migration, then tolerant normalisation | none | **Evidence gap** (§14 G1) |
-| `turboism-typed-config-v1` (`<doc>.cfg`) | 2 | `v0.42.0` @ `4f75113d7` | `v0.68.1-0.nightly.88` @ `e44df0290` | text envelope: header line, `schemaVersion=`, `revision=`, `count=`, then `base64url(key):base64url(value)` lines, sorted, trailing newline | per-plugin `ConfigMigration` chains | **`v0.68.1-0.nightly.88` only** (unreleased) | Confirmed emitted |
-| `.recovery-points/<doc>.recovery/<v>-r<rev>-<sha256>.bak` | 2 | `v0.68.1-0.nightly.88` @ `e44df0290` (pre-release, 2026-11-03) | same | byte-identical copy of the `turboism-typed-config-v1` document | n/a | is the recovery point | Confirmed emitted, **never in a stable release** |
-| plugin key-value `*.properties` | 3 | `v0.42.0` @ `4f75113d7` | `v0.68.1-0.nightly.88` @ `e44df0290` | `java.util.Properties.store` (`#Turboism plugin config`) | none | none | Confirmed emitted |
-| first-party plugin private state (`state/`, `data/`, `cache/` per plugin) | 3 | `v0.42.0` @ `4f75113d7` | `v0.68.1-0.nightly.88` @ `e44df0290` | plugin-owned JSON/properties/text under a confined root | plugin-owned | none | Confirmed emitted per file; §5.2 |
-| `turboism.plugin.pending` (`pending.json`, `failed-pending.json`) | 4 | `v0.42.0` @ `4f75113d7` | `v0.68.1-0.nightly.88` @ `e44df0290` | JSON object, `schemaVersion:1` + random-UUID `revision` | none | none (journal is itself the recovery record) | Confirmed emitted |
-| `catalog-state.json` (plugin directory v2) | 4 | `v0.67.0-beta.2` @ `7fea2a1f1` | `v0.68.1-0.nightly.88` @ `e44df0290` | JSON object, `schemaVersion:2` | **none by design**: v1 is refused, not imported | none | Confirmed emitted |
-| `cubism-installations.json` | 5 | `v0.42.0` @ `4f75113d7` | `v0.68.1-0.nightly.88` @ `e44df0290` | JSON, `turboism.cubism.installation-state`, `schemaVersion:1` | tolerant key allow-list read | none | Confirmed emitted |
-| `turboism.cubism.discovery-snapshot` (installer snapshot) | 5 | `v0.67.0` @ `7b52ef634` (commit `07d7471d9`, 2026-09-17) | `v0.68.1-0.nightly.88` @ `e44df0290` | JSON, `schemaVersion:2` + `verifierSha256` | none | none (transient, digest-bound) | Inferred-only (§14 G4) |
-| `installed-build.json` | 5 | `v0.67.0` @ `7b52ef634` (installer + ZIP assembly); runtime writer from `v0.68.1-beta.5` | `v0.68.1-0.nightly.88` @ `e44df0290` | JSON `schemaVersion:1`; **two different field sets and three byte layouts** | none | backed up by the update journal | Confirmed emitted |
-| `update-state.json`, `update-preferences.json` | 6 | `v0.44.0` @ `a8a81477c` | `v0.68.1-0.nightly.88` @ `e44df0290` | JSON object, `schemaVersion:1`; `update-preferences.json` gained the optional `updateChannel` field | none (invalid → empty state + diagnostic) | none | Confirmed emitted |
-| signed installation receipt index + immutable documents | 6 | `v0.68.1-beta.5` @ `93a7191e4` | `v0.68.1-0.nightly.88` @ `e44df0290` | index: `turboism-installed-receipt-v1`, `schemaVersion:1`; documents: signed `manifest.json` + `manifest.json.sig` (`turboism-update-manifest-sig-v1`) | none | rollback journal `journal.json` | **Verification** Confirmed; **issuance** impossible offline (§11, §14 G3) |
-| `journal.json` / `pending.json` / `lease/*` (framework update transaction) | 6 | `v0.68.1-beta.5` @ `93a7191e4` | `v0.68.1-0.nightly.88` @ `e44df0290` | `turboism-update-journal-v1`, `turboism-framework-pending-v1`, `turboism-launch-lease-v1` | none | journal is the recovery record | Confirmed emitted |
-| signed plugin catalog + signature envelope (network payload, cached in `catalog-state.json`) | 6 | `v0.67.0-beta.2` @ `7fea2a1f1` | `v0.68.1-0.nightly.88` @ `e44df0290` | `turboism.plugin.catalog` / `turboism.plugin.catalog.signature`, both `schemaVersion:2` | none | n/a | **Verification** Confirmed; **issuance** impossible offline (§14 G3) |
+| `turboism-typed-config-v1` (`<doc>.cfg`) | 2 | `v0.42.0` @ `4f75113d7` | `v0.70.19-beta.1` @ `2b47582470` (stable `v0.70.16` @ `4125271d55`) | text envelope: header line, `schemaVersion=`, `revision=`, `count=`, then `base64url(key):base64url(value)` lines, sorted, trailing newline | per-plugin `ConfigMigration` chains | from `v0.68.1-0.nightly.88` (stable from `v0.70.1`) | Confirmed emitted |
+| `.recovery-points/<doc>.recovery/<v>-r<rev>-<sha256>.bak` | 2 | `v0.68.1-0.nightly.88` @ `e44df0290` (pre-release, 2026-11-03); stable from `v0.70.1` | `v0.70.19-beta.1` @ `2b47582470` | byte-identical copy of the `turboism-typed-config-v1` document | n/a | is the recovery point | Confirmed emitted |
+| plugin key-value `*.properties` | 3 | `v0.42.0` @ `4f75113d7` | `v0.70.19-beta.1` @ `2b47582470` | `java.util.Properties.store` (`#Turboism plugin config`) | none | none | Confirmed emitted |
+| first-party plugin private state (`state/`, `data/`, `cache/` per plugin) | 3 | `v0.42.0` @ `4f75113d7` | `v0.70.19-beta.1` @ `2b47582470` | plugin-owned JSON/properties/text under a confined root | plugin-owned | none | Confirmed emitted per file; §5.2 |
+| `turboism.plugin.pending` (`pending.json`, `failed-pending.json`) | 4 | `v0.42.0` @ `4f75113d7` | `v0.70.19-beta.1` @ `2b47582470` | JSON object, `schemaVersion:1` + random-UUID `revision` | none | none (journal is itself the recovery record) | Confirmed emitted |
+| `catalog-state.json` (plugin directory v2) | 4 | `v0.67.0-beta.2` @ `7fea2a1f1` | `v0.70.19-beta.1` @ `2b47582470` | JSON object, `schemaVersion:2` | **none by design**: v1 is refused, not imported | none | Confirmed emitted |
+| `cubism-installations.json` | 5 | `v0.42.0` @ `4f75113d7` | `v0.70.19-beta.1` @ `2b47582470` | JSON, `turboism.cubism.installation-state`, `schemaVersion:1` | tolerant key allow-list read | none | Confirmed emitted |
+| `turboism.cubism.discovery-snapshot` (installer snapshot) | 5 | `v0.67.0` @ `7b52ef634` (commit `07d7471d9`, 2026-09-17) | `v0.70.19-beta.1` @ `2b47582470` | JSON, `schemaVersion:2` + `verifierSha256` | none | none (transient, digest-bound) | Inferred-only (§14 G4) |
+| `installed-build.json` | 5 | `v0.67.0` @ `7b52ef634` (installer + ZIP assembly); runtime writer from `v0.68.1-beta.5` | `v0.70.19-beta.1` @ `2b47582470` | JSON `schemaVersion:1`; **two different field sets and three byte layouts** | none | backed up by the update journal | Confirmed emitted |
+| `update-state.json`, `update-preferences.json` | 6 | `v0.44.0` @ `a8a81477c` | `v0.70.19-beta.1` @ `2b47582470` | JSON object, `schemaVersion:1`; `update-preferences.json` gained the optional `updateChannel` field | none (invalid → empty state + diagnostic) | none | Confirmed emitted |
+| signed installation receipt index + immutable documents | 6 | `v0.68.1-beta.5` @ `93a7191e4` | `v0.70.19-beta.1` @ `2b47582470` | index: `turboism-installed-receipt-v1`, `schemaVersion:1`; documents: signed `manifest.json` + `manifest.json.sig` (`turboism-update-manifest-sig-v1`) | none | rollback journal `journal.json` | **Verification** Confirmed; **issuance** impossible offline (§11, §14 G3) |
+| `journal.json` / `pending.json` / `lease/*` (framework update transaction) | 6 | `v0.68.1-beta.5` @ `93a7191e4` | `v0.70.19-beta.1` @ `2b47582470` | `turboism-update-journal-v1`, `turboism-framework-pending-v1`, `turboism-launch-lease-v1` | none | journal is the recovery record | Confirmed emitted |
+| signed plugin catalog + signature envelope (network payload, cached in `catalog-state.json`) | 6 | `v0.67.0-beta.2` @ `7fea2a1f1` | `v0.70.19-beta.1` @ `2b47582470` | `turboism.plugin.catalog` / `turboism.plugin.catalog.signature`, both `schemaVersion:2` | none | n/a | **Verification** Confirmed; **issuance** impossible offline (§14 G3) |
 
 The `Format ID` column is the value persisted inside the document where one exists; for the
 families without an in-band format string the identifier is the path + envelope name.
@@ -105,19 +105,49 @@ document unreadable (§3.4). Per-release field admission, derived from
 | `v0.68.0-beta.1` (→ no stable) | — | `meshInterpolation` |
 | `v0.68.1-beta.1` (→ no stable) | — | `shaderUniform`, `matrixScratch`, `imageArchiveReuse`, `floatArrayParseCache`, `textureUploadPreparation`, `warpPositionProjection` |
 | `v0.68.1-0.nightly.87` | — | `incrementalUpdateAffecters` |
-| `v0.68.1-0.nightly.88` (current) | — | `clipMaskDeduplication`, `clipMaskScissorClear`, `extendedInterpolationIncrementalSetup`, `modelInstanceCoalesce`, `inspectorPropertyBypass`, `reinitPairElision` |
-| `v0.70.0` (unreleased) | `guide` | — |
+| `v0.68.1-0.nightly.88` | — | `clipMaskDeduplication`, `clipMaskScissorClear`, `extendedInterpolationIncrementalSetup`, `modelInstanceCoalesce`, `inspectorPropertyBypass`, `reinitPairElision` |
+| `v0.70.0-beta.1` (→ `v0.70.1`) | `guide` | — |
+| `v0.70.3-beta.3` (→ `v0.70.16`, `v0.70.19-beta.1`) | `optimizationDefaultsVersion` (v1 at `v0.70.3-beta.3`; v2 in `v0.70.16` / `v0.70.19-beta.1`) | — |
+| `main` @ `0cf0cccb69` (post-`v0.70.19-beta.1`) | `optimizationDefaultsVersion: 3` (`PerformanceSettingsConfig.CURRENT_OPTIMIZATION_DEFAULTS_VERSION = 3`; `packaging/windows-installer/config.template.json` seeded at `3`) | `incrementalUpdate` and `incrementalUpdateAffecters` promoted to default-on |
 
 `hooks.startup` already carries `separateExportSaveDirectory` in `v0.42.0` and does not change after.
 `textureAtlas` has exactly `algorithmId` and `parallel`.
 
-Reproduce (per tag, no working tree needed):
+**Optimization defaults epoch (`optimizationDefaultsVersion`)**: `config.json` keeps
+`schemaVersion: 1`, while the top-level positive integer `optimizationDefaultsVersion`
+(`RuntimeConfigValidator.OPTIMIZATION_DEFAULTS_VERSION_FIELD`, admitted in
+`RuntimeConfigValidator.RUNTIME_FIELDS` and `ConfigSchemaNormalizer.V1_FIELDS`) tracks one-shot
+default-value promotions so explicit user opt-outs are never re-promoted on subsequent starts:
+
+- Current epoch: `PerformanceSettingsConfig.CURRENT_OPTIMIZATION_DEFAULTS_VERSION = 3` (also
+  stamped in `packaging/windows-installer/config.template.json`).
+- Unversioned → v3: both `PerformanceSettingsConfig.migrateLegacyDefaults` and installer
+  `ConfigSchemaNormalizer.migrateOptimizationDefaults` promote explicit `false` entries listed in
+  `OptimizationCatalog.LEGACY_PROMOTED_DEFAULT_OFF_KEYS` that are default-enabled today, while
+  preserving an explicit `OFF` preset (`modelUpdateSkip: false`, `atlasLoading: false`, and no
+  enabled persisted optimization) by filling missing optimization keys as `false`.
+- v1 → v3: promotes `mesaGlThread`, `incrementalUpdate`, and `incrementalUpdateAffecters` when
+  explicitly `false` (unless the document is an explicit `OFF` preset).
+- v2 → v3: promotes `incrementalUpdate` and `incrementalUpdateAffecters` when explicitly `false`
+  (unless the document is an explicit `OFF` preset), then stamps `optimizationDefaultsVersion: 3`.
+
+Reproduce (per tag, no working tree needed — `RuntimeConfigValidator.java` moved from
+`runtime/src/main/java/dev/turboism/core/schema/runtimeconfig/RuntimeConfigValidator.java` to
+`runtime/src/main/java/dev/turboism/config/RuntimeConfigValidator.java` at `v0.70.3-beta.6`, and
+switched `RUNTIME_FIELDS` from inline literals to `RuntimeConfigKeys.*` constants by `v0.70.16`):
 
 ```bash
 for t in $(git tag -l 'v*' | sort -V); do
   printf '%-28s ' "$t"
-  git cat-file -p "$t:runtime/src/main/java/dev/turboism/core/schema/runtimeconfig/RuntimeConfigValidator.java" \
-    | sed -n '/ALLOWED_FIELDS = Set.of(/,/);/p' | grep -o '"[a-zA-Z.]*"' | tr '\n' ' '
+  if git cat-file -e "$t:runtime/src/main/java/dev/turboism/config/RuntimeConfigValidator.java" 2>/dev/null; then
+    validator_path="runtime/src/main/java/dev/turboism/config/RuntimeConfigValidator.java"
+  else
+    validator_path="runtime/src/main/java/dev/turboism/core/schema/runtimeconfig/RuntimeConfigValidator.java"
+  fi
+  git cat-file -p "$t:$validator_path" \
+    | sed -n '/\(ALLOWED_FIELDS\|RUNTIME_FIELDS\) = Set.of(/,/);/p' \
+    | grep -oE '"[a-zA-Z.]*"|RuntimeConfigKeys\.[A-Z0-9_]+|OPTIMIZATION_DEFAULTS_VERSION_FIELD' \
+    | tr '\n' ' '
   echo
 done
 ```
@@ -225,9 +255,10 @@ path and one runtime read path for this family.
 | Runtime writer | `RuntimeConfigRepository#writeLocked` | temp sibling `.config-<uuid>.tmp` + `ATOMIC_MOVE`/`REPLACE_EXISTING`; 64 KiB cap; symlink chain rejected; `revision`-free (no version counter) |
 | Runtime seeder | `RuntimeConfigRepository#read` → `defaults()` | a **missing** file is created from `defaults()` through the same write path; there is deliberately no in-memory fallback |
 | Runtime reader | `RuntimeConfigRepository#readLocked` | bounded read, `NOFOLLOW_LINKS`, strict duplicate detection is **not** enabled here (see §3.4) |
-| Runtime validator | `RuntimeConfigValidator#validate` (write) / `#validateForRead` (read) | read mode tolerates one unsupported `locale` and one unsupported `launcher.memoryProfile` |
+| Runtime validator | `RuntimeConfigValidator#validate` (write) / `#validateForRead` (read) | read mode tolerates one unsupported `locale` and one unsupported `launcher.memoryProfile`; accepts optional top-level `optimizationDefaultsVersion` (≥ 1) |
+| Runtime defaults migrator | `PerformanceSettingsConfig#migrateLegacyDefaults` | one-shot unversioned/v1/v2 → `CURRENT_OPTIMIZATION_DEFAULTS_VERSION = 3` promotion (`OptimizationCatalog.LEGACY_PROMOTED_DEFAULT_OFF_KEYS`, `incrementalUpdate`, `incrementalUpdateAffecters`) preserving explicit `OFF` presets (§2.2) |
 | Installer writer | `packaging/java-installer/listener-src/…/ConfigMerge#write` | compact JSON + `"\n"`, temp + `ATOMIC_MOVE`, **no backup of the replaced bytes** |
-| Installer reader/migrator | `ConfigMerge#normalizeToCurrent` (from `v0.67.0`) / `#migrateToCurrent` (`v0.42.0`–`v0.44.1-0.nightly.11`) | see §3.3 |
+| Installer reader/migrator | `ConfigMerge#normalizeToCurrent` / `ConfigSchemaNormalizer#migrateOptimizationDefaults` (from `v0.67.0`, defaults epoch from `v0.70.3-beta.3`) / `#migrateToCurrent` (`v0.42.0`–`v0.44.1-0.nightly.11`) | see §2.2 and §3.3 |
 | PowerShell configurator | `packaging/windows-installer/configure_turboism.ps1` | validates then rewrites via `ConvertTo-Json`; records dropped field names |
 | Shipped seed | `packaging/windows-installer/config.template.json` | installed verbatim as `config.json` by `assemble-release.sh` |
 

@@ -12,14 +12,14 @@ import dev.turboism.core.lifecycle.PluginLifecycleState;
 import dev.turboism.core.plugin.PluginRuntime;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.failure.RuntimeFailureCollector;
-import dev.turboism.hostread.SharedAsyncHostReadLane;
 import dev.turboism.i18n.CubismHostLocale;
 import dev.turboism.i18n.RuntimePluginLocalization;
+import dev.turboism.kernel.lifecycle.PluginGenerationGuard;
+import dev.turboism.kernel.wiring.KernelHostFeatureServices;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.TurboismPlugin;
 import java.net.URLClassLoader;
 import java.nio.file.Path;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -30,47 +30,21 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class LocalPluginRuntime implements AutoCloseable {
 
     private final Path home;
-    private final SharedAsyncHostReadLane hostReadLane;
-    private final RuntimeFailureCollector failureCollector;
-    private final KernelPluginLoadCoordinator loadCoordinator;
-    private final KernelPluginShutdown shutdown;
+    private final KernelPluginRuntimeResources resources;
     private final ParameterLifecycleCoordinator parameterLifecycle;
     private final PartLifecycleCoordinator partLifecycle;
     private final EditorObjectLifecycleCoordinator editorObjectLifecycle;
     private final ProjectFileLifecycleCoordinator projectFileLifecycle;
     private final EditorLifecycleCoordinator editorLifecycleEvents;
-    // Live management view: the core is appended before external plugins while the management
-    // service streams this list on other threads, so publication must be concurrency-safe.
     private final List<LoadedPlugin> loaded = new java.util.concurrent.CopyOnWriteArrayList<>();
-    private final dev.turboism.pluginmanagement.RuntimePluginManagementService pluginManagement;
-    private final KernelPluginContextFactory contextFactory;
-    private final dev.turboism.sdk.runtime.RuntimeSettingsService runtimeSettings;
-    private final dev.turboism.internal.core.CubismJvmSettingsService cubismJvmSettings;
-    private final dev.turboism.internal.core.OptimizationSettingsService optimizationSettings;
-    private final dev.turboism.internal.core.CoreUpdateService updateService;
     private final dev.turboism.internal.core.GuidePreferences guidePreferences;
     private final dev.turboism.internal.core.UpdateNotesService updateNotesService;
     private final KernelLog log;
-    private final PluginLifecyclePolicy lifecyclePolicy;
-    private final PluginLifecycleLane lifecycleLane;
-    private final RetainedPluginGenerations retention;
-    private final RuntimeCrashFaultRegistry crashFaults;
-    private final AutoCloseable archiveLifecycleCleanup;
-    /** Composition-supplied shell factory; {@code null} is the supported headless mode. */
     private final dev.turboism.internal.core.ShellAdmission shellAdmission;
-
     private final boolean sessionSafeMode;
-    /**
-     * Global keyboard shortcut authority: intercepts the host AWT key dispatch for plugin
-     * action bindings and native-shortcut translations. Installed regardless of shell
-     * admission so headless runtimes keep honoring user bindings.
-     */
-    private final dev.turboism.keybinding.RuntimeKeybindingService keybindingService;
-
+    private final KernelHostFeatureServices.KeybindingHandle keybindings;
     private volatile CoreShellRuntime coreShell;
-    /** Last completed load pass; the market reads it lazily to report failed plugins. */
     private volatile LoadReport lastLoadReport;
-
     private List<LoadedPluginSummary> closedSummaries = List.of();
     private final AtomicBoolean started = new AtomicBoolean(false);
     private final AtomicBoolean closed = new AtomicBoolean(false);
@@ -126,7 +100,8 @@ public final class LocalPluginRuntime implements AutoCloseable {
                 null,
                 CubismHostLocale.resolve(),
                 null,
-                shellAdmission);
+                shellAdmission,
+                false);
     }
 
     /** Package-private parameter-lifecycle seam retained for integration tests. */
@@ -136,19 +111,7 @@ public final class LocalPluginRuntime implements AutoCloseable {
             final RuntimeHostAdapterAccess hostAccess,
             final KernelLog log,
             final ParameterLifecycleCoordinator parameterLifecycle) {
-        this(
-                home,
-                scheduler,
-                hostAccess,
-                log,
-                new RuntimeFailureCollector(),
-                (pluginId, phase) -> {},
-                parameterLifecycle,
-                hostAccess.partLifecycle(),
-                hostAccess.editorObjectLifecycle(),
-                hostAccess.projectFileLifecycle(),
-                hostAccess.editorLifecycleEvents(),
-                null);
+        this(home, scheduler, hostAccess, log, parameterLifecycle, null);
     }
 
     /** Production seam: preview runtime passes the shared file-chooser history singleton. */
@@ -164,22 +127,14 @@ public final class LocalPluginRuntime implements AutoCloseable {
                 scheduler,
                 hostAccess,
                 log,
-                new RuntimeFailureCollector(),
-                (pluginId, phase) -> {},
                 parameterLifecycle,
-                hostAccess.partLifecycle(),
-                hostAccess.editorObjectLifecycle(),
-                hostAccess.projectFileLifecycle(),
-                hostAccess.editorLifecycleEvents(),
-                fileChooserHistory);
+                fileChooserHistory,
+                CubismHostLocale.resolve(),
+                null,
+                false);
     }
 
-    /**
-     * Production composition seam with the locale resolved once at startup. The
-     * {@code shellAdmission} is supplied by composition; {@code null} runs the runtime
-     * headless — external plugins still load, no shell is admitted and no shell
-     * implementation class is resolved.
-     */
+    /** Production composition seam with the locale resolved once at startup. */
     LocalPluginRuntime(
             final Path home,
             final RuntimeScheduler scheduler,
@@ -201,10 +156,7 @@ public final class LocalPluginRuntime implements AutoCloseable {
                 false);
     }
 
-    /**
-     * Production composition seam with the locale resolved once at startup and optional
-     * session-only Safe Mode override.
-     */
+    /** Production composition seam with the locale resolved once at startup and Safe Mode override. */
     LocalPluginRuntime(
             final Path home,
             final RuntimeScheduler scheduler,
@@ -241,19 +193,7 @@ public final class LocalPluginRuntime implements AutoCloseable {
             final RuntimeHostAdapterAccess hostAccess,
             final KernelLog log,
             final PluginCloseHook pluginCloseHook) {
-        this(
-                home,
-                scheduler,
-                hostAccess,
-                log,
-                new RuntimeFailureCollector(),
-                pluginCloseHook,
-                hostAccess.parameterLifecycle(),
-                hostAccess.partLifecycle(),
-                hostAccess.editorObjectLifecycle(),
-                hostAccess.projectFileLifecycle(),
-                hostAccess.editorLifecycleEvents(),
-                null);
+        this(home, scheduler, hostAccess, log, pluginCloseHook, null, null);
     }
 
     /** Package-private report-failure seam retained for focused preview tests. */
@@ -275,44 +215,14 @@ public final class LocalPluginRuntime implements AutoCloseable {
                 hostAccess.editorObjectLifecycle(),
                 hostAccess.projectFileLifecycle(),
                 hostAccess.editorLifecycleEvents(),
-                null);
-    }
-
-    private LocalPluginRuntime(
-            final Path home,
-            final RuntimeScheduler scheduler,
-            final RuntimeHostAdapterAccess hostAccess,
-            final KernelLog log,
-            final RuntimeFailureCollector failureCollector,
-            final PluginCloseHook pluginCloseHook,
-            final ParameterLifecycleCoordinator parameterLifecycle,
-            final PartLifecycleCoordinator partLifecycle,
-            final EditorObjectLifecycleCoordinator editorObjectLifecycle,
-            final ProjectFileLifecycleCoordinator projectFileLifecycle,
-            final EditorLifecycleCoordinator editorLifecycleEvents,
-            final dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService fileChooserHistory) {
-        this(
-                home,
-                scheduler,
-                hostAccess,
-                log,
-                failureCollector,
-                pluginCloseHook,
-                parameterLifecycle,
-                partLifecycle,
-                editorObjectLifecycle,
-                projectFileLifecycle,
-                editorLifecycleEvents,
-                fileChooserHistory,
+                null,
                 CubismHostLocale.resolve(),
                 null,
-                null);
+                null,
+                false);
     }
 
-    /**
-     * Package-private lifecycle-policy seam retained for lifecycle tests: short deadlines keep
-     * bounded-load/close assertions fast without touching production defaults.
-     */
+    /** Package-private lifecycle-policy seam retained for lifecycle tests. */
     LocalPluginRuntime(
             final Path home,
             final RuntimeScheduler scheduler,
@@ -320,28 +230,10 @@ public final class LocalPluginRuntime implements AutoCloseable {
             final KernelLog log,
             final PluginCloseHook pluginCloseHook,
             final PluginLifecyclePolicy lifecyclePolicy) {
-        this(
-                home,
-                scheduler,
-                hostAccess,
-                log,
-                new RuntimeFailureCollector(),
-                pluginCloseHook,
-                hostAccess.parameterLifecycle(),
-                hostAccess.partLifecycle(),
-                hostAccess.editorObjectLifecycle(),
-                hostAccess.projectFileLifecycle(),
-                hostAccess.editorLifecycleEvents(),
-                null,
-                CubismHostLocale.resolve(),
-                lifecyclePolicy,
-                null);
+        this(home, scheduler, hostAccess, log, pluginCloseHook, lifecyclePolicy, null);
     }
 
-    /**
-     * Package-private seam combining a custom lifecycle policy with a shell admission. Tests use
-     * it to give the shell a deadline different from external plugin loads.
-     */
+    /** Package-private seam combining a custom lifecycle policy with a shell admission. */
     LocalPluginRuntime(
             final Path home,
             final RuntimeScheduler scheduler,
@@ -364,40 +256,6 @@ public final class LocalPluginRuntime implements AutoCloseable {
                 hostAccess.editorLifecycleEvents(),
                 null,
                 CubismHostLocale.resolve(),
-                lifecyclePolicy,
-                shellAdmission);
-    }
-
-    private LocalPluginRuntime(
-            final Path home,
-            final RuntimeScheduler scheduler,
-            final RuntimeHostAdapterAccess hostAccess,
-            final KernelLog log,
-            final RuntimeFailureCollector failureCollector,
-            final PluginCloseHook pluginCloseHook,
-            final ParameterLifecycleCoordinator parameterLifecycle,
-            final PartLifecycleCoordinator partLifecycle,
-            final EditorObjectLifecycleCoordinator editorObjectLifecycle,
-            final ProjectFileLifecycleCoordinator projectFileLifecycle,
-            final EditorLifecycleCoordinator editorLifecycleEvents,
-            final dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService fileChooserHistory,
-            final Locale effectiveLocale,
-            final PluginLifecyclePolicy lifecyclePolicy,
-            final dev.turboism.internal.core.ShellAdmission shellAdmission) {
-        this(
-                home,
-                scheduler,
-                hostAccess,
-                log,
-                failureCollector,
-                pluginCloseHook,
-                parameterLifecycle,
-                partLifecycle,
-                editorObjectLifecycle,
-                projectFileLifecycle,
-                editorLifecycleEvents,
-                fileChooserHistory,
-                effectiveLocale,
                 lifecyclePolicy,
                 shellAdmission,
                 false);
@@ -425,15 +283,9 @@ public final class LocalPluginRuntime implements AutoCloseable {
         final dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService resolvedFileChooserHistory =
                 fileChooserHistory != null
                         ? fileChooserHistory
-                        : new dev.turboism.filechooser.RuntimeFileChooserHistoryService(
-                                () -> new dev.turboism.config.RuntimeConfigRepository(
-                                                home, diagnostic -> log.warn("config", diagnostic))
-                                        .read()
-                                        .path("hooks")
-                                        .path("startup")
-                                        .path("separateExportSaveDirectory")
-                                        .asBoolean(false));
-        final KernelPluginRuntimeResources resources = KernelPluginRuntimeResources.create(
+                        : KernelHostFeatureServices.createFileChooserHistoryService(
+                                KernelStartupSequence.separateExportSaveDirectorySupplier(home, log));
+        this.resources = KernelPluginRuntimeResources.create(
                 home,
                 scheduler,
                 hostAccess,
@@ -450,38 +302,25 @@ public final class LocalPluginRuntime implements AutoCloseable {
                 effectiveLocale,
                 lifecyclePolicy,
                 sessionSafeMode);
-        this.hostReadLane = resources.hostReadLane();
-        this.failureCollector = resources.failureCollector();
-        this.loadCoordinator = resources.loadCoordinator();
-        this.shutdown = resources.shutdown();
-        this.pluginManagement = resources.pluginManagement();
-        this.pluginManagement.bindLoadFailures(this::loadFailuresById);
-        this.pluginManagement.bindLoadFailureCodes(this::loadFailureCodesById);
-        this.pluginManagement.bindQuarantinedEventRouteResetter(this::resetQuarantinedEventRoutes);
-        this.contextFactory = resources.contextFactory();
-        this.runtimeSettings = resources.runtimeSettings();
-        this.cubismJvmSettings = resources.cubismJvmSettings();
-        this.optimizationSettings = resources.optimizationSettings();
-        this.updateService = resources.updateService();
+        this.resources.pluginManagement().bindLoadFailures(this::loadFailuresById);
+        this.resources.pluginManagement().bindLoadFailureCodes(this::loadFailureCodesById);
+        this.resources.pluginManagement().bindQuarantinedEventRouteResetter(this::resetQuarantinedEventRoutes);
         this.guidePreferences =
                 new dev.turboism.config.RuntimeGuidePreferences(home, message -> log.warn("config", message));
         this.updateNotesService = new dev.turboism.update.RuntimeUpdateNotesService(
                 home, this.guidePreferences, message -> log.warn("update", message));
-        this.lifecyclePolicy = resources.lifecyclePolicy();
-        this.lifecycleLane = resources.lifecycleLane();
-        this.retention = resources.retention();
-        this.crashFaults = resources.crashFaults();
-        this.archiveLifecycleCleanup = resources.archiveLifecycleCleanup();
         this.shellAdmission = shellAdmission;
-        this.keybindingService = new dev.turboism.keybinding.RuntimeKeybindingService(
-                home.resolve("state").resolve("runtime").resolve("keybindings.properties"),
-                hostAccess.editorUiActionRouter(),
+        this.keybindings = KernelHostFeatureServices.createKeybindingService(
+                home,
+                hostAccess,
                 this::pluginDisplayName,
-                message -> log.warn("keybindings", message),
-                dev.turboism.adapter.cubism.command.NativeEditorCommandIds::commandIdForNativeId);
-        this.keybindingService.attachEventBroker(contextFactory.eventBroker());
-        contextFactory.bindKeybindings(
-                keybindingService, (r, q) -> !closed.get() && coreShell != null && coreShell.showKeybindings(r, q));
+                this.resources.contextFactory().eventBroker(),
+                log);
+        this.resources
+                .contextFactory()
+                .bindKeybindings(
+                        keybindings.service(),
+                        (r, q) -> !closed.get() && coreShell != null && coreShell.showKeybindings(r, q));
         this.log = log;
         this.parameterLifecycle = java.util.Objects.requireNonNull(parameterLifecycle, "parameterLifecycle");
         this.partLifecycle = java.util.Objects.requireNonNull(partLifecycle, "partLifecycle");
@@ -490,83 +329,43 @@ public final class LocalPluginRuntime implements AutoCloseable {
         this.editorLifecycleEvents = java.util.Objects.requireNonNull(editorLifecycleEvents, "editorLifecycleEvents");
     }
 
-    /**
-     * Binds the host-level export-settings authority for every plugin created from now on.
-     *
-     * <p>The Preview runtime calls this before {@link #loadAll()}, because a plugin that is already
-     * loaded cannot be reached by the native dialog. Without this binding each plugin's contribution
-     * registry stays plugin-private and the Editor keeps its native export-settings dialog.</p>
-     * @param authority host-level export-settings policy
-     */
     void bindExportSettingsAuthority(
             final dev.turboism.exportsettings.dialog.RuntimeExportSettingsAuthority authority) {
-        contextFactory.bindExportSettingsAuthority(authority);
+        resources.bindExportSettingsAuthority(authority);
     }
 
-    /** Returns true when the live shell is active and the plugin has contributed settings controls. */
     boolean hasPluginSettings(final String pluginId) {
         if (closed.get() || coreShell == null || pluginId == null || pluginId.isBlank()) {
             return false;
         }
-        return !dev.turboism.ui.settings.ProcessSettingsContributions.forHost(contextFactory.hostAccessIdentity())
-                .snapshotForPlugin(pluginId)
-                .isEmpty();
+        return KernelHostFeatureServices.hasPluginSettings(
+                resources.contextFactory().hostAccessIdentity(), pluginId);
     }
 
-    /** Opens a modal settings dialog for {@code pluginId} parented to {@code ownerWindow}. */
     boolean showPluginSettingsModal(final Object ownerWindow, final String pluginId) {
         final CoreShellRuntime shell = coreShell;
         return !closed.get() && shell != null && shell.showPluginSettingsModal(ownerWindow, pluginId);
     }
 
-    /**
-     * @return the session Auto Mesh selection the native entry and the selector row share; the
-     *     instance is stable for the runtime's lifetime
-     */
     dev.turboism.automesh.AutoMeshSelectionState autoMeshSelection() {
-        return contextFactory.autoMeshSelection();
+        return resources.contextFactory().autoMeshSelection();
     }
 
-    /**
-     * Returns the session auto-mesh catalog.
-     *
-     * <p>The native selector row and the dispatch guard read the same catalog, so the algorithm a
-     * user picks is exactly the algorithm a confirmation runs. The catalog outlives every plugin
-     * generation, which is what keeps the selection across a plugin reload.</p>
-     *
-     * @return the session catalog
-     */
     dev.turboism.automesh.AutoMeshAlgorithmCatalog autoMeshCatalog() {
-        return contextFactory.autoMeshCatalog();
+        return resources.contextFactory().autoMeshCatalog();
     }
 
-    /** Returns the session event broker shared across runtime observers and plugins. */
     dev.turboism.core.event.RuntimeEventBroker eventBroker() {
-        return contextFactory.eventBroker();
+        return resources.contextFactory().eventBroker();
     }
 
-    /** Returns the runtime plugin management service bound to this kernel instance. */
     dev.turboism.pluginmanagement.RuntimePluginManagementService pluginManagement() {
-        return pluginManagement;
+        return resources.pluginManagement();
     }
 
     /**
-     * Starts the runtime-owned framework shell first — when a {@code ShellAdmission} was
-     * wired by composition — then loads every discovered external plugin, exactly once
-     * per runtime instance. A {@code null} admission is the supported headless mode:
-     * external plugins still load and no shell implementation class is resolved.
-     *
-     * <p>The shell is admitted on the bounded lifecycle lane under
-     * {@link PluginLifecyclePolicy#shellLoadTimeout} before any external plugin, so a blocking
-     * or non-returning plugin cannot prevent management and diagnostic surfaces from
-     * coming up; a shell that misses its deadline is fenced and its generation retained
-     * rather than half-started; {@link CoreShellRuntime} admits it through the same
-     * {@link AdmittedGeneration} module external plugin loads and closes use. External plugins
-     * load sequentially in resolved dependency order on the same lane; failures are reported in the
-     * returned {@link LoadReport} and do not stop the load. The shell is not a plugin: it never
-     * appears in the report and never produces plugin lifecycle events. A failure of the
-     * runtime-owned shell is different in kind: the whole runtime is closed before the exception
-     * propagates, so no half-initialized runtime is left behind.</p>
+     * Starts the runtime-owned framework shell (when wired) and loads every discovered external
+     * plugin once per runtime instance.
      *
      * @return the load outcome for the discovered plugins
      * @throws IllegalStateException if the runtime has already been started or is closed, or if
@@ -574,61 +373,24 @@ public final class LocalPluginRuntime implements AutoCloseable {
      */
     public synchronized LoadReport loadAll() {
         ensureCanStart();
-        // Discover plugin JARs and warm management summaries before any synchronous EDT work
-        // (keybinding native catalog scan or shell EDT probe) so disk I/O overlaps host boot.
-        final KernelPluginLoadCoordinator.DiscoveryPlan discoveryPlan = loadCoordinator.discoverAll();
-        pluginManagement.plugins();
-        try {
-            keybindingService.load();
-            keybindingService.install();
-        } catch (RuntimeException failure) {
-            log.warn("keybindings", "Keybinding service startup failed safely: " + failure);
-        }
-        final AutoCloseable deferredUi = contextFactory.deferEditorUiReconciles();
+        final KernelPluginLoadCoordinator.DiscoveryPlan discoveryPlan =
+                resources.loadCoordinator().discoverAll();
+        resources.pluginManagement().plugins();
+        keybindings.starter().run();
+        final AutoCloseable deferredUi = resources.contextFactory().deferEditorUiReconciles();
         boolean handoffToLoader = false;
         try {
-            if (shellAdmission != null) {
-                final long shellStartedAt = System.nanoTime();
-                try {
-                    coreShell = CoreShellRuntime.start(
-                            contextFactory,
-                            shutdown,
-                            shellAdmission,
-                            new dev.turboism.internal.core.ShellServices(
-                                    runtimeSettings,
-                                    cubismJvmSettings,
-                                    optimizationSettings,
-                                    dev.turboism.ui.settings.ProcessSettingsContributions.forHost(
-                                            contextFactory.hostAccessIdentity()),
-                                    pluginManagement,
-                                    dev.turboism.ui.panel.NativePanelTabFloatingBridge::toggle,
-                                    log,
-                                    updateService,
-                                    keybindingService,
-                                    guidePreferences,
-                                    updateNotesService,
-                                    java.util.Optional.of(home),
-                                    sessionSafeMode),
-                            lifecyclePolicy,
-                            lifecycleLane,
-                            retention,
-                            log);
-                } catch (Exception failure) {
-                    log.error(
-                            dev.turboism.internal.core.CorePluginManagement.CORE_PLUGIN_ID,
-                            "Shell startup failed after "
-                                    + java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(
-                                            System.nanoTime() - shellStartedAt)
-                                    + " ms",
-                            failure);
-                    close();
-                    throw new IllegalStateException("Runtime-owned shell failed to start", failure);
-                }
-            } else {
-                log.info("plugins", "Plugin lifecycle: no shell admission wired; running headless");
-            }
+            coreShell = resources.startCoreShell(
+                    home,
+                    shellAdmission,
+                    keybindings.service(),
+                    guidePreferences,
+                    updateNotesService,
+                    log,
+                    sessionSafeMode,
+                    this::close);
             handoffToLoader = true;
-            final LoadReport report = loadCoordinator.loadDiscovered(discoveryPlan, deferredUi);
+            final LoadReport report = resources.loadCoordinator().loadDiscovered(discoveryPlan, deferredUi);
             lastLoadReport = report;
             return report;
         } finally {
@@ -642,50 +404,12 @@ public final class LocalPluginRuntime implements AutoCloseable {
         }
     }
 
-    /**
-     * Maps the last load failures by plugin id for the market, which otherwise cannot see them.
-     *
-     * <p>A failed plugin never reaches the loaded list, so the market would report it as not
-     * installed. The market calls this lazily, after {@link #loadAll()} has published a report.
-     */
     private Map<String, String> loadFailuresById() {
-        final LoadReport report = lastLoadReport;
-        final Map<String, String> runtimeCrashes = crashFaults.failureDetailsById();
-        if (report == null && runtimeCrashes.isEmpty()) {
-            return Map.of();
-        }
-        final Map<String, String> failures = new LinkedHashMap<>();
-        if (report != null) {
-            for (final PluginFailure failure : report.failures()) {
-                failures.put(failure.pluginId(), describeFailure(failure));
-            }
-        }
-        failures.putAll(runtimeCrashes);
-        return failures;
+        return KernelPluginRuntimeResources.loadFailuresById(lastLoadReport, resources.crashFaults());
     }
 
     private Map<String, String> loadFailureCodesById() {
-        final LoadReport report = lastLoadReport;
-        final Map<String, String> runtimeCrashCodes = crashFaults.failureCodesById();
-        if (report == null && runtimeCrashCodes.isEmpty()) {
-            return Map.of();
-        }
-        final Map<String, String> codes = new LinkedHashMap<>();
-        if (report != null) {
-            for (final PluginFailure failure : report.failures()) {
-                if (failure.code() != null && !failure.code().isBlank()) {
-                    codes.put(failure.pluginId(), failure.code().strip());
-                }
-            }
-        }
-        codes.putAll(runtimeCrashCodes);
-        return codes;
-    }
-
-    private static String describeFailure(final PluginFailure failure) {
-        final String message =
-                failure.message() == null ? "" : failure.message().strip();
-        return message.isEmpty() ? failure.code() : message;
+        return KernelPluginRuntimeResources.loadFailureCodesById(lastLoadReport, resources.crashFaults());
     }
 
     /**
@@ -720,25 +444,23 @@ public final class LocalPluginRuntime implements AutoCloseable {
      * @return the coordinator for runtime hot load, hot unload, and hot reload operations
      */
     public PluginHotReloadCoordinator hotReloadCoordinator() {
-        return loadCoordinator.hotReloadCoordinator();
+        return resources.loadCoordinator().hotReloadCoordinator();
     }
 
     StartupEnvironment startupEnvironment() {
         return new StartupEnvironment(
-                contextFactory.pythonConfiguration(),
-                dev.turboism.script.RuntimeScriptService.discoveredScriptCount(home));
+                resources.contextFactory().pythonConfiguration(),
+                KernelHostFeatureServices.discoveredScriptCount(home));
     }
 
-    /** Immutable point-in-time report evidence for one preview report write. */
     synchronized LocalPluginRuntimeReportSnapshot reportSnapshot() {
         return new LocalPluginRuntimeReportSnapshot(
-                closed.get() ? closedSummaries : currentSummaries(), failureCollector.snapshot());
+                closed.get() ? closedSummaries : currentSummaries(),
+                resources.failureCollector().snapshot());
     }
 
     /**
-     * @return sorted plugin summaries suitable for a report. Before shutdown these describe the
-     *     live plugins; once closed, the summaries captured during shutdown are returned instead,
-     *     so shutdown evidence remains readable after the plugins themselves are gone.
+     * @return sorted plugin summaries suitable for a report
      */
     public synchronized List<LoadedPluginSummary> reportSummaries() {
         return closed.get() ? closedSummaries : currentSummaries();
@@ -746,62 +468,25 @@ public final class LocalPluginRuntime implements AutoCloseable {
 
     @Override
     public synchronized void close() {
-        // Stop admission immediately, but do not confuse it with completed cleanup.
         closed.set(true);
         if (cleanup == null) {
-            cleanup = new dev.turboism.cleanup.RetryableCleanup(
-                    "Local plugin runtime cleanup failed",
-                    // Stop intercepting host key dispatch first so later teardown steps
-                    // cannot be raced by shortcut-triggered plugin work.
-                    keybindingService::close,
-                    // Immediate non-blocking fence of every live plugin before any close wait:
-                    // leaves no plugin able to admit new work while teardown drains.
-                    () -> shutdown.fence(loaded),
+            cleanup = resources.createCleanup(
+                    keybindings,
+                    loaded,
+                    summaries -> closedSummaries = summaries,
                     () -> {
-                        closedSummaries = KernelPluginSummaryFactory.sorted(shutdown.closeAll(loaded));
-                        loaded.clear();
-                    },
-                    () -> {
-                        // The shell was admitted before external plugins, so it leaves only
-                        // after they have drained: its close is admitted to the lifecycle
-                        // lane here, while admissions are still open.
                         if (coreShell != null) {
                             coreShell.close();
                             coreShell = null;
                         }
                     },
-                    () -> {
-                        // No new lifecycle admissions, then the retention watcher finishes
-                        // reclaiming fenced generations on the lane; only when that set drains
-                        // does the lane shut down, so cleanup that can still complete is not
-                        // abandoned while the JVM lives.
-                        lifecycleLane.stopAdmission();
-                        retention.retire(lifecycleLane::shutdown);
-                    },
-                    updateService::close,
-                    pluginManagement::close,
-                    this::closeJvmSettings,
-                    archiveLifecycleCleanup::close,
-                    contextFactory::close,
-                    editorLifecycleEvents::close,
-                    projectFileLifecycle::close,
-                    editorObjectLifecycle::close,
-                    partLifecycle::close,
-                    parameterLifecycle::close,
-                    this::closeHostReadLane);
+                    parameterLifecycle,
+                    partLifecycle,
+                    editorObjectLifecycle,
+                    projectFileLifecycle,
+                    editorLifecycleEvents);
         }
         cleanup.close();
-    }
-
-    private void closeJvmSettings() throws Exception {
-        if (cubismJvmSettings instanceof AutoCloseable closeable) {
-            try {
-                closeable.close();
-            } catch (Exception | Error failure) {
-                shutdown.tryLogStableFailure("runtime", "GRAAL_RUNTIME_CLOSE_FAILED");
-                throw failure;
-            }
-        }
     }
 
     private void ensureCanStart() {
@@ -813,49 +498,25 @@ public final class LocalPluginRuntime implements AutoCloseable {
         }
     }
 
-    /**
-     * Display names for keybinding rows. {@code pluginManagement.plugins()} enumerates the
-     * plugins directory and parses every JAR manifest, so results are cached and only
-     * refreshed when an unknown owner id appears (a newly enabled plugin's actions).
-     */
     private volatile List<dev.turboism.internal.core.CorePluginManagement.PluginInfo> pluginNameCache = List.of();
 
     private String pluginDisplayName(final String pluginId) {
-        final String cached = pluginDisplayName(pluginNameCache, pluginId);
+        final String cached = KernelPluginRuntimeResources.pluginDisplayName(pluginNameCache, pluginId);
         if (cached != null) {
             return cached;
         }
         try {
-            pluginNameCache = List.copyOf(pluginManagement.plugins());
+            pluginNameCache = List.copyOf(resources.pluginManagement().plugins());
         } catch (RuntimeException unavailable) {
             return pluginId;
         }
-        final String resolved = pluginDisplayName(pluginNameCache, pluginId);
+        final String resolved = KernelPluginRuntimeResources.pluginDisplayName(pluginNameCache, pluginId);
         return resolved == null ? pluginId : resolved;
-    }
-
-    private static String pluginDisplayName(
-            final List<dev.turboism.internal.core.CorePluginManagement.PluginInfo> infos, final String pluginId) {
-        for (dev.turboism.internal.core.CorePluginManagement.PluginInfo info : infos) {
-            if (info.id().equals(pluginId)) {
-                return info.name();
-            }
-        }
-        return null;
     }
 
     private List<LoadedPluginSummary> currentSummaries() {
         return KernelPluginSummaryFactory.sorted(
                 loaded.stream().map(KernelPluginSummaryFactory::active).toList());
-    }
-
-    private void closeHostReadLane() {
-        try {
-            hostReadLane.close();
-        } catch (RuntimeException | Error failure) {
-            shutdown.tryLogStableFailure("runtime", "HOST_READ_LANE_CLOSE_FAILED");
-            throw failure;
-        }
     }
 
     record StartupEnvironment(

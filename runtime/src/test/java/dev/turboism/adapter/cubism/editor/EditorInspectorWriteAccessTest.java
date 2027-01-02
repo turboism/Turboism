@@ -88,6 +88,84 @@ class EditorInspectorWriteAccessTest {
     }
 
     @Test
+    void setIdOnDeformerPartAndGluePublishesSetIdLifecycleEventAndHonorsVeto() throws Exception {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        try {
+            final dev.turboism.core.event.RuntimeEventBroker broker =
+                    new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+            final dev.turboism.core.event.RuntimeEventBroker.Owner owner = broker.admit("test.set-id.e2e");
+            owner.activate();
+            final dev.turboism.core.event.PluginEventBus bus = new dev.turboism.core.event.PluginEventBus(
+                    broker, owner.key(), dev.turboism.permissions.PermissionChecker.allowAll());
+
+            final var shouldVeto = new java.util.concurrent.atomic.AtomicBoolean(true);
+            final var recordedVetos = new java.util.concurrent.CopyOnWriteArrayList<
+                    dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.BeforeVeto>();
+            final var afterLatch = new java.util.concurrent.CountDownLatch(3);
+
+            bus.subscribe(dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.BeforeVeto.class, e -> {
+                recordedVetos.add(e);
+                if (shouldVeto.get()) {
+                    e.cancel("set-id-blocked");
+                }
+            });
+            bus.subscribe(dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.After.class, e -> {
+                afterLatch.countDown();
+            });
+
+            final var modelEvents = new dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents();
+            modelEvents.attachEventBroker(broker);
+
+            final var access = new EditorBackedCubismModelAccess(resolver(false), "session-a");
+            access.bindModelObjectLifecycleEvents(modelEvents);
+            final var model = access.active();
+
+            final var deformer = model.deformers().find(new DeformerId("Warp1"));
+            final var part = model.parts().find(new PartId("PartClip"));
+            final var glue = model.glues().find(new GlueId("Glue1"));
+
+            // 1. Veto aborts SET_ID on Deformer, Part, and Glue with zero edits.
+            assertThrows(
+                    dev.turboism.sdk.cubism.model.ModelObjectOperationException.class,
+                    () -> deformer.setId(new DeformerId("WarpRenamed")));
+            assertThrows(
+                    dev.turboism.sdk.cubism.model.ModelObjectOperationException.class,
+                    () -> part.setId(new PartId("PartRenamed")));
+            assertThrows(
+                    dev.turboism.sdk.cubism.model.ModelObjectOperationException.class,
+                    () -> glue.setId(new GlueId("GlueRenamed")));
+
+            assertEquals("Warp1", fixture.warp.source.id.value());
+            assertEquals("PartClip", fixture.partClip.source.id.value());
+            assertEquals("Glue1", fixture.glue.source.id.value());
+            assertEquals(0, fixture.editMode.edits.size());
+            assertEquals(3, recordedVetos.size());
+            assertTrue(recordedVetos.stream()
+                    .allMatch(v ->
+                            v.operation() == dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.Operation.SET_ID));
+            assertEquals(Optional.of("WarpRenamed"), recordedVetos.get(0).requestedName());
+            assertEquals(Optional.of("PartRenamed"), recordedVetos.get(1).requestedName());
+            assertEquals(Optional.of("GlueRenamed"), recordedVetos.get(2).requestedName());
+
+            // 2. Allowed path executes SET_ID and publishes After for all three objects.
+            shouldVeto.set(false);
+            deformer.setId(new DeformerId("WarpRenamed"));
+            part.setId(new PartId("PartRenamed"));
+            glue.setId(new GlueId("GlueRenamed"));
+
+            assertTrue(afterLatch.await(5, java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals("WarpRenamed", fixture.warp.source.id.value());
+            assertEquals("PartRenamed", fixture.partClip.source.id.value());
+            assertEquals("GlueRenamed", fixture.glue.source.id.value());
+            assertEquals(3, fixture.editMode.edits.size());
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
     void deformerTargetWriteUsesHostChangeTargetDeformer() {
         final Fixture fixture = new Fixture();
         Host.document = fixture.document;
