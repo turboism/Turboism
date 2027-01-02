@@ -86,6 +86,7 @@ ALL_RULES = (
     "validation-catalog",
     "edt-affinity-guard",
     "swing-ui-test-guard",
+    "script-path-depth",
 )
 
 
