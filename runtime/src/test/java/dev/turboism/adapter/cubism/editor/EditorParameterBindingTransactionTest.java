@@ -9,16 +9,22 @@ import dev.turboism.adapter.cubism.editor.object.EditorArtMeshAuthoringReadAcces
 import dev.turboism.adapter.cubism.editor.object.EditorRotationAuthoringReadAccess;
 import dev.turboism.adapter.cubism.editor.object.EditorWarpAuthoringReadAccess;
 import dev.turboism.adapter.cubism.editor.parameter.EditorParameterBindingAccess;
+import dev.turboism.adapter.cubism.editor.parameter.ParameterBindingLifecycleEvents;
+import dev.turboism.adapter.cubism.editor.parameter.ParameterBindingVetoedException;
 import dev.turboism.adapter.cubism.editor.transaction.*;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAmbientTransactionRejection;
 import dev.turboism.adapter.cubism.editor.warp.EditorRotationKeyformAccessTest;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.mapping.verification.*;
 import dev.turboism.mapping.verification.selector.*;
 import dev.turboism.sdk.cubism.history.*;
 import dev.turboism.sdk.cubism.id.*;
 import dev.turboism.sdk.cubism.model.*;
+import dev.turboism.sdk.cubism.modeling.ParameterBindingLifecycleEvent;
 import dev.turboism.sdk.cubism.transaction.*;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -61,6 +67,167 @@ class EditorParameterBindingTransactionTest {
                 }
                 assertEquals(1, f.begins);
             }
+            return null;
+        });
+    }
+
+    @Test
+    void bindingWritesEmitFourPhaseLifecycleHonorVetoAndSkipNoOps() {
+        EditorHostThread.dispatch("Binding lifecycle and veto", () -> {
+            var broker = RuntimeEventBroker.synchronousOnly();
+            var lifecycleEvents = new ParameterBindingLifecycleEvents();
+            lifecycleEvents.attachEventBroker(broker);
+            var owner = broker.admit("param.binding.lifecycle.test");
+            var shouldVeto = new AtomicBoolean(false);
+            var phases = new ArrayList<String>();
+            broker.subscribe(owner.key(), ParameterBindingLifecycleEvent.BeforeVeto.class, event -> {
+                phases.add("BeforeVeto:" + event.operation() + ":"
+                        + event.parameterIds().stream().map(ParameterId::value).toList() + ":"
+                        + event.targets().size() + ":"
+                        + event.pointId().map(ParameterBindingPointId::value).orElse(""));
+                if (shouldVeto.get()) {
+                    event.cancel("blocked binding");
+                }
+            });
+            broker.subscribe(
+                    owner.key(),
+                    ParameterBindingLifecycleEvent.Before.class,
+                    event -> phases.add("Before:" + event.operation()));
+            broker.subscribe(
+                    owner.key(),
+                    ParameterBindingLifecycleEvent.On.class,
+                    event -> phases.add("On:" + event.operation()));
+            broker.subscribe(
+                    owner.key(),
+                    ParameterBindingLifecycleEvent.After.class,
+                    event -> phases.add("After:" + event.operation() + ":" + event.succeeded()));
+            owner.activate();
+
+            var f = new Fixture("", false, false, lifecycleEvents);
+            var semanticEntered = new AtomicBoolean(false);
+
+            // 1. Vetoed bind blocks cleanly with zero edits and zero deferred semantic entry
+            shouldVeto.set(true);
+            assertThrows(
+                    ParameterBindingVetoedException.class,
+                    () -> DeferredSemanticLifecycleScope.withDeferredSemantic(
+                            admitted -> {
+                                semanticEntered.set(true);
+                                admitted.getAsBoolean();
+                            },
+                            () -> {
+                                f.access.bind(f.target, points(-1f, 0f, 1f));
+                                return null;
+                            }));
+            assertEquals(List.of("BeforeVeto:BIND:[same-id]:1:"), phases);
+            assertEquals(0, f.begins);
+            assertFalse(semanticEntered.get());
+
+            // 2. Admitted BIND
+            shouldVeto.set(false);
+            phases.clear();
+            f.access.bind(f.target, points(-1f, 0f, 1f));
+            assertEquals(List.of("BeforeVeto:BIND:[same-id]:1:", "Before:BIND", "On:BIND", "After:BIND:true"), phases);
+
+            // 3. Admitted CREATE_POINT
+            phases.clear();
+            var createdPoint = points(0.5f).get(0);
+            f.access.createPoint(f.target, createdPoint);
+            assertEquals(
+                    List.of(
+                            "BeforeVeto:CREATE_POINT:[same-id]:1:"
+                                    + createdPoint.id().value(),
+                            "Before:CREATE_POINT",
+                            "On:CREATE_POINT",
+                            "After:CREATE_POINT:true"),
+                    phases);
+
+            // 4. MOVE_POINT (admit + no-op same value short-circuit)
+            phases.clear();
+            var movedPointId = createdPoint.id();
+            f.access.movePoint(f.target, movedPointId, 0.25f);
+            assertEquals(
+                    List.of(
+                            "BeforeVeto:MOVE_POINT:[same-id]:1:" + movedPointId.value(),
+                            "Before:MOVE_POINT",
+                            "On:MOVE_POINT",
+                            "After:MOVE_POINT:true"),
+                    phases);
+            phases.clear();
+            var movedNowId = new ParameterBindingPointId("p0.25");
+            f.access.movePoint(f.target, movedNowId, 0.25f);
+            assertEquals(List.of(), phases);
+
+            // 5. Admitted DELETE_POINT
+            phases.clear();
+            f.access.deletePoint(f.target, movedNowId);
+            assertEquals(
+                    List.of(
+                            "BeforeVeto:DELETE_POINT:[same-id]:1:" + movedNowId.value(),
+                            "Before:DELETE_POINT",
+                            "On:DELETE_POINT",
+                            "After:DELETE_POINT:true"),
+                    phases);
+
+            // 6. Vetoed UNBIND blocks cleanly
+            int beginsBeforeUnbindVeto = f.begins;
+            shouldVeto.set(true);
+            phases.clear();
+            assertThrows(
+                    ParameterBindingVetoedException.class,
+                    () -> DeferredSemanticLifecycleScope.withDeferredSemantic(
+                            admitted -> {
+                                semanticEntered.set(true);
+                                admitted.getAsBoolean();
+                            },
+                            () -> {
+                                f.access.unbind(f.target);
+                                return null;
+                            }));
+            assertEquals(List.of("BeforeVeto:UNBIND:[same-id]:1:"), phases);
+            assertEquals(beginsBeforeUnbindVeto, f.begins);
+            assertFalse(semanticEntered.get());
+
+            // 7. Admitted UNBIND + no-op UNBIND when already absent
+            shouldVeto.set(false);
+            phases.clear();
+            f.access.unbind(f.target);
+            assertEquals(
+                    List.of("BeforeVeto:UNBIND:[same-id]:1:", "Before:UNBIND", "On:UNBIND", "After:UNBIND:true"),
+                    phases);
+            phases.clear();
+            f.access.unbind(f.target);
+            assertEquals(List.of(), phases);
+
+            // 8. Vetoed & admitted BIND_VALUES
+            int beginsBeforeBindValuesVeto = f.begins;
+            shouldVeto.set(true);
+            phases.clear();
+            assertThrows(
+                    ParameterBindingVetoedException.class,
+                    () -> DeferredSemanticLifecycleScope.withDeferredSemantic(
+                            admitted -> {
+                                semanticEntered.set(true);
+                                admitted.getAsBoolean();
+                            },
+                            () -> {
+                                f.access.bindValues(f.target, List.of(-1f, 0f, 1f));
+                                return null;
+                            }));
+            assertEquals(List.of("BeforeVeto:BIND_VALUES:[same-id]:1:"), phases);
+            assertEquals(beginsBeforeBindValuesVeto, f.begins);
+            assertFalse(semanticEntered.get());
+
+            shouldVeto.set(false);
+            phases.clear();
+            f.access.bindValues(f.target, List.of(-1f, 0f, 1f));
+            assertEquals(
+                    List.of(
+                            "BeforeVeto:BIND_VALUES:[same-id]:1:",
+                            "Before:BIND_VALUES",
+                            "On:BIND_VALUES",
+                            "After:BIND_VALUES:true"),
+                    phases);
             return null;
         });
     }
@@ -974,6 +1141,10 @@ class EditorParameterBindingTransactionTest {
         }
 
         Fixture(String excluded, boolean warp, boolean rotation) {
+            this(excluded, warp, rotation, null);
+        }
+
+        Fixture(String excluded, boolean warp, boolean rotation, ParameterBindingLifecycleEvents lifecycleEvents) {
             this.warp = warp;
             this.rotation = rotation;
             target = rotation
@@ -1003,7 +1174,9 @@ class EditorParameterBindingTransactionTest {
                     (model, parameter) -> this,
                     coordinator,
                     () -> binding,
-                    new CoordinatorAuthoringWriter(coordinator, resolver, () -> binding));
+                    new CoordinatorAuthoringWriter(coordinator, resolver, () -> binding),
+                    null,
+                    lifecycleEvents);
         }
 
         WarpAuthoringSnapshot warpRead() {

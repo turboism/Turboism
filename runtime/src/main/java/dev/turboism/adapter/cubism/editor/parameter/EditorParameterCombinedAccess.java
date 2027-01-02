@@ -7,6 +7,7 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorParameterCombinedWriteSelectorContract;
+import dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import java.util.EnumSet;
 import java.util.List;
@@ -26,6 +27,7 @@ public final class EditorParameterCombinedAccess implements AutoCloseable {
     private final EditorModelGuard modelGuard;
     private final ParameterSourceLookup sourceLookup;
     private final EditorAuthoringWriter authoringWriter;
+    private volatile ParameterStructureLifecycleEvents lifecycleEvents = new ParameterStructureLifecycleEvents();
 
     /**
      * Creates a new editor parameter combined access instance.
@@ -72,6 +74,15 @@ public final class EditorParameterCombinedAccess implements AutoCloseable {
         if (ownsCallSites) {
             callSites.close();
         }
+    }
+
+    /**
+     * Binds the session lifecycle event publisher for parameter combination edits.
+     *
+     * @param events the lifecycle event publisher owned by the host session
+     */
+    public void bindLifecycleEvents(final ParameterStructureLifecycleEvents events) {
+        this.lifecycleEvents = Objects.requireNonNull(events, "events");
     }
 
     /**
@@ -137,35 +148,44 @@ public final class EditorParameterCombinedAccess implements AutoCloseable {
         if (current != null || pairBinding(partner) != null) {
             throw new IllegalStateException("One of the parameters is already Combined with another parameter.");
         }
-        edit(
+        lifecycleEvents.runVetoedVoidLifecycle(
+                ParameterStructureLifecycleEvent.Operation.COMBINE_PARAMETERS,
                 expectedIdentity,
-                expectedModel,
-                group,
-                source,
-                partner,
-                () -> {
-                    final List<Object> children = groupChildren(group);
-                    final int sourceIndex = identityIndex(children, source);
-                    final int partnerIndex = identityIndex(children, partner);
-                    if (sourceIndex < 0 || partnerIndex < 0) {
-                        throw unavailable("Editor Combined pair membership is unavailable.");
-                    }
-                    callSites
-                            .parameterGroupRemove()
-                            .invoke(group, callSites.parameterSourceGuid().invoke(partner));
-                    callSites
-                            .parameterGroupAdd()
-                            .invoke(
-                                    group,
-                                    partner,
-                                    Integer.valueOf(sourceIndex + 1 - (partnerIndex < sourceIndex ? 1 : 0)));
-                    setCombined(source, true);
-                    setCombined(partner, false);
-                },
-                () -> {
-                    final PairBinding after = pairBinding(source);
-                    return after != null && after.contains(source, partner);
-                });
+                List.of(id, partnerId),
+                Optional.empty(),
+                Optional.empty(),
+                "Turboism: Combine Parameters",
+                () -> edit(
+                        expectedIdentity,
+                        expectedModel,
+                        group,
+                        source,
+                        partner,
+                        () -> {
+                            final List<Object> children = groupChildren(group);
+                            final int sourceIndex = identityIndex(children, source);
+                            final int partnerIndex = identityIndex(children, partner);
+                            if (sourceIndex < 0 || partnerIndex < 0) {
+                                throw unavailable("Editor Combined pair membership is unavailable.");
+                            }
+                            callSites
+                                    .parameterGroupRemove()
+                                    .invoke(
+                                            group,
+                                            callSites.parameterSourceGuid().invoke(partner));
+                            callSites
+                                    .parameterGroupAdd()
+                                    .invoke(
+                                            group,
+                                            partner,
+                                            Integer.valueOf(sourceIndex + 1 - (partnerIndex < sourceIndex ? 1 : 0)));
+                            setCombined(source, true);
+                            setCombined(partner, false);
+                        },
+                        () -> {
+                            final PairBinding after = pairBinding(source);
+                            return after != null && after.contains(source, partner);
+                        }));
     }
 
     /**
@@ -190,17 +210,25 @@ public final class EditorParameterCombinedAccess implements AutoCloseable {
         if (pair == null) {
             return;
         }
-        edit(
+        final List<ParameterId> pairIds = List.of(sourceId(pair.first()), sourceId(pair.second()));
+        lifecycleEvents.runVetoedVoidLifecycle(
+                ParameterStructureLifecycleEvent.Operation.UNCOMBINE_PARAMETERS,
                 expectedIdentity,
-                expectedModel,
-                parentGroup(source),
-                pair.first(),
-                pair.second(),
-                () -> {
-                    setCombined(pair.first(), false);
-                    setCombined(pair.second(), false);
-                },
-                () -> pairBinding(source) == null);
+                pairIds,
+                Optional.empty(),
+                Optional.empty(),
+                "Turboism: Uncombine Parameters",
+                () -> edit(
+                        expectedIdentity,
+                        expectedModel,
+                        parentGroup(source),
+                        pair.first(),
+                        pair.second(),
+                        () -> {
+                            setCombined(pair.first(), false);
+                            setCombined(pair.second(), false);
+                        },
+                        () -> pairBinding(source) == null));
     }
 
     private void edit(

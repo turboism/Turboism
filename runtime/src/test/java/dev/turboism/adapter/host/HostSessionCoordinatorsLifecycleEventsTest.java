@@ -35,6 +35,7 @@ import dev.turboism.sdk.cubism.modeling.DeformBrushLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingGuideLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.ParameterBindingLifecycleEvent;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome;
 import dev.turboism.sdk.event.CancellableEvent;
 import dev.turboism.sdk.event.TurboismEvent;
@@ -60,7 +61,7 @@ class HostSessionCoordinatorsLifecycleEventsTest {
             final HostSessionCoordinators coordinators =
                     new HostSessionCoordinators(null, () -> Locale.ROOT, ignored -> {});
             final List<PublisherProbe> probes = probesFor(coordinators);
-            assertEquals(21, probes.size(), "Expected all 21 lifecycle event publishers to be covered");
+            assertEquals(22, probes.size(), "Expected all 22 lifecycle event publishers to be covered");
 
             final RuntimeEventBroker brokerA = new RuntimeEventBroker(scheduler, 128, ignored -> {}, ignored -> {});
             final RuntimeEventBroker brokerB = new RuntimeEventBroker(scheduler, 128, ignored -> {}, ignored -> {});
@@ -204,6 +205,12 @@ class HostSessionCoordinatorsLifecycleEventsTest {
                     "Parameter-structure lifecycle events already belong to another broker.",
                     coordinators.parameterStructureLifecycleEvents()::attachEventBroker,
                     coordinators.parameterStructureLifecycleEvents()::detachEventBroker);
+            assertRejectsSecondBrokerUntilDetached(
+                    brokerA,
+                    brokerB,
+                    "Parameter-binding lifecycle events already belong to another broker.",
+                    coordinators.parameterBindingLifecycleEvents()::attachEventBroker,
+                    coordinators.parameterBindingLifecycleEvents()::detachEventBroker);
             assertRejectsSecondBrokerUntilDetached(
                     brokerA,
                     brokerB,
@@ -807,6 +814,58 @@ class HostSessionCoordinatorsLifecycleEventsTest {
                                         ParameterStructureLifecycleEvent.Operation.CREATE_PARAMETER,
                                         "model-1",
                                         parameterIds,
+                                        Optional.empty(),
+                                        Optional.empty(),
+                                        true)),
+                new PublisherProbe(
+                        "parameterBinding",
+                        coordinators.parameterBindingLifecycleEvents()::attachEventBroker,
+                        ParameterBindingLifecycleEvent.BeforeVeto.class,
+                        ParameterBindingLifecycleEvent.Before.class,
+                        ParameterBindingLifecycleEvent.On.class,
+                        ParameterBindingLifecycleEvent.After.class,
+                        () -> coordinators
+                                .parameterBindingLifecycleEvents()
+                                .veto(
+                                        ParameterBindingLifecycleEvent.Operation.BIND,
+                                        "model-1",
+                                        parameterIds,
+                                        List.of(dev.turboism.sdk.cubism.model.ParameterBindingTarget.artMesh(
+                                                new dev.turboism.sdk.cubism.id.ArtMeshId("ArtMesh1"))),
+                                        Optional.empty(),
+                                        Optional.empty(),
+                                        Optional.empty()),
+                        () -> coordinators
+                                .parameterBindingLifecycleEvents()
+                                .before(
+                                        ParameterBindingLifecycleEvent.Operation.BIND,
+                                        "model-1",
+                                        parameterIds,
+                                        List.of(dev.turboism.sdk.cubism.model.ParameterBindingTarget.artMesh(
+                                                new dev.turboism.sdk.cubism.id.ArtMeshId("ArtMesh1"))),
+                                        Optional.empty(),
+                                        Optional.empty(),
+                                        Optional.empty()),
+                        () -> coordinators
+                                .parameterBindingLifecycleEvents()
+                                .on(
+                                        ParameterBindingLifecycleEvent.Operation.BIND,
+                                        "model-1",
+                                        parameterIds,
+                                        List.of(dev.turboism.sdk.cubism.model.ParameterBindingTarget.artMesh(
+                                                new dev.turboism.sdk.cubism.id.ArtMeshId("ArtMesh1"))),
+                                        Optional.empty(),
+                                        Optional.empty(),
+                                        Optional.empty()),
+                        () -> coordinators
+                                .parameterBindingLifecycleEvents()
+                                .after(
+                                        ParameterBindingLifecycleEvent.Operation.BIND,
+                                        "model-1",
+                                        parameterIds,
+                                        List.of(dev.turboism.sdk.cubism.model.ParameterBindingTarget.artMesh(
+                                                new dev.turboism.sdk.cubism.id.ArtMeshId("ArtMesh1"))),
+                                        Optional.empty(),
                                         Optional.empty(),
                                         Optional.empty(),
                                         true)),

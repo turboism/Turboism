@@ -477,16 +477,20 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
                 oldName,
                 oldDescription);
         final boolean renamingGroup = renamingId || !Objects.equals(oldName, request.name());
+        final boolean changingDescription = !Objects.equals(oldDescription, request.description());
         final ParameterStructureLifecycleEvents events = parameterStructureLifecycleEvents;
-        if (renamingGroup && events != null) {
+        if ((renamingGroup || changingDescription) && events != null) {
             final String effectiveOldId = oldId != null && !oldId.isBlank() ? oldId : request.groupId();
             final String modelIdentity = resolveModelIdentity(context.modelSource());
             final Optional<ParameterGroupId> beforeGroupId = Optional.of(new ParameterGroupId(effectiveOldId));
             final Optional<ParameterGroupId> afterGroupId = Optional.of(new ParameterGroupId(targetGroupId));
-            final Optional<String> groupName = Optional.of(request.name());
+            final ParameterStructureLifecycleEvent.Operation operation = renamingGroup
+                    ? ParameterStructureLifecycleEvent.Operation.RENAME_GROUP
+                    : ParameterStructureLifecycleEvent.Operation.SET_GROUP_DESCRIPTION;
+            final Optional<String> groupName = renamingGroup ? Optional.of(request.name()) : Optional.empty();
             try {
                 return events.runVetoedLifecycle(
-                        ParameterStructureLifecycleEvent.Operation.RENAME_GROUP,
+                        operation,
                         modelIdentity,
                         List.of(),
                         beforeGroupId,

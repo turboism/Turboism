@@ -2064,16 +2064,29 @@ class RuntimeEditorCommandServiceTest {
                                 "SEM_AFTER:MANAGE_PARAMETER_GROUPS:true"),
                         List.copyOf(semanticPhases));
 
-                // 3. Description-only edit -> no ParameterStructureLifecycleEvent, still publishes semantic lifecycle.
+                // 3. Description-only edit -> publishes SET_GROUP_DESCRIPTION lifecycle and honors BeforeVeto.
                 paramPhases.clear();
                 semanticPhases.clear();
+                shouldVeto.set(true);
+                final EditorCommandResult descVetoed = service.execute(
+                        new EditorParameterGroupSettingRequest("ParamGroupNew", "Brows Updated", "Vetoed desc"));
+                assertEquals(EditorCommandResult.Status.REJECTED, descVetoed.status());
+                assertEquals(List.of("BEFORE_VETO"), List.copyOf(paramPhases));
+                assertTrue(
+                        semanticPhases.isEmpty(),
+                        "Vetoed description-only edit must not publish CubismOperationLifecycleEvent");
+
+                paramPhases.clear();
+                semanticPhases.clear();
+                shouldVeto.set(false);
+                paramAfterLatch[0] = new CountDownLatch(1);
                 semAfterLatch[0] = new CountDownLatch(1);
                 final EditorCommandResult descOnly = service.execute(
                         new EditorParameterGroupSettingRequest("ParamGroupNew", "Brows Updated", "Only desc changed"));
                 assertEquals(EditorCommandResult.Status.EXECUTED, descOnly.status());
+                assertTrue(paramAfterLatch[0].await(5, TimeUnit.SECONDS));
                 assertTrue(semAfterLatch[0].await(5, TimeUnit.SECONDS));
-                assertTrue(
-                        paramPhases.isEmpty(), "Description-only edit must not fire ParameterStructureLifecycleEvent");
+                assertEquals(List.of("BEFORE_VETO", "BEFORE", "ON", "AFTER:true"), List.copyOf(paramPhases));
                 assertEquals(
                         List.of(
                                 "SEM_BEFORE:MANAGE_PARAMETER_GROUPS",

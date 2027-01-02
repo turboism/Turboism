@@ -7,13 +7,17 @@ import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.object.CoordinatorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.object.EditorArtMeshAuthoringReadAccess;
 import dev.turboism.adapter.cubism.editor.transaction.*;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.mapping.verification.*;
 import dev.turboism.mapping.verification.selector.*;
 import dev.turboism.sdk.cubism.history.*;
 import dev.turboism.sdk.cubism.id.*;
 import dev.turboism.sdk.cubism.model.*;
+import dev.turboism.sdk.cubism.modeling.ParameterBindingLifecycleEvent;
 import dev.turboism.sdk.cubism.transaction.*;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 
 /** Real adapter/decoder/coordinator; native methods are deterministic substitutes. */
@@ -562,6 +566,120 @@ class EditorParameterInterpolationAccessTest {
         warpBatch.setInterpolations(
                 warpTarget, Map.of(new ParameterId("ParamX"), SNS, new ParameterId("ParamY"), ELLIPSE));
         assertEquals(SNS, warpParam.interpolation(warpTarget));
+
+        // Verify SET_INTERPOLATION and SET_INTERPOLATIONS_BATCH lifecycle and veto
+        var broker = RuntimeEventBroker.synchronousOnly();
+        var lifecycleEvents = new ParameterBindingLifecycleEvents();
+        lifecycleEvents.attachEventBroker(broker);
+        var owner = broker.admit("param.interpolation.lifecycle.test");
+        var shouldVeto = new AtomicBoolean(false);
+        var phases = new ArrayList<String>();
+        broker.subscribe(owner.key(), ParameterBindingLifecycleEvent.BeforeVeto.class, event -> {
+            phases.add("BeforeVeto:" + event.operation() + ":"
+                    + event.parameterIds().stream().map(ParameterId::value).toList() + ":"
+                    + event.targets().size());
+            if (shouldVeto.get()) {
+                event.cancel("blocked interpolation");
+            }
+        });
+        broker.subscribe(
+                owner.key(),
+                ParameterBindingLifecycleEvent.Before.class,
+                event -> phases.add("Before:" + event.operation()));
+        broker.subscribe(
+                owner.key(), ParameterBindingLifecycleEvent.On.class, event -> phases.add("On:" + event.operation()));
+        broker.subscribe(
+                owner.key(),
+                ParameterBindingLifecycleEvent.After.class,
+                event -> phases.add("After:" + event.operation() + ":" + event.succeeded()));
+        owner.activate();
+
+        var guardedSingle = new EditorParameterBindingAccess(
+                warpFixture.resolver,
+                "model",
+                warpFixture,
+                warpFixture,
+                new ParameterId("ParamX"),
+                (id, m) -> {},
+                (id, ms, m, p, t) -> List.of(),
+                (id, ms, m, t) -> warpFixture.source,
+                (m, p) -> warpFixture.source.axes.get(0),
+                warpFixture.coordinator,
+                () -> warpFixture.binding,
+                warpFixture.writer,
+                null,
+                lifecycleEvents);
+        var guardedBatch = new EditorParameterBindingBatchAccess(
+                warpFixture.resolver,
+                "model",
+                warpFixture,
+                warpFixture,
+                (id, m) -> {},
+                (id, ms, m, t) -> warpFixture.source,
+                (m, p) -> p.value().equals("ParamX") ? warpFixture.source.axes.get(0) : warpFixture.source.axes.get(1),
+                warpFixture.writer,
+                warpFixture.coordinator,
+                () -> warpFixture.binding,
+                null,
+                lifecycleEvents);
+
+        var semanticEntered = new AtomicBoolean(false);
+        shouldVeto.set(true);
+        assertThrows(
+                ParameterBindingVetoedException.class,
+                () -> DeferredSemanticLifecycleScope.withDeferredSemantic(
+                        admitted -> {
+                            semanticEntered.set(true);
+                            admitted.getAsBoolean();
+                        },
+                        () -> {
+                            guardedSingle.setInterpolation(warpTarget, ELLIPSE);
+                            return null;
+                        }));
+        assertEquals(List.of("BeforeVeto:SET_INTERPOLATION:[ParamX]:1"), phases);
+        assertFalse(semanticEntered.get());
+
+        shouldVeto.set(false);
+        phases.clear();
+        guardedSingle.setInterpolation(warpTarget, ELLIPSE);
+        assertEquals(
+                List.of(
+                        "BeforeVeto:SET_INTERPOLATION:[ParamX]:1",
+                        "Before:SET_INTERPOLATION",
+                        "On:SET_INTERPOLATION",
+                        "After:SET_INTERPOLATION:true"),
+                phases);
+
+        var batchMap = new LinkedHashMap<ParameterId, ParameterInterpolation>();
+        batchMap.put(new ParameterId("ParamX"), SNS);
+        batchMap.put(new ParameterId("ParamY"), SNS);
+
+        shouldVeto.set(true);
+        phases.clear();
+        assertThrows(
+                ParameterBindingVetoedException.class,
+                () -> DeferredSemanticLifecycleScope.withDeferredSemantic(
+                        admitted -> {
+                            semanticEntered.set(true);
+                            admitted.getAsBoolean();
+                        },
+                        () -> {
+                            guardedBatch.setInterpolations(warpTarget, batchMap);
+                            return null;
+                        }));
+        assertEquals(List.of("BeforeVeto:SET_INTERPOLATIONS_BATCH:[ParamX, ParamY]:1"), phases);
+        assertFalse(semanticEntered.get());
+
+        shouldVeto.set(false);
+        phases.clear();
+        guardedBatch.setInterpolations(warpTarget, batchMap);
+        assertEquals(
+                List.of(
+                        "BeforeVeto:SET_INTERPOLATIONS_BATCH:[ParamX, ParamY]:1",
+                        "Before:SET_INTERPOLATIONS_BATCH",
+                        "On:SET_INTERPOLATIONS_BATCH",
+                        "After:SET_INTERPOLATIONS_BATCH:true"),
+                phases);
 
         // Verify RotationDeformer via EditorParameterBindingAccess off-EDT
         var rotParam = new EditorParameterBindingAccess(

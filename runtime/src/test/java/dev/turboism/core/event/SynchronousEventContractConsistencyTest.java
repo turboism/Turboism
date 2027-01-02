@@ -139,6 +139,7 @@ final class SynchronousEventContractConsistencyTest {
                 dev.turboism.sdk.cubism.event.AnimationParameterGroupLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.ParameterControllerLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(dev.turboism.sdk.cubism.modeling.ParameterBindingLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.ShapeCopyPasteLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent.BeforeVeto.class);
@@ -189,6 +190,7 @@ final class SynchronousEventContractConsistencyTest {
                 dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.modeling.ParameterBindingLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.ParameterControllerLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.PhysicsBakeLifecycleEvent.Before.class,

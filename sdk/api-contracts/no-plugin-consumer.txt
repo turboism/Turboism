@@ -85,6 +85,7 @@ dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent
 dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent
 dev.turboism.sdk.cubism.modeling.ModelingGuideLifecycleEvent
 dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent
+dev.turboism.sdk.cubism.modeling.ParameterBindingLifecycleEvent
 dev.turboism.sdk.cubism.event.ParameterControllerLifecycleEvent
 dev.turboism.sdk.cubism.event.PartOpacityEvent
 dev.turboism.sdk.cubism.event.PhysicsBakeLifecycleEvent

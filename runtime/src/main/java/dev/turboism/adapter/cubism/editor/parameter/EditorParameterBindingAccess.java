@@ -6,6 +6,7 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransaction
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorAliasSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorParameterBindingWriteSelectorContract;
@@ -29,6 +30,7 @@ import dev.turboism.sdk.cubism.model.ParameterBindingPoint;
 import dev.turboism.sdk.cubism.model.ParameterBindingTarget;
 import dev.turboism.sdk.cubism.model.ParameterBindingTargetType;
 import dev.turboism.sdk.cubism.model.PartId;
+import dev.turboism.sdk.cubism.modeling.ParameterBindingLifecycleEvent;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -38,7 +40,8 @@ import java.util.Set;
 import java.util.function.Supplier;
 
 /** Serial exact-version Editor authoring path for one parameter's object bindings. */
-public final class EditorParameterBindingAccess implements ParameterBindingOperations, AutoCloseable {
+public final class EditorParameterBindingAccess
+        implements ParameterBindingOperations, AutoCloseable, DeferredSemanticLifecycleScope.VetoGuarded {
     private static final String BLEND_AUTHORING_LABEL = "Open blend authoring";
     private static final String STALE_BLEND_SOURCE = "Blend source identity changed.";
 
@@ -115,6 +118,7 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
     private final EditorAuthoringTransactionCoordinator coordinator;
     private final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding;
     private final EditorAuthoringWriter writer;
+    private final ParameterBindingLifecycleEvents lifecycleEvents;
     private final Supplier<EditorObjectReadCore.ReadSnapshotState> readSnapshot;
 
     /**
@@ -207,25 +211,80 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
                 authoringBinding,
                 writer,
                 sharedCallSites,
+                null,
                 null);
     }
 
     /**
-     * Creates a new editor parameter binding access instance sharing a session call-site table and read snapshot scope.
+     * Creates a new editor parameter binding access instance sharing a session call-site table and
+     * lifecycle event publisher.
      *
-     * @param resolver resolver
-     * @param identity identity
-     * @param modelSource model source
-     * @param model model
-     * @param parameterId parameter id
-     * @param currentGuard current guard
-     * @param bindingReader binding reader
-     * @param targetLookup target lookup
-     * @param parameterSourceLookup parameter source lookup
-     * @param coordinator coordinator
-     * @param authoringBinding authoring binding
-     * @param writer writer
-     * @param sharedCallSites optional shared call-site table owned by the caller
+     * @param resolver verified host member resolver
+     * @param identity logical model identity
+     * @param modelSource host model authoring source
+     * @param model host model instance
+     * @param parameterId bound parameter identifier
+     * @param currentGuard guard verifying the model is still current
+     * @param bindingReader reader for current parameter bindings
+     * @param targetLookup lookup for target authoring sources
+     * @param parameterSourceLookup lookup for parameter authoring sources
+     * @param coordinator authoring transaction coordinator
+     * @param authoringBinding supplier of the active authoring binding
+     * @param writer authoring write helper
+     * @param sharedCallSites optional shared generated call-site table
+     * @param lifecycleEvents optional parameter-binding lifecycle event publisher
+     */
+    public EditorParameterBindingAccess(
+            final VerifiedMemberResolver resolver,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final ParameterId parameterId,
+            final CurrentGuard currentGuard,
+            final BindingReader bindingReader,
+            final TargetLookup targetLookup,
+            final ParameterSourceLookup parameterSourceLookup,
+            final EditorAuthoringTransactionCoordinator coordinator,
+            final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding,
+            final EditorAuthoringWriter writer,
+            final GeneratedEditorParameterCallSites sharedCallSites,
+            final ParameterBindingLifecycleEvents lifecycleEvents) {
+        this(
+                resolver,
+                identity,
+                modelSource,
+                model,
+                parameterId,
+                currentGuard,
+                bindingReader,
+                targetLookup,
+                parameterSourceLookup,
+                coordinator,
+                authoringBinding,
+                writer,
+                sharedCallSites,
+                lifecycleEvents,
+                null);
+    }
+
+    /**
+     * Creates a new editor parameter binding access instance sharing a session call-site table,
+     * lifecycle event publisher, and read snapshot scope.
+     *
+     * @param resolver verified host member resolver
+     * @param identity logical model identity
+     * @param modelSource host model authoring source
+     * @param model host model instance
+     * @param parameterId bound parameter identifier
+     * @param currentGuard guard verifying the model is still current
+     * @param bindingReader reader for current parameter bindings
+     * @param targetLookup lookup for target authoring sources
+     * @param parameterSourceLookup lookup for parameter authoring sources
+     * @param coordinator authoring transaction coordinator
+     * @param authoringBinding supplier of the active authoring binding
+     * @param writer authoring write helper
+     * @param sharedCallSites optional shared generated call-site table
+     * @param lifecycleEvents optional parameter-binding lifecycle event publisher
      * @param readSnapshot optional supplier for the active ReadSnapshotState
      */
     public EditorParameterBindingAccess(
@@ -242,6 +301,7 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
             final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding,
             final EditorAuthoringWriter writer,
             final GeneratedEditorParameterCallSites sharedCallSites,
+            final ParameterBindingLifecycleEvents lifecycleEvents,
             final Supplier<EditorObjectReadCore.ReadSnapshotState> readSnapshot) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.callSites =
@@ -258,6 +318,7 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
         this.coordinator = Objects.requireNonNull(coordinator, "coordinator");
         this.authoringBinding = Objects.requireNonNull(authoringBinding, "authoringBinding");
         this.writer = Objects.requireNonNull(writer, "writer");
+        this.lifecycleEvents = lifecycleEvents != null ? lifecycleEvents : new ParameterBindingLifecycleEvents();
         this.readSnapshot = readSnapshot;
     }
 
@@ -300,21 +361,32 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
             currentGuard.requireCurrent(identity, model);
             requireAuthorized(target.type());
             final Object source = targetLookup.find(identity, modelSource, model, target);
-            new EditorParameterInterpolationAccess(resolver, writer, callSites)
-                    .write(
-                            source,
-                            modelSource,
-                            target,
-                            parameterGuid(),
-                            settings,
-                            () -> {
-                                currentGuard.requireCurrent(identity, model);
-                                if (targetLookup.find(identity, modelSource, model, target) != source) {
-                                    throw new IllegalStateException("Interpolation source identity changed.");
-                                }
-                            },
-                            coordinator,
-                            Objects.requireNonNull(authoringBinding.get(), "authoring binding"));
+            final Object guid = parameterGuid();
+            final var binding = Objects.requireNonNull(authoringBinding.get(), "authoring binding");
+            lifecycleEvents.runVetoedVoidLifecycle(
+                    ParameterBindingLifecycleEvent.Operation.SET_INTERPOLATION,
+                    identity,
+                    List.of(parameterId),
+                    List.of(target),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    "Turboism: Set Parameter Interpolation",
+                    () -> new EditorParameterInterpolationAccess(resolver, writer, callSites)
+                            .write(
+                                    source,
+                                    modelSource,
+                                    target,
+                                    guid,
+                                    settings,
+                                    () -> {
+                                        currentGuard.requireCurrent(identity, model);
+                                        if (targetLookup.find(identity, modelSource, model, target) != source) {
+                                            throw new IllegalStateException("Interpolation source identity changed.");
+                                        }
+                                    },
+                                    coordinator,
+                                    binding));
             return null;
         });
     }
@@ -351,11 +423,18 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
 
     @Override
     public void bind(final ParameterBindingTarget target, final List<ParameterBindingPoint> points) {
-        bindValues(target, values(points, true));
+        bindValuesInternal(ParameterBindingLifecycleEvent.Operation.BIND, target, values(points, true));
     }
 
     @Override
     public void bindValues(final ParameterBindingTarget target, final List<Float> values) {
+        bindValuesInternal(ParameterBindingLifecycleEvent.Operation.BIND_VALUES, target, values);
+    }
+
+    private void bindValuesInternal(
+            final ParameterBindingLifecycleEvent.Operation operation,
+            final ParameterBindingTarget target,
+            final List<Float> values) {
         Objects.requireNonNull(target, "target");
         final List<Float> copy = List.copyOf(Objects.requireNonNull(values, "values"));
         if (copy.isEmpty()) throw new IllegalArgumentException("values must not be empty");
@@ -365,12 +444,20 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
         if (binding(target) != null) {
             throw new IllegalStateException("The target is already bound to this parameter.");
         }
-        mutate(target, "Bind Parameter", desired, grid -> {
-            final Object guid = parameterGuid();
-            for (float value : desired) {
-                callSites.keyformGridAddKey().invoke(grid, Float.valueOf(value), guid);
-            }
-        });
+        mutate(
+                operation,
+                target,
+                "Bind Parameter",
+                desired,
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                grid -> {
+                    final Object guid = parameterGuid();
+                    for (float value : desired) {
+                        callSites.keyformGridAddKey().invoke(grid, Float.valueOf(value), guid);
+                    }
+                });
     }
 
     @Override
@@ -382,9 +469,13 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
         requireAbsent(desired, point.value());
         desired.sort(Float::compare);
         mutate(
+                ParameterBindingLifecycleEvent.Operation.CREATE_POINT,
                 target,
                 "Create Parameter Binding Point",
                 desired,
+                Optional.of(point.id()),
+                Optional.of(point.value()),
+                Optional.empty(),
                 grid -> callSites.keyformGridAddKey().invoke(grid, Float.valueOf(point.value()), parameterGuid()));
     }
 
@@ -406,9 +497,13 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
         final ArrayList<Float> desired = new ArrayList<>(after);
         desired.sort(Float::compare);
         mutate(
+                ParameterBindingLifecycleEvent.Operation.MOVE_POINT,
                 target,
                 "Move Parameter Binding Point",
                 desired,
+                Optional.of(pointId),
+                Optional.of(before.get(index)),
+                Optional.of(value),
                 grid -> callSites
                         .keyformGridRearrangeKeys()
                         .invoke(grid, parameterGuid(), List.copyOf(before), List.copyOf(after)));
@@ -425,9 +520,13 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
         final var desired = values(current.points(), false);
         desired.remove(index);
         mutate(
+                ParameterBindingLifecycleEvent.Operation.DELETE_POINT,
                 target,
                 "Delete Parameter Binding Point",
                 desired,
+                Optional.of(pointId),
+                Optional.of(value),
+                Optional.empty(),
                 grid -> callSites.keyformGridRemoveKey().invoke(grid, Float.valueOf(value), parameterGuid()));
     }
 
@@ -435,29 +534,41 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
     public void unbind(final ParameterBindingTarget target) {
         if (binding(target) == null) return;
         mutate(
+                ParameterBindingLifecycleEvent.Operation.UNBIND,
                 target,
                 "Unbind Parameter",
                 List.of(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
                 grid -> callSites
                         .keyformGridRemoveAllKey()
                         .invoke(grid, callSites.modelParameterSet().invoke(model), parameterGuid()));
     }
 
     private void mutate(
+            final ParameterBindingLifecycleEvent.Operation operation,
             final ParameterBindingTarget target,
             final String action,
             final List<Float> desired,
+            final Optional<ParameterBindingPointId> pointId,
+            final Optional<Float> pointValue,
+            final Optional<Float> targetValue,
             final java.util.function.Consumer<Object> mutation) {
         EditorHostThread.dispatch("Cubism parameter binding write", () -> {
-            mutateOnEdt(target, action, desired, mutation);
+            mutateOnEdt(operation, target, action, desired, pointId, pointValue, targetValue, mutation);
             return null;
         });
     }
 
     private void mutateOnEdt(
+            final ParameterBindingLifecycleEvent.Operation operation,
             final ParameterBindingTarget target,
             final String action,
             final List<Float> desired,
+            final Optional<ParameterBindingPointId> pointId,
+            final Optional<Float> pointValue,
+            final Optional<Float> targetValue,
             final java.util.function.Consumer<Object> mutation) {
         EditorHostThread.requireHostThread("Cubism parameter binding write");
         requireAuthorized(target.type());
@@ -514,122 +625,140 @@ public final class EditorParameterBindingAccess implements ParameterBindingOpera
         final var binding = Objects.requireNonNull(authoringBinding.get(), "authoring binding");
         final Object app = callSites.appControllerInstanceStatic().invokeStatic();
         final Object[] undo = new Object[1];
-        writer.apply(EditorAuthoringWrite.of(operationId, "Turboism: " + action)
-                .subject(binding.modelIdentity() + ":" + family + ":" + target.id())
-                .admit((edit, label) -> {
-                    final Object handler =
-                            callSites.parameterControllableSourceHandler().invoke(objectSource);
-                    undo[0] = callSites
-                            .parameterControllableHandlerCreateUndoForAllEdit()
-                            .invoke(handler, label);
-                    if (!Boolean.TRUE.equals(callSites.undoAdd().invoke(edit, undo[0], Boolean.TRUE))) {
-                        throw new IllegalStateException("Cubism rejected the parameter-binding Undo entry.");
-                    }
-                    ExtendedInterpolationSync.recordUndo(resolver, objectSource, edit, label);
-                    if (ExtendedInterpolationSync.isSupported(resolver, objectSource)
-                            && coordinator.claimRootUndoListener(
-                                    binding, edit, "parameter-binding.ext-interp:" + family + ":" + target.id())) {
-                        final Object extListener =
-                                resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
-                                    ExtendedInterpolationSync.rebuild(resolver, objectSource);
-                                    return null;
-                                });
-                        final Object extAccepted = callSites.undoAddListener().invoke(edit, extListener);
-                        if (Boolean.FALSE.equals(extAccepted)) {
-                            throw new IllegalStateException(
-                                    "Cubism rejected the parameter-binding extended-interpolation Undo listener.");
-                        }
-                    }
-                    // Native GroupUndo fires its root event after every child has restored
-                    // the source bank. Refreshing here once avoids evaluating intermediate
-                    // banks and repeatedly rebuilding all unrelated mesh instances.
-                    if (coordinator.claimRootUndoListener(
-                            binding, edit, "parameter-binding.refresh:" + target.type())) {
-                        final Object listener =
-                                resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
-                                    refresh(app, target.type());
-                                    return null;
-                                });
-                        final Object accepted = callSites.undoAddListener().invoke(edit, listener);
-                        if (Boolean.FALSE.equals(accepted)) {
-                            throw new IllegalStateException(
-                                    "Cubism rejected the parameter-binding root Undo listener.");
-                        }
-                    }
-                })
-                .mutate(() -> {
-                    currentGuard.requireCurrent(identity, model);
-                    if (targetLookup.find(identity, modelSource, model, target) != objectSource
-                            || !reader.get().equals(before)) {
-                        throw new IllegalStateException("Binding source changed before mutation.");
-                    }
-                    mutation.accept(grid);
-                    ExtendedInterpolationSync.rebuild(resolver, objectSource);
-                    coordinator.evaluateStoredSource(
-                            binding,
-                            modelSource,
-                            () -> callSites.modelSourceUpdateInstances().invoke(modelSource));
-                })
-                .verifyApplied(() -> {
-                    final var after = reader.get();
-                    final var axes = after.axes().stream()
-                            .filter(axis -> axis.parameterId().equals(parameterId))
-                            .toList();
-                    return (desired.isEmpty()
-                                    ? axes.isEmpty()
-                                    : axes.size() == 1 && axes.get(0).keys().equals(desired))
-                            && after.protectedState().equals(before.protectedState())
-                            && after.axes().stream()
-                                    .filter(axis -> !axis.parameterId().equals(parameterId))
-                                    .toList()
-                                    .equals(before.axes().stream()
+        lifecycleEvents.runVetoedVoidLifecycle(
+                operation,
+                identity,
+                List.of(parameterId),
+                List.of(target),
+                Optional.empty(),
+                pointId,
+                Optional.empty(),
+                "Turboism: " + action,
+                () -> writer.apply(EditorAuthoringWrite.of(operationId, "Turboism: " + action)
+                        .subject(binding.modelIdentity() + ":" + family + ":" + target.id())
+                        .admit((edit, label) -> {
+                            final Object handler = callSites
+                                    .parameterControllableSourceHandler()
+                                    .invoke(objectSource);
+                            undo[0] = callSites
+                                    .parameterControllableHandlerCreateUndoForAllEdit()
+                                    .invoke(handler, label);
+                            if (!Boolean.TRUE.equals(callSites.undoAdd().invoke(edit, undo[0], Boolean.TRUE))) {
+                                throw new IllegalStateException("Cubism rejected the parameter-binding Undo entry.");
+                            }
+                            ExtendedInterpolationSync.recordUndo(resolver, objectSource, edit, label);
+                            if (ExtendedInterpolationSync.isSupported(resolver, objectSource)
+                                    && coordinator.claimRootUndoListener(
+                                            binding,
+                                            edit,
+                                            "parameter-binding.ext-interp:" + family + ":" + target.id())) {
+                                final Object extListener = resolver.createFunctionalProxy(
+                                        "cubism.editor-model.undo-listener.class", ignored -> {
+                                            ExtendedInterpolationSync.rebuild(resolver, objectSource);
+                                            return null;
+                                        });
+                                final Object extAccepted =
+                                        callSites.undoAddListener().invoke(edit, extListener);
+                                if (Boolean.FALSE.equals(extAccepted)) {
+                                    throw new IllegalStateException(
+                                            "Cubism rejected the parameter-binding extended-interpolation Undo listener.");
+                                }
+                            }
+                            // Native GroupUndo fires its root event after every child has restored
+                            // the source bank. Refreshing here once avoids evaluating intermediate
+                            // banks and repeatedly rebuilding all unrelated mesh instances.
+                            if (coordinator.claimRootUndoListener(
+                                    binding, edit, "parameter-binding.refresh:" + target.type())) {
+                                final Object listener = resolver.createFunctionalProxy(
+                                        "cubism.editor-model.undo-listener.class", ignored -> {
+                                            refresh(app, target.type());
+                                            return null;
+                                        });
+                                final Object accepted =
+                                        callSites.undoAddListener().invoke(edit, listener);
+                                if (Boolean.FALSE.equals(accepted)) {
+                                    throw new IllegalStateException(
+                                            "Cubism rejected the parameter-binding root Undo listener.");
+                                }
+                            }
+                        })
+                        .mutate(() -> {
+                            currentGuard.requireCurrent(identity, model);
+                            if (targetLookup.find(identity, modelSource, model, target) != objectSource
+                                    || !reader.get().equals(before)) {
+                                throw new IllegalStateException("Binding source changed before mutation.");
+                            }
+                            mutation.accept(grid);
+                            ExtendedInterpolationSync.rebuild(resolver, objectSource);
+                            coordinator.evaluateStoredSource(
+                                    binding,
+                                    modelSource,
+                                    () -> callSites.modelSourceUpdateInstances().invoke(modelSource));
+                        })
+                        .verifyApplied(() -> {
+                            final var after = reader.get();
+                            final var axes = after.axes().stream()
+                                    .filter(axis -> axis.parameterId().equals(parameterId))
+                                    .toList();
+                            return (desired.isEmpty()
+                                            ? axes.isEmpty()
+                                            : axes.size() == 1
+                                                    && axes.get(0).keys().equals(desired))
+                                    && after.protectedState().equals(before.protectedState())
+                                    && after.axes().stream()
                                             .filter(axis -> !axis.parameterId().equals(parameterId))
-                                            .toList());
-                })
-                .compensate(() -> {
-                    currentGuard.requireCurrent(identity, model);
-                    if (targetLookup.find(identity, modelSource, model, target) != objectSource)
-                        throw new IllegalStateException("Binding recovery source identity changed.");
-                    if (undo[0] != null) callSites.undoExecuteUndo().invoke(undo[0]);
-                    ExtendedInterpolationSync.rebuild(resolver, objectSource);
-                    callSites.modelSourceUpdateInstances().invoke(modelSource);
-                })
-                .restored(() -> coordinator.isCreatedTargetRestored(binding, objectSource)
-                        || bindingSnapshotRestored(target, objectSource, before))
-                // MODEL_INSTANCES is intentionally absent: the stored-source evaluation above
-                // already refreshed the native instances once for this write, and the commit
-                // refresh must not repeat it.
-                .refresh(Set.of(
-                        EditorRefreshRequirement.PARAMETER_PALETTE,
-                        target.type() == ParameterBindingTargetType.ART_MESH
-                                        || target.type() == ParameterBindingTargetType.GLUE
-                                        || target.type() == ParameterBindingTargetType.PART
-                                        || target.type() == ParameterBindingTargetType.ALIAS
-                                ? EditorRefreshRequirement.PART_PALETTE
-                                : EditorRefreshRequirement.DEFORMER_PALETTE,
-                        EditorRefreshRequirement.CANVAS,
-                        EditorRefreshRequirement.MARK_DIRTY))
-                .detail(new HistoryEntryDetail(
-                        action,
-                        HistoryAction.DetailLevel.PARTIAL,
-                        HistoryOrigin.turboism(binding.pluginId(), operationId),
-                        List.of(new HistoryTarget(target.type().name(), Optional.of(target.id()), Optional.empty())),
-                        List.of(new HistoryChange(
-                                HistoryChange.Operation.SET,
-                                Optional.of(0),
-                                Optional.of("parameterBinding"),
-                                Optional.of(historyBindingKeys(
-                                        parameterId,
-                                        before.axes().stream()
-                                                .filter(axis ->
-                                                        axis.parameterId().equals(parameterId))
-                                                .flatMap(axis -> axis.keys().stream())
-                                                .toList())),
-                                Optional.of(historyBindingKeys(parameterId, desired)),
-                                new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()))),
-                        Optional.empty(),
-                        Optional.of("history.detail.binding-forms-unrecorded")))
-                .build());
+                                            .toList()
+                                            .equals(before.axes().stream()
+                                                    .filter(axis ->
+                                                            !axis.parameterId().equals(parameterId))
+                                                    .toList());
+                        })
+                        .compensate(() -> {
+                            currentGuard.requireCurrent(identity, model);
+                            if (targetLookup.find(identity, modelSource, model, target) != objectSource)
+                                throw new IllegalStateException("Binding recovery source identity changed.");
+                            if (undo[0] != null) callSites.undoExecuteUndo().invoke(undo[0]);
+                            ExtendedInterpolationSync.rebuild(resolver, objectSource);
+                            callSites.modelSourceUpdateInstances().invoke(modelSource);
+                        })
+                        .restored(() -> coordinator.isCreatedTargetRestored(binding, objectSource)
+                                || bindingSnapshotRestored(target, objectSource, before))
+                        // MODEL_INSTANCES is intentionally absent: the stored-source evaluation above
+                        // already refreshed the native instances once for this write, and the commit
+                        // refresh must not repeat it.
+                        .refresh(Set.of(
+                                EditorRefreshRequirement.PARAMETER_PALETTE,
+                                target.type() == ParameterBindingTargetType.ART_MESH
+                                                || target.type() == ParameterBindingTargetType.GLUE
+                                                || target.type() == ParameterBindingTargetType.PART
+                                                || target.type() == ParameterBindingTargetType.ALIAS
+                                        ? EditorRefreshRequirement.PART_PALETTE
+                                        : EditorRefreshRequirement.DEFORMER_PALETTE,
+                                EditorRefreshRequirement.CANVAS,
+                                EditorRefreshRequirement.MARK_DIRTY))
+                        .detail(new HistoryEntryDetail(
+                                action,
+                                HistoryAction.DetailLevel.PARTIAL,
+                                HistoryOrigin.turboism(binding.pluginId(), operationId),
+                                List.of(new HistoryTarget(
+                                        target.type().name(), Optional.of(target.id()), Optional.empty())),
+                                List.of(new HistoryChange(
+                                        HistoryChange.Operation.SET,
+                                        Optional.of(0),
+                                        Optional.of("parameterBinding"),
+                                        Optional.of(historyBindingKeys(
+                                                parameterId,
+                                                before.axes().stream()
+                                                        .filter(axis -> axis.parameterId()
+                                                                .equals(parameterId))
+                                                        .flatMap(axis -> axis.keys().stream())
+                                                        .toList())),
+                                        Optional.of(historyBindingKeys(parameterId, desired)),
+                                        new HistoryEditContext(
+                                                HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()))),
+                                Optional.empty(),
+                                Optional.of("history.detail.binding-forms-unrecorded")))
+                        .build()));
     }
 
     private boolean bindingSnapshotRestored(

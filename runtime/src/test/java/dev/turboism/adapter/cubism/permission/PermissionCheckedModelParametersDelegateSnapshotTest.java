@@ -47,15 +47,15 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 /**
- * Verifies that {@link PermissionCheckedModelParametersDelegate} uses direct object-level binding
- * snapshots for batch operations ({@code invert}, {@code transfer}, {@code transferClamped},
- * {@code transferMorphClamped}) and in-source-batch single-target snapshots across all target
- * families without triggering {@code parameters().all()} scans.
+ * Verifies that {@link PermissionCheckedModelParametersDelegate} uses veto-guarded semantic
+ * confirmation for batch operations ({@code invert}, {@code transfer}, {@code transferClamped},
+ * {@code transferMorphClamped}) and single-target {@code bind} without triggering
+ * {@code parameters().all()} scans or extra target binding snapshot reads.
  */
 final class PermissionCheckedModelParametersDelegateSnapshotTest {
 
     @Test
-    void batchOperationsInSourceBatchQueryOnlyTargetObjectsWithoutScanningAllParameters() {
+    void batchOperationsInSourceBatchAvoidScanningParametersOrTargetSnapshots() {
         final List<CubismOperation> confirmedOperations = new ArrayList<>();
         final PermissionCheckedFacadeSupport facade = recordingFacadeSupport(true, confirmedOperations);
         final BindingFixture fixture = new BindingFixture(120);
@@ -74,7 +74,10 @@ final class PermissionCheckedModelParametersDelegateSnapshotTest {
         batch.invert(allTargetTypes);
         assertEquals(0, fixture.parametersAllCalls.get(), "invert must not call parameters().all()");
         assertEquals(0, fixture.parameterBindingCalls.get(), "invert must not call Parameter.getParameterBindings()");
-        assertEquals(allTargetTypes.size() * 2, fixture.targetBindingCalls.get(), "before + after snapshot per target");
+        assertEquals(
+                0,
+                fixture.targetBindingCalls.get(),
+                "veto-guarded invert must not perform before/after target binding snapshots");
         assertEquals(List.of(CubismOperation.INVERT_PARAMETER_BINDINGS), confirmedOperations);
 
         fixture.resetCounters();
@@ -98,8 +101,10 @@ final class PermissionCheckedModelParametersDelegateSnapshotTest {
                 0,
                 fixture.parameterBindingCalls.get(),
                 "transfer variants must not call Parameter.getParameterBindings()");
-        // 3 operations * 2 snapshots (before + after) * 3 targets = 18 target reads (instead of 3 * 2 * 120 = 720).
-        assertEquals(18, fixture.targetBindingCalls.get());
+        assertEquals(
+                0,
+                fixture.targetBindingCalls.get(),
+                "veto-guarded transfer variants must not perform before/after target binding snapshots");
         assertEquals(
                 List.of(
                         CubismOperation.TRANSFER_PARAMETER_BINDINGS,
@@ -109,7 +114,7 @@ final class PermissionCheckedModelParametersDelegateSnapshotTest {
     }
 
     @Test
-    void singleTargetBindInSourceBatchUsesDirectLookupForDeformersAndGlue() {
+    void singleTargetBindInSourceBatchAvoidsParameterAndTargetSnapshotScans() {
         final List<CubismOperation> confirmedOperations = new ArrayList<>();
         final PermissionCheckedFacadeSupport facade = recordingFacadeSupport(true, confirmedOperations);
         final BindingFixture fixture = new BindingFixture(60);
@@ -131,7 +136,10 @@ final class PermissionCheckedModelParametersDelegateSnapshotTest {
 
         assertEquals(0, fixture.parametersAllCalls.get());
         assertEquals(0, fixture.parameterBindingCalls.get(), "in-source-batch bind must not scan parameter bindings");
-        assertEquals(targets.size() * 2, fixture.targetBindingCalls.get(), "before + after direct lookup per target");
+        assertEquals(
+                0,
+                fixture.targetBindingCalls.get(),
+                "veto-guarded bind must not perform before/after target binding snapshots");
         assertEquals(targets.size(), confirmedOperations.size());
         assertTrue(confirmedOperations.stream().allMatch(op -> op == CubismOperation.BIND_PARAMETER));
     }
@@ -323,6 +331,13 @@ final class PermissionCheckedModelParametersDelegateSnapshotTest {
             case "runSemanticConfirmed" -> {
                 final CubismOperation op = (CubismOperation) args[0];
                 final Runnable invocation = (Runnable) args[2];
+                invocation.run();
+                confirmedOperations.add(op);
+                yield null;
+            }
+            case "runVetoGuardedSemanticConfirmed" -> {
+                final CubismOperation op = (CubismOperation) args[1];
+                final Runnable invocation = (Runnable) args[3];
                 invocation.run();
                 confirmedOperations.add(op);
                 yield null;

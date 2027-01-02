@@ -11,6 +11,7 @@ import dev.turboism.sdk.cubism.id.RawImageId;
 import dev.turboism.sdk.cubism.model.ModelObjectDeletePolicy;
 import dev.turboism.sdk.cubism.model.ModelObjectKind;
 import dev.turboism.sdk.cubism.model.ModelObjectReference;
+import dev.turboism.sdk.cubism.modeling.ParameterBindingLifecycleEvent;
 import dev.turboism.sdk.event.CancellableEvent;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -340,6 +341,30 @@ final class HookFamilyBeforeVetoContractTest {
             assertEquals(Optional.of("locked-params"), event.cancellationReason());
         }
         assertThrows(IllegalStateException.class, () -> paramStructEscaped.cancel("late"));
+
+        final ParameterBindingLifecycleEvent.BeforeVeto paramBindingEscaped;
+        try (ParameterBindingLifecycleEvent.BeforeVeto.Callback callback =
+                ParameterBindingLifecycleEvent.BeforeVeto.openCallback(
+                        ParameterBindingLifecycleEvent.Operation.UNBIND,
+                        "model-1",
+                        java.util.List.of(new dev.turboism.sdk.cubism.id.ParameterId("ParamAngleX")),
+                        java.util.List.of(new dev.turboism.sdk.cubism.model.ParameterBindingTarget(
+                                dev.turboism.sdk.cubism.model.ParameterBindingTargetType.ART_MESH, "ArtMeshHead")),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty())) {
+            final ParameterBindingLifecycleEvent.BeforeVeto event = callback.event();
+            paramBindingEscaped = event;
+            assertTrue(event instanceof CancellableEvent);
+            assertEquals(ParameterBindingLifecycleEvent.Operation.UNBIND, event.operation());
+            assertEquals("model-1", event.modelIdentity());
+            assertEquals(1, event.parameterIds().size());
+            assertEquals(1, event.targets().size());
+            event.cancel("locked-binding");
+            event.cancel("ignored-second");
+            assertEquals(Optional.of("locked-binding"), event.cancellationReason());
+        }
+        assertThrows(IllegalStateException.class, () -> paramBindingEscaped.cancel("late"));
 
         final OwViewerLifecycleEvent.BeforeVeto owViewerEscaped;
         try (OwViewerLifecycleEvent.BeforeVeto.Callback callback = OwViewerLifecycleEvent.BeforeVeto.openCallback(

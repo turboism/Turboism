@@ -64,6 +64,7 @@ import dev.turboism.sdk.cubism.modeling.ModelingGuideLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingSoloStateChangedEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.ParameterBindingLifecycleEvent;
 import dev.turboism.sdk.cubism.preview.PreviewFocusEvent;
 import dev.turboism.sdk.cubism.worktime.ProjectWorkTimeChangedEvent;
 import dev.turboism.sdk.event.CancellableEvent;
@@ -139,6 +140,7 @@ public final class RuntimeEventContractCatalog {
             AnimationParameterBookmarkLifecycleEvent.class,
             AnimationParameterGroupLifecycleEvent.class,
             ShapeCopyPasteLifecycleEvent.class,
+            ParameterBindingLifecycleEvent.class,
             ParameterControllerLifecycleEvent.class,
             ParameterStructureLifecycleEvent.class,
             OwViewerLifecycleEvent.class,
@@ -212,6 +214,7 @@ public final class RuntimeEventContractCatalog {
             AnimationParameterBookmarkLifecycleEvent.class,
             AnimationParameterGroupLifecycleEvent.class,
             ShapeCopyPasteLifecycleEvent.class,
+            ParameterBindingLifecycleEvent.class,
             ParameterControllerLifecycleEvent.class,
             ParameterStructureLifecycleEvent.class,
             OwViewerLifecycleEvent.class,

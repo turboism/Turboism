@@ -37,6 +37,11 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
 
     private static final String STRUCTURE_OPERATION_ID = "cubism.parameter.structure-edit";
     private static final String STRUCTURE_BATCH_OPERATION_ID = "cubism.parameter.structure-edit-batch";
+    private static final Set<EditorRefreshRequirement> STRUCTURE_REFRESH_REQUIREMENTS = EnumSet.of(
+            EditorRefreshRequirement.MODEL_INSTANCES,
+            EditorRefreshRequirement.PARAMETER_STRUCTURE,
+            EditorRefreshRequirement.CANVAS,
+            EditorRefreshRequirement.MARK_DIRTY);
 
     private final VerifiedMemberResolver resolver;
     private final GeneratedEditorParameterCallSites callSites;
@@ -352,10 +357,7 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
      */
     public void removeMany(
             final String identity, final Object source, final Object model, final List<ParameterId> ids) {
-        EditorHostThread.dispatch("Cubism parameter structure", () -> {
-            removeManyOnHostThread(identity, source, model, ids);
-            return null;
-        });
+        dispatchVoid(() -> removeManyOnHostThread(identity, source, model, ids));
     }
 
     private void removeManyOnHostThread(
@@ -506,10 +508,7 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
      * @param id id
      */
     public void remove(final String identity, final Object source, final Object model, final ParameterId id) {
-        EditorHostThread.dispatch("Cubism parameter structure", () -> {
-            removeOnHostThread(identity, source, model, id);
-            return null;
-        });
+        dispatchVoid(() -> removeOnHostThread(identity, source, model, id));
     }
 
     private void removeOnHostThread(
@@ -633,10 +632,7 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
      * @param id id
      */
     public void removeGroup(final String identity, final Object source, final Object model, final ParameterGroupId id) {
-        EditorHostThread.dispatch("Cubism parameter structure", () -> {
-            removeGroupOnHostThread(identity, source, model, id);
-            return null;
-        });
+        dispatchVoid(() -> removeGroupOnHostThread(identity, source, model, id));
     }
 
     private void removeGroupOnHostThread(
@@ -689,10 +685,7 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
             final Object model,
             final ParameterGroupId id,
             final String name) {
-        EditorHostThread.dispatch("Cubism parameter structure", () -> {
-            renameGroupOnHostThread(identity, source, model, id, name);
-            return null;
-        });
+        dispatchVoid(() -> renameGroupOnHostThread(identity, source, model, id, name));
     }
 
     private void renameGroupOnHostThread(
@@ -709,27 +702,17 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
         final Object group = requireGroup(source, model, id);
         final Object current = callSites.parameterGroupName().invoke(group);
         if (current instanceof String existing && existing.equals(name)) return;
-        final ParameterStructureLifecycleEvent.Operation operation =
-                ParameterStructureLifecycleEvent.Operation.RENAME_GROUP;
-        final Optional<ParameterGroupId> groupIdOpt = Optional.of(id);
-        final Optional<String> groupNameOpt = Optional.of(name);
-        runVetoedVoidLifecycle(
-                operation, identity, List.of(), groupIdOpt, groupNameOpt, "Turboism: Rename Parameter Folder", () -> {
-                    write(
-                            identity,
-                            source,
-                            model,
-                            "Turboism: Rename Parameter Folder",
-                            () -> {
-                                final Object undo = callSites
-                                        .newSimpleUndoCreate()
-                                        .construct("Turboism: Rename Parameter Folder", group, null);
-                                callSites.parameterGroupSetName().invoke(group, name);
-                                return undo;
-                            },
-                            () -> name.equals(callSites.parameterGroupName().invoke(group)));
-                    modelGuard.requireCurrent(identity, model);
-                });
+        writeGroupProperty(
+                ParameterStructureLifecycleEvent.Operation.RENAME_GROUP,
+                identity,
+                source,
+                model,
+                id,
+                Optional.of(name),
+                "Turboism: Rename Parameter Folder",
+                group,
+                () -> callSites.parameterGroupSetName().invoke(group, name),
+                () -> name.equals(callSites.parameterGroupName().invoke(group)));
     }
 
     /**
@@ -747,10 +730,7 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
             final Object model,
             final ParameterGroupId id,
             final String description) {
-        EditorHostThread.dispatch("Cubism parameter structure", () -> {
-            setGroupDescriptionOnHostThread(identity, source, model, id, description);
-            return null;
-        });
+        dispatchVoid(() -> setGroupDescriptionOnHostThread(identity, source, model, id, description));
     }
 
     private void setGroupDescriptionOnHostThread(
@@ -768,23 +748,45 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
         modelGuard.requireCurrent(identity, model);
         final Object group = requireGroup(source, model, id);
         final Object current = callSites.parameterGroupDescription().invoke(group);
-        if (current instanceof String existing && existing.equals(description)) {
-            return;
-        }
-        write(
+        if (current instanceof String existing && existing.equals(description)) return;
+        writeGroupProperty(
+                ParameterStructureLifecycleEvent.Operation.SET_GROUP_DESCRIPTION,
                 identity,
                 source,
                 model,
+                id,
+                Optional.empty(),
                 "Turboism: Set Parameter Folder Description",
-                () -> {
-                    final Object undo = callSites
-                            .newSimpleUndoCreate()
-                            .construct("Turboism: Set Parameter Folder Description", group, null);
-                    callSites.parameterGroupSetDescription().invoke(group, description);
-                    return undo;
-                },
+                group,
+                () -> callSites.parameterGroupSetDescription().invoke(group, description),
                 () -> description.equals(callSites.parameterGroupDescription().invoke(group)));
-        modelGuard.requireCurrent(identity, model);
+    }
+
+    private void writeGroupProperty(
+            final ParameterStructureLifecycleEvent.Operation operation,
+            final String identity,
+            final Object source,
+            final Object model,
+            final ParameterGroupId id,
+            final Optional<String> groupName,
+            final String actionName,
+            final Object group,
+            final Runnable mutator,
+            final BooleanSupplier verifyApplied) {
+        runVetoedVoidLifecycle(operation, identity, List.of(), Optional.of(id), groupName, actionName, () -> {
+            write(
+                    identity,
+                    source,
+                    model,
+                    actionName,
+                    () -> {
+                        final Object undo = callSites.newSimpleUndoCreate().construct(actionName, group, null);
+                        mutator.run();
+                        return undo;
+                    },
+                    verifyApplied);
+            modelGuard.requireCurrent(identity, model);
+        });
     }
 
     /**
@@ -802,10 +804,7 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
             final Object model,
             final ParameterId parameterId,
             final ParameterGroupId targetGroupId) {
-        EditorHostThread.dispatch("Cubism parameter structure", () -> {
-            moveParameterOnHostThread(identity, source, model, parameterId, targetGroupId, null);
-            return null;
-        });
+        dispatchVoid(() -> moveParameterOnHostThread(identity, source, model, parameterId, targetGroupId, null));
     }
 
     /**
@@ -825,10 +824,7 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
             final ParameterId parameterId,
             final ParameterGroupId targetGroupId,
             final int insertIndex) {
-        EditorHostThread.dispatch("Cubism parameter structure", () -> {
-            moveParameterOnHostThread(identity, source, model, parameterId, targetGroupId, insertIndex);
-            return null;
-        });
+        dispatchVoid(() -> moveParameterOnHostThread(identity, source, model, parameterId, targetGroupId, insertIndex));
     }
 
     private void moveParameterOnHostThread(
@@ -1184,24 +1180,15 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
                     final Object undo = undoSupplier.get();
                     EditorAuthoringWrite.requireUndoAccepted(
                             callSites.undoAdd().invoke(edit, undo, Boolean.TRUE), actionName);
-                    final Object listener =
-                            resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
-                                callSites.modelSourceUpdateInstances().invoke(source);
-                                refresh(app);
-                                return null;
-                            });
-                    requireListenerAccepted(callSites.undoAddListener().invoke(undo, listener), actionName);
+                    requireListenerAccepted(
+                            callSites.undoAddListener().invoke(undo, createUndoListener(source, app)), actionName);
                 })
                 .mutate(() -> {
                     modelGuard.requireCurrent(identity, model);
                     activeDocumentFor(source, app);
                 })
                 .verifyApplied(verifyApplied)
-                .refresh(EnumSet.of(
-                        EditorRefreshRequirement.MODEL_INSTANCES,
-                        EditorRefreshRequirement.PARAMETER_STRUCTURE,
-                        EditorRefreshRequirement.CANVAS,
-                        EditorRefreshRequirement.MARK_DIRTY))
+                .refresh(STRUCTURE_REFRESH_REQUIREMENTS)
                 .build());
     }
 
@@ -1222,13 +1209,8 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
                 // One root edit around the whole batch: every child operation lands in a single
                 // Undo entry, never one entry per parameter.
                 .admit((edit, transactionLabel) -> {
-                    final Object listener =
-                            resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
-                                callSites.modelSourceUpdateInstances().invoke(source);
-                                refresh(app);
-                                return null;
-                            });
-                    requireListenerAccepted(callSites.undoAddListener().invoke(edit, listener), actionName);
+                    requireListenerAccepted(
+                            callSites.undoAddListener().invoke(edit, createUndoListener(source, app)), actionName);
                     for (Supplier<Object> undoSupplier : undoSuppliers) {
                         modelGuard.requireCurrent(identity, model);
                         activeDocumentFor(source, app);
@@ -1242,12 +1224,16 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
                     activeDocumentFor(source, app);
                 })
                 .verifyApplied(verifyApplied)
-                .refresh(EnumSet.of(
-                        EditorRefreshRequirement.MODEL_INSTANCES,
-                        EditorRefreshRequirement.PARAMETER_STRUCTURE,
-                        EditorRefreshRequirement.CANVAS,
-                        EditorRefreshRequirement.MARK_DIRTY))
+                .refresh(STRUCTURE_REFRESH_REQUIREMENTS)
                 .build());
+    }
+
+    private Object createUndoListener(final Object source, final Object app) {
+        return resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
+            callSites.modelSourceUpdateInstances().invoke(source);
+            refresh(app);
+            return null;
+        });
     }
 
     private Object activeDocumentFor(final Object source, final Object app) {
@@ -1264,6 +1250,13 @@ public final class EditorParameterStructureAccess implements AutoCloseable {
         if (!(accepted instanceof Boolean value) || !value) {
             throw new IllegalStateException("Cubism rejected the " + actionName + " Undo listener.");
         }
+    }
+
+    private static void dispatchVoid(final Runnable action) {
+        EditorHostThread.dispatch("Cubism parameter structure", () -> {
+            action.run();
+            return null;
+        });
     }
 
     private static void requireHostThread(final String actionName) {

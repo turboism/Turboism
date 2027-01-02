@@ -78,6 +78,7 @@ class SdkEventStratificationContractTest {
             "dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent",
             "dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotLifecycleEvent",
             "dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent",
+            "dev.turboism.sdk.cubism.modeling.ParameterBindingLifecycleEvent",
             "dev.turboism.sdk.cubism.event.ParameterControllerLifecycleEvent",
             "dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent",
             "dev.turboism.sdk.cubism.event.ParameterValueEvent",

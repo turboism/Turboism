@@ -883,6 +883,13 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
     }
 
     @Override
+    public void bindParameterStructureLifecycleEvents(
+            final dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents events) {
+        super.bindParameterStructureLifecycleEvents(events);
+        this.parameterDefinitionWriteAccess.bindLifecycleEvents(events);
+    }
+
+    @Override
     void applyTransientParameterValues(
             final String expectedIdentity,
             final Object expectedSource,

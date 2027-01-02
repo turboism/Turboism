@@ -668,6 +668,25 @@ final class PythonSdkSyncContractDispatchTest {
             }
             assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
 
+            // 20b. ParameterBindingLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(dev.turboism.sdk.cubism.modeling.ParameterBindingLifecycleEvent.BeforeVeto.class);
+            cancelReasonToApply.set("parameter-binding-vetoed");
+            try (var cb = dev.turboism.sdk.cubism.modeling.ParameterBindingLifecycleEvent.BeforeVeto.openCallback(
+                    dev.turboism.sdk.cubism.modeling.ParameterBindingLifecycleEvent.Operation.BIND,
+                    "model-1",
+                    List.of(new dev.turboism.sdk.cubism.id.ParameterId("ParamAngleX")),
+                    List.of(dev.turboism.sdk.cubism.model.ParameterBindingTarget.artMesh(
+                            new dev.turboism.sdk.cubism.id.ArtMeshId("ArtMesh1"))),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty())) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("parameter-binding-vetoed"), cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
             // ParameterControllerLifecycleEvent.BeforeVeto
             testedVetoTypes.add(ParameterControllerLifecycleEvent.BeforeVeto.class);
             cancelReasonToApply.set("parameter-controller-vetoed");
@@ -1445,6 +1464,15 @@ final class PythonSdkSyncContractDispatchTest {
                         ParameterStructureLifecycleEvent.Operation.CREATE_PARAMETER,
                         "model-1",
                         List.of(new dev.turboism.sdk.cubism.id.ParameterId("ParamNew")),
+                        Optional.empty(),
+                        Optional.empty()),
+                new dev.turboism.sdk.cubism.modeling.ParameterBindingLifecycleEvent.Before(
+                        dev.turboism.sdk.cubism.modeling.ParameterBindingLifecycleEvent.Operation.BIND,
+                        "model-1",
+                        List.of(new dev.turboism.sdk.cubism.id.ParameterId("ParamAngleX")),
+                        List.of(dev.turboism.sdk.cubism.model.ParameterBindingTarget.artMesh(
+                                new dev.turboism.sdk.cubism.id.ArtMeshId("ArtMesh1"))),
+                        Optional.empty(),
                         Optional.empty(),
                         Optional.empty()),
                 new dev.turboism.sdk.cubism.event.ShapeCopyPasteLifecycleEvent.Before(
