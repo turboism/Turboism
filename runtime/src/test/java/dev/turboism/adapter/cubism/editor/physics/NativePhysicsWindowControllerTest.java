@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.editor.physics.simulator.PhysicsSimulatorTransportSequencer;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService;
 import dev.turboism.test.ui.SwingUiTest;
 import java.awt.Toolkit;
@@ -23,9 +24,9 @@ import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 
 /**
- * Verifies {@link NativePhysicsWindowController} snapshot playback/fade/interval parity, transport
- * sequencing that never writes the shuffle preference, and random-pose menu dispatch via the
- * verified Cubism host viewer symbols.
+ * Verifies {@link NativePhysicsWindowController} snapshot playback/fade/interval parity,
+ * {@link PhysicsSimulatorTransportSequencer} transport sequencing that never writes the shuffle
+ * preference, and random-pose menu dispatch via the verified Cubism host viewer symbols.
  */
 @SwingUiTest
 class NativePhysicsWindowControllerTest {
@@ -40,7 +41,7 @@ class NativePhysicsWindowControllerTest {
             final List<String> mutations = new ArrayList<>();
             assertThrows(
                     UnsupportedOperationException.class,
-                    () -> NativePhysicsWindowController.applySelectionThenTransport(
+                    () -> PhysicsSimulatorTransportSequencer.applySelectionThenTransport(
                             action,
                             () -> {
                                 mutations.add("select");
@@ -53,7 +54,7 @@ class NativePhysicsWindowControllerTest {
         }
 
         final List<String> noActionMutations = new ArrayList<>();
-        NativePhysicsWindowController.applySelectionThenTransport(
+        PhysicsSimulatorTransportSequencer.applySelectionThenTransport(
                 PhysicsSimulatorService.PlaybackAction.NONE,
                 () -> {
                     noActionMutations.add("select");
@@ -66,7 +67,7 @@ class NativePhysicsWindowControllerTest {
     @Test
     void selectionOnlyRequestRefreshesThePanelOnlyWhenTheSelectionChanged() {
         final List<String> changed = new ArrayList<>();
-        NativePhysicsWindowController.applySelectionThenTransport(
+        PhysicsSimulatorTransportSequencer.applySelectionThenTransport(
                 PhysicsSimulatorService.PlaybackAction.NONE,
                 () -> {
                     changed.add("select");
@@ -76,7 +77,7 @@ class NativePhysicsWindowControllerTest {
         assertEquals(List.of("select", "refresh"), changed, "a selection change must republish the panel");
 
         final List<String> unchanged = new ArrayList<>();
-        NativePhysicsWindowController.applySelectionThenTransport(
+        PhysicsSimulatorTransportSequencer.applySelectionThenTransport(
                 PhysicsSimulatorService.PlaybackAction.NONE,
                 () -> {
                     unchanged.add("select");
@@ -98,13 +99,13 @@ class NativePhysicsWindowControllerTest {
                 PhysicsSimulatorService.PlaybackAction.NEXT)) {
             assertThrows(
                     UnsupportedOperationException.class,
-                    () -> NativePhysicsWindowController.requireSupportedTransport(action),
+                    () -> PhysicsSimulatorTransportSequencer.requireSupportedTransport(action),
                     action + " must fail closed while the host exposes no transport entry");
         }
         assertFalse(viewer.motionManager.shuffle.enabled, "transport requests must never write the shuffle preference");
 
-        NativePhysicsWindowController.requireSupportedTransport(PhysicsSimulatorService.PlaybackAction.NONE);
-        NativePhysicsWindowController.requireSupportedTransport(null);
+        PhysicsSimulatorTransportSequencer.requireSupportedTransport(PhysicsSimulatorService.PlaybackAction.NONE);
+        PhysicsSimulatorTransportSequencer.requireSupportedTransport(null);
         assertFalse(viewer.motionManager.shuffle.enabled);
     }
 

@@ -734,7 +734,7 @@
         "cubism/editor/physics/NativePhysicsPresetStore.java": 1174,
         "cubism/editor/physics/NativePhysicsSimulationEngine.java": 1573,
         "cubism/editor/physics/NativePhysicsSimulatorBridge.java": 1047,
-        "cubism/editor/physics/NativePhysicsWindowController.java": 1137,
+        "cubism/editor/physics/NativePhysicsWindowController.java": 1135,
         "cubism/editor/texture/EditorTextureRegistrationBindingAccess.java": 1531,
         "cubism/editor/texture/EditorTextureReplacementDiagnostic.java": 1017,
         "cubism/editor/timeline/EditorAnimationTimelineAccess.java": 1265,

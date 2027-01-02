@@ -16,6 +16,7 @@ import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorB
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.physics.simulator.PhysicsSimulatorTransportSequencer;
 import dev.turboism.adapter.cubism.editor.physics.simulator.PhysicsSimulatorWindowSupport;
 import dev.turboism.adapter.cubism.editor.physics.simulator.PhysicsSimulatorWriteCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
@@ -46,7 +47,6 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import javax.swing.JDialog;
@@ -572,7 +572,7 @@ final class NativePhysicsWindowController {
                     applyTabSelection(window, request);
                     applyGroupSelection(context, request.selectedGroupId());
                     applyPreviewMode(window, request.previewMode());
-                    applySelectionThenTransport(
+                    PhysicsSimulatorTransportSequencer.applySelectionThenTransport(
                             request.playbackAction(),
                             () -> applyFadeAndPlaylistSelection(window, request),
                             () -> refreshPlaylistPanel(window));
@@ -712,51 +712,6 @@ final class NativePhysicsWindowController {
                     default -> PREVIEW_MODE_A_INDEX;
                 };
         NativePhysicsSimulatorBridge.setField(window.viewer(), VIEWER_PREVIEW_MODE_FIELD, Integer.valueOf(index));
-    }
-
-    /**
-     * Applies the requested window mutations: the playlist/scene-group selection first, then its
-     * panel refresh, then the transport action, so a start or advance acts on the newly selected
-     * entry instead of the previous one.
-     *
-     * <p>The transport request is validated before any mutation runs, so an action this host cannot
-     * perform fails without leaving a selection, fade, interval, or panel refresh behind.</p>
-     *
-     * @param action requested transport action
-     * @param selection applies fade, interval, and playlist/scene-group selection; returns whether a
-     *     playlist or scene group was selected
-     * @param refresh republishes the selection to the live playlist panel
-     * @throws UnsupportedOperationException when a transport action is requested and the running host
-     *     exposes no mapped transport entry
-     */
-    static void applySelectionThenTransport(
-            final PhysicsSimulatorService.PlaybackAction action,
-            final BooleanSupplier selection,
-            final Runnable refresh) {
-        requireSupportedTransport(action);
-        if (selection.getAsBoolean()) {
-            refresh.run();
-        }
-    }
-
-    /**
-     * Rejects transport actions that no reviewed host can serve, before any window mutation.
-     *
-     * <p>The reviewed host table maps no playback transport entry for any Cubism 5.0.00-5.3.05
-     * release, and the motion manager's shuffle flag is a random-playback preference rather than a
-     * transport. Writing that flag for a transport request never started or stopped playback and
-     * silently overwrote the user's preference, so transport requests now fail here instead. Wiring
-     * a real transport means adding a verified entry to the reviewed host table and applying it at
-     * the end of {@link #applySelectionThenTransport}.</p>
-     *
-     * @param action requested transport action
-     * @throws UnsupportedOperationException when a transport action is requested
-     */
-    static void requireSupportedTransport(final PhysicsSimulatorService.PlaybackAction action) {
-        if (action == null || action == PhysicsSimulatorService.PlaybackAction.NONE) {
-            return;
-        }
-        throw new UnsupportedOperationException(ERR_UNSUPPORTED_ACTION);
     }
 
     /**
