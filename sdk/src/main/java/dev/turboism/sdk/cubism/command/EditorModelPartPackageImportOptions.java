@@ -10,14 +10,17 @@ import java.util.Optional;
  *
  * @param targetParentPartId optional target parent Part ID in the active model; empty inserts
  *     according to the current model root/selection context
- * @param conflictPolicy strategy applied when incoming Part or Parameter IDs collide with existing
- *     objects in the active model
+ * @param conflictPolicy strategy applied when incoming Part, Parameter, ArtMesh, or Deformer IDs
+ *     collide with existing objects in the active model
  */
 @CubismEditor
 public record EditorModelPartPackageImportOptions(Optional<PartId> targetParentPartId, ConflictPolicy conflictPolicy)
         implements EditorFileCommandOptions {
 
-    /** Policy for handling Part or Parameter ID collisions during {@code .cmp3} import. */
+    /**
+     * Policy for handling Part, Parameter, ArtMesh, or Deformer ID collisions during {@code .cmp3}
+     * import.
+     */
     @CubismEditor
     public enum ConflictPolicy {
         /**
@@ -26,8 +29,8 @@ public record EditorModelPartPackageImportOptions(Optional<PartId> targetParentP
          */
         MERGE_COMPATIBLE,
         /**
-         * Preflights incoming Part and Parameter IDs against the active model and rejects the
-         * import without mutating the model if any ID already exists.
+         * Preflights incoming Part, Parameter, ArtMesh, and Deformer IDs against the active model
+         * and rejects the import without mutating the model if any ID already exists.
          */
         FAIL_ON_ID_CONFLICT
     }

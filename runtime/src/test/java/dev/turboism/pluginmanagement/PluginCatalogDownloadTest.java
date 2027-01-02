@@ -2,6 +2,7 @@ package dev.turboism.pluginmanagement;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.delivery.http.HttpConnectionFactory;
 import dev.turboism.pluginmanagement.PluginCatalog.CatalogArtifact;
 import dev.turboism.pluginmanagement.PluginCatalogClient.DownloadControl;
 import dev.turboism.pluginmanagement.PluginCatalogClient.DownloadFailure;
@@ -917,7 +918,7 @@ class PluginCatalogDownloadTest {
         };
     }
 
-    private static PluginCatalogClient client(PluginCatalogClient.ConnectionFactory factory) {
+    private static PluginCatalogClient client(HttpConnectionFactory factory) {
         return new PluginCatalogClient(
                 PluginCatalogClient.CATALOG_URI,
                 PluginCatalogClient.SIGNATURE_URI,

@@ -58,6 +58,9 @@
     "secondaryLiveHosts": [ {
       "guardClassAlias": "cubism.editor-model.track-model.class",
       "methodAlias": "cubism.editor-model.track-model.form-animation-set"
+    }, {
+      "guardClassAlias": "cubism.editor-model.track-model.class",
+      "methodAlias": "cubism.editor-model.track-model.form-edit"
     } ]
   } ]
 }

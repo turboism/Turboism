@@ -11,6 +11,7 @@ import dev.turboism.sdk.cubism.edit.EditAlphaBlend;
 import dev.turboism.sdk.cubism.edit.EditArtMeshData;
 import dev.turboism.sdk.cubism.edit.EditArtPathData;
 import dev.turboism.sdk.cubism.edit.EditColorBlend;
+import dev.turboism.sdk.cubism.edit.EditDeformerAttachMode;
 import dev.turboism.sdk.cubism.edit.EditGlueData;
 import dev.turboism.sdk.cubism.edit.EditLabelColor;
 import dev.turboism.sdk.cubism.edit.EditLabelColorType;
@@ -456,6 +457,25 @@ final class SessionOpsContractTest {
                 fixture.access.callsOf("cubism.editor-model.model-handler.remove-objects");
         assertEquals(1, removed.size());
         assertEquals(List.of(fixture.mesh), removed.get(0).arguments().get(0));
+        assertEquals(Boolean.FALSE, removed.get(0).arguments().get(2));
+        assertTrue(fixture.access.called("cubism.editor-model.undo.add"));
+        assertRefreshRan(fixture.access);
+    }
+
+    @Test
+    void deleteObjectWithReflectMotionOnChildrenPassesTrueToHost() throws EditSessionException {
+        final Fixture fixture = new Fixture();
+        final EditSession session = fixture.open();
+
+        assertTrue(session.partObjects()
+                .deleteObject(new PartObjectOps.DeleteObject(
+                        new ModelObjectReference(ModelObjectKind.ART_MESH, "mesh1"), true)));
+
+        final List<FakeOpsAccess.Call> removed =
+                fixture.access.callsOf("cubism.editor-model.model-handler.remove-objects");
+        assertEquals(1, removed.size());
+        assertEquals(List.of(fixture.mesh), removed.get(0).arguments().get(0));
+        assertEquals(Boolean.TRUE, removed.get(0).arguments().get(2));
         assertTrue(fixture.access.called("cubism.editor-model.undo.add"));
         assertRefreshRan(fixture.access);
     }
@@ -523,6 +543,7 @@ final class SessionOpsContractTest {
                 fixture.access.callsOf("cubism.editor-model.model-handler.remove-objects");
         assertEquals(1, removed.size());
         assertEquals(List.of(fixture.artPath), removed.get(0).arguments().get(0));
+        assertEquals(Boolean.FALSE, removed.get(0).arguments().get(2));
         assertTrue(fixture.access.called("cubism.editor-model.undo.add"));
         assertRefreshRan(fixture.access);
     }
@@ -1124,6 +1145,396 @@ final class SessionOpsContractTest {
                 () -> session.deformers()
                         .addWarpDeformer(addWarp(
                                 Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(Boolean.TRUE))));
+    }
+
+    @Test
+    void addWarpDeformerAttachesDefaultBezierExtensionsAndSupportsSubsequentEdit() throws EditSessionException {
+        final Fixture fixture = new Fixture();
+        final EditSession session = fixture.open();
+
+        assertTrue(session.deformers()
+                .addWarpDeformer(new DeformerOps.AddWarpDeformer(
+                        Optional.of("CreatedWarp"),
+                        Optional.of(new DeformerId("warp-created")),
+                        Optional.of(new PartId("sub-part")),
+                        List.of(),
+                        EditDeformerAttachMode.AS_CHILD,
+                        Optional.of(6),
+                        Optional.of(3),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty())));
+
+        final WarpSource created = fixture.access.deformers.stream()
+                .filter(WarpSource.class::isInstance)
+                .map(WarpSource.class::cast)
+                .filter(w -> "warp-created".equals(w.id.value()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(2, created.extensions.size());
+        final BezierExt level2 = (BezierExt) created.extensions.get(0);
+        final BezierExt level3 = (BezierExt) created.extensions.get(1);
+        assertEquals(2, level2.editLevel);
+        assertEquals(3, level2.col);
+        assertEquals(2, level2.row);
+        assertEquals(3, level3.editLevel);
+        assertEquals(1, level3.col);
+        assertEquals(1, level3.row);
+
+        assertTrue(session.deformers()
+                .editWarpDeformer(new DeformerOps.EditWarpDeformer(
+                        new DeformerId("warp-created"),
+                        List.of(),
+                        false,
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of(5),
+                        Optional.of(6),
+                        Optional.empty())));
+        assertEquals(5, level2.col);
+        assertEquals(6, level2.row);
+    }
+
+    @Test
+    void editWarpDeformerCapturesSimpleUndoOnBezierExtensionForUndoAndRedo() throws EditSessionException {
+        final Fixture fixture = new Fixture();
+        final EditSession session = fixture.open();
+        final BezierExt level2 = (BezierExt) fixture.warp.extensions.get(1);
+        assertEquals(4, level2.col);
+        assertEquals(5, level2.row);
+
+        assertTrue(session.deformers()
+                .editWarpDeformer(new DeformerOps.EditWarpDeformer(
+                        new DeformerId("warp1"),
+                        List.of(),
+                        false,
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of(6),
+                        Optional.of(7),
+                        Optional.empty())));
+
+        assertEquals(6, level2.col);
+        assertEquals(7, level2.row);
+        final int simpleUndoIndex = fixture.access.indexOf("cubism.editor-model.simple-undo.create");
+        final int setColIndex = fixture.access.indexOf("cubism.editor-model.warp-bezier-extension.set-bezier-col");
+        assertTrue(simpleUndoIndex >= 0 && simpleUndoIndex < setColIndex);
+        assertTrue(fixture.access.callsOf("cubism.editor-model.simple-undo.create").stream()
+                .anyMatch(
+                        call -> call.arguments().size() > 1 && call.arguments().get(1) == level2));
+
+        fixture.access.undoAll();
+        assertEquals(4, level2.col);
+        assertEquals(5, level2.row);
+
+        fixture.access.redoAll();
+        assertEquals(6, level2.col);
+        assertEquals(7, level2.row);
+    }
+
+    @Test
+    void addDeformersAlwaysAttachToPartTreeAndPassTrueToChangeTargetDeformer() throws EditSessionException {
+        final Fixture fixture = new Fixture();
+        final EditSession session = fixture.open();
+
+        // AS_PARENT with target in subPart -> mounts in subPart and reparents target with Boolean.TRUE.
+        assertTrue(session.deformers()
+                .addWarpDeformer(new DeformerOps.AddWarpDeformer(
+                        Optional.of("AsParent"),
+                        Optional.of(new DeformerId("warp-as-parent")),
+                        Optional.empty(),
+                        List.of(new ModelObjectId("mesh1")),
+                        EditDeformerAttachMode.AS_PARENT,
+                        Optional.of(2),
+                        Optional.of(2),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty())));
+        final WarpSource asParent = fixture.access.deformers.stream()
+                .filter(WarpSource.class::isInstance)
+                .map(WarpSource.class::cast)
+                .filter(w -> "warp-as-parent".equals(w.id.value()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(fixture.subPart, asParent.parent);
+        assertTrue(fixture.subPart.children.contains(asParent));
+        final List<FakeOpsAccess.Call> changeCalls = fixture.access.callsOf(
+                "cubism.editor-model.parameter-controllable-handler.change-target-deformer-guid");
+        assertEquals(1, changeCalls.size());
+        assertEquals(Boolean.TRUE, changeCalls.get(0).arguments().get(2));
+
+        // AS_CHILD with target that has a parent deformer (rot1 -> warp1) and no part parent -> mounts in rootPart.
+        assertTrue(session.deformers()
+                .addWarpDeformer(new DeformerOps.AddWarpDeformer(
+                        Optional.of("AsChild"),
+                        Optional.of(new DeformerId("warp-as-child")),
+                        Optional.empty(),
+                        List.of(new ModelObjectId("rot1")),
+                        EditDeformerAttachMode.AS_CHILD,
+                        Optional.of(2),
+                        Optional.of(2),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty())));
+        final WarpSource asChild = fixture.access.deformers.stream()
+                .filter(WarpSource.class::isInstance)
+                .map(WarpSource.class::cast)
+                .filter(w -> "warp-as-child".equals(w.id.value()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(fixture.rootPart, asChild.parent);
+        assertEquals(fixture.warp, asChild.targetDeformer);
+
+        // Empty targetObjectIds and null parentId -> mounts in rootPart for both warp and rotation deformers.
+        assertTrue(session.deformers()
+                .addWarpDeformer(new DeformerOps.AddWarpDeformer(
+                        Optional.of("NoTargets"),
+                        Optional.of(new DeformerId("warp-no-targets")),
+                        Optional.empty(),
+                        List.of(),
+                        EditDeformerAttachMode.AS_PARENT,
+                        Optional.of(2),
+                        Optional.of(2),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty())));
+        final WarpSource noTargetsWarp = fixture.access.deformers.stream()
+                .filter(WarpSource.class::isInstance)
+                .map(WarpSource.class::cast)
+                .filter(w -> "warp-no-targets".equals(w.id.value()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(fixture.rootPart, noTargetsWarp.parent);
+
+        assertTrue(session.deformers()
+                .addRotationDeformer(new DeformerOps.AddRotationDeformer(
+                        Optional.of("RotNoTargets"),
+                        Optional.of(new DeformerId("rot-no-targets")),
+                        Optional.empty(),
+                        List.of(),
+                        EditDeformerAttachMode.AS_CHILD)));
+        final RotSource noTargetsRot = fixture.access.deformers.stream()
+                .filter(RotSource.class::isInstance)
+                .map(RotSource.class::cast)
+                .filter(r -> "rot-no-targets".equals(r.id.value()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(fixture.rootPart, noTargetsRot.parent);
+    }
+
+    @Test
+    void addWarpDeformerAsParentWrapsTargetUnionBoundsAndFallsBackToUnitGrid() throws EditSessionException {
+        final Fixture fixture = new Fixture();
+        fixture.mesh.positions = new float[] {100f, 200f, 150f, 250f};
+        ((WarpForm) fixture.warp.form).positions = new float[] {10f, 20f, 50f, 20f, 10f, 60f, 50f, 60f};
+        ((RotForm) fixture.rot.form).originX = 200.0;
+        ((RotForm) fixture.rot.form).originY = 300.0;
+        final EditSession session = fixture.open();
+
+        assertTrue(session.deformers()
+                .addWarpDeformer(new DeformerOps.AddWarpDeformer(
+                        Optional.of("BoundsWarp"),
+                        Optional.of(new DeformerId("warp-bounds")),
+                        Optional.empty(),
+                        List.of(new ModelObjectId("mesh1"), new ModelObjectId("warp1"), new ModelObjectId("rot1")),
+                        EditDeformerAttachMode.AS_PARENT,
+                        Optional.of(2),
+                        Optional.of(2),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty())));
+        final WarpSource bounded = fixture.access.deformers.stream()
+                .filter(WarpSource.class::isInstance)
+                .map(WarpSource.class::cast)
+                .filter(w -> "warp-bounds".equals(w.id.value()))
+                .findFirst()
+                .orElseThrow();
+        final float[] boundedPos = ((WarpForm) bounded.keyforms.get(0)).positions;
+        assertEquals(18, boundedPos.length);
+        assertEquals(10f, boundedPos[0], 1.0e-4f);
+        assertEquals(20f, boundedPos[1], 1.0e-4f);
+        assertEquals(200f, boundedPos[16], 1.0e-4f);
+        assertEquals(300f, boundedPos[17], 1.0e-4f);
+
+        // Target with empty geometry falls back to [0..1] x [0..1].
+        assertTrue(session.deformers()
+                .addWarpDeformer(new DeformerOps.AddWarpDeformer(
+                        Optional.of("UnitFallback"),
+                        Optional.of(new DeformerId("warp-unit-fallback")),
+                        Optional.empty(),
+                        List.of(new ModelObjectId("other")),
+                        EditDeformerAttachMode.AS_PARENT,
+                        Optional.of(1),
+                        Optional.of(1),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty())));
+        final WarpSource fallback = fixture.access.deformers.stream()
+                .filter(WarpSource.class::isInstance)
+                .map(WarpSource.class::cast)
+                .filter(w -> "warp-unit-fallback".equals(w.id.value()))
+                .findFirst()
+                .orElseThrow();
+        final float[] unitPos = ((WarpForm) fallback.keyforms.get(0)).positions;
+        assertEquals(0f, unitPos[0], 1.0e-4f);
+        assertEquals(0f, unitPos[1], 1.0e-4f);
+        assertEquals(1f, unitPos[6], 1.0e-4f);
+        assertEquals(1f, unitPos[7], 1.0e-4f);
+    }
+
+    @Test
+    void addWarpDeformerAsParentOnRotationDeformerWrapsDescendantBoundsAndFallsBackWhenChildless()
+            throws EditSessionException {
+        final Fixture fixture = new Fixture();
+        // rot1 (origin 200, 150) -> childRot (origin 210, 160) -> mesh1 ([100, 200]..[350, 420]).
+        ((RotForm) fixture.rot.form).originX = 200.0;
+        ((RotForm) fixture.rot.form).originY = 150.0;
+        final RotSource childRot = new RotSource("rot-child", "g-rot-child");
+        childRot.form = new RotForm();
+        ((RotForm) childRot.form).originX = 210.0;
+        ((RotForm) childRot.form).originY = 160.0;
+        childRot.targetDeformer = fixture.rot;
+        fixture.access.deformers.add(childRot);
+        fixture.access.objects.add(childRot);
+        fixture.access.deformerInstances.add(new RotInstance(childRot));
+        fixture.mesh.positions = new float[] {100f, 200f, 350f, 420f};
+        fixture.mesh.targetDeformer = childRot;
+
+        // Also add a childless RotationDeformer at (50, 75) to verify origin +/- 0.5 fallback.
+        final RotSource leafRot = new RotSource("rot-leaf", "g-rot-leaf");
+        leafRot.form = new RotForm();
+        ((RotForm) leafRot.form).originX = 50.0;
+        ((RotForm) leafRot.form).originY = 75.0;
+        fixture.access.deformers.add(leafRot);
+        fixture.access.objects.add(leafRot);
+        fixture.access.deformerInstances.add(new RotInstance(leafRot));
+
+        final EditSession session = fixture.open();
+
+        // Only rot1 is listed in targetObjectIds; mesh1 is an unlisted descendant.
+        assertTrue(session.deformers()
+                .addWarpDeformer(new DeformerOps.AddWarpDeformer(
+                        Optional.of("RotParentWarp"),
+                        Optional.of(new DeformerId("warp-rot-parent")),
+                        Optional.empty(),
+                        List.of(new ModelObjectId("rot1")),
+                        EditDeformerAttachMode.AS_PARENT,
+                        Optional.of(1),
+                        Optional.of(1),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty())));
+        final WarpSource rotParent = fixture.access.deformers.stream()
+                .filter(WarpSource.class::isInstance)
+                .map(WarpSource.class::cast)
+                .filter(w -> "warp-rot-parent".equals(w.id.value()))
+                .findFirst()
+                .orElseThrow();
+        final float[] rotParentPos = ((WarpForm) rotParent.keyforms.get(0)).positions;
+        assertEquals(8, rotParentPos.length);
+        // Union of rot1 origin (200, 150), childRot origin (210, 160), and mesh1 ([100, 200]..[350, 420]):
+        assertEquals(100f, rotParentPos[0], 1.0e-4f);
+        assertEquals(150f, rotParentPos[1], 1.0e-4f);
+        assertEquals(350f, rotParentPos[6], 1.0e-4f);
+        assertEquals(420f, rotParentPos[7], 1.0e-4f);
+
+        // Childless RotationDeformer still expands degenerate origin (50, 75) by +/- 0.5.
+        assertTrue(session.deformers()
+                .addWarpDeformer(new DeformerOps.AddWarpDeformer(
+                        Optional.of("LeafRotParentWarp"),
+                        Optional.of(new DeformerId("warp-leaf-rot-parent")),
+                        Optional.empty(),
+                        List.of(new ModelObjectId("rot-leaf")),
+                        EditDeformerAttachMode.AS_PARENT,
+                        Optional.of(1),
+                        Optional.of(1),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty())));
+        final WarpSource leafParent = fixture.access.deformers.stream()
+                .filter(WarpSource.class::isInstance)
+                .map(WarpSource.class::cast)
+                .filter(w -> "warp-leaf-rot-parent".equals(w.id.value()))
+                .findFirst()
+                .orElseThrow();
+        final float[] leafPos = ((WarpForm) leafParent.keyforms.get(0)).positions;
+        assertEquals(49.5f, leafPos[0], 1.0e-4f);
+        assertEquals(74.5f, leafPos[1], 1.0e-4f);
+        assertEquals(50.5f, leafPos[6], 1.0e-4f);
+        assertEquals(75.5f, leafPos[7], 1.0e-4f);
+    }
+
+    @Test
+    void editDeformerAndEditArtMeshPassUpdateInstancesOnUndoTrueToChangeTargetDeformer() throws EditSessionException {
+        final Fixture fixture = new Fixture();
+        final EditSession session = fixture.open();
+
+        assertTrue(session.deformers()
+                .editWarpDeformer(new DeformerOps.EditWarpDeformer(
+                        new DeformerId("warp1"),
+                        List.of(),
+                        false,
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of(new DeformerId("rot1")),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty())));
+
+        assertTrue(session.partObjects()
+                .editArtMesh(new PartObjectOps.EditArtMesh(
+                        new ArtMeshId("mesh1"),
+                        List.of(),
+                        false,
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of(new DeformerId("warp1")),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty())));
+
+        final List<FakeOpsAccess.Call> calls = fixture.access.callsOf(
+                "cubism.editor-model.parameter-controllable-handler.change-target-deformer-guid");
+        assertEquals(2, calls.size());
+        for (final FakeOpsAccess.Call call : calls) {
+            assertEquals(Boolean.TRUE, call.arguments().get(2));
+        }
     }
 
     private enum FakeCubism52ColorComposition {
