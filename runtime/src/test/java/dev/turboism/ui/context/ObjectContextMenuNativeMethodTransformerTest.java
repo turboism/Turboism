@@ -56,6 +56,35 @@ class ObjectContextMenuNativeMethodTransformerTest {
         assertSame(builder, observed.get(2));
     }
 
+    @Test
+    void skipsMatchingStaticMethodAndFailsClosedOnNonFatalException() {
+        final FixtureLoader loader = new FixtureLoader();
+        final ObjectContextMenuNativeMethodTransformer transformer = new ObjectContextMenuNativeMethodTransformer(
+                "fixture/Builder", "build", "(Ljava/lang/Object;)Lfixture/Menu;", loader, Location.PART_TAB);
+
+        assertNull(transformer.transform(null, loader, "fixture/Builder", null, null, null));
+        assertNull(transformer.transform(null, loader, "fixture/Builder", null, null, staticBuilderClass()));
+        assertNull(transformer.transform(null, loader, "fixture/Builder", null, null, new byte[] {1, 2, 3}));
+    }
+
+    private static byte[] staticBuilderClass() {
+        final ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "fixture/Builder", null, "java/lang/Object", null);
+        constructor(writer, "fixture/Builder");
+
+        final MethodVisitor build = writer.visitMethod(
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "build", "(Ljava/lang/Object;)Lfixture/Menu;", null, null);
+        build.visitCode();
+        build.visitTypeInsn(Opcodes.NEW, "fixture/Menu");
+        build.visitInsn(Opcodes.DUP);
+        build.visitMethodInsn(Opcodes.INVOKESPECIAL, "fixture/Menu", "<init>", "()V", false);
+        build.visitInsn(Opcodes.ARETURN);
+        build.visitMaxs(0, 0);
+        build.visitEnd();
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
     private static byte[] builderClass(final int matchingReturns) {
         final ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
         writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "fixture/Builder", null, "java/lang/Object", null);
