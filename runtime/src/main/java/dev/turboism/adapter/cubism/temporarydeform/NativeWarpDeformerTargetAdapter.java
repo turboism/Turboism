@@ -3,7 +3,6 @@ package dev.turboism.adapter.cubism.temporarydeform;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.cubism.id.DeformerId;
@@ -351,9 +350,13 @@ final class NativeWarpDeformerTargetAdapter extends AbstractNativeTargetAdapter
         if (mh != null) {
             return TemporaryDeformHostBindings.invokeHandle(mh, cache);
         }
-        final Method getter =
-                TemporaryDeformHostBindings.findDeclaredZeroArgByReturnTypeName(cache.getClass(), BEZIER_GRID_CLASS);
-        return getter != null ? TemporaryDeformHostBindings.invokeMethod(getter, cache) : null;
+        final Optional<Class<?>> gridClass = classes().optionalLoad(BEZIER_GRID_CLASS);
+        if (gridClass.isEmpty()) {
+            return null;
+        }
+        final MethodHandle getter =
+                TemporaryDeformHostBindings.findDeclaredZeroArgByReturnType(cache.getClass(), gridClass.get());
+        return getter != null ? TemporaryDeformHostBindings.invokeHandle(getter, cache) : null;
     }
 
     private Object ensureBezierControllerCache() throws ReflectiveOperationException {
@@ -374,7 +377,7 @@ final class NativeWarpDeformerTargetAdapter extends AbstractNativeTargetAdapter
                 throw TemporaryDeformHostBindings.wrapThrowable(failure);
             }
         } else {
-            final Method fallbackGetter = HostHandleBinder.optionalPublicMethod(
+            final Method fallbackGetter = TemporaryDeformHostBindings.optionalPublicMethod(
                     deformer.getClass(), hostSymbol("warpDeformer.getBezierControllerCache"), int.class);
             if (fallbackGetter != null) {
                 final Object indexed = TemporaryDeformHostBindings.invokeMethod(fallbackGetter, deformer, editLevel());
@@ -449,7 +452,7 @@ final class NativeWarpDeformerTargetAdapter extends AbstractNativeTargetAdapter
                 throw TemporaryDeformHostBindings.wrapThrowable(failure);
             }
         }
-        final Method cacheSetter = HostHandleBinder.optionalPublicMethod(
+        final Method cacheSetter = TemporaryDeformHostBindings.optionalPublicMethod(
                 deformer.getClass(),
                 hostSymbol("cWarpDeformer.setBezierControllerCache"),
                 int.class,
@@ -520,8 +523,8 @@ final class NativeWarpDeformerTargetAdapter extends AbstractNativeTargetAdapter
                     }
                     continue;
                 }
-                final Method getEditLevel =
-                        HostHandleBinder.optionalPublicMethod(ext.getClass(), hostSymbol("cEAppCtrl.getEditLevel"));
+                final Method getEditLevel = TemporaryDeformHostBindings.optionalPublicMethod(
+                        ext.getClass(), hostSymbol("cEAppCtrl.getEditLevel"));
                 if (getEditLevel == null) {
                     return ext;
                 }
@@ -559,7 +562,7 @@ final class NativeWarpDeformerTargetAdapter extends AbstractNativeTargetAdapter
         if (mh != null) {
             return (List<?>) TemporaryDeformHostBindings.invokeHandle(mh, editableForm, model());
         }
-        final Method allPointRefEx = HostHandleBinder.optionalPublicMethod(
+        final Method allPointRefEx = TemporaryDeformHostBindings.optionalPublicMethod(
                 editableForm.getClass(), hostSymbol("artMeshForm.getAllPointRefEx"), model().getClass());
         return allPointRefEx != null
                 ? (List<?>) TemporaryDeformHostBindings.invokeMethod(allPointRefEx, editableForm, model())
