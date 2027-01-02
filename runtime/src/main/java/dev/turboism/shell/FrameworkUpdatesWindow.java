@@ -187,81 +187,12 @@ final class FrameworkUpdatesWindow implements AutoCloseable {
         }
     }
 
-    FrameworkUpdatesWindow(final PluginLocalization i18n, final CoreUpdateService discovery) {
-        this(i18n, discovery, null);
-    }
-
-    FrameworkUpdatesWindow(
-            final PluginLocalization i18n, final CoreUpdateService discovery, final CorePluginManagement plugins) {
-        this(i18n, discovery, plugins, (Runnable) null);
-    }
-
     FrameworkUpdatesWindow(
             final PluginLocalization i18n,
             final CoreUpdateService discovery,
             final CorePluginManagement plugins,
             final Runnable openPluginManagement) {
         this(i18n, discovery, plugins, null, null, System::nanoTime, null, null, null, null, openPluginManagement);
-    }
-
-    FrameworkUpdatesWindow(
-            final PluginLocalization i18n,
-            final CoreUpdateService discovery,
-            final CorePluginManagement plugins,
-            final CoordinatedPluginUpdateService coordinator) {
-        this(i18n, discovery, plugins, coordinator, null);
-    }
-
-    FrameworkUpdatesWindow(
-            final PluginLocalization i18n,
-            final CoreUpdateService discovery,
-            final CorePluginManagement plugins,
-            final CoordinatedPluginUpdateService coordinator,
-            final Function<String, List<PluginUpdateRow>> customPlanner) {
-        this(i18n, discovery, plugins, coordinator, customPlanner, System::nanoTime);
-    }
-
-    FrameworkUpdatesWindow(
-            final PluginLocalization i18n,
-            final CoreUpdateService discovery,
-            final CorePluginManagement plugins,
-            final CoordinatedPluginUpdateService coordinator,
-            final Function<String, List<PluginUpdateRow>> customPlanner,
-            final LongSupplier nanoTime) {
-        this(i18n, discovery, plugins, coordinator, customPlanner, nanoTime, null);
-    }
-
-    FrameworkUpdatesWindow(
-            final PluginLocalization i18n,
-            final CoreUpdateService discovery,
-            final CorePluginManagement plugins,
-            final CoordinatedPluginUpdateService coordinator,
-            final Function<String, List<PluginUpdateRow>> customPlanner,
-            final LongSupplier nanoTime,
-            final Function<PluginUpdateRow, String> customNotesLoader) {
-        this(i18n, discovery, plugins, coordinator, customPlanner, nanoTime, customNotesLoader, null);
-    }
-
-    FrameworkUpdatesWindow(
-            final PluginLocalization i18n,
-            final CoreUpdateService discovery,
-            final CorePluginManagement plugins,
-            final CoordinatedPluginUpdateService coordinator,
-            final Function<String, List<PluginUpdateRow>> customPlanner,
-            final LongSupplier nanoTime,
-            final Function<PluginUpdateRow, String> customNotesLoader,
-            final FrameworkNotesLoader customFrameworkNotesLoader) {
-        this(
-                i18n,
-                discovery,
-                plugins,
-                coordinator,
-                customPlanner,
-                nanoTime,
-                customNotesLoader,
-                customFrameworkNotesLoader,
-                null,
-                null);
     }
 
     FrameworkUpdatesWindow(
