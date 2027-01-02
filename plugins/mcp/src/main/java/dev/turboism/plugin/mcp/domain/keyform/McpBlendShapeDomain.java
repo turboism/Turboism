@@ -152,12 +152,15 @@ public final class McpBlendShapeDomain {
             final boolean includeUnbound = Boolean.TRUE.equals(args.get("includeUnbound"));
             final boolean includeGeometry = !Boolean.FALSE.equals(args.get("includeGeometry"));
             final List<ParameterBindingTarget> targets = McpDomainSupport.resolveReadTargets(args, MAX_READ_TARGETS);
-            final List<Parameter> blendParams = current.model().parameters().all().stream()
-                    .filter(p -> p.type() == ParameterType.BLEND_SHAPE)
-                    .toList();
-            final List<Map<String, Object>> objects = new ArrayList<>(targets.size());
-            for (ParameterBindingTarget target : targets) {
-                objects.add(observeObject(current.model(), target, blendParams, includeUnbound, includeGeometry));
+            final List<Map<String, Object>> objects;
+            try (CubismModel.ReadScope ignored = openReadScope(current.model())) {
+                final List<Parameter> blendParams = current.model().parameters().all().stream()
+                        .filter(p -> p.type() == ParameterType.BLEND_SHAPE)
+                        .toList();
+                objects = new ArrayList<>(targets.size());
+                for (ParameterBindingTarget target : targets) {
+                    objects.add(observeObject(current.model(), target, blendParams, includeUnbound, includeGeometry));
+                }
             }
             final LinkedHashMap<String, Object> result = new LinkedHashMap<>();
             result.put("ok", true);
@@ -284,15 +287,15 @@ public final class McpBlendShapeDomain {
             return;
         }
 
-        Snapshot snapshot = blend.snapshot();
+        final Metadata metadata = blend.metadata();
         final String paramGuid = parameter.guid();
 
         final boolean hasExplicitKeys = op.containsKey("keys");
         final boolean hasKey = op.containsKey("key");
         final float targetKey = hasKey ? McpBlendShapeValues.number(op.get("key")) : ZERO;
-        final List<Float> existingKeys = snapshot.keys().stream()
+        final List<Float> existingKeys = metadata.keys().stream()
                 .filter(k -> k.parameterGuid().equals(paramGuid))
-                .map(Key::value)
+                .map(KeyMetadata::value)
                 .toList();
 
         if (hasExplicitKeys) {
@@ -306,7 +309,6 @@ public final class McpBlendShapeDomain {
                 toBind.add(ZERO);
                 toBind.addAll(missing);
                 blend.bind(toBind);
-                snapshot = blend.snapshot();
             }
         } else if (hasKey && Math.abs(targetKey - ZERO) > KEY_EPSILON) {
             final boolean alreadyHasKey = existingKeys.stream().anyMatch(v -> Math.abs(v - targetKey) <= KEY_EPSILON);
@@ -320,14 +322,16 @@ public final class McpBlendShapeDomain {
                 toBind.add(ZERO);
                 toBind.addAll(missing.isEmpty() ? List.of(targetKey) : missing);
                 blend.bind(toBind);
-                snapshot = blend.snapshot();
             }
         }
 
         if (hasKey && Math.abs(targetKey - ZERO) > KEY_EPSILON) {
-            final Optional<Geometry> nextGeometry = resolveGeometry(op, snapshot, paramGuid, targetKey);
-            if (nextGeometry.isPresent()) {
-                blend.write(targetKey, nextGeometry.get());
+            if (hasGeometryMutation(op)) {
+                final Snapshot snapshot = blend.snapshot();
+                final Optional<Geometry> nextGeometry = resolveGeometry(op, snapshot, paramGuid, targetKey);
+                if (nextGeometry.isPresent()) {
+                    blend.write(targetKey, nextGeometry.get());
+                }
             }
             if (op.containsKey("opacity")) {
                 final float opacity = McpBlendShapeValues.number(op.get("opacity"));
@@ -359,6 +363,29 @@ public final class McpBlendShapeDomain {
         }
         if (op.containsKey("weightLimits")) {
             blend.setWeightLimits(McpBlendShapeValues.limits(op.get("weightLimits")));
+        }
+    }
+
+    private static boolean hasGeometryMutation(final Map<String, Object> op) {
+        return op.containsKey("geometry")
+                || op.get("transform") instanceof Map<?, ?>
+                || op.containsKey("pointOverrides")
+                || op.containsKey("pointDeltas");
+    }
+
+    private static boolean isAttributeOnlyTarget(final ParameterBindingTarget target) {
+        return switch (target.type()) {
+            case GLUE, PART, ALIAS -> true;
+            case ART_MESH, ART_PATH, WARP_DEFORMER, ROTATION_DEFORMER -> false;
+        };
+    }
+
+    private static CubismModel.ReadScope openReadScope(final CubismModel model) {
+        try {
+            final CubismModel.ReadScope scope = model.openReadScope();
+            return scope != null ? scope : CubismModel.ReadScope.NOOP;
+        } catch (UnsupportedOperationException unavailable) {
+            return CubismModel.ReadScope.NOOP;
         }
     }
 
@@ -410,24 +437,51 @@ public final class McpBlendShapeDomain {
             return Map.of(
                     "kind", McpDomainSupport.kindName(target.type()), "objectId", target.id(), "parameters", List.of());
         }
-        // Snapshot the first BlendShape parameter once to obtain base geometry, all bound keys, and opacities.
+        // Read metadata or full snapshot from the first BlendShape parameter once to obtain base form, all bound keys,
+        // and attributes.
         final BlendShapeOperations firstOps =
                 model.parameterBindings(blendParams.get(0).id()).blendShapes(target);
-        final Snapshot shared = firstOps.snapshot();
+        final String sourceGuid;
+        final String baseGuid;
+        final Form baseForm;
+        final List<KeyMetadata> allKeys;
+        final Map<String, Form> formsByGuid;
+        if (includeGeometry) {
+            final Snapshot shared = firstOps.snapshot();
+            sourceGuid = shared.sourceGuid();
+            baseGuid = shared.base().formGuid();
+            baseForm = shared.base();
+            final List<KeyMetadata> keyMeta = new ArrayList<>(shared.keys().size());
+            final Map<String, Form> forms = new HashMap<>(shared.keys().size());
+            for (Key key : shared.keys()) {
+                keyMeta.add(new KeyMetadata(
+                        key.parameterGuid(), key.value(), key.form().formGuid()));
+                forms.putIfAbsent(key.form().formGuid(), key.form());
+            }
+            allKeys = keyMeta;
+            formsByGuid = forms;
+        } else {
+            final Metadata meta = firstOps.metadata();
+            sourceGuid = meta.sourceGuid();
+            baseGuid = meta.baseFormGuid();
+            baseForm = null;
+            allKeys = meta.keys();
+            formsByGuid = Map.of();
+        }
         final Map<String, Float> opacities = safeOpacities(firstOps);
         final Map<String, Integer> drawOrders = safeDrawOrders(firstOps);
         final Map<String, Float> intensities = safeGlueIntensities(firstOps);
         final Map<String, Color> multiplyColors = safeMultiplyColors(firstOps);
         final Map<String, Color> screenColors = safeScreenColors(firstOps);
-        final boolean attributeOnly = shared.base().geometry().isAttributeOnly();
-        final Map<String, List<Key>> keysByParamGuid = new LinkedHashMap<>();
-        for (Key key : shared.keys()) {
+        final boolean attributeOnly = isAttributeOnlyTarget(target)
+                || (baseForm != null && baseForm.geometry().isAttributeOnly());
+        final Map<String, List<KeyMetadata>> keysByParamGuid = new LinkedHashMap<>();
+        for (KeyMetadata key : allKeys) {
             keysByParamGuid
                     .computeIfAbsent(key.parameterGuid(), ignored -> new ArrayList<>())
                     .add(key);
         }
 
-        final String baseGuid = shared.base().formGuid();
         final LinkedHashMap<String, Object> baseMap = new LinkedHashMap<>();
         baseMap.put("formGuid", baseGuid);
         if (opacities.containsKey(baseGuid)) {
@@ -447,22 +501,21 @@ public final class McpBlendShapeDomain {
         if (screenColors.containsKey(baseGuid)) {
             baseMap.put("screenColor", McpBlendShapeValues.color(screenColors.get(baseGuid)));
         }
-        if (includeGeometry && !attributeOnly) {
-            baseMap.put("geometry", McpBlendShapeValues.form(shared.base()).get("geometry"));
+        if (includeGeometry && !attributeOnly && baseForm != null) {
+            baseMap.put("geometry", McpBlendShapeValues.form(baseForm).get("geometry"));
         }
 
         final List<Map<String, Object>> rows = new ArrayList<>();
         boolean anyExtendedEnabled = false;
         boolean anyExtendedIllegal = false;
         for (Parameter param : blendParams) {
-            final List<Key> boundKeys = keysByParamGuid.getOrDefault(param.guid(), List.of());
+            final List<KeyMetadata> boundKeys = keysByParamGuid.getOrDefault(param.guid(), List.of());
             if (!includeUnbound && boundKeys.isEmpty()) {
                 continue;
             }
             final BlendShapeOperations paramOps =
                     model.parameterBindings(param.id()).blendShapes(target);
-            final List<WeightLimit> limits =
-                    boundKeys.isEmpty() ? List.of() : paramOps.snapshot().weightLimits();
+            final List<WeightLimit> limits = boundKeys.isEmpty() ? List.of() : paramOps.weightLimits();
             final Optional<ParameterInterpolationDiagnostics> diag = safeInterpolationDiagnostics(paramOps);
             if (diag.isPresent()) {
                 if (diag.get().enabled()) {
@@ -473,8 +526,8 @@ public final class McpBlendShapeDomain {
                 }
             }
             final List<Map<String, Object>> keyRows = new ArrayList<>(boundKeys.size());
-            for (Key k : boundKeys) {
-                final String formGuid = k.form().formGuid();
+            for (KeyMetadata k : boundKeys) {
+                final String formGuid = k.formGuid();
                 final LinkedHashMap<String, Object> entry = new LinkedHashMap<>();
                 entry.put("key", k.value());
                 entry.put("formGuid", formGuid);
@@ -495,8 +548,11 @@ public final class McpBlendShapeDomain {
                 if (screenColors.containsKey(formGuid)) {
                     entry.put("screenColor", McpBlendShapeValues.color(screenColors.get(formGuid)));
                 }
-                if (includeGeometry && !k.form().geometry().isAttributeOnly()) {
-                    entry.put("geometry", McpBlendShapeValues.form(k.form()).get("geometry"));
+                if (includeGeometry) {
+                    final Form keyForm = formsByGuid.get(formGuid);
+                    if (keyForm != null && !keyForm.geometry().isAttributeOnly()) {
+                        entry.put("geometry", McpBlendShapeValues.form(keyForm).get("geometry"));
+                    }
                 }
                 final Map<ParameterId, Float> editBase = safeEditBaseParameters(paramOps, k.value());
                 if (!editBase.isEmpty()) {
@@ -525,7 +581,7 @@ public final class McpBlendShapeDomain {
         final LinkedHashMap<String, Object> objectRow = new LinkedHashMap<>();
         objectRow.put("kind", McpDomainSupport.kindName(target.type()));
         objectRow.put("objectId", target.id());
-        objectRow.put("sourceGuid", shared.sourceGuid());
+        objectRow.put("sourceGuid", sourceGuid);
         objectRow.put("extendedInterpolationEnabled", anyExtendedEnabled);
         objectRow.put("extendedInterpolationContainsIllegal", anyExtendedIllegal);
         objectRow.put("base", baseMap);

@@ -5,9 +5,11 @@ import static org.junit.jupiter.api.Assertions.*;
 import dev.turboism.adapter.cubism.optimization.modelupdate.UnchangedFramePredicate.Decision;
 import dev.turboism.adapter.cubism.optimization.modelupdate.UnchangedFramePredicate.Frame;
 import dev.turboism.adapter.cubism.optimization.modelupdate.UnchangedFramePredicate.ParamSet;
+import dev.turboism.test.ui.SwingUiTest;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
+@SwingUiTest
 public class UnchangedFramePredicateTest {
 
     private record Values(List<Object> ids, float[] values) implements ParamSet {

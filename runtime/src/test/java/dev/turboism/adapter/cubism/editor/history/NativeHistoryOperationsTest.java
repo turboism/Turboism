@@ -582,13 +582,28 @@ class NativeHistoryOperationsTest {
 
     @Test
     void aDetailMixingAppearanceWithAnotherChangeStaysGeneric() {
-        // A mixed entry describes more than one fact, so no single operation is proven.
-        final HistoryEntryDetail mixed = new HistoryEntryDetail(
+        // multiplyColor + name both belong to DRAWABLE_PROPERTIES and fold to UPDATE_DRAWABLE_PROPERTIES.
+        final HistoryEntryDetail sameFamily = new HistoryEntryDetail(
                 "Edit",
                 HistoryAction.DetailLevel.PARTIAL,
                 HistoryOrigin.hostUnattributed(),
                 List.of(target()),
                 List.of(change("multiplyColor"), change("name")),
+                Optional.empty(),
+                Optional.of("history.detail.unsupported"));
+
+        assertEquals(
+                CubismOperation.UPDATE_DRAWABLE_PROPERTIES,
+                NativeHistoryOperations.resolve(sameFamily).operation());
+
+        // Mixing appearance with an unrelated geometry change describes more than one fact, so no single
+        // operation is proven.
+        final HistoryEntryDetail mixed = new HistoryEntryDetail(
+                "Edit",
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(target()),
+                List.of(change("multiplyColor"), change("vertexPositions")),
                 Optional.empty(),
                 Optional.of("history.detail.unsupported"));
 
