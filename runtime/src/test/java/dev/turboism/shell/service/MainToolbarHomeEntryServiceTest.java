@@ -39,6 +39,7 @@ import dev.turboism.sdk.ui.context.ContextSourceSnapshot;
 import dev.turboism.sdk.ui.toolbar.MainToolbarRegistry;
 import dev.turboism.sdk.ui.toolbar.PaletteToolbarRegistry;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
+import dev.turboism.test.ui.SwingUiTest;
 import java.awt.Image;
 import java.awt.image.BufferedImage;
 import java.io.InputStream;
@@ -52,6 +53,7 @@ import java.util.Optional;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 
+@SwingUiTest
 class MainToolbarHomeEntryServiceTest {
 
     @Test

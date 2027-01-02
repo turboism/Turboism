@@ -11,6 +11,7 @@ import dev.turboism.adapter.cubism.optimization.HostMemberVerifier;
 import dev.turboism.mapping.verification.HostAppLibArtifactTest;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
+import dev.turboism.test.ui.SwingUiTest;
 import java.awt.Component;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
@@ -66,6 +67,7 @@ import org.objectweb.asm.Opcodes;
  * {@link ClipMaskPickerBridge} across every reviewed Cubism host release and synthetic runtime
  * contracts.
  */
+@SwingUiTest
 class ClipMaskPickerArtifactTest {
 
     private static final String REF_ROOT_ENV = "TURBOISM_CUBISM_REF_ROOT";
