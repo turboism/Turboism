@@ -878,5 +878,4 @@ final class ProjectedTrackMotionSyncSupport {
             curve.bezierCtrlPointSetCorner().invoke(ctrlPoint, corner);
         }
     }
-
 }
