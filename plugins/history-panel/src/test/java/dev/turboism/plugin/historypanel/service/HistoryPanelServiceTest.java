@@ -4189,6 +4189,118 @@ class HistoryPanelServiceTest {
         assertEquals("Artmesh icon Face Add", rows.get(5).label());
     }
 
+    @Test
+    void localizesMovieTrackVisibleAndEditableChangesAcrossAllFiveLocalesWithoutRawTokens() {
+        final HistoryTarget track =
+                new HistoryTarget("MOVIE_TRACK", Optional.of("Track_1"), Optional.of("Voice Track"));
+        final HistoryEditContext objectContext =
+                new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of());
+        final String boolTrue = dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeBoolean(true);
+        final String boolFalse = dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeBoolean(false);
+
+        final HistoryEntry visibleOnly = new HistoryEntry(
+                0,
+                "Track State",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("movie-track-visible")),
+                Optional.empty(),
+                new HistoryEntryDetail(
+                        "Track State",
+                        HistoryAction.DetailLevel.FULL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(track),
+                        List.of(new HistoryChange(
+                                HistoryChange.Operation.SET,
+                                Optional.of(0),
+                                Optional.of("visible"),
+                                Optional.of(boolTrue),
+                                Optional.of(boolFalse),
+                                objectContext)),
+                        Optional.empty(),
+                        Optional.empty()));
+        final HistoryEntry editableOnly = new HistoryEntry(
+                1,
+                "Track State",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("movie-track-editable")),
+                Optional.empty(),
+                new HistoryEntryDetail(
+                        "Track State",
+                        HistoryAction.DetailLevel.FULL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(track),
+                        List.of(new HistoryChange(
+                                HistoryChange.Operation.SET,
+                                Optional.of(0),
+                                Optional.of("editable"),
+                                Optional.of(boolFalse),
+                                Optional.of(boolTrue),
+                                objectContext)),
+                        Optional.empty(),
+                        Optional.empty()));
+        final HistoryEntry bothChanged = new HistoryEntry(
+                2,
+                "Track State",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("movie-track-both")),
+                Optional.empty(),
+                new HistoryEntryDetail(
+                        "Track State",
+                        HistoryAction.DetailLevel.FULL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(track),
+                        List.of(
+                                new HistoryChange(
+                                        HistoryChange.Operation.SET,
+                                        Optional.of(0),
+                                        Optional.of("visible"),
+                                        Optional.of(boolTrue),
+                                        Optional.of(boolFalse),
+                                        objectContext),
+                                new HistoryChange(
+                                        HistoryChange.Operation.SET,
+                                        Optional.of(0),
+                                        Optional.of("editable"),
+                                        Optional.of(boolTrue),
+                                        Optional.of(boolFalse),
+                                        objectContext)),
+                        Optional.empty(),
+                        Optional.empty()));
+
+        final List<HistoryEntry> entries = List.of(visibleOnly, editableOnly, bothChanged);
+        final HistorySnapshot snapshot = available(2, entries.size(), entries.size(), entries, true, false);
+        for (final String bundle : List.of("en", "zh_Hans", "zh_Hant", "ja", "ko")) {
+            final var localization = bundleLocalization(bundle);
+            final List<PanelView.Toggle> rows =
+                    toggles(service(new FakeHistory(snapshot), new RecordingUiHost(), localization)
+                            .render(snapshot));
+            assertEquals(3, rows.size(), bundle);
+            final String visibleProp = localization.text("history.property.visible");
+            final String editableProp = localization.text("history.property.editable");
+            final String yesText = localization.text("history.value.boolean.true");
+            final String noText = localization.text("history.value.boolean.false");
+
+            final String visibleLabel = rows.get(0).label();
+            assertTrue(visibleLabel.contains("Voice Track"), bundle + ": " + visibleLabel);
+            assertTrue(visibleLabel.contains(visibleProp), bundle + ": " + visibleLabel);
+            assertTrue(visibleLabel.contains(yesText), bundle + ": " + visibleLabel);
+            assertTrue(visibleLabel.contains(noText), bundle + ": " + visibleLabel);
+
+            final String editableLabel = rows.get(1).label();
+            assertTrue(editableLabel.contains("Voice Track"), bundle + ": " + editableLabel);
+            assertTrue(editableLabel.contains(editableProp), bundle + ": " + editableLabel);
+            assertTrue(editableLabel.contains(yesText), bundle + ": " + editableLabel);
+            assertTrue(editableLabel.contains(noText), bundle + ": " + editableLabel);
+
+            for (final PanelView.Toggle row : rows) {
+                assertFalse(row.label().contains("@hv:"), bundle + " leaked raw token in: " + row.label());
+            }
+        }
+    }
+
     private static List<PanelView.Toggle> toggles(final PanelView view) {
         final List<PanelView.Toggle> result = new ArrayList<>();
         collectToggles(view, result);
