@@ -595,7 +595,9 @@ public final class McpDocumentFileDomain {
                 || command == EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION
                 || command == EditorFileCommand.EXPORT_MODEL_PART_PACKAGE
                 || command == EditorFileCommand.IMPORT_MODEL_PART_PACKAGE
-                || command == EditorFileCommand.EXPORT_EMBEDDED_MODEL;
+                || command == EditorFileCommand.EXPORT_EMBEDDED_MODEL
+                || command == EditorFileCommand.EXPORT_AS_TEMPLATE
+                || command == EditorFileCommand.MODELING_TEMPLATE;
     }
 
     private static boolean expectsUnchangedModelState(EditorFileCommand command, boolean useDocumentSnapshot) {
