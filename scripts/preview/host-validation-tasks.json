@@ -2169,6 +2169,20 @@
         "assisted": [ "viewport-solo-bar", "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
       }
     },
+    "viewport-temp-snapshot-bar": {
+      "description": "Shared real-host lifecycle, service-registration, and UI-activation smoke probe for viewport-temp-snapshot-bar.",
+      "plugin": "viewport-temp-snapshot-bar",
+      "command": "scripts/preview/run-plugin-smoke-host-validation.sh",
+      "versions": [ "5000", "5001", "5002", "5003", "5004", "5005", "5006", "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
+      "resources": {
+        "host-slot": 1
+      },
+      "defaultVariant": "standard",
+      "variants": {
+        "standard": [ "viewport-temp-snapshot-bar", "{version}", "{runLabel}" ],
+        "assisted": [ "viewport-temp-snapshot-bar", "{version}", "{runLabel}", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ]
+      }
+    },
     "model-template-workbench": {
       "description": "Shared real-host lifecycle, service-registration, and UI-activation smoke probe for model-template-workbench.",
       "plugin": "model-template-workbench",

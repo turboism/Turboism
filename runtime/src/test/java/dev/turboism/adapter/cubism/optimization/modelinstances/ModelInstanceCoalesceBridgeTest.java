@@ -103,6 +103,7 @@ class ModelInstanceCoalesceBridgeTest {
     void close() {
         bridge.close();
         System.getProperties().remove(ModelInstanceCoalesceBridge.ENABLE_PROPERTY);
+        ModelInstanceCoalesceBridge.setConfiguredDefault(true);
     }
 
     @Test
@@ -224,7 +225,53 @@ class ModelInstanceCoalesceBridgeTest {
         bridge.beforeUpdate(source);
         bridge.afterUpdate(source);
         System.getProperties().put(ModelInstanceCoalesceBridge.ENABLE_PROPERTY, "false");
+        ModelInstanceCoalesceBridge.refreshPreference();
         assertFalse(bridge.beforeUpdate(source), "disabled coalescing always runs native");
+    }
+
+    @Test
+    void cachesPreferenceUntilRefreshedBySetConfiguredDefaultInstallOrRefreshPreference() {
+        bridge.close();
+
+        // 1. Property unset: configuredDefault governs preferenceEnabled immediately on update.
+        System.clearProperty(ModelInstanceCoalesceBridge.ENABLE_PROPERTY);
+        ModelInstanceCoalesceBridge.setConfiguredDefault(false);
+        assertFalse(ModelInstanceCoalesceBridge.enabledByPreference());
+        ModelInstanceCoalesceBridge.setConfiguredDefault(true);
+        assertTrue(ModelInstanceCoalesceBridge.enabledByPreference());
+
+        // 2. Dynamic property mutations remain cached until refreshPreference() or install() runs.
+        System.setProperty(ModelInstanceCoalesceBridge.ENABLE_PROPERTY, "false");
+        assertTrue(ModelInstanceCoalesceBridge.enabledByPreference());
+        assertFalse(ModelInstanceCoalesceBridge.refreshPreference());
+        assertFalse(ModelInstanceCoalesceBridge.enabledByPreference());
+
+        // 3. install() refreshes cached preference from system properties set prior to installation.
+        System.setProperty(ModelInstanceCoalesceBridge.ENABLE_PROPERTY, "true");
+        assertFalse(ModelInstanceCoalesceBridge.enabledByPreference());
+        final ModelInstanceCoalesceBridge fresh = new ModelInstanceCoalesceBridge(host, runnable -> {});
+        try {
+            fresh.install();
+            assertTrue(ModelInstanceCoalesceBridge.enabledByPreference());
+
+            // Hot path beforeUpdate() reads cached flag without querying System.getProperty.
+            begin(1);
+            assertFalse(fresh.beforeUpdate(source));
+            fresh.afterUpdate(source);
+            fresh.beforeCommit(host.edit);
+            fresh.afterCommit(host.edit);
+            host.edit.editing = false;
+            host.edit.undo = null;
+
+            System.setProperty(ModelInstanceCoalesceBridge.ENABLE_PROPERTY, "false");
+            assertTrue(
+                    fresh.beforeUpdate(source),
+                    "unrefreshed property change must not affect hot-path volatile preference read");
+            assertFalse(ModelInstanceCoalesceBridge.refreshPreference());
+            assertFalse(fresh.beforeUpdate(source), "refreshed disable must immediately take effect");
+        } finally {
+            fresh.close();
+        }
     }
 
     @Test
