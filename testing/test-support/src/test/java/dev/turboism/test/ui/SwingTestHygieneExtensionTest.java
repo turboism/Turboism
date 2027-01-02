@@ -12,12 +12,16 @@ import javax.swing.JDialog;
 import javax.swing.JFrame;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.ClassOrderer;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestClassOrder;
 import org.junit.jupiter.api.TestMethodOrder;
 
+@SwingUiTest(cleanup = SwingUiTest.CleanupScope.PER_CLASS)
+@TestClassOrder(ClassOrderer.OrderAnnotation.class)
 class SwingTestHygieneExtensionTest {
 
     @Test
@@ -142,6 +146,75 @@ class SwingTestHygieneExtensionTest {
             assertTrue(
                     SwingSync.callOnEdt(sharedFrame::isVisible),
                     "unannotated @BeforeAll shared window must remain visible across tests");
+        }
+    }
+
+    private static final AtomicReference<JFrame> PER_CLASS_LEAKED_FRAME = new AtomicReference<>();
+
+    @Nested
+    @Order(1)
+    @SwingUiTest(cleanup = SwingUiTest.CleanupScope.PER_CLASS)
+    @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+    class PerClassCleanupSuite {
+
+        private static JFrame sharedFrame;
+
+        @BeforeAll
+        static void createSharedFrame() {
+            if (GraphicsEnvironment.isHeadless()) {
+                return;
+            }
+            sharedFrame = SwingSync.callOnEdt(() -> {
+                final JFrame created = new JFrame("PerClassSharedFrame");
+                created.setSize(220, 140);
+                created.setVisible(true);
+                return created;
+            });
+            SwingSync.awaitWindowOpened(sharedFrame, SwingSync.DEFAULT_TIMEOUT);
+            PER_CLASS_LEAKED_FRAME.set(sharedFrame);
+        }
+
+        @Test
+        @Order(1)
+        void firstTestSeesSharedFrame() {
+            if (GraphicsEnvironment.isHeadless()) {
+                return;
+            }
+            assertTrue(SwingSync.callOnEdt(sharedFrame::isDisplayable));
+            assertTrue(SwingSync.callOnEdt(sharedFrame::isVisible));
+        }
+
+        @Test
+        @Order(2)
+        void secondTestStillSeesSharedFrameBeforeAfterAllCleanup() {
+            if (GraphicsEnvironment.isHeadless()) {
+                return;
+            }
+            assertTrue(
+                    SwingSync.callOnEdt(sharedFrame::isDisplayable),
+                    "PER_CLASS shared window must remain displayable across test methods");
+            assertTrue(
+                    SwingSync.callOnEdt(sharedFrame::isVisible),
+                    "PER_CLASS shared window must remain visible across test methods");
+        }
+    }
+
+    @Nested
+    @Order(2)
+    class PerClassCleanupVerificationSuite {
+
+        @Test
+        void afterAllDisposedSharedFrameFromPerClassSuite() {
+            if (GraphicsEnvironment.isHeadless()) {
+                return;
+            }
+            final JFrame leaked = PER_CLASS_LEAKED_FRAME.getAndSet(null);
+            assertTrue(leaked != null, "previous PER_CLASS suite must have created a shared frame");
+            assertFalse(
+                    SwingSync.callOnEdt(leaked::isDisplayable),
+                    "PER_CLASS extension must dispose shared windows in afterAll");
+            assertFalse(
+                    SwingSync.callOnEdt(leaked::isVisible), "PER_CLASS extension must hide shared windows in afterAll");
         }
     }
 }
