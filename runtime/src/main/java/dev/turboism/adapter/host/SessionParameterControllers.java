@@ -1,5 +1,6 @@
 package dev.turboism.adapter.host;
 
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.sdk.cubism.model.ParameterControllerMarker;
 import dev.turboism.sdk.cubism.model.ParameterControllerPoint;
 import dev.turboism.sdk.cubism.model.ParameterControllers;
@@ -7,7 +8,8 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 
-final class SessionParameterControllers implements ParameterControllers {
+final class SessionParameterControllers
+        implements ParameterControllers, DeferredSemanticLifecycleScope.ConditionalVetoGuarded {
 
     private final DynamicCubismModelAccess host;
     private final long generation;
@@ -18,6 +20,11 @@ final class SessionParameterControllers implements ParameterControllers {
         this.host = Objects.requireNonNull(host, "host");
         this.generation = generation;
         this.delegate = Objects.requireNonNull(delegate, "delegate");
+    }
+
+    @Override
+    public boolean isVetoGuarded() {
+        return DeferredSemanticLifecycleScope.isVetoGuarded(delegate);
     }
 
     @Override

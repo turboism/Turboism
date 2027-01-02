@@ -595,7 +595,8 @@ final class PermissionCheckedAnimationScene implements AnimationScene {
     public void setParameterControllerCalculationOrder(final List<ParameterControllers.CalculationOrderUpdate> order) {
         facade.requireModelWrite("model.animationScene.setParameterControllerCalculationOrder");
         final List<ParameterControllers.CalculationOrderUpdate> checked = Objects.requireNonNull(order, "order");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.MANAGE_PARAMETER_CONTROLLERS,
                 delegate.guid(),
                 () -> delegate.setParameterControllerCalculationOrder(checked));

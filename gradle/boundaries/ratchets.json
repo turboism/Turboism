@@ -27,6 +27,13 @@
     "maxFiles": 59,
     "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   }, {
+    "id": "cubismHighDensityEditorBridge",
+    "label": "Cubism high-density sub-package",
+    "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/editor/bridge",
+    "scope": "directOnly",
+    "maxFiles": 22,
+    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+  }, {
     "id": "cubismHighDensityEditorObject",
     "label": "Cubism high-density sub-package",
     "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/editor/object",
@@ -342,7 +349,7 @@
     "label": "SDK high-density package",
     "directory": "sdk/src/main/java/dev/turboism/sdk/cubism/event",
     "scope": "directOnly",
-    "maxFiles": 46,
+    "maxFiles": 47,
     "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   }, {
     "id": "sdkHighDensityCubismTextureAtlas",

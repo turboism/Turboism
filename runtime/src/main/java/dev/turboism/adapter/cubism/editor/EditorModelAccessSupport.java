@@ -202,6 +202,16 @@ abstract class EditorModelAccessSupport {
         this.parameterStructureAccess.bindLifecycleEvents(events);
     }
 
+    /**
+     * Binds the session lifecycle event publisher for Parameter Controller authoring operations.
+     *
+     * @param events the lifecycle event publisher owned by the host session
+     */
+    public void bindParameterControllerLifecycleEvents(
+            final dev.turboism.adapter.cubism.editor.bridge.ParameterControllerLifecycleEvents events) {
+        this.documentReadAccess.bindParameterControllerLifecycleEvents(events);
+    }
+
     final class EditorModel implements CubismModel, dev.turboism.core.event.DeferredSemanticLifecycleScope.VetoGuarded {
         final String identity;
         final String modelId;

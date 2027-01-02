@@ -6,6 +6,7 @@ import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.event.ParameterControllerLifecycleEvent.ScopeKind;
 import dev.turboism.sdk.cubism.model.ParameterControllers;
 import java.util.List;
 import java.util.Objects;
@@ -13,13 +14,25 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
- * Instance-level write entrypoints and EDT dispatch orchestration for
+ * Instance-level write entrypoints, four-phase lifecycle orchestration, and EDT dispatch for
  * {@link NativeParameterControllerBridge}.
  */
 abstract class ParameterControllerWriteDispatchSupport extends ParameterControllerReadSupport {
 
+    private volatile ParameterControllerLifecycleEvents lifecycleEvents = new ParameterControllerLifecycleEvents();
+
     ParameterControllerWriteDispatchSupport(final VerifiedMemberResolver resolver) {
         super(resolver);
+    }
+
+    /**
+     * Binds the session lifecycle event publisher used for {@code ParameterControllerLifecycleEvent}
+     * notifications and vetoes.
+     *
+     * @param events lifecycle event publisher
+     */
+    public void bindLifecycleEvents(final ParameterControllerLifecycleEvents events) {
+        this.lifecycleEvents = Objects.requireNonNull(events, "events");
     }
 
     abstract ParameterControllerPointOps pointOps();
@@ -53,7 +66,7 @@ abstract class ParameterControllerWriteDispatchSupport extends ParameterControll
             Object model,
             String pointGuid);
 
-    abstract void upsertControllerOnEdt(
+    abstract String upsertControllerOnEdt(
             EditorModelGuard modelGuard,
             PhysicsAuthoringRuntime authoringRuntime,
             String identity,
@@ -140,17 +153,7 @@ abstract class ParameterControllerWriteDispatchSupport extends ParameterControll
         });
     }
 
-    /**
-     * Performs upsert point on the active editor adapter.
-     *
-     * @param modelGuard model guard
-     * @param authoringRuntime authoring runtime
-     * @param identity identity
-     * @param modelSource model source
-     * @param model model
-     * @param spec spec
-     * @return upsert point result
-     */
+    /** Performs upsert point on the active editor adapter. */
     public String upsertPoint(
             final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
@@ -159,26 +162,23 @@ abstract class ParameterControllerWriteDispatchSupport extends ParameterControll
             final Object model,
             final ParameterControllers.PointSpec spec) {
         pointOps().validateUpsertPointArgs(spec, authoringRuntime);
-        return dispatchForModel(
-                UPSERT_POINT_WRITE_LABEL,
-                modelGuard,
+        return ParameterControllerLifecycleDispatch.upsertPoint(
+                lifecycleEvents,
                 identity,
-                modelSource,
-                model,
-                st -> upsertPointOnEdt(modelGuard, authoringRuntime, identity, st.track(), model, spec));
+                ScopeKind.MODEL,
+                identity,
+                spec,
+                UPSERT_POINT_WRITE_LABEL,
+                () -> dispatchForModel(
+                        UPSERT_POINT_WRITE_LABEL,
+                        modelGuard,
+                        identity,
+                        modelSource,
+                        model,
+                        st -> upsertPointOnEdt(modelGuard, authoringRuntime, identity, st.track(), model, spec)));
     }
 
-    /**
-     * Creates or updates a Parameter Controller point on a specific animation track.
-     *
-     * @param modelGuard model guard
-     * @param authoringRuntime authoring runtime
-     * @param identity document identity
-     * @param track native animation track
-     * @param model native model object
-     * @param spec point specification
-     * @return GUID of the created or updated point
-     */
+    /** Creates or updates a Parameter Controller point on a specific animation track. */
     public String upsertPointForTrack(
             final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
@@ -186,27 +186,36 @@ abstract class ParameterControllerWriteDispatchSupport extends ParameterControll
             final Object track,
             final Object model,
             final ParameterControllers.PointSpec spec) {
-        Objects.requireNonNull(track, "track");
-        pointOps().validateUpsertPointArgs(spec, authoringRuntime);
-        return dispatchForTarget(
-                UPSERT_POINT_WRITE_LABEL,
-                modelGuard,
-                identity,
-                model,
-                () -> upsertPointOnEdt(modelGuard, authoringRuntime, identity, track, model, spec));
+        return upsertPointForTrack(modelGuard, authoringRuntime, identity, identity, track, model, spec);
     }
 
-    /**
-     * Performs move point on the active editor adapter.
-     *
-     * @param modelGuard model guard
-     * @param authoringRuntime authoring runtime
-     * @param identity identity
-     * @param modelSource model source
-     * @param model model
-     * @param pointGuid point guid
-     * @param position position
-     */
+    /** Creates or updates a Parameter Controller point on a specific animation track with explicit track subject. */
+    public String upsertPointForTrack(
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final String trackGuid,
+            final Object track,
+            final Object model,
+            final ParameterControllers.PointSpec spec) {
+        Objects.requireNonNull(track, "track");
+        pointOps().validateUpsertPointArgs(spec, authoringRuntime);
+        return ParameterControllerLifecycleDispatch.upsertPoint(
+                lifecycleEvents,
+                identity,
+                ScopeKind.ANIMATION_TRACK,
+                trackGuid,
+                spec,
+                UPSERT_POINT_WRITE_LABEL,
+                () -> dispatchForTarget(
+                        UPSERT_POINT_WRITE_LABEL,
+                        modelGuard,
+                        identity,
+                        model,
+                        () -> upsertPointOnEdt(modelGuard, authoringRuntime, identity, track, model, spec)));
+    }
+
+    /** Performs move point on the active editor adapter. */
     public void movePoint(
             final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
@@ -216,23 +225,20 @@ abstract class ParameterControllerWriteDispatchSupport extends ParameterControll
             final String pointGuid,
             final ParameterControllers.PointPosition position) {
         pointOps().validateMovePointArgs(pointGuid, position, authoringRuntime);
-        dispatchForModel(MOVE_POINT_WRITE_LABEL, modelGuard, identity, modelSource, model, st -> {
-            movePointOnEdt(modelGuard, authoringRuntime, identity, st.track(), model, pointGuid, position);
-            return null;
-        });
+        ParameterControllerLifecycleDispatch.movePoint(
+                lifecycleEvents,
+                identity,
+                ScopeKind.MODEL,
+                identity,
+                pointGuid,
+                MOVE_POINT_WRITE_LABEL,
+                () -> dispatchForModel(MOVE_POINT_WRITE_LABEL, modelGuard, identity, modelSource, model, st -> {
+                    movePointOnEdt(modelGuard, authoringRuntime, identity, st.track(), model, pointGuid, position);
+                    return null;
+                }));
     }
 
-    /**
-     * Moves an existing Parameter Controller point on a specific animation track.
-     *
-     * @param modelGuard model guard
-     * @param authoringRuntime authoring runtime
-     * @param identity document identity
-     * @param track native animation track
-     * @param model native model object
-     * @param pointGuid point GUID
-     * @param position target point position
-     */
+    /** Moves an existing Parameter Controller point on a specific animation track. */
     public void movePointForTrack(
             final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
@@ -241,24 +247,35 @@ abstract class ParameterControllerWriteDispatchSupport extends ParameterControll
             final Object model,
             final String pointGuid,
             final ParameterControllers.PointPosition position) {
-        Objects.requireNonNull(track, "track");
-        pointOps().validateMovePointArgs(pointGuid, position, authoringRuntime);
-        dispatchForTarget(MOVE_POINT_WRITE_LABEL, modelGuard, identity, model, () -> {
-            movePointOnEdt(modelGuard, authoringRuntime, identity, track, model, pointGuid, position);
-            return null;
-        });
+        movePointForTrack(modelGuard, authoringRuntime, identity, identity, track, model, pointGuid, position);
     }
 
-    /**
-     * Performs remove point on the active editor adapter.
-     *
-     * @param modelGuard model guard
-     * @param authoringRuntime authoring runtime
-     * @param identity identity
-     * @param modelSource model source
-     * @param model model
-     * @param pointGuid point guid
-     */
+    /** Moves an existing Parameter Controller point on a specific animation track with explicit track subject. */
+    public void movePointForTrack(
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final String trackGuid,
+            final Object track,
+            final Object model,
+            final String pointGuid,
+            final ParameterControllers.PointPosition position) {
+        Objects.requireNonNull(track, "track");
+        pointOps().validateMovePointArgs(pointGuid, position, authoringRuntime);
+        ParameterControllerLifecycleDispatch.movePoint(
+                lifecycleEvents,
+                identity,
+                ScopeKind.ANIMATION_TRACK,
+                trackGuid,
+                pointGuid,
+                MOVE_POINT_WRITE_LABEL,
+                () -> dispatchForTarget(MOVE_POINT_WRITE_LABEL, modelGuard, identity, model, () -> {
+                    movePointOnEdt(modelGuard, authoringRuntime, identity, track, model, pointGuid, position);
+                    return null;
+                }));
+    }
+
+    /** Performs remove point on the active editor adapter. */
     public void removePoint(
             final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
@@ -267,22 +284,20 @@ abstract class ParameterControllerWriteDispatchSupport extends ParameterControll
             final Object model,
             final String pointGuid) {
         pointOps().validateRemovePointArgs(pointGuid, authoringRuntime);
-        dispatchForModel(REMOVE_POINT_WRITE_LABEL, modelGuard, identity, modelSource, model, st -> {
-            removePointOnEdt(modelGuard, authoringRuntime, identity, st.track(), model, pointGuid);
-            return null;
-        });
+        ParameterControllerLifecycleDispatch.removePoint(
+                lifecycleEvents,
+                identity,
+                ScopeKind.MODEL,
+                identity,
+                pointGuid,
+                REMOVE_POINT_WRITE_LABEL,
+                () -> dispatchForModel(REMOVE_POINT_WRITE_LABEL, modelGuard, identity, modelSource, model, st -> {
+                    removePointOnEdt(modelGuard, authoringRuntime, identity, st.track(), model, pointGuid);
+                    return null;
+                }));
     }
 
-    /**
-     * Removes an unreferenced Parameter Controller point from a specific animation track.
-     *
-     * @param modelGuard model guard
-     * @param authoringRuntime authoring runtime
-     * @param identity document identity
-     * @param track native animation track
-     * @param model native model object
-     * @param pointGuid point GUID to remove
-     */
+    /** Removes a Parameter Controller point on a specific animation track. */
     public void removePointForTrack(
             final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
@@ -290,24 +305,34 @@ abstract class ParameterControllerWriteDispatchSupport extends ParameterControll
             final Object track,
             final Object model,
             final String pointGuid) {
-        Objects.requireNonNull(track, "track");
-        pointOps().validateRemovePointArgs(pointGuid, authoringRuntime);
-        dispatchForTarget(REMOVE_POINT_WRITE_LABEL, modelGuard, identity, model, () -> {
-            removePointOnEdt(modelGuard, authoringRuntime, identity, track, model, pointGuid);
-            return null;
-        });
+        removePointForTrack(modelGuard, authoringRuntime, identity, identity, track, model, pointGuid);
     }
 
-    /**
-     * Performs upsert controller on the active editor adapter.
-     *
-     * @param modelGuard model guard
-     * @param authoringRuntime authoring runtime
-     * @param identity identity
-     * @param modelSource model source
-     * @param model model
-     * @param spec spec
-     */
+    /** Removes a Parameter Controller point on a specific animation track with explicit track subject. */
+    public void removePointForTrack(
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final String trackGuid,
+            final Object track,
+            final Object model,
+            final String pointGuid) {
+        Objects.requireNonNull(track, "track");
+        pointOps().validateRemovePointArgs(pointGuid, authoringRuntime);
+        ParameterControllerLifecycleDispatch.removePoint(
+                lifecycleEvents,
+                identity,
+                ScopeKind.ANIMATION_TRACK,
+                trackGuid,
+                pointGuid,
+                REMOVE_POINT_WRITE_LABEL,
+                () -> dispatchForTarget(REMOVE_POINT_WRITE_LABEL, modelGuard, identity, model, () -> {
+                    removePointOnEdt(modelGuard, authoringRuntime, identity, track, model, pointGuid);
+                    return null;
+                }));
+    }
+
+    /** Performs upsert controller on the active editor adapter. */
     public void upsertController(
             final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
@@ -316,23 +341,24 @@ abstract class ParameterControllerWriteDispatchSupport extends ParameterControll
             final Object model,
             final ParameterControllers.ControllerSpec spec) {
         crudAndOrderOps().validateUpsertControllerArgs(resolver, authoringRuntime, spec);
-        dispatchForModel(UPSERT_WRITE_LABEL, modelGuard, identity, modelSource, model, st -> {
-            upsertControllerOnEdt(modelGuard, authoringRuntime, identity, st.scene(), st.track(), model, spec);
-            return null;
-        });
+        ParameterControllerLifecycleDispatch.upsertController(
+                lifecycleEvents,
+                identity,
+                ScopeKind.MODEL,
+                identity,
+                spec,
+                UPSERT_WRITE_LABEL,
+                () -> dispatchForModel(
+                        UPSERT_WRITE_LABEL,
+                        modelGuard,
+                        identity,
+                        modelSource,
+                        model,
+                        st -> upsertControllerOnEdt(
+                                modelGuard, authoringRuntime, identity, st.scene(), st.track(), model, spec)));
     }
 
-    /**
-     * Creates or updates a Parameter Controller marker on a specific animation track.
-     *
-     * @param modelGuard model guard
-     * @param authoringRuntime authoring runtime
-     * @param identity document identity
-     * @param scene native scene object
-     * @param track native animation track
-     * @param model native model object
-     * @param spec controller specification
-     */
+    /** Creates or updates a Parameter Controller on a specific animation track. */
     public void upsertControllerForTrack(
             final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
@@ -341,25 +367,39 @@ abstract class ParameterControllerWriteDispatchSupport extends ParameterControll
             final Object track,
             final Object model,
             final ParameterControllers.ControllerSpec spec) {
+        upsertControllerForTrack(modelGuard, authoringRuntime, identity, identity, scene, track, model, spec);
+    }
+
+    /** Creates or updates a Parameter Controller on a specific animation track with explicit track subject. */
+    public void upsertControllerForTrack(
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final String trackGuid,
+            final Object scene,
+            final Object track,
+            final Object model,
+            final ParameterControllers.ControllerSpec spec) {
         Objects.requireNonNull(scene, "scene");
         Objects.requireNonNull(track, "track");
         crudAndOrderOps().validateUpsertControllerArgs(resolver, authoringRuntime, spec);
-        dispatchForTarget(UPSERT_WRITE_LABEL, modelGuard, identity, model, () -> {
-            upsertControllerOnEdt(modelGuard, authoringRuntime, identity, scene, track, model, spec);
-            return null;
-        });
+        ParameterControllerLifecycleDispatch.upsertController(
+                lifecycleEvents,
+                identity,
+                ScopeKind.ANIMATION_TRACK,
+                trackGuid,
+                spec,
+                UPSERT_WRITE_LABEL,
+                () -> dispatchForTarget(
+                        UPSERT_WRITE_LABEL,
+                        modelGuard,
+                        identity,
+                        model,
+                        () -> upsertControllerOnEdt(
+                                modelGuard, authoringRuntime, identity, scene, track, model, spec)));
     }
 
-    /**
-     * Performs remove controller on the active editor adapter.
-     *
-     * @param modelGuard model guard
-     * @param authoringRuntime authoring runtime
-     * @param identity identity
-     * @param modelSource model source
-     * @param model model
-     * @param markerId marker id
-     */
+    /** Performs remove controller on the active editor adapter. */
     public void removeController(
             final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
@@ -368,23 +408,21 @@ abstract class ParameterControllerWriteDispatchSupport extends ParameterControll
             final Object model,
             final String markerId) {
         crudAndOrderOps().validateRemoveControllerArgs(markerId, authoringRuntime);
-        dispatchForModel(REMOVE_WRITE_LABEL, modelGuard, identity, modelSource, model, st -> {
-            removeControllerOnEdt(modelGuard, authoringRuntime, identity, st.scene(), st.track(), model, markerId);
-            return null;
-        });
+        ParameterControllerLifecycleDispatch.removeController(
+                lifecycleEvents,
+                identity,
+                ScopeKind.MODEL,
+                identity,
+                markerId,
+                REMOVE_WRITE_LABEL,
+                () -> dispatchForModel(REMOVE_WRITE_LABEL, modelGuard, identity, modelSource, model, st -> {
+                    removeControllerOnEdt(
+                            modelGuard, authoringRuntime, identity, st.scene(), st.track(), model, markerId);
+                    return null;
+                }));
     }
 
-    /**
-     * Removes a Parameter Controller marker from a specific animation track.
-     *
-     * @param modelGuard model guard
-     * @param authoringRuntime authoring runtime
-     * @param identity document identity
-     * @param scene native scene object
-     * @param track native animation track
-     * @param model native model object
-     * @param markerId marker GUID to remove
-     */
+    /** Removes a Parameter Controller on a specific animation track. */
     public void removeControllerForTrack(
             final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
@@ -393,25 +431,36 @@ abstract class ParameterControllerWriteDispatchSupport extends ParameterControll
             final Object track,
             final Object model,
             final String markerId) {
+        removeControllerForTrack(modelGuard, authoringRuntime, identity, identity, scene, track, model, markerId);
+    }
+
+    /** Removes a Parameter Controller on a specific animation track with explicit track subject. */
+    public void removeControllerForTrack(
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final String trackGuid,
+            final Object scene,
+            final Object track,
+            final Object model,
+            final String markerId) {
         Objects.requireNonNull(scene, "scene");
         Objects.requireNonNull(track, "track");
         crudAndOrderOps().validateRemoveControllerArgs(markerId, authoringRuntime);
-        dispatchForTarget(REMOVE_WRITE_LABEL, modelGuard, identity, model, () -> {
-            removeControllerOnEdt(modelGuard, authoringRuntime, identity, scene, track, model, markerId);
-            return null;
-        });
+        ParameterControllerLifecycleDispatch.removeController(
+                lifecycleEvents,
+                identity,
+                ScopeKind.ANIMATION_TRACK,
+                trackGuid,
+                markerId,
+                REMOVE_WRITE_LABEL,
+                () -> dispatchForTarget(REMOVE_WRITE_LABEL, modelGuard, identity, model, () -> {
+                    removeControllerOnEdt(modelGuard, authoringRuntime, identity, scene, track, model, markerId);
+                    return null;
+                }));
     }
 
-    /**
-     * Performs import json on the active editor adapter.
-     *
-     * @param modelGuard model guard
-     * @param authoringRuntime authoring runtime
-     * @param identity identity
-     * @param modelSource model source
-     * @param model model
-     * @param json json
-     */
+    /** Performs import json on the active editor adapter. */
     public void importJson(
             final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
@@ -420,23 +469,25 @@ abstract class ParameterControllerWriteDispatchSupport extends ParameterControll
             final Object model,
             final String json) {
         crudAndOrderOps().validateImportJsonArgs(json, authoringRuntime);
-        dispatchForTarget(IMPORT_WRITE_LABEL, modelGuard, identity, model, () -> {
-            importJsonOnEdt(
-                    modelGuard, authoringRuntime, identity, requireModelTrack(resolver, modelSource), model, json);
-            return null;
-        });
+        ParameterControllerLifecycleDispatch.importJson(
+                lifecycleEvents,
+                identity,
+                ScopeKind.MODEL,
+                identity,
+                IMPORT_WRITE_LABEL,
+                () -> dispatchForTarget(IMPORT_WRITE_LABEL, modelGuard, identity, model, () -> {
+                    importJsonOnEdt(
+                            modelGuard,
+                            authoringRuntime,
+                            identity,
+                            requireModelTrack(resolver, modelSource),
+                            model,
+                            json);
+                    return null;
+                }));
     }
 
-    /**
-     * Imports Parameter Controllers JSON into a specific animation track.
-     *
-     * @param modelGuard model guard
-     * @param authoringRuntime authoring runtime
-     * @param identity document identity
-     * @param track native animation track
-     * @param model native model object
-     * @param json serialized JSON payload
-     */
+    /** Imports Parameter Controllers JSON into a specific animation track. */
     public void importJsonForTrack(
             final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
@@ -444,26 +495,33 @@ abstract class ParameterControllerWriteDispatchSupport extends ParameterControll
             final Object track,
             final Object model,
             final String json) {
-        Objects.requireNonNull(track, "track");
-        crudAndOrderOps().validateImportJsonArgs(json, authoringRuntime);
-        dispatchForTarget(IMPORT_WRITE_LABEL, modelGuard, identity, model, () -> {
-            importJsonOnEdt(modelGuard, authoringRuntime, identity, track, model, json);
-            return null;
-        });
+        importJsonForTrack(modelGuard, authoringRuntime, identity, identity, track, model, json);
     }
 
-    /**
-     * Performs convert to line controller on the active editor adapter.
-     *
-     * @param modelGuard model guard
-     * @param authoringRuntime authoring runtime
-     * @param identity identity
-     * @param modelSource model source
-     * @param model model
-     * @param startControllerGuid start controller guid
-     * @param endControllerGuid end controller guid
-     * @return convert to line controller result
-     */
+    /** Imports Parameter Controllers JSON into a specific animation track with explicit track subject. */
+    public void importJsonForTrack(
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final String trackGuid,
+            final Object track,
+            final Object model,
+            final String json) {
+        Objects.requireNonNull(track, "track");
+        crudAndOrderOps().validateImportJsonArgs(json, authoringRuntime);
+        ParameterControllerLifecycleDispatch.importJson(
+                lifecycleEvents,
+                identity,
+                ScopeKind.ANIMATION_TRACK,
+                trackGuid,
+                IMPORT_WRITE_LABEL,
+                () -> dispatchForTarget(IMPORT_WRITE_LABEL, modelGuard, identity, model, () -> {
+                    importJsonOnEdt(modelGuard, authoringRuntime, identity, track, model, json);
+                    return null;
+                }));
+    }
+
+    /** Performs convert to line controller on the active editor adapter. */
     public String convertToLineController(
             final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
@@ -473,36 +531,32 @@ abstract class ParameterControllerWriteDispatchSupport extends ParameterControll
             final String startControllerGuid,
             final String endControllerGuid) {
         lineOps().validateConvertToLineArgs(startControllerGuid, endControllerGuid, authoringRuntime);
-        return dispatchForModel(
-                CONVERT_LINE_WRITE_LABEL,
-                modelGuard,
+        return ParameterControllerLifecycleDispatch.convertToLineController(
+                lifecycleEvents,
                 identity,
-                modelSource,
-                model,
-                st -> convertToLineControllerOnEdt(
+                ScopeKind.MODEL,
+                identity,
+                startControllerGuid,
+                endControllerGuid,
+                CONVERT_LINE_WRITE_LABEL,
+                () -> dispatchForModel(
+                        CONVERT_LINE_WRITE_LABEL,
                         modelGuard,
-                        authoringRuntime,
                         identity,
-                        st.scene(),
-                        st.track(),
+                        modelSource,
                         model,
-                        startControllerGuid,
-                        endControllerGuid));
+                        st -> convertToLineControllerOnEdt(
+                                modelGuard,
+                                authoringRuntime,
+                                identity,
+                                st.scene(),
+                                st.track(),
+                                model,
+                                startControllerGuid,
+                                endControllerGuid)));
     }
 
-    /**
-     * Converts two single-point controllers on a specific animation track into a line controller.
-     *
-     * @param modelGuard model guard
-     * @param authoringRuntime authoring runtime
-     * @param identity document identity
-     * @param scene native scene object
-     * @param track native animation track
-     * @param model native model object
-     * @param startControllerGuid start controller GUID
-     * @param endControllerGuid end controller GUID
-     * @return GUID of the created line controller
-     */
+    /** Converts two point Parameter Controllers on a specific animation track into a line controller. */
     public String convertToLineControllerForTrack(
             final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
@@ -512,36 +566,57 @@ abstract class ParameterControllerWriteDispatchSupport extends ParameterControll
             final Object model,
             final String startControllerGuid,
             final String endControllerGuid) {
+        return convertToLineControllerForTrack(
+                modelGuard,
+                authoringRuntime,
+                identity,
+                identity,
+                scene,
+                track,
+                model,
+                startControllerGuid,
+                endControllerGuid);
+    }
+
+    /** Converts two point Parameter Controllers on a specific animation track with explicit track subject. */
+    public String convertToLineControllerForTrack(
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final String trackGuid,
+            final Object scene,
+            final Object track,
+            final Object model,
+            final String startControllerGuid,
+            final String endControllerGuid) {
         Objects.requireNonNull(scene, "scene");
         Objects.requireNonNull(track, "track");
         lineOps().validateConvertToLineArgs(startControllerGuid, endControllerGuid, authoringRuntime);
-        return dispatchForTarget(
-                CONVERT_LINE_WRITE_LABEL,
-                modelGuard,
+        return ParameterControllerLifecycleDispatch.convertToLineController(
+                lifecycleEvents,
                 identity,
-                model,
-                () -> convertToLineControllerOnEdt(
+                ScopeKind.ANIMATION_TRACK,
+                trackGuid,
+                startControllerGuid,
+                endControllerGuid,
+                CONVERT_LINE_WRITE_LABEL,
+                () -> dispatchForTarget(
+                        CONVERT_LINE_WRITE_LABEL,
                         modelGuard,
-                        authoringRuntime,
                         identity,
-                        scene,
-                        track,
                         model,
-                        startControllerGuid,
-                        endControllerGuid));
+                        () -> convertToLineControllerOnEdt(
+                                modelGuard,
+                                authoringRuntime,
+                                identity,
+                                scene,
+                                track,
+                                model,
+                                startControllerGuid,
+                                endControllerGuid)));
     }
 
-    /**
-     * Performs split line controller on the active editor adapter.
-     *
-     * @param modelGuard model guard
-     * @param authoringRuntime authoring runtime
-     * @param identity identity
-     * @param modelSource model source
-     * @param model model
-     * @param lineControllerGuid line controller guid
-     * @return split line controller result
-     */
+    /** Performs split line controller on the active editor adapter. */
     public List<String> splitLineController(
             final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
@@ -550,28 +625,30 @@ abstract class ParameterControllerWriteDispatchSupport extends ParameterControll
             final Object model,
             final String lineControllerGuid) {
         lineOps().validateLineControllerGuidArgs(lineControllerGuid, authoringRuntime);
-        return dispatchForModel(
-                SPLIT_LINE_WRITE_LABEL,
-                modelGuard,
+        return ParameterControllerLifecycleDispatch.splitLineController(
+                lifecycleEvents,
                 identity,
-                modelSource,
-                model,
-                st -> splitLineControllerOnEdt(
-                        modelGuard, authoringRuntime, identity, st.scene(), st.track(), model, lineControllerGuid));
+                ScopeKind.MODEL,
+                identity,
+                lineControllerGuid,
+                SPLIT_LINE_WRITE_LABEL,
+                () -> dispatchForModel(
+                        SPLIT_LINE_WRITE_LABEL,
+                        modelGuard,
+                        identity,
+                        modelSource,
+                        model,
+                        st -> splitLineControllerOnEdt(
+                                modelGuard,
+                                authoringRuntime,
+                                identity,
+                                st.scene(),
+                                st.track(),
+                                model,
+                                lineControllerGuid)));
     }
 
-    /**
-     * Splits a line controller on a specific animation track into two single-point controllers.
-     *
-     * @param modelGuard model guard
-     * @param authoringRuntime authoring runtime
-     * @param identity document identity
-     * @param scene native scene object
-     * @param track native animation track
-     * @param model native model object
-     * @param lineControllerGuid line controller GUID
-     * @return two-element list of created single-point controller GUIDs
-     */
+    /** Splits a line Parameter Controller on a specific animation track. */
     public List<String> splitLineControllerForTrack(
             final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
@@ -580,29 +657,40 @@ abstract class ParameterControllerWriteDispatchSupport extends ParameterControll
             final Object track,
             final Object model,
             final String lineControllerGuid) {
+        return splitLineControllerForTrack(
+                modelGuard, authoringRuntime, identity, identity, scene, track, model, lineControllerGuid);
+    }
+
+    /** Splits a line Parameter Controller on a specific animation track with explicit track subject. */
+    public List<String> splitLineControllerForTrack(
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final String trackGuid,
+            final Object scene,
+            final Object track,
+            final Object model,
+            final String lineControllerGuid) {
         Objects.requireNonNull(scene, "scene");
         Objects.requireNonNull(track, "track");
         lineOps().validateLineControllerGuidArgs(lineControllerGuid, authoringRuntime);
-        return dispatchForTarget(
-                SPLIT_LINE_WRITE_LABEL,
-                modelGuard,
+        return ParameterControllerLifecycleDispatch.splitLineController(
+                lifecycleEvents,
                 identity,
-                model,
-                () -> splitLineControllerOnEdt(
-                        modelGuard, authoringRuntime, identity, scene, track, model, lineControllerGuid));
+                ScopeKind.ANIMATION_TRACK,
+                trackGuid,
+                lineControllerGuid,
+                SPLIT_LINE_WRITE_LABEL,
+                () -> dispatchForTarget(
+                        SPLIT_LINE_WRITE_LABEL,
+                        modelGuard,
+                        identity,
+                        model,
+                        () -> splitLineControllerOnEdt(
+                                modelGuard, authoringRuntime, identity, scene, track, model, lineControllerGuid)));
     }
 
-    /**
-     * Performs reverse line controller direction on the active editor adapter.
-     *
-     * @param modelGuard model guard
-     * @param authoringRuntime authoring runtime
-     * @param identity identity
-     * @param modelSource model source
-     * @param model model
-     * @param lineControllerGuid line controller guid
-     * @return reverse line controller direction result
-     */
+    /** Performs reverse line controller direction on the active editor adapter. */
     public String reverseLineControllerDirection(
             final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
@@ -611,28 +699,30 @@ abstract class ParameterControllerWriteDispatchSupport extends ParameterControll
             final Object model,
             final String lineControllerGuid) {
         lineOps().validateLineControllerGuidArgs(lineControllerGuid, authoringRuntime);
-        return dispatchForModel(
-                REVERSE_LINE_WRITE_LABEL,
-                modelGuard,
+        return ParameterControllerLifecycleDispatch.reverseLineControllerDirection(
+                lifecycleEvents,
                 identity,
-                modelSource,
-                model,
-                st -> reverseLineControllerDirectionOnEdt(
-                        modelGuard, authoringRuntime, identity, st.scene(), st.track(), model, lineControllerGuid));
+                ScopeKind.MODEL,
+                identity,
+                lineControllerGuid,
+                REVERSE_LINE_WRITE_LABEL,
+                () -> dispatchForModel(
+                        REVERSE_LINE_WRITE_LABEL,
+                        modelGuard,
+                        identity,
+                        modelSource,
+                        model,
+                        st -> reverseLineControllerDirectionOnEdt(
+                                modelGuard,
+                                authoringRuntime,
+                                identity,
+                                st.scene(),
+                                st.track(),
+                                model,
+                                lineControllerGuid)));
     }
 
-    /**
-     * Reverses a line controller's direction on a specific animation track.
-     *
-     * @param modelGuard model guard
-     * @param authoringRuntime authoring runtime
-     * @param identity document identity
-     * @param scene native scene object
-     * @param track native animation track
-     * @param model native model object
-     * @param lineControllerGuid line controller GUID
-     * @return GUID of the replacement reversed line controller
-     */
+    /** Reverses the direction of a line Parameter Controller on a specific animation track. */
     public String reverseLineControllerDirectionForTrack(
             final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
@@ -641,28 +731,40 @@ abstract class ParameterControllerWriteDispatchSupport extends ParameterControll
             final Object track,
             final Object model,
             final String lineControllerGuid) {
+        return reverseLineControllerDirectionForTrack(
+                modelGuard, authoringRuntime, identity, identity, scene, track, model, lineControllerGuid);
+    }
+
+    /** Reverses the direction of a line Parameter Controller on a specific animation track with explicit track subject. */
+    public String reverseLineControllerDirectionForTrack(
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final String trackGuid,
+            final Object scene,
+            final Object track,
+            final Object model,
+            final String lineControllerGuid) {
         Objects.requireNonNull(scene, "scene");
         Objects.requireNonNull(track, "track");
         lineOps().validateLineControllerGuidArgs(lineControllerGuid, authoringRuntime);
-        return dispatchForTarget(
-                REVERSE_LINE_WRITE_LABEL,
-                modelGuard,
+        return ParameterControllerLifecycleDispatch.reverseLineControllerDirection(
+                lifecycleEvents,
                 identity,
-                model,
-                () -> reverseLineControllerDirectionOnEdt(
-                        modelGuard, authoringRuntime, identity, scene, track, model, lineControllerGuid));
+                ScopeKind.ANIMATION_TRACK,
+                trackGuid,
+                lineControllerGuid,
+                REVERSE_LINE_WRITE_LABEL,
+                () -> dispatchForTarget(
+                        REVERSE_LINE_WRITE_LABEL,
+                        modelGuard,
+                        identity,
+                        model,
+                        () -> reverseLineControllerDirectionOnEdt(
+                                modelGuard, authoringRuntime, identity, scene, track, model, lineControllerGuid)));
     }
 
-    /**
-     * Performs set calculation order on the active editor adapter.
-     *
-     * @param modelGuard model guard
-     * @param authoringRuntime authoring runtime
-     * @param identity identity
-     * @param modelSource model source
-     * @param model model
-     * @param order order
-     */
+    /** Performs set calculation order on the active editor adapter. */
     public void setCalculationOrder(
             final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
@@ -671,22 +773,20 @@ abstract class ParameterControllerWriteDispatchSupport extends ParameterControll
             final Object model,
             final List<ParameterControllers.CalculationOrderUpdate> order) {
         crudAndOrderOps().validateSetCalculationOrderArgs(order, authoringRuntime);
-        dispatchForModel(CALC_ORDER_WRITE_LABEL, modelGuard, identity, modelSource, model, st -> {
-            setCalculationOrderOnEdt(modelGuard, authoringRuntime, identity, st.scene(), model, order);
-            return null;
-        });
+        ParameterControllerLifecycleDispatch.setCalculationOrder(
+                lifecycleEvents,
+                identity,
+                ScopeKind.MODEL,
+                identity,
+                order,
+                CALC_ORDER_WRITE_LABEL,
+                () -> dispatchForModel(CALC_ORDER_WRITE_LABEL, modelGuard, identity, modelSource, model, st -> {
+                    setCalculationOrderOnEdt(modelGuard, authoringRuntime, identity, st.scene(), model, order);
+                    return null;
+                }));
     }
 
-    /**
-     * Updates the Parameter Controller calculation order for a specific animation scene.
-     *
-     * @param modelGuard model guard
-     * @param authoringRuntime authoring runtime
-     * @param identity document identity
-     * @param scene native scene object
-     * @param model native model object
-     * @param order requested calculation order updates
-     */
+    /** Updates the Parameter Controller calculation order for a specific animation scene. */
     public void setCalculationOrderForScene(
             final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
@@ -694,11 +794,33 @@ abstract class ParameterControllerWriteDispatchSupport extends ParameterControll
             final Object scene,
             final Object model,
             final List<ParameterControllers.CalculationOrderUpdate> order) {
+        setCalculationOrderForScene(
+                modelGuard, authoringRuntime, identity, ScopeKind.ANIMATION_SCENE, identity, scene, model, order);
+    }
+
+    /** Updates the Parameter Controller calculation order for a specific animation scene with explicit scope. */
+    public void setCalculationOrderForScene(
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final ScopeKind scopeKind,
+            final String subjectId,
+            final Object scene,
+            final Object model,
+            final List<ParameterControllers.CalculationOrderUpdate> order) {
+        Objects.requireNonNull(scopeKind, "scopeKind");
         Objects.requireNonNull(scene, "scene");
         crudAndOrderOps().validateSetCalculationOrderArgs(order, authoringRuntime);
-        dispatchForTarget(CALC_ORDER_WRITE_LABEL, modelGuard, identity, model, () -> {
-            setCalculationOrderOnEdt(modelGuard, authoringRuntime, identity, scene, model, order);
-            return null;
-        });
+        ParameterControllerLifecycleDispatch.setCalculationOrder(
+                lifecycleEvents,
+                identity,
+                scopeKind,
+                subjectId,
+                order,
+                CALC_ORDER_WRITE_LABEL,
+                () -> dispatchForTarget(CALC_ORDER_WRITE_LABEL, modelGuard, identity, model, () -> {
+                    setCalculationOrderOnEdt(modelGuard, authoringRuntime, identity, scene, model, order);
+                    return null;
+                }));
     }
 }
