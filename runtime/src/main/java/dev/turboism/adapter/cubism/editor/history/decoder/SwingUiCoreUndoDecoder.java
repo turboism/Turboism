@@ -76,9 +76,35 @@ final class SwingUiCoreUndoDecoder {
     }
 
     void registerExactRoutes(final SwingUndoDecoderRegistry.Tier2RouteRegistrar registrar) {
-        registrar.registerContextual(TABLE_CELL_CLASS, TABLE_CELL_ALIASES, this::decodeTableCell);
+        registrar.registerContextual(
+                TABLE_CELL_CLASS, TABLE_CELL_ALIASES, this::decodeTableCell, this::extractTableCellTarget);
         registrar.register(TABLE_BATCH_CLASS, TABLE_BATCH_ALIASES, this::decodeTableBatch);
-        registrar.registerContextual(CORE_STATE_CLASS, CORE_STATE_ALIASES, this::decodeCoreState);
+        registrar.registerContextual(
+                CORE_STATE_CLASS,
+                CORE_STATE_ALIASES,
+                this::decodeCoreState,
+                (resolver, edit, collector) ->
+                        readField(resolver, CORE_STATE_TARGET, edit).ifPresent(collector::recordIdentity));
+    }
+
+    private void extractTableCellTarget(
+            final VerifiedMemberResolver resolver,
+            final Object edit,
+            final SwingUndoDecoderRegistry.LiveTargetCollector collector) {
+        if (!authorized(resolver, TABLE_CELL_LIVE_ALIASES)) {
+            return;
+        }
+        final Optional<Object> rawTable =
+                readField(resolver, EditorSwingHistorySliceLoader.SWING_UI_CELL_EDIT_TABLE_ALIAS, edit);
+        final Optional<Object> row = readField(resolver, TABLE_CELL_ROW, edit);
+        final Optional<Object> col = readField(resolver, TABLE_CELL_COL, edit);
+        if (rawTable.isPresent()
+                && row.isPresent()
+                && col.isPresent()
+                && row.orElseThrow() instanceof Integer rowIndex
+                && col.orElseThrow() instanceof Integer colIndex) {
+            collector.recordTableCell(rawTable.orElseThrow(), rowIndex, colIndex);
+        }
     }
 
     Optional<List<?>> readTableBatchEdits(final VerifiedMemberResolver resolver, final Object edit) {

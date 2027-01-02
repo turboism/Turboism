@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.runtime.RuntimeLogReader;
+import dev.turboism.shell.shared.TableEmptyState;
 import dev.turboism.test.plugin.FakePluginContext;
 import java.awt.Color;
 import java.awt.GraphicsEnvironment;
