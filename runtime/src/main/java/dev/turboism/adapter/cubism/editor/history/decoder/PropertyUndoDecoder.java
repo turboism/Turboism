@@ -31,6 +31,7 @@ final class PropertyUndoDecoder implements NativeHistoryDecoder {
     private static final String PARAMETER_NAME = "cubism.editor-model.parameter-source.name";
     private static final String PARAMETER_GROUP_CLASS = "object-context-menu.parameter-group.class";
     private static final String PARAMETER_GROUP_ID = "object-context-menu.parameter-group-id";
+    private static final String PARAMETER_GROUP_NAME = "cubism.editor-model.parameter-group.name";
     private static final String ID_VALUE = "cubism.editor-model.id.value";
 
     private static final Set<String> MODEL_TARGET_ALIASES = Set.of(
@@ -317,8 +318,15 @@ final class PropertyUndoDecoder implements NativeHistoryDecoder {
                             ? ModelTargetProjection.semanticString(
                                     handles.core().idValue().invoke(rawId))
                             : "");
-            if (!id.isEmpty()) {
-                return Optional.of(new HistoryTarget("PARAMETER_GROUP", Optional.of(id), Optional.empty()));
+            final String name = resolver.hasAlias(PARAMETER_GROUP_NAME)
+                    ? ModelTargetProjection.semanticString(
+                            handles.core().parameterGroupName().invoke(targetObject))
+                    : "";
+            if (!id.isEmpty() || !name.isEmpty()) {
+                return Optional.of(new HistoryTarget(
+                        "PARAMETER_GROUP",
+                        id.isEmpty() ? Optional.empty() : Optional.of(id),
+                        name.isEmpty() ? Optional.empty() : Optional.of(name)));
             }
         }
         return Optional.empty();
