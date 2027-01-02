@@ -1121,6 +1121,49 @@ final class SwingUndoDecoderRegistryTest {
         assertTrue(cellPartialResult.tier2());
         assertEquals(
                 HistoryAction.DetailLevel.PARTIAL, cellPartialResult.detail().detailLevel());
+        assertTrue(cellPartialResult.lazyPostStatePending());
+
+        final String unsetToken = HistoryVocabulary.encodeValueToken("UNSET");
+        final Object cellUndoneNullAfter = cellClass.getDeclaredConstructor().newInstance();
+        setField(cellUndoneNullAfter, cellRowSel.memberName(), 3);
+        setField(cellUndoneNullAfter, cellColSel.memberName(), 1);
+        setField(cellUndoneNullAfter, cellBeforeSel.memberName(), "OldVal");
+        setField(cellUndoneNullAfter, cellAfterSel.memberName(), null);
+        ((AbstractUndoableEdit) cellUndoneNullAfter).undo();
+        final SwingUndoDecoderRegistry.SwingDecodeResult cellUndoneResult =
+                registry.decode(resolver, cellUndoneNullAfter);
+        assertTrue(cellUndoneResult.tier2());
+        assertEquals(HistoryAction.DetailLevel.FULL, cellUndoneResult.detail().detailLevel());
+        assertFalse(cellUndoneResult.lazyPostStatePending());
+        assertEquals(
+                Optional.of("OldVal"),
+                cellUndoneResult.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of(unsetToken),
+                cellUndoneResult.detail().changes().get(0).after());
+
+        final Object cellBlankBefore = cellClass.getDeclaredConstructor().newInstance();
+        setField(cellBlankBefore, cellRowSel.memberName(), 3);
+        setField(cellBlankBefore, cellColSel.memberName(), 1);
+        setField(cellBlankBefore, cellBeforeSel.memberName(), "");
+        setField(cellBlankBefore, cellAfterSel.memberName(), "NewVal");
+        final SwingUndoDecoderRegistry.SwingDecodeResult cellBlankBeforeResult =
+                registry.decode(resolver, cellBlankBefore);
+        assertEquals(
+                HistoryAction.DetailLevel.FULL, cellBlankBeforeResult.detail().detailLevel());
+        assertEquals(
+                Optional.of(unsetToken),
+                cellBlankBeforeResult.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of("NewVal"),
+                cellBlankBeforeResult.detail().changes().get(0).after());
+
+        final Object cellDead = cellClass.getDeclaredConstructor().newInstance();
+        ((AbstractUndoableEdit) cellDead).die();
+        final SwingUndoDecoderRegistry.SwingDecodeResult cellDeadResult = registry.decode(resolver, cellDead);
+        assertTrue(cellDeadResult.tier2());
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, cellDeadResult.detail().detailLevel());
+        assertFalse(cellDeadResult.lazyPostStatePending());
 
         // 6) SwingLegacyUiUndoDecoder: verify all 41 legacy-ui edit classes have verified field selectors
         // and decode cleanly to Tier-2 (FULL when populated, PARTIAL when all reference fields are null)
