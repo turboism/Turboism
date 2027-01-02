@@ -475,6 +475,73 @@ final class NativeExpressionPoseBridgeTest {
         }
     }
 
+    @Test
+    void v2AssetCreateAndImportFailuresPropagateHostStatusInsteadOfStaleSnapshots() {
+        for (final String version : List.of("5.2.00", "5.3.05")) {
+            final OwExpressionPoseHostProfile profile = OwExpressionPoseHostProfile.requireVersion(version);
+            final FakeV2AppProject appProject = new FakeV2AppProject(new ArrayList<>(), null);
+            final FakeV2Project project = new FakeV2Project("/tmp/v2.model3.json", appProject);
+            final NativeOwWindowController.LiveOwSession session =
+                    new NativeOwWindowController.LiveOwSession(new Object(), new Object(), project, null, null, null);
+            final NativeExpressionPoseBridge.LifecycleDriver driver = new NativeExpressionPoseBridge.LifecycleDriver() {
+                @Override
+                public void openWindow(final NativeOwWindowController.LiveOwSession existingSession) {}
+
+                @Override
+                public void closeWindow(final NativeOwWindowController.LiveOwSession existingSession) {}
+
+                @Override
+                public void openProject(final File model3JsonFile) {}
+
+                @Override
+                public Object resolveAssetIoReader(
+                        final OwExpressionPoseHostProfile p, final ClassLoader fallbackLoader) {
+                    return new Object();
+                }
+            };
+            final NativeExpressionPoseService service = NativeExpressionPoseBridge.forTesting(
+                            profile, () -> session, driver, 1_000L)
+                    .asService();
+
+            appProject.assetStatus = FakeV2AssetStatus.USER_CANCELLED_ON_JSON_VERSION_DIALOG;
+            assertHostStatusFailure(
+                    () -> service.createExpression("Smile", "Smile.exp3.json"),
+                    "USER_CANCELLED_ON_JSON_VERSION_DIALOG",
+                    "Smile");
+            assertTrue(service.listExpressions().isEmpty());
+
+            appProject.assetStatus = FakeV2AssetStatus.FAILED_INVALID_FILE;
+            assertHostStatusFailure(
+                    () -> service.importExpression("Wink", Path.of("/tmp/Wink.exp3.json")),
+                    "FAILED_INVALID_FILE",
+                    "Wink");
+            assertHostStatusFailure(() -> service.createPose("model.pose3.json"), "FAILED_INVALID_FILE", "model.pose3");
+            assertHostStatusFailure(
+                    () -> service.importPose(Path.of("/tmp/imported.pose3.json")),
+                    "FAILED_INVALID_FILE",
+                    "imported.pose3");
+            assertFalse(service.windowState().poseLoaded());
+
+            appProject.assetStatus = FakeV2AssetStatus.SUCCEED;
+            assertEquals(
+                    "Smile",
+                    service.createExpression("Smile", "Smile.exp3.json").name());
+            assertTrue(service.createPose("model.pose3.json").available());
+        }
+    }
+
+    private static void assertHostStatusFailure(
+            final org.junit.jupiter.api.function.Executable action,
+            final String expectedStatus,
+            final String expectedTargetFragment) {
+        final IllegalStateException failure = assertThrows(IllegalStateException.class, action);
+        assertTrue(failure instanceof OwViewerSessionKernel.HostStatusFailure, failure.toString());
+        final OwViewerSessionKernel.HostStatusFailure statusFailure = (OwViewerSessionKernel.HostStatusFailure) failure;
+        assertEquals(expectedStatus, statusFailure.hostStatus());
+        assertTrue(statusFailure.getMessage().contains(expectedStatus), statusFailure.getMessage());
+        assertTrue(statusFailure.getMessage().contains(expectedTargetFragment), statusFailure.getMessage());
+    }
+
     // ---- Fake Gen v1 host objects ----
 
     enum FakeV1BlendEnum {
@@ -1081,9 +1148,17 @@ final class NativeExpressionPoseBridgeTest {
         }
     }
 
+    /** Mirrors the reviewed v2 {@code OWAppProject} expression and pose create/import status enums. */
+    enum FakeV2AssetStatus {
+        SUCCEED,
+        FAILED_INVALID_FILE,
+        USER_CANCELLED_ON_JSON_VERSION_DIALOG
+    }
+
     static final class FakeV2AppProject {
         private final List<FakeV2ExprHolder> exprs;
         private FakeV2PoseHolder poseHolder;
+        FakeV2AssetStatus assetStatus = FakeV2AssetStatus.SUCCEED;
         Object lastReaderUsed;
 
         FakeV2AppProject(final List<FakeV2ExprHolder> exprs, final FakeV2PoseHolder poseHolder) {
@@ -1110,21 +1185,29 @@ final class NativeExpressionPoseBridgeTest {
         }
 
         // Create expression (all v2)
-        public void a(final String name, final String fileName) {
+        public FakeV2AssetStatus a(final String name, final String fileName) {
+            if (isRejected()) {
+                return assetStatus;
+            }
             exprs.add(new FakeV2ExprHolder(
                     new FakeV2ExpressionEntry(name, new File(fileName), 500, 500, new FakeV2SdkWrapper(List.of()))));
+            return assetStatus;
         }
 
         // Import expression (5.2.00..5.3.03)
-        public void a(final String name, final File file) {
+        public FakeV2AssetStatus a(final String name, final File file) {
+            if (isRejected()) {
+                return assetStatus;
+            }
             exprs.add(new FakeV2ExprHolder(
                     new FakeV2ExpressionEntry(name, file, 500, 500, new FakeV2SdkWrapper(List.of()))));
+            return assetStatus;
         }
 
         // Import expression (5.3.04..5.3.05)
-        public void a(final String name, final File file, final Object reader) {
+        public FakeV2AssetStatus a(final String name, final File file, final Object reader) {
             this.lastReaderUsed = reader;
-            a(name, file);
+            return a(name, file);
         }
 
         // Delete expression (all v2)
@@ -1133,19 +1216,31 @@ final class NativeExpressionPoseBridgeTest {
         }
 
         // Create pose (all v2)
-        public void f(final String fileName) {
+        public FakeV2AssetStatus f(final String fileName) {
+            if (isRejected()) {
+                return assetStatus;
+            }
             this.poseHolder = new FakeV2PoseHolder(new FakeV2PoseEntry(new File(fileName), true, 500, List.of()));
+            return assetStatus;
         }
 
         // Import pose (5.2.00..5.3.03)
-        public void b(final File file) {
+        public FakeV2AssetStatus b(final File file) {
+            if (isRejected()) {
+                return assetStatus;
+            }
             this.poseHolder = new FakeV2PoseHolder(new FakeV2PoseEntry(file, true, 500, List.of()));
+            return assetStatus;
         }
 
         // Import pose (5.3.04..5.3.05)
-        public void a(final File file, final Object reader) {
+        public FakeV2AssetStatus a(final File file, final Object reader) {
             this.lastReaderUsed = reader;
-            b(file);
+            return b(file);
+        }
+
+        private boolean isRejected() {
+            return assetStatus != FakeV2AssetStatus.SUCCEED;
         }
 
         // Delete pose (5.2.00..5.3.03)

@@ -274,7 +274,12 @@ public final class NativeExpressionPoseBridge {
                 createV1Expression(session.project(), expressionName);
             } else {
                 final Object appProject = requireAppProject(session.project());
-                invoke(appProject, profile.exprCreateMethod(), expressionName, resolvedFileName);
+                invokeStatus(
+                        appProject,
+                        profile.exprCreateMethod(),
+                        OP_CREATE_EXPRESSION + " '" + expressionName + "'",
+                        expressionName,
+                        resolvedFileName);
             }
             return snapshotExpression(findExpression(session.project(), expressionName));
         });
@@ -291,12 +296,13 @@ public final class NativeExpressionPoseBridge {
                 importV1Expression(session, expressionName, file);
             } else {
                 final Object appProject = requireAppProject(session.project());
+                final String operation = OP_IMPORT_EXPRESSION + " '" + expressionName + "'";
                 if (profile.assetIoProviderClass() != null) {
                     final Object reader = lifecycleDriver.resolveAssetIoReader(
                             profile, appProject.getClass().getClassLoader());
-                    invoke(appProject, profile.exprImportMethod(), expressionName, file, reader);
+                    invokeStatus(appProject, profile.exprImportMethod(), operation, expressionName, file, reader);
                 } else {
-                    invoke(appProject, profile.exprImportMethod(), expressionName, file);
+                    invokeStatus(appProject, profile.exprImportMethod(), operation, expressionName, file);
                 }
             }
             return snapshotExpression(findExpression(session.project(), expressionName));
@@ -336,7 +342,11 @@ public final class NativeExpressionPoseBridge {
                 createV1Pose(session.project());
             } else {
                 final Object appProject = requireAppProject(session.project());
-                invoke(appProject, profile.poseCreateMethod(), resolvedFileName);
+                invokeStatus(
+                        appProject,
+                        profile.poseCreateMethod(),
+                        OP_CREATE_POSE + " " + resolvedFileName,
+                        resolvedFileName);
             }
             return snapshotPose(requirePose(session.project()));
         });
@@ -351,12 +361,13 @@ public final class NativeExpressionPoseBridge {
                 importV1Pose(session, file);
             } else {
                 final Object appProject = requireAppProject(session.project());
+                final String operation = OP_IMPORT_POSE + " " + file.getName();
                 if (profile.assetIoProviderClass() != null) {
                     final Object reader = lifecycleDriver.resolveAssetIoReader(
                             profile, appProject.getClass().getClassLoader());
-                    invoke(appProject, profile.poseImportMethod(), file, reader);
+                    invokeStatus(appProject, profile.poseImportMethod(), operation, file, reader);
                 } else {
-                    invoke(appProject, profile.poseImportMethod(), file);
+                    invokeStatus(appProject, profile.poseImportMethod(), operation, file);
                 }
             }
             return snapshotPose(requirePose(session.project()));
@@ -1050,6 +1061,11 @@ public final class NativeExpressionPoseBridge {
                 .orElseThrow(() -> new IllegalStateException("Host method not found: "
                         + target.getClass().getName() + "#" + methodName + "(" + argType.getName() + ")"));
         invokeResolved(member, target, methodName, new Object[] {argValue});
+    }
+
+    private static Object invokeStatus(
+            final Object target, final String methodName, final String operation, final Object... args) {
+        return OwViewerSessionKernel.requireSucceededStatus(invoke(target, methodName, args), operation);
     }
 
     private static Object invokeOrNull(final Object target, final String methodName, final Object... args) {

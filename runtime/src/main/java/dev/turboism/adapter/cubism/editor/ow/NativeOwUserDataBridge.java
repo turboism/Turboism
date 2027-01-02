@@ -109,11 +109,12 @@ public final class NativeOwUserDataBridge implements OwUserDataService {
             final File file = normalized.toFile();
             if (profile.isV2()) {
                 final Object appProject = requireV2AppProject(session.project());
-                OwViewerSessionKernel.invokeRequired(
+                OwViewerSessionKernel.invokeRequiredStatus(
                         appProject,
                         profile.appProjectImportUserDataMethod(),
                         new Class<?>[] {File.class},
-                        new Object[] {file});
+                        new Object[] {file},
+                        "Import UserData " + normalized);
             } else {
                 importV1UserData(session.project(), file);
             }

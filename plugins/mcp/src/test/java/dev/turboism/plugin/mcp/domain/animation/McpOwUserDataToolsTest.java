@@ -66,6 +66,20 @@ final class McpOwUserDataToolsTest {
         assertTrue(String.valueOf(missingGrant.get("message")).contains("grantId"));
     }
 
+    @Test
+    void importHostFailureSurfacesAsErrorEnvelopeWithHostStatus() {
+        final Fixture f = new Fixture();
+        f.service.importFailureStatus = "FAILED_INVALID_FILE";
+        final String grantId = f.issueGrant("imp-ud-rejected", UserFileMode.READ, List.of("json"));
+
+        final Map<?, ?> failed = f.call(McpOwUserDataTools.TOOL, Map.of("action", "import", "grantId", grantId));
+
+        assertFalse(Boolean.TRUE.equals(failed.get("ok")));
+        final String message = String.valueOf(failed.get("message"));
+        assertTrue(message.contains("host status FAILED_INVALID_FILE"), message);
+        assertEquals(1, f.service.importHandleCount);
+    }
+
     private static final class Fixture {
         public final FakeService service = new FakeService();
         CompletableFuture<UserFileRequestResult> pendingStage;
@@ -190,6 +204,7 @@ final class McpOwUserDataToolsTest {
     private static final class FakeService implements OwUserDataService {
         private UserDataSnapshot current = new UserDataSnapshot(false, "", List.of());
         int importHandleCount;
+        String importFailureStatus;
 
         @Override
         public UserDataSnapshot listUserData() {
@@ -204,6 +219,11 @@ final class McpOwUserDataToolsTest {
         @Override
         public UserDataSnapshot importUserData(final UserFileHandle sourceFile) {
             importHandleCount++;
+            if (importFailureStatus != null) {
+                throw new IllegalStateException("Import UserData " + sourceFile.displayName()
+                        + " was rejected by Cubism with host status " + importFailureStatus
+                        + "; no file was imported and the OW project was left unchanged.");
+            }
             current = new UserDataSnapshot(
                     true,
                     sourceFile.displayName(),

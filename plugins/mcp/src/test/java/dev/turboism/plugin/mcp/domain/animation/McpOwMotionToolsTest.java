@@ -94,6 +94,21 @@ final class McpOwMotionToolsTest {
         assertTrue(String.valueOf(noAudioGrant.get("message")).contains("grantId"));
     }
 
+    @Test
+    void importHostFailureSurfacesAsErrorEnvelopeWithHostStatus() {
+        final Fixture f = new Fixture();
+        f.service.importFailureStatus = "FAILED_INVALID_FILE";
+        final String grantId = f.issueGrant("imp-motion-rejected", UserFileMode.READ, List.of("json"));
+
+        final Map<?, ?> failed =
+                f.call(McpOwMotionTools.TOOL, Map.of("action", "import", "groupName", "Tap", "grantId", grantId));
+
+        assertFalse(Boolean.TRUE.equals(failed.get("ok")));
+        final String message = String.valueOf(failed.get("message"));
+        assertTrue(message.contains("host status FAILED_INVALID_FILE"), message);
+        assertEquals(1, f.service.importHandleCount);
+    }
+
     private static final class Fixture {
         public final FakeService service = new FakeService();
         CompletableFuture<UserFileRequestResult> pendingStage;
@@ -219,6 +234,7 @@ final class McpOwMotionToolsTest {
         private final Map<String, MotionSnapshot> motions = new LinkedHashMap<>();
         int importHandleCount;
         int bindAudioHandleCount;
+        String importFailureStatus;
 
         FakeService() {
             motions.put(
@@ -267,6 +283,11 @@ final class McpOwMotionToolsTest {
         @Override
         public MotionSnapshot importMotion(final String groupName, final UserFileHandle sourceFile) {
             importHandleCount++;
+            if (importFailureStatus != null) {
+                throw new IllegalStateException("Import motion " + sourceFile.displayName()
+                        + " was rejected by Cubism with host status " + importFailureStatus
+                        + "; no file was imported and the OW project was left unchanged.");
+            }
             final MotionSnapshot added = new MotionSnapshot(
                     "Imported_0",
                     "Imported_0",
