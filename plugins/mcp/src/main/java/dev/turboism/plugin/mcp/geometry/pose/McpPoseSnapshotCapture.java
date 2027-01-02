@@ -308,7 +308,7 @@ public final class McpPoseSnapshotCapture {
 
             // Capture Drawables (deduplicating shared atlases; retain geometry/pixels for hidden mask-source
             // drawables).
-            final McpTexturePixelBatch textureBatch = new McpTexturePixelBatch(model);
+            final McpTexturePixelBatch textureBatch = new McpTexturePixelBatch(model, allDrawables);
             drawableNodes = new ArrayList<>(allDrawables.size());
             for (int index = 0; index < allDrawables.size(); index++) {
                 final Drawable drawable = allDrawables.get(index);

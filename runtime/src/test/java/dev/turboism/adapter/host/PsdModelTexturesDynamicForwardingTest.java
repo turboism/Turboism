@@ -82,6 +82,11 @@ class PsdModelTexturesDynamicForwardingTest {
         final var query = new dev.turboism.sdk.cubism.model.TextureSourceQuery(java.util.Set.of(), java.util.Set.of());
         assertSame(delegateTextures.sourceSnapshot, sessionTextures.sources(query));
         assertSame(query, delegateTextures.sourceQuery);
+        final var meshTargets = List.of(
+                new dev.turboism.sdk.cubism.id.ArtMeshId("mesh-1"), new dev.turboism.sdk.cubism.id.ArtMeshId("mesh-2"));
+        assertSame(delegateTextures.textureInputsResult, sessionTextures.textureInputs(meshTargets));
+        assertSame(meshTargets, delegateTextures.textureInputsTargets);
+        assertEquals(1, delegateTextures.textureInputsCalls);
         final var export = sessionTextures.exportRawImagePsd(SOURCE);
         final var replace = sessionTextures.replaceRawImagePsd(TARGET, FILE, REVISION);
 
@@ -108,6 +113,8 @@ class PsdModelTexturesDynamicForwardingTest {
 
         access.deactivate();
         assertThrows(IllegalStateException.class, () -> sessionTextures.sources(query));
+        assertThrows(IllegalStateException.class, () -> sessionTextures.textureInputs(meshTargets));
+        assertEquals(1, delegateTextures.textureInputsCalls);
         assertThrows(IllegalStateException.class, delegateTextures.admission::run);
         assertThrows(IllegalStateException.class, () -> port.exportPsdTo(SOURCE, destination, () -> {}));
         assertEquals(1, admissions[0]);
@@ -146,6 +153,22 @@ class PsdModelTexturesDynamicForwardingTest {
         private dev.turboism.sdk.cubism.model.TextureSourceQuery sourceQuery;
         private final dev.turboism.sdk.cubism.model.TextureSourcesSnapshot sourceSnapshot =
                 dev.turboism.sdk.cubism.model.TextureSourcesSnapshot.unavailable();
+        private java.util.Collection<dev.turboism.sdk.cubism.id.ArtMeshId> textureInputsTargets;
+        private int textureInputsCalls;
+        private final java.util.Map<
+                        dev.turboism.sdk.cubism.id.ArtMeshId,
+                        Optional<dev.turboism.sdk.cubism.model.ArtMeshTextureInput>>
+                textureInputsResult = java.util.Map.of();
+
+        @Override
+        public java.util.Map<
+                        dev.turboism.sdk.cubism.id.ArtMeshId,
+                        Optional<dev.turboism.sdk.cubism.model.ArtMeshTextureInput>>
+                textureInputs(final java.util.Collection<dev.turboism.sdk.cubism.id.ArtMeshId> targets) {
+            textureInputsCalls++;
+            textureInputsTargets = targets;
+            return textureInputsResult;
+        }
 
         @Override
         public dev.turboism.sdk.cubism.model.TextureSourcesSnapshot sources(

@@ -1,11 +1,14 @@
 package dev.turboism.sdk.cubism.history;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class CubismHistoryContractTest {
@@ -384,18 +387,54 @@ class CubismHistoryContractTest {
                 new HistoryRelationChange.Endpoint(
                         HistoryRelationChange.State.TARGET,
                         Optional.of(new HistoryTarget("WARP_DEFORMER", Optional.of("WarpB"), Optional.of("Warp B")))));
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> fullDetail(
-                        artPathChild,
-                        new HistoryChange(
-                                HistoryChange.Operation.SET,
-                                Optional.of(0),
-                                Optional.empty(),
-                                Optional.empty(),
-                                Optional.empty(),
-                                new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()),
-                                Optional.of(deformerRelation))));
+        final HistoryChange deformerChange = new HistoryChange(
+                HistoryChange.Operation.SET,
+                Optional.of(0),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()),
+                Optional.of(deformerRelation));
+        assertEquals(
+                HistoryAction.DetailLevel.FULL,
+                fullDetail(artPathChild, deformerChange).detailLevel());
+
+        final HistoryTarget glueChild = new HistoryTarget("GLUE", Optional.of("Glue1"), Optional.of("Eye Glue"));
+        final HistoryTarget aliasChild = new HistoryTarget("ALIAS", Optional.of("Alias1"), Optional.of("Hair Alias"));
+        assertEquals(
+                HistoryAction.DetailLevel.FULL, fullDetail(glueChild, change).detailLevel());
+        assertEquals(
+                HistoryAction.DetailLevel.FULL, fullDetail(aliasChild, change).detailLevel());
+        assertThrows(IllegalArgumentException.class, () -> fullDetail(glueChild, deformerChange));
+        assertThrows(IllegalArgumentException.class, () -> fullDetail(aliasChild, deformerChange));
+
+        assertEquals(
+                Set.of("PART", "ART_MESH", "ART_PATH", "WARP_DEFORMER", "ROTATION_DEFORMER", "GLUE", "ALIAS"),
+                HistoryRelationChange.Kind.PART_MEMBERSHIP.legalChildTypes());
+        assertEquals(Set.of("PART"), HistoryRelationChange.Kind.PART_MEMBERSHIP.legalParentTypes());
+        assertEquals(
+                Set.of("ART_MESH", "ART_PATH", "WARP_DEFORMER", "ROTATION_DEFORMER"),
+                HistoryRelationChange.Kind.DEFORMER_PARENT.legalChildTypes());
+        assertEquals(
+                Set.of("WARP_DEFORMER", "ROTATION_DEFORMER"),
+                HistoryRelationChange.Kind.DEFORMER_PARENT.legalParentTypes());
+        assertTrue(HistoryRelationChange.Kind.PART_MEMBERSHIP.isLegalRelation("GLUE", "PART"));
+        assertTrue(HistoryRelationChange.Kind.PART_MEMBERSHIP.isLegalRelation("ALIAS", "PART"));
+        assertTrue(HistoryRelationChange.Kind.DEFORMER_PARENT.isLegalRelation("ART_PATH", "WARP_DEFORMER"));
+        assertTrue(HistoryRelationChange.Kind.DEFORMER_PARENT.isLegalRelation("ART_PATH", "ROTATION_DEFORMER"));
+        assertFalse(HistoryRelationChange.Kind.DEFORMER_PARENT.isLegalRelation("GLUE", "WARP_DEFORMER"));
+        assertFalse(HistoryRelationChange.Kind.DEFORMER_PARENT.isLegalRelation("ALIAS", "ROTATION_DEFORMER"));
+        assertFalse(HistoryRelationChange.Kind.PART_MEMBERSHIP.isLegalParentType("ART_PATH"));
+        assertFalse(HistoryRelationChange.Kind.PART_MEMBERSHIP.isLegalParentType("GLUE"));
+        assertFalse(HistoryRelationChange.Kind.PART_MEMBERSHIP.isLegalParentType("ALIAS"));
+        assertFalse(HistoryRelationChange.Kind.DEFORMER_PARENT.isLegalParentType("ART_PATH"));
+        assertFalse(HistoryRelationChange.Kind.PART_MEMBERSHIP.isLegalChildType(null));
+        assertFalse(HistoryRelationChange.Kind.PART_MEMBERSHIP.isLegalParentType(null));
+        assertTrue(HistoryRelationChange.Kind.isSupportedTargetType("GLUE"));
+        assertTrue(HistoryRelationChange.Kind.isSupportedTargetType("ALIAS"));
+        assertTrue(HistoryRelationChange.Kind.isSupportedTargetType("ART_PATH"));
+        assertFalse(HistoryRelationChange.Kind.isSupportedTargetType("PARAMETER"));
+        assertFalse(HistoryRelationChange.Kind.isSupportedTargetType(null));
 
         final HistoryRelationChange noOp = new HistoryRelationChange(
                 HistoryRelationChange.Kind.PART_MEMBERSHIP,

@@ -3,6 +3,7 @@ package dev.turboism.shell;
 import dev.turboism.internal.TurboismEndpoints;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.ui.window.TurboismCardPageView;
+import dev.turboism.shell.shared.FramelessCardWindow;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -11,14 +12,19 @@ import java.util.function.Consumer;
 /**
  * The one-time product guide: a frameless card with three pages built on {@link FramelessCardWindow}.
  */
-final class GuideWindow {
+public final class GuideWindow {
 
-    static final int CARD_WIDTH = FramelessCardWindow.CARD_WIDTH;
-    static final int CARD_HEIGHT = FramelessCardWindow.CARD_HEIGHT;
+    /** Shell UI constant {@code CARD_WIDTH}. */
+    public static final int CARD_WIDTH = FramelessCardWindow.CARD_WIDTH;
+    /** Shell UI constant {@code CARD_HEIGHT}. */
+    public static final int CARD_HEIGHT = FramelessCardWindow.CARD_HEIGHT;
 
-    static final String DOCUMENTATION_URL = TurboismEndpoints.DOCS_ORIGIN;
-    static final String PLUGIN_DEV_DOCS_URL = TurboismEndpoints.PLUGIN_DEV_DOCS_URL;
-    static final String ISSUES_URL = TurboismEndpoints.GITHUB_ISSUES_URL;
+    /** Shell UI constant {@code DOCUMENTATION_URL}. */
+    public static final String DOCUMENTATION_URL = TurboismEndpoints.DOCS_ORIGIN;
+    /** Shell UI constant {@code PLUGIN_DEV_DOCS_URL}. */
+    public static final String PLUGIN_DEV_DOCS_URL = TurboismEndpoints.PLUGIN_DEV_DOCS_URL;
+    /** Shell UI constant {@code ISSUES_URL}. */
+    public static final String ISSUES_URL = TurboismEndpoints.GITHUB_ISSUES_URL;
 
     /** Static page model: localized text keys plus fixed first-party links, never feed data. */
     private static final List<Page> PAGES = List.of(
@@ -31,7 +37,7 @@ final class GuideWindow {
                             "guide.page.about.update"),
                     List.of(
                             new Link("guide.link.website", InfoWindows.ABOUT_HOMEPAGE),
-                            new Link("guide.link.download", UpdateWindows.UPDATE_DOWNLOAD_PAGE),
+                            new Link("guide.link.download", TurboismEndpoints.DOWNLOAD_PAGE_URL),
                             new Link("guide.link.docs", DOCUMENTATION_URL))),
             new Page(
                     "guide.page.plugins.title",
@@ -42,7 +48,7 @@ final class GuideWindow {
                             "guide.page.plugins.market",
                             "guide.page.plugins.develop"),
                     List.of(
-                            new Link("guide.link.market", PluginManagementWindows.PLUGIN_MARKET_PAGE),
+                            new Link("guide.link.market", TurboismEndpoints.PLUGIN_MARKET_URL),
                             new Link("guide.link.plugin-dev", PLUGIN_DEV_DOCS_URL))),
             new Page(
                     "guide.page.support.title",
@@ -54,7 +60,13 @@ final class GuideWindow {
 
     private final FramelessCardWindow window;
 
-    GuideWindow(final PluginLocalization i18n, final Runnable onDismissed) {
+    /**
+     * Creates a new {@link GuideWindow} instance.
+     *
+     * @param i18n the i18n
+     * @param onDismissed the on dismissed
+     */
+    public GuideWindow(final PluginLocalization i18n, final Runnable onDismissed) {
         Objects.requireNonNull(i18n, "i18n");
         Objects.requireNonNull(onDismissed, "onDismissed");
         this.window = new FramelessCardWindow(
@@ -66,29 +78,36 @@ final class GuideWindow {
     }
 
     /** Opens the card on its first page and reports nothing until the user dismisses it. */
-    void show() {
+    public void show() {
         window.show();
     }
 
     /** Hides the card as a user dismissal, which is the only path that records the guide as seen. */
-    void close() {
+    public void close() {
         window.close();
     }
 
     /** Releases the native window during shell teardown without recording a dismissal. */
-    void dispose() {
+    public void dispose() {
         window.dispose();
     }
 
-    void next() {
+    /** Handles next. */
+    public void next() {
         window.next();
     }
 
-    void previous() {
+    /** Handles previous. */
+    public void previous() {
         window.previous();
     }
 
-    void showPage(final int page) {
+    /**
+     * Shows page.
+     *
+     * @param page the page
+     */
+    public void showPage(final int page) {
         window.showPage(page);
     }
 
@@ -97,17 +116,33 @@ final class GuideWindow {
         return window.pageIndex();
     }
 
-    /** Test seam: whether the native card is on screen. */
-    boolean isShowing() {
+    /**
+     * Test seam: whether the native card is on screen.
+     *
+     * @return the result
+     */
+    public boolean isShowing() {
         return window.isShowing();
     }
 
-    /** Test seam: the immutable page model, so key wiring is verified without a display. */
-    static List<Page> pages() {
+    /**
+     * Test seam: the immutable page model, so key wiring is verified without a display.
+     *
+     * @return the result
+     */
+    public static List<Page> pages() {
         return PAGES;
     }
 
-    static List<TurboismCardPageView> buildPages(final PluginLocalization i18n, final Consumer<String> linkOpener) {
+    /**
+     * Handles build pages.
+     *
+     * @param i18n the i18n
+     * @param linkOpener the link opener
+     * @return the result
+     */
+    public static List<TurboismCardPageView> buildPages(
+            final PluginLocalization i18n, final Consumer<String> linkOpener) {
         final List<TurboismCardPageView> views = new ArrayList<>(PAGES.size());
         final int lastPage = PAGES.size() - 1;
         final TurboismCardPageView.ClosingSection authorSupport = FramelessCardWindow.authorSupport(i18n);

@@ -14,7 +14,18 @@ if _RELEASE_DIR not in sys.path:
 
 from turboism_release import changelog as structured  # noqa: E402
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+_ROOT_CANDIDATE = next(
+    (
+        p
+        for p in Path(__file__).resolve().parents
+        if (p / "gradle/common-java.gradle.kts").is_file()
+        or ((p / "settings.gradle.kts").is_file() and (p / "scripts").is_dir())
+    ),
+    None,
+)
+if _ROOT_CANDIDATE is None:
+    raise ValueError(f"no Turboism repository root above {Path(__file__).resolve()}")
+REPO_ROOT: Path = _ROOT_CANDIDATE
 
 
 def _cmd_sync(root: Path) -> int:
