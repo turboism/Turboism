@@ -16,12 +16,12 @@ import java.util.Set;
  *
  * <p>Classifies every declared hook method across the 8 {@code *Hooks} interfaces into:
  * <ul>
- *   <li>{@link DispatchMode#SYNC_TRANSFORM}: 13 non-{@code void} {@code before*} value-rewriting
+ *   <li>{@link DispatchMode#SYNC_TRANSFORM}: 15 non-{@code void} {@code before*} value-rewriting
  *       hooks that execute synchronously and decode the returned wire value.</li>
  *   <li>{@link DispatchMode#SYNC_VOID}: 13 synchronous {@code void} lifecycle and pre-operation
  *       hooks that must finish before host startup, file operations, semantic operations, or
  *       editor shutdown proceed.</li>
- *   <li>{@link DispatchMode#ASYNC_OBSERVE}: 46 one-way asynchronous observation {@code void}
+ *   <li>{@link DispatchMode#ASYNC_OBSERVE}: 50 one-way asynchronous observation {@code void}
  *       hooks dispatched with slow-delivery and failure telemetry metadata.</li>
  * </ul>
  */
