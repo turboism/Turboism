@@ -31,7 +31,7 @@
       "max_matches": 1,
       "rationale": "Deadline-bounded wait in awaitGlUploadIdle for active GL texture uploads to complete."
     },
-    "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/warpdeform/SubtreeParallelExecutor.java": {
+    "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/warpdeform/support/SubtreeParallelExecutor.java": {
       "category": "runtime-infrastructure",
       "max_matches": 2,
       "rationale": "Bounded worker park and completion wait in parallel warp-deformer subtree evaluation."
