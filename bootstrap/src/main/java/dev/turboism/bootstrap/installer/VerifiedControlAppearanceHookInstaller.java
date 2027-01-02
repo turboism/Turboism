@@ -4,9 +4,11 @@ import dev.turboism.adapter.cubism.bytecode.ui.DeformerControlRowRendererMethodT
 import dev.turboism.adapter.cubism.bytecode.ui.DeformerTreeRendererMethodTransformer;
 import dev.turboism.adapter.cubism.bytecode.ui.ParameterRowMethodTransformer;
 import dev.turboism.adapter.cubism.bytecode.ui.PartTreeRendererMethodTransformer;
-import dev.turboism.bootstrap.HookInstallSession;
+import dev.turboism.bootstrap.InstallContext;
 import dev.turboism.bootstrap.LoadedClassIndex;
 import dev.turboism.bootstrap.VerifiedHookInstallerSupport;
+import dev.turboism.bootstrap.VerifiedInstall;
+import dev.turboism.bootstrap.WeaveSpec;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.ui.appearance.control.DeformerControlRowAppearanceProvider;
@@ -29,11 +31,13 @@ import java.util.Set;
 public final class VerifiedControlAppearanceHookInstaller implements AutoCloseable {
     private static final String PREFIX = "cubism.ui-control-appearance.";
 
-    private final HookInstallSession session;
+    private final WeaveSpec<String> spec;
+    private final InstallContext context;
     private final NativeDeformerTreeAppearanceBridge.Selectors deformerTreeSelectors;
     private final NativeDeformerControlRowAppearanceBridge.Selectors deformerControlSelectors;
     private final NativeParameterAppearanceBridge.Selectors parameterSelectors;
     private final NativePartTreeAppearanceBridge.Selectors partSelectors;
+    private VerifiedInstall<String> handle;
     private boolean bound;
 
     private VerifiedControlAppearanceHookInstaller(
@@ -54,15 +58,24 @@ public final class VerifiedControlAppearanceHookInstaller implements AutoCloseab
         this.deformerControlSelectors = Objects.requireNonNull(deformerControlSelectors, "deformerControlSelectors");
         this.parameterSelectors = Objects.requireNonNull(parameterSelectors, "parameterSelectors");
         this.partSelectors = Objects.requireNonNull(partSelectors, "partSelectors");
-        this.session = HookInstallSession.builder(instrumentation, hostClassLoader, Set.copyOf(targetClassNames))
-                .loadedClasses(loadedClasses)
-                .transformers(transformers)
-                .bridge(
-                        coordinator != null ? () -> bind(hostGeneration, coordinator) : () -> {},
-                        this::uninstallBridges)
-                .restorePolicy(HookInstallSession.RestorePolicy.BEST_EFFORT_AFTER_BRIDGE_UNINSTALL)
-                .useSnapshotOnRestore()
-                .build();
+        final List<ClassFileTransformer> fixedTransformers = List.copyOf(transformers);
+        this.spec = WeaveSpec.forLazyTargets(
+                "cubism.ui-control-appearance",
+                "control appearance",
+                Set.copyOf(targetClassNames),
+                () -> fixedTransformers,
+                coordinator != null ? () -> bind(hostGeneration, coordinator) : () -> {},
+                this::uninstallBridges,
+                null,
+                WeaveSpec.Options.builder()
+                        .restorePolicy(WeaveSpec.RestorePolicy.BEST_EFFORT_AFTER_BRIDGE_UNINSTALL)
+                        .restoreObservedTargetsOnClose(true)
+                        .useSnapshotOnRestore(true)
+                        .lenientRemoval(true)
+                        .checkModifiableOnRestore(false)
+                        .retransformUnavailableMessage("Class retransformation is unavailable.")
+                        .build());
+        this.context = InstallContext.withoutArtifact(instrumentation, hostClassLoader, loadedClasses);
     }
 
     /**
@@ -307,13 +320,23 @@ public final class VerifiedControlAppearanceHookInstaller implements AutoCloseab
      * Executes {@code install}.
      * @throws Exception if the operation fails
      */
-    public void install() throws Exception {
-        session.install();
+    public synchronized void install() throws Exception {
+        if (handle != null) {
+            return;
+        }
+        final var attempt = VerifiedInstall.install(spec, context);
+        if (attempt instanceof VerifiedInstall.Attempt.Installed<String> ok) {
+            handle = ok.hook();
+        }
     }
 
     @Override
-    public void close() {
-        session.close();
+    public synchronized void close() {
+        final VerifiedInstall<String> toClose = handle;
+        handle = null;
+        if (toClose != null) {
+            toClose.close();
+        }
     }
 
     private static ParameterRowMethodTransformer.MethodSelector method(final StaticSelector selector) {

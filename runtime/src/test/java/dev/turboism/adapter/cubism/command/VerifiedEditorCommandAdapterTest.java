@@ -364,6 +364,64 @@ class VerifiedEditorCommandAdapterTest {
     }
 
     @Test
+    void exportModelAsPngAndPsdThroughAdapterRenderOnEdtAndWriteOffEdt() throws Exception {
+        VerifiedExportCommandExecutorTest.FakeExportHost host = new VerifiedExportCommandExecutorTest.FakeExportHost();
+        host.verifyEdtResponsiveDuringWrite = true;
+        VerifiedEditorCommandAdapter adapter = new VerifiedEditorCommandAdapter(
+                host.supportResolver("5.3.05"),
+                null,
+                null,
+                null,
+                null,
+                null,
+                host.exportResolver("5.3.05"),
+                null,
+                null);
+
+        Thread callerThread = Thread.currentThread();
+        assertFalse(SwingUtilities.isEventDispatchThread(), "test must invoke adapter from a non-EDT thread");
+
+        Map<String, long[]> baseline = EdtDispatch.labelSnapshot();
+        Path pngTarget = tempDir.resolve("adapter-export.png");
+        EditorCommandResult pngResult = adapter.execute(
+                new dev.turboism.sdk.cubism.command.EditorExportModelAsPngRequest(
+                        VerifiedExportCommandExecutorTest.writeHandle("adapter-export.png"),
+                        EditorOverwritePolicy.REPLACE_EXISTING,
+                        512,
+                        512),
+                pngTarget);
+
+        assertEquals(EditorCommandResult.Status.EXECUTED, pngResult.status());
+        assertEquals(Boolean.TRUE, host.lastPngRenderOnEdt.get(), "PNG render must run on EDT");
+        assertEquals(Boolean.FALSE, host.lastPngWriteOnEdt.get(), "PNG write must run off EDT");
+        assertEquals(callerThread, host.lastPngWriteThread.get(), "PNG write must run on caller thread");
+        assertTrue(host.edtResponsiveDuringPngWrite.get(), "EDT must stay responsive during PNG write");
+        assertEquals(
+                1L,
+                dispatchedSince(baseline, VerifiedExportCommandExecutor.EXPORT_PNG_RENDER_LABEL),
+                "PNG render must hop to EDT from caller thread without outer adapter EDT wrapper");
+
+        Path psdTarget = tempDir.resolve("adapter-export.psd");
+        EditorCommandResult psdResult = adapter.execute(
+                new dev.turboism.sdk.cubism.command.EditorExportModelAsPsdRequest(
+                        VerifiedExportCommandExecutorTest.writeHandle("adapter-export.psd"),
+                        EditorOverwritePolicy.REPLACE_EXISTING,
+                        512,
+                        512),
+                psdTarget);
+
+        assertEquals(EditorCommandResult.Status.EXECUTED, psdResult.status());
+        assertEquals(Boolean.TRUE, host.lastPsdRenderOnEdt.get(), "PSD render must run on EDT");
+        assertEquals(Boolean.FALSE, host.lastPsdWriteOnEdt.get(), "PSD write must run off EDT");
+        assertEquals(callerThread, host.lastPsdWriteThread.get(), "PSD write must run on caller thread");
+        assertTrue(host.edtResponsiveDuringPsdWrite.get(), "EDT must stay responsive during PSD write");
+        assertEquals(
+                1L,
+                dispatchedSince(baseline, VerifiedExportCommandExecutor.EXPORT_PSD_RENDER_LABEL),
+                "PSD render must hop to EDT from caller thread without outer adapter EDT wrapper");
+    }
+
+    @Test
     void exportCollectedAnimationFailsClosedOnUnreviewedCubismVersion() throws Exception {
         Path workDir = tempDir.resolve("collected-unreviewed");
         Files.createDirectories(workDir);

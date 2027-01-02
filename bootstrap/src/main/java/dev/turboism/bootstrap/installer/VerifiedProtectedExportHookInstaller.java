@@ -1,13 +1,17 @@
 package dev.turboism.bootstrap.installer;
 
 import dev.turboism.adapter.cubism.bytecode.export.ProtectedExportChooserRedirectTransformer;
-import dev.turboism.bootstrap.HookInstallSession;
+import dev.turboism.bootstrap.InstallContext;
 import dev.turboism.bootstrap.LoadedClassIndex;
 import dev.turboism.bootstrap.VerifiedHookInstallerSupport;
+import dev.turboism.bootstrap.VerifiedInstall;
+import dev.turboism.bootstrap.WeaveSpec;
+import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.exportsettings.host.ProtectedExportChooserProfile;
 import dev.turboism.mapping.verification.StaticSelector;
 import java.lang.instrument.Instrumentation;
 import java.lang.reflect.Modifier;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
@@ -20,7 +24,9 @@ import java.util.Set;
  * callback passes every pick through unchanged, so native export stays byte-identical.</p>
  */
 public final class VerifiedProtectedExportHookInstaller implements AutoCloseable {
-    private final HookInstallSession session;
+    private final WeaveSpec<String> spec;
+    private final InstallContext context;
+    private VerifiedInstall<String> handle;
 
     /**
      * Creates a new {@code VerifiedProtectedExportHookInstaller} instance.
@@ -82,11 +88,22 @@ public final class VerifiedProtectedExportHookInstaller implements AutoCloseable
                 gatedChooser.memberName(),
                 gatedChooser.descriptor(),
                 hostClassLoader);
-        this.session = HookInstallSession.builder(instrumentation, hostClassLoader, Set.of(targetClassName))
-                .loadedClasses(loadedClasses)
-                .transformer(transformer)
-                .restorePolicy(HookInstallSession.RestorePolicy.BEST_EFFORT_AFTER_BRIDGE_UNINSTALL)
-                .build();
+        this.spec = WeaveSpec.forLazyTargets(
+                "cubism.protected-export",
+                "protected export",
+                Set.of(targetClassName),
+                () -> List.of(transformer),
+                null,
+                null,
+                null,
+                WeaveSpec.Options.builder()
+                        .restorePolicy(WeaveSpec.RestorePolicy.BEST_EFFORT_AFTER_BRIDGE_UNINSTALL)
+                        .restoreObservedTargetsOnClose(true)
+                        .lenientRemoval(true)
+                        .checkModifiableOnRestore(false)
+                        .retransformUnavailableMessage("Class retransformation is unavailable.")
+                        .build());
+        this.context = InstallContext.withoutArtifact(instrumentation, hostClassLoader, loadedClasses);
     }
 
     /**
@@ -193,12 +210,29 @@ public final class VerifiedProtectedExportHookInstaller implements AutoCloseable
      *
      * @return {@code true} only when the exporter bytes carry the redirect seam afterwards
      */
-    public boolean install() {
-        return session.installQuietly();
+    public synchronized boolean install() {
+        if (handle != null) {
+            return true;
+        }
+        try {
+            final var attempt = VerifiedInstall.install(spec, context);
+            if (attempt instanceof VerifiedInstall.Attempt.Installed<String> ok) {
+                handle = ok.hook();
+                return true;
+            }
+            return false;
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            return false;
+        }
     }
 
     @Override
-    public void close() {
-        session.close();
+    public synchronized void close() {
+        final VerifiedInstall<String> toClose = handle;
+        handle = null;
+        if (toClose != null) {
+            toClose.close();
+        }
     }
 }
