@@ -895,6 +895,46 @@ class JavaSourceScanTest {
                                 "}"))));
     }
 
+    @Test
+    void flagsPluginAwtEventListenersInPluginMainSources() {
+        List<String> violations = JavaSourceScan.rawPluginAwtEventListeners(source(
+                "import java.awt.AWTEvent;",
+                "import java.awt.Toolkit;",
+                "class BadPlugin {",
+                "    void enable() {",
+                "        Toolkit.getDefaultToolkit().addAWTEventListener(e -> {}, AWTEvent.MOUSE_EVENT_MASK);",
+                "        Toolkit tk = Toolkit.getDefaultToolkit();",
+                "        tk.addAWTEventListener(e -> {}, AWTEvent.KEY_EVENT_MASK);",
+                "    }",
+                "}"));
+        assertEquals(
+                List.of(
+                        "Forbidden global AWTEventListener registration in " + FIXTURE + ":5: "
+                                + "use SDK events or runtime-managed capability services instead of Toolkit.addAWTEventListener",
+                        "Forbidden global AWTEventListener registration in " + FIXTURE + ":7: "
+                                + "use SDK events or runtime-managed capability services instead of Toolkit.addAWTEventListener"),
+                violations);
+
+        assertEquals(
+                List.of(),
+                JavaSourceScan.rawPluginAwtEventListeners(source(
+                        "class GoodPlugin {",
+                        "    void doc() {",
+                        "        // Toolkit.getDefaultToolkit().addAWTEventListener(e -> {}, 1L);",
+                        "        String msg = \"addAWTEventListener\";",
+                        "    }",
+                        "}")));
+
+        assertEquals(
+                List.of(),
+                JavaSourceScan.rawPluginAwtEventListeners(new JavaSourceScan.SourceFile(
+                        "runtime/src/main/java/dev/turboism/ui/host/SharedHostReadinessObserver.java",
+                        List.of(
+                                "class SharedHostReadinessObserver {",
+                                "    void mount() { Toolkit.getDefaultToolkit().addAWTEventListener(e -> {}, 1L); }",
+                                "}"))));
+    }
+
     private static JavaSourceScan.SourceFile source(String... lines) {
         return new JavaSourceScan.SourceFile(FIXTURE, List.of(lines));
     }

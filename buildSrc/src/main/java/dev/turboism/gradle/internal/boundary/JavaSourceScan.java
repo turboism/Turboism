@@ -882,6 +882,19 @@ public final class JavaSourceScan {
     }
 
     /**
+     * Rejects global {@code Toolkit.getDefaultToolkit().addAWTEventListener(...)} registrations in
+     * first-party plugin main sources so plugins consume SDK events or runtime-managed channels.
+     *
+     * <p>Comments and string literals are stripped first.
+     *
+     * @param file a source file already read from disk
+     * @return one message per forbidden {@code addAWTEventListener} call, in source order
+     */
+    public static List<String> rawPluginAwtEventListeners(SourceFile file) {
+        return PluginSharedUtilityScan.rawPluginAwtEventListeners(file);
+    }
+
+    /**
      * Blanks out {@code //} line comments, block comments and string/char literals, preserving
      * newlines and every other character position.
      *

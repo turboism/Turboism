@@ -767,7 +767,7 @@
         "cubism/textureatlas/RuntimeTextureAtlasEditorSession.java": 1140,
         "cubism/textureatlas/VerifiedTextureAtlasLayoutProviderEngine.java": 1075,
         "cubism/warpalt/NativeArtMeshSymmetryBridge.java": 1374,
-        "cubism/warpalt/NativeWarpAltMirrorBridge.java": 1411,
+        "cubism/warpalt/NativeWarpAltMirrorBridge.java": 1410,
         "cubism/workspace/PreviewCaptureHostOperations.java": 1231,
         "host/VerifiedHostAdapterConnector.java": 1478
       }
@@ -841,7 +841,7 @@
     "task": { },
     "ui": {
       "legacyFileLimits": {
-        "RuntimeUiHostCapabilityService.java": 1562,
+        "RuntimeUiHostCapabilityService.java": 1550,
         "panel/SharedComponentPortal.java": 1634,
         "panel/SwingPanelViewRenderer.java": 1485,
         "table/SceneTableHostOperations.java": 1585,

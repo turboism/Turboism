@@ -331,6 +331,8 @@ public abstract class CheckPluginBoundariesTask extends AbstractBoundaryCheckTas
                                         rel, Files.readAllLines(filePath, StandardCharsets.UTF_8));
                                 JavaSourceScan.rawPluginEscapeKeyStrokes(source).forEach(state::reject);
                                 JavaSourceScan.rawPluginRecursiveDeletes(source).forEach(state::reject);
+                                JavaSourceScan.rawPluginAwtEventListeners(source)
+                                        .forEach(state::reject);
                             } catch (IOException failure) {
                                 throw new UncheckedIOException(failure);
                             }

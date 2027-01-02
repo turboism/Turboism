@@ -504,6 +504,7 @@ public abstract class CheckModuleBoundariesTask extends AbstractBoundaryCheckTas
         if (runPluginSharedUtilities) {
             JavaSourceScan.rawPluginEscapeKeyStrokes(source).forEach(state::reject);
             JavaSourceScan.rawPluginRecursiveDeletes(source).forEach(state::reject);
+            JavaSourceScan.rawPluginAwtEventListeners(source).forEach(state::reject);
         }
         if (runRuntimeBoundaries) {
             JavaSourceScan.rawEdtDispatchCalls(source).forEach(state::reject);
