@@ -19,7 +19,7 @@ concurrency:
 jobs:
   dev-check:
     name: devCheck
-    runs-on: ${{ github.event_name == 'merge_group' && fromJSON('["self-hosted", "linux", "x64", "tw-ci"]') || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
       ORG_GRADLE_PROJECT_runtimeTestForks: '2'
@@ -152,13 +152,13 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # Host table 21-JAR verification runs on merge queue and main (plus release.yml),
-  # keeping pull requests on one runner while devCheck enforces offline sidecar integrity.
+  # Host table 21-JAR verification runs on main pushes (plus release.yml),
+  # keeping PRs and merge_group off the 2-slot tw-ci pool while devCheck enforces sidecar integrity.
   host-table-jar-verification:
     name: Host table JAR verification
     if: >-
       github.repository == 'turboism/Turboism' &&
-      (github.event_name == 'push' || github.event_name == 'merge_group')
+      github.event_name == 'push'
     uses: ./.github/workflows/host-table-jar-verification.yml
     secrets: inherit
     with:
