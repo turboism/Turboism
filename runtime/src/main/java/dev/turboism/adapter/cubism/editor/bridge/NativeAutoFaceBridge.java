@@ -6,6 +6,7 @@ import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
+import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.id.DeformerId;
@@ -22,6 +23,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -52,6 +54,12 @@ public final class NativeAutoFaceBridge {
     private static final String DEFORMER_OPERATION_ID = "cubism.model.auto-face.create-deformers";
     private static final String DEFORMER_ACTION_NAME = "Turboism: Auto-Create Facial Deformers";
     private static final String DEFORMER_REFUSAL_LABEL = "AutoFace.createDeformers";
+    private static final Set<EditorRefreshRequirement> DEFORMER_REFRESH_REQUIREMENTS = EnumSet.of(
+            EditorRefreshRequirement.MODEL_INSTANCES,
+            EditorRefreshRequirement.DEFORMER_PALETTE,
+            EditorRefreshRequirement.PART_PALETTE,
+            EditorRefreshRequirement.CANVAS,
+            EditorRefreshRequirement.MARK_DIRTY);
 
     private static final String MOTION_WRITE_LABEL = "Auto-generate facial motion";
     private static final String MOTION_OPERATION_ID = "cubism.model.auto-face.generate-motion";
@@ -201,20 +209,17 @@ public final class NativeAutoFaceBridge {
                     .apply(EditorAuthoringWrite.of(DEFORMER_OPERATION_ID, DEFORMER_ACTION_NAME)
                             .subject(subjectId)
                             .refusalLabel(DEFORMER_REFUSAL_LABEL)
-                            .admit((edit, transactionLabel) -> authoringRuntime.admitSimpleUndo(
-                                    edit,
-                                    transactionLabel,
-                                    modelSource,
-                                    () -> NativeExtensionBridgeSupport.refreshModel(resolver, modelSource)))
-                            .mutate(() -> {
-                                NativeExtensionBridgeSupport.withHandles(
-                                        resolver,
-                                        h -> h.autoFaceDeformerCreatorRun().invoke(creator));
+                            .admit((edit, transactionLabel) -> {
+                                applyDeformerSlotsIntoEdit(resolver, creator, edit);
                                 NativeExtensionBridgeSupport.refreshModel(resolver, modelSource);
                             })
+                            .mutate(() -> {})
                             .verifyApplied(() -> verifyDeformersCreated(resolver, model, beforeDeformerGuids))
-                            .refresh(PhysicsAuthoringRuntime.PHYSICS_REFRESH_REQUIREMENTS)
-                            .afterCommit(() -> authoringRuntime.notifyCommitted(subjectId, DEFORMER_ACTION_NAME))
+                            .refresh(DEFORMER_REFRESH_REQUIREMENTS)
+                            .afterCommit(() -> {
+                                invokeDeformerPostCommitCallback(resolver);
+                                authoringRuntime.notifyCommitted(subjectId, DEFORMER_ACTION_NAME);
+                            })
                             .build());
             modelGuard.requireCurrent(identity, model);
             return null;
@@ -442,6 +447,36 @@ public final class NativeAutoFaceBridge {
                             .build());
             modelGuard.requireCurrent(identity, model);
             return readLiveSliderState(resolver, session);
+        });
+    }
+
+    private static void applyDeformerSlotsIntoEdit(
+            final VerifiedMemberResolver resolver, final Object creator, final Object edit) {
+        NativeExtensionBridgeSupport.withHandles(resolver, h -> {
+            final Object rawSlots = h.autoFaceDeformerSlotValues().invokeStatic();
+            if (!(rawSlots instanceof Object[] slots) || slots.length == 0) {
+                throw new IllegalStateException("Native AutoFace deformer slots are unavailable.");
+            }
+            for (final Object nativeSlot : slots) {
+                h.autoFaceDeformerCreatorApplySlot().invoke(creator, nativeSlot, edit);
+            }
+            final Object undoListener = h.autoFaceDeformerUndoListenerCreate().construct(creator);
+            h.undoAddFunctionListener().invoke(edit, undoListener);
+            return null;
+        });
+    }
+
+    private static void invokeDeformerPostCommitCallback(final VerifiedMemberResolver resolver) {
+        NativeExtensionBridgeSupport.withHandles(resolver, h -> {
+            final var callbackField = h.autoFaceDeformerPostCommitCallback();
+            final var callbackInvoke = h.autoFaceDeformerPostCommitInvoke();
+            if (callbackField != null && callbackInvoke != null) {
+                final Object callback = callbackField.readStatic();
+                if (callback != null) {
+                    callbackInvoke.invoke(callback, (Object) null);
+                }
+            }
+            return null;
         });
     }
 
