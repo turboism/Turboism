@@ -1,28 +1,6 @@
 {
   "family": "ow-motion",
-  "releases": [
-    "5.0.00",
-    "5.0.01",
-    "5.0.02",
-    "5.0.03",
-    "5.0.04",
-    "5.0.05",
-    "5.0.06",
-    "5.1.00",
-    "5.1.01",
-    "5.1.02",
-    "5.1.03",
-    "5.2.00",
-    "5.2.01",
-    "5.2.02",
-    "5.2.03",
-    "5.3.00",
-    "5.3.01",
-    "5.3.02",
-    "5.3.03",
-    "5.3.04",
-    "5.3.05"
-  ],
+  "releases": "5.0.00-",
   "templates": [
     {
       "annotations": {
@@ -52,19 +30,19 @@
   "entries": {
     "ow.motion.event-message.class": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "ow.motion.project.class": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "ow.motion.setting.class": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
@@ -82,26 +60,26 @@
     ],
     "ow.motion.v2.app-project.class": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 0
       }
     ],
     "ow.motion.v2.group-widget.class": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 0
       }
     ],
     "ow.motion.v2.tree.class": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 0
       }
     ]
   },
   "envelopes": [
     {
-      "versions": "5.0.00-5.3.05",
+      "versions": "5.0.00-",
       "value": {
         "cubismVersion": "${version}",
         "format": "turboism.mapping.pack",

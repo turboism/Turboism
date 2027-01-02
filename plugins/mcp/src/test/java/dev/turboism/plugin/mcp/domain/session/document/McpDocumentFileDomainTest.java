@@ -1611,6 +1611,81 @@ class McpDocumentFileDomainTest {
     }
 
     @Test
+    void motionExportAndImportDispatchOffUiThreadWhileValidatingSnapshotOnUiThread() {
+        for (boolean isExport : List.of(true, false)) {
+            var f = new Fixture();
+            f.command = isExport ? EditorFileCommand.EXPORT_MOTION : EditorFileCommand.IMPORT_MOTION;
+            f.commandId = f.command.id();
+            var toolName = isExport ? McpDocumentFileDomain.EXPORT_MOTION : McpDocumentFileDomain.IMPORT_MOTION;
+
+            var uiRuns = new java.util.concurrent.atomic.AtomicInteger();
+            var onUiThread = new java.util.concurrent.atomic.AtomicBoolean();
+            var isAvailableOnUi = new java.util.concurrent.atomic.AtomicReference<Boolean>();
+            var executeOnUi = new java.util.concurrent.atomic.AtomicReference<Boolean>();
+            var stateReadbackOnUi = new java.util.concurrent.atomic.AtomicReference<Boolean>();
+            var trackingExecution = new McpExecutionBridge(new UiScheduler() {
+                @Override
+                public Registration runOnUiThread(Runnable work) {
+                    uiRuns.incrementAndGet();
+                    onUiThread.set(true);
+                    try {
+                        work.run();
+                    } finally {
+                        onUiThread.set(false);
+                    }
+                    return () -> {};
+                }
+
+                @Override
+                public Registration runOnUiThreadLater(Runnable work, Duration delay) {
+                    throw new AssertionError();
+                }
+            });
+
+            f.onAvailable = () -> isAvailableOnUi.set(onUiThread.get());
+            f.onNative = () -> executeOnUi.set(onUiThread.get());
+            var trackingTools = new McpDocumentFileDomain(
+                            f.commands,
+                            f.grants.domain,
+                            trackingExecution,
+                            () -> {
+                                stateReadbackOnUi.set(onUiThread.get());
+                                return f.state;
+                            },
+                            f.documents)
+                    .tools();
+
+            assertEquals(
+                    McpExecutionAffinity.DIRECT,
+                    trackingTools.registration(toolName).affinity(),
+                    toolName + " must declare DIRECT execution affinity");
+
+            var args = new LinkedHashMap<String, Object>();
+            args.put("operationId", isExport ? "exp-motion-off-edt" : "imp-motion-off-edt");
+            args.put("grantId", f.grant(isExport ? UserFileMode.WRITE : UserFileMode.READ, List.of("json")));
+            args.put("documentSnapshotId", f.snapshotId());
+            if (isExport) {
+                args.put("overwritePolicy", "REJECT_EXISTING");
+            }
+            @SuppressWarnings("unchecked")
+            var out = (Map<String, Object>)
+                    McpRequestRegistry.inSession(f.session, () -> trackingTools.call(toolName, args))
+                            .get("structuredContent");
+
+            assertEquals("EXECUTED", out.get("outcome"), out.toString());
+            assertEquals(1, f.saves);
+            assertEquals(Boolean.TRUE, isAvailableOnUi.get(), toolName + " availability check must run on UI thread");
+            assertEquals(Boolean.FALSE, executeOnUi.get(), toolName + " commands.execute must run off UI thread");
+            assertEquals(
+                    Boolean.TRUE, stateReadbackOnUi.get(), toolName + " post-execute readback must run on UI thread");
+            assertEquals(
+                    3,
+                    uiRuns.get(),
+                    toolName + " expected exactly 3 short UI-thread hops (pre-check, re-check, readback)");
+        }
+    }
+
+    @Test
     void openAndImportPsdUseDirectAffinityDispatchOffUiThreadAndEnforceCapacityOnUiThread() {
         for (String toolName : List.of(McpDocumentFileDomain.OPEN, McpDocumentFileDomain.IMPORT_PSD)) {
             var f = new Fixture();

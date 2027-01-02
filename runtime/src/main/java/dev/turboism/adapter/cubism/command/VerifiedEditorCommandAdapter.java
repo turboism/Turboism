@@ -803,7 +803,7 @@ public final class VerifiedEditorCommandAdapter
     @Override
     public EditorCommandResult execute(final ResolvedEditorFileCommand command) {
         Objects.requireNonNull(command, "command");
-        // File commands bind the dedicated file-command record so save/open work without top-menu selectors.
+        // File commands bind the dedicated file-command record, so save/open work without top-menu selectors.
         final VerifiedMemberResolver fileResolver = fileCommandResolver != null ? fileCommandResolver : resolver;
         if (fileResolver == null)
             return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.commandId());
@@ -813,12 +813,12 @@ public final class VerifiedEditorCommandAdapter
         try {
             final VerifiedTypedEditorCommandOperations operations =
                     fileCommandResolver != null ? typedFileCommandOperations() : typedOperations();
-            if (operations == null) {
+            if (operations == null)
                 return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.commandId());
-            }
             if (command.command() == EditorFileCommand.OPEN
                     || command.command() == EditorFileCommand.REIMPORT_PSD
                     || command.command() == EditorFileCommand.IMPORT_MOTION
+                    || command.command() == EditorFileCommand.EXPORT_MOTION
                     || command.command() == EditorFileCommand.EXPORT_MODEL_PART_PACKAGE
                     || command.command() == EditorFileCommand.IMPORT_MODEL_PART_PACKAGE
                     || command.command() == EditorFileCommand.EXPORT_PNG_SEQUENCE

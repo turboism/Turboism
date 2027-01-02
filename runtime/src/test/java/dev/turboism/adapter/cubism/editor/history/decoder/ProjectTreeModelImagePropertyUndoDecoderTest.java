@@ -15,6 +15,7 @@ import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryGroup;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -141,15 +142,21 @@ final class ProjectTreeModelImagePropertyUndoDecoderTest {
         assertEquals("ART_MESH", tipDetail.targets().get(0).type());
         assertEquals(Optional.of("ArtMesh1"), tipDetail.targets().get(0).id());
         assertEquals(Optional.of("visible"), tipDetail.changes().get(0).property());
-        assertEquals(Optional.of("true"), tipDetail.changes().get(0).before());
-        assertEquals(Optional.of("false"), tipDetail.changes().get(0).after());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeBoolean(true)),
+                tipDetail.changes().get(0).before());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeBoolean(false)),
+                tipDetail.changes().get(0).after());
 
         final NativeHistoryDecodeResult nonTipResult = registry.decode(resolver, entry, "Set Visible", false);
         assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, nonTipResult.outcome());
         final HistoryEntryDetail nonTipDetail = nonTipResult.detail().orElseThrow();
         assertEquals(HistoryAction.DetailLevel.PARTIAL, nonTipDetail.detailLevel());
         assertEquals(Optional.of(POST_STATE_UNAVAILABLE), nonTipDetail.degradationCode());
-        assertEquals(Optional.of("true"), nonTipDetail.changes().get(0).before());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeBoolean(true)),
+                nonTipDetail.changes().get(0).before());
         assertEquals(Optional.empty(), nonTipDetail.changes().get(0).after());
     }
 
