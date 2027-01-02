@@ -648,7 +648,7 @@
       "legacyFileLimits": {
         "HostVerificationEvidence.java": 1022,
         "cubism/backup/AutoBackupCoordinator.java": 1171,
-        "cubism/command/VerifiedEditorCommandAdapter.java": 1027,
+        "cubism/command/VerifiedEditorCommandAdapter.java": 1007,
         "cubism/command/VerifiedEditorFileCommandOperations.java": 1053,
         "cubism/command/VerifiedMediaExportCommandExecutor.java": 1110,
         "cubism/command/VerifiedSnapshotCommandExecutor.java": 1241,
