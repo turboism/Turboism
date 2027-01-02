@@ -485,6 +485,302 @@ class SkinningWeightTransferTest {
         assertEquals(0, scene.transactionCount());
     }
 
+    @Test
+    void transferPlanOpensSingleReadScopeCachesGlueBindingsAndAvoidsPartnerAuthoringSnapshots() {
+        final FakeScene scene = new FakeScene();
+        final ArtMeshGeometry srcGeom = quad(0.0F, 0.0F, 1.0F, 1.0F);
+        final ArtMeshGeometry dstGeom = quad(0.0F, 0.0F, 1.0F, 1.0F);
+        final ArtMeshGeometry partnerGeom = quad(0.0F, 0.0F, 1.0F, 1.0F);
+        scene.addMesh("SrcMesh", srcGeom, srcGeom);
+        scene.addMesh("DstMesh", dstGeom, dstGeom);
+        scene.addMesh("BoneShared", partnerGeom, partnerGeom);
+        scene.addMesh("BoneUnique", partnerGeom, partnerGeom);
+
+        // Two routes share BoneShared as partner, one route uses BoneUnique, and one route uses SrcMesh itself.
+        scene.addGlue(
+                "GlueSrc1",
+                "SrcMesh",
+                "BoneShared",
+                List.of(new GlueVertexBinding(0, 0, 0.6F, 0.4F), new GlueVertexBinding(1, 1, 0.6F, 0.4F)));
+        scene.addGlue(
+                "GlueSrc2",
+                "SrcMesh",
+                "BoneShared",
+                List.of(new GlueVertexBinding(0, 0, 0.25F, 0.75F), new GlueVertexBinding(1, 1, 0.25F, 0.75F)));
+        scene.addGlue(
+                "GlueSrc3",
+                "SrcMesh",
+                "BoneUnique",
+                List.of(new GlueVertexBinding(0, 0, 0.15F, 0.85F), new GlueVertexBinding(1, 1, 0.15F, 0.85F)));
+        scene.addGlue("GlueDst1", "DstMesh", "BoneShared", List.of(new GlueVertexBinding(3, 3, 0.9F, 0.1F)));
+        scene.addGlue("GlueDst2", "DstMesh", "BoneShared", List.of(new GlueVertexBinding(3, 3, 0.8F, 0.2F)));
+        scene.addGlue("GlueDst3", "DstMesh", "BoneUnique", List.of(new GlueVertexBinding(3, 3, 0.7F, 0.3F)));
+        scene.addGlue("GlueDstToSrc", "DstMesh", "SrcMesh", List.of(new GlueVertexBinding(3, 3, 0.5F, 0.5F)));
+
+        final SkinningWeightTransferService service =
+                SkinningWeightTransferService.forModel(scene.model(), scene.transactions());
+        final WeightTransferRequest request = new WeightTransferRequest(
+                "SrcMesh",
+                "DstMesh",
+                TransferMode.INTERPOLATE,
+                GeometrySpace.SOURCE,
+                0.0F,
+                Optional.empty(),
+                Map.of(
+                        "GlueSrc1", "GlueDst1",
+                        "GlueSrc2", "GlueDst2",
+                        "GlueSrc3", "GlueDst3"),
+                List.of(),
+                List.of(0, 1),
+                false,
+                Optional.empty());
+
+        scene.resetReadCounters();
+        final WeightTransferPreview preview = service.previewWeightTransfer(request);
+        assertEquals(2, preview.matchedVertices());
+        assertEquals(0, preview.unmatchedVertices());
+        assertEquals(List.of("GlueDst1", "GlueDst2", "GlueDst3"), preview.affectedGlueIds());
+        assertEquals(1, scene.openReadScopeCalls());
+        assertEquals(1, scene.closeReadScopeCalls());
+        assertEquals(0, scene.activeReadScopes());
+        assertEquals(1, scene.drawable("SrcMesh").authoringSnapshotCalls());
+        assertEquals(0, scene.drawable("SrcMesh").geometryCalls());
+        assertEquals(1, scene.drawable("DstMesh").authoringSnapshotCalls());
+        assertEquals(0, scene.drawable("DstMesh").geometryCalls());
+        assertEquals(0, scene.drawable("BoneShared").authoringSnapshotCalls());
+        assertEquals(1, scene.drawable("BoneShared").geometryCalls());
+        assertEquals(0, scene.drawable("BoneUnique").authoringSnapshotCalls());
+        assertEquals(1, scene.drawable("BoneUnique").geometryCalls());
+        for (final String glueId : List.of("GlueSrc1", "GlueSrc2", "GlueSrc3", "GlueDst1", "GlueDst2", "GlueDst3")) {
+            assertEquals(1, scene.glue(glueId).vertexBindingsCalls(), "Expected 1 vertexBindings() read for " + glueId);
+        }
+        assertEquals(0, scene.glue("GlueDstToSrc").vertexBindingsCalls());
+
+        // Also verify a partner equal to sourceArtMeshId reuses the pre-populated vertex count cache.
+        scene.resetReadCounters();
+        final WeightTransferPreview sourcePartnerPreview = service.previewWeightTransfer(new WeightTransferRequest(
+                "SrcMesh",
+                "DstMesh",
+                TransferMode.TOPOLOGY,
+                GeometrySpace.SOURCE,
+                0.0F,
+                Optional.empty(),
+                Map.of("GlueSrc1", "GlueDstToSrc"),
+                List.of(),
+                List.of(0),
+                false,
+                Optional.empty()));
+        assertEquals(1, sourcePartnerPreview.matchedVertices());
+        assertEquals(1, scene.drawable("SrcMesh").authoringSnapshotCalls());
+        assertEquals(0, scene.drawable("SrcMesh").geometryCalls());
+        assertEquals(1, scene.drawable("DstMesh").authoringSnapshotCalls());
+        assertEquals(0, scene.drawable("DstMesh").geometryCalls());
+        assertEquals(1, scene.glue("GlueSrc1").vertexBindingsCalls());
+        assertEquals(1, scene.glue("GlueDstToSrc").vertexBindingsCalls());
+
+        // Also verify two routes referencing the same target GlueId still call vertexBindings() at most once.
+        scene.resetReadCounters();
+        service.previewWeightTransfer(new WeightTransferRequest(
+                "SrcMesh",
+                "DstMesh",
+                TransferMode.TOPOLOGY,
+                GeometrySpace.SOURCE,
+                0.0F,
+                Optional.empty(),
+                Map.of("GlueSrc1", "GlueDst1", "GlueSrc2", "GlueDst1"),
+                List.of(),
+                List.of(0),
+                false,
+                Optional.empty()));
+        assertEquals(1, scene.openReadScopeCalls());
+        assertEquals(1, scene.closeReadScopeCalls());
+        assertEquals(1, scene.glue("GlueSrc1").vertexBindingsCalls());
+        assertEquals(1, scene.glue("GlueSrc2").vertexBindingsCalls());
+        assertEquals(1, scene.glue("GlueDst1").vertexBindingsCalls());
+
+        // Apply verifies ReadScope closes before AuthoringTransactionService.execute() runs and preserves untouched
+        // vertex 3 while updating selected vertices 0 and 1.
+        scene.resetReadCounters();
+        final WeightTransferApplyResult applied = service.applyWeightTransfer(request);
+        assertTrue(applied.changed());
+        assertEquals(1, scene.transactionCount());
+        assertEquals(1, scene.openReadScopeCalls());
+        assertEquals(1, scene.closeReadScopeCalls());
+        assertEquals(0, scene.activeReadScopes());
+        assertEquals(0, scene.drawable("BoneShared").authoringSnapshotCalls());
+        assertEquals(1, scene.drawable("BoneShared").geometryCalls());
+        assertEquals(0, scene.drawable("BoneUnique").authoringSnapshotCalls());
+        assertEquals(1, scene.drawable("BoneUnique").geometryCalls());
+        for (final String glueId : List.of("GlueSrc1", "GlueSrc2", "GlueSrc3", "GlueDst1", "GlueDst2", "GlueDst3")) {
+            assertEquals(1, scene.glue(glueId).vertexBindingsCalls(), "Expected 1 vertexBindings() read for " + glueId);
+        }
+
+        final Map<Integer, Float> weights1 = bindingsByVertexA(scene.glue("GlueDst1"));
+        assertEquals(0.6F, weights1.get(0), 1e-4F);
+        assertEquals(0.6F, weights1.get(1), 1e-4F);
+        assertEquals(0.9F, weights1.get(3), 1e-4F);
+        final Map<Integer, Float> weights2 = bindingsByVertexA(scene.glue("GlueDst2"));
+        assertEquals(0.25F, weights2.get(0), 1e-4F);
+        assertEquals(0.25F, weights2.get(1), 1e-4F);
+        assertEquals(0.8F, weights2.get(3), 1e-4F);
+        final Map<Integer, Float> weights3 = bindingsByVertexA(scene.glue("GlueDst3"));
+        assertEquals(0.15F, weights3.get(0), 1e-4F);
+        assertEquals(0.15F, weights3.get(1), 1e-4F);
+        assertEquals(0.7F, weights3.get(3), 1e-4F);
+    }
+
+    @Test
+    void cleanupPlanOpensSingleReadScopeAndReadsEachAttachedGlueOnce() {
+        final FakeScene scene = new FakeScene();
+        final ArtMeshGeometry geom = quad(0.0F, 0.0F, 1.0F, 1.0F);
+        scene.addMesh("Mesh", geom, geom);
+        scene.addMesh("BoneA", geom, geom);
+        scene.addMesh("BoneB", geom, geom);
+        scene.addMesh("BoneC", geom, geom);
+        scene.addMesh("OtherMesh", geom, geom);
+
+        scene.addGlue("GlueA", "Mesh", "BoneA", List.of(new GlueVertexBinding(0, 0, 0.6F, 0.4F)));
+        scene.addGlue("GlueB", "Mesh", "BoneB", List.of(new GlueVertexBinding(0, 0, 0.3F, 0.7F)));
+        scene.addGlue("GlueC", "Mesh", "BoneC", List.of(new GlueVertexBinding(0, 0, 0.05F, 0.95F)));
+        scene.addGlue("UnrelatedGlue", "OtherMesh", "BoneA", List.of(new GlueVertexBinding(0, 0, 1.0F, 0.0F)));
+
+        final SkinningWeightTransferService service =
+                SkinningWeightTransferService.forModel(scene.model(), scene.transactions());
+
+        scene.resetReadCounters();
+        final WeightCleanupResult dryRun = service.cleanupWeights(
+                new WeightCleanupRequest("Mesh", 2, 0.1F, List.of(), List.of(), EmptyVertexPolicy.KEEP_DOMINANT, true));
+        assertTrue(dryRun.changed());
+        assertEquals(1, dryRun.prunedBindingCount());
+        assertEquals(1, scene.openReadScopeCalls());
+        assertEquals(1, scene.closeReadScopeCalls());
+        assertEquals(0, scene.activeReadScopes());
+        assertEquals(0, scene.drawable("Mesh").authoringSnapshotCalls());
+        assertEquals(1, scene.drawable("Mesh").geometryCalls());
+        assertEquals(1, scene.glue("GlueA").vertexBindingsCalls());
+        assertEquals(1, scene.glue("GlueB").vertexBindingsCalls());
+        assertEquals(1, scene.glue("GlueC").vertexBindingsCalls());
+        assertEquals(0, scene.glue("UnrelatedGlue").vertexBindingsCalls());
+
+        scene.resetReadCounters();
+        final WeightCleanupResult applied = service.cleanupWeights(new WeightCleanupRequest(
+                "Mesh", 2, 0.1F, List.of(), List.of(), EmptyVertexPolicy.KEEP_DOMINANT, false));
+        assertTrue(applied.changed());
+        assertEquals(1, scene.transactionCount());
+        assertEquals(1, scene.openReadScopeCalls());
+        assertEquals(1, scene.closeReadScopeCalls());
+        assertEquals(0, scene.activeReadScopes());
+        assertEquals(1, scene.glue("GlueA").vertexBindingsCalls());
+        assertEquals(1, scene.glue("GlueB").vertexBindingsCalls());
+        assertEquals(1, scene.glue("GlueC").vertexBindingsCalls());
+        assertEquals(0, scene.glue("UnrelatedGlue").vertexBindingsCalls());
+        assertEquals(2.0F / 3.0F, bindingsByVertexA(scene.glue("GlueA")).get(0), 1e-4F);
+        assertEquals(1.0F / 3.0F, bindingsByVertexA(scene.glue("GlueB")).get(0), 1e-4F);
+        assertTrue(scene.glue("GlueC").vertexBindings().isEmpty());
+
+        // Verify ReadScope is still closed cleanly when planning throws (e.g., REJECT policy).
+        scene.resetReadCounters();
+        assertThrows(
+                EmptyVertexWeightsException.class,
+                () -> service.cleanupWeights(new WeightCleanupRequest(
+                        "Mesh", 1, 0.99F, List.of(), List.of(), EmptyVertexPolicy.REJECT, false)));
+        assertEquals(1, scene.openReadScopeCalls());
+        assertEquals(1, scene.closeReadScopeCalls());
+        assertEquals(0, scene.activeReadScopes());
+    }
+
+    @Test
+    void multiGlueTransferAndCleanupPlanBoundsHostReadCountsAndPreservesOutputs() {
+        final FakeScene scene = new FakeScene();
+        final int partnerCount = 16;
+        final int gluesPerPartner = 4;
+        final int routeCount = partnerCount * gluesPerPartner; // 64 source + 64 target = 128 glues
+
+        final ArtMeshGeometry srcGeom = quad(0.0F, 0.0F, 1.0F, 1.0F);
+        final ArtMeshGeometry dstGeom = quad(0.0F, 0.0F, 1.0F, 1.0F);
+        scene.addMesh("SrcMesh", srcGeom, srcGeom);
+        scene.addMesh("DstMesh", dstGeom, dstGeom);
+        for (int p = 0; p < partnerCount; p++) {
+            scene.addMesh("Partner_" + p, srcGeom, srcGeom);
+        }
+
+        final LinkedHashMap<String, String> glueMapping = new LinkedHashMap<>();
+        for (int r = 0; r < routeCount; r++) {
+            final String partnerId = "Partner_" + (r % partnerCount);
+            final String srcGlueId = String.format("SrcGlue_%02d", r);
+            final String dstGlueId = String.format("DstGlue_%02d", r);
+            final float w = (r < 4) ? (0.4F - r * 0.05F) : 0.01F;
+            scene.addGlue(
+                    srcGlueId,
+                    "SrcMesh",
+                    partnerId,
+                    List.of(
+                            new GlueVertexBinding(0, 0, w, 1.0F - w),
+                            new GlueVertexBinding(1, 1, w, 1.0F - w),
+                            new GlueVertexBinding(2, 2, w, 1.0F - w),
+                            new GlueVertexBinding(3, 3, w, 1.0F - w)));
+            scene.addGlue(dstGlueId, "DstMesh", partnerId, List.of());
+            glueMapping.put(srcGlueId, dstGlueId);
+        }
+
+        final SkinningWeightTransferService service =
+                SkinningWeightTransferService.forModel(scene.model(), scene.transactions());
+        final WeightTransferRequest transferRequest = new WeightTransferRequest(
+                "SrcMesh",
+                "DstMesh",
+                TransferMode.INTERPOLATE,
+                GeometrySpace.SOURCE,
+                0.0F,
+                Optional.empty(),
+                glueMapping,
+                List.of(),
+                List.of(),
+                false,
+                Optional.empty());
+
+        scene.resetReadCounters();
+        final WeightTransferPreview preview = service.previewWeightTransfer(transferRequest);
+        assertEquals(4, preview.matchedVertices());
+        assertEquals(0, preview.unmatchedVertices());
+        assertEquals(routeCount, preview.affectedGlueIds().size());
+        assertEquals(routeCount * 4, preview.updatedBindingCount());
+        assertEquals(1, scene.openReadScopeCalls());
+        assertEquals(1, scene.closeReadScopeCalls());
+        // Only source and target drawables invoke authoringSnapshot(); all 16 partners invoke authoringSnapshot() 0
+        // times and geometry() once each.
+        assertEquals(2, scene.totalAuthoringSnapshotCalls());
+        assertEquals(partnerCount, scene.totalGeometryCalls());
+        assertEquals(routeCount * 2, scene.totalVertexBindingsCalls());
+
+        scene.resetReadCounters();
+        final WeightTransferApplyResult applied = service.applyWeightTransfer(transferRequest);
+        assertTrue(applied.changed());
+        assertEquals(preview.matchedVertices(), applied.matchedVertices());
+        assertEquals(preview.updatedBindingCount(), applied.updatedBindingCount());
+        assertEquals(preview.changedWeightCount(), applied.changedWeightCount());
+        assertEquals(preview.affectedGlueIds(), applied.affectedGlueIds());
+        assertEquals(1, scene.openReadScopeCalls());
+        assertEquals(1, scene.closeReadScopeCalls());
+        assertEquals(2, scene.totalAuthoringSnapshotCalls());
+        assertEquals(partnerCount, scene.totalGeometryCalls());
+        assertEquals(routeCount * 2, scene.totalVertexBindingsCalls());
+
+        // Cleanup over DstMesh (64 attached glues) must read vertexBindings() once per attached glue (64, not 192).
+        scene.resetReadCounters();
+        final WeightCleanupResult cleanup = service.cleanupWeights(new WeightCleanupRequest(
+                "DstMesh", 4, 0.05F, List.of(), List.of(), EmptyVertexPolicy.KEEP_DOMINANT, false));
+        assertTrue(cleanup.changed());
+        assertEquals(4, cleanup.processedVertices());
+        assertEquals(4, cleanup.modifiedVertices());
+        assertEquals(routeCount * 4, cleanup.totalBindingsBefore());
+        assertEquals(4 * 4, cleanup.totalBindingsAfter());
+        assertEquals(1, scene.openReadScopeCalls());
+        assertEquals(1, scene.closeReadScopeCalls());
+        assertEquals(0, scene.totalAuthoringSnapshotCalls());
+        assertEquals(1, scene.totalGeometryCalls());
+        assertEquals(routeCount, scene.totalVertexBindingsCalls());
+    }
+
     private static ArtMeshGeometry quad(final float x0, final float y0, final float x1, final float y1) {
         return mesh(
                 List.of(new Point2(x0, y0), new Point2(x1, y0), new Point2(x1, y1), new Point2(x0, y1)),
@@ -512,6 +808,9 @@ class SkinningWeightTransferTest {
         private final LinkedHashMap<String, FakeGlue> glues = new LinkedHashMap<>();
         private final AtomicInteger txCount = new AtomicInteger();
         private final AtomicInteger createdSeq = new AtomicInteger(1);
+        private final AtomicInteger openReadScopeCalls = new AtomicInteger();
+        private final AtomicInteger closeReadScopeCalls = new AtomicInteger();
+        private final AtomicInteger activeReadScopes = new AtomicInteger();
 
         void addMesh(final String id, final ArtMeshGeometry sourceGeometry, final ArtMeshGeometry currentGeometry) {
             drawables.put(id, new FakeDrawable(id, sourceGeometry, currentGeometry));
@@ -525,6 +824,10 @@ class SkinningWeightTransferTest {
             glues.put(id, new FakeGlue(id, meshA, meshB, initialBindings));
         }
 
+        FakeDrawable drawable(final String id) {
+            return drawables.get(id);
+        }
+
         FakeGlue glue(final String id) {
             return glues.get(id);
         }
@@ -533,11 +836,62 @@ class SkinningWeightTransferTest {
             return txCount.get();
         }
 
+        int openReadScopeCalls() {
+            return openReadScopeCalls.get();
+        }
+
+        int closeReadScopeCalls() {
+            return closeReadScopeCalls.get();
+        }
+
+        int activeReadScopes() {
+            return activeReadScopes.get();
+        }
+
+        int totalAuthoringSnapshotCalls() {
+            int total = 0;
+            for (final FakeDrawable drawable : drawables.values()) {
+                total += drawable.authoringSnapshotCalls();
+            }
+            return total;
+        }
+
+        int totalGeometryCalls() {
+            int total = 0;
+            for (final FakeDrawable drawable : drawables.values()) {
+                total += drawable.geometryCalls();
+            }
+            return total;
+        }
+
+        int totalVertexBindingsCalls() {
+            int total = 0;
+            for (final FakeGlue glue : glues.values()) {
+                total += glue.vertexBindingsCalls();
+            }
+            return total;
+        }
+
+        void resetReadCounters() {
+            openReadScopeCalls.set(0);
+            closeReadScopeCalls.set(0);
+            for (final FakeDrawable drawable : drawables.values()) {
+                drawable.resetReadCounters();
+            }
+            for (final FakeGlue glue : glues.values()) {
+                glue.resetReadCounters();
+            }
+        }
+
         AuthoringTransactionService transactions() {
             return new AuthoringTransactionService() {
                 @Override
                 public <T> AuthoringTransactionResult<T> execute(
                         final AuthoringTransactionOptions options, final AuthoringTransactionWork<T> work) {
+                    assertEquals(
+                            0,
+                            activeReadScopes.get(),
+                            "CubismModel.ReadScope must be closed before opening a write transaction");
                     final int seq = txCount.incrementAndGet();
                     final T value;
                     try {
@@ -605,6 +959,14 @@ class SkinningWeightTransferTest {
                     (proxy, method, args) -> switch (method.getName()) {
                         case "drawables" -> drawableRepo;
                         case "glues" -> glueRepo;
+                        case "openReadScope" -> {
+                            openReadScopeCalls.incrementAndGet();
+                            activeReadScopes.incrementAndGet();
+                            yield (CubismModel.ReadScope) () -> {
+                                activeReadScopes.decrementAndGet();
+                                closeReadScopeCalls.incrementAndGet();
+                            };
+                        }
                         case "toString" -> "FakeCubismModel";
                         default -> throw new UnsupportedOperationException(method.getName());
                     });
@@ -615,11 +977,26 @@ class SkinningWeightTransferTest {
         private final ArtMeshId id;
         private final ArtMeshGeometry sourceGeometry;
         private final ArtMeshGeometry currentGeometry;
+        private final AtomicInteger geometryCalls = new AtomicInteger();
+        private final AtomicInteger authoringSnapshotCalls = new AtomicInteger();
 
         FakeDrawable(final String id, final ArtMeshGeometry sourceGeometry, final ArtMeshGeometry currentGeometry) {
             this.id = new ArtMeshId(id);
             this.sourceGeometry = sourceGeometry;
             this.currentGeometry = currentGeometry;
+        }
+
+        int geometryCalls() {
+            return geometryCalls.get();
+        }
+
+        int authoringSnapshotCalls() {
+            return authoringSnapshotCalls.get();
+        }
+
+        void resetReadCounters() {
+            geometryCalls.set(0);
+            authoringSnapshotCalls.set(0);
         }
 
         @Override
@@ -629,11 +1006,13 @@ class SkinningWeightTransferTest {
 
         @Override
         public ArtMeshGeometry geometry() {
+            geometryCalls.incrementAndGet();
             return currentGeometry;
         }
 
         @Override
         public ArtMeshAuthoringSnapshot authoringSnapshot() {
+            authoringSnapshotCalls.incrementAndGet();
             return new ArtMeshAuthoringSnapshot(
                     id, "guid-" + id.value(), sourceGeometry, List.of(), List.of(), List.of(), List.of());
         }
@@ -748,6 +1127,7 @@ class SkinningWeightTransferTest {
         private final ArtMeshId drawableA;
         private final ArtMeshId drawableB;
         private List<GlueVertexBinding> bindings;
+        private final AtomicInteger vertexBindingsCalls = new AtomicInteger();
 
         FakeGlue(
                 final String id,
@@ -758,6 +1138,14 @@ class SkinningWeightTransferTest {
             this.drawableA = new ArtMeshId(drawableA);
             this.drawableB = new ArtMeshId(drawableB);
             this.bindings = List.copyOf(bindings);
+        }
+
+        int vertexBindingsCalls() {
+            return vertexBindingsCalls.get();
+        }
+
+        void resetReadCounters() {
+            vertexBindingsCalls.set(0);
         }
 
         @Override
@@ -792,6 +1180,7 @@ class SkinningWeightTransferTest {
 
         @Override
         public List<GlueVertexBinding> vertexBindings() {
+            vertexBindingsCalls.incrementAndGet();
             return bindings;
         }
 

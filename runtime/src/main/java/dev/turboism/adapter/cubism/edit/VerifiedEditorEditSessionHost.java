@@ -47,8 +47,6 @@ public final class VerifiedEditorEditSessionHost implements EditorEditSessionHos
 
     private static final String COMPONENT = "edit-session";
     private static final int DIAGNOSTIC_MESSAGE_LIMIT = 160;
-    private static final String UNDO_MANAGER_ALIAS = "cubism.editor-history.document.undo-manager";
-    private static final String UNDO_REVERT_ALIAS = "cubism.editor-history.manager.revert";
     private static final String EDIT_SUBTREE_BINDING_TABLE = "edit-subtree";
     private static final String REMOVE_MORPH_CONSTRAINTS_BINDING = "morphTargetConstraintRemoveByParam";
 
@@ -408,6 +406,7 @@ public final class VerifiedEditorEditSessionHost implements EditorEditSessionHos
                                 case "cubism.editor-model.app-controller.main-frame" -> h.appControllerMainFrame();
                                 case "cubism.editor-model.app-controller.update-manager" ->
                                     h.appControllerUpdateManager();
+                                case "cubism.editor-model.art-mesh-form.positions" -> h.artMeshFormPositions();
                                 case "cubism.editor-model.art-mesh-source.alpha-composition" ->
                                     h.artMeshSourceAlphaComposition();
                                 case "cubism.editor-model.art-mesh-source.clip-guid-list" ->
@@ -580,6 +579,8 @@ public final class VerifiedEditorEditSessionHost implements EditorEditSessionHos
                                     h.parameterControllableHandlerChangeTargetDeformerGuid();
                                 case "cubism.editor-model.parameter-controllable-handler.create-undo-for-all-edit" ->
                                     h.parameterControllableHandlerCreateUndoForAllEdit();
+                                case "cubism.editor-model.parameter-controllable-source.add-extension" ->
+                                    h.parameterControllableSourceAddExtension();
                                 case "cubism.editor-model.parameter-controllable-source.extensions" ->
                                     h.parameterControllableSourceExtensions();
                                 case "cubism.editor-model.parameter-controllable-source.guid" ->
@@ -800,6 +801,8 @@ public final class VerifiedEditorEditSessionHost implements EditorEditSessionHos
                                 case "cubism.editor-model.rotation-form.create" -> h.rotationFormCreate();
                                 case "cubism.editor-model.rotation-source.create" -> h.rotationSourceCreate();
                                 case "cubism.editor-model.simple-undo.create" -> h.simpleUndoCreate();
+                                case "cubism.editor-model.warp-bezier-extension.create" ->
+                                    h.warpBezierExtensionCreate();
                                 case "cubism.editor-model.warp-form.create" -> h.warpFormCreate();
                                 case "cubism.editor-model.warp-source.create" -> h.warpSourceCreate();
                                 default ->

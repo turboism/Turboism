@@ -148,6 +148,8 @@ final class ConfigMigrationRegressionSuite {
     /** Validates v0.70.2 defaults migration across listener, OFF preset, and idempotency. */
     static void legacyOptimizationDefaultsMigration() throws Exception {
         final List<String> promotedKeys = List.of(
+                "incrementalUpdate",
+                "incrementalUpdateAffecters",
                 "mesaGlThread",
                 "meshInterpolation",
                 "shaderUniform",
@@ -330,9 +332,45 @@ final class ConfigMigrationRegressionSuite {
             deleteTree(v1OffHome);
         }
 
-        // 5. Fresh template stamps optimizationDefaultsVersion=2.
+        // 5. v2 config promotes only incrementalUpdate + incrementalUpdateAffecters and preserves other opt-outs.
+        final Path v2UpgradeHome = Files.createTempDirectory("listener-v2-upgrade-");
+        try {
+            final Map<String, Object> v2Launcher = new LinkedHashMap<>();
+            v2Launcher.put("cubismJvm", "graalvm");
+            v2Launcher.put("modelUpdateSkip", Boolean.TRUE);
+            v2Launcher.put("incrementalUpdate", Boolean.FALSE);
+            v2Launcher.put("incrementalUpdateAffecters", Boolean.FALSE);
+            v2Launcher.put("mesaGlThread", Boolean.FALSE);
+            v2Launcher.put("uploadElision", Boolean.FALSE);
+            final Map<String, Object> v2Config = validRuntimeConfig();
+            v2Config.put("optimizationDefaultsVersion", 2L);
+            v2Config.put("atlasLoading", Boolean.TRUE);
+            v2Config.put("launcher", v2Launcher);
+            ConfigMerge.write(v2UpgradeHome, v2Config);
+
+            listener(v2UpgradeHome, "full").beforePacks(List.of());
+            final Map<String, Object> migratedV2 = ConfigMerge.loadExisting(v2UpgradeHome);
+            ConfigMerge.validateCurrent(migratedV2);
+            check(
+                    "v2 defaults migration stamps optimizationDefaultsVersion=3",
+                    Long.valueOf(CURRENT_OPTIMIZATION_DEFAULTS_VERSION)
+                            .equals(migratedV2.get("optimizationDefaultsVersion")));
+            final Map<?, ?> migratedV2Launcher = (Map<?, ?>) migratedV2.get("launcher");
+            check(
+                    "v2 migration flips incrementalUpdate and incrementalUpdateAffecters to true",
+                    Boolean.TRUE.equals(migratedV2Launcher.get("incrementalUpdate"))
+                            && Boolean.TRUE.equals(migratedV2Launcher.get("incrementalUpdateAffecters")));
+            check(
+                    "v2 migration preserves explicit mesaGlThread and uploadElision opt-outs",
+                    Boolean.FALSE.equals(migratedV2Launcher.get("mesaGlThread"))
+                            && Boolean.FALSE.equals(migratedV2Launcher.get("uploadElision")));
+        } finally {
+            deleteTree(v2UpgradeHome);
+        }
+
+        // 6. Fresh template stamps optimizationDefaultsVersion=3.
         check(
-                "fresh config template records optimizationDefaultsVersion=2",
+                "fresh config template records optimizationDefaultsVersion=3",
                 Long.valueOf(CURRENT_OPTIMIZATION_DEFAULTS_VERSION)
                         .equals(ConfigMerge.loadTemplate().get("optimizationDefaultsVersion")));
     }

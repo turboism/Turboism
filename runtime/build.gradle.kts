@@ -1,4 +1,5 @@
 import dev.turboism.gradle.internal.JavaToolchainHomes
+import dev.turboism.gradle.internal.TaskSupport
 import org.gradle.language.jvm.tasks.ProcessResources
 
 plugins {
@@ -32,24 +33,28 @@ val generateCorePublicApiCatalog by
         )
         outputs.file(generatedCoreCatalogFile)
         outputs.cacheIf { true }
+        val outputFile = generatedCoreCatalogFile
+        val observedDir = rootProject.file("compatibility/cubism/core-api/observed")
+        val policyScript = rootProject.file("scripts/cubism_core_policy.py").absolutePath
+        val policyFile =
+            rootProject
+                .file("compatibility/cubism/core-api/policy/cubism-core-member-policy.json")
+                .absolutePath
         doFirst {
-            val output = generatedCoreCatalogFile.get().asFile
+            val output = outputFile.get().asFile
             output.parentFile.mkdirs()
             val inventories =
-                rootProject
-                    .file("compatibility/cubism/core-api/observed")
+                observedDir
                     .listFiles { f -> f.name.endsWith(".json") }
                     .sorted()
                     .flatMap { inventory -> listOf("--inventory", inventory.absolutePath) }
             commandLine(
                 listOf(
                     "python3",
-                    rootProject.file("scripts/cubism_core_policy.py").absolutePath,
+                    policyScript,
                     "render-java",
                     "--policy",
-                    rootProject
-                        .file("compatibility/cubism/core-api/policy/cubism-core-member-policy.json")
-                        .absolutePath,
+                    policyFile,
                     "--output",
                     output.absolutePath,
                 ) + inventories
@@ -62,8 +67,7 @@ val generatedVerificationRoot =
 
 val generateVerificationSources by
     tasks.registering(Exec::class) {
-        dependsOn(rootProject.tasks.named("materializeDraftContracts"))
-        dependsOn(rootProject.tasks.named("materializeVerificationRecords"))
+        dependsOn(":materializeDraftContracts", ":materializeVerificationRecords")
         group = "build"
         description =
             "Renders verification manifests and selector contracts from byte-hashed records plus family authoring files."
@@ -108,21 +112,25 @@ val generateVerificationSources by
         )
         outputs.dir(generatedVerificationRoot)
         outputs.cacheIf { true }
+        val generatorScript =
+            rootProject.file("scripts/generate_verification_sources.py").absolutePath
+        val repoRootPath = rootProject.rootDir.absolutePath
+        val outDir = generatedVerificationRoot
         doFirst {
             commandLine(
                 "python3",
-                rootProject.file("scripts/generate_verification_sources.py"),
-                rootProject.rootDir.absolutePath,
+                generatorScript,
+                repoRootPath,
                 "render",
                 "--out",
-                generatedVerificationRoot.get().asFile,
+                outDir.get().asFile,
             )
         }
     }
 
 val generateCorePublicApiSelectorContract by
     tasks.registering(Exec::class) {
-        dependsOn(rootProject.tasks.named("materializeVerificationRecords"))
+        dependsOn(":materializeVerificationRecords")
         group = "build"
         description = "Generates the exact Cubism Core selector/profile contract."
         inputs.files(
@@ -137,15 +145,23 @@ val generateCorePublicApiSelectorContract by
         )
         outputs.file(generatedCoreSelectorContractFile)
         outputs.cacheIf { true }
+        val outputFile = generatedCoreSelectorContractFile
+        val catalogRoot = generatedCoreCatalogRoot
+        val selectorScript = rootProject.file("scripts/cubism_core_selector_policy.py").absolutePath
+        val selectorPolicyFile =
+            rootProject
+                .file("compatibility/cubism/core-api/policy/cubism-core-selector-policy.json")
+                .absolutePath
+        val recordDir = rootProject.file("build/generated/verification").absolutePath
         doFirst {
-            val output = generatedCoreSelectorContractFile.get().asFile
+            val output = outputFile.get().asFile
             output.parentFile.mkdirs()
             // The task declares one output file, so Gradle will not remove a copy this generator
             // emitted under a previous package. An exact-host run found exactly that: a stale
             // CorePublicApiSelectorContract from the pre-`selector` package was still compiled into
             // the agent jar alongside the current one, and the classloader reached the stale
             // constants first. Sweep any same-named generated source outside the current package.
-            val root = generatedCoreCatalogRoot.get().asFile
+            val root = catalogRoot.get().asFile
             root
                 .walkTopDown()
                 .filter { it.isFile && it.name == output.name && it != output }
@@ -156,16 +172,12 @@ val generateCorePublicApiSelectorContract by
             commandLine(
                 listOf(
                     "python3",
-                    rootProject.file("scripts/cubism_core_selector_policy.py").absolutePath,
+                    selectorScript,
                     "render-java",
                     "--policy",
-                    rootProject
-                        .file(
-                            "compatibility/cubism/core-api/policy/cubism-core-selector-policy.json"
-                        )
-                        .absolutePath,
+                    selectorPolicyFile,
                     "--record-dir",
-                    rootProject.file("build/generated/verification").absolutePath,
+                    recordDir,
                     "--output",
                     output.absolutePath,
                 )
@@ -237,39 +249,52 @@ val generatePythonSdkBindings by
         outputs.dir(generatedPythonSdkResourceRoot)
         outputs.dir(generatedPythonSdkPypiDistDir)
         outputs.cacheIf { true }
+        val javaFile = generatedPythonSdkJavaFile
+        val packageDir = generatedPythonSdkPackageDir
+        val pypiDistDir = generatedPythonSdkPypiDistDir
+        val javadocCatalogFile = generatedPythonSdkJavadocCatalogFile
+        val resourceRoot = generatedPythonSdkResourceRoot
+        val javadocJavaHome = pythonSdkJavadocJavaHome
+        val generatorScript = rootProject.file("scripts/generate_python_sdk.py").absolutePath
+        val readOnlyManifest =
+            rootProject.file("scripts/python-sdk-read-only-manifest.json").absolutePath
+        val threadAffinityManifest =
+            rootProject.file("scripts/python-sdk-thread-affinity-manifest.json").absolutePath
+        val staticPermissionManifest =
+            rootProject.file("scripts/python-sdk-static-permission-manifest.json").absolutePath
         doFirst {
-            generatedPythonSdkJavaFile.get().asFile.parentFile.mkdirs()
-            generatedPythonSdkPackageDir.get().asFile.mkdirs()
-            generatedPythonSdkPypiDistDir.get().asFile.mkdirs()
-            generatedPythonSdkJavadocCatalogFile.get().asFile.parentFile.mkdirs()
-            environment("TURBOISM_SDK_JAVADOC_JAVA_HOME", pythonSdkJavadocJavaHome.get())
+            javaFile.get().asFile.parentFile.mkdirs()
+            packageDir.get().asFile.mkdirs()
+            pypiDistDir.get().asFile.mkdirs()
+            javadocCatalogFile.get().asFile.parentFile.mkdirs()
+            environment("TURBOISM_SDK_JAVADOC_JAVA_HOME", javadocJavaHome.get())
             commandLine(
                 "python3",
-                rootProject.file("scripts/generate_python_sdk.py").absolutePath,
+                generatorScript,
                 "--sdk-input",
                 sdkClasses.get().singleFile.absolutePath,
                 "--sdk-source-dir",
                 sdkSourceDir.absolutePath,
                 "--read-only-manifest",
-                rootProject.file("scripts/python-sdk-read-only-manifest.json").absolutePath,
+                readOnlyManifest,
                 "--thread-affinity-manifest",
-                rootProject.file("scripts/python-sdk-thread-affinity-manifest.json").absolutePath,
+                threadAffinityManifest,
                 "--static-permission-manifest",
-                rootProject.file("scripts/python-sdk-static-permission-manifest.json").absolutePath,
+                staticPermissionManifest,
                 "--static-permission-manifest-output",
-                generatedPythonSdkResourceRoot
+                resourceRoot
                     .get()
                     .file("dev/turboism/script/gateway/python-sdk-static-permission-manifest.json")
                     .asFile
                     .absolutePath,
                 "--javadoc-catalog-output",
-                generatedPythonSdkJavadocCatalogFile.get().asFile.absolutePath,
+                javadocCatalogFile.get().asFile.absolutePath,
                 "--java-output",
-                generatedPythonSdkJavaFile.get().asFile.absolutePath,
+                javaFile.get().asFile.absolutePath,
                 "--python-output-dir",
-                generatedPythonSdkPackageDir.get().asFile.absolutePath,
+                packageDir.get().asFile.absolutePath,
                 "--pypi-dist-dir",
-                generatedPythonSdkPypiDistDir.get().asFile.absolutePath,
+                pypiDistDir.get().asFile.absolutePath,
                 "--version",
                 sdkVersion,
             )
@@ -301,15 +326,19 @@ val generateHostTableBindings by
         )
         outputs.dir(generatedHostTableBindingsRoot)
         outputs.cacheIf { true }
+        val outDir = generatedHostTableBindingsRoot
+        val generatorScript =
+            rootProject.file("scripts/generate_host_table_bindings.py").absolutePath
+        val repoRootPath = rootProject.rootDir.absolutePath
         doFirst {
-            generatedHostTableBindingsRoot.get().asFile.mkdirs()
+            outDir.get().asFile.mkdirs()
             commandLine(
                 "python3",
-                rootProject.file("scripts/generate_host_table_bindings.py").absolutePath,
-                rootProject.rootDir.absolutePath,
+                generatorScript,
+                repoRootPath,
                 "render",
                 "--out",
-                generatedHostTableBindingsRoot.get().asFile.absolutePath,
+                outDir.get().asFile.absolutePath,
             )
         }
     }
@@ -319,7 +348,7 @@ val generatedCallSiteBundlesRoot =
 
 val generateCallSiteBundles by
     tasks.registering(Exec::class) {
-        dependsOn(rootProject.tasks.named("materializeVerificationRecords"))
+        dependsOn(":materializeVerificationRecords")
         group = "build"
         description =
             "Validates declarative call-site bundle JSON manifests against reviewed verification records and generates strongly-typed VerifiedCallSiteBundle tables."
@@ -346,15 +375,18 @@ val generateCallSiteBundles by
         )
         outputs.dir(generatedCallSiteBundlesRoot)
         outputs.cacheIf { true }
+        val outDir = generatedCallSiteBundlesRoot
+        val generatorScript = rootProject.file("scripts/generate_call_site_bundles.py").absolutePath
+        val repoRootPath = rootProject.rootDir.absolutePath
         doFirst {
-            generatedCallSiteBundlesRoot.get().asFile.mkdirs()
+            outDir.get().asFile.mkdirs()
             commandLine(
                 "python3",
-                rootProject.file("scripts/generate_call_site_bundles.py").absolutePath,
-                rootProject.rootDir.absolutePath,
+                generatorScript,
+                repoRootPath,
                 "render",
                 "--out",
-                generatedCallSiteBundlesRoot.get().asFile.absolutePath,
+                outDir.get().asFile.absolutePath,
             )
         }
     }
@@ -398,22 +430,18 @@ val frameworkVersionResource =
         "generated/resources/turboism-framework-version/framework-version.properties"
     )
 
-val generateFrameworkVersionResource by tasks.registering {
-    group = "build"
-    description = "Generates the framework version resource packaged into the runtime."
-    @Suppress("UNCHECKED_CAST")
-    val metadata = rootProject.extra["turboismBuildMetadata"] as Map<String, String>
-    inputs.properties(metadata)
-    outputs.file(frameworkVersionResource)
-    doLast {
-        val file = frameworkVersionResource.get().asFile
-        file.parentFile.mkdirs()
+val generateFrameworkVersionResource by
+    tasks.registering(TaskSupport.WriteTextFileTask::class) {
+        group = "build"
+        description = "Generates the framework version resource packaged into the runtime."
+        @Suppress("UNCHECKED_CAST")
+        val metadata = rootProject.extra["turboismBuildMetadata"] as Map<String, String>
         // Stable order and no generated timestamp: rebuilding identical inputs is reproducible.
-        file.writeText(
+        content.set(
             metadata.entries.joinToString("\n", postfix = "\n") { (key, value) -> "$key=$value" }
         )
+        outputFile.set(frameworkVersionResource)
     }
-}
 
 tasks.named<ProcessResources>("processResources") {
     dependsOn(generateFrameworkVersionResource, generatePythonSdkBindings)
@@ -540,7 +568,7 @@ val parameterLockArtifactTest by
         maxParallelForks = 1
         systemProperty("turboism.cubismRefRoot", refRoot.get())
         inputs.property("cubismRefRoot", refRoot)
-        dependsOn(rootProject.tasks.named("materializeVerificationRecords"))
+        dependsOn(":materializeVerificationRecords")
         inputs.files(
             rootProject.fileTree("build/generated/verification") {
                 include("cubism-*-editor-model.json", "cubism-*-ui-control-appearance.json")
@@ -679,7 +707,7 @@ val reviewedCubismArtifactTest by
         useJUnitPlatform { includeTags("reviewed-21jar") }
         maxParallelForks = Runtime.getRuntime().availableProcessors().coerceIn(2, 4)
         maxHeapSize = "2g"
-        dependsOn(rootProject.tasks.named("materializeVerificationRecords"))
+        dependsOn(":materializeVerificationRecords")
         inputs.property("cubismRefRoot", refRoot)
         inputs.files(
             rootProject.fileTree("build/generated/verification") { include("*.json") },
@@ -826,18 +854,16 @@ val runtimeTestParallelForks =
 // Interrupts stuck runtime tests promptly with stack traces instead of idling until CI job timeout.
 val runtimeTestDefaultMethodTimeout = "90s"
 
-val bootstrapCompileJava = project(":bootstrap").tasks.named<JavaCompile>("compileJava")
-val bootstrapClassesDir = bootstrapCompileJava.flatMap { it.destinationDirectory }
+val bootstrapClassesDir = project(":bootstrap").layout.buildDirectory.dir("classes/java/main")
 
 tasks.named<Test>("test") {
-    dependsOn(bootstrapCompileJava)
+    dependsOn(":bootstrap:compileJava")
     inputs.dir(bootstrapClassesDir).withPathSensitivity(PathSensitivity.RELATIVE)
     jvmArgumentProviders.add(
-        org.gradle.process.CommandLineArgumentProvider {
-            listOf(
-                "-Dturboism.bootstrapClassesDir=${bootstrapClassesDir.get().asFile.absolutePath}"
-            )
-        }
+        TaskSupport.DirectorySystemPropertyArgProvider(
+            "turboism.bootstrapClassesDir",
+            bootstrapClassesDir,
+        )
     )
     inputs.files(frameworkUpdateToolingFiles)
     @Suppress("UNCHECKED_CAST")
@@ -894,14 +920,13 @@ val admissionUnitTests by
     tasks.registering(Test::class) {
         group = "verification"
         description = "Runs the offline mapping, adapter, and plugin-context admission unit tests."
-        dependsOn(bootstrapCompileJava)
+        dependsOn(":bootstrap:compileJava")
         inputs.dir(bootstrapClassesDir).withPathSensitivity(PathSensitivity.RELATIVE)
         jvmArgumentProviders.add(
-            org.gradle.process.CommandLineArgumentProvider {
-                listOf(
-                    "-Dturboism.bootstrapClassesDir=${bootstrapClassesDir.get().asFile.absolutePath}"
-                )
-            }
+            TaskSupport.DirectorySystemPropertyArgProvider(
+                "turboism.bootstrapClassesDir",
+                bootstrapClassesDir,
+            )
         )
         @Suppress("UNCHECKED_CAST")
         val buildMetadata = rootProject.extra["turboismBuildMetadata"] as Map<String, String>
@@ -1090,15 +1115,17 @@ val checkHeadlessRuntimeClasspath by
         jvmArgs("-Djava.awt.headless=true")
         // The probe verdict is a pure function of the classpath above; the stamp gives
         // Gradle a persistent output so a passing run is not repeated unchanged.
-        outputs.file(headlessClasspathStamp)
+        val probeHome = headlessProbeHome
+        val stampFile = headlessClasspathStamp
+        outputs.file(stampFile)
         doFirst {
-            val home = headlessProbeHome.get().asFile
+            val home = probeHome.get().asFile
             home.deleteRecursively()
             home.mkdirs()
             args(home.absolutePath)
         }
         doLast {
-            headlessClasspathStamp.get().asFile.apply {
+            stampFile.get().asFile.apply {
                 parentFile.mkdirs()
                 writeText("ok\n")
             }
@@ -1144,6 +1171,14 @@ dependencies {
 
 // Keep standalone focused gates useful, while the full suite owns their coverage
 // whenever it is present (including devCheck + checkCompletedCommit in CI).
+val runFocusedWhenFullTestAbsent = objects.property<Boolean>().convention(true)
+val runSubsetWhenAdmissionAbsent = objects.property<Boolean>().convention(true)
+
+gradle.taskGraph.whenReady {
+    runFocusedWhenFullTestAbsent.set(!hasTask(":runtime:test"))
+    runSubsetWhenAdmissionAbsent.set(!hasTask(":runtime:admissionUnitTests"))
+}
+
 listOf(
         "admissionUnitTests",
         "admissionPreflightTest",
@@ -1154,18 +1189,16 @@ listOf(
     .forEach { name ->
         tasks.named<Test>(name) {
             description += " Skipped when :runtime:test is scheduled, which includes this coverage."
-            onlyIf("the full runtime suite is not scheduled") {
-                !gradle.taskGraph.hasTask(":runtime:test")
-            }
+            val enabled = runFocusedWhenFullTestAbsent
+            onlyIf("the full runtime suite is not scheduled") { enabled.get() }
         }
     }
 
 listOf("admissionPreflightTest", "corePublicApiProviderTest").forEach { name ->
     tasks.named<Test>(name) {
         description += " Also covered by admissionUnitTests when that task is scheduled."
-        onlyIf("the admission unit suite is not scheduled") {
-            !gradle.taskGraph.hasTask(":runtime:admissionUnitTests")
-        }
+        val enabled = runSubsetWhenAdmissionAbsent
+        onlyIf("the admission unit suite is not scheduled") { enabled.get() }
     }
 }
 
@@ -1174,14 +1207,9 @@ listOf("admissionPreflightTest", "corePublicApiProviderTest").forEach { name ->
 val materializedVerificationDir = rootProject.file("build/generated/verification")
 
 tasks.withType<Test>().configureEach {
-    dependsOn(
-        rootProject.tasks.named("materializeDraftContracts"),
-        rootProject.tasks.named("materializeVerificationRecords"),
-    )
-    inputs.files(
-        rootProject.tasks.named("materializeDraftContracts"),
-        rootProject.tasks.named("materializeVerificationRecords"),
-    )
+    dependsOn(":materializeDraftContracts", ":materializeVerificationRecords")
+    inputs.dir(rootProject.layout.projectDirectory.dir("build/generated/draft"))
+    inputs.dir(rootProject.layout.projectDirectory.dir("build/generated/verification"))
     systemProperty(
         "turboism.test.verificationDir",
         providers
@@ -1198,13 +1226,15 @@ val writeBootstrapReceiptTestClasspath by tasks.registering {
     description =
         "Exports the exact runtime test classpath for Issue #50 bootstrap receipt integration tests."
     dependsOn(tasks.named("testClasses"))
-    inputs.files(sourceSets["test"].runtimeClasspath)
-    outputs.file(bootstrapReceiptTestClasspathFile)
+    val testRuntimeClasspath = sourceSets["test"].runtimeClasspath
+    val outputClasspathFile = bootstrapReceiptTestClasspathFile
+    inputs.files(testRuntimeClasspath)
+    outputs.file(outputClasspathFile)
     // The Python caller consumes this invocation's marker, never a guessed/stale worktree export.
     outputs.upToDateWhen { false }
     doLast {
-        val cp = sourceSets["test"].runtimeClasspath.asPath
-        val target = bootstrapReceiptTestClasspathFile.get().asFile
+        val cp = testRuntimeClasspath.asPath
+        val target = outputClasspathFile.get().asFile
         target.parentFile.mkdirs()
         target.writeText(cp, Charsets.UTF_8)
         println("BOOTSTRAP_RECEIPT_TEST_CLASSPATH: ${target.absolutePath}")
