@@ -10,6 +10,7 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransaction
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.adapter.cubism.editor.transaction.EditorUndoContribution;
 import dev.turboism.adapter.cubism.mesh.NativeArtMeshTopologyWrite;
+import dev.turboism.adapter.cubism.model.WarpDeformerPrimitives;
 import dev.turboism.adapter.cubism.model.WarpDivisionResampler;
 import dev.turboism.mapping.verification.selector.EditorHistoryReadSelectorContract;
 import dev.turboism.sdk.cubism.history.HistoryAction;
@@ -369,10 +370,13 @@ abstract class EditorObjectGeometryWriteSupport extends EditorObjectPropertyWrit
                             binding, modelSource, source, "warp", Kind.WARP, false, "Warp grid Undo admission failed"),
                     false,
                     transactionLabel -> extension.isPresent()
-                            ? handles()
-                                    .constructors()
-                                    .newSimpleUndoCreate()
-                                    .construct(transactionLabel, extension.get(), null)
+                            ? WarpDeformerPrimitives.createBezierExtensionSimpleUndo(
+                                    extension.get(),
+                                    transactionLabel,
+                                    (undoLabel, target) -> handles()
+                                            .constructors()
+                                            .newSimpleUndoCreate()
+                                            .construct(undoLabel, target, null))
                             : createHandlerUndo(source, UndoKind.ALL_EDIT, transactionLabel),
                     mutation,
                     applied,
@@ -395,10 +399,13 @@ abstract class EditorObjectGeometryWriteSupport extends EditorObjectPropertyWrit
                         detail.summary(),
                         (edit, transactionLabel) -> {
                             final Object undo = extension.isPresent()
-                                    ? handles()
-                                            .constructors()
-                                            .newSimpleUndoCreate()
-                                            .construct(transactionLabel, extension.get(), null)
+                                    ? WarpDeformerPrimitives.createBezierExtensionSimpleUndo(
+                                            extension.get(),
+                                            transactionLabel,
+                                            (undoLabel, target) -> handles()
+                                                    .constructors()
+                                                    .newSimpleUndoCreate()
+                                                    .construct(undoLabel, target, null))
                                     : createHandlerUndo(source, UndoKind.ALL_EDIT, transactionLabel);
                             if (!Boolean.TRUE.equals(handles().undoAdd().invoke(edit, undo, Boolean.TRUE))) {
                                 throw new IllegalStateException("Warp grid Undo admission failed");
