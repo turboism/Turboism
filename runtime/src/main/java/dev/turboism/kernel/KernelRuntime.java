@@ -1,20 +1,14 @@
 package dev.turboism.kernel;
 
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import dev.turboism.adapter.host.HostSession;
 import dev.turboism.core.runtime.RuntimeScheduler;
-import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.exportsettings.dialog.RuntimeExportSettingsAuthority;
-import dev.turboism.exportsettings.orchestration.ProtectedExportOrchestrator;
 import dev.turboism.ingress.HostRuntimeIngress;
-import dev.turboism.kernel.report.KernelReportType;
 import dev.turboism.kernel.report.KernelReportWriter;
+import dev.turboism.kernel.wiring.KernelHostFeatureServices;
 import dev.turboism.mapping.verification.compat.CompatibilityResolution;
 import java.io.IOException;
 import java.nio.file.Path;
-import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -24,24 +18,17 @@ public final class KernelRuntime implements AutoCloseable {
 
     private final Path home;
     private final KernelLog log;
-    private final RuntimeScheduler scheduler;
     private final HostRuntimeIngress hostIngress;
     private final LocalPluginRuntime pluginRuntime;
     private volatile LocalPluginRuntime.LoadReport loadReport;
-    private final KernelReportWriter reportWriter;
-    private final String runtimeId;
-    private final Path verificationRecord;
-    private final Path hostArtifact;
-    private final CompatibilityResolution hostResolution;
+    private final KernelShutdownOrchestrator.ReportContext reportContext;
     private final java.util.Locale effectiveLocale;
     private final ShutdownLifecycle shutdownLifecycle;
     private final AtomicBoolean closed = new AtomicBoolean(false);
     private final AtomicBoolean pluginsStarted = new AtomicBoolean(false);
-    private volatile dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService fileChooserHistoryService;
-    private volatile RuntimeExportSettingsAuthority exportSettingsAuthority;
-    private volatile ProtectedExportOrchestrator protectedExportOrchestrator;
-    private volatile dev.turboism.automesh.host.NativeAutoMeshBridge.Handler autoMeshGuard;
-    private volatile dev.turboism.automesh.AutoMeshSelectionState autoMeshSelection;
+    private final KernelHostFeatureServices hostFeatures = new KernelHostFeatureServices();
+    private final KernelProtectedExportFactory.HostState exportSettingsState =
+            new KernelProtectedExportFactory.HostState();
     private volatile List<ShutdownFailure> shutdownFailures = List.of();
 
     /** Package-private test composition seam; production startup uses {@link #start}. */
@@ -86,80 +73,30 @@ public final class KernelRuntime implements AutoCloseable {
             final CompatibilityResolution hostResolution) {
         this.home = home;
         this.log = log;
-        this.scheduler = scheduler;
         this.hostIngress = hostIngress;
         this.pluginRuntime = pluginRuntime;
         this.loadReport = loadReport;
-        this.reportWriter = reportWriter;
-        this.runtimeId = runtimeId;
-        this.verificationRecord = verificationRecord;
-        this.hostArtifact = hostArtifact;
-        this.hostResolution = hostResolution;
+        this.reportContext = new KernelShutdownOrchestrator.ReportContext(
+                reportWriter, runtimeId, home, hostArtifact, verificationRecord, hostResolution);
         this.effectiveLocale = Objects.requireNonNull(effectiveLocale, "effectiveLocale");
-        this.shutdownLifecycle = new ShutdownLifecycle() {
-            @Override
-            public void logStopping() {
-                log.info("runtime", "Stopping Turboism Developer Preview");
-            }
-
-            @Override
-            public HostSession.State hostState() {
-                return hostIngress.state();
-            }
-
-            @Override
-            public void closePluginRuntime() {
-                pluginRuntime.close();
-            }
-
-            @Override
-            public void closeAutoMeshGuard() {
-                KernelRuntime.this.closeAutoMeshGuard();
-            }
-
-            @Override
-            public void closeHostIngress() {
-                dev.turboism.adapter.cubism.warpalt.NativeArtMeshSymmetryBridge.flushAndUnbindPersistence();
-                hostIngress.close();
-            }
-
-            @Override
-            public void shutdownScheduler() {
-                scheduler.shutdown();
-            }
-
-            @Override
-            public boolean writeFinalReport(
-                    final HostSession.State observedHostState, final boolean shutdownAttempted) {
-                return writeReportsOnce(observedHostState, true, shutdownAttempted);
-            }
-
-            @Override
-            public void logDegradedShutdown() {
-                log.warn("runtime", "RUNTIME_SHUTDOWN_DEGRADED: one or more shutdown stages failed safely.");
-            }
-
-            @Override
-            public void closeLog() throws IOException {
-                dev.turboism.runtime.log.RuntimeDiagnostics.clear();
-                log.close();
-            }
-        };
+        this.shutdownLifecycle = KernelShutdownOrchestrator.lifecycleFor(
+                log,
+                hostIngress,
+                pluginRuntime,
+                hostFeatures::closeAutoMeshGuard,
+                scheduler,
+                (observedHostState, shutdownAttempted) ->
+                        reportContext.writeOnce(pluginRuntime, loadReport, observedHostState, true, shutdownAttempted));
     }
 
     /** Package-private shutdown-lifecycle seam for focused runtime tests. */
     KernelRuntime(final ShutdownLifecycle shutdownLifecycle) {
         this.home = null;
         this.log = null;
-        this.scheduler = null;
         this.hostIngress = null;
         this.pluginRuntime = null;
         this.loadReport = null;
-        this.reportWriter = null;
-        this.runtimeId = null;
-        this.verificationRecord = null;
-        this.hostArtifact = null;
-        this.hostResolution = null;
+        this.reportContext = null;
         this.effectiveLocale = java.util.Locale.getDefault();
         this.shutdownLifecycle = Objects.requireNonNull(shutdownLifecycle, "shutdownLifecycle");
     }
@@ -290,16 +227,7 @@ public final class KernelRuntime implements AutoCloseable {
     }
 
     /**
-     * Starts the preview under an already-computed host compatibility
-     * resolution.
-     *
-     * <p>{@code hostResolution == null} preserves the legacy exact-review
-     * contract: the artifact must be a byte-identical reviewed release. A
-     * {@code COMPATIBLE} resolution binds admitted slices structurally without
-     * claiming reviewed status; a {@code REJECTED} resolution fails closed.
-     * Every record argument a compat resolution did not admit is ignored only
-     * when it is {@code null}; passing a record for a non-admitted slice throws,
-     * so callers cannot smuggle unadmitted adapters into a degraded host.</p>
+     * Starts the preview under an already-computed host compatibility resolution.
      *
      * @param requestedHome Turboism home directory; normalized before use
      * @param verificationRecord project/workspace mapping verification record
@@ -684,23 +612,14 @@ public final class KernelRuntime implements AutoCloseable {
 
     static void requireSafePendingPlugins(
             final dev.turboism.pluginmanagement.PendingPluginOperations.ApplyResult result) throws IOException {
-        if (result.status() != dev.turboism.pluginmanagement.PendingPluginOperations.Status.APPLIED
-                && result.status() != dev.turboism.pluginmanagement.PendingPluginOperations.Status.ROLLED_BACK
-                && result.status() != dev.turboism.pluginmanagement.PendingPluginOperations.Status.DEFERRED) {
-            throw new IOException(result.code());
-        }
+        KernelShutdownOrchestrator.requireSafePendingPlugins(result);
     }
 
     static void confirmFrameworkHealthAfterPluginApply(
             final dev.turboism.pluginmanagement.PendingPluginOperations.ApplyResult result,
             final Runnable confirmation,
             final java.util.function.Consumer<String> diagnostic) {
-        if (result.applied()) {
-            confirmation.run();
-        } else {
-            // A complete plugin rollback permits old plugins, not acceptance of the framework update.
-            diagnostic.accept("UPDATE_STARTUP_NOT_CONFIRMED: " + result.code());
-        }
+        KernelShutdownOrchestrator.confirmFrameworkHealthAfterPluginApply(result, confirmation, diagnostic);
     }
 
     /** The same startup barrier is used by production and plugin-initialization tests. */
@@ -807,170 +726,80 @@ public final class KernelRuntime implements AutoCloseable {
     }
 
     /**
-     * Runtime file-chooser history service (lazily bound; persistence via plugin provider).
-     *
      * @return the shared file-chooser history service for this runtime
      */
     public dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService fileChooserHistoryService() {
-        dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService service = fileChooserHistoryService;
-        if (service == null) {
-            synchronized (this) {
-                service = fileChooserHistoryService;
-                if (service == null) {
-                    service = createFileChooserHistoryService(home, log);
-                    fileChooserHistoryService = service;
-                }
-            }
-        }
-        return service;
+        return hostFeatures.fileChooserHistoryService(
+                KernelStartupSequence.separateExportSaveDirectorySupplier(home, log));
     }
 
-    /** Binds the shared singleton created during {@link #start}; a no-op when already bound. */
     void bindFileChooserHistoryService(final dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService service) {
-        synchronized (this) {
-            if (fileChooserHistoryService == null) {
-                fileChooserHistoryService = java.util.Objects.requireNonNull(service, "service");
-            }
-        }
+        hostFeatures.bindFileChooserHistoryService(service);
     }
 
     /**
-     * Host-level export-settings policy shared by every loaded plugin.
-     *
-     * <p>Returns the authority bound during {@link #start}. An unbound runtime throws instead of
-     * answering with a substitute: the bootstrap hook must never transform host bytecode whose
-     * callbacks no runtime policy can serve.</p>
-     *
      * @return the export-settings authority bound to this runtime
      * @throws IllegalStateException if no authority was bound
      */
-    public RuntimeExportSettingsAuthority exportSettingsAuthority() {
-        final RuntimeExportSettingsAuthority authority = exportSettingsAuthority;
-        if (authority == null) {
-            throw new IllegalStateException("export settings authority is not bound");
-        }
-        return authority;
+    public dev.turboism.exportsettings.dialog.RuntimeExportSettingsAuthority exportSettingsAuthority() {
+        return exportSettingsState.exportSettingsAuthority();
     }
 
-    /** Binds the shared authority created during {@link #start}; a no-op when already bound. */
-    void bindExportSettingsAuthority(final RuntimeExportSettingsAuthority authority) {
-        synchronized (this) {
-            if (exportSettingsAuthority == null) {
-                exportSettingsAuthority = java.util.Objects.requireNonNull(authority, "authority");
-            }
-        }
+    void bindExportSettingsAuthority(
+            final dev.turboism.exportsettings.dialog.RuntimeExportSettingsAuthority authority) {
+        exportSettingsState.bindExportSettingsAuthority(authority);
     }
 
-    /** Keeps the orchestrator reachable for shutdown; a no-op for an unwired capability. */
-    void bindProtectedExportOrchestrator(final ProtectedExportOrchestrator orchestrator) {
-        if (orchestrator != null) {
-            synchronized (this) {
-                if (protectedExportOrchestrator == null) {
-                    protectedExportOrchestrator = orchestrator;
-                }
-            }
-        }
+    void bindProtectedExportOrchestrator(
+            final dev.turboism.exportsettings.orchestration.ProtectedExportOrchestrator orchestrator) {
+        exportSettingsState.bindProtectedExportOrchestrator(orchestrator);
     }
 
     /**
-     * Auto-mesh dispatch policy the transformed native funnels report to.
-     *
-     * <p>Empty until the milestone that resolves host targets binds it. The guard hook still
-     * installs against an unbound runtime, because an unbound policy answers "not handled" for
-     * every confirmation and therefore leaves the Editor's own Auto Mesh Generate untouched.</p>
-     *
-     * @return the bound guard policy, or empty when nothing has bound one yet
+     * @return the bound auto-mesh guard policy, or empty when nothing has bound one yet
      */
     public java.util.Optional<dev.turboism.automesh.host.NativeAutoMeshBridge.Handler> autoMeshGuard() {
-        return java.util.Optional.ofNullable(autoMeshGuard);
+        return hostFeatures.autoMeshGuard();
     }
 
-    /** Binds the auto-mesh dispatch policy; a no-op when a policy is already bound. */
     void bindAutoMeshGuard(final dev.turboism.automesh.host.NativeAutoMeshBridge.Handler handler) {
-        synchronized (this) {
-            if (autoMeshGuard == null) {
-                autoMeshGuard = java.util.Objects.requireNonNull(handler, "handler");
-            }
-        }
+        hostFeatures.bindAutoMeshGuard(handler);
     }
 
     /**
-     * Auto Mesh selection the native entry shows: the running algorithm plus its parameter values.
-     *
-     * <p>One instance serves the whole session, so the selector row and the guarded native entry
-     * read and write the same state. It is bound during {@link #start} together with the guard
-     * policy, and it survives a plugin reload because the catalog behind it does.</p>
-     *
      * @return the session Auto Mesh selection
      * @throws IllegalStateException if no selection was bound
      */
     public dev.turboism.automesh.AutoMeshSelectionState autoMeshSelection() {
-        final dev.turboism.automesh.AutoMeshSelectionState selection = autoMeshSelection;
-        if (selection == null) {
-            throw new IllegalStateException("auto mesh selection is not bound");
-        }
-        return selection;
+        return hostFeatures.autoMeshSelection();
     }
 
-    /** Binds the session Auto Mesh selection; a no-op when one is already bound. */
     void bindAutoMeshSelection(final dev.turboism.automesh.AutoMeshSelectionState selection) {
-        synchronized (this) {
-            if (autoMeshSelection == null) {
-                autoMeshSelection = java.util.Objects.requireNonNull(selection, "selection");
-            }
-        }
+        hostFeatures.bindAutoMeshSelection(selection);
     }
 
     /**
-     * Session auto-mesh catalog the native selector row and the dispatch guard both read.
-     *
-     * <p>The catalog outlives every plugin generation, so a plugin reload never resets which
-     * algorithm the Auto Mesh Generate entry runs. Empty only before plugins are wired.</p>
-     *
-     * @return the session catalog, or empty when the plugin runtime has not been composed yet
+     * @return the session auto-mesh catalog, or empty when the plugin runtime has not been composed yet
      */
     public java.util.Optional<dev.turboism.automesh.AutoMeshAlgorithmCatalog> autoMeshCatalog() {
         return java.util.Optional.ofNullable(pluginRuntime).map(LocalPluginRuntime::autoMeshCatalog);
     }
 
-    static dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService createFileChooserHistoryService(
-            final Path home, final KernelLog log) {
-        final dev.turboism.config.RuntimeConfigRepository config =
-                new dev.turboism.config.RuntimeConfigRepository(home, diagnostic -> log.warn("config", diagnostic));
-        return new dev.turboism.filechooser.RuntimeFileChooserHistoryService(() -> config.read()
-                .path("hooks")
-                .path("startup")
-                .path("separateExportSaveDirectory")
-                .asBoolean(false));
-    }
-
     /**
-     * @return the resolver for verified editor-model members, through which mapped host fields and
-     *     methods are reached; access it only for members the verification record admits
+     * @return the resolver for verified editor-model members
      */
     public dev.turboism.mapping.verification.resolver.VerifiedMemberResolver editorModelResolver() {
         return hostIngress.editorModelResolver();
     }
 
     /**
-     * Withdraws Editor capabilities that depend on a failed or closed bootstrap hook. SDK
-     * proxies consult the live session view, so previously acquired handles also see the loss.
+     * Withdraws Editor capabilities that depend on a failed or closed bootstrap hook.
      *
      * @param hookId catalog hook identity without the {@code hook:} prefix
      * @return affected capability ids, empty after the host connection has closed
      */
     public java.util.Set<String> disableEditorCapabilitiesRequiringHook(final String hookId) {
-        final dev.turboism.mapping.verification.resolver.VerifiedMemberResolver resolver;
-        try {
-            resolver = editorModelResolver();
-        } catch (IllegalStateException unavailable) {
-            return java.util.Set.of();
-        }
-        final var disabled = resolver.disableCapabilitiesRequiringHook(hookId);
-        if (!disabled.isEmpty()) {
-            log.warn("host-capabilities", "hook=" + hookId + " unavailable; disabled=" + disabled);
-        }
-        return disabled;
+        return KernelShutdownOrchestrator.disableEditorCapabilitiesRequiringHook(hostIngress, log, hookId);
     }
 
     /**
@@ -981,62 +810,12 @@ public final class KernelRuntime implements AutoCloseable {
         return hostIngress.textureAtlasDataModelCapture();
     }
 
-    /** Package-private initial-report seam that avoids reflective test access. */
     void writeInitialReports(final HostSession.State observedHostState) {
-        try {
-            writeReportsStrict(observedHostState, false);
-        } catch (RuntimeException failure) {
-            log.warn("preview-report", "PREVIEW_REPORT_SNAPSHOT_FAILED: report snapshot failed safely: " + failure);
-        }
-    }
-
-    private void writeReportsStrict(final HostSession.State observedHostState, final boolean stopped) {
-        if (!writeReportsOnce(observedHostState, stopped, stopped)) {
-            throw new IllegalStateException("Preview report persistence failed safely");
-        }
-    }
-
-    private boolean writeReportsOnce(
-            final HostSession.State observedHostState, final boolean stopped, final boolean shutdownAttempted) {
-        final LocalPluginRuntimeReportSnapshot snapshot = pluginRuntime.reportSnapshot();
-        final Map<KernelReportType, ObjectNode> reports = KernelReportSnapshotFactory.create(
-                runtimeId,
-                Instant.now(),
-                home,
-                observedHostState,
-                hostArtifact,
-                verificationRecord,
-                loadReport,
-                snapshot.pluginSummaries(),
-                snapshot.failures(),
-                stopped,
-                shutdownAttempted,
-                hostResolution);
-        final Map<?, Boolean> results = reportWriter.writeAll(reports);
-        return results.values().stream().allMatch(Boolean.TRUE::equals);
+        reportContext.writeInitial(pluginRuntime, loadReport, observedHostState, log);
     }
 
     static ShutdownReportCounts shutdownReportCounts(final List<LocalPluginRuntime.LoadedPluginSummary> summaries) {
-        final long succeeded = summaries.stream()
-                .filter(summary -> summary.unloadState().equals("SUCCEEDED"))
-                .count();
-        final long scopesClosed = summaries.stream()
-                .filter(summary -> summary.scopeCleanupState().equals("SUCCEEDED"))
-                .count();
-        final long classloadersClosed = summaries.stream()
-                .filter(summary -> summary.classloaderCleanupState().equals("SUCCEEDED"))
-                .count();
-        final long cleanupFailures = summaries.stream()
-                .mapToLong(summary -> (summary.scopeCleanupState().equals("FAILED") ? 1 : 0)
-                        + (summary.classloaderCleanupState().equals("FAILED") ? 1 : 0))
-                .sum();
-        return new ShutdownReportCounts(
-                summaries.size(),
-                succeeded,
-                summaries.size() - succeeded,
-                scopesClosed,
-                classloadersClosed,
-                cleanupFailures);
+        return KernelShutdownOrchestrator.shutdownReportCounts(summaries);
     }
 
     /**
@@ -1065,45 +844,8 @@ public final class KernelRuntime implements AutoCloseable {
         if (!closed.compareAndSet(false, true)) {
             return;
         }
-        shutdownFailures = new KernelShutdownOrchestrator(shutdownLifecycle, this::closeExportSettingsAuthority)
-                .close(cleanHostResources);
-    }
-
-    /**
-     * Withdraws the Auto Mesh guard policy and drops the session selection.
-     *
-     * <p>Runs before the host ingress closes, so a funnel that is still transformed reports to an
-     * unbound runtime — which answers "not handled" — instead of to a policy whose collaborators
-     * are already gone. The transformed host bytes themselves are restored by the bootstrap
-     * installer that owns them.</p>
-     */
-    private void closeAutoMeshGuard() {
-        autoMeshGuard = null;
-        autoMeshSelection = null;
-    }
-
-    /**
-     * Closes the host-level export-settings policy and drops every dialog attachment it owns.
-     * <p>Runs after the plugin runtime has closed, so no plugin registry is still bound, and before
-     * the host ingress is torn down, so dialog state is released while the host objects it refers to
-     * are still allocated.</p>
-     */
-    private void closeExportSettingsAuthority() {
-        final ProtectedExportOrchestrator orchestrator = protectedExportOrchestrator;
-        protectedExportOrchestrator = null;
-        if (orchestrator != null) {
-            try {
-                orchestrator.close();
-            } catch (Throwable ignored) {
-                FatalErrors.rethrowIfFatal(ignored);
-                // A stuck armed session must not block the authority teardown below.
-            }
-        }
-        final RuntimeExportSettingsAuthority authority = exportSettingsAuthority;
-        exportSettingsAuthority = null;
-        if (authority != null) {
-            authority.close();
-        }
+        shutdownFailures =
+                new KernelShutdownOrchestrator(shutdownLifecycle, exportSettingsState::close).close(cleanHostResources);
     }
 
     record ShutdownReportCounts(

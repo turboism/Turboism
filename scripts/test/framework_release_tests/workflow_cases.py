@@ -393,6 +393,35 @@ class WorkflowContractTest(unittest.TestCase):
         )
         self.assertNotIn("npm install --global '@ast-grep/cli'", release_text)
 
+    def test_ci_splits_completed_commit_into_parallel_shards_behind_devcheck(self):
+        yaml = __import__("yaml")
+        document = yaml.safe_load(self.text("ci.yml"))
+        jobs = document["jobs"]
+        aggregator = jobs["dev-check"]
+        self.assertEqual(aggregator["name"], "devCheck")
+        self.assertEqual(aggregator["if"], "always()")
+        self.assertEqual(
+            set(aggregator["needs"]),
+            {"dev-check-pr", "dev-check-runtime-integration", "dev-check-plugins-gates"},
+        )
+        self.assertEqual(jobs["dev-check-pr"]["if"], "github.event_name == 'pull_request'")
+        for job_id, gate in (
+            ("dev-check-runtime-integration", "devCheckRuntimeIntegration"),
+            ("dev-check-plugins-gates", "devCheckPluginsGates"),
+        ):
+            job = jobs[job_id]
+            self.assertEqual(
+                job["if"], "github.event_name == 'push' || github.event_name == 'merge_group'"
+            )
+            self.assertEqual(job["runs-on"], "ubuntu-24.04")
+            self.assertNotIn("needs", job)
+            gradle_steps = [
+                step for step in job["steps"] if "./gradlew" in str(step.get("run", ""))
+            ]
+            self.assertEqual(len(gradle_steps), 1)
+            self.assertIn(gate, gradle_steps[0]["run"])
+            self.assertIn("ast-grep-cli==", str(job))
+
     def test_plugin_candidate_jars_are_attested_and_verified_before_promotion(self):
         yaml = __import__("yaml")
         sha_action_re = r"^actions/attest-build-provenance@[0-9a-f]{40}$"

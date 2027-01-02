@@ -10,7 +10,9 @@ package dev.turboism.kernel.context;
  *       (or locate the existing one).</li>
  *   <li>Add a member to {@link dev.turboism.sdk.plugin.PluginService} identifying the slot and type.</li>
  *   <li>Add the service to the appropriate capability bundle (e.g. {@link CubismContextServices},
- *       {@link MeshCapabilityBundle}, {@link UiCapabilityBundle}, {@link HostCapabilityBundle},
+ *       {@link dev.turboism.kernel.context.capability.MeshCapabilityBundle},
+ *       {@link dev.turboism.kernel.context.capability.UiCapabilityBundle},
+ *       {@link dev.turboism.kernel.context.capability.HostCapabilityBundle},
  *       or create a new bundle implementing {@link PluginCapabilityBundle}).</li>
  *   <li>In the bundle's factory/constructor and {@link #registerServices(RuntimePluginServiceDirectory)},
  *       construct the service with proper permission checks and disposable registrations, and register
