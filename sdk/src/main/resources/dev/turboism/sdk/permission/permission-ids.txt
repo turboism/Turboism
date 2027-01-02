@@ -47,6 +47,9 @@ turboism.cubism.model-image.intercept
 turboism.cubism.edit-session.intercept
 turboism.cubism.temporary-deform.intercept
 turboism.cubism.model-object.intercept
+turboism.cubism.art-path.intercept
+turboism.cubism.alias.intercept
+turboism.cubism.glue.intercept
 turboism.cubism.authoring-transaction.intercept
 turboism.cubism.physics-settings.intercept
 turboism.cubism.physics-simulator.intercept

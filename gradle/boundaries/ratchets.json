@@ -451,6 +451,13 @@
     "maxFiles": 21,
     "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   }, {
+    "id": "sdkHighDensityCubismModeling",
+    "label": "SDK high-density package",
+    "directory": "sdk/src/main/java/dev/turboism/sdk/cubism/modeling",
+    "scope": "directOnly",
+    "maxFiles": 21,
+    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+  }, {
     "id": "runtimeHighDensityShellSettings",
     "label": "Runtime high-density package",
     "directory": "runtime/src/main/java/dev/turboism/shell/settings",
@@ -714,7 +721,7 @@
         "cubism/editor/deformer/NativeDeformPathBridge.java": 1570,
         "cubism/editor/deformer/NativeSkinningBridge.java": 1151,
         "cubism/editor/history/EditorHistorySnapshotProvider.java": 1459,
-        "cubism/editor/history/NativeEditIngressSession.java": 1028,
+        "cubism/editor/history/NativeEditIngressSession.java": 1017,
         "cubism/editor/history/decoder/BasicDataUndoDecoder.java": 1370,
         "cubism/editor/history/decoder/ListUndoDecoder.java": 1498,
         "cubism/editor/history/decoder/basicdata/BasicDataFieldCatalog.java": 1260,
@@ -742,7 +749,7 @@
         "cubism/editor/timeline/NativeAnimationParameterBookmarkService.java": 1242,
         "cubism/editor/timeline/ProjectedScene.java": 1078,
         "cubism/editor/transaction/EditorAuthoringTransactionCoordinator.java": 1103,
-        "cubism/editor/warp/EditorDeformerAndGlueReadViews.java": 1473,
+        "cubism/editor/warp/EditorDeformerAndGlueReadViews.java": 1449,
         "cubism/editor/warp/EditorWarpMirrorAccess.java": 1523,
         "cubism/integration/EditApiRouter.java": 1137,
         "cubism/mesh/NativeMeshMirrorBridge.java": 1645,

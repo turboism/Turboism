@@ -11,6 +11,9 @@ import dev.turboism.sdk.cubism.id.RawImageId;
 import dev.turboism.sdk.cubism.model.ModelObjectDeletePolicy;
 import dev.turboism.sdk.cubism.model.ModelObjectKind;
 import dev.turboism.sdk.cubism.model.ModelObjectReference;
+import dev.turboism.sdk.cubism.modeling.AliasLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.ArtPathLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.GlueLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.PhysicsSimulatorLifecycleEvent;
 import dev.turboism.sdk.event.CancellableEvent;
@@ -220,6 +223,49 @@ final class HookFamilyBeforeVetoContractTest {
             assertEquals(Optional.of("protected"), event.cancellationReason());
         }
         assertThrows(IllegalStateException.class, () -> modelObjectEscaped.cancel("late"));
+
+        final ArtPathLifecycleEvent.BeforeVeto artPathEscaped;
+        try (ArtPathLifecycleEvent.BeforeVeto.Callback callback = ArtPathLifecycleEvent.BeforeVeto.openCallback(
+                ArtPathLifecycleEvent.Operation.SET_VISIBLE,
+                Optional.of(new dev.turboism.sdk.cubism.id.ArtPathId("ArtPath1")),
+                Optional.empty())) {
+            final ArtPathLifecycleEvent.BeforeVeto event = callback.event();
+            artPathEscaped = event;
+            assertTrue(event instanceof CancellableEvent);
+            assertEquals(ArtPathLifecycleEvent.Operation.SET_VISIBLE, event.operation());
+            event.cancel("artpath-locked");
+            event.cancel("ignored");
+            assertEquals(Optional.of("artpath-locked"), event.cancellationReason());
+        }
+        assertThrows(IllegalStateException.class, () -> artPathEscaped.cancel("late"));
+
+        final AliasLifecycleEvent.BeforeVeto aliasEscaped;
+        try (AliasLifecycleEvent.BeforeVeto.Callback callback = AliasLifecycleEvent.BeforeVeto.openCallback(
+                AliasLifecycleEvent.Operation.SET_OPACITY,
+                Optional.of(new dev.turboism.sdk.cubism.model.AliasId("Alias1")))) {
+            final AliasLifecycleEvent.BeforeVeto event = callback.event();
+            aliasEscaped = event;
+            assertTrue(event instanceof CancellableEvent);
+            assertEquals(AliasLifecycleEvent.Operation.SET_OPACITY, event.operation());
+            event.cancel("alias-locked");
+            event.cancel("ignored");
+            assertEquals(Optional.of("alias-locked"), event.cancellationReason());
+        }
+        assertThrows(IllegalStateException.class, () -> aliasEscaped.cancel("late"));
+
+        final GlueLifecycleEvent.BeforeVeto glueEscaped;
+        try (GlueLifecycleEvent.BeforeVeto.Callback callback = GlueLifecycleEvent.BeforeVeto.openCallback(
+                GlueLifecycleEvent.Operation.SET_INTENSITY,
+                Optional.of(new dev.turboism.sdk.cubism.model.GlueId("Glue1")))) {
+            final GlueLifecycleEvent.BeforeVeto event = callback.event();
+            glueEscaped = event;
+            assertTrue(event instanceof CancellableEvent);
+            assertEquals(GlueLifecycleEvent.Operation.SET_INTENSITY, event.operation());
+            event.cancel("glue-locked");
+            event.cancel("ignored");
+            assertEquals(Optional.of("glue-locked"), event.cancellationReason());
+        }
+        assertThrows(IllegalStateException.class, () -> glueEscaped.cancel("late"));
 
         final AuthoringTransactionLifecycleEvent.BeforeVeto txEscaped;
         try (AuthoringTransactionLifecycleEvent.BeforeVeto.Callback callback =

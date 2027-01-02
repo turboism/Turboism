@@ -152,6 +152,9 @@ final class GatewayEventBusPermissionTest {
                 EditorExitEvent.BeforeVeto.class,
                 BackupLifecycleEvent.BeforeVeto.class,
                 ActionInvocationEvent.BeforeVeto.class,
+                dev.turboism.sdk.cubism.modeling.ArtPathLifecycleEvent.BeforeVeto.class,
+                dev.turboism.sdk.cubism.modeling.AliasLifecycleEvent.BeforeVeto.class,
+                dev.turboism.sdk.cubism.modeling.GlueLifecycleEvent.BeforeVeto.class,
                 PluginConfigChangedEvent.Before.class,
                 SelectionChangedEvent.class,
                 BackupCompletedEvent.class);

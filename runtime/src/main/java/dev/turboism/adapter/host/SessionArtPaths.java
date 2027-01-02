@@ -32,7 +32,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-final class SessionArtPaths implements ArtPaths {
+final class SessionArtPaths
+        implements ArtPaths, dev.turboism.core.event.DeferredSemanticLifecycleScope.ConditionalVetoGuarded {
     private final DynamicCubismModelAccess host;
     private final long generation;
     private final ArtPaths delegate;
@@ -41,6 +42,11 @@ final class SessionArtPaths implements ArtPaths {
         this.host = Objects.requireNonNull(host, "host");
         this.generation = generation;
         this.delegate = Objects.requireNonNull(delegate, "delegate");
+    }
+
+    @Override
+    public boolean isVetoGuarded() {
+        return dev.turboism.core.event.DeferredSemanticLifecycleScope.isVetoGuarded(delegate);
     }
 
     @Override

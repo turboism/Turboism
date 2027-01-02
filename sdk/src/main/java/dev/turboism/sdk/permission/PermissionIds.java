@@ -108,6 +108,12 @@ public final class PermissionIds {
             "turboism.cubism.temporary-deform.intercept";
     /** Constant for turboism cubism model-object intercept. */
     public static final String TURBOISM_CUBISM_MODEL_OBJECT_INTERCEPT = "turboism.cubism.model-object.intercept";
+    /** Constant for turboism cubism art-path intercept. */
+    public static final String TURBOISM_CUBISM_ART_PATH_INTERCEPT = "turboism.cubism.art-path.intercept";
+    /** Constant for turboism cubism alias intercept. */
+    public static final String TURBOISM_CUBISM_ALIAS_INTERCEPT = "turboism.cubism.alias.intercept";
+    /** Constant for turboism cubism glue intercept. */
+    public static final String TURBOISM_CUBISM_GLUE_INTERCEPT = "turboism.cubism.glue.intercept";
     /** Constant for turboism cubism authoring-transaction intercept. */
     public static final String TURBOISM_CUBISM_AUTHORING_TRANSACTION_INTERCEPT =
             "turboism.cubism.authoring-transaction.intercept";

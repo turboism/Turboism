@@ -98,6 +98,14 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
         this.artPathViews.bindModelObjectLifecycleEvents(checked);
     }
 
+    void bindArtPathLifecycleEvents(final dev.turboism.adapter.cubism.model.ArtPathLifecycleEvents events) {
+        this.artPathViews.bindArtPathLifecycleEvents(Objects.requireNonNull(events, "events"));
+    }
+
+    void bindGlueLifecycleEvents(final dev.turboism.adapter.cubism.model.GlueLifecycleEvents events) {
+        this.views.bindGlueLifecycleEvents(Objects.requireNonNull(events, "events"));
+    }
+
     void bindMeshEditLifecycleEvents(final MeshEditLifecycleEvents events) {
         this.meshEditLifecycleEvents = Objects.requireNonNull(events, "events");
     }

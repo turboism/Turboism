@@ -56,8 +56,11 @@ import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorConflictEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorParametersAutoMappedEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent;
+import dev.turboism.sdk.cubism.modeling.AliasLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ArtMeshMirrorLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.ArtPathLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.DeformBrushLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.GlueLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ImportLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent;
@@ -121,6 +124,9 @@ public final class RuntimeEventContractCatalog {
             EditSessionLifecycleEvent.class,
             TemporaryDeformLifecycleEvent.class,
             ModelObjectLifecycleEvent.class,
+            ArtPathLifecycleEvent.class,
+            AliasLifecycleEvent.class,
+            GlueLifecycleEvent.class,
             AuthoringTransactionLifecycleEvent.class,
             ExternalAppLinkLifecycleEvent.class,
             PhysicsSettingsLifecycleEvent.class,
@@ -206,6 +212,9 @@ public final class RuntimeEventContractCatalog {
             EditSessionLifecycleEvent.class,
             TemporaryDeformLifecycleEvent.class,
             ModelObjectLifecycleEvent.class,
+            ArtPathLifecycleEvent.class,
+            AliasLifecycleEvent.class,
+            GlueLifecycleEvent.class,
             AuthoringTransactionLifecycleEvent.class,
             PhysicsSettingsLifecycleEvent.class,
             PhysicsSimulatorLifecycleEvent.class,

@@ -17,6 +17,9 @@ import dev.turboism.adapter.cubism.lifecycle.ParameterLifecycleCoordinator;
 import dev.turboism.adapter.cubism.lifecycle.PartLifecycleCoordinator;
 import dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator;
 import dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator;
+import dev.turboism.adapter.cubism.model.AliasLifecycleEvents;
+import dev.turboism.adapter.cubism.model.ArtPathLifecycleEvents;
+import dev.turboism.adapter.cubism.model.GlueLifecycleEvents;
 import dev.turboism.adapter.cubism.physics.PhysicsEditorCoordinator;
 import dev.turboism.adapter.cubism.shapecopypaste.ShapeCopyPasteLifecycleEvents;
 import dev.turboism.adapter.cubism.tempsnapshot.ModelingTempSnapshotLifecycleEvents;
@@ -94,13 +97,10 @@ final class HostSessionCoordinators {
     private final dev.turboism.adapter.cubism.textureatlas.TextureAtlasAutoLayoutSelection textureAtlasSelection;
     private final dev.turboism.adapter.cubism.textureatlas.TextureAtlasAutoLayoutDispatcher
             textureAtlasAutoLayoutDispatch;
-    /**
-     * Observes edits the Cubism user interface performed, which never enter the Turboism facade.
-     * The listener itself only signals this session; every host read and publication is posted to
-     * the editor event thread, so nothing runs inside the host's undo admission. A native edit
-     * start observed at the {@code beginEdit} hook is published on the same drain, so one native
-     * action reports its start before its confirmed operation.
-     */
+    private final ArtPathLifecycleEvents artPathLifecycleEvents = new ArtPathLifecycleEvents();
+    private final AliasLifecycleEvents aliasLifecycleEvents = new AliasLifecycleEvents();
+    private final GlueLifecycleEvents glueLifecycleEvents = new GlueLifecycleEvents();
+    /** Observes native Cubism UI edits on the EDT after host undo admission, preserving beginEdit-before-confirmed. */
     private final dev.turboism.adapter.cubism.editor.history.NativeEditIngressSession nativeEditIngress =
             new dev.turboism.adapter.cubism.editor.history.NativeEditIngressSession(
                     dev.turboism.adapter.cubism.editor.history.NativeEditIngress.Publisher.of(
@@ -110,7 +110,12 @@ final class HostSessionCoordinators {
                     javax.swing.SwingUtilities::invokeLater,
                     editorObjectLifecycle.historyEvents(),
                     new dev.turboism.adapter.cubism.lifecycle.NativeHistoryObjectStatePublisher(
-                            editorObjectLifecycle.drawable(), editorObjectLifecycle.deformer(), partLifecycle)::publish,
+                            editorObjectLifecycle.drawable(),
+                            editorObjectLifecycle.deformer(),
+                            partLifecycle,
+                            artPathLifecycleEvents::publishPostHoc,
+                            aliasLifecycleEvents::publishPostHoc,
+                            glueLifecycleEvents::publishPostHoc)::publish,
                     this::hasLegacyHistoryOrLifecycleHooks);
 
     private final ProjectFileLifecycleCoordinator projectFileLifecycle = new ProjectFileLifecycleCoordinator();
@@ -174,49 +179,48 @@ final class HostSessionCoordinators {
     private final ParameterControllerLifecycleEvents parameterControllerLifecycleEvents =
             new ParameterControllerLifecycleEvents();
     private final List<LifecyclePublisherBinding> lifecycleEventPublishers = List.of(
-            binding(editSessionLifecycleEvents::attachEventBroker, editSessionLifecycleEvents::detachEventBroker),
-            binding(modelObjectLifecycleEvents::attachEventBroker, modelObjectLifecycleEvents::detachEventBroker),
-            binding(
+            bind(editSessionLifecycleEvents::attachEventBroker, editSessionLifecycleEvents::detachEventBroker),
+            bind(modelObjectLifecycleEvents::attachEventBroker, modelObjectLifecycleEvents::detachEventBroker),
+            bind(artPathLifecycleEvents::attachEventBroker, artPathLifecycleEvents::detachEventBroker),
+            bind(aliasLifecycleEvents::attachEventBroker, aliasLifecycleEvents::detachEventBroker),
+            bind(glueLifecycleEvents::attachEventBroker, glueLifecycleEvents::detachEventBroker),
+            bind(
                     authoringTransactionLifecycleEvents::attachEventBroker,
                     authoringTransactionLifecycleEvents::detachEventBroker),
-            binding(
-                    physicsSettingsLifecycleEvents::attachEventBroker,
-                    physicsSettingsLifecycleEvents::detachEventBroker),
-            binding(
+            bind(physicsSettingsLifecycleEvents::attachEventBroker, physicsSettingsLifecycleEvents::detachEventBroker),
+            bind(
                     physicsSimulatorLifecycleEvents::attachEventBroker,
                     physicsSimulatorLifecycleEvents::detachEventBroker),
-            binding(physicsBakeLifecycleEvents::attachEventBroker, physicsBakeLifecycleEvents::detachEventBroker),
-            binding(modelTemplateLifecycleEvents::attachEventBroker, modelTemplateLifecycleEvents::detachEventBroker),
-            binding(meshEditLifecycleEvents::attachEventBroker, meshEditLifecycleEvents::detachEventBroker),
-            binding(mirrorRelationLifecycleEvents::attachEventBroker, mirrorRelationLifecycleEvents::detachEventBroker),
-            binding(deformBrushLifecycleEvents::attachEventBroker, deformBrushLifecycleEvents::detachEventBroker),
-            binding(modelingGuideLifecycleEvents::attachEventBroker, modelingGuideLifecycleEvents::detachEventBroker),
-            binding(artMeshMirrorLifecycleEvents::attachEventBroker, artMeshMirrorLifecycleEvents::detachEventBroker),
-            binding(
+            bind(physicsBakeLifecycleEvents::attachEventBroker, physicsBakeLifecycleEvents::detachEventBroker),
+            bind(modelTemplateLifecycleEvents::attachEventBroker, modelTemplateLifecycleEvents::detachEventBroker),
+            bind(meshEditLifecycleEvents::attachEventBroker, meshEditLifecycleEvents::detachEventBroker),
+            bind(mirrorRelationLifecycleEvents::attachEventBroker, mirrorRelationLifecycleEvents::detachEventBroker),
+            bind(deformBrushLifecycleEvents::attachEventBroker, deformBrushLifecycleEvents::detachEventBroker),
+            bind(modelingGuideLifecycleEvents::attachEventBroker, modelingGuideLifecycleEvents::detachEventBroker),
+            bind(artMeshMirrorLifecycleEvents::attachEventBroker, artMeshMirrorLifecycleEvents::detachEventBroker),
+            bind(
                     modelingTempSnapshotLifecycleEvents::attachEventBroker,
                     modelingTempSnapshotLifecycleEvents::detachEventBroker),
-            binding(modelingSoloLifecycleEvents::attachEventBroker, modelingSoloLifecycleEvents::detachEventBroker),
-            binding(
-                    modelingCommandLifecycleEvents::attachEventBroker,
-                    modelingCommandLifecycleEvents::detachEventBroker),
-            binding(
+            bind(modelingSoloLifecycleEvents::attachEventBroker, modelingSoloLifecycleEvents::detachEventBroker),
+            bind(modelingCommandLifecycleEvents::attachEventBroker, modelingCommandLifecycleEvents::detachEventBroker),
+            bind(
                     psdTextureReplaceLifecycleEvents::attachEventBroker,
                     psdTextureReplaceLifecycleEvents::detachEventBroker),
-            binding(modelImageLifecycleEvents::attachEventBroker, modelImageLifecycleEvents::detachEventBroker),
-            binding(
+            bind(modelImageLifecycleEvents::attachEventBroker, modelImageLifecycleEvents::detachEventBroker),
+            bind(
                     animationResourceLifecycleEvents::attachEventBroker,
                     animationResourceLifecycleEvents::detachEventBroker),
-            binding(
+            bind(
                     animationParameterBookmarkLifecycleEvents::attachEventBroker,
                     animationParameterBookmarkLifecycleEvents::detachEventBroker),
-            binding(
+            bind(
                     animationParameterGroupLifecycleEvents::attachEventBroker,
                     animationParameterGroupLifecycleEvents::detachEventBroker),
-            binding(shapeCopyPasteLifecycleEvents::attachEventBroker, shapeCopyPasteLifecycleEvents::detachEventBroker),
-            binding(
+            bind(shapeCopyPasteLifecycleEvents::attachEventBroker, shapeCopyPasteLifecycleEvents::detachEventBroker),
+            bind(
                     parameterStructureLifecycleEvents::attachEventBroker,
                     parameterStructureLifecycleEvents::detachEventBroker),
-            binding(
+            bind(
                     parameterControllerLifecycleEvents::attachEventBroker,
                     parameterControllerLifecycleEvents::detachEventBroker));
     private final dev.turboism.ui.host.RuntimeHostInputActivityPublisher hostInputActivityPublisher =
@@ -286,11 +290,7 @@ final class HostSessionCoordinators {
         attachEventBroker(RuntimeEventBroker.synchronousOnly());
     }
 
-    /**
-     * Attaches the session {@link RuntimeEventBroker} to all session-owned lifecycle coordinators,
-     * self-subscribing document-cleanup components, static bridge cache releasers, and the
-     * parameter-row selection signal channel.
-     */
+    /** Attaches the session {@link RuntimeEventBroker} to all coordinators, cleanup hooks, and selection signals. */
     void attachEventBroker(final RuntimeEventBroker broker) {
         final RuntimeEventBroker target = Objects.requireNonNull(broker, "broker");
         final List<Registration> previousRegistrations = new java.util.ArrayList<>();
@@ -406,6 +406,12 @@ final class HostSessionCoordinators {
         return modelObjectLifecycleEvents;
     }
 
+    void bindArtPathAliasGlueLifecycleEvents(
+            final dev.turboism.adapter.cubism.editor.EditorBackedCubismModelAccess editorAccess) {
+        editorAccess.bindArtPathAliasGlueLifecycleEvents(
+                artPathLifecycleEvents, aliasLifecycleEvents, glueLifecycleEvents);
+    }
+
     AuthoringTransactionLifecycleEvents authoringTransactionLifecycleEvents() {
         return authoringTransactionLifecycleEvents;
     }
@@ -488,10 +494,6 @@ final class HostSessionCoordinators {
 
     ParameterControllerLifecycleEvents parameterControllerLifecycleEvents() {
         return parameterControllerLifecycleEvents;
-    }
-
-    private static LifecyclePublisherBinding binding(final Consumer<RuntimeEventBroker> attach, final Runnable detach) {
-        return new LifecyclePublisherBinding(attach, detach);
     }
 
     private static boolean isSuccessfulModelClose(final ProjectFileLifecycleEvent.After event) {
@@ -923,6 +925,10 @@ final class HostSessionCoordinators {
         }
     }
 
+    private static LifecyclePublisherBinding bind(final Consumer<RuntimeEventBroker> attach, final Runnable detach) {
+        return new LifecyclePublisherBinding(attach, detach);
+    }
+
     private record LifecyclePublisherBinding(Consumer<RuntimeEventBroker> attach, Runnable detach) {}
 
     /**
@@ -978,11 +984,8 @@ final class HostSessionCoordinators {
          * @return the merged outcome
          */
         Outcome combine(final Outcome other) {
-            if (succeeded()) {
-                return other;
-            }
-            if (other.succeeded()) {
-                return this;
+            if (succeeded() || other.succeeded()) {
+                return succeeded() ? other : this;
             }
             if (failure != other.failure) {
                 failure.addSuppressed(other.failure);

@@ -55,6 +55,18 @@ public final class RuntimeLifecycleEventPublisher {
     }
 
     /**
+     * Returns whether the currently attached broker has any observers for the given event type.
+     *
+     * @param eventType concrete or supertype event class to check
+     * @return {@code true} when a broker is attached and has at least one matching subscriber
+     */
+    public boolean hasObserversFor(final Class<? extends TurboismEvent> eventType) {
+        Objects.requireNonNull(eventType, "eventType");
+        final RuntimeEventBroker broker = eventBroker;
+        return broker != null && broker.hasObserversFor(eventType);
+    }
+
+    /**
      * Consults synchronous {@code BeforeVeto} subscribers using a scoped cancellable callback.
      *
      * @param eventType concrete cancellable event type

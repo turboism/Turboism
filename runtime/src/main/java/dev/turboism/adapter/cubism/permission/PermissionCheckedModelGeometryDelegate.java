@@ -423,7 +423,8 @@ final class PermissionCheckedModelGeometryDelegate {
                     final dev.turboism.sdk.cubism.model.ArtPathBrushSpec spec) {
                 facade.requireModelWrite("model.artPaths.createBrush");
                 final dev.turboism.sdk.cubism.model.ArtPathBrushSpec targetSpec = Objects.requireNonNull(spec, "spec");
-                return facade.runSemanticWithOutcome(
+                return facade.runVetoGuardedSemantic(
+                        values,
                         CubismOperation.CREATE_ART_PATH_BRUSH,
                         targetSpec.name().orElse("brush"),
                         () -> values.createBrush(targetSpec),
@@ -436,7 +437,8 @@ final class PermissionCheckedModelGeometryDelegate {
                 facade.requireModelWrite("model.artPaths.updateBrush");
                 final String targetGuid = Objects.requireNonNull(brushGuid, "brushGuid");
                 final dev.turboism.sdk.cubism.model.ArtPathBrushSpec targetSpec = Objects.requireNonNull(spec, "spec");
-                return facade.runSemanticWithOutcome(
+                return facade.runVetoGuardedSemantic(
+                        values,
                         CubismOperation.UPDATE_ART_PATH_BRUSH,
                         targetGuid,
                         () -> values.updateBrush(targetGuid, targetSpec),
@@ -447,8 +449,11 @@ final class PermissionCheckedModelGeometryDelegate {
             public void removeBrush(final String brushGuid) {
                 facade.requireModelWrite("model.artPaths.removeBrush");
                 final String targetGuid = Objects.requireNonNull(brushGuid, "brushGuid");
-                facade.runSemanticConfirmed(
-                        CubismOperation.DELETE_ART_PATH_BRUSH, targetGuid, () -> values.removeBrush(targetGuid));
+                facade.runVetoGuardedSemanticConfirmed(
+                        values,
+                        CubismOperation.DELETE_ART_PATH_BRUSH,
+                        targetGuid,
+                        () -> values.removeBrush(targetGuid));
             }
 
             @Override
@@ -463,7 +468,8 @@ final class PermissionCheckedModelGeometryDelegate {
                 facade.requireModelWrite("model.artPaths.setDefaultBrushSetting");
                 final dev.turboism.sdk.cubism.model.ArtPathDefaultBrushSetting target =
                         Objects.requireNonNull(setting, "setting");
-                return facade.runSemanticWithOutcome(
+                return facade.runVetoGuardedSemantic(
+                        values,
                         CubismOperation.SET_ART_PATH_DEFAULT_BRUSH_SETTING,
                         "default-brush",
                         () -> values.setDefaultBrushSetting(target),

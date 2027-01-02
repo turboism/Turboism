@@ -1,6 +1,7 @@
 package dev.turboism.shell.shared;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
@@ -144,6 +145,15 @@ final class CoreDialogsTest {
                 // Simulates X11 unmapping an iconified frame so isVisible() is false while ICONIFIED is set.
                 frame.setExtendedState(frame.getExtendedState() | Frame.ICONIFIED);
                 frame.setVisible(false);
+            });
+            // Let X11/Openbox finish withdrawing and un-reparenting the hidden frame before remapping it;
+            // otherwise XMapWindow races with the pending WithdrawWindow and shifts the frame by (-left, -top) insets.
+            SwingSync.awaitWindowManagerRoundTrip();
+
+            SwingSync.runOnEdt(() -> {
+                final JFrame frame = frameRef.get();
+                assertFalse(frame.isVisible());
+                assertTrue((frame.getExtendedState() & Frame.ICONIFIED) != 0);
                 CoreDialogs.show(frame);
             });
             SwingSync.awaitWindowManagerRoundTrip();

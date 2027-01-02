@@ -11,26 +11,11 @@ import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.cubism.ProjectFileOperationResult;
 import dev.turboism.sdk.cubism.ProjectFileOperationType;
-import dev.turboism.sdk.cubism.event.CubismOperation;
-import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
-import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
-import dev.turboism.sdk.cubism.event.DeformerLockEvent;
-import dev.turboism.sdk.cubism.event.DeformerOpacityEvent;
-import dev.turboism.sdk.cubism.event.DeformerVisibilityEvent;
-import dev.turboism.sdk.cubism.event.DrawableGeometryEvent;
-import dev.turboism.sdk.cubism.event.DrawableLockEvent;
-import dev.turboism.sdk.cubism.event.DrawableOpacityEvent;
-import dev.turboism.sdk.cubism.event.DrawableVisibilityEvent;
-import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
-import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
-import dev.turboism.sdk.cubism.event.PartNameEvent;
-import dev.turboism.sdk.cubism.event.PartOpacityEvent;
-import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
-import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
-import dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent;
-import dev.turboism.sdk.cubism.event.RotationDeformerFormEvent;
-import dev.turboism.sdk.cubism.event.WarpDeformerGridEvent;
+import dev.turboism.sdk.cubism.event.*;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
+import dev.turboism.sdk.cubism.modeling.AliasLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.ArtPathLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.GlueLifecycleEvent;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.plugin.Registration;
@@ -42,7 +27,6 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
-import java.util.stream.Stream;
 
 /**
  * Owns one native edit ingress for the life of one host connection.
@@ -74,41 +58,46 @@ public final class NativeEditIngressSession implements AutoCloseable {
             CubismOperationLifecycleEvent.Before.class,
             ModelUpdateEvent.Before.class);
 
-    private static final List<Class<? extends EventBus.TurboismEvent>> OBSERVATION_EVENT_TYPES =
-            Stream.<Class<? extends EventBus.TurboismEvent>>concat(
-                            BEFORE_EVENT_TYPES.stream(),
-                            Stream.of(
-                                    HistoryLifecycleEvent.On.class,
-                                    HistoryLifecycleEvent.After.class,
-                                    CubismOperationLifecycleEvent.On.class,
-                                    CubismOperationLifecycleEvent.After.class,
-                                    ModelUpdateEvent.On.class,
-                                    ModelUpdateEvent.After.class,
-                                    DrawableOpacityEvent.On.class,
-                                    DrawableOpacityEvent.After.class,
-                                    DrawableVisibilityEvent.On.class,
-                                    DrawableVisibilityEvent.After.class,
-                                    DrawableLockEvent.On.class,
-                                    DrawableLockEvent.After.class,
-                                    DrawableGeometryEvent.On.class,
-                                    DrawableGeometryEvent.After.class,
-                                    DeformerOpacityEvent.On.class,
-                                    DeformerOpacityEvent.After.class,
-                                    DeformerVisibilityEvent.On.class,
-                                    DeformerVisibilityEvent.After.class,
-                                    DeformerLockEvent.On.class,
-                                    DeformerLockEvent.After.class,
-                                    RotationDeformerBaseAngleEvent.On.class,
-                                    RotationDeformerBaseAngleEvent.After.class,
-                                    RotationDeformerFormEvent.On.class,
-                                    RotationDeformerFormEvent.After.class,
-                                    WarpDeformerGridEvent.On.class,
-                                    WarpDeformerGridEvent.After.class,
-                                    PartOpacityEvent.On.class,
-                                    PartOpacityEvent.After.class,
-                                    PartNameEvent.On.class,
-                                    PartNameEvent.After.class))
-                    .toList();
+    private static final List<Class<? extends EventBus.TurboismEvent>> OBSERVATION_EVENT_TYPES = List.of(
+            HistoryLifecycleEvent.Before.class,
+            HistoryLifecycleEvent.On.class,
+            HistoryLifecycleEvent.After.class,
+            CubismOperationLifecycleEvent.Before.class,
+            CubismOperationLifecycleEvent.On.class,
+            CubismOperationLifecycleEvent.After.class,
+            ModelUpdateEvent.Before.class,
+            ModelUpdateEvent.On.class,
+            ModelUpdateEvent.After.class,
+            DrawableOpacityEvent.On.class,
+            DrawableOpacityEvent.After.class,
+            DrawableVisibilityEvent.On.class,
+            DrawableVisibilityEvent.After.class,
+            DrawableLockEvent.On.class,
+            DrawableLockEvent.After.class,
+            DrawableGeometryEvent.On.class,
+            DrawableGeometryEvent.After.class,
+            DeformerOpacityEvent.On.class,
+            DeformerOpacityEvent.After.class,
+            DeformerVisibilityEvent.On.class,
+            DeformerVisibilityEvent.After.class,
+            DeformerLockEvent.On.class,
+            DeformerLockEvent.After.class,
+            RotationDeformerBaseAngleEvent.On.class,
+            RotationDeformerBaseAngleEvent.After.class,
+            RotationDeformerFormEvent.On.class,
+            RotationDeformerFormEvent.After.class,
+            WarpDeformerGridEvent.On.class,
+            WarpDeformerGridEvent.After.class,
+            PartOpacityEvent.On.class,
+            PartOpacityEvent.After.class,
+            PartNameEvent.On.class,
+            PartNameEvent.After.class,
+            ArtPathLifecycleEvent.On.class,
+            ArtPathLifecycleEvent.After.class,
+            AliasLifecycleEvent.On.class,
+            AliasLifecycleEvent.After.class,
+            GlueLifecycleEvent.On.class,
+            GlueLifecycleEvent.After.class);
 
     /** Observer notified on the host event thread when a standalone {@code CUndoManager} mutates. */
     @FunctionalInterface

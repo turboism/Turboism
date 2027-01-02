@@ -53,8 +53,11 @@ final class PermissionCheckedEntityHooks {
             final PermissionCheckedFacadeSupport facade, final Alias delegate, final List<ArtMeshId> ids) {
         facade.requireModelWrite("alias.setMaskIds");
         final List<ArtMeshId> copy = List.copyOf(Objects.requireNonNull(ids, "ids"));
-        facade.runSemanticConfirmed(
-                CubismOperation.UPDATE_ALIAS_PROPERTIES, delegate.id().value(), () -> delegate.setMaskIds(copy));
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
+                CubismOperation.UPDATE_ALIAS_PROPERTIES,
+                delegate.id().value(),
+                () -> delegate.setMaskIds(copy));
     }
 
     static void createOpacityMorphKeyform(
@@ -83,7 +86,8 @@ final class PermissionCheckedEntityHooks {
         if (checked == ColorComposition.UNKNOWN) {
             throw new IllegalArgumentException("color composition must be a concrete mode");
         }
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ALIAS_PROPERTIES,
                 delegate.id().value(),
                 () -> delegate.setColorComposition(checked));
@@ -440,7 +444,8 @@ final class PermissionCheckedEntityHooks {
             final List<ArtPathPoint> controlPoints) {
         facade.requireModelWrite("artPath.setControlPoints");
         final List<ArtPathPoint> copy = List.copyOf(Objects.requireNonNull(controlPoints, "controlPoints"));
-        facade.runSemantic(
+        facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.SET_ART_PATH_CONTROL_POINTS,
                 delegate.id().value(),
                 delegate::controlPoints,
@@ -452,7 +457,8 @@ final class PermissionCheckedEntityHooks {
         if (divNum < 1 || divNum > 200) {
             throw new IllegalArgumentException("divNum must be in [1, 200], got: " + divNum);
         }
-        facade.runSemantic(
+        facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.SET_ART_PATH_DIV_NUM,
                 delegate.id().value(),
                 delegate::divNum,
@@ -463,7 +469,8 @@ final class PermissionCheckedEntityHooks {
             final PermissionCheckedFacadeSupport facade, final ArtPath delegate, final List<ArtMeshId> maskIds) {
         facade.requireModelWrite("artPath.setClippingMaskIds");
         final List<ArtMeshId> copy = List.copyOf(Objects.requireNonNull(maskIds, "maskIds"));
-        facade.runSemantic(
+        facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.SET_ART_PATH_CLIPPING_MASKS,
                 delegate.id().value(),
                 delegate::clippingMaskIds,
@@ -477,7 +484,8 @@ final class PermissionCheckedEntityHooks {
         if (target == ColorComposition.UNKNOWN) {
             throw new IllegalArgumentException("color composition must be a concrete mode");
         }
-        facade.runSemantic(
+        facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.SET_ART_PATH_COLOR_COMPOSITION,
                 delegate.id().value(),
                 delegate::blendMode,

@@ -157,6 +157,15 @@ class EventFamilyPermissionContractTest {
                 Set.of(PermissionIds.MODEL_OBJECT_INTERCEPT),
                 requiredPermissions(ModelObjectLifecycleEvent.BeforeVeto.class));
         assertEquals(
+                Set.of(PermissionIds.ART_PATH_INTERCEPT),
+                requiredPermissions(dev.turboism.sdk.cubism.modeling.ArtPathLifecycleEvent.BeforeVeto.class));
+        assertEquals(
+                Set.of(PermissionIds.ALIAS_INTERCEPT),
+                requiredPermissions(dev.turboism.sdk.cubism.modeling.AliasLifecycleEvent.BeforeVeto.class));
+        assertEquals(
+                Set.of(PermissionIds.GLUE_INTERCEPT),
+                requiredPermissions(dev.turboism.sdk.cubism.modeling.GlueLifecycleEvent.BeforeVeto.class));
+        assertEquals(
                 Set.of(PermissionIds.AUTHORING_TRANSACTION_INTERCEPT),
                 requiredPermissions(AuthoringTransactionLifecycleEvent.BeforeVeto.class));
         assertEquals(
@@ -233,6 +242,18 @@ class EventFamilyPermissionContractTest {
                 ModelObjectLifecycleEvent.Before.class,
                 ModelObjectLifecycleEvent.On.class,
                 ModelObjectLifecycleEvent.After.class,
+                dev.turboism.sdk.cubism.modeling.ArtPathLifecycleEvent.class,
+                dev.turboism.sdk.cubism.modeling.ArtPathLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.modeling.ArtPathLifecycleEvent.On.class,
+                dev.turboism.sdk.cubism.modeling.ArtPathLifecycleEvent.After.class,
+                dev.turboism.sdk.cubism.modeling.AliasLifecycleEvent.class,
+                dev.turboism.sdk.cubism.modeling.AliasLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.modeling.AliasLifecycleEvent.On.class,
+                dev.turboism.sdk.cubism.modeling.AliasLifecycleEvent.After.class,
+                dev.turboism.sdk.cubism.modeling.GlueLifecycleEvent.class,
+                dev.turboism.sdk.cubism.modeling.GlueLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.modeling.GlueLifecycleEvent.On.class,
+                dev.turboism.sdk.cubism.modeling.GlueLifecycleEvent.After.class,
                 AuthoringTransactionLifecycleEvent.class,
                 AuthoringTransactionLifecycleEvent.Before.class,
                 AuthoringTransactionLifecycleEvent.On.class,
@@ -895,6 +916,12 @@ class EventFamilyPermissionContractTest {
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_TEMPORARY_DEFORM_INTERCEPT;
         private static final String MODEL_OBJECT_INTERCEPT =
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_MODEL_OBJECT_INTERCEPT;
+        private static final String ART_PATH_INTERCEPT =
+                dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_ART_PATH_INTERCEPT;
+        private static final String ALIAS_INTERCEPT =
+                dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_ALIAS_INTERCEPT;
+        private static final String GLUE_INTERCEPT =
+                dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_GLUE_INTERCEPT;
         private static final String AUTHORING_TRANSACTION_INTERCEPT =
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_AUTHORING_TRANSACTION_INTERCEPT;
         private static final String PHYSICS_SETTINGS_INTERCEPT =

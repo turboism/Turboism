@@ -8,7 +8,9 @@ import static dev.turboism.adapter.cubism.editor.object.EditorObjectReadCore.una
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.object.*;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
+import dev.turboism.adapter.cubism.model.ArtPathLifecycleEvents;
 import dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.mapping.callsite.CallSiteScope;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistoryReadSelectorContract;
@@ -43,6 +45,7 @@ import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.model.TriangleSurfacePoint;
+import dev.turboism.sdk.cubism.modeling.ArtPathLifecycleEvent;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
@@ -73,6 +76,7 @@ public final class EditorArtPathReadViews {
     private final EditorAuthoringTransactionCoordinator authoringCoordinator;
     private final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding;
     private volatile ModelObjectLifecycleEvents modelObjectLifecycleEvents = new ModelObjectLifecycleEvents();
+    private volatile ArtPathLifecycleEvents artPathLifecycleEvents = new ArtPathLifecycleEvents();
 
     /**
      * Binds the session lifecycle event publisher for direct model-object structural writes.
@@ -81,6 +85,15 @@ public final class EditorArtPathReadViews {
      */
     public void bindModelObjectLifecycleEvents(final ModelObjectLifecycleEvents events) {
         this.modelObjectLifecycleEvents = Objects.requireNonNull(events, "events");
+    }
+
+    /**
+     * Binds the session lifecycle event publisher for direct ArtPath and brush-preset writes.
+     *
+     * @param events ArtPath lifecycle event publisher
+     */
+    public void bindArtPathLifecycleEvents(final ArtPathLifecycleEvents events) {
+        this.artPathLifecycleEvents = Objects.requireNonNull(events, "events");
     }
 
     /**
@@ -369,97 +382,177 @@ public final class EditorArtPathReadViews {
         @Override
         public void setVisible(final boolean visible) {
             final ArtPathRef value = current();
-            inspector.setArtPathVisible(identity, modelSource, model, value, visible);
+            ArtPathLifecycleEvents.runGuarded(
+                    artPathLifecycleEvents,
+                    ArtPathLifecycleEvent.Operation.SET_VISIBLE,
+                    Optional.of(new ArtPathId(value.id())),
+                    Optional.empty(),
+                    () -> inspector.setArtPathVisible(identity, modelSource, model, value, visible));
         }
 
         @Override
         public void setLocked(final boolean locked) {
             final ArtPathRef value = current();
-            inspector.setArtPathLocked(identity, modelSource, model, value, locked);
+            ArtPathLifecycleEvents.runGuarded(
+                    artPathLifecycleEvents,
+                    ArtPathLifecycleEvent.Operation.SET_LOCKED,
+                    Optional.of(new ArtPathId(value.id())),
+                    Optional.empty(),
+                    () -> inspector.setArtPathLocked(identity, modelSource, model, value, locked));
         }
 
         @Override
         public void setOpacity(final float opacity) {
             final ArtPathRef value = current();
-            inspector.setArtPathOpacity(identity, modelSource, model, value, opacity);
+            ArtPathLifecycleEvents.runGuarded(
+                    artPathLifecycleEvents,
+                    ArtPathLifecycleEvent.Operation.SET_OPACITY,
+                    Optional.of(new ArtPathId(value.id())),
+                    Optional.empty(),
+                    () -> inspector.setArtPathOpacity(identity, modelSource, model, value, opacity));
         }
 
         @Override
         public void setDrawOrder(final int drawOrder) {
             final ArtPathRef value = current();
-            inspector.setArtPathDrawOrder(identity, modelSource, model, value, drawOrder);
+            ArtPathLifecycleEvents.runGuarded(
+                    artPathLifecycleEvents,
+                    ArtPathLifecycleEvent.Operation.SET_DRAW_ORDER,
+                    Optional.of(new ArtPathId(value.id())),
+                    Optional.empty(),
+                    () -> inspector.setArtPathDrawOrder(identity, modelSource, model, value, drawOrder));
         }
 
         @Override
         public void setControlPoints(final List<ArtPathPoint> controlPoints) {
             final ArtPathRef value = current();
-            inspector.setArtPathControlPoints(identity, modelSource, model, value, controlPoints);
+            ArtPathLifecycleEvents.runGuarded(
+                    artPathLifecycleEvents,
+                    ArtPathLifecycleEvent.Operation.SET_CONTROL_POINTS,
+                    Optional.of(new ArtPathId(value.id())),
+                    Optional.empty(),
+                    () -> inspector.setArtPathControlPoints(identity, modelSource, model, value, controlPoints));
         }
 
         @Override
         public void setBrushGuid(final Optional<String> brushGuid) {
             final ArtPathRef value = current();
-            inspector.setArtPathBrushGuid(identity, modelSource, model, value, brushGuid);
+            ArtPathLifecycleEvents.runGuarded(
+                    artPathLifecycleEvents,
+                    ArtPathLifecycleEvent.Operation.SET_BRUSH_GUID,
+                    Optional.of(new ArtPathId(value.id())),
+                    brushGuid == null ? Optional.empty() : brushGuid,
+                    () -> inspector.setArtPathBrushGuid(identity, modelSource, model, value, brushGuid));
         }
 
         @Override
         public void setCurveType(final String curveType) {
             final ArtPathRef value = current();
-            inspector.setArtPathCurveType(identity, modelSource, model, value, curveType);
+            ArtPathLifecycleEvents.runGuarded(
+                    artPathLifecycleEvents,
+                    ArtPathLifecycleEvent.Operation.SET_CURVE_TYPE,
+                    Optional.of(new ArtPathId(value.id())),
+                    Optional.empty(),
+                    () -> inspector.setArtPathCurveType(identity, modelSource, model, value, curveType));
         }
 
         @Override
         public void setClosed(final boolean closed) {
             final ArtPathRef value = current();
-            inspector.setArtPathClosed(identity, modelSource, model, value, closed);
+            ArtPathLifecycleEvents.runGuarded(
+                    artPathLifecycleEvents,
+                    ArtPathLifecycleEvent.Operation.SET_CLOSED,
+                    Optional.of(new ArtPathId(value.id())),
+                    Optional.empty(),
+                    () -> inspector.setArtPathClosed(identity, modelSource, model, value, closed));
         }
 
         @Override
         public void setLineAlignment(final ArtPathLineAlignment alignment) {
             final ArtPathRef value = current();
-            inspector.setArtPathLineAlignment(identity, modelSource, model, value, alignment);
+            ArtPathLifecycleEvents.runGuarded(
+                    artPathLifecycleEvents,
+                    ArtPathLifecycleEvent.Operation.SET_LINE_ALIGNMENT,
+                    Optional.of(new ArtPathId(value.id())),
+                    Optional.empty(),
+                    () -> inspector.setArtPathLineAlignment(identity, modelSource, model, value, alignment));
         }
 
         @Override
         public void setDivNum(final int divNum) {
             final ArtPathRef value = current();
-            inspector.setArtPathDivNum(identity, modelSource, model, value, divNum);
+            ArtPathLifecycleEvents.runGuarded(
+                    artPathLifecycleEvents,
+                    ArtPathLifecycleEvent.Operation.SET_DIV_NUM,
+                    Optional.of(new ArtPathId(value.id())),
+                    Optional.empty(),
+                    () -> inspector.setArtPathDivNum(identity, modelSource, model, value, divNum));
         }
 
         @Override
         public void setClippingMaskIds(final List<ArtMeshId> maskIds) {
             final ArtPathRef value = current();
-            inspector.setArtPathClippingMaskIds(identity, modelSource, model, value, maskIds);
+            ArtPathLifecycleEvents.runGuarded(
+                    artPathLifecycleEvents,
+                    ArtPathLifecycleEvent.Operation.SET_CLIPPING_MASK_IDS,
+                    Optional.of(new ArtPathId(value.id())),
+                    Optional.empty(),
+                    () -> inspector.setArtPathClippingMaskIds(identity, modelSource, model, value, maskIds));
         }
 
         @Override
         public void setInvertClippingMask(final boolean inverted) {
             final ArtPathRef value = current();
-            inspector.setArtPathInvertClippingMask(identity, modelSource, model, value, inverted);
+            ArtPathLifecycleEvents.runGuarded(
+                    artPathLifecycleEvents,
+                    ArtPathLifecycleEvent.Operation.SET_INVERT_CLIPPING_MASK,
+                    Optional.of(new ArtPathId(value.id())),
+                    Optional.empty(),
+                    () -> inspector.setArtPathInvertClippingMask(identity, modelSource, model, value, inverted));
         }
 
         @Override
         public void setColorComposition(final ColorComposition composition) {
             final ArtPathRef value = current();
-            inspector.setArtPathColorComposition(identity, modelSource, model, value, composition);
+            ArtPathLifecycleEvents.runGuarded(
+                    artPathLifecycleEvents,
+                    ArtPathLifecycleEvent.Operation.SET_COLOR_COMPOSITION,
+                    Optional.of(new ArtPathId(value.id())),
+                    Optional.empty(),
+                    () -> inspector.setArtPathColorComposition(identity, modelSource, model, value, composition));
         }
 
         @Override
         public void setMultiplyColor(final Color color) {
             final ArtPathRef value = current();
-            inspector.setArtPathMultiplyColor(identity, modelSource, model, value, color);
+            ArtPathLifecycleEvents.runGuarded(
+                    artPathLifecycleEvents,
+                    ArtPathLifecycleEvent.Operation.SET_MULTIPLY_COLOR,
+                    Optional.of(new ArtPathId(value.id())),
+                    Optional.empty(),
+                    () -> inspector.setArtPathMultiplyColor(identity, modelSource, model, value, color));
         }
 
         @Override
         public void setScreenColor(final Color color) {
             final ArtPathRef value = current();
-            inspector.setArtPathScreenColor(identity, modelSource, model, value, color);
+            ArtPathLifecycleEvents.runGuarded(
+                    artPathLifecycleEvents,
+                    ArtPathLifecycleEvent.Operation.SET_SCREEN_COLOR,
+                    Optional.of(new ArtPathId(value.id())),
+                    Optional.empty(),
+                    () -> inspector.setArtPathScreenColor(identity, modelSource, model, value, color));
         }
 
         @Override
         public void setUserData(final String userData) {
             final ArtPathRef value = current();
-            inspector.setArtPathUserData(identity, modelSource, model, value, userData);
+            ArtPathLifecycleEvents.runGuarded(
+                    artPathLifecycleEvents,
+                    ArtPathLifecycleEvent.Operation.SET_USER_DATA,
+                    Optional.of(new ArtPathId(value.id())),
+                    Optional.empty(),
+                    () -> inspector.setArtPathUserData(identity, modelSource, model, value, userData));
         }
 
         @Override
@@ -513,26 +606,91 @@ public final class EditorArtPathReadViews {
 
         @Override
         public ArtPathKeyform ordinaryKeyform(final List<ArtPathAuthoringSnapshot.Coordinate> coordinates) {
-            return EditorArtPathKeyformAccess.open(
+            final ArtPathKeyform inner = EditorArtPathKeyformAccess.open(
                     resolver,
                     new ArtPathId(ref.id()),
                     () -> current().source(),
                     coordinates,
                     this::requireAuthoringTransaction,
                     keyformWriter());
+            return new ArtPathKeyform() {
+                @Override
+                public List<ArtPathAuthoringSnapshot.Coordinate> coordinates() {
+                    return inner.coordinates();
+                }
+
+                @Override
+                public ArtPathAuthoringSnapshot.Form snapshot() {
+                    return inner.snapshot();
+                }
+
+                @Override
+                public boolean defaultKeyform() {
+                    return inner.defaultKeyform();
+                }
+
+                @Override
+                public void setControlPoints(final List<ArtPathPoint> controlPoints) {
+                    ArtPathLifecycleEvents.runGuardedKeyform(
+                            artPathLifecycleEvents,
+                            ArtPathLifecycleEvent.Operation.SET_KEYFORM_CONTROL_POINTS,
+                            () -> Optional.of(new ArtPathId(ref.id())),
+                            () -> inner.setControlPoints(controlPoints));
+                }
+
+                @Override
+                public void setDrawOrder(final int drawOrder) {
+                    ArtPathLifecycleEvents.runGuardedKeyform(
+                            artPathLifecycleEvents,
+                            ArtPathLifecycleEvent.Operation.SET_KEYFORM_DRAW_ORDER,
+                            () -> Optional.of(new ArtPathId(ref.id())),
+                            () -> inner.setDrawOrder(drawOrder));
+                }
+
+                @Override
+                public void setOpacity(final float opacity) {
+                    ArtPathLifecycleEvents.runGuardedKeyform(
+                            artPathLifecycleEvents,
+                            ArtPathLifecycleEvent.Operation.SET_KEYFORM_OPACITY,
+                            () -> Optional.of(new ArtPathId(ref.id())),
+                            () -> inner.setOpacity(opacity));
+                }
+
+                @Override
+                public void setMultiplyColor(final Color color) {
+                    ArtPathLifecycleEvents.runGuardedKeyform(
+                            artPathLifecycleEvents,
+                            ArtPathLifecycleEvent.Operation.SET_KEYFORM_MULTIPLY_COLOR,
+                            () -> Optional.of(new ArtPathId(ref.id())),
+                            () -> inner.setMultiplyColor(color));
+                }
+
+                @Override
+                public void setScreenColor(final Color color) {
+                    ArtPathLifecycleEvents.runGuardedKeyform(
+                            artPathLifecycleEvents,
+                            ArtPathLifecycleEvent.Operation.SET_KEYFORM_SCREEN_COLOR,
+                            () -> Optional.of(new ArtPathId(ref.id())),
+                            () -> inner.setScreenColor(color));
+                }
+            };
         }
 
         @Override
         public void setOrdinaryKeyformValues(
                 final ArtPathAuthoringSnapshot expected, final List<ArtPathKeyformValues> edits) {
-            EditorArtPathKeyformAccess.writeValues(
-                    resolver,
-                    new ArtPathId(ref.id()),
-                    () -> current().source(),
-                    expected,
-                    edits,
-                    this::requireAuthoringTransaction,
-                    keyformWriter());
+            ArtPathLifecycleEvents.runGuardedKeyform(
+                    artPathLifecycleEvents,
+                    ArtPathLifecycleEvent.Operation.SET_ORDINARY_KEYFORM_VALUES,
+                    () -> Optional.of(new ArtPathId(ref.id())),
+                    () -> EditorArtPathKeyformAccess.writeValues(
+                            resolver,
+                            new ArtPathId(ref.id()),
+                            () -> current().source(),
+                            expected,
+                            edits,
+                            this::requireAuthoringTransaction,
+                            keyformWriter()));
         }
 
         @Override
@@ -548,18 +706,33 @@ public final class EditorArtPathReadViews {
         @Override
         public void bindPointToArtMesh(
                 final int pointIndex, final ArtMeshId targetArtMeshId, final TriangleSurfacePoint surfacePoint) {
-            pointBindings.bindPointToArtMesh(
-                    identity, modelSource, model, ref, pointIndex, targetArtMeshId, surfacePoint);
+            ArtPathLifecycleEvents.runGuarded(
+                    artPathLifecycleEvents,
+                    ArtPathLifecycleEvent.Operation.BIND_POINT_TO_ART_MESH,
+                    Optional.of(new ArtPathId(ref.id())),
+                    Optional.empty(),
+                    () -> pointBindings.bindPointToArtMesh(
+                            identity, modelSource, model, ref, pointIndex, targetArtMeshId, surfacePoint));
         }
 
         @Override
         public void unbindPoint(final int pointIndex) {
-            pointBindings.unbindPoint(identity, modelSource, model, ref, pointIndex);
+            ArtPathLifecycleEvents.runGuarded(
+                    artPathLifecycleEvents,
+                    ArtPathLifecycleEvent.Operation.UNBIND_POINT,
+                    Optional.of(new ArtPathId(ref.id())),
+                    Optional.empty(),
+                    () -> pointBindings.unbindPoint(identity, modelSource, model, ref, pointIndex));
         }
 
         @Override
         public void unbindAllPoints() {
-            pointBindings.unbindAllPoints(identity, modelSource, model, ref);
+            ArtPathLifecycleEvents.runGuarded(
+                    artPathLifecycleEvents,
+                    ArtPathLifecycleEvent.Operation.UNBIND_ALL_POINTS,
+                    Optional.of(new ArtPathId(ref.id())),
+                    Optional.empty(),
+                    () -> pointBindings.unbindAllPoints(identity, modelSource, model, ref));
         }
 
         private void requireAuthoringTransaction() {
@@ -606,7 +779,7 @@ public final class EditorArtPathReadViews {
         }
     }
 
-    private final class EditorArtPaths implements ArtPaths {
+    private final class EditorArtPaths implements ArtPaths, DeferredSemanticLifecycleScope.VetoGuarded {
         final String identity;
         final Object source;
         final Object model;
@@ -747,17 +920,36 @@ public final class EditorArtPathReadViews {
 
         @Override
         public ArtPathBrushPreset createBrush(final ArtPathBrushSpec spec) {
-            return inspector.createArtPathBrush(identity, source, model, spec);
+            return ArtPathLifecycleEvents.runGuarded(
+                    artPathLifecycleEvents,
+                    ArtPathLifecycleEvent.Operation.CREATE_BRUSH,
+                    Optional.empty(),
+                    Optional.empty(),
+                    () -> inspector.createArtPathBrush(identity, source, model, spec),
+                    Objects::nonNull,
+                    created -> Optional.ofNullable(created.guid()));
         }
 
         @Override
         public ArtPathBrushPreset updateBrush(final String brushGuid, final ArtPathBrushSpec spec) {
-            return inspector.updateArtPathBrush(identity, source, model, brushGuid, spec);
+            return ArtPathLifecycleEvents.runGuarded(
+                    artPathLifecycleEvents,
+                    ArtPathLifecycleEvent.Operation.UPDATE_BRUSH,
+                    Optional.empty(),
+                    Optional.ofNullable(brushGuid),
+                    () -> inspector.updateArtPathBrush(identity, source, model, brushGuid, spec),
+                    Objects::nonNull,
+                    created -> Optional.ofNullable(created.guid()));
         }
 
         @Override
         public void removeBrush(final String brushGuid) {
-            inspector.removeArtPathBrush(identity, source, model, brushGuid);
+            ArtPathLifecycleEvents.runGuarded(
+                    artPathLifecycleEvents,
+                    ArtPathLifecycleEvent.Operation.REMOVE_BRUSH,
+                    Optional.empty(),
+                    Optional.ofNullable(brushGuid),
+                    () -> inspector.removeArtPathBrush(identity, source, model, brushGuid));
         }
 
         @Override
@@ -770,7 +962,14 @@ public final class EditorArtPathReadViews {
 
         @Override
         public ArtPathDefaultBrushSetting setDefaultBrushSetting(final ArtPathDefaultBrushSetting setting) {
-            return inspector.setArtPathDefaultBrushSetting(identity, source, model, setting);
+            return ArtPathLifecycleEvents.runGuarded(
+                    artPathLifecycleEvents,
+                    ArtPathLifecycleEvent.Operation.SET_DEFAULT_BRUSH_SETTING,
+                    Optional.empty(),
+                    Optional.empty(),
+                    () -> inspector.setArtPathDefaultBrushSetting(identity, source, model, setting),
+                    Objects::nonNull,
+                    ignored -> Optional.empty());
         }
 
         @Override

@@ -251,8 +251,7 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
             public <T> AuthoringTransactionResult<T> execute(
                     final AuthoringTransactionOptions options, final AuthoringTransactionWork<T> work) {
                 Objects.requireNonNull(work, "work");
-                // Suppress asynchronous parameter completion observers during grouped transactions
-                // so batch sweeps do not trigger post-transaction partner drift or extra Undo entries.
+                // Suppress async parameter completion observers during grouped transactions.
                 return delegate.execute(
                         options, () -> ParameterLifecycleCoordinator.runWithSuppressedCompletionObservers(work::run));
             }
@@ -280,7 +279,6 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
 
     /**
      * Binds the session lifecycle event publisher for external edit-session transitions.
-     *
      * @param events the lifecycle event publisher owned by the host session
      */
     public void bindEditSessionLifecycleEvents(
@@ -290,7 +288,6 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
 
     /**
      * Binds the session lifecycle event publisher for authoring transactions.
-     *
      * @param events the lifecycle event publisher owned by the host session
      */
     public void bindAuthoringTransactionLifecycleEvents(
@@ -300,7 +297,6 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
 
     /**
      * Binds the session lifecycle event publisher for physics settings replacement.
-     *
      * @param events the lifecycle event publisher owned by the host session
      */
     public void bindPhysicsSettingsLifecycleEvents(
@@ -310,7 +306,6 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
 
     /**
      * Binds the session lifecycle event publisher for physics bake operations.
-     *
      * @param events the lifecycle event publisher owned by the host session
      */
     public void bindPhysicsBakeLifecycleEvents(
@@ -320,7 +315,6 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
 
     /**
      * Binds the session lifecycle event publisher for model template operations.
-     *
      * @param events the lifecycle event publisher owned by the host session
      */
     public void bindModelTemplateLifecycleEvents(
@@ -331,7 +325,6 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
     /**
      * Returns the canonical active model identity minted by {@link EditorModelGeneration},
      * matching {@code ModelTextures#sessionIdentity()} for cross-operation subscriber correlation.
-     *
      * @return the canonical active model identity
      */
     public String currentModelIdentity() {
@@ -340,7 +333,6 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
 
     /**
      * Binds the session lifecycle event publisher for PSD texture replacement operations.
-     *
      * @param events the lifecycle event publisher owned by the host session
      */
     public void bindPsdTextureReplaceLifecycleEvents(final PsdTextureReplaceLifecycleEvents events) {
@@ -349,7 +341,6 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
 
     /**
      * Returns the editor texture access delegate owned by this model access.
-     *
      * @return the editor texture access delegate
      */
     public EditorTextureAccess textureAccess() {
@@ -358,20 +349,32 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
 
     /**
      * Binds the session lifecycle event publisher for direct model-object structural writes.
-     *
      * @param events the lifecycle event publisher owned by the host session
      */
     public void bindModelObjectLifecycleEvents(
             final dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents events) {
-        final dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents checked =
-                Objects.requireNonNull(events, "events");
+        final var checked = Objects.requireNonNull(events, "events");
         this.objectReadAccess.bindModelObjectLifecycleEvents(checked);
         this.partOpacityAccess.bindModelObjectLifecycleEvents(checked);
         this.aliasAccess.bindModelObjectLifecycleEvents(checked);
-        final dev.turboism.adapter.cubism.editor.deformer.ModelObjectLifecyclePort port =
-                ModelObjectLifecyclePortAdapter.adapt(checked);
+        final var port = ModelObjectLifecyclePortAdapter.adapt(checked);
         this.skinningBridge.bindModelObjectLifecycle(port);
         this.deformPathBridge.bindModelObjectLifecycle(port);
+    }
+
+    /**
+     * Binds the session lifecycle event publishers for direct ArtPath, Alias, and Glue writes.
+     * @param artPathEvents the ArtPath lifecycle event publisher owned by the host session
+     * @param aliasEvents the Alias lifecycle event publisher owned by the host session
+     * @param glueEvents the Glue lifecycle event publisher owned by the host session
+     */
+    public void bindArtPathAliasGlueLifecycleEvents(
+            final dev.turboism.adapter.cubism.model.ArtPathLifecycleEvents artPathEvents,
+            final dev.turboism.adapter.cubism.model.AliasLifecycleEvents aliasEvents,
+            final dev.turboism.adapter.cubism.model.GlueLifecycleEvents glueEvents) {
+        this.objectReadAccess.bindArtPathLifecycleEvents(Objects.requireNonNull(artPathEvents, "artPathEvents"));
+        this.aliasAccess.bindAliasLifecycleEvents(Objects.requireNonNull(aliasEvents, "aliasEvents"));
+        this.objectReadAccess.bindGlueLifecycleEvents(Objects.requireNonNull(glueEvents, "glueEvents"));
     }
 
     private volatile java.util.function.Supplier<dev.turboism.core.event.RuntimeEventBroker> eventBrokerSupplier =
@@ -379,7 +382,6 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
 
     /**
      * Binds the session event broker supplier used by warp mirror post-commit domain events.
-     *
      * @param supplier supplier returning the active session event broker
      */
     public void bindEventBrokerSupplier(
@@ -392,7 +394,6 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
     /**
      * Attaches or rebinds the session event broker for session-owned subscribers such as the
      * model template preview cache invalidator.
-     *
      * @param broker active session event broker, or {@code null} to detach subscriptions
      */
     public void attachEventBroker(final dev.turboism.core.event.RuntimeEventBroker broker) {
@@ -401,15 +402,14 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
 
     /**
      * Binds the session lifecycle event publisher for direct drawable mesh-edit operations.
-     *
      * @param events the lifecycle event publisher owned by the host session
      */
     public void bindMeshEditLifecycleEvents(final dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents events) {
         this.objectReadAccess.bindMeshEditLifecycleEvents(Objects.requireNonNull(events, "events"));
     }
+
     /**
      * Returns the authoring runtime shared with host-scoped physics simulator mutations.
-     *
      * @return the physics authoring runtime
      */
     public PhysicsAuthoringRuntime physicsAuthoringRuntime() {

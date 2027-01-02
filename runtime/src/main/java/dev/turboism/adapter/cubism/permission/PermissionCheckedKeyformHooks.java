@@ -191,7 +191,8 @@ final class PermissionCheckedKeyformHooks {
             @Override
             public void setIntensity(final float intensity) {
                 facade.requireModelWrite("glue.ordinaryKeyform.setIntensity");
-                facade.runSemantic(
+                facade.runVetoGuardedSemantic(
+                        delegate,
                         CubismOperation.UPDATE_GLUE_PROPERTIES,
                         delegate.id().value(),
                         delegate::authoringSnapshot,
@@ -297,7 +298,8 @@ final class PermissionCheckedKeyformHooks {
             @Override
             public void setOpacity(final float opacity) {
                 facade.requireModelWrite("alias.ordinaryKeyform.setOpacity");
-                facade.runSemantic(
+                facade.runVetoGuardedSemantic(
+                        delegate,
                         CubismOperation.UPDATE_ALIAS_PROPERTIES,
                         delegate.id().value(),
                         delegate::authoringSnapshot,
@@ -307,7 +309,8 @@ final class PermissionCheckedKeyformHooks {
             @Override
             public void setDrawOrder(final int drawOrder) {
                 facade.requireModelWrite("alias.ordinaryKeyform.setDrawOrder");
-                facade.runSemantic(
+                facade.runVetoGuardedSemantic(
+                        delegate,
                         CubismOperation.UPDATE_ALIAS_PROPERTIES,
                         delegate.id().value(),
                         delegate::authoringSnapshot,
@@ -318,7 +321,8 @@ final class PermissionCheckedKeyformHooks {
             public void setMultiplyColor(final Color color) {
                 facade.requireModelWrite("alias.ordinaryKeyform.setMultiplyColor");
                 final Color checked = Objects.requireNonNull(color, "color");
-                facade.runSemantic(
+                facade.runVetoGuardedSemantic(
+                        delegate,
                         CubismOperation.UPDATE_ALIAS_PROPERTIES,
                         delegate.id().value(),
                         delegate::authoringSnapshot,
@@ -329,7 +333,8 @@ final class PermissionCheckedKeyformHooks {
             public void setScreenColor(final Color color) {
                 facade.requireModelWrite("alias.ordinaryKeyform.setScreenColor");
                 final Color checked = Objects.requireNonNull(color, "color");
-                facade.runSemantic(
+                facade.runVetoGuardedSemantic(
+                        delegate,
                         CubismOperation.UPDATE_ALIAS_PROPERTIES,
                         delegate.id().value(),
                         delegate::authoringSnapshot,
@@ -367,7 +372,8 @@ final class PermissionCheckedKeyformHooks {
             public void setControlPoints(final List<ArtPathPoint> controlPoints) {
                 facade.requireModelWrite("artPath.ordinaryKeyform.setControlPoints");
                 final List<ArtPathPoint> input = List.copyOf(controlPoints);
-                facade.runSemantic(
+                facade.runVetoGuardedSemantic(
+                        delegate,
                         CubismOperation.SET_ART_PATH_CONTROL_POINTS,
                         delegate.id().value(),
                         delegate::authoringSnapshot,
@@ -377,7 +383,8 @@ final class PermissionCheckedKeyformHooks {
             @Override
             public void setDrawOrder(final int drawOrder) {
                 facade.requireModelWrite("artPath.ordinaryKeyform.setDrawOrder");
-                facade.runSemantic(
+                facade.runVetoGuardedSemantic(
+                        delegate,
                         CubismOperation.SET_ART_PATH_DRAW_ORDER,
                         delegate.id().value(),
                         delegate::authoringSnapshot,
@@ -387,7 +394,8 @@ final class PermissionCheckedKeyformHooks {
             @Override
             public void setOpacity(final float opacity) {
                 facade.requireModelWrite("artPath.ordinaryKeyform.setOpacity");
-                facade.runSemantic(
+                facade.runVetoGuardedSemantic(
+                        delegate,
                         CubismOperation.SET_ART_PATH_OPACITY,
                         delegate.id().value(),
                         delegate::authoringSnapshot,
@@ -398,7 +406,8 @@ final class PermissionCheckedKeyformHooks {
             public void setMultiplyColor(final Color color) {
                 facade.requireModelWrite("artPath.ordinaryKeyform.setMultiplyColor");
                 final Color input = Objects.requireNonNull(color, "color");
-                facade.runSemantic(
+                facade.runVetoGuardedSemantic(
+                        delegate,
                         CubismOperation.SET_ART_PATH_MULTIPLY_COLOR,
                         delegate.id().value(),
                         delegate::authoringSnapshot,
@@ -409,7 +418,8 @@ final class PermissionCheckedKeyformHooks {
             public void setScreenColor(final Color color) {
                 facade.requireModelWrite("artPath.ordinaryKeyform.setScreenColor");
                 final Color input = Objects.requireNonNull(color, "color");
-                facade.runSemantic(
+                facade.runVetoGuardedSemantic(
+                        delegate,
                         CubismOperation.SET_ART_PATH_SCREEN_COLOR,
                         delegate.id().value(),
                         delegate::authoringSnapshot,
@@ -478,7 +488,8 @@ final class PermissionCheckedKeyformHooks {
             final List<AliasKeyformValues> edits) {
         facade.requireModelWrite("alias.setOrdinaryKeyformValues");
         final var input = List.copyOf(edits);
-        facade.runSemantic(
+        facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.UPDATE_ALIAS_PROPERTIES,
                 delegate.id().value(),
                 delegate::authoringSnapshot,
@@ -492,7 +503,8 @@ final class PermissionCheckedKeyformHooks {
             final List<ArtPathKeyformValues> edits) {
         facade.requireModelWrite("artPath.setOrdinaryKeyformValues");
         final var input = List.copyOf(edits);
-        facade.runSemantic(
+        facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.SET_ART_PATH_CONTROL_POINTS,
                 delegate.id().value(),
                 delegate::authoringSnapshot,
@@ -564,7 +576,8 @@ final class PermissionCheckedKeyformHooks {
             final List<GlueKeyformValues> edits) {
         facade.requireModelWrite("glue.setOrdinaryKeyformValues");
         final var input = List.copyOf(edits);
-        facade.runSemantic(
+        facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.UPDATE_GLUE_PROPERTIES,
                 delegate.id().value(),
                 delegate::authoringSnapshot,

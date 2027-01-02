@@ -370,8 +370,14 @@ def _render_method(
     elif kind == "runVetoGuardedSemanticConfirmed":
         sem_call = f"facade.runVetoGuardedSemanticConfirmed({target_field}, {op_enum}, {subj_expr}, {lambda_expr})"
     elif kind == "runVetoGuardedSemantic":
+        state_expr = semantic.get("state")
         pred = semantic.get("confirmedPredicate")
-        if pred:
+        if state_expr:
+            sem_call = (
+                f"facade.runVetoGuardedSemantic({target_field}, {op_enum}, {subj_expr}, "
+                f"{state_expr}, {lambda_expr})"
+            )
+        elif pred:
             sem_call = f"facade.runVetoGuardedSemantic({target_field}, {op_enum}, {subj_expr}, {lambda_expr}, {pred})"
         else:
             sem_call = f"facade.runVetoGuardedSemantic({target_field}, {op_enum}, {subj_expr}, {lambda_expr})"

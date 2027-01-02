@@ -71,6 +71,25 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   re-entrancy guards preventing double publication); the observation phases
   require `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
   requires `turboism.cubism.model-object.intercept`.
+- `sdk.cubism.modeling.ArtPathLifecycleEvent` — four-phase lifecycle (`BeforeVeto`,
+  `Before`, `On`, `After`) for programmatic `ArtPath` property, ordinary-keyform,
+  point-binding, and `ArtPaths` brush-preset writes (29 operations), plus
+  post-hoc `On`/`After`-only observations for native Cubism UI ArtPath, brush,
+  and binding edits via `NativeEditIngressSession`; the observation phases
+  require `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
+  requires `turboism.cubism.art-path.intercept`.
+- `sdk.cubism.modeling.AliasLifecycleEvent` — four-phase lifecycle (`BeforeVeto`,
+  `Before`, `On`, `After`) for programmatic `Alias` property and ordinary-keyform
+  writes (17 operations), plus post-hoc `On`/`After`-only observations for native
+  Cubism UI Alias edits via `NativeEditIngressSession`; the observation phases
+  require `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
+  requires `turboism.cubism.alias.intercept`.
+- `sdk.cubism.modeling.GlueLifecycleEvent` — four-phase lifecycle (`BeforeVeto`,
+  `Before`, `On`, `After`) for programmatic `Glue` property and ordinary-keyform
+  writes (6 operations), plus post-hoc `On`/`After`-only observations for native
+  Cubism UI Glue edits via `NativeEditIngressSession`; the observation phases
+  require `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
+  requires `turboism.cubism.glue.intercept`.
 - `sdk.cubism.event.AuthoringTransactionLifecycleEvent` — root authoring
   transaction `EXECUTE` and `DRY_RUN` lifecycles (`COMMITTED`, `NO_CHANGE`,
   `ROLLED_BACK`, `RECOVERY_FAILED`); the observation phases require

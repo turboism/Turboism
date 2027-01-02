@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.editor.object;
 
+import static dev.turboism.sdk.cubism.modeling.AliasLifecycleEvent.Operation.*;
+
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.object.EditorKeyformSelectionSupport.AxisView;
@@ -7,28 +9,15 @@ import dev.turboism.adapter.cubism.editor.object.EditorKeyformSelectionSupport.C
 import dev.turboism.adapter.cubism.editor.object.EditorKeyformSelectionSupport.Selection;
 import dev.turboism.adapter.cubism.editor.object.composition.EditorCompositionCodec;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
+import dev.turboism.adapter.cubism.model.AliasLifecycleEvents;
 import dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
-import dev.turboism.sdk.cubism.model.Alias;
-import dev.turboism.sdk.cubism.model.AliasAuthoringSnapshot;
+import dev.turboism.sdk.cubism.model.*;
 import dev.turboism.sdk.cubism.model.AliasAuthoringSnapshot.Coordinate;
 import dev.turboism.sdk.cubism.model.AliasAuthoringSnapshot.MorphKey;
-import dev.turboism.sdk.cubism.model.AliasId;
-import dev.turboism.sdk.cubism.model.AliasKeyform;
-import dev.turboism.sdk.cubism.model.AliasKeyformValues;
-import dev.turboism.sdk.cubism.model.AlphaComposition;
-import dev.turboism.sdk.cubism.model.BlendMode;
-import dev.turboism.sdk.cubism.model.Color;
-import dev.turboism.sdk.cubism.model.ColorComposition;
-import dev.turboism.sdk.cubism.model.ModelObjectKind;
-import dev.turboism.sdk.cubism.model.ModelObjectReference;
-import dev.turboism.sdk.cubism.model.OrdinaryKeyformWriteSupport;
-import dev.turboism.sdk.cubism.model.ParameterBinding;
-import dev.turboism.sdk.cubism.model.ParameterBindingTarget;
-import dev.turboism.sdk.cubism.model.Part;
-import dev.turboism.sdk.cubism.model.PartId;
+import dev.turboism.sdk.cubism.modeling.AliasLifecycleEvent;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -44,11 +33,8 @@ import java.util.stream.Collectors;
 abstract class EditorAliasProjectionSupport {
 
     static final String ALIAS_KEYFORMS_ALIAS = "cubism.editor-model.alias-source.keyforms";
-
     static final String ALIAS_NULL_COLOR_MESSAGE = "Alias form color object is unavailable.";
-
     static final String ALIAS_DEFAULT_EDIT_DENIED = "default ordinary Alias keyform cannot be modified directly";
-
     static final int MAX_BATCH_TARGETS = 4096;
 
     VerifiedMemberResolver resolver;
@@ -80,14 +66,11 @@ abstract class EditorAliasProjectionSupport {
     }
 
     EditorModelGuard modelGuard;
-
     EditorObjectBindingReadAccess bindingReads;
-
     EditorAuthoringWriter authoringWriter;
-
     EditorObjectHierarchyEditAccess hierarchyEditAccess;
-
     volatile ModelObjectLifecycleEvents modelObjectLifecycleEvents;
+    volatile AliasLifecycleEvents aliasLifecycleEvents = new AliasLifecycleEvents();
 
     final class EditorAlias
             implements Alias, EditorNativeObjectRef, EditorModelObjectLifecycleSupport.EditorLifecycleHandle {
@@ -232,22 +215,18 @@ abstract class EditorAliasProjectionSupport {
                                 source,
                                 cur,
                                 "Turboism: Set Alias ID",
-                                () -> {
-                                    final Object hostId =
-                                            handles().newAliasIdCreate().construct(checked.value());
-                                    handles().aliasSourceSetId().invoke(cur.source(), hostId);
-                                    verifyModel(source);
-                                },
+                                () -> applyHostId(cur, checked.value()),
                                 () -> current().id().equals(checked),
-                                () -> {
-                                    final Object hostId =
-                                            handles().newAliasIdCreate().construct(prevIdText);
-                                    handles().aliasSourceSetId().invoke(cur.source(), hostId);
-                                    verifyModel(source);
-                                },
+                                () -> applyHostId(cur, prevIdText),
                                 () -> current().id().value().equals(prevIdText));
                         return null;
                     }));
+        }
+
+        private void applyHostId(final AliasBinding cur, final String idText) {
+            final Object hostId = handles().newAliasIdCreate().construct(idText);
+            handles().aliasSourceSetId().invoke(cur.source(), hostId);
+            verifyModel(source);
         }
 
         @Override
@@ -332,42 +311,51 @@ abstract class EditorAliasProjectionSupport {
         @Override
         public void setReferenceObject(final ModelObjectReference target) {
             final ModelObjectReference checked = Objects.requireNonNull(target, "target");
-            EditorHostThread.dispatch("Cubism Alias setReferenceObject", () -> {
-                requireWriteAuthorized();
-                final AliasBinding cur = current();
-                if (checked.kind() == ModelObjectKind.ALIAS
-                        && checked.id().equals(cur.id().value())) {
-                    throw new IllegalArgumentException(
-                            "Alias cannot reference itself: " + cur.id().value());
-                }
-                final Object nextGuidObj = resolveReferenceTargetGuid(source, checked);
-                final String nextGuidText = EditorAliasProjectionSupport.this.guid(nextGuidObj);
-                final String selfGuidText = EditorAliasProjectionSupport.this.guid(
-                        invoke("cubism.editor-model.art-mesh-source.guid", cur.source()));
-                if (wouldFormCycle(source, selfGuidText, nextGuidText)) {
-                    throw new IllegalArgumentException("Alias reference creates a circular dependency: " + checked);
-                }
-                final Object prevGuidObj =
-                        handles().aliasSourceReferenceObjectGuid().invoke(cur.source());
-                writeAlias(
-                        source,
-                        cur,
-                        "Turboism: Set Alias Reference",
-                        () -> {
-                            handles().aliasSourceSetReferenceObjectGuid().invoke(cur.source(), nextGuidObj);
-                            if (Boolean.TRUE.equals(
-                                    handles().aliasSourceCirculated().invoke(cur.source()))) {
-                                handles().aliasSourceSetReferenceObjectGuid().invoke(cur.source(), prevGuidObj);
-                                throw new IllegalArgumentException(
-                                        "Alias reference creates a circular dependency: " + checked);
-                            }
-                            verifyModel(source);
-                        },
-                        () -> Optional.of(nextGuidText).equals(referenceObjectGuid()),
-                        () -> handles().aliasSourceSetReferenceObjectGuid().invoke(cur.source(), prevGuidObj),
-                        () -> Objects.equals(optionalGuid(prevGuidObj), referenceObjectGuid()));
-                return null;
-            });
+            guarded(
+                    AliasLifecycleEvent.Operation.SET_REFERENCE_OBJECT,
+                    () -> EditorHostThread.dispatch("Cubism Alias setReferenceObject", () -> {
+                        requireWriteAuthorized();
+                        final AliasBinding cur = current();
+                        if (checked.kind() == ModelObjectKind.ALIAS
+                                && checked.id().equals(cur.id().value())) {
+                            throw new IllegalArgumentException(
+                                    "Alias cannot reference itself: " + cur.id().value());
+                        }
+                        final Object nextGuidObj = resolveReferenceTargetGuid(source, checked);
+                        final String nextGuidText = EditorAliasProjectionSupport.this.guid(nextGuidObj);
+                        final String selfGuidText = EditorAliasProjectionSupport.this.guid(
+                                invoke("cubism.editor-model.art-mesh-source.guid", cur.source()));
+                        if (wouldFormCycle(source, selfGuidText, nextGuidText)) {
+                            throw new IllegalArgumentException(
+                                    "Alias reference creates a circular dependency: " + checked);
+                        }
+                        final Object prevGuidObj =
+                                handles().aliasSourceReferenceObjectGuid().invoke(cur.source());
+                        writeAlias(
+                                source,
+                                cur,
+                                "Turboism: Set Alias Reference",
+                                () -> {
+                                    handles()
+                                            .aliasSourceSetReferenceObjectGuid()
+                                            .invoke(cur.source(), nextGuidObj);
+                                    if (Boolean.TRUE.equals(
+                                            handles().aliasSourceCirculated().invoke(cur.source()))) {
+                                        handles()
+                                                .aliasSourceSetReferenceObjectGuid()
+                                                .invoke(cur.source(), prevGuidObj);
+                                        throw new IllegalArgumentException(
+                                                "Alias reference creates a circular dependency: " + checked);
+                                    }
+                                    verifyModel(source);
+                                },
+                                () -> Optional.of(nextGuidText).equals(referenceObjectGuid()),
+                                () -> handles()
+                                        .aliasSourceSetReferenceObjectGuid()
+                                        .invoke(cur.source(), prevGuidObj),
+                                () -> Objects.equals(optionalGuid(prevGuidObj), referenceObjectGuid()));
+                        return null;
+                    }));
         }
 
         @Override
@@ -386,6 +374,7 @@ abstract class EditorAliasProjectionSupport {
         @Override
         public void setVisible(final boolean visible) {
             setBooleanProperty(
+                    SET_VISIBLE,
                     handles().parameterControllableSourceVisible(),
                     handles().parameterControllableSourceSetVisible(),
                     "Turboism: Set Alias Visibility",
@@ -402,6 +391,7 @@ abstract class EditorAliasProjectionSupport {
         @Override
         public void setLocked(final boolean locked) {
             setBooleanProperty(
+                    SET_LOCKED,
                     handles().parameterControllableSourceLocked(),
                     handles().parameterControllableSourceSetLocked(),
                     "Turboism: Set Alias Lock",
@@ -424,7 +414,11 @@ abstract class EditorAliasProjectionSupport {
 
         @Override
         public float getOpacity() {
-            return number(invoke("cubism.editor-model.alias-form.opacity", currentForm(current())));
+            return formOpacity(currentForm(current()));
+        }
+
+        private float formOpacity(final Object form) {
+            return number(invoke("cubism.editor-model.alias-form.opacity", form));
         }
 
         @Override
@@ -432,26 +426,26 @@ abstract class EditorAliasProjectionSupport {
             if (!Float.isFinite(opacity) || opacity < 0.0f || opacity > 1.0f) {
                 throw new IllegalArgumentException("opacity must be finite and between 0 and 1");
             }
-            EditorHostThread.dispatch("Cubism Alias opacity write", () -> {
-                requireWriteAuthorized();
-                final AliasBinding cur = current();
-                final Object form = currentForm(cur);
-                final float before = number(invoke("cubism.editor-model.alias-form.opacity", form));
-                if (Float.compare(before, opacity) == 0) {
-                    return null;
-                }
-                writeAlias(
-                        source,
-                        cur,
-                        "Turboism: Set Alias Opacity",
-                        () -> handles().aliasFormSetOpacity().invoke(form, Float.valueOf(opacity)),
-                        () -> Float.compare(number(invoke("cubism.editor-model.alias-form.opacity", form)), opacity)
-                                == 0,
-                        () -> handles().aliasFormSetOpacity().invoke(form, Float.valueOf(before)),
-                        () -> Float.compare(number(invoke("cubism.editor-model.alias-form.opacity", form)), before)
-                                == 0);
-                return null;
-            });
+            guarded(
+                    SET_OPACITY,
+                    () -> EditorHostThread.dispatch("Cubism Alias opacity write", () -> {
+                        requireWriteAuthorized();
+                        final AliasBinding cur = current();
+                        final Object form = currentForm(cur);
+                        final float before = formOpacity(form);
+                        if (Float.compare(before, opacity) == 0) {
+                            return null;
+                        }
+                        writeAlias(
+                                source,
+                                cur,
+                                "Turboism: Set Alias Opacity",
+                                () -> handles().aliasFormSetOpacity().invoke(form, Float.valueOf(opacity)),
+                                () -> Float.compare(formOpacity(form), opacity) == 0,
+                                () -> handles().aliasFormSetOpacity().invoke(form, Float.valueOf(before)),
+                                () -> Float.compare(formOpacity(form), before) == 0);
+                        return null;
+                    }));
         }
 
         @Override
@@ -468,24 +462,28 @@ abstract class EditorAliasProjectionSupport {
             if (drawOrder < 0 || drawOrder > 1000) {
                 throw new IllegalArgumentException("drawOrder must be between 0 and 1000");
             }
-            EditorHostThread.dispatch("Cubism Alias drawOrder write", () -> {
-                requireWriteAuthorized();
-                final AliasBinding cur = current();
-                final Object form = currentForm(cur);
-                final int before = drawOrder();
-                if (before == drawOrder) {
-                    return null;
-                }
-                writeAlias(
-                        source,
-                        cur,
-                        "Turboism: Set Alias Draw Order",
-                        () -> handles().aliasFormSetDrawOrder().invoke(form, Integer.valueOf(drawOrder)),
-                        () -> Objects.equals(handles().aliasFormDrawOrder().invoke(form), Integer.valueOf(drawOrder)),
-                        () -> handles().aliasFormSetDrawOrder().invoke(form, Integer.valueOf(before)),
-                        () -> Objects.equals(handles().aliasFormDrawOrder().invoke(form), Integer.valueOf(before)));
-                return null;
-            });
+            guarded(
+                    SET_DRAW_ORDER,
+                    () -> EditorHostThread.dispatch("Cubism Alias drawOrder write", () -> {
+                        requireWriteAuthorized();
+                        final AliasBinding cur = current();
+                        final Object form = currentForm(cur);
+                        final int before = drawOrder();
+                        if (before == drawOrder) {
+                            return null;
+                        }
+                        writeAlias(
+                                source,
+                                cur,
+                                "Turboism: Set Alias Draw Order",
+                                () -> handles().aliasFormSetDrawOrder().invoke(form, Integer.valueOf(drawOrder)),
+                                () -> Objects.equals(
+                                        handles().aliasFormDrawOrder().invoke(form), Integer.valueOf(drawOrder)),
+                                () -> handles().aliasFormSetDrawOrder().invoke(form, Integer.valueOf(before)),
+                                () -> Objects.equals(
+                                        handles().aliasFormDrawOrder().invoke(form), Integer.valueOf(before)));
+                        return null;
+                    }));
         }
 
         @Override
@@ -497,6 +495,7 @@ abstract class EditorAliasProjectionSupport {
         @Override
         public void setUseOffscreen(final boolean value) {
             setBooleanProperty(
+                    SET_USE_OFFSCREEN,
                     handles().aliasSourceUseOffscreen(),
                     handles().aliasSourceSetUseOffscreen(),
                     "Turboism: Set Alias Use Offscreen",
@@ -512,6 +511,7 @@ abstract class EditorAliasProjectionSupport {
         @Override
         public void setInvertClippingMask(final boolean value) {
             setBooleanProperty(
+                    SET_INVERT_CLIPPING_MASK,
                     handles().aliasSourceInvertClippingMask(),
                     handles().aliasSourceSetInvertClippingMask(),
                     "Turboism: Set Alias Invert Clipping Mask",
@@ -537,35 +537,35 @@ abstract class EditorAliasProjectionSupport {
         @Override
         public void setMaskIds(final List<ArtMeshId> ids) {
             final List<ArtMeshId> requested = List.copyOf(Objects.requireNonNull(ids, "ids"));
-            EditorHostThread.dispatch("Cubism Alias maskIds write", () -> {
-                requireWriteAuthorized();
-                final AliasBinding cur = current();
-                final List<Object> targetGuids = resolveArtMeshGuids(source, requested);
-                final Object clipListObj = handles().aliasSourceClipGuidList().invoke(cur.source());
-                if (!(clipListObj instanceof List<?> currentList)) {
-                    throw new IllegalStateException("Alias clip-guid list is unavailable.");
-                }
-                final List<Object> before = List.copyOf(currentList);
-                writeAlias(
-                        source,
-                        cur,
-                        "Turboism: Set Alias Clipping Masks",
-                        () -> {
-                            handles().idListClear().invoke(clipListObj);
-                            if (!targetGuids.isEmpty()) {
-                                handles().idListAddAll().invoke(clipListObj, targetGuids);
-                            }
-                        },
-                        () -> clipListObj instanceof List<?> actual && actual.equals(targetGuids),
-                        () -> {
-                            handles().idListClear().invoke(clipListObj);
-                            if (!before.isEmpty()) {
-                                handles().idListAddAll().invoke(clipListObj, before);
-                            }
-                        },
-                        () -> clipListObj instanceof List<?> actual && actual.equals(before));
-                return null;
-            });
+            guarded(
+                    AliasLifecycleEvent.Operation.SET_MASK_IDS,
+                    () -> EditorHostThread.dispatch("Cubism Alias maskIds write", () -> {
+                        requireWriteAuthorized();
+                        final AliasBinding cur = current();
+                        final List<Object> targetGuids = resolveArtMeshGuids(source, requested);
+                        final Object clipListObj =
+                                handles().aliasSourceClipGuidList().invoke(cur.source());
+                        if (!(clipListObj instanceof List<?> currentList)) {
+                            throw new IllegalStateException("Alias clip-guid list is unavailable.");
+                        }
+                        final List<Object> before = List.copyOf(currentList);
+                        writeAlias(
+                                source,
+                                cur,
+                                "Turboism: Set Alias Clipping Masks",
+                                () -> replaceClipList(clipListObj, targetGuids),
+                                () -> clipListObj instanceof List<?> actual && actual.equals(targetGuids),
+                                () -> replaceClipList(clipListObj, before),
+                                () -> clipListObj instanceof List<?> actual && actual.equals(before));
+                        return null;
+                    }));
+        }
+
+        private void replaceClipList(final Object clipListObj, final List<Object> guids) {
+            handles().idListClear().invoke(clipListObj);
+            if (!guids.isEmpty()) {
+                handles().idListAddAll().invoke(clipListObj, guids);
+            }
         }
 
         @Override
@@ -584,6 +584,7 @@ abstract class EditorAliasProjectionSupport {
         public void setColorComposition(final ColorComposition composition) {
             final ColorComposition checked = EditorCompositionCodec.requireWritableColorComposition(composition);
             setEnumProperty(
+                    SET_COLOR_COMPOSITION,
                     "Cubism Alias colorComposition write",
                     "cubism.editor-model.color-composition.values",
                     checked.name(),
@@ -604,6 +605,7 @@ abstract class EditorAliasProjectionSupport {
         public void setAlphaComposition(final AlphaComposition composition) {
             final AlphaComposition checked = EditorCompositionCodec.requireWritableAlphaComposition(composition);
             setEnumProperty(
+                    SET_ALPHA_COMPOSITION,
                     "Cubism Alias alphaComposition write",
                     "cubism.editor-model.alpha-composition.values",
                     checked.name(),
@@ -614,6 +616,7 @@ abstract class EditorAliasProjectionSupport {
         }
 
         private void setEnumProperty(
+                final AliasLifecycleEvent.Operation op,
                 final String dispatchName,
                 final String valuesAlias,
                 final String enumName,
@@ -621,26 +624,28 @@ abstract class EditorAliasProjectionSupport {
                 final Supplier<VerifiedMethodCallSite> readSite,
                 final Supplier<VerifiedMethodCallSite> writeSite,
                 final String actionName) {
-            EditorHostThread.dispatch(dispatchName, () -> {
-                requireWriteAuthorized();
-                final AliasBinding cur = current();
-                final Object targetHost = resolveHostEnum(valuesAlias, enumName, label);
-                final VerifiedMethodCallSite getter = readSite.get();
-                final VerifiedMethodCallSite setter = writeSite.get();
-                final Object prevHost = getter.invoke(cur.source());
-                if (prevHost == targetHost) {
-                    return null;
-                }
-                writeAlias(
-                        source,
-                        cur,
-                        actionName,
-                        () -> setter.invoke(cur.source(), targetHost),
-                        () -> getter.invoke(cur.source()) == targetHost,
-                        () -> setter.invoke(cur.source(), prevHost),
-                        () -> getter.invoke(cur.source()) == prevHost);
-                return null;
-            });
+            guarded(
+                    op,
+                    () -> EditorHostThread.dispatch(dispatchName, () -> {
+                        requireWriteAuthorized();
+                        final AliasBinding cur = current();
+                        final Object targetHost = resolveHostEnum(valuesAlias, enumName, label);
+                        final VerifiedMethodCallSite getter = readSite.get();
+                        final VerifiedMethodCallSite setter = writeSite.get();
+                        final Object prevHost = getter.invoke(cur.source());
+                        if (prevHost == targetHost) {
+                            return null;
+                        }
+                        writeAlias(
+                                source,
+                                cur,
+                                actionName,
+                                () -> setter.invoke(cur.source(), targetHost),
+                                () -> getter.invoke(cur.source()) == targetHost,
+                                () -> setter.invoke(cur.source(), prevHost),
+                                () -> getter.invoke(cur.source()) == prevHost);
+                        return null;
+                    }));
         }
 
         @Override
@@ -651,7 +656,10 @@ abstract class EditorAliasProjectionSupport {
         @Override
         public void setMultiplyColor(final Color color) {
             writeFormColor(
-                    "cubism.editor-model.alias-form.multiply-color", "Turboism: Set Alias Multiply Color", color);
+                    SET_MULTIPLY_COLOR,
+                    "cubism.editor-model.alias-form.multiply-color",
+                    "Turboism: Set Alias Multiply Color",
+                    color);
         }
 
         @Override
@@ -661,7 +669,15 @@ abstract class EditorAliasProjectionSupport {
 
         @Override
         public void setScreenColor(final Color color) {
-            writeFormColor("cubism.editor-model.alias-form.screen-color", "Turboism: Set Alias Screen Color", color);
+            writeFormColor(
+                    SET_SCREEN_COLOR,
+                    "cubism.editor-model.alias-form.screen-color",
+                    "Turboism: Set Alias Screen Color",
+                    color);
+        }
+
+        private void guarded(final AliasLifecycleEvent.Operation op, final Runnable action) {
+            AliasLifecycleEvents.runGuarded(aliasLifecycleEvents, op, Optional.of(id), action);
         }
 
         @Override
@@ -675,20 +691,18 @@ abstract class EditorAliasProjectionSupport {
         public OrdinaryKeyformWriteSupport ordinaryKeyformWriteSupport() {
             return EditorHostThread.dispatch("Alias ordinary keyform write support", () -> {
                 current();
-                final boolean reviewed = EditorReviewedGeneration.admits(resolver);
-                final boolean writerReady = writeAuthorized();
                 return new OrdinaryKeyformWriteSupport(
                         resolver.cubismVersion(),
-                        reviewed ? OrdinaryKeyformWriteSupport.Check.PRESENT : OrdinaryKeyformWriteSupport.Check.ABSENT,
-                        writerReady
-                                ? OrdinaryKeyformWriteSupport.Check.PRESENT
-                                : OrdinaryKeyformWriteSupport.Check.ABSENT,
+                        check(EditorReviewedGeneration.admits(resolver)),
+                        check(writeAuthorized()),
                         OrdinaryKeyformWriteSupport.Check.UNKNOWN,
-                        authoringWriter != null
-                                ? OrdinaryKeyformWriteSupport.Check.PRESENT
-                                : OrdinaryKeyformWriteSupport.Check.ABSENT,
+                        check(authoringWriter != null),
                         OrdinaryKeyformWriteSupport.Check.UNKNOWN);
             });
+        }
+
+        private static OrdinaryKeyformWriteSupport.Check check(final boolean ok) {
+            return ok ? OrdinaryKeyformWriteSupport.Check.PRESENT : OrdinaryKeyformWriteSupport.Check.ABSENT;
         }
 
         @Override
@@ -725,6 +739,15 @@ abstract class EditorAliasProjectionSupport {
             if (input.size() > MAX_BATCH_TARGETS) {
                 throw new IllegalArgumentException("keyform batch exceeds target budget");
             }
+            AliasLifecycleEvents.runGuardedKeyform(
+                    aliasLifecycleEvents,
+                    SET_ORDINARY_KEYFORM_VALUES,
+                    () -> Optional.of(id),
+                    () -> setOrdinaryKeyformValuesUnchecked(expected, input));
+        }
+
+        private void setOrdinaryKeyformValuesUnchecked(
+                final AliasAuthoringSnapshot expected, final List<AliasKeyformValues> input) {
             EditorHostThread.dispatch("Alias ordinary stored values batch", () -> {
                 requireWriteAuthorized();
                 final AliasBinding cur = current();
@@ -778,49 +801,58 @@ abstract class EditorAliasProjectionSupport {
         }
 
         private void setBooleanProperty(
+                final AliasLifecycleEvent.Operation op,
                 final VerifiedMethodCallSite readHandle,
                 final VerifiedMethodCallSite writeHandle,
                 final String actionName,
                 final boolean value) {
-            EditorHostThread.dispatch(actionName, () -> {
-                requireWriteAuthorized();
-                final AliasBinding cur = current();
-                final boolean before = Boolean.TRUE.equals(readHandle.invoke(cur.source()));
-                if (before == value) {
-                    return null;
-                }
-                writeAlias(
-                        source,
-                        cur,
-                        actionName,
-                        () -> writeHandle.invoke(cur.source(), Boolean.valueOf(value)),
-                        () -> Boolean.TRUE.equals(readHandle.invoke(cur.source())) == value,
-                        () -> writeHandle.invoke(cur.source(), Boolean.valueOf(before)),
-                        () -> Boolean.TRUE.equals(readHandle.invoke(cur.source())) == before);
-                return null;
-            });
+            guarded(
+                    op,
+                    () -> EditorHostThread.dispatch(actionName, () -> {
+                        requireWriteAuthorized();
+                        final AliasBinding cur = current();
+                        final boolean before = Boolean.TRUE.equals(readHandle.invoke(cur.source()));
+                        if (before == value) {
+                            return null;
+                        }
+                        writeAlias(
+                                source,
+                                cur,
+                                actionName,
+                                () -> writeHandle.invoke(cur.source(), Boolean.valueOf(value)),
+                                () -> Boolean.TRUE.equals(readHandle.invoke(cur.source())) == value,
+                                () -> writeHandle.invoke(cur.source(), Boolean.valueOf(before)),
+                                () -> Boolean.TRUE.equals(readHandle.invoke(cur.source())) == before);
+                        return null;
+                    }));
         }
 
-        private void writeFormColor(final String getterAlias, final String actionName, final Color color) {
+        private void writeFormColor(
+                final AliasLifecycleEvent.Operation op,
+                final String getterAlias,
+                final String actionName,
+                final Color color) {
             final Color checked = Objects.requireNonNull(color, "color");
-            EditorHostThread.dispatch(actionName, () -> {
-                requireWriteAuthorized();
-                final AliasBinding cur = current();
-                final Object form = currentForm(cur);
-                final Color before = readFormColor(form, getterAlias);
-                if (before.equals(checked)) {
-                    return null;
-                }
-                writeAlias(
-                        source,
-                        cur,
-                        actionName,
-                        () -> applyColor(getterAlias, form, checked),
-                        () -> readFormColor(form, getterAlias).equals(checked),
-                        () -> applyColor(getterAlias, form, before),
-                        () -> readFormColor(form, getterAlias).equals(before));
-                return null;
-            });
+            guarded(
+                    op,
+                    () -> EditorHostThread.dispatch(actionName, () -> {
+                        requireWriteAuthorized();
+                        final AliasBinding cur = current();
+                        final Object form = currentForm(cur);
+                        final Color before = readFormColor(form, getterAlias);
+                        if (before.equals(checked)) {
+                            return null;
+                        }
+                        writeAlias(
+                                source,
+                                cur,
+                                actionName,
+                                () -> applyColor(getterAlias, form, checked),
+                                () -> readFormColor(form, getterAlias).equals(checked),
+                                () -> applyColor(getterAlias, form, before),
+                                () -> readFormColor(form, getterAlias).equals(before));
+                        return null;
+                    }));
         }
     }
 
@@ -831,10 +863,7 @@ abstract class EditorAliasProjectionSupport {
     }
 
     Optional<String> optionalGuid(final Object value) {
-        if (value == null) {
-            return Optional.empty();
-        }
-        final Object raw = handles().guidValue().invoke(value);
+        final Object raw = value == null ? null : handles().guidValue().invoke(value);
         return raw instanceof String s && !s.isBlank() ? Optional.of(s) : Optional.empty();
     }
 
@@ -855,11 +884,7 @@ abstract class EditorAliasProjectionSupport {
                 value, () -> new IllegalStateException("stored value is not a finite float"));
     }
 
-    /**
-     * Write authorized.
-     *
-     * @return the write authorized
-     */
+    /** @return whether write access is authorized */
     public abstract boolean writeAuthorized();
 
     abstract void requireReadAuthorized();
@@ -872,20 +897,16 @@ abstract class EditorAliasProjectionSupport {
     abstract List<AliasBinding> bindings(final String identity, final Object source, final Object model);
 
     /**
-     * Model.
-     *
-     * @param source the source
-     * @param model the model
-     * @return the bindings
+     * @param source model source
+     * @param model model instance
+     * @return alias bindings
      */
     public abstract List<AliasBinding> bindings(final Object source, final Object model);
 
     /**
-     * Alias source.
-     *
-     * @param aliasSource the alias source
-     * @param id the id
-     * @return the read snapshot
+     * @param id alias id
+     * @param aliasSource alias source
+     * @return authoring snapshot
      */
     public abstract AliasAuthoringSnapshot readSnapshot(final AliasId id, final Object aliasSource);
 

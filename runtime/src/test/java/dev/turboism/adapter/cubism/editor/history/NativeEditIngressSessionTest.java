@@ -499,6 +499,12 @@ public class NativeEditIngressSessionTest {
                         owner.key(),
                         dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent.After.class,
                         event -> {});
+                final var s5 = broker.subscribe(
+                        owner.key(), dev.turboism.sdk.cubism.modeling.ArtPathLifecycleEvent.After.class, event -> {});
+                final var s6 = broker.subscribe(
+                        owner.key(), dev.turboism.sdk.cubism.modeling.AliasLifecycleEvent.After.class, event -> {});
+                final var s7 = broker.subscribe(
+                        owner.key(), dev.turboism.sdk.cubism.modeling.GlueLifecycleEvent.After.class, event -> {});
                 owner.activate();
 
                 assertFalse(
@@ -516,6 +522,9 @@ public class NativeEditIngressSessionTest {
                 assertFalse(fixture.session.hasBeforeDemand());
                 assertFalse(NativeEditBeginBridge.isDemandEnabled());
 
+                s7.close();
+                s6.close();
+                s5.close();
                 s4.close();
                 s3.close();
                 s2.close();

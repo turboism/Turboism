@@ -1880,6 +1880,15 @@
       "eventType": "dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent$BeforeVeto",
       "permissions": [ "turboism.cubism.model-object.intercept" ]
     }, {
+      "eventType": "dev.turboism.sdk.cubism.modeling.ArtPathLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.art-path.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.modeling.AliasLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.alias.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.modeling.GlueLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.glue.intercept" ]
+    }, {
       "eventType": "dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent$BeforeVeto",
       "permissions": [ "turboism.cubism.authoring-transaction.intercept" ]
     }, {
@@ -2230,6 +2239,15 @@
       "eventType": "dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent",
       "permissions": [ "turboism.cubism.model.observe" ]
     }, {
+      "eventType": "dev.turboism.sdk.cubism.modeling.ArtPathLifecycleEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.modeling.AliasLifecycleEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.modeling.GlueLifecycleEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
       "eventType": "dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent",
       "permissions": [ "turboism.cubism.model.observe" ]
     }, {
@@ -2461,7 +2479,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ALIAS_PROPERTIES",
         "subject": "delegate.id().value()"
       },
@@ -2485,7 +2503,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ALIAS_PROPERTIES",
         "subject": "delegate.id().value()"
       }
@@ -2500,7 +2518,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ALIAS_PROPERTIES",
         "subject": "delegate.id().value()"
       }
@@ -2525,7 +2543,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemantic",
+        "kind": "runVetoGuardedSemantic",
         "operation": "UPDATE_ALIAS_PROPERTIES",
         "subject": "delegate.id().value()",
         "state": "delegate::getOpacity"
@@ -2541,7 +2559,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemantic",
+        "kind": "runVetoGuardedSemantic",
         "operation": "UPDATE_ALIAS_PROPERTIES",
         "subject": "delegate.id().value()",
         "state": "delegate::drawOrder"
@@ -2557,7 +2575,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ALIAS_PROPERTIES",
         "subject": "delegate.id().value()"
       }
@@ -2572,7 +2590,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ALIAS_PROPERTIES",
         "subject": "delegate.id().value()"
       }
@@ -2614,7 +2632,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ALIAS_PROPERTIES",
         "subject": "delegate.id().value()"
       },
@@ -2633,7 +2651,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ALIAS_PROPERTIES",
         "subject": "delegate.id().value()"
       },
@@ -2652,7 +2670,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_ALIAS_PROPERTIES",
         "subject": "delegate.id().value()"
       },
@@ -4921,7 +4939,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemantic",
+        "kind": "runVetoGuardedSemantic",
         "operation": "SET_ART_PATH_VISIBLE",
         "subject": "delegate.id().value()",
         "state": "delegate::visible"
@@ -4932,7 +4950,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemantic",
+        "kind": "runVetoGuardedSemantic",
         "operation": "SET_ART_PATH_LOCKED",
         "subject": "delegate.id().value()",
         "state": "delegate::locked"
@@ -4943,7 +4961,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemantic",
+        "kind": "runVetoGuardedSemantic",
         "operation": "SET_ART_PATH_OPACITY",
         "subject": "delegate.id().value()",
         "state": "delegate::getOpacity"
@@ -4954,7 +4972,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemantic",
+        "kind": "runVetoGuardedSemantic",
         "operation": "SET_ART_PATH_DRAW_ORDER",
         "subject": "delegate.id().value()",
         "state": "delegate::drawOrder"
@@ -4971,7 +4989,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemantic",
+        "kind": "runVetoGuardedSemantic",
         "operation": "SET_ART_PATH_BRUSH_GUID",
         "subject": "delegate.id().value()",
         "state": "delegate::brushGuid"
@@ -4986,7 +5004,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemantic",
+        "kind": "runVetoGuardedSemantic",
         "operation": "SET_ART_PATH_CURVE_TYPE",
         "subject": "delegate.id().value()",
         "state": "delegate::curveType"
@@ -4997,7 +5015,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemantic",
+        "kind": "runVetoGuardedSemantic",
         "operation": "SET_ART_PATH_CLOSED",
         "subject": "delegate.id().value()",
         "state": "delegate::closed"
@@ -5008,7 +5026,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemantic",
+        "kind": "runVetoGuardedSemantic",
         "operation": "SET_ART_PATH_LINE_ALIGNMENT",
         "subject": "delegate.id().value()",
         "state": "delegate::lineAlignment"
@@ -5035,7 +5053,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemantic",
+        "kind": "runVetoGuardedSemantic",
         "operation": "SET_ART_PATH_INVERT_CLIPPING_MASK",
         "subject": "delegate.id().value()",
         "state": "delegate::invertClippingMask"
@@ -5052,7 +5070,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemantic",
+        "kind": "runVetoGuardedSemantic",
         "operation": "SET_ART_PATH_MULTIPLY_COLOR",
         "subject": "delegate.id().value()",
         "state": "delegate::multiplyColor"
@@ -5067,7 +5085,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemantic",
+        "kind": "runVetoGuardedSemantic",
         "operation": "SET_ART_PATH_SCREEN_COLOR",
         "subject": "delegate.id().value()",
         "state": "delegate::screenColor"
@@ -5082,7 +5100,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemantic",
+        "kind": "runVetoGuardedSemantic",
         "operation": "SET_ART_PATH_USER_DATA",
         "subject": "delegate.id().value()",
         "state": "delegate::userData"
@@ -5146,7 +5164,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemantic",
+        "kind": "runVetoGuardedSemantic",
         "operation": "UPDATE_ART_PATH_POINT_BINDINGS",
         "subject": "delegate.id().value()",
         "state": "delegate::pointBindings"
@@ -5164,7 +5182,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemantic",
+        "kind": "runVetoGuardedSemantic",
         "operation": "UPDATE_ART_PATH_POINT_BINDINGS",
         "subject": "delegate.id().value()",
         "state": "delegate::pointBindings"
@@ -5175,7 +5193,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemantic",
+        "kind": "runVetoGuardedSemantic",
         "operation": "UPDATE_ART_PATH_POINT_BINDINGS",
         "subject": "delegate.id().value()",
         "state": "delegate::pointBindings"
@@ -6528,7 +6546,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_GLUE_PROPERTIES",
         "subject": "delegate.id().value()"
       }
@@ -6538,7 +6556,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_GLUE_PROPERTIES",
         "subject": "delegate.id().value()"
       }
@@ -6548,7 +6566,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_GLUE_PROPERTIES",
         "subject": "delegate.id().value()"
       }
@@ -6598,7 +6616,7 @@
       "access": "WRITE",
       "requiredAllPermissions": [ "turboism.cubism.model.write" ],
       "semantic": {
-        "kind": "runSemanticConfirmed",
+        "kind": "runVetoGuardedSemanticConfirmed",
         "operation": "UPDATE_GLUE_PROPERTIES",
         "subject": "delegate.id().value()"
       }

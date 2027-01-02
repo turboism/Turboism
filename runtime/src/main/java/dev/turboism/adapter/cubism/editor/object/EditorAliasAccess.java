@@ -10,6 +10,7 @@ import dev.turboism.adapter.cubism.editor.object.composition.EditorCompositionCo
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
+import dev.turboism.adapter.cubism.model.AliasLifecycleEvents;
 import dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorAliasSelectorContract;
@@ -32,6 +33,7 @@ import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.ModelObjectKind;
 import dev.turboism.sdk.cubism.model.ModelObjectReference;
 import dev.turboism.sdk.cubism.model.PartId;
+import dev.turboism.sdk.cubism.modeling.AliasLifecycleEvent.Operation;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -63,7 +65,6 @@ public final class EditorAliasAccess extends EditorAliasProjectionSupport implem
 
     /**
      * Binds the session lifecycle event publisher for direct model-object structural writes.
-     *
      * @param events model-object lifecycle event publisher
      */
     public void bindModelObjectLifecycleEvents(final ModelObjectLifecycleEvents events) {
@@ -71,8 +72,15 @@ public final class EditorAliasAccess extends EditorAliasProjectionSupport implem
     }
 
     /**
+     * Binds the session lifecycle event publisher for direct Alias writes.
+     * @param events Alias lifecycle event publisher
+     */
+    public void bindAliasLifecycleEvents(final AliasLifecycleEvents events) {
+        this.aliasLifecycleEvents = Objects.requireNonNull(events, "events");
+    }
+
+    /**
      * Binds optional hierarchy edit access used for Alias Part-membership relation capture.
-     *
      * @param hierarchyEditAccess optional hierarchy edit access
      */
     public void bindHierarchyEditAccess(final EditorObjectHierarchyEditAccess hierarchyEditAccess) {
@@ -81,7 +89,6 @@ public final class EditorAliasAccess extends EditorAliasProjectionSupport implem
 
     /**
      * Creates a new editor alias access instance.
-     *
      * @param resolver resolver
      * @param modelGuard model guard
      * @param bindingReads binding reads
@@ -97,7 +104,6 @@ public final class EditorAliasAccess extends EditorAliasProjectionSupport implem
 
     /**
      * Creates a new editor alias access instance sharing an existing call-site bundle.
-     *
      * @param resolver resolver
      * @param modelGuard model guard
      * @param bindingReads binding reads
@@ -122,7 +128,6 @@ public final class EditorAliasAccess extends EditorAliasProjectionSupport implem
 
     /**
      * Performs read snapshot on the active editor adapter.
-     *
      * @param resolver resolver
      * @param id id
      * @param aliasSource alias source
@@ -137,7 +142,6 @@ public final class EditorAliasAccess extends EditorAliasProjectionSupport implem
 
     /**
      * Performs aliases on the active editor adapter.
-     *
      * @param identity identity
      * @param source source
      * @param model model
@@ -151,7 +155,6 @@ public final class EditorAliasAccess extends EditorAliasProjectionSupport implem
 
     /**
      * Performs read authorized on the active editor adapter.
-     *
      * @return read authorized result
      */
     public boolean readAuthorized() {
@@ -926,15 +929,7 @@ public final class EditorAliasAccess extends EditorAliasProjectionSupport implem
             if (!Float.isFinite(opacity) || opacity < 0.0f || opacity > 1.0f) {
                 throw new IllegalArgumentException("keyform opacity must be finite and between 0 and 1");
             }
-            owner.setOrdinaryKeyformValues(
-                    owner.authoringSnapshot(),
-                    List.of(new AliasKeyformValues(
-                            toCoordinates(selection.coordinates()),
-                            selection.formGuid(),
-                            Optional.of(opacity),
-                            Optional.empty(),
-                            Optional.empty(),
-                            Optional.empty())));
+            writeKeyform(Operation.SET_KEYFORM_OPACITY, opacity, null, null, null);
         }
 
         @Override
@@ -942,41 +937,39 @@ public final class EditorAliasAccess extends EditorAliasProjectionSupport implem
             if (drawOrder < 0 || drawOrder > 1000) {
                 throw new IllegalArgumentException("keyform draw order must be between 0 and 1000");
             }
-            owner.setOrdinaryKeyformValues(
-                    owner.authoringSnapshot(),
-                    List.of(new AliasKeyformValues(
-                            toCoordinates(selection.coordinates()),
-                            selection.formGuid(),
-                            Optional.empty(),
-                            Optional.of(drawOrder),
-                            Optional.empty(),
-                            Optional.empty())));
+            writeKeyform(Operation.SET_KEYFORM_DRAW_ORDER, null, drawOrder, null, null);
         }
 
         @Override
         public void setMultiplyColor(final Color color) {
-            owner.setOrdinaryKeyformValues(
-                    owner.authoringSnapshot(),
-                    List.of(new AliasKeyformValues(
-                            toCoordinates(selection.coordinates()),
-                            selection.formGuid(),
-                            Optional.empty(),
-                            Optional.empty(),
-                            Optional.of(Objects.requireNonNull(color, "color")),
-                            Optional.empty())));
+            writeKeyform(
+                    Operation.SET_KEYFORM_MULTIPLY_COLOR, null, null, Objects.requireNonNull(color, "color"), null);
         }
 
         @Override
         public void setScreenColor(final Color color) {
-            owner.setOrdinaryKeyformValues(
-                    owner.authoringSnapshot(),
-                    List.of(new AliasKeyformValues(
-                            toCoordinates(selection.coordinates()),
-                            selection.formGuid(),
-                            Optional.empty(),
-                            Optional.empty(),
-                            Optional.empty(),
-                            Optional.of(Objects.requireNonNull(color, "color")))));
+            writeKeyform(Operation.SET_KEYFORM_SCREEN_COLOR, null, null, null, Objects.requireNonNull(color, "color"));
+        }
+
+        private void writeKeyform(
+                final Operation operation,
+                final Float opacity,
+                final Integer drawOrder,
+                final Color multiplyColor,
+                final Color screenColor) {
+            AliasLifecycleEvents.runGuardedKeyform(
+                    aliasLifecycleEvents,
+                    operation,
+                    () -> Optional.of(new AliasId(owner.rawLifecycleReference().id())),
+                    () -> owner.setOrdinaryKeyformValues(
+                            owner.authoringSnapshot(),
+                            List.of(new AliasKeyformValues(
+                                    toCoordinates(selection.coordinates()),
+                                    selection.formGuid(),
+                                    Optional.ofNullable(opacity),
+                                    Optional.ofNullable(drawOrder),
+                                    Optional.ofNullable(multiplyColor),
+                                    Optional.ofNullable(screenColor)))));
         }
     }
 
