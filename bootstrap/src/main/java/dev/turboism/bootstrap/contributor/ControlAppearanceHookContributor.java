@@ -4,12 +4,15 @@ import dev.turboism.bootstrap.HookContributor;
 import dev.turboism.bootstrap.HookEnvironment;
 import dev.turboism.bootstrap.installer.VerifiedControlAppearanceHookInstaller;
 import dev.turboism.mapping.verification.SliceRegistry;
+import java.util.concurrent.atomic.AtomicReference;
 
 /** Declarative contributor for the verified control-appearance hook. */
 public final class ControlAppearanceHookContributor implements HookContributor {
 
     /** Catalog slice key the control-appearance record is admitted under. */
     private static final String CONTROL_APPEARANCE_SLICE_ID = "ui-control-appearance";
+
+    private final AtomicReference<VerifiedControlAppearanceHookInstaller> activeInstaller = new AtomicReference<>();
 
     @Override
     public String id() {
@@ -18,7 +21,12 @@ public final class ControlAppearanceHookContributor implements HookContributor {
 
     @Override
     public Phase phase() {
-        return Phase.RUNTIME_STARTED;
+        return Phase.HOST_RESOLVED;
+    }
+
+    @Override
+    public boolean hasPrecaptureTargets() {
+        return false;
     }
 
     @Override
@@ -38,22 +46,29 @@ public final class ControlAppearanceHookContributor implements HookContributor {
 
     @Override
     public AutoCloseable install(final HookEnvironment environment) throws Exception {
-        final var runtime = environment.runtime().orElseThrow();
-        final var host = environment.host().orElseThrow();
         final var resolver = environment.sliceResolver(
                 SliceRegistry.CONTROL_APPEARANCE.resolverFactory(),
                 "cubism-" + environment.profile() + "-ui-control-appearance.json",
                 CONTROL_APPEARANCE_SLICE_ID);
-        final long generation =
-                runtime.hostAccess().paletteAppearanceCoordinator().hostGeneration();
         final VerifiedControlAppearanceHookInstaller installer =
-                VerifiedControlAppearanceHookInstaller.fromVerifiedResolver(
-                        environment.instrumentation(),
-                        resolver,
-                        generation,
-                        runtime.hostAccess().paletteAppearanceCoordinator(),
-                        environment.loadedClasses());
+                VerifiedControlAppearanceHookInstaller.fromVerifiedResolverForEarlyInstall(
+                        environment.instrumentation(), resolver, environment.loadedClasses());
         installer.install();
-        return installer;
+        activeInstaller.set(installer);
+        return () -> {
+            activeInstaller.compareAndSet(installer, null);
+            installer.close();
+        };
+    }
+
+    @Override
+    public void bind(final HookEnvironment environment) {
+        final VerifiedControlAppearanceHookInstaller installer = activeInstaller.get();
+        if (installer == null) {
+            return;
+        }
+        final var runtime = environment.runtime().orElseThrow();
+        final var coordinator = runtime.hostAccess().paletteAppearanceCoordinator();
+        installer.bind(coordinator.hostGeneration(), coordinator);
     }
 }

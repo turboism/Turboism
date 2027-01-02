@@ -3,7 +3,6 @@ package dev.turboism.adapter.cubism.temporarydeform;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.cubism.model.Point2;
@@ -542,7 +541,7 @@ final class NativeTemporaryDeformHandlerAdapter {
         final MethodHandle boundCreateUndo = bindings.resolveStaticCallFor(
                 paramHandlerClass, "controllableHandlerCreateUndoDefault", MT_CREATE_UNDO_DEFAULT);
         final Method fallbackCreateUndo = boundCreateUndo == null
-                ? HostHandleBinder.publicMethod(
+                ? TemporaryDeformHostBindings.publicMethod(
                         paramHandlerClass,
                         hostSymbol("paramControllableHandler.createUndoForKeyformEditDefault"),
                         paramHandlerClass,
@@ -715,7 +714,7 @@ final class NativeTemporaryDeformHandlerAdapter {
             final MethodHandle boundAdd =
                     bindings.resolveStaticCallFor(entitiesClass, "entitiesAddDefault", MT_ADD_ENTITY_DEFAULT);
             final Method fallbackAdd = boundAdd == null
-                    ? HostHandleBinder.publicMethod(
+                    ? TemporaryDeformHostBindings.publicMethod(
                             entitiesClass,
                             hostSymbol("entities.addDefault"),
                             entitiesClass,
@@ -754,7 +753,7 @@ final class NativeTemporaryDeformHandlerAdapter {
             final MethodHandle boundRemove = bindings.resolveVirtualFor(
                     children, "entities", "entitiesRemove", TemporaryDeformHostBindings.MT_OBJ_OBJ_TO_VOID);
             final Method fallbackRemove = boundRemove == null
-                    ? HostHandleBinder.publicMethod(children.getClass(), "remove", Object.class)
+                    ? TemporaryDeformHostBindings.publicMethod(children.getClass(), "remove", Object.class)
                     : null;
             for (final Object entity : lineEntities) {
                 if (boundRemove != null) {
@@ -872,7 +871,7 @@ final class NativeTemporaryDeformHandlerAdapter {
                 TemporaryDeformHostBindings.invokeHandle(mh, renderer, instance);
                 return;
             }
-            final Method setter = HostHandleBinder.optionalPublicMethod(
+            final Method setter = TemporaryDeformHostBindings.optionalPublicMethod(
                     renderer.getClass(), hostSymbol("agRenderer.setSortingLayer"), layerBase.get());
             if (setter != null) {
                 TemporaryDeformHostBindings.invokeMethod(setter, renderer, instance);
@@ -886,7 +885,8 @@ final class NativeTemporaryDeformHandlerAdapter {
         if (bindings.isHostInstance("pointRenderer", renderer)) {
             bindings.invokeVoid0("pointRenderer", "pointRendererUpdateMeshData", renderer, "updateMeshData");
         } else {
-            final Method updateMeshData = HostHandleBinder.optionalPublicMethod(rendererClass, "updateMeshData");
+            final Method updateMeshData =
+                    TemporaryDeformHostBindings.optionalPublicMethod(rendererClass, "updateMeshData");
             if (updateMeshData != null) {
                 TemporaryDeformHostBindings.invokeMethod(updateMeshData, renderer);
             } else {
@@ -901,7 +901,7 @@ final class NativeTemporaryDeformHandlerAdapter {
                     "pointRenderer", "pointRendererGetPositionsBuffer", renderer, "getPositionsBuffer");
         } else {
             final Method getPositionsBuffer =
-                    HostHandleBinder.optionalPublicMethod(rendererClass, "getPositionsBuffer");
+                    TemporaryDeformHostBindings.optionalPublicMethod(rendererClass, "getPositionsBuffer");
             posBuffer = getPositionsBuffer != null
                     ? TemporaryDeformHostBindings.invokeMethod(getPositionsBuffer, renderer)
                     : null;
@@ -910,8 +910,8 @@ final class NativeTemporaryDeformHandlerAdapter {
             if (bindings.isHostInstance("floatBuffer", posBuffer)) {
                 bindings.invokeVoid0("floatBuffer", "floatBufferUpload", posBuffer, HOST_POSITION_BUFFER_REFLOW_METHOD);
             } else {
-                final Method reflow =
-                        HostHandleBinder.optionalPublicMethod(posBuffer.getClass(), HOST_POSITION_BUFFER_REFLOW_METHOD);
+                final Method reflow = TemporaryDeformHostBindings.optionalPublicMethod(
+                        posBuffer.getClass(), HOST_POSITION_BUFFER_REFLOW_METHOD);
                 if (reflow != null) {
                     TemporaryDeformHostBindings.invokeMethod(reflow, posBuffer);
                 }
@@ -945,7 +945,7 @@ final class NativeTemporaryDeformHandlerAdapter {
                     PREMULTIPLY_DEFAULT_MASK,
                     null);
         } else {
-            final Method premultiply = HostHandleBinder.publicMethod(
+            final Method premultiply = TemporaryDeformHostBindings.publicMethod(
                     colorClass,
                     hostSymbol("color.toPremultipliedDefault"),
                     colorClass,
@@ -1032,7 +1032,7 @@ final class NativeTemporaryDeformHandlerAdapter {
                 bindings.requireVirtual("materialSetColor3", TemporaryDeformHostBindings.MT_OBJ_OBJ_OBJ_OBJ_TO_VOID);
             }
         }
-        final Method threeArg = HostHandleBinder.optionalPublicMethod(
+        final Method threeArg = TemporaryDeformHostBindings.optionalPublicMethod(
                 materialClass, hostSymbol("gMaterial.setColor"), String.class, colorClass, Integer.class);
         if (threeArg != null) {
             TemporaryDeformHostBindings.invokeMethod(threeArg, material, uniformName, color, null);
@@ -1066,7 +1066,7 @@ final class NativeTemporaryDeformHandlerAdapter {
                 bindings.requireVirtual("materialSetVector4_3", TemporaryDeformHostBindings.MT_OBJ_OBJ_OBJ_OBJ_TO_VOID);
             }
         }
-        final Method threeArg = HostHandleBinder.optionalPublicMethod(
+        final Method threeArg = TemporaryDeformHostBindings.optionalPublicMethod(
                 materialClass, hostSymbol("gMaterial.setVector4"), String.class, vec4Class, Integer.class);
         if (threeArg != null) {
             TemporaryDeformHostBindings.invokeMethod(threeArg, material, uniformName, vector4, null);
@@ -1146,8 +1146,8 @@ final class NativeTemporaryDeformHandlerAdapter {
                 if (bindings.isHostInstance("completePack", pack)) {
                     return bindings.invokeInt0("completePack", "completePackGetEditLevel", pack, "getEditLevel");
                 }
-                final Method getEditLevel =
-                        HostHandleBinder.optionalPublicMethod(pack.getClass(), hostSymbol("cEAppCtrl.getEditLevel"));
+                final Method getEditLevel = TemporaryDeformHostBindings.optionalPublicMethod(
+                        pack.getClass(), hostSymbol("cEAppCtrl.getEditLevel"));
                 if (getEditLevel != null) {
                     return ((Number) TemporaryDeformHostBindings.invokeMethod(getEditLevel, pack)).intValue();
                 }
