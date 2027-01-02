@@ -1,28 +1,6 @@
 {
   "family": "shape-copy-paste",
-  "releases": [
-    "5.0.00",
-    "5.0.01",
-    "5.0.02",
-    "5.0.03",
-    "5.0.04",
-    "5.0.05",
-    "5.0.06",
-    "5.1.00",
-    "5.1.01",
-    "5.1.02",
-    "5.1.03",
-    "5.2.00",
-    "5.2.01",
-    "5.2.02",
-    "5.2.03",
-    "5.3.00",
-    "5.3.01",
-    "5.3.02",
-    "5.3.03",
-    "5.3.04",
-    "5.3.05"
-  ],
+  "releases": "5.0.00-",
   "templates": [
     {
       "annotations": {
@@ -52,109 +30,109 @@
   "entries": {
     "shape.copypaste.controllable-handler.create-undo-keyform-edit": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "shape.copypaste.controllable-source.get-handler": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "shape.copypaste.controllable.class": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "shape.copypaste.controllable.get-calculated-form": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "shape.copypaste.controllable.get-current-keyform": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "shape.copypaste.controllable.get-guid": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "shape.copypaste.controllable.get-interpolated-form": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "shape.copypaste.controllable.get-source": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "shape.copypaste.copy-data.class": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "shape.copypaste.copy-data.weight-list": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "shape.copypaste.copyable.copy-default": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "shape.copypaste.form.get-all-point-ref": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "shape.copypaste.type.art-mesh": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "shape.copypaste.type.art-path": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "shape.copypaste.type.rotation-deformer": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "shape.copypaste.type.warp-deformer": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 0
       }
     ],
     "shape.copypaste.util.copy-one": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
     "shape.copypaste.util.instance": [
       {
-        "versions": "5.0.00-5.3.05",
+        "versions": "5.0.00-",
         "template": 1
       }
     ],
@@ -178,127 +156,127 @@
     ],
     "shape.copypaste.v52.apply-map": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "shape.copypaste.v52.cache-entry.class": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 0
       }
     ],
     "shape.copypaste.v52.cache-entry.ctor": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "shape.copypaste.v52.controllable-source.get-all-parent-deformers": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "shape.copypaste.v52.controllable-source.get-model-source": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "shape.copypaste.v52.copy-data.get-form": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "shape.copypaste.v52.copy-data.get-mirrored-form": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "shape.copypaste.v52.copy-data.get-weights-for-option": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "shape.copypaste.v52.copy-data.is-morph-target": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "shape.copypaste.v52.form.apply-blending": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "shape.copypaste.v52.form.interpolate": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "shape.copypaste.v52.manager.get-data": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "shape.copypaste.v52.manager.instance": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "shape.copypaste.v52.mirror-axis.horizontal": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "shape.copypaste.v52.mirror-axis.none": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "shape.copypaste.v52.mirror-axis.vertical": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "shape.copypaste.v52.model-source.update-instances": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "shape.copypaste.v52.multi-paste-dialog.class": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 0
       }
     ],
     "shape.copypaste.v52.paste-option.ctor": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "shape.copypaste.v52.paste-option.disable-non-morph": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "shape.copypaste.v52.paste-option.has-mirror": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
@@ -322,110 +300,110 @@
     ],
     "shape.copypaste.v52.paste-setting-dialog.class": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 0
       }
     ],
     "shape.copypaste.v52.state.field": [
       {
-        "versions": "5.2.00-5.3.05",
+        "versions": "5.2.00-",
         "template": 1
       }
     ],
     "shape.copypaste.v53.constraint-paste-dialog.class": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 0
       }
     ],
     "shape.copypaste.v53.constraint-set.clear": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 1
       }
     ],
     "shape.copypaste.v53.constraint-set.create-undo": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 1
       }
     ],
     "shape.copypaste.v53.constraint-set.get-constraints": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 1
       }
     ],
     "shape.copypaste.v53.constraint-set.remove-all": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 1
       }
     ],
     "shape.copypaste.v53.constraint-set.try-add": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 1
       }
     ],
     "shape.copypaste.v53.constraint.get-blend-weight": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 1
       }
     ],
     "shape.copypaste.v53.constraint.get-constraint-param": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 1
       }
     ],
     "shape.copypaste.v53.constraint.get-constraint-value": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 1
       }
     ],
     "shape.copypaste.v53.constraint.get-morph-param": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 1
       }
     ],
     "shape.copypaste.v53.paste-option.item-angle.ctor": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 1
       }
     ],
     "shape.copypaste.v53.paste-option.item-plain.ctor": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 1
       }
     ],
     "shape.copypaste.v53.paste-option.item-position.ctor": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 1
       }
     ],
     "shape.copypaste.v53.type.alias": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 0
       }
     ],
     "shape.copypaste.v53.type.part": [
       {
-        "versions": "5.3.00-5.3.05",
+        "versions": "5.3.00-",
         "template": 0
       }
     ]
   },
   "envelopes": [
     {
-      "versions": "5.0.00-5.3.05",
+      "versions": "5.0.00-",
       "value": {
         "cubismVersion": "${version}",
         "format": "turboism.mapping.pack",

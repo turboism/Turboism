@@ -17,8 +17,10 @@ from pathlib import Path
 
 from materialize_verification_records import read_json, select, write_records
 from preview.reviewed_host_artifacts import load_releases
+from turboism_dev.family_records import expand_ranges
+from turboism_dev.paths import repo_root
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = repo_root(__file__)
 SOURCES = Path("compatibility/cubism/draft-src")
 PACKS = Path("compatibility/cubism/mapping-packs/draft")
 BASELINES = PACKS / "baseline"
@@ -183,6 +185,89 @@ def load_records(root: Path) -> dict:
     return records
 
 
+def resolve_draft_releases(source: dict, versions: list[str]) -> list[str]:
+    """Resolve a draft-src family's target releases from an open range, list, or envelopes."""
+    declared = source.get("releases")
+    if declared is None:
+        envelopes = source.get("envelopes")
+        if not isinstance(envelopes, list) or not envelopes:
+            raise ValueError("missing 'releases' and 'envelopes'")
+        covered: set[str] = set()
+        for idx, envelope in enumerate(envelopes):
+            if not isinstance(envelope, dict) or "versions" not in envelope:
+                raise ValueError(f"envelopes[{idx}] missing required 'versions' field")
+            env_versions = envelope["versions"]
+            if not isinstance(env_versions, str) or not env_versions.strip():
+                raise ValueError(f"envelopes[{idx}]['versions'] must be a non-empty string")
+            covered.update(expand(env_versions, versions))
+        resolved = [v for v in versions if v in covered]
+    elif isinstance(declared, str):
+        resolved = expand(declared, versions)
+    elif isinstance(declared, list):
+        resolved = list(declared)
+    else:
+        raise ValueError(f"unsupported 'releases' declaration: {type(declared).__name__}")
+    if not resolved or not set(resolved) <= set(versions):
+        raise ValueError("empty or unreviewed release declaration")
+    return resolved
+
+
+def _validated_entries(path: Path, source: dict) -> dict[str, list[dict]]:
+    """Validate draft-src entries mapping and rule version strings."""
+    entries_map = source.get("entries")
+    if not isinstance(entries_map, dict):
+        raise ValueError(f"{path}: missing or invalid 'entries' mapping")
+    for alias, rules in entries_map.items():
+        if not isinstance(rules, list):
+            raise ValueError(f"{path}: entries[{alias!r}] must be a list")
+        for rule_idx, rule in enumerate(rules):
+            if (
+                not isinstance(rule, dict)
+                or not isinstance(rule.get("versions"), str)
+                or not rule["versions"].strip()
+            ):
+                raise ValueError(
+                    f"{path}: entries[{alias!r}][{rule_idx}] missing required 'versions' string"
+                )
+    return entries_map
+
+
+def _validated_envelopes(path: Path, source: dict) -> list[dict]:
+    """Validate draft-src envelopes list and required keys."""
+    envelopes = source.get("envelopes")
+    if not isinstance(envelopes, list) or not envelopes:
+        raise ValueError(f"{path}: missing or empty 'envelopes' list")
+    for idx, envelope in enumerate(envelopes):
+        if (
+            not isinstance(envelope, dict)
+            or not isinstance(envelope.get("versions"), str)
+            or not envelope["versions"].strip()
+            or "value" not in envelope
+        ):
+            raise ValueError(
+                f"{path}: envelopes[{idx}] missing required 'versions' or 'value' field"
+            )
+    return envelopes
+
+
+def _validated_template(path: Path, templates: list, alias: str, index: object) -> dict:
+    """Validate and resolve a template entry by index."""
+    if isinstance(index, bool) or not isinstance(index, int) or not (0 <= index < len(templates)):
+        raise ValueError(
+            f"{path}: entries[{alias!r}] template index {index!r} out of range (len={len(templates)})"
+        )
+    template = templates[index]
+    if (
+        not isinstance(template, dict)
+        or not isinstance(template.get("annotations"), dict)
+        or "includeDescriptor" not in template
+    ):
+        raise ValueError(
+            f"{path}: templates[{index}] missing required 'annotations' or 'includeDescriptor' field"
+        )
+    return template
+
+
 def render(root: Path) -> tuple[dict[str, bytes], dict[str, bytes]]:
     """Handle render for root."""
     versions = [
@@ -199,17 +284,22 @@ def render(root: Path) -> tuple[dict[str, bytes], dict[str, bytes]]:
         if path.stem == "profiles":
             continue
         source = read_json(path)
-        family = source["family"]
-        if family != path.stem or not set(source["releases"]) <= set(versions):
+        if not isinstance(source, dict) or source.get("family") != path.stem:
             raise ValueError(f"{path}: invalid family/release declaration")
-        for version in source["releases"]:
+        family = source["family"]
+        try:
+            target_releases = resolve_draft_releases(source, versions)
+        except ValueError as exc:
+            raise ValueError(f"{path}: invalid family/release declaration: {exc}") from exc
+        entries_map = _validated_entries(path, source)
+        for version in target_releases:
             name = f"cubism-{version}-{family}.json"
             record_name_ = record_name(family, version)
             raw, record = records[record_name_]
             selectors = record["selectors"]
             active = {
                 alias
-                for alias, rules in source["entries"].items()
+                for alias, rules in entries_map.items()
                 if any(version in expand(rule["versions"], versions) for rule in rules)
             }
             aliases = {s["alias"] for s in selectors}
@@ -237,16 +327,29 @@ def render(root: Path) -> tuple[dict[str, bytes], dict[str, bytes]]:
                 "${capabilityCount}": len(record["capabilityIds"]),
                 "${capabilityIds}": record["capabilityIds"],
             }
-            pack = substitute(select(source["envelopes"], version, versions), values)
+            envelopes = _validated_envelopes(path, source)
+            pack = substitute(select(envelopes, version, versions), values)
+            templates = source.get("templates")
+            if not isinstance(templates, list):
+                raise ValueError(f"{path}: missing or invalid 'templates' list")
             entries = []
             for selector in selectors:
-                index = select(source["entries"][selector["alias"]], version, versions, "template")
-                template = source["templates"][index]
+                alias = selector["alias"]
+                alias_rules = entries_map.get(alias)
+                if not isinstance(alias_rules, list):
+                    raise ValueError(f"{path}: missing or invalid entries[{alias!r}]")
+                try:
+                    index = select(alias_rules, version, versions, "template")
+                except KeyError as exc:
+                    raise ValueError(
+                        f"{path}: entries[{alias!r}] missing required {exc.args[0]!r} field"
+                    ) from exc
+                template = _validated_template(path, templates, alias, index)
                 entry = dict(
                     template["annotations"],
                     semanticName=selector["mappingId"],
                     kind=selector["kind"],
-                    name=selector["alias"],
+                    name=alias,
                     runtime=selector["ownerInternalName"]
                     if selector["kind"] == "class"
                     else selector["memberName"],
@@ -284,8 +387,6 @@ def render(root: Path) -> tuple[dict[str, bytes], dict[str, bytes]]:
 
 def expand(spec: str, versions: list[str]) -> list[str]:
     """Handle expand for spec, versions."""
-    from materialize_verification_records import expand_ranges
-
     return expand_ranges(spec, versions)
 
 
