@@ -211,9 +211,10 @@ abstract class EditorModelAccessSupport {
      * @param events the lifecycle event publisher owned by the host session
      */
     public void bindParameterStructureLifecycleEvents(final ParameterStructureLifecycleEvents events) {
-        final ParameterStructureLifecycleEvents nonNull = Objects.requireNonNull(events, "events");
-        this.parameterStructureAccess.bindLifecycleEvents(nonNull);
-        this.combinedAccess.bindLifecycleEvents(nonNull);
+        final ParameterStructureLifecycleEvents checked = Objects.requireNonNull(events, "events");
+        this.parameterStructureAccess.bindLifecycleEvents(checked);
+        this.combinedAccess.bindLifecycleEvents(checked);
+        this.objectReadAccess.bindParameterStructureLifecycleEvents(checked);
     }
 
     final class EditorModel implements CubismModel, dev.turboism.core.event.DeferredSemanticLifecycleScope.VetoGuarded {
