@@ -33,7 +33,18 @@ public final class ParameterControllerLifecycleDispatch {
         return value != null && !value.isBlank() ? List.of(value) : List.of();
     }
 
-    /** Runs four-phase lifecycle orchestration for {@link Operation#UPSERT_POINT}. */
+    /**
+     * Runs four-phase lifecycle orchestration for {@link Operation#UPSERT_POINT}.
+     *
+     * @param events lifecycle event dispatcher
+     * @param identity owning model identity
+     * @param scopeKind target lifecycle scope kind
+     * @param subjectId explicit track or scene subject identifier, may be {@code null}
+     * @param spec point upsert specification
+     * @param label human-readable operation label
+     * @param action host mutation supplier returning the point GUID
+     * @return resolved point GUID
+     */
     public static String upsertPoint(
             final ParameterControllerLifecycleEvents events,
             final String identity,
@@ -57,7 +68,17 @@ public final class ParameterControllerLifecycleDispatch {
                 result -> optionalNonBlank(result).or(() -> beforePointGuid));
     }
 
-    /** Runs four-phase lifecycle orchestration for {@link Operation#MOVE_POINT}. */
+    /**
+     * Runs four-phase lifecycle orchestration for {@link Operation#MOVE_POINT}.
+     *
+     * @param events lifecycle event dispatcher
+     * @param identity owning model identity
+     * @param scopeKind target lifecycle scope kind
+     * @param subjectId explicit track or scene subject identifier, may be {@code null}
+     * @param pointGuid target point GUID
+     * @param label human-readable operation label
+     * @param action host mutation action
+     */
     public static void movePoint(
             final ParameterControllerLifecycleEvents events,
             final String identity,
@@ -78,7 +99,17 @@ public final class ParameterControllerLifecycleDispatch {
                 action);
     }
 
-    /** Runs four-phase lifecycle orchestration for {@link Operation#REMOVE_POINT}. */
+    /**
+     * Runs four-phase lifecycle orchestration for {@link Operation#REMOVE_POINT}.
+     *
+     * @param events lifecycle event dispatcher
+     * @param identity owning model identity
+     * @param scopeKind target lifecycle scope kind
+     * @param subjectId explicit track or scene subject identifier, may be {@code null}
+     * @param pointGuid target point GUID
+     * @param label human-readable operation label
+     * @param action host mutation action
+     */
     public static void removePoint(
             final ParameterControllerLifecycleEvents events,
             final String identity,
@@ -99,7 +130,17 @@ public final class ParameterControllerLifecycleDispatch {
                 action);
     }
 
-    /** Runs four-phase lifecycle orchestration for {@link Operation#UPSERT_CONTROLLER}. */
+    /**
+     * Runs four-phase lifecycle orchestration for {@link Operation#UPSERT_CONTROLLER}.
+     *
+     * @param events lifecycle event dispatcher
+     * @param identity owning model identity
+     * @param scopeKind target lifecycle scope kind
+     * @param subjectId explicit track or scene subject identifier, may be {@code null}
+     * @param spec controller upsert specification
+     * @param label human-readable operation label
+     * @param action host mutation supplier returning the controller GUID
+     */
     public static void upsertController(
             final ParameterControllerLifecycleEvents events,
             final String identity,
@@ -126,7 +167,17 @@ public final class ParameterControllerLifecycleDispatch {
                 ignored -> Optional.empty());
     }
 
-    /** Runs four-phase lifecycle orchestration for {@link Operation#REMOVE_CONTROLLER}. */
+    /**
+     * Runs four-phase lifecycle orchestration for {@link Operation#REMOVE_CONTROLLER}.
+     *
+     * @param events lifecycle event dispatcher
+     * @param identity owning model identity
+     * @param scopeKind target lifecycle scope kind
+     * @param subjectId explicit track or scene subject identifier, may be {@code null}
+     * @param markerId target controller marker identifier
+     * @param label human-readable operation label
+     * @param action host mutation action
+     */
     public static void removeController(
             final ParameterControllerLifecycleEvents events,
             final String identity,
@@ -147,7 +198,16 @@ public final class ParameterControllerLifecycleDispatch {
                 action);
     }
 
-    /** Runs four-phase lifecycle orchestration for {@link Operation#IMPORT_JSON}. */
+    /**
+     * Runs four-phase lifecycle orchestration for {@link Operation#IMPORT_JSON}.
+     *
+     * @param events lifecycle event dispatcher
+     * @param identity owning model identity
+     * @param scopeKind target lifecycle scope kind
+     * @param subjectId explicit track or scene subject identifier, may be {@code null}
+     * @param label human-readable operation label
+     * @param action host mutation action
+     */
     public static void importJson(
             final ParameterControllerLifecycleEvents events,
             final String identity,
@@ -167,7 +227,19 @@ public final class ParameterControllerLifecycleDispatch {
                 action);
     }
 
-    /** Runs four-phase lifecycle orchestration for {@link Operation#CONVERT_TO_LINE_CONTROLLER}. */
+    /**
+     * Runs four-phase lifecycle orchestration for {@link Operation#CONVERT_TO_LINE_CONTROLLER}.
+     *
+     * @param events lifecycle event dispatcher
+     * @param identity owning model identity
+     * @param scopeKind target lifecycle scope kind
+     * @param subjectId explicit track or scene subject identifier, may be {@code null}
+     * @param startControllerGuid start controller GUID
+     * @param endControllerGuid end controller GUID
+     * @param label human-readable operation label
+     * @param action host mutation supplier returning the created line controller GUID
+     * @return created line controller GUID
+     */
     public static String convertToLineController(
             final ParameterControllerLifecycleEvents events,
             final String identity,
@@ -195,7 +267,18 @@ public final class ParameterControllerLifecycleDispatch {
                 ignored -> Optional.empty());
     }
 
-    /** Runs four-phase lifecycle orchestration for {@link Operation#SPLIT_LINE_CONTROLLER}. */
+    /**
+     * Runs four-phase lifecycle orchestration for {@link Operation#SPLIT_LINE_CONTROLLER}.
+     *
+     * @param events lifecycle event dispatcher
+     * @param identity owning model identity
+     * @param scopeKind target lifecycle scope kind
+     * @param subjectId explicit track or scene subject identifier, may be {@code null}
+     * @param lineControllerGuid target line controller GUID
+     * @param label human-readable operation label
+     * @param action host mutation supplier returning resulting controller GUIDs
+     * @return resulting controller GUIDs
+     */
     public static List<String> splitLineController(
             final ParameterControllerLifecycleEvents events,
             final String identity,
@@ -219,7 +302,18 @@ public final class ParameterControllerLifecycleDispatch {
                 ignored -> Optional.empty());
     }
 
-    /** Runs four-phase lifecycle orchestration for {@link Operation#REVERSE_LINE_CONTROLLER_DIRECTION}. */
+    /**
+     * Runs four-phase lifecycle orchestration for {@link Operation#REVERSE_LINE_CONTROLLER_DIRECTION}.
+     *
+     * @param events lifecycle event dispatcher
+     * @param identity owning model identity
+     * @param scopeKind target lifecycle scope kind
+     * @param subjectId explicit track or scene subject identifier, may be {@code null}
+     * @param lineControllerGuid target line controller GUID
+     * @param label human-readable operation label
+     * @param action host mutation supplier returning the reversed controller GUID
+     * @return reversed controller GUID
+     */
     public static String reverseLineControllerDirection(
             final ParameterControllerLifecycleEvents events,
             final String identity,
@@ -246,7 +340,17 @@ public final class ParameterControllerLifecycleDispatch {
                 ignored -> Optional.empty());
     }
 
-    /** Runs four-phase lifecycle orchestration for {@link Operation#SET_CALCULATION_ORDER}. */
+    /**
+     * Runs four-phase lifecycle orchestration for {@link Operation#SET_CALCULATION_ORDER}.
+     *
+     * @param events lifecycle event dispatcher
+     * @param identity owning model identity
+     * @param scopeKind target lifecycle scope kind
+     * @param subjectId explicit track or scene subject identifier, may be {@code null}
+     * @param order requested calculation order updates
+     * @param label human-readable operation label
+     * @param action host mutation action
+     */
     public static void setCalculationOrder(
             final ParameterControllerLifecycleEvents events,
             final String identity,

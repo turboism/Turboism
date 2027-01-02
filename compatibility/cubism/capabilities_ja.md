@@ -111,6 +111,8 @@
 | `dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent.On` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent.Operation` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.event.ParameterControllerLifecycleEvent` | type | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.event.ParameterControllerLifecycleEvent.BeforeVeto.Callback` | type | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.externalapp.ExternalAppAuthState` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.externalapp.ExternalAppAuthorizedClient` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.externalapp.ExternalAppLinkConfig` | type | 5.1.00–5.3.05 |
