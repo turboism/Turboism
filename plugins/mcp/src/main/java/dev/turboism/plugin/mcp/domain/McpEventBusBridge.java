@@ -20,6 +20,7 @@ import dev.turboism.sdk.cubism.modeling.ModelingSoloStateChangedEvent;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.runtime.PluginLifecycleEvent;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -87,83 +88,116 @@ public final class McpEventBusBridge implements AutoCloseable {
     }
 
     /**
-     * Handles attach.
+     * Subscribes the bridge to every event it mirrors into {@code broker}.
+     *
+     * <p>Each subscription is collected as soon as it is created, so a subscription that fails
+     * partway through the sequence (permission denied, owner closing) closes the registrations
+     * already created before the failure propagates.</p>
      *
      * @param eventBus the event bus
      * @param broker the broker
-     * @return the result
+     * @return the attached bridge, whose {@link #close()} releases every subscription
      */
     public static McpEventBusBridge attach(final EventBus eventBus, final McpEventBroker broker) {
         Objects.requireNonNull(eventBus, "eventBus");
         Objects.requireNonNull(broker, "broker");
-        final Registration documentReg = eventBus.subscribe(ProjectDocumentLifecycleEvent.After.class, event -> {
-            if (!event.succeeded()) {
-                return;
-            }
-            broker.publishResourceUpdated(DOCUMENT_RESOURCES);
-            if (event.operation() != ProjectDocumentLifecycleEvent.Operation.SAVE) {
-                broker.publishResourceListChanged();
-            }
-        });
-        final Registration historyReg = eventBus.subscribe(
-                HistoryLifecycleEvent.After.class, event -> broker.publishResourceUpdated(HISTORY_RESOURCES));
-        final Registration modelUpdateReg = eventBus.subscribe(ModelUpdateEvent.After.class, event -> {
-            if (!event.confirmed()) {
-                return;
-            }
-            broker.publishResourceUpdated(MODEL_UPDATE_RESOURCES);
-        });
-        final Registration selectionReg = eventBus.subscribe(
-                SelectionChangedEvent.class, event -> broker.publishResourceUpdated(SELECTION_RESOURCES));
-        final Registration atlasReg = eventBus.subscribe(TextureAtlasLifecycleEvent.class, event -> {
-            if (event instanceof TextureAtlasLifecycleEvent.After
-                    || event.operation() == TextureAtlasLifecycleEvent.Operation.DATA_MODEL_CHANGED) {
-                broker.publishResourceUpdated(ATLAS_RESOURCES);
-            }
-        });
-        final Registration externalAppReg = eventBus.subscribe(
-                ExternalAppLinkStateChangedEvent.class, event -> broker.publishResourceUpdated(EXTERNAL_APP_RESOURCES));
-        final Registration externalAppLifecycleReg =
-                eventBus.subscribe(ExternalAppLinkLifecycleEvent.After.class, event -> {
-                    if (event.succeeded()) {
-                        broker.publishResourceUpdated(EXTERNAL_APP_RESOURCES);
-                    }
-                });
-        final Registration pluginLifecycleReg = eventBus.subscribe(PluginLifecycleEvent.class, event -> {
-            if (event.phase() == PluginLifecycleEvent.Phase.LOAD
-                    || event.phase() == PluginLifecycleEvent.Phase.UNLOAD) {
-                broker.publishResourceUpdated(PLUGIN_CATALOG_RESOURCES);
-            }
-        });
-        final Registration owViewerLifecycleReg = eventBus.subscribe(OwViewerLifecycleEvent.After.class, event -> {
-            if (event.succeeded()) {
-                broker.publishResourceUpdated(OW_VIEWER_RESOURCES);
-            }
-        });
-        final Registration modelingSoloReg = eventBus.subscribe(
-                ModelingSoloStateChangedEvent.class, event -> broker.publishResourceUpdated(MODELING_SOLO_RESOURCES));
-        return new McpEventBusBridge(List.of(
-                documentReg,
-                historyReg,
-                modelUpdateReg,
-                selectionReg,
-                atlasReg,
-                externalAppReg,
-                externalAppLifecycleReg,
-                pluginLifecycleReg,
-                owViewerLifecycleReg,
-                modelingSoloReg));
+        final List<Registration> registrations = new ArrayList<>();
+        try {
+            registrations.add(eventBus.subscribe(ProjectDocumentLifecycleEvent.After.class, event -> {
+                if (!event.succeeded()) {
+                    return;
+                }
+                broker.publishResourceUpdated(DOCUMENT_RESOURCES);
+                if (event.operation() != ProjectDocumentLifecycleEvent.Operation.SAVE) {
+                    broker.publishResourceListChanged();
+                }
+            }));
+            registrations.add(eventBus.subscribe(
+                    HistoryLifecycleEvent.After.class, event -> broker.publishResourceUpdated(HISTORY_RESOURCES)));
+            registrations.add(eventBus.subscribe(ModelUpdateEvent.After.class, event -> {
+                if (!event.confirmed()) {
+                    return;
+                }
+                broker.publishResourceUpdated(MODEL_UPDATE_RESOURCES);
+            }));
+            registrations.add(eventBus.subscribe(
+                    SelectionChangedEvent.class, event -> broker.publishResourceUpdated(SELECTION_RESOURCES)));
+            registrations.add(eventBus.subscribe(TextureAtlasLifecycleEvent.class, event -> {
+                if (event instanceof TextureAtlasLifecycleEvent.After
+                        || event.operation() == TextureAtlasLifecycleEvent.Operation.DATA_MODEL_CHANGED) {
+                    broker.publishResourceUpdated(ATLAS_RESOURCES);
+                }
+            }));
+            registrations.add(eventBus.subscribe(
+                    ExternalAppLinkStateChangedEvent.class,
+                    event -> broker.publishResourceUpdated(EXTERNAL_APP_RESOURCES)));
+            registrations.add(eventBus.subscribe(ExternalAppLinkLifecycleEvent.After.class, event -> {
+                if (event.succeeded()) {
+                    broker.publishResourceUpdated(EXTERNAL_APP_RESOURCES);
+                }
+            }));
+            registrations.add(eventBus.subscribe(PluginLifecycleEvent.class, event -> {
+                if (event.phase() == PluginLifecycleEvent.Phase.LOAD
+                        || event.phase() == PluginLifecycleEvent.Phase.UNLOAD) {
+                    broker.publishResourceUpdated(PLUGIN_CATALOG_RESOURCES);
+                }
+            }));
+            registrations.add(eventBus.subscribe(OwViewerLifecycleEvent.After.class, event -> {
+                if (event.succeeded()) {
+                    broker.publishResourceUpdated(OW_VIEWER_RESOURCES);
+                }
+            }));
+            registrations.add(eventBus.subscribe(
+                    ModelingSoloStateChangedEvent.class,
+                    event -> broker.publishResourceUpdated(MODELING_SOLO_RESOURCES)));
+            return new McpEventBusBridge(registrations);
+        } catch (Throwable failure) {
+            closeAfterFailure(registrations, failure);
+            throw failure;
+        }
     }
 
     @Override
     public void close() {
         if (!closed.compareAndSet(false, true)) return;
-        for (Registration registration : registrations) {
+        closeBestEffort(registrations);
+    }
+
+    private static void closeAfterFailure(final List<? extends Registration> created, final Throwable failure) {
+        Throwable primary = failure;
+        for (int index = created.size() - 1; index >= 0; index--) {
             try {
-                registration.close();
+                created.get(index).close();
+            } catch (RuntimeException | Error cleanup) {
+                // @containment-exempt: every remaining registration still closes below, and a fatal
+                // cleanup failure is thrown as the primary failure instead of being swallowed.
+                if (cleanup == primary) {
+                    continue;
+                }
+                if (isFatal(cleanup) && !isFatal(primary)) {
+                    cleanup.addSuppressed(primary);
+                    primary = cleanup;
+                } else {
+                    primary.addSuppressed(cleanup);
+                }
+            }
+        }
+        if (primary instanceof Error fatal && primary != failure) {
+            throw fatal;
+        }
+    }
+
+    private static void closeBestEffort(final List<? extends Registration> registrations) {
+        for (int index = registrations.size() - 1; index >= 0; index--) {
+            try {
+                registrations.get(index).close();
             } catch (RuntimeException ignored) {
                 // Best-effort unsubscribe during transport shutdown.
             }
         }
+    }
+
+    private static boolean isFatal(final Throwable failure) {
+        return failure instanceof VirtualMachineError || failure instanceof ThreadDeath;
     }
 }

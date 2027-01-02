@@ -164,10 +164,27 @@ final class EventDeliveryPipeline {
     /** Routes one event through the assignable-type plan, which covers root and supertype routes. */
     <T extends EventBus.TurboismEvent> void publishRouted(
             final T event, final RetainedEventKey retentionKey, final long sequence) {
+        publishRouted(event, retentionKey, sequence, null);
+    }
+
+    /**
+     * Routes one event through the assignable-type plan, carrying {@code stillRetained} into every
+     * admitted delivery.
+     *
+     * <p>Retained publications pass their store guard so an eviction that lands between retaining
+     * and admitting the snapshot rejects it under the owner mailbox monitor instead of admitting a
+     * snapshot that is already gone. The guard travels with the delivery so the drain pass can
+     * re-validate it right before the callback runs.
+     */
+    <T extends EventBus.TurboismEvent> void publishRouted(
+            final T event,
+            final RetainedEventKey retentionKey,
+            final long sequence,
+            final BooleanSupplier stillRetained) {
         for (EventSubscription<? extends EventBus.TurboismEvent> subscription :
                 registry.dispatchPlan(event.getClass())) {
             if (publicRoutes.mayReceive(subscription.owner(), event.getClass())) {
-                enqueue(event, subscription, retentionKey, sequence);
+                enqueueInternal(event, subscription, retentionKey, sequence, false, stillRetained);
             }
         }
     }
@@ -279,7 +296,8 @@ final class EventDeliveryPipeline {
                 || !mayDeliver(subscription, concreteType)) {
             return;
         }
-        final EventDelivery delivery = new EventDelivery(event, subscription, retentionKey, sequence, retainedReplay);
+        final EventDelivery delivery =
+                new EventDelivery(event, subscription, retentionKey, sequence, retainedReplay, stillRetained);
         final EventOwnerGenerations.EnqueueResult result =
                 owner.enqueue(delivery, lane, retentionKey, sequence, stillRetained);
         if (result == EventOwnerGenerations.EnqueueResult.SCHEDULE) {
@@ -422,6 +440,14 @@ final class EventDeliveryPipeline {
             final Class<?> concreteType,
             final boolean criticalEvent) {
         final EventSubscription<? extends EventBus.TurboismEvent> subscription = delivery.subscription();
+        // Both drain paths (worker and UI hand-off) reach the callback through here, so this is the
+        // last point where a queued retained snapshot can still be re-validated. An eviction that
+        // landed while the delivery waited in the mailbox or in a UI turn must win over delivering
+        // a snapshot that no longer describes the retained state.
+        if (!delivery.retainsValidSnapshot()) {
+            owner.deliveryFinished();
+            return;
+        }
         final long startedNanos = System.nanoTime();
         final Long previousRouteId = CURRENT_DELIVERY_ROUTE_ID.get();
         CURRENT_DELIVERY_ROUTE_ID.set(subscription.sequence());

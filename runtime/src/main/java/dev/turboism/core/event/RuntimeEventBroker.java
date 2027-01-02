@@ -1110,8 +1110,8 @@ public final class RuntimeEventBroker {
         final T value = Objects.requireNonNull(event, "event");
         RuntimeEventContractCatalog.requireSyncObservationDispatchAllowed(value.getClass());
         final RetainedEventKey key = RetainedEventKey.singleSlot(value.getClass());
-        final long sequence = retainedStore.retain(key, value, true);
-        pipeline.publishSynchronous(value, key, sequence);
+        final RuntimeEventRetainedStore.RetainedRuntimeEvent retained = retainedStore.retain(key, value, true);
+        pipeline.publishSynchronous(value, key, retained.sequence());
     }
 
     /**
@@ -1124,8 +1124,8 @@ public final class RuntimeEventBroker {
         final T value = Objects.requireNonNull(event, "event");
         RuntimeEventContractCatalog.requireAsyncDispatchAllowed(value.getClass());
         final RetainedEventKey key = RetainedEventKey.singleSlot(value.getClass());
-        final long sequence = retainedStore.retain(key, value, false);
-        pipeline.publishRouted(value, key, sequence);
+        final RuntimeEventRetainedStore.RetainedRuntimeEvent retained = retainedStore.retain(key, value, false);
+        pipeline.publishRouted(value, key, retained.sequence(), retained.stillRetained());
     }
 
     /**
@@ -1144,8 +1144,8 @@ public final class RuntimeEventBroker {
         final T value = Objects.requireNonNull(event, "event");
         RuntimeEventContractCatalog.requireAsyncDispatchAllowed(value.getClass());
         final RetainedEventKey key = RetainedEventKey.of(value.getClass(), retentionKey);
-        final long sequence = retainedStore.retain(key, value, false);
-        pipeline.publishRouted(value, key, sequence);
+        final RuntimeEventRetainedStore.RetainedRuntimeEvent retained = retainedStore.retain(key, value, false);
+        pipeline.publishRouted(value, key, retained.sequence(), retained.stillRetained());
     }
 
     /**
@@ -1153,9 +1153,8 @@ public final class RuntimeEventBroker {
      * publishes {@code event} without retention.
      *
      * <p>Active subscribers observe the live event, late subscribers receive no retained replay for
-     * the evicted key, and any concurrent or queued replay of an older retained snapshot for the
-     * same type and instance key is suppressed without retaining the evicted key in subscriber
-     * sequence tables.</p>
+     * the evicted key, and any concurrent, in-flight, queued, or UI-handed-off retained snapshot
+     * of the evicted key lifetime is suppressed without pinning subscriber sequence tables.</p>
      *
      * @param <T> event type
      * @param event Runtime-owned transition event to publish without retention, never {@code null}
