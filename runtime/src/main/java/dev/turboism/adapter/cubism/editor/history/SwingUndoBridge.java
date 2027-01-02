@@ -1,14 +1,13 @@
 package dev.turboism.adapter.cubism.editor.history;
 
+import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import javax.swing.undo.UndoManager;
@@ -151,9 +150,6 @@ public final class SwingUndoBridge {
     private static final BoundedUndoBridgeQueue<Operation> QUEUE = new BoundedUndoBridgeQueue<>(MAX_PENDING, MAX_DRAIN);
     private static final Object PEER_LOCK = new Object();
     private static final ReferenceQueue<Object> COLLECTED_MANAGERS = new ReferenceQueue<>();
-    private static final Object LAZY_PRIMITIVE_LOCK = new Object();
-    private static final ReferenceQueue<Object> COLLECTED_LAZY_PRIMITIVE_EDITS = new ReferenceQueue<>();
-    private static final Set<SwingUndoShadowStack.IdentityWeakKey> LAZY_PRIMITIVE_AFTER_POPULATED = new HashSet<>();
     private static final Map<SwingUndoShadowStack.IdentityWeakKey, PeerTracker> PEER_TRACKERS_BY_MANAGER =
             new LinkedHashMap<>(16, 0.75f, true) {
                 @Override
@@ -183,14 +179,14 @@ public final class SwingUndoBridge {
     public static void unbind() {
         QUEUE.unbind();
         clearTrackedPeers();
-        clearLazyPrimitiveAfterPopulated();
+        SwingUndoDecoderRegistry.clearLazyPrimitiveAfterPopulated();
     }
 
     /** Terminal shutdown: subsequent notifications are ignored. */
     public static void close() {
         QUEUE.close();
         clearTrackedPeers();
-        clearLazyPrimitiveAfterPopulated();
+        SwingUndoDecoderRegistry.clearLazyPrimitiveAfterPopulated();
     }
 
     /**
@@ -200,17 +196,7 @@ public final class SwingUndoBridge {
      * @param edit host {@code UndoableEdit} instance whose lazy primitive after-state is populated
      */
     public static void markLazyPrimitiveAfterPopulated(final Object edit) {
-        if (edit == null) {
-            return;
-        }
-        synchronized (LAZY_PRIMITIVE_LOCK) {
-            pruneCollectedLazyPrimitiveEditsLocked();
-            final SwingUndoShadowStack.IdentityWeakKey lookup = new SwingUndoShadowStack.IdentityWeakKey(edit);
-            if (!LAZY_PRIMITIVE_AFTER_POPULATED.contains(lookup)) {
-                LAZY_PRIMITIVE_AFTER_POPULATED.add(
-                        new SwingUndoShadowStack.IdentityWeakKey(edit, COLLECTED_LAZY_PRIMITIVE_EDITS));
-            }
-        }
+        SwingUndoDecoderRegistry.markLazyPrimitiveAfterPopulated(edit);
     }
 
     /**
@@ -221,13 +207,7 @@ public final class SwingUndoBridge {
      * @return {@code true} if {@code edit} was recorded as populated
      */
     public static boolean wasLazyPrimitiveAfterPopulated(final Object edit) {
-        if (edit == null) {
-            return false;
-        }
-        synchronized (LAZY_PRIMITIVE_LOCK) {
-            pruneCollectedLazyPrimitiveEditsLocked();
-            return LAZY_PRIMITIVE_AFTER_POPULATED.contains(new SwingUndoShadowStack.IdentityWeakKey(edit));
-        }
+        return SwingUndoDecoderRegistry.wasLazyPrimitiveAfterPopulated(edit);
     }
 
     static void accept(final Object manager, final Object payload) {
@@ -364,21 +344,6 @@ public final class SwingUndoBridge {
         }
     }
 
-    private static void clearLazyPrimitiveAfterPopulated() {
-        synchronized (LAZY_PRIMITIVE_LOCK) {
-            LAZY_PRIMITIVE_AFTER_POPULATED.clear();
-            while (COLLECTED_LAZY_PRIMITIVE_EDITS.poll() != null) {
-                // Drain stale reference notifications after reset.
-            }
-        }
-    }
-
-    private static void pruneCollectedLazyPrimitiveEditsLocked() {
-        for (Object expired; (expired = COLLECTED_LAZY_PRIMITIVE_EDITS.poll()) != null; ) {
-            LAZY_PRIMITIVE_AFTER_POPULATED.remove(expired);
-        }
-    }
-
     private static Operation parseOperation(final String token) {
         return switch (token) {
             case OP_UNDO -> Operation.UNDO;
@@ -427,6 +392,6 @@ public final class SwingUndoBridge {
     static void reset() {
         QUEUE.reset();
         clearTrackedPeers();
-        clearLazyPrimitiveAfterPopulated();
+        SwingUndoDecoderRegistry.clearLazyPrimitiveAfterPopulated();
     }
 }

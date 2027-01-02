@@ -1,6 +1,5 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
-import dev.turboism.adapter.cubism.editor.history.SwingUndoBridge;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
 import dev.turboism.mapping.verification.StaticSelector;
@@ -115,12 +114,12 @@ final class SwingUndoDecoderSupport {
         if (!(edit instanceof UndoableEdit undoable)) {
             return false;
         }
-        if (SwingUndoBridge.wasLazyPrimitiveAfterPopulated(edit)) {
+        if (SwingUndoDecoderRegistry.wasLazyPrimitiveAfterPopulated(edit)) {
             return true;
         }
         try {
             if (undoable.canRedo()) {
-                SwingUndoBridge.markLazyPrimitiveAfterPopulated(edit);
+                SwingUndoDecoderRegistry.markLazyPrimitiveAfterPopulated(edit);
                 return true;
             }
             return false;

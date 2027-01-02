@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.adapter.cubism.editor.history.SwingUndoBridge;
 import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderRegistry.SwingUndoDecodeContext;
 import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
 import dev.turboism.mapping.verification.StaticSelector;
@@ -184,7 +183,7 @@ final class SwingUndoLazyPostStateDecoderTest {
         setField(hookRedoEdit, afterOffsetSel.memberName(), 52);
         setField(hookRedoEdit, afterDurSel.memberName(), 62);
         ((UndoableEdit) hookRedoEdit).undo();
-        SwingUndoBridge.markLazyPrimitiveAfterPopulated(hookRedoEdit);
+        SwingUndoDecoderRegistry.markLazyPrimitiveAfterPopulated(hookRedoEdit);
         ((UndoableEdit) hookRedoEdit).redo();
         assertFalse(((UndoableEdit) hookRedoEdit).canRedo());
 
@@ -205,7 +204,7 @@ final class SwingUndoLazyPostStateDecoderTest {
         setField(hookDieEdit, afterOffsetSel.memberName(), 53);
         setField(hookDieEdit, afterDurSel.memberName(), 63);
         ((UndoableEdit) hookDieEdit).undo();
-        SwingUndoBridge.markLazyPrimitiveAfterPopulated(hookDieEdit);
+        SwingUndoDecoderRegistry.markLazyPrimitiveAfterPopulated(hookDieEdit);
         ((UndoableEdit) hookDieEdit).die();
         assertFalse(((UndoableEdit) hookDieEdit).canRedo());
 
@@ -431,7 +430,7 @@ final class SwingUndoLazyPostStateDecoderTest {
         // Hook-marked undo() -> redo() -> die() without intermediate snapshot while canRedo() == true
         setField(startEdit, startAfterSel.memberName(), 75);
         ((UndoableEdit) startEdit).undo();
-        SwingUndoBridge.markLazyPrimitiveAfterPopulated(startEdit);
+        SwingUndoDecoderRegistry.markLazyPrimitiveAfterPopulated(startEdit);
         ((UndoableEdit) startEdit).redo();
         assertFalse(((UndoableEdit) startEdit).canRedo());
         final SwingUndoDecoderRegistry.SwingDecodeResult startPostRedo =
@@ -535,7 +534,7 @@ final class SwingUndoLazyPostStateDecoderTest {
         setField(rangeEdit, rangeAfterStartSel.memberName(), 10);
         setField(rangeEdit, rangeAfterEndSel.memberName(), 250);
         ((UndoableEdit) rangeEdit).undo();
-        SwingUndoBridge.markLazyPrimitiveAfterPopulated(rangeEdit);
+        SwingUndoDecoderRegistry.markLazyPrimitiveAfterPopulated(rangeEdit);
         ((UndoableEdit) rangeEdit).redo();
         assertFalse(((UndoableEdit) rangeEdit).canRedo());
         final SwingUndoDecoderRegistry.SwingDecodeResult rangePostRedo =

@@ -17,9 +17,12 @@ import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryGroup;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
+import java.lang.ref.ReferenceQueue;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -52,6 +55,9 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
     static final int MAX_NODES = 128;
     private static final String DEFAULT_PRESENTATION_NAME = "History entry";
     private static final String POST_STATE_UNAVAILABLE_CODE = "history.detail.post-state-unavailable";
+    private static final Object LAZY_PRIMITIVE_LOCK = new Object();
+    private static final ReferenceQueue<Object> COLLECTED_LAZY_PRIMITIVE_EDITS = new ReferenceQueue<>();
+    private static final Set<IdentityWeakKey> LAZY_PRIMITIVE_AFTER_POPULATED = new HashSet<>();
 
     /**
      * Execution context governing whether Tier-2 Swing undo decoders may invoke authorized
@@ -761,6 +767,86 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
             }
         }
         return true;
+    }
+
+    /**
+     * Weakly records that {@code edit} has completed {@code undo()} and populated its lazy
+     * primitive after-state fields, without strongly retaining {@code edit}.
+     *
+     * @param edit host {@code UndoableEdit} instance whose lazy primitive after-state is populated
+     */
+    public static void markLazyPrimitiveAfterPopulated(final Object edit) {
+        if (edit == null) {
+            return;
+        }
+        synchronized (LAZY_PRIMITIVE_LOCK) {
+            pruneCollectedLazyPrimitiveEditsLocked();
+            final IdentityWeakKey lookup = new IdentityWeakKey(edit);
+            if (!LAZY_PRIMITIVE_AFTER_POPULATED.contains(lookup)) {
+                LAZY_PRIMITIVE_AFTER_POPULATED.add(new IdentityWeakKey(edit, COLLECTED_LAZY_PRIMITIVE_EDITS));
+            }
+        }
+    }
+
+    /**
+     * Reports whether {@code edit} was previously recorded as having populated its lazy primitive
+     * after-state fields, without retaining a strong reference.
+     *
+     * @param edit host {@code UndoableEdit} instance to query
+     * @return {@code true} if {@code edit} was recorded as populated
+     */
+    public static boolean wasLazyPrimitiveAfterPopulated(final Object edit) {
+        if (edit == null) {
+            return false;
+        }
+        synchronized (LAZY_PRIMITIVE_LOCK) {
+            pruneCollectedLazyPrimitiveEditsLocked();
+            return LAZY_PRIMITIVE_AFTER_POPULATED.contains(new IdentityWeakKey(edit));
+        }
+    }
+
+    /** Clears all weakly recorded lazy-primitive after-state markers. */
+    public static void clearLazyPrimitiveAfterPopulated() {
+        synchronized (LAZY_PRIMITIVE_LOCK) {
+            LAZY_PRIMITIVE_AFTER_POPULATED.clear();
+            while (COLLECTED_LAZY_PRIMITIVE_EDITS.poll() != null) {
+                // Drain stale reference notifications after reset.
+            }
+        }
+    }
+
+    private static void pruneCollectedLazyPrimitiveEditsLocked() {
+        for (Object expired; (expired = COLLECTED_LAZY_PRIMITIVE_EDITS.poll()) != null; ) {
+            LAZY_PRIMITIVE_AFTER_POPULATED.remove(expired);
+        }
+    }
+
+    private static final class IdentityWeakKey extends WeakReference<Object> {
+        private final int identityHash;
+
+        private IdentityWeakKey(final Object referent) {
+            super(referent);
+            this.identityHash = System.identityHashCode(referent);
+        }
+
+        private IdentityWeakKey(final Object referent, final ReferenceQueue<Object> queue) {
+            super(referent, queue);
+            this.identityHash = System.identityHashCode(referent);
+        }
+
+        @Override
+        public int hashCode() {
+            return identityHash;
+        }
+
+        @Override
+        public boolean equals(final Object other) {
+            if (this == other) {
+                return true;
+            }
+            final Object referent = get();
+            return referent != null && other instanceof IdentityWeakKey key && referent == key.get();
+        }
     }
 
     private static final class DecodeBudget {
