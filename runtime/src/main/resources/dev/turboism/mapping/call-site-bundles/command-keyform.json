@@ -464,6 +464,41 @@
       "alias": "cubism.editor-command.modeling.part-source.class",
       "kind": "class",
       "optional": true
+    },
+    "modelingControllableHandlerCreateUndoGridEdit": {
+      "alias": "cubism.editor-command.modeling.controllable-handler.create-undo-grid-edit",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingExtendedInterpAddUndo": {
+      "alias": "cubism.editor-command.modeling.extended-interp.add-undo",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingExtendedInterpSyncObjects": {
+      "alias": "cubism.editor-command.modeling.extended-interp.sync-objects",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingModelSourceUpdateInstances": {
+      "alias": "cubism.editor-command.modeling.model-source.update-instances",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingUndoableAddListener": {
+      "alias": "cubism.editor-command.modeling.undoable.add-listener",
+      "kind": "method",
+      "optional": true
+    },
+    "modelingControllableHandlerUndoAddRemoveExtensionCtor": {
+      "alias": "cubism.editor-command.modeling.controllable-handler.undo-add-remove-extension.ctor",
+      "kind": "constructor",
+      "optional": true
+    },
+    "modelingExtendedInterpExtensionClass": {
+      "alias": "cubism.editor-command.modeling.extended-interp.extension.class",
+      "kind": "class",
+      "optional": true
     }
   }
 }
