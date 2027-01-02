@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.editor.ow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -18,7 +19,12 @@ import dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService.PoseSn
 import dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService.PoseUpdateRequest;
 import dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService.ViewerWindowState;
 import java.io.File;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -28,6 +34,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 final class NativeExpressionPoseBridgeTest {
 
@@ -193,7 +200,7 @@ final class NativeExpressionPoseBridgeTest {
     }
 
     @Test
-    void v2WidgetPreviewAndControllerPreviewSupportFullWorkflow() {
+    void v2WidgetPreviewAndControllerPreviewSupportFullWorkflow(@TempDir final Path tempDir) throws Exception {
         for (final String version : List.of("5.2.00", "5.3.05")) {
             final OwExpressionPoseHostProfile profile = OwExpressionPoseHostProfile.requireVersion(version);
             assertTrue(profile.isV2());
@@ -203,18 +210,19 @@ final class NativeExpressionPoseBridgeTest {
             final FakeV2SdkWrapper sdkWrapper = new FakeV2SdkWrapper(List.of(
                     new FakeV2SdkParam("ParamMouthForm", FakeV2BlendEnum.ADD, 0.8f),
                     new FakeV2SdkParam("ParamCheek", FakeV2BlendEnum.MULTIPLY, 0.25f)));
+            final Path expressionFile = Files.writeString(tempDir.resolve("Happy.exp3.json"), "{}");
             final FakeV2ExpressionEntry exprEntry =
-                    new FakeV2ExpressionEntry("Happy", new File("/tmp/Happy.exp3.json"), 500, 400, sdkWrapper);
+                    new FakeV2ExpressionEntry("Happy", expressionFile.toFile(), 500, 400, sdkWrapper);
             exprEntry.included.put("ParamMouthForm", true);
             exprEntry.included.put("ParamCheek", false);
 
             final FakeV2PoseRow rowA = new FakeV2PoseRow("PartArmA", 0, "PartHandA");
             final FakeV2PoseRow rowB = new FakeV2PoseRow("PartArmB", 0, "");
-            final FakeV2PoseEntry poseEntry =
-                    new FakeV2PoseEntry(new File("/tmp/v2.pose3.json"), true, 500, List.of(rowA, rowB));
+            final Path poseFile = Files.writeString(tempDir.resolve("v2.pose3.json"), "{}");
+            final FakeV2PoseEntry poseEntry = new FakeV2PoseEntry(poseFile.toFile(), true, 500, List.of(rowA, rowB));
 
             final FakeV2Project project = new FakeV2Project(
-                    "/tmp/v2.model3.json",
+                    tempDir.resolve("v2.model3.json").toString(),
                     new FakeV2AppProject(List.of(new FakeV2ExprHolder(exprEntry)), new FakeV2PoseHolder(poseEntry)));
 
             final FakeV2PreviewWidget previewWidget = new FakeV2PreviewWidget();
@@ -254,8 +262,11 @@ final class NativeExpressionPoseBridgeTest {
 
             service.saveExpression("Happy");
             assertEquals(1, exprEntry.saveCount);
-            service.saveExpressionTo("Happy", Path.of("/tmp/Happy_v2.exp3.json"));
-            assertEquals(new File("/tmp/Happy_v2.exp3.json"), exprEntry.lastSavedTo);
+            assertEquals(1, exprEntry.writeCount);
+            final Path expressionCopy = tempDir.resolve("Happy_v2.exp3.json");
+            service.saveExpressionTo("Happy", expressionCopy);
+            assertEquals(expressionCopy.toFile(), exprEntry.lastSavedTo);
+            assertEquals(2, exprEntry.writeCount);
 
             service.previewExpression("Happy");
             if (isControllerMode) {
@@ -272,8 +283,10 @@ final class NativeExpressionPoseBridgeTest {
 
             service.savePose();
             assertEquals(1, poseEntry.saveCount);
-            service.savePoseTo(Path.of("/tmp/v2_copy.pose3.json"));
-            assertEquals(new File("/tmp/v2_copy.pose3.json"), poseEntry.lastSavedTo);
+            final Path poseCopy = tempDir.resolve("v2_copy.pose3.json");
+            service.savePoseTo(poseCopy);
+            assertEquals(poseCopy.toFile(), poseEntry.lastSavedTo);
+            assertEquals(2, poseEntry.writeCount);
         }
     }
 
@@ -473,6 +486,151 @@ final class NativeExpressionPoseBridgeTest {
                 assertSame(fakeReader, appProject.lastReaderUsed);
             }
         }
+    }
+
+    @Test
+    void v2SaveToRejectsRelativeTargetBeforeCallingHost(@TempDir final Path tempDir) throws Exception {
+        final Path expressionFile = Files.writeString(tempDir.resolve("Smile.exp3.json"), "{}");
+        final FakeV2ExpressionEntry entry =
+                new FakeV2ExpressionEntry("Smile", expressionFile.toFile(), 500, 500, new FakeV2SdkWrapper(List.of()));
+        final FakeV2Project project = new FakeV2Project(
+                tempDir.resolve("model.model3.json").toString(),
+                new FakeV2AppProject(List.of(new FakeV2ExprHolder(entry)), null));
+        final NativeOwWindowController.LiveOwSession session =
+                new NativeOwWindowController.LiveOwSession(new Object(), new Object(), project, null, null, null);
+        final NativeExpressionPoseService service = NativeExpressionPoseBridge.forTesting(
+                        OwExpressionPoseHostProfile.requireVersion("5.3.05"), () -> session)
+                .asService();
+
+        final IllegalArgumentException failure = assertThrows(
+                IllegalArgumentException.class,
+                () -> service.saveExpressionTo("Smile", Path.of("Smile_copy.exp3.json")));
+
+        assertTrue(failure.getMessage().contains("absolute target path"), failure.getMessage());
+        assertNull(entry.lastSavedTo);
+        assertEquals(0, entry.writeCount);
+    }
+
+    @Test
+    void v2SavePreflightRejectsTargetOnDifferentRootThanProject(@TempDir final Path tempDir) throws Exception {
+        final FakeV2Project project = new FakeV2Project(
+                tempDir.resolve("model.model3.json").toString(), new FakeV2AppProject(new ArrayList<>(), null));
+        final Path target = tempDir.resolve("out.exp3.json");
+        final Path otherRoot = tempDir.resolve("other-root");
+
+        final IllegalArgumentException failure = assertThrows(
+                IllegalArgumentException.class,
+                () -> OwProjectPersistenceSupport.preflightV2SaveTarget(
+                        project,
+                        "getModel3JsonFilePath",
+                        target,
+                        "Save native OW expression to 'Smile'",
+                        path -> path.equals(tempDir) ? tempDir.getRoot() : otherRoot));
+
+        assertTrue(failure.getMessage().contains("different root"), failure.getMessage());
+        assertTrue(failure.getMessage().contains(target.toString()), failure.getMessage());
+        assertTrue(
+                failure.getMessage()
+                        .contains(tempDir.resolve("model.model3.json").toString()),
+                failure.getMessage());
+    }
+
+    @Test
+    void v2SaveDetectsSilentHostWriteFailure(@TempDir final Path tempDir) throws Exception {
+        final Path expressionFile = Files.writeString(tempDir.resolve("Smile.exp3.json"), "{}");
+        final Path poseFile = Files.writeString(tempDir.resolve("model.pose3.json"), "{}");
+        final FileTime stale = FileTime.from(Instant.now().minusSeconds(3600));
+        Files.setLastModifiedTime(expressionFile, stale);
+        Files.setLastModifiedTime(poseFile, stale);
+        final FakeV2ExpressionEntry expression =
+                new FakeV2ExpressionEntry("Smile", expressionFile.toFile(), 500, 500, new FakeV2SdkWrapper(List.of()));
+        final FakeV2PoseEntry pose = new FakeV2PoseEntry(poseFile.toFile(), true, 500, List.of());
+        final FakeV2Project project = new FakeV2Project(
+                tempDir.resolve("model.model3.json").toString(),
+                new FakeV2AppProject(List.of(new FakeV2ExprHolder(expression)), new FakeV2PoseHolder(pose)));
+        final NativeOwWindowController.LiveOwSession session =
+                new NativeOwWindowController.LiveOwSession(new Object(), new Object(), project, null, null, null);
+        final NativeExpressionPoseService service = NativeExpressionPoseBridge.forTesting(
+                        OwExpressionPoseHostProfile.requireVersion("5.3.05"), () -> session)
+                .asService();
+
+        expression.skipSaveWrites = true;
+        assertEquals(0, expression.writeCount);
+        final IllegalStateException unchanged =
+                assertThrows(IllegalStateException.class, () -> service.saveExpression("Smile"));
+        assertTrue(unchanged.getMessage().contains("left the existing file unchanged"), unchanged.getMessage());
+
+        final IllegalStateException missing = assertThrows(
+                IllegalStateException.class,
+                () -> service.saveExpressionTo("Smile", tempDir.resolve("Smile_copy.exp3.json")));
+        assertTrue(missing.getMessage().contains("wrote no file"), missing.getMessage());
+
+        pose.skipSaveWrites = true;
+        final IllegalStateException poseUnchanged = assertThrows(IllegalStateException.class, service::savePose);
+        assertTrue(poseUnchanged.getMessage().contains("left the existing file unchanged"), poseUnchanged.getMessage());
+
+        final IllegalStateException poseMissing = assertThrows(
+                IllegalStateException.class, () -> service.savePoseTo(tempDir.resolve("pose_copy.pose3.json")));
+        assertTrue(poseMissing.getMessage().contains("wrote no file"), poseMissing.getMessage());
+
+        expression.skipSaveWrites = false;
+        service.saveExpression("Smile");
+        assertEquals(1, expression.writeCount);
+        service.saveExpressionTo("Smile", tempDir.resolve("Smile_ok.exp3.json"));
+        assertEquals(2, expression.writeCount);
+    }
+
+    @Test
+    void v2SaveAcceptsIdenticalContentResave(@TempDir final Path tempDir) throws Exception {
+        final Path expressionFile = Files.writeString(tempDir.resolve("Smile.exp3.json"), "{}");
+        Files.setLastModifiedTime(expressionFile, FileTime.from(Instant.now().minusSeconds(1)));
+        final FakeV2ExpressionEntry expression =
+                new FakeV2ExpressionEntry("Smile", expressionFile.toFile(), 500, 500, new FakeV2SdkWrapper(List.of()));
+        expression.fixedContent = "{}";
+        final FakeV2Project project = new FakeV2Project(
+                tempDir.resolve("model.model3.json").toString(),
+                new FakeV2AppProject(List.of(new FakeV2ExprHolder(expression)), null));
+        final NativeOwWindowController.LiveOwSession session =
+                new NativeOwWindowController.LiveOwSession(new Object(), new Object(), project, null, null, null);
+        final NativeExpressionPoseService service = NativeExpressionPoseBridge.forTesting(
+                        OwExpressionPoseHostProfile.requireVersion("5.3.05"), () -> session)
+                .asService();
+
+        final ExpressionSnapshot snapshot = service.saveExpression("Smile");
+
+        assertEquals("Smile", snapshot.name());
+        assertEquals(1, expression.writeCount);
+        assertEquals(2L, Files.size(expressionFile));
+    }
+
+    @Test
+    void v2SaveAcceptsUnchangedSizeAndTimestampWithinMtimeTolerance(@TempDir final Path tempDir) throws Exception {
+        final Path target = Files.writeString(tempDir.resolve("Smile.exp3.json"), "{}");
+        final Instant callStartedAt = Instant.now();
+        final FileTime coarseTick = FileTime.from(callStartedAt.minusSeconds(1));
+        Files.setLastModifiedTime(target, coarseTick);
+        final OwProjectPersistenceSupport.AssetSaveStamp before =
+                new OwProjectPersistenceSupport.AssetSaveStamp(true, 2L, coarseTick, callStartedAt);
+
+        OwProjectPersistenceSupport.requireV2AssetSaved(target, before, "Save native OW expression 'Smile'");
+    }
+
+    @Test
+    void v2SaveRejectsUntouchedFileOlderThanMtimeTolerance(@TempDir final Path tempDir) throws Exception {
+        final Path target = Files.writeString(tempDir.resolve("Smile.exp3.json"), "{}");
+        final Instant callStartedAt = Instant.now();
+        final FileTime untouched = FileTime.from(callStartedAt.minusSeconds(3600));
+        Files.setLastModifiedTime(target, untouched);
+        final OwProjectPersistenceSupport.AssetSaveStamp before =
+                new OwProjectPersistenceSupport.AssetSaveStamp(true, 2L, untouched, callStartedAt);
+
+        final IllegalStateException failure = assertThrows(
+                IllegalStateException.class,
+                () -> OwProjectPersistenceSupport.requireV2AssetSaved(
+                        target, before, "Save native OW expression 'Smile'"));
+
+        assertTrue(failure.getMessage().contains("left the existing file unchanged"), failure.getMessage());
+        assertTrue(failure.getMessage().contains(target.toString()), failure.getMessage());
     }
 
     @Test
@@ -921,7 +1079,10 @@ final class NativeExpressionPoseBridgeTest {
         private final FakeV2SdkWrapper sdkWrapper;
         final Map<String, Boolean> included = new LinkedHashMap<>();
         int saveCount;
+        int writeCount;
         File lastSavedTo;
+        boolean skipSaveWrites;
+        String fixedContent;
 
         FakeV2ExpressionEntry(
                 final String name,
@@ -1012,13 +1173,28 @@ final class NativeExpressionPoseBridgeTest {
 
         public void save() {
             saveCount++;
+            write(file);
             dirty = false;
         }
 
         public void saveTo(final File target) {
             lastSavedTo = target;
             file = target;
+            write(target);
             dirty = false;
+        }
+
+        private void write(final File target) {
+            if (skipSaveWrites || target == null) {
+                return;
+            }
+            writeCount++;
+            try {
+                Files.writeString(
+                        target.toPath(), fixedContent != null ? fixedContent : "{\"written\":" + writeCount + "}");
+            } catch (IOException failure) {
+                throw new UncheckedIOException(failure);
+            }
         }
 
         private FakeV2SdkParam findParam(final String paramId) {
@@ -1081,7 +1257,9 @@ final class NativeExpressionPoseBridgeTest {
         private final List<FakeV2PoseRow> rows;
         int reflectCount;
         int saveCount;
+        int writeCount;
         File lastSavedTo;
+        boolean skipSaveWrites;
 
         FakeV2PoseEntry(final File file, final boolean enabled, final int fadeIn, final List<FakeV2PoseRow> rows) {
             this.file = file;
@@ -1126,13 +1304,26 @@ final class NativeExpressionPoseBridgeTest {
 
         public void save() {
             saveCount++;
+            write(file);
             dirty = false;
         }
 
         public void saveTo(final File target) {
             lastSavedTo = target;
             file = target;
+            write(target);
             dirty = false;
+        }
+
+        private void write(final File target) {
+            if (skipSaveWrites || target == null) {
+                return;
+            }
+            try {
+                Files.writeString(target.toPath(), "{\"written\":" + (++writeCount) + "}");
+            } catch (IOException failure) {
+                throw new UncheckedIOException(failure);
+            }
         }
     }
 

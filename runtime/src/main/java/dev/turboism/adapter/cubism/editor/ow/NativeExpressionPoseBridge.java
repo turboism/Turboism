@@ -54,9 +54,11 @@ public final class NativeExpressionPoseBridge {
     private static final String OP_READ_EXPRESSION = "Read native OW expression";
     private static final String OP_UPDATE_EXPRESSION = "Update native OW expression";
     private static final String OP_SAVE_EXPRESSION = "Save native OW expression";
+    private static final String OP_SAVE_EXPRESSION_TO = "Save native OW expression to";
     private static final String OP_READ_POSE = "Read native OW pose";
     private static final String OP_UPDATE_POSE = "Update native OW pose";
     private static final String OP_SAVE_POSE = "Save native OW pose";
+    private static final String OP_SAVE_POSE_TO = "Save native OW pose to";
     private static final String OP_PREVIEW_EXPRESSION = "Preview native OW expression";
     private static final String OP_SYNC_POSE_PREVIEW = "Sync native OW pose preview";
 
@@ -432,7 +434,12 @@ public final class NativeExpressionPoseBridge {
         return NativeOwWindowController.onHostThread(OP_SAVE_EXPRESSION, () -> {
             final NativeOwWindowController.LiveOwSession session = requireLoadedProject();
             final Object entry = findExpression(session.project(), expressionName);
-            invoke(entry, profile.exprSaveMethod());
+            if (profile.isV1()) {
+                invoke(entry, profile.exprSaveMethod());
+            } else {
+                final String operation = OP_SAVE_EXPRESSION + " '" + expressionName + "'";
+                saveV2Asset(entry, profile.exprFileGetter(), profile.exprSaveMethod(), operation);
+            }
             return snapshotExpression(entry);
         });
     }
@@ -444,7 +451,12 @@ public final class NativeExpressionPoseBridge {
         return NativeOwWindowController.onHostThread(OP_SAVE_EXPRESSION, () -> {
             final NativeOwWindowController.LiveOwSession session = requireLoadedProject();
             final Object entry = findExpression(session.project(), expressionName);
-            invoke(entry, profile.exprSaveToMethod(), targetFile.toFile());
+            final String operation = OP_SAVE_EXPRESSION_TO + " '" + expressionName + "'";
+            if (profile.isV1()) {
+                invoke(entry, profile.exprSaveToMethod(), targetFile.toFile());
+            } else {
+                saveV2AssetTo(session.project(), entry, profile.exprSaveToMethod(), targetFile, operation);
+            }
             return snapshotExpression(entry);
         });
     }
@@ -476,7 +488,11 @@ public final class NativeExpressionPoseBridge {
         return NativeOwWindowController.onHostThread(OP_SAVE_POSE, () -> {
             final NativeOwWindowController.LiveOwSession session = requireLoadedProject();
             final Object poseObj = requirePose(session.project());
-            invoke(poseObj, profile.poseSaveMethod());
+            if (profile.isV1()) {
+                invoke(poseObj, profile.poseSaveMethod());
+            } else {
+                saveV2Asset(poseObj, profile.poseFileGetter(), profile.poseSaveMethod(), OP_SAVE_POSE);
+            }
             return snapshotPose(poseObj);
         });
     }
@@ -486,7 +502,11 @@ public final class NativeExpressionPoseBridge {
         return NativeOwWindowController.onHostThread(OP_SAVE_POSE, () -> {
             final NativeOwWindowController.LiveOwSession session = requireLoadedProject();
             final Object poseObj = requirePose(session.project());
-            invoke(poseObj, profile.poseSaveToMethod(), targetFile.toFile());
+            if (profile.isV1()) {
+                invoke(poseObj, profile.poseSaveToMethod(), targetFile.toFile());
+            } else {
+                saveV2AssetTo(session.project(), poseObj, profile.poseSaveToMethod(), targetFile, OP_SAVE_POSE_TO);
+            }
             return snapshotPose(poseObj);
         });
     }
@@ -1066,6 +1086,32 @@ public final class NativeExpressionPoseBridge {
     private static Object invokeStatus(
             final Object target, final String methodName, final String operation, final Object... args) {
         return OwViewerSessionKernel.requireSucceededStatus(invoke(target, methodName, args), operation);
+    }
+
+    private void saveV2Asset(
+            final Object entry, final String fileGetter, final String saveMethod, final String operation) {
+        final Path target = assetPath(entry, fileGetter);
+        final OwProjectPersistenceSupport.AssetSaveStamp before = OwProjectPersistenceSupport.captureSaveTarget(target);
+        invoke(entry, saveMethod);
+        OwProjectPersistenceSupport.requireV2AssetSaved(target, before, operation);
+    }
+
+    private void saveV2AssetTo(
+            final Object project,
+            final Object entry,
+            final String saveToMethod,
+            final Path targetFile,
+            final String operation) {
+        final Path target = OwProjectPersistenceSupport.preflightV2SaveTarget(
+                project, profile.projectModelPathGetter(), targetFile, operation);
+        final OwProjectPersistenceSupport.AssetSaveStamp before = OwProjectPersistenceSupport.captureSaveTarget(target);
+        invoke(entry, saveToMethod, target.toFile());
+        OwProjectPersistenceSupport.requireV2AssetSaved(target, before, operation);
+    }
+
+    private static Path assetPath(final Object entry, final String fileGetter) {
+        final Object rawFile = invokeOrNull(entry, fileGetter);
+        return rawFile instanceof File file ? file.toPath().toAbsolutePath().normalize() : null;
     }
 
     private static Object invokeOrNull(final Object target, final String methodName, final Object... args) {

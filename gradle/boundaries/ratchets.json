@@ -692,7 +692,7 @@
         "cubism/editor/object/EditorObjectInspectorAccess.java": 1184,
         "cubism/editor/object/EditorObjectPropertyWriteSupport.java": 1127,
         "cubism/editor/object/EditorObjectReadProjectionSupport.java": 1102,
-        "cubism/editor/ow/NativeExpressionPoseBridge.java": 1428,
+        "cubism/editor/ow/NativeExpressionPoseBridge.java": 1474,
         "cubism/editor/ow/NativeMotionSyncBridge.java": 1311,
         "cubism/editor/ow/NativeMotionSyncServiceBridge.java": 1145,
         "cubism/editor/parameter/EditorParameterBindingBatchAccess.java": 1114,
