@@ -86,7 +86,7 @@ final class EntityAndModelLifecycleIntegrationTest {
             final AtomicReference<PartVisibilityEvent.Before> leakedVis = new AtomicReference<>();
             final AtomicReference<PartLockEvent.Before> leakedLock = new AtomicReference<>();
             final List<String> phases = new CopyOnWriteArrayList<>();
-            final AtomicReference<CountDownLatch> latch = new AtomicReference<>(new CountDownLatch(4));
+            final AtomicReference<CountDownLatch> latch = new AtomicReference<>(new CountDownLatch(2));
 
             final RuntimeEventBroker.Owner owner = broker.admit("integration.part.vislock");
             final Part part = facade.model().active().parts().find(new PartId("PartVisLock"));
@@ -133,8 +133,10 @@ final class EntityAndModelLifecycleIntegrationTest {
 
             // Allowed path
             part.setVisible(false);
+            assertTrue(latch.get().await(5, TimeUnit.SECONDS), "Expected visibility On/After events, got " + phases);
+            latch.set(new CountDownLatch(2));
             part.setLocked(true);
-            assertTrue(latch.get().await(5, TimeUnit.SECONDS), "Expected On/After events, got " + phases);
+            assertTrue(latch.get().await(5, TimeUnit.SECONDS), "Expected lock On/After events, got " + phases);
             assertFalse(visibleState.get());
             assertTrue(lockedState.get());
             assertEquals(

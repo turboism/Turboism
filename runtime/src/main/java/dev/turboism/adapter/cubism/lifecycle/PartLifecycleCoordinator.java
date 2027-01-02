@@ -16,7 +16,6 @@ import java.util.Objects;
 import java.util.function.Consumer;
 
 /** Runtime-owned lifecycle coordinator for the semantic Part opacity operation. */
-@SuppressWarnings("deprecation") // Dispatches legacy PartHooks in standalone mode
 public final class PartLifecycleCoordinator implements AutoCloseable {
 
     /** Operation id. */
@@ -205,20 +204,7 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
             }
             effectiveOpacity = result.value();
         } else if (broker == null) {
-            for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
-                final PluginHooks plugin = registration.plugin();
-                if (!plugin.interceptAllowed()) continue;
-                for (PartHooks hook : plugin.entrypoints()) {
-                    try {
-                        final float transformed = hook.beforeSetPartOpacity(part, effectiveOpacity);
-                        if (Float.isFinite(transformed)) effectiveOpacity = transformed;
-                        else plugin.logger().warn("Ignored non-finite beforeSetPartOpacity result for " + OPERATION_ID);
-                    } catch (Throwable failure) {
-                        FatalErrors.rethrowIfFatal(failure);
-                        registrations.logHookFailure(plugin, "beforeSetPartOpacity", failure);
-                    }
-                }
-            }
+            effectiveOpacity = dispatchLegacyBeforeOpacity(part, effectiveOpacity);
         }
 
         if (!Float.isFinite(effectiveOpacity)) {
@@ -257,18 +243,7 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
             }
             effectiveName = result.value();
         } else if (broker == null) {
-            for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
-                final PluginHooks plugin = registration.plugin();
-                if (!plugin.interceptAllowed()) continue;
-                for (PartHooks hook : plugin.entrypoints()) {
-                    try {
-                        effectiveName = requireName(hook.beforeSetPartName(part, effectiveName));
-                    } catch (Throwable failure) {
-                        FatalErrors.rethrowIfFatal(failure);
-                        registrations.logHookFailure(plugin, "beforeSetPartName", failure);
-                    }
-                }
-            }
+            effectiveName = dispatchLegacyBeforeName(part, effectiveName);
         }
         final boolean legacy = broker == null && registrations.hasRegistrations();
         final boolean hasOn = LifecycleRegistrationSupport.isObserved(broker, PartNameEvent.On.class);
@@ -304,18 +279,7 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
             }
             effectiveVisible = result.value();
         } else if (broker == null) {
-            for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
-                final PluginHooks plugin = registration.plugin();
-                if (!plugin.interceptAllowed()) continue;
-                for (PartHooks hook : plugin.entrypoints()) {
-                    try {
-                        effectiveVisible = hook.beforeSetPartVisible(part, effectiveVisible);
-                    } catch (Throwable failure) {
-                        FatalErrors.rethrowIfFatal(failure);
-                        registrations.logHookFailure(plugin, "beforeSetPartVisible", failure);
-                    }
-                }
-            }
+            effectiveVisible = dispatchLegacyBeforeBoolean(part, effectiveVisible, false);
         }
         final boolean legacy = broker == null && registrations.hasRegistrations();
         final boolean hasOn = LifecycleRegistrationSupport.isObserved(broker, PartVisibilityEvent.On.class);
@@ -351,18 +315,7 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
             }
             effectiveLocked = result.value();
         } else if (broker == null) {
-            for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
-                final PluginHooks plugin = registration.plugin();
-                if (!plugin.interceptAllowed()) continue;
-                for (PartHooks hook : plugin.entrypoints()) {
-                    try {
-                        effectiveLocked = hook.beforeSetPartLocked(part, effectiveLocked);
-                    } catch (Throwable failure) {
-                        FatalErrors.rethrowIfFatal(failure);
-                        registrations.logHookFailure(plugin, "beforeSetPartLocked", failure);
-                    }
-                }
-            }
+            effectiveLocked = dispatchLegacyBeforeBoolean(part, effectiveLocked, true);
         }
         final boolean legacy = broker == null && registrations.hasRegistrations();
         final boolean hasOn = LifecycleRegistrationSupport.isObserved(broker, PartLockEvent.On.class);
@@ -399,15 +352,7 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
             }
             return;
         }
-        registrations.publishAsync(
-                OPERATION_ID,
-                PluginHooks::observeAllowed,
-                PluginHooks::entrypoints,
-                changed,
-                "onPartOpacityChanged",
-                hook -> hook.onPartOpacityChanged(part, oldOpacity, finalOpacity),
-                "afterSetPartOpacity",
-                hook -> hook.afterSetPartOpacity(part, finalOpacity));
+        publishLegacyAsync(new LegacyOpacityEvent(part, oldOpacity, finalOpacity));
     }
 
     private void publishNameCompletion(
@@ -432,15 +377,7 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
             }
             return;
         }
-        registrations.publishAsync(
-                NAME_OPERATION_ID,
-                PluginHooks::observeAllowed,
-                PluginHooks::entrypoints,
-                changed,
-                "onPartNameChanged",
-                hook -> hook.onPartNameChanged(part, oldName, finalName),
-                "afterSetPartName",
-                hook -> hook.afterSetPartName(part, finalName));
+        publishLegacyAsync(new LegacyNameEvent(part, oldName, finalName));
     }
 
     private void publishVisibilityCompletion(
@@ -465,15 +402,7 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
             }
             return;
         }
-        registrations.publishAsync(
-                VISIBILITY_OPERATION_ID,
-                PluginHooks::observeAllowed,
-                PluginHooks::entrypoints,
-                changed,
-                "onPartVisibilityChanged",
-                hook -> hook.onPartVisibilityChanged(part, oldVisible, finalVisible),
-                "afterSetPartVisible",
-                hook -> hook.afterSetPartVisible(part, finalVisible));
+        publishLegacyAsync(new LegacyVisibilityEvent(part, oldVisible, finalVisible));
     }
 
     private void publishLockCompletion(
@@ -498,15 +427,7 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
             }
             return;
         }
-        registrations.publishAsync(
-                LOCK_OPERATION_ID,
-                PluginHooks::observeAllowed,
-                PluginHooks::entrypoints,
-                changed,
-                "onPartLockChanged",
-                hook -> hook.onPartLockChanged(part, oldLocked, finalLocked),
-                "afterSetPartLocked",
-                hook -> hook.afterSetPartLocked(part, finalLocked));
+        publishLegacyAsync(new LegacyLockEvent(part, oldLocked, finalLocked));
     }
 
     void publishObservedOpacity(final Part detached, final float oldOpacity, final float finalOpacity) {
@@ -522,15 +443,7 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
             }
             return;
         }
-        registrations.publishAsync(
-                OPERATION_ID,
-                PluginHooks::observeAllowed,
-                PluginHooks::entrypoints,
-                changed,
-                "onPartOpacityChanged",
-                hook -> hook.onPartOpacityChanged(detached, oldOpacity, finalOpacity),
-                "afterSetPartOpacity",
-                hook -> hook.afterSetPartOpacity(detached, finalOpacity));
+        publishLegacyAsync(new LegacyOpacityEvent(detached, oldOpacity, finalOpacity));
     }
 
     void publishObservedName(final Part detached, final String oldName, final String finalName) {
@@ -546,15 +459,7 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
             }
             return;
         }
-        registrations.publishAsync(
-                NAME_OPERATION_ID,
-                PluginHooks::observeAllowed,
-                PluginHooks::entrypoints,
-                changed,
-                "onPartNameChanged",
-                hook -> hook.onPartNameChanged(detached, oldName, finalName),
-                "afterSetPartName",
-                hook -> hook.afterSetPartName(detached, finalName));
+        publishLegacyAsync(new LegacyNameEvent(detached, oldName, finalName));
     }
 
     void publishObservedVisible(final Part detached, final boolean oldVisible, final boolean finalVisible) {
@@ -569,15 +474,7 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
             }
             return;
         }
-        registrations.publishAsync(
-                VISIBILITY_OPERATION_ID,
-                PluginHooks::observeAllowed,
-                PluginHooks::entrypoints,
-                changed,
-                "onPartVisibilityChanged",
-                hook -> hook.onPartVisibilityChanged(detached, oldVisible, finalVisible),
-                "afterSetPartVisible",
-                hook -> hook.afterSetPartVisible(detached, finalVisible));
+        publishLegacyAsync(new LegacyVisibilityEvent(detached, oldVisible, finalVisible));
     }
 
     void publishObservedLocked(final Part detached, final boolean oldLocked, final boolean finalLocked) {
@@ -592,15 +489,117 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
             }
             return;
         }
-        registrations.publishAsync(
-                LOCK_OPERATION_ID,
-                PluginHooks::observeAllowed,
-                PluginHooks::entrypoints,
-                changed,
-                "onPartLockChanged",
-                hook -> hook.onPartLockChanged(detached, oldLocked, finalLocked),
-                "afterSetPartLocked",
-                hook -> hook.afterSetPartLocked(detached, finalLocked));
+        publishLegacyAsync(new LegacyLockEvent(detached, oldLocked, finalLocked));
+    }
+
+    @SuppressWarnings("deprecation") // Dispatches legacy PartHooks.beforeSetPartOpacity in standalone mode
+    private float dispatchLegacyBeforeOpacity(final Part part, final float initialOpacity) {
+        float effectiveOpacity = initialOpacity;
+        for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
+            final PluginHooks plugin = registration.plugin();
+            if (!plugin.interceptAllowed()) continue;
+            for (PartHooks hook : plugin.entrypoints()) {
+                try {
+                    final float transformed = hook.beforeSetPartOpacity(part, effectiveOpacity);
+                    if (Float.isFinite(transformed)) effectiveOpacity = transformed;
+                    else plugin.logger().warn("Ignored non-finite beforeSetPartOpacity result for " + OPERATION_ID);
+                } catch (Throwable failure) {
+                    FatalErrors.rethrowIfFatal(failure);
+                    registrations.logHookFailure(plugin, "beforeSetPartOpacity", failure);
+                }
+            }
+        }
+        return effectiveOpacity;
+    }
+
+    @SuppressWarnings("deprecation") // Dispatches legacy PartHooks.beforeSetPartName in standalone mode
+    private String dispatchLegacyBeforeName(final Part part, final String initialName) {
+        String effectiveName = initialName;
+        for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
+            final PluginHooks plugin = registration.plugin();
+            if (!plugin.interceptAllowed()) continue;
+            for (PartHooks hook : plugin.entrypoints()) {
+                try {
+                    effectiveName = requireName(hook.beforeSetPartName(part, effectiveName));
+                } catch (Throwable failure) {
+                    FatalErrors.rethrowIfFatal(failure);
+                    registrations.logHookFailure(plugin, "beforeSetPartName", failure);
+                }
+            }
+        }
+        return effectiveName;
+    }
+
+    @SuppressWarnings("deprecation") // Dispatches legacy PartHooks visibility/lock before-hooks in standalone mode
+    private boolean dispatchLegacyBeforeBoolean(
+            final Part part, final boolean initialValue, final boolean lockOperation) {
+        boolean effectiveValue = initialValue;
+        final String callbackName = lockOperation ? "beforeSetPartLocked" : "beforeSetPartVisible";
+        for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
+            final PluginHooks plugin = registration.plugin();
+            if (!plugin.interceptAllowed()) continue;
+            for (PartHooks hook : plugin.entrypoints()) {
+                try {
+                    effectiveValue = lockOperation
+                            ? hook.beforeSetPartLocked(part, effectiveValue)
+                            : hook.beforeSetPartVisible(part, effectiveValue);
+                } catch (Throwable failure) {
+                    FatalErrors.rethrowIfFatal(failure);
+                    registrations.logHookFailure(plugin, callbackName, failure);
+                }
+            }
+        }
+        return effectiveValue;
+    }
+
+    @SuppressWarnings("deprecation") // Dispatches legacy PartHooks async callbacks in standalone mode
+    private void publishLegacyAsync(final LegacyAsyncEvent event) {
+        if (event instanceof LegacyOpacityEvent opacity) {
+            final boolean changed = Float.compare(opacity.oldOpacity(), opacity.finalOpacity()) != 0;
+            registrations.publishAsync(
+                    OPERATION_ID,
+                    PluginHooks::observeAllowed,
+                    PluginHooks::entrypoints,
+                    changed,
+                    "onPartOpacityChanged",
+                    hook -> hook.onPartOpacityChanged(opacity.part(), opacity.oldOpacity(), opacity.finalOpacity()),
+                    "afterSetPartOpacity",
+                    hook -> hook.afterSetPartOpacity(opacity.part(), opacity.finalOpacity()));
+        } else if (event instanceof LegacyNameEvent name) {
+            final boolean changed = !Objects.equals(name.oldName(), name.finalName());
+            registrations.publishAsync(
+                    NAME_OPERATION_ID,
+                    PluginHooks::observeAllowed,
+                    PluginHooks::entrypoints,
+                    changed,
+                    "onPartNameChanged",
+                    hook -> hook.onPartNameChanged(name.part(), name.oldName(), name.finalName()),
+                    "afterSetPartName",
+                    hook -> hook.afterSetPartName(name.part(), name.finalName()));
+        } else if (event instanceof LegacyVisibilityEvent visibility) {
+            final boolean changed = visibility.oldVisible() != visibility.finalVisible();
+            registrations.publishAsync(
+                    VISIBILITY_OPERATION_ID,
+                    PluginHooks::observeAllowed,
+                    PluginHooks::entrypoints,
+                    changed,
+                    "onPartVisibilityChanged",
+                    hook -> hook.onPartVisibilityChanged(
+                            visibility.part(), visibility.oldVisible(), visibility.finalVisible()),
+                    "afterSetPartVisible",
+                    hook -> hook.afterSetPartVisible(visibility.part(), visibility.finalVisible()));
+        } else if (event instanceof LegacyLockEvent lock) {
+            final boolean changed = lock.oldLocked() != lock.finalLocked();
+            registrations.publishAsync(
+                    LOCK_OPERATION_ID,
+                    PluginHooks::observeAllowed,
+                    PluginHooks::entrypoints,
+                    changed,
+                    "onPartLockChanged",
+                    hook -> hook.onPartLockChanged(lock.part(), lock.oldLocked(), lock.finalLocked()),
+                    "afterSetPartLocked",
+                    hook -> hook.afterSetPartLocked(lock.part(), lock.finalLocked()));
+        }
     }
 
     /** Waits for callbacks already accepted by the bounded plugin executors. */
@@ -619,6 +618,18 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
         return name;
     }
 
+    private sealed interface LegacyAsyncEvent
+            permits LegacyOpacityEvent, LegacyNameEvent, LegacyVisibilityEvent, LegacyLockEvent {}
+
+    private record LegacyOpacityEvent(Part part, float oldOpacity, float finalOpacity) implements LegacyAsyncEvent {}
+
+    private record LegacyNameEvent(Part part, String oldName, String finalName) implements LegacyAsyncEvent {}
+
+    private record LegacyVisibilityEvent(Part part, boolean oldVisible, boolean finalVisible)
+            implements LegacyAsyncEvent {}
+
+    private record LegacyLockEvent(Part part, boolean oldLocked, boolean finalLocked) implements LegacyAsyncEvent {}
+
     /**
      * One plugin's participation in the Part lifecycle.
      *
@@ -630,6 +641,7 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
      */
     public record PluginHooks(
             PluginDescriptor descriptor,
+            @SuppressWarnings("deprecation") // Retains legacy PartHooks entrypoints for standalone compatibility
             List<? extends PartHooks> entrypoints,
             PluginLogger logger,
             boolean interceptAllowed,
@@ -641,6 +653,7 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
          * @param entrypoints the plugin's Part hooks
          * @param logger sink for hook failures raised by this plugin
          */
+        @SuppressWarnings("deprecation") // Retains legacy PartHooks constructor for standalone compatibility
         public PluginHooks(
                 final PluginDescriptor descriptor,
                 final List<? extends PartHooks> entrypoints,
