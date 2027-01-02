@@ -2,6 +2,7 @@ package dev.turboism.mapping.verification;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -176,6 +177,7 @@ final class ClosureRuleJarVerifier {
             if (captureField.isPresent()) {
                 captureFieldRulesChecked++;
             }
+            validateAllowedTargetTypes(ruleId, ruleNode.path("allowedTargetTypes"), captureField, failures);
 
             final List<ParsedVariant> variants = parseVariants(ruleId, ruleNode.path("variants"), failures);
             final List<VersionRange> excludedRanges =
@@ -282,6 +284,53 @@ final class ClosureRuleJarVerifier {
                 captureFieldChecksPerformed,
                 excludedVersionHits,
                 List.copyOf(failures));
+    }
+
+    private static void validateAllowedTargetTypes(
+            final String ruleId,
+            final JsonNode allowedNode,
+            final Optional<String> captureField,
+            final List<Failure> failures) {
+        if (allowedNode.isMissingNode() || allowedNode.isNull()) {
+            return;
+        }
+        if (!allowedNode.isArray()) {
+            failures.add(new Failure(ruleId, SCHEMA_VERSION_MARKER, null, "allowedTargetTypes must be a JSON array"));
+            return;
+        }
+        if (captureField.isEmpty()) {
+            failures.add(new Failure(
+                    ruleId, SCHEMA_VERSION_MARKER, null, "allowedTargetTypes declared without captureField"));
+        }
+        if (allowedNode.isEmpty()) {
+            failures.add(new Failure(ruleId, SCHEMA_VERSION_MARKER, null, "allowedTargetTypes must not be empty"));
+            return;
+        }
+        final HistoryVocabulary vocabulary = HistoryVocabulary.standard();
+        final Set<String> seen = new LinkedHashSet<>();
+        for (final JsonNode entry : allowedNode) {
+            if (!entry.isTextual() || entry.asText().isBlank()) {
+                failures.add(new Failure(
+                        ruleId, SCHEMA_VERSION_MARKER, null, "allowedTargetTypes contains blank or non-text entry"));
+                continue;
+            }
+            final String targetType = entry.asText();
+            if (!seen.add(targetType)) {
+                failures.add(new Failure(
+                        ruleId,
+                        SCHEMA_VERSION_MARKER,
+                        null,
+                        "duplicate allowedTargetTypes entry '" + targetType + "'"));
+                continue;
+            }
+            if (vocabulary.target(targetType).isEmpty()) {
+                failures.add(new Failure(
+                        ruleId,
+                        SCHEMA_VERSION_MARKER,
+                        null,
+                        "unknown allowedTargetTypes entry '" + targetType + "' not in HistoryVocabulary"));
+            }
+        }
     }
 
     private static List<ParsedVariant> parseVariants(
