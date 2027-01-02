@@ -30,6 +30,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.IntFunction;
 import javax.imageio.ImageIO;
@@ -662,7 +663,9 @@ final class OffEdtMediaFrameExportPipelineTest {
             // UNAVAILABLE.
             final List<Path> case1Dirs = new CopyOnWriteArrayList<>();
             final AtomicInteger case1Disposed = new AtomicInteger();
-            final CountDownLatch scene0EncodeFailed = new CountDownLatch(1);
+            final AtomicReference<Path> scene0TempDir = new AtomicReference<>();
+            final CountDownLatch scene1StagingEntered = new CountDownLatch(1);
+            final CountDownLatch scene0CleanedUp = new CountDownLatch(1);
             final EditorCommandResult unavailable =
                     new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, "file.export_video");
             final EditorCommandResult result1 = BatchMediaExportCoordinator.exportVideoBatchPipelined(
@@ -699,14 +702,16 @@ final class OffEdtMediaFrameExportPipelineTest {
                             final Path first = outputPathResolver.apply(0);
                             case1Dirs.add(first.getParent());
                             if ("scene-1".equals(session.renderCtx())) {
+                                scene1StagingEntered.countDown();
                                 try {
-                                    assertTrue(scene0EncodeFailed.await(5, TimeUnit.SECONDS));
+                                    assertTrue(scene0CleanedUp.await(5, TimeUnit.SECONDS));
                                 } catch (InterruptedException e) {
                                     Thread.currentThread().interrupt();
                                 }
                                 assertTrue(abortedCheck.getAsBoolean(), "abortedCheck must observe scene 0 failure");
                                 throw new java.util.concurrent.CancellationException("aborted");
                             }
+                            scene0TempDir.set(first.getParent());
                             Files.writeString(first, "stub");
                         }
 
@@ -724,8 +729,20 @@ final class OffEdtMediaFrameExportPipelineTest {
                         @Override
                         public EditorCommandResult encodeSingleScene(
                                 StagedVideoScene<Void> scene, EditorVideoExportOptions options) {
-                            scene0EncodeFailed.countDown();
+                            try {
+                                assertTrue(scene1StagingEntered.await(5, TimeUnit.SECONDS));
+                            } catch (InterruptedException e) {
+                                Thread.currentThread().interrupt();
+                            }
                             return unavailable;
+                        }
+
+                        @Override
+                        public void deleteDirectoryQuietly(Path dir) {
+                            BatchMediaExportCoordinator.VideoBatchCallbacks.super.deleteDirectoryQuietly(dir);
+                            if (dir != null && dir.equals(scene0TempDir.get())) {
+                                scene0CleanedUp.countDown();
+                            }
                         }
                     },
                     encodeLane,

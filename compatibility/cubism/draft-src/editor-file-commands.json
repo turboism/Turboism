@@ -590,6 +590,18 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.file.media.sound-track-entry.clipped-end-frame": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.media.sound-track-entry.clipped-start-frame": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.file.media.sound-track-entry.effective-start-frame": [
       {
         "versions": "5.0.00-5.3.05",

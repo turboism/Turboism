@@ -529,76 +529,63 @@ final class VerifiedMediaExportCommandExecutor {
     private List<VideoAudioTrackSnapshot> collectActiveAudioTracksForSceneOnEdt(
             final Object scene, final BatchMediaExportCoordinator.SceneBounds bounds) {
         if (scene == null) return List.of();
-        final Object rawEntries =
-                ops.callSites(ops.resolver).fileSceneAllSoundTracks().invoke(scene);
+        final var cs = ops.callSites(ops.resolver);
+        final Object rawEntries = cs.fileSceneAllSoundTracks().invoke(scene);
         if (!(rawEntries instanceof List<?> entries) || entries.isEmpty()) return List.of();
         final List<VideoAudioTrackSnapshot> snapshots = new ArrayList<>();
         for (Object entry : entries) {
             if (entry == null) continue;
-            final Object track =
-                    ops.callSites(ops.resolver).fileMediaSoundTrackEntryTrack().invoke(entry);
-            if (track == null
-                    || !ops.callSites(ops.resolver).fileMediaSoundTrackClass().isInstance(track)) continue;
-            if (!Boolean.TRUE.equals(
-                    ops.callSites(ops.resolver).fileMediaTrackIsSoundTrack().invoke(track))) continue;
+            final Object track = cs.fileMediaSoundTrackEntryTrack().invoke(entry);
+            if (track == null || !cs.fileMediaSoundTrackClass().isInstance(track)) continue;
+            if (!Boolean.TRUE.equals(cs.fileMediaTrackIsSoundTrack().invoke(track))) continue;
             if (!isTrackAudible(track)) continue;
 
-            final Object parentSceneTrack = ops.callSites(ops.resolver)
-                    .fileMediaSoundTrackEntryParentSceneTrack()
-                    .invoke(entry);
+            final Object parentSceneTrack =
+                    cs.fileMediaSoundTrackEntryParentSceneTrack().invoke(entry);
             if (parentSceneTrack != null && !isTrackAudible(parentSceneTrack)) continue;
 
-            final int durationFrames =
-                    asInt(ops.callSites(ops.resolver).fileMediaTrackDuration().invoke(track), 0);
+            final int durationFrames = asInt(cs.fileMediaTrackDuration().invoke(track), 0);
             if (durationFrames <= 0) continue;
 
-            final int trackStartFrame = asInt(
-                    ops.callSites(ops.resolver)
-                            .fileMediaSoundTrackEntryEffectiveStartFrame()
-                            .invoke(entry),
-                    0);
-            final int rawLocalStart =
-                    asInt(ops.callSites(ops.resolver).fileMediaTrackStart().invoke(track), 0);
+            final int trackStartFrame =
+                    asInt(cs.fileMediaSoundTrackEntryEffectiveStartFrame().invoke(entry), 0);
+            final int rawLocalStart = asInt(cs.fileMediaTrackStart().invoke(track), 0);
             final int trackLocalStart = rawLocalStart != 0
                     ? rawLocalStart
-                    : asInt(
-                            ops.callSites(ops.resolver)
-                                    .fileMediaSoundTrackStartFrame()
-                                    .invoke(track),
-                            0);
+                    : asInt(cs.fileMediaSoundTrackStartFrame().invoke(track), 0);
             final int nestedFrameShift = trackStartFrame - trackLocalStart;
-            final int internalOffsetFrames = Math.max(
-                    0,
-                    asInt(
-                            ops.callSites(ops.resolver)
-                                    .fileMediaTrackInternalOffset()
-                                    .invoke(track),
-                            0));
-            final boolean repeat = Boolean.TRUE.equals(
-                    ops.callSites(ops.resolver).fileMediaTrackIsRepeat().invoke(track));
+            final int internalOffsetFrames =
+                    Math.max(0, asInt(cs.fileMediaTrackInternalOffset().invoke(track), 0));
+            final boolean repeat =
+                    Boolean.TRUE.equals(cs.fileMediaTrackIsRepeat().invoke(track));
+            final int clippedStartFrame = Math.max(
+                    trackStartFrame,
+                    asInt(cs.fileMediaSoundTrackEntryClippedStartFrame().invoke(entry), trackStartFrame));
+            final int defaultClippedEnd =
+                    MediaExportFfmpegSupport.defaultClippedEndFrame(trackStartFrame, durationFrames, repeat);
+            final int clippedEndFrame =
+                    asInt(cs.fileMediaSoundTrackEntryClippedEndFrame().invoke(entry), defaultClippedEnd);
 
-            if (trackStartFrame > bounds.endFrame()) continue;
-            if (!repeat && (long) trackStartFrame + durationFrames <= bounds.startFrame()) continue;
+            if (clippedEndFrame < clippedStartFrame) continue;
+            final int activeStartFrame = Math.max(bounds.startFrame(), clippedStartFrame);
+            final int activeEndFrame = Math.min(bounds.endFrame(), clippedEndFrame);
+            if (activeEndFrame < activeStartFrame) continue;
 
-            final Object resourceRef = ops.callSites(ops.resolver)
-                    .fileMediaLinkedTrackResourceRef()
-                    .invoke(track);
+            final Object resourceRef = cs.fileMediaLinkedTrackResourceRef().invoke(track);
             final Object rawFile = resourceRef == null
                     ? null
-                    : ops.callSites(ops.resolver).fileMediaResourceRefSrcFile().invoke(resourceRef);
+                    : cs.fileMediaResourceRefSrcFile().invoke(resourceRef);
             if (!(rawFile instanceof File srcFile)) return null;
             final Path normalizedFile = srcFile.toPath().toAbsolutePath().normalize();
             if (!Files.isRegularFile(normalizedFile) || !Files.isReadable(normalizedFile)) return null;
 
-            final int activeStartFrame = Math.max(bounds.startFrame(), trackStartFrame);
-            final int activeEndFrame = repeat
-                    ? bounds.endFrame()
-                    : (int) Math.min(bounds.endFrame(), (long) trackStartFrame + durationFrames - 1L);
             final TrackVolumeResolution volume =
                     resolveTrackVolume(track, activeStartFrame, activeEndFrame, nestedFrameShift, bounds.sceneFps());
             snapshots.add(new VideoAudioTrackSnapshot(
                     normalizedFile,
                     trackStartFrame,
+                    clippedStartFrame,
+                    clippedEndFrame,
                     internalOffsetFrames,
                     durationFrames,
                     repeat,
@@ -616,10 +603,6 @@ final class VerifiedMediaExportCommandExecutor {
             final int activeEndFrame,
             final int nestedFrameShift,
             final double sceneFps) {
-        final Object rawDefault =
-                ops.callSites(ops.resolver).fileMediaSoundTrackDefaultVolume().invoke(track);
-        final double defaultVolumeDb =
-                rawDefault instanceof Number num && Double.isFinite(num.doubleValue()) ? num.doubleValue() : 0.0;
         final Object soundEffect =
                 ops.callSites(ops.resolver).fileMediaTrackSoundEffect().invoke(track);
         if (soundEffect != null) {
@@ -638,7 +621,7 @@ final class VerifiedMediaExportCommandExecutor {
                                     activeEndFrame,
                                     nestedFrameShift,
                                     sceneFps,
-                                    evalFrame -> evaluateAttrVolumeDb(defaultVolumeDb, attrVolume, evalFrame));
+                                    evalFrame -> evaluateAttrVolumeDb(attrVolume, evalFrame));
                     return new TrackVolumeResolution(
                             resolved.constantDb(),
                             resolved.envelope().stream()
@@ -646,19 +629,17 @@ final class VerifiedMediaExportCommandExecutor {
                                     .toList());
                 }
             } catch (RuntimeException ignored) {
-                // Fall back to default volume when the sound effect volume attribute is uninitialized.
+                // Fall back to 0.0 dB when the sound effect volume attribute is uninitialized.
             }
         }
-        return new TrackVolumeResolution(MediaExportFfmpegSupport.clampVolumeDb(defaultVolumeDb), List.of());
+        return new TrackVolumeResolution(0.0, List.of());
     }
 
-    private double evaluateAttrVolumeDb(final double defaultVolumeDb, final Object attrVolume, final int evalFrame) {
-        double volumeDb = defaultVolumeDb;
+    private double evaluateAttrVolumeDb(final Object attrVolume, final int evalFrame) {
         final Object rawAttrValue =
                 ops.callSites(ops.resolver).fileMediaAttrVolumeDoubleValue().invoke(attrVolume, evalFrame);
-        if (rawAttrValue instanceof Number num && Double.isFinite(num.doubleValue())) {
-            volumeDb += num.doubleValue();
-        }
+        final double volumeDb =
+                rawAttrValue instanceof Number num && Double.isFinite(num.doubleValue()) ? num.doubleValue() : 0.0;
         return MediaExportFfmpegSupport.clampVolumeDb(volumeDb);
     }
 
@@ -1052,6 +1033,8 @@ final class VerifiedMediaExportCommandExecutor {
                 .map(t -> new MediaExportFfmpegSupport.AudioTrackSpec(
                         t.sourceFile(),
                         t.startFrame(),
+                        t.clippedStartFrame(),
+                        t.clippedEndFrame(),
                         t.internalOffsetFrames(),
                         t.durationFrames(),
                         t.repeat(),
