@@ -3,8 +3,11 @@ package dev.turboism.adapter.cubism.editor.model;
 import dev.turboism.core.io.DurableFile;
 import dev.turboism.core.io.TempFiles;
 import dev.turboism.core.io.WriteOptions;
+import dev.turboism.core.io.png.FastPngEncoder;
 import dev.turboism.sdk.cubism.template.ModelTemplateService;
 import dev.turboism.sdk.json.Json;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -17,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import javax.imageio.ImageIO;
 
 /**
  * Package-private filesystem, template library scanning, metadata JSON, and path validation
@@ -92,6 +96,82 @@ final class ModelTemplateFileSupport {
             return true;
         } catch (IOException | RuntimeException ignored) {
             return false;
+        }
+    }
+
+    static boolean encodeAndWriteThumbnail(final CapturedThumbnailSnapshot snapshot, final Path targetPng) {
+        if (snapshot == null) {
+            return false;
+        }
+        try {
+            final byte[] bytes = encodeThumbnailBytes(snapshot);
+            if (bytes == null || bytes.length == 0) {
+                return false;
+            }
+            Files.write(targetPng, bytes);
+            return true;
+        } catch (IOException | RuntimeException ignored) {
+            return false;
+        }
+    }
+
+    private static byte[] encodeThumbnailBytes(final CapturedThumbnailSnapshot snapshot) throws IOException {
+        final BufferedImage image = snapshot.image();
+        if (image != null) {
+            final byte[] fastEncoded = FastPngEncoder.encodeLosslessIfSupported(image);
+            if (fastEncoded != null && fastEncoded.length > 0) {
+                return fastEncoded;
+            }
+            final ByteArrayOutputStream fallback = new ByteArrayOutputStream();
+            if (ImageIO.write(image, "png", fallback)) {
+                final byte[] imageIoBytes = fallback.toByteArray();
+                if (imageIoBytes.length > 0) {
+                    return imageIoBytes;
+                }
+            }
+        }
+        final byte[] preCaptured = snapshot.fallbackPngBytes();
+        return preCaptured != null && preCaptured.length > 0 ? preCaptured : null;
+    }
+
+    static void finalizeExportedBundle(
+            final NativeModelTemplateBridge.ExportTarget target,
+            final Path stagedModel,
+            final Path stagedThumbnail,
+            final boolean hasThumbnail)
+            throws IOException {
+        Path modelToClean = stagedModel;
+        Path thumbToClean = stagedThumbnail;
+        Path stagedMetadata = null;
+        try {
+            final Path fileName = target.modelFile().getFileName();
+            final String baseModelFileName =
+                    fileName == null ? target.templateName() + CMO3_SUFFIX : fileName.toString();
+            stagedMetadata = createStagedSiblingFile(target.metadataFile(), JSON_SUFFIX);
+            writeMetadataJson(
+                    stagedMetadata,
+                    target.templateName(),
+                    baseModelFileName,
+                    hasThumbnail ? THUMBNAIL_FILE : "",
+                    "",
+                    "");
+            if (!Files.isRegularFile(stagedMetadata) || Files.size(stagedMetadata) <= 0L) {
+                throw new IOException("Model template metadata JSON was not written");
+            }
+            moveAtomicallyWithFallback(modelToClean, target.modelFile());
+            modelToClean = null;
+            if (hasThumbnail) {
+                moveAtomicallyWithFallback(thumbToClean, target.thumbnailFile());
+                thumbToClean = null;
+            } else {
+                Files.deleteIfExists(target.thumbnailFile());
+            }
+            moveAtomicallyWithFallback(stagedMetadata, target.metadataFile());
+            stagedMetadata = null;
+        } finally {
+            deleteQuietly(modelToClean);
+            deleteQuietly(thumbToClean);
+            deleteQuietly(stagedMetadata);
         }
     }
 
@@ -321,4 +401,6 @@ final class ModelTemplateFileSupport {
     record ParsedTemplateId(ModelTemplateService.Scope scope, String dirName, String canonicalId) {}
 
     record ResolvedTemplateFile(String canonicalId, File modelFile) {}
+
+    record CapturedThumbnailSnapshot(BufferedImage image, byte[] fallbackPngBytes) {}
 }
