@@ -251,9 +251,9 @@
       "alias": "cubism.editor-model.param-ctrl-bake-utils.preview-cache-range",
       "optional": true
     },
-    "paramCtrlBakeUtilsRefreshPreviewCache": {
+    "paramCtrlBakeUtilsRefreshPreviewCacheFrame": {
       "kind": "method",
-      "alias": "cubism.editor-model.param-ctrl-bake-utils.refresh-preview-cache",
+      "alias": "cubism.editor-model.param-ctrl-bake-utils.refresh-preview-cache-frame",
       "optional": true
     },
     "editorWindowHolderInstance": {
@@ -269,6 +269,21 @@
     "sceneSourceSceneInstances": {
       "kind": "method",
       "alias": "cubism.editor-model.scene-source.scene-instances",
+      "optional": true
+    },
+    "sceneSourceMovieInfo": {
+      "kind": "method",
+      "alias": "cubism.editor-model.scene-source.movie-info",
+      "optional": true
+    },
+    "movieInfoWorkspaceStart": {
+      "kind": "method",
+      "alias": "cubism.editor-model.movie-info.workspace-start",
+      "optional": true
+    },
+    "movieInfoWorkspaceEnd": {
+      "kind": "method",
+      "alias": "cubism.editor-model.movie-info.workspace-end",
       "optional": true
     },
     "paramCtrlTrackSourceGroupEffect": {

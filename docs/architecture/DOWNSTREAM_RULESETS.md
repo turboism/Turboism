@@ -32,7 +32,7 @@ Before requiring status checks or blocking direct pushes to `main`, every public
 2. **Direct-to-main automation audit**:
    - `turboism/turboism-www`: no workflow pushes directly to `refs/heads/main`.
    - `turboism/turboism-docs`: `.github/workflows/sync-sdk-docs.yml` already pushes to `automation/sync-sdk-docs-*` and opens or updates a pull request targeting `main`.
-   - `turboism/turboism-plugin-directory`: `.github/workflows/publish-plugin-directory-v2.yml` and `.github/workflows/migrate-combined-release.yml` currently push signed catalog commits directly to `refs/heads/main` using `GITHUB_TOKEN`. Before relying on automated catalog publishing under `pull_request` enforcement with `bypass_actors: []`, either migrate those two workflows to open/merge pull requests or authorize a minimal dedicated publishing GitHub App in `bypass_actors` for `turboism/turboism-plugin-directory`.
+   - `turboism/turboism-plugin-directory`: `.github/workflows/publish-plugin-directory-v2.yml` currently pushes signed catalog commits directly to `refs/heads/main` using `GITHUB_TOKEN`. Before relying on automated catalog publishing under `pull_request` enforcement with `bypass_actors: []`, either migrate that workflow to open/merge pull requests or authorize a minimal dedicated publishing GitHub App in `bypass_actors` for `turboism/turboism-plugin-directory`.
 
 ## Running Audit and Apply
 

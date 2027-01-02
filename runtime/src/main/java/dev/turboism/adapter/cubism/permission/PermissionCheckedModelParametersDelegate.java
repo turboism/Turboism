@@ -220,6 +220,16 @@ final class PermissionCheckedModelParametersDelegate {
                         delegate.id().value(),
                         () -> parameters.removeMany(ids));
             }
+
+            @Override
+            public void applyTransientValues(
+                    final java.util.Map<dev.turboism.sdk.cubism.id.ParameterId, Float> values) {
+                facade.requireModelWrite("model.parameters.applyTransientValues");
+                facade.runSemanticConfirmed(
+                        CubismOperation.SET_PARAMETER_VALUE,
+                        delegate.id().value(),
+                        () -> parameters.applyTransientValues(values));
+            }
         };
     }
 
@@ -317,6 +327,18 @@ final class PermissionCheckedModelParametersDelegate {
                     public Snapshot snapshot() {
                         facade.requireModelRead(BLEND_SNAPSHOT_OPERATION);
                         return blend.snapshot();
+                    }
+
+                    @Override
+                    public Metadata metadata() {
+                        facade.requireModelRead(BLEND_SNAPSHOT_OPERATION);
+                        return blend.metadata();
+                    }
+
+                    @Override
+                    public List<WeightLimit> weightLimits() {
+                        facade.requireModelRead(BLEND_SNAPSHOT_OPERATION);
+                        return blend.weightLimits();
                     }
 
                     @Override

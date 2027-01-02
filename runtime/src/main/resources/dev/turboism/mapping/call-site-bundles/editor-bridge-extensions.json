@@ -26,14 +26,14 @@
       "alias": "cubism.editor-model.art-path-source.class",
       "optional": true
     },
+    "autoFaceDeformerCreatorApplySlot": {
+      "kind": "method",
+      "alias": "cubism.editor-model.auto-face-deformer-creator.apply-slot",
+      "optional": true
+    },
     "autoFaceDeformerCreatorCreate": {
       "kind": "constructor",
       "alias": "cubism.editor-model.auto-face-deformer-creator.create",
-      "optional": true
-    },
-    "autoFaceDeformerCreatorRun": {
-      "kind": "method",
-      "alias": "cubism.editor-model.auto-face-deformer-creator.run",
       "optional": true
     },
     "autoFaceDeformerDivisionsBezierX": {
@@ -61,6 +61,18 @@
       "alias": "cubism.editor-model.auto-face-deformer-divisions.create",
       "optional": true
     },
+    "autoFaceDeformerPostCommitCallback": {
+      "kind": "staticField",
+      "alias": "cubism.editor-model.auto-face-deformer-post-commit.callback",
+      "optional": true,
+      "strict": false
+    },
+    "autoFaceDeformerPostCommitInvoke": {
+      "kind": "method",
+      "alias": "cubism.editor-model.auto-face-deformer-post-commit.invoke",
+      "optional": true,
+      "strict": false
+    },
     "autoFaceDeformerSlotClass": {
       "kind": "class",
       "alias": "cubism.editor-model.auto-face-deformer-slot.class",
@@ -69,6 +81,16 @@
     "autoFaceDeformerSlotValueOf": {
       "kind": "staticMethod",
       "alias": "cubism.editor-model.auto-face-deformer-slot.value-of",
+      "optional": true
+    },
+    "autoFaceDeformerSlotValues": {
+      "kind": "staticMethod",
+      "alias": "cubism.editor-model.auto-face-deformer-slot.values",
+      "optional": true
+    },
+    "autoFaceDeformerUndoListenerCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.auto-face-deformer-undo-listener.create",
       "optional": true
     },
     "autoFaceMotionContextCreate": {
@@ -729,6 +751,11 @@
     "undoAdd": {
       "kind": "method",
       "alias": "cubism.editor-model.undo.add",
+      "optional": true
+    },
+    "undoAddFunctionListener": {
+      "kind": "method",
+      "alias": "cubism.editor-model.undo.add-function-listener",
       "optional": true
     },
     "undoAddListener": {
