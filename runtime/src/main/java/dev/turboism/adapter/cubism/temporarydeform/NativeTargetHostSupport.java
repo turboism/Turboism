@@ -3,7 +3,6 @@ package dev.turboism.adapter.cubism.temporarydeform;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.cubism.model.Point2;
 import java.lang.invoke.MethodHandle;
@@ -98,7 +97,7 @@ final class NativeTargetHostSupport {
 
     private static Method resolveFallbackMoveMethod(final Class<?> refClass, final Class<?> vecClass)
             throws ReflectiveOperationException {
-        return HostHandleBinder.publicMethod(refClass, HOST_MOVE_CANVAS_METHOD, vecClass, float.class);
+        return TemporaryDeformHostBindings.publicMethod(refClass, HOST_MOVE_CANVAS_METHOD, vecClass, float.class);
     }
 
     private static void invokePointRefSetPosition(
@@ -158,7 +157,9 @@ final class NativeTargetHostSupport {
                 cachedRefClass = refClass;
                 boundPos = bindings.resolveVirtualFor(
                         ref, "pointRefEx", "pointRefGetPosition", TemporaryDeformHostBindings.MT_OBJ_TO_OBJ);
-                fallbackPos = boundPos == null ? HostHandleBinder.publicMethod(refClass, HOST_CANVAS_POS_METHOD) : null;
+                fallbackPos = boundPos == null
+                        ? TemporaryDeformHostBindings.publicMethod(refClass, HOST_CANVAS_POS_METHOD)
+                        : null;
             }
             final Object vec = boundPos != null
                     ? TemporaryDeformHostBindings.invokeHandle(boundPos, ref)
@@ -199,7 +200,8 @@ final class NativeTargetHostSupport {
         if (mh != null) {
             return TemporaryDeformHostBindings.invokeHandle(mh, source);
         }
-        final Method getGuid = HostHandleBinder.optionalPublicMethod(source.getClass(), CONTROLLABLE_SOURCE_GET_GUID);
+        final Method getGuid =
+                TemporaryDeformHostBindings.optionalPublicMethod(source.getClass(), CONTROLLABLE_SOURCE_GET_GUID);
         return getGuid != null ? TemporaryDeformHostBindings.invokeMethod(getGuid, source) : null;
     }
 
@@ -227,7 +229,7 @@ final class NativeTargetHostSupport {
         if (guidClass.isEmpty()) {
             return null;
         }
-        final Method editableFormMethod = HostHandleBinder.optionalPublicMethod(
+        final Method editableFormMethod = TemporaryDeformHostBindings.optionalPublicMethod(
                 actionContext.getClass(), HOST_EDITABLE_FORM, guidClass.get(), boolean.class);
         return editableFormMethod != null
                 ? TemporaryDeformHostBindings.invokeMethod(editableFormMethod, actionContext, guid, false)
@@ -285,9 +287,9 @@ final class NativeTargetHostSupport {
         if (model == null) {
             return;
         }
-        final Optional<MethodHandle> update = HostHandleBinder.optionalMethod(model.getClass(), MODEL_UPDATE_METHOD);
-        if (update.isPresent()) {
-            TemporaryDeformHostBindings.invokeHandle(update.get(), model);
+        final Method update = TemporaryDeformHostBindings.optionalPublicMethod(model.getClass(), MODEL_UPDATE_METHOD);
+        if (update != null) {
+            TemporaryDeformHostBindings.invokeMethod(update, model);
         }
     }
 
@@ -305,10 +307,10 @@ final class NativeTargetHostSupport {
                 bindings.invokeVoid0("deformerSource", "deformerSourceSetUpdatedFlag", source, SET_UPDATED_FLAG_METHOD);
                 return;
             }
-            final Optional<MethodHandle> setUpdated =
-                    HostHandleBinder.optionalMethod(source.getClass(), SET_UPDATED_FLAG_METHOD);
-            if (setUpdated.isPresent()) {
-                TemporaryDeformHostBindings.invokeHandle(setUpdated.get(), source);
+            final Method setUpdated =
+                    TemporaryDeformHostBindings.optionalPublicMethod(source.getClass(), SET_UPDATED_FLAG_METHOD);
+            if (setUpdated != null) {
+                TemporaryDeformHostBindings.invokeMethod(setUpdated, source);
             }
         } catch (ReflectiveOperationException ignored) {
             // Not all host stubs declare setUpdatedFlag on deformer/drawable sources.

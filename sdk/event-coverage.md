@@ -62,10 +62,12 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
   requires `turboism.cubism.temporary-deform.intercept`.
 - `sdk.cubism.event.ModelObjectLifecycleEvent` — programmatic model-object
-  `CREATE`, `DELETE`, `DELETE_AND_REFLECT_TO_CHILDREN`, `RENAME`, and
-  `REPARENT` operations across both `ModelObjectService` and direct
-  `CubismModel` write boundaries (`Drawables`, `Parts`, `Deformers`, `Glues`,
-  `ArtPaths`, `Aliases`, and their individual object handles, with thread-local
+  `CREATE`, `DELETE`, `DELETE_AND_REFLECT_TO_CHILDREN`, `RENAME`, `REPARENT`,
+  `SET_ID`, `REPLACE_CLIP_MASKS`, and `SHIFT_DRAW_ORDERS` operations across
+  both `ModelObjectService` and direct `CubismModel` write boundaries
+  (`Drawables`, `Parts`, `Deformers`, `Glues`, `ArtPaths`, `Aliases`,
+  `renameDeformers`, `renameObjects`, `replaceArtMeshClipMasks`,
+  `shiftDrawOrders`, and their individual object handles, with thread-local
   re-entrancy guards preventing double publication); the observation phases
   require `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
   requires `turboism.cubism.model-object.intercept`.
@@ -129,11 +131,19 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   changes are observable via `OwPreviewService.onCameraScaleChanged`), whereas
   Expression/Pose window open/close and expression/pose/motion preview operations
   are included for session-lifecycle consistency.
+- `sdk.cubism.event.ParameterControllerLifecycleEvent` — parameter controller
+  point, controller, conversion, split, direction-reversal, and calculation-order
+  mutations (`UPSERT_POINT`, `MOVE_POINT`, `REMOVE_POINT`, `UPSERT_CONTROLLER`,
+  `REMOVE_CONTROLLER`, `CONVERT_TO_LINE_CONTROLLER`, `SPLIT_LINE_CONTROLLER`,
+  `REVERSE_LINE_CONTROLLER_DIRECTION`, `SET_CALCULATION_ORDER`, `IMPORT_JSON`)
+  across `MODEL`, `ANIMATION_TRACK`, and `ANIMATION_SCENE` scopes; the
+  observation phases require `turboism.cubism.model.observe` and the synchronous
+  `BeforeVeto` state requires `turboism.cubism.parameter-controller.intercept`.
 - `sdk.cubism.event.ParameterStructureLifecycleEvent` — parameter and
   parameter-group structure edits (`CREATE_PARAMETER`,
   `CREATE_PARAMETERS_BATCH`, `COPY_PARAMETER`, `REMOVE_PARAMETER`,
   `REMOVE_PARAMETERS_BATCH`, `CREATE_GROUP`, `REMOVE_GROUP`, `RENAME_GROUP`,
-  `MOVE_PARAMETER`); the observation phases require
+  `MOVE_PARAMETER`, `RENAME_PARAMETER`); the observation phases require
   `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
   requires `turboism.cubism.parameter-structure.intercept`.
 - `sdk.cubism.event.ShapeCopyPasteLifecycleEvent` — verified shape copy/paste
@@ -310,6 +320,7 @@ synchronous subtypes.
   `MeshEditLifecycleEvent.BeforeVeto`,
   `PsdTextureReplaceLifecycleEvent.BeforeVeto`,
   `AnimationResourceLifecycleEvent.BeforeVeto`,
+  `ParameterControllerLifecycleEvent.BeforeVeto`,
   `ParameterStructureLifecycleEvent.BeforeVeto`,
   `ShapeCopyPasteLifecycleEvent.BeforeVeto`,
   `AnimationParameterBookmarkLifecycleEvent.BeforeVeto`,
@@ -353,7 +364,8 @@ synchronous subtypes.
   `ModelingGuideLifecycleEvent.Before`,
   `ModelingSoloLifecycleEvent.Before`,
   `ModelingTempSnapshotLifecycleEvent.Before`,
-  `OwViewerLifecycleEvent.Before`, `ParameterStructureLifecycleEvent.Before`,
+  `OwViewerLifecycleEvent.Before`, `ParameterControllerLifecycleEvent.Before`,
+  `ParameterStructureLifecycleEvent.Before`,
   `PhysicsBakeLifecycleEvent.Before`, `PhysicsSettingsLifecycleEvent.Before`,
   `PluginLifecycleEvent.Before`, `ProjectDocumentLifecycleEvent.Before`,
   `PsdTextureReplaceLifecycleEvent.Before`,
@@ -414,6 +426,11 @@ synchronous subtypes.
   `AnimationResourceLifecycleEvent.BeforeVeto` covers `REPLACE_MODEL`,
   `REPLACE_MODEL_RESOURCE`, `RENAME_RESOURCE`, `RELINK_RESOURCE`,
   `CREATE_GROUP`, `RENAME_GROUP`, `MOVE_ENTRY`, and `REMOVE_GROUP`; and
+  `ParameterControllerLifecycleEvent.BeforeVeto` covers `UPSERT_POINT`,
+  `MOVE_POINT`, `REMOVE_POINT`, `UPSERT_CONTROLLER`, `REMOVE_CONTROLLER`,
+  `CONVERT_TO_LINE_CONTROLLER`, `SPLIT_LINE_CONTROLLER`,
+  `REVERSE_LINE_CONTROLLER_DIRECTION`, `SET_CALCULATION_ORDER`, and
+  `IMPORT_JSON` across `MODEL`, `ANIMATION_TRACK`, and `ANIMATION_SCENE` scopes;
   `ParameterStructureLifecycleEvent.BeforeVeto` covers `CREATE_PARAMETER`,
   `CREATE_PARAMETERS_BATCH`, `COPY_PARAMETER`, `REMOVE_PARAMETER`,
   `REMOVE_PARAMETERS_BATCH`, `CREATE_GROUP`, `REMOVE_GROUP`, `RENAME_GROUP`,

@@ -27,6 +27,13 @@
     "maxFiles": 59,
     "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   }, {
+    "id": "cubismHighDensityEditorBridge",
+    "label": "Cubism high-density sub-package",
+    "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/editor/bridge",
+    "scope": "directOnly",
+    "maxFiles": 22,
+    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+  }, {
     "id": "cubismHighDensityEditorObject",
     "label": "Cubism high-density sub-package",
     "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/editor/object",
@@ -89,8 +96,9 @@
     "label": "Runtime high-density package",
     "directory": "runtime/src/main/java/dev/turboism/kernel",
     "scope": "directOnly",
-    "maxFiles": 46,
-    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+    "maxFiles": 24,
+    "classifiedSubPackages": [ "context", "lifecycle", "logging", "report", "wiring" ],
+    "fileCountGuidance": "place new collaborators in a classified kernel sub-package"
   }, {
     "id": "runtimeHighDensityAdapterHost",
     "label": "Runtime high-density package",
@@ -251,8 +259,9 @@
     "label": "Runtime high-density package",
     "directory": "runtime/src/main/java/dev/turboism/kernel/context",
     "scope": "directOnly",
-    "maxFiles": 24,
-    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+    "maxFiles": 17,
+    "classifiedSubPackages": [ "capability" ],
+    "fileCountGuidance": "place new capability bundle collaborators in dev.turboism.kernel.context.capability"
   }, {
     "id": "runtimeHighDensityCubismEditorPhysics",
     "label": "Runtime high-density package",
@@ -342,7 +351,7 @@
     "label": "SDK high-density package",
     "directory": "sdk/src/main/java/dev/turboism/sdk/cubism/event",
     "scope": "directOnly",
-    "maxFiles": 46,
+    "maxFiles": 47,
     "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   }, {
     "id": "sdkHighDensityCubismTextureAtlas",
@@ -408,12 +417,19 @@
     "maxFiles": 21,
     "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   }, {
+    "id": "runtimeHighDensityShellSettings",
+    "label": "Runtime high-density package",
+    "directory": "runtime/src/main/java/dev/turboism/shell/settings",
+    "scope": "directOnly",
+    "maxFiles": 21,
+    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+  }, {
     "id": "shellRoot",
     "label": "Shell root package",
     "directory": "runtime/src/main/java/dev/turboism/shell",
     "scope": "directOnly",
-    "maxFiles": 40,
-    "classifiedSubPackages": [ "management", "market", "service", "settings", "shared", "updates" ],
+    "maxFiles": 6,
+    "classifiedSubPackages": [ "keybindings", "management", "market", "service", "settings", "shared", "updates" ],
     "fileCountGuidance": "place new collaborators in a classified shell sub-package"
   }, {
     "id": "exportSettingsRoot",
@@ -657,10 +673,10 @@
         "cubism/backup/AutoBackupCoordinator.java": 1171,
         "cubism/command/VerifiedEditorFileCommandOperations.java": 1047,
         "cubism/command/VerifiedMediaExportCommandExecutor.java": 1091,
-        "cubism/command/VerifiedSnapshotCommandExecutor.java": 1241,
+        "cubism/command/VerifiedSnapshotCommandExecutor.java": 1228,
         "cubism/command/VerifiedTypedEditorCommandOperations.java": 1364,
         "cubism/customtree/CustomTreeAdapterCore.java": 1465,
-        "cubism/edit/SessionPartObjectOps.java": 1262,
+        "cubism/edit/SessionPartObjectOps.java": 1218,
         "cubism/editor/bridge/NativeParameterControllerBridge.java": 1043,
         "cubism/editor/deformer/NativeDeformPathBridge.java": 1570,
         "cubism/editor/deformer/NativeSkinningBridge.java": 1151,
@@ -699,7 +715,7 @@
         "cubism/editor/warp/EditorWarpMirrorAccess.java": 1523,
         "cubism/integration/EditApiRouter.java": 1137,
         "cubism/mesh/NativeMeshMirrorBridge.java": 1645,
-        "cubism/mesh/NativeMeshMirrorReflectionOps.java": 1110,
+        "cubism/mesh/NativeMeshMirrorReflectionOps.java": 1074,
         "cubism/mirror/CubismMirrorHostHandles.java": 1056,
         "cubism/mirror/MirrorPoseAndParamSupport.java": 1035,
         "cubism/mirror/NativeMirrorSyncEngine.java": 1487,
@@ -795,12 +811,7 @@
     "i18n": { },
     "ingress": { },
     "internal": { },
-    "kernel": {
-      "legacyFileLimits": {
-        "KernelRuntime.java": 1147,
-        "LocalPluginRuntime.java": 1187
-      }
-    },
+    "kernel": { },
     "keybinding": {
       "legacyFileLimits": {
         "RuntimeKeybindingService.java": 1118
@@ -831,18 +842,7 @@
     "runtime": { },
     "screenshot": { },
     "script": { },
-    "shell": {
-      "legacyFileLimits": {
-        "FrameworkUpdatesWindow.java": 1403,
-        "KeybindingsWindow.java": 1419,
-        "PluginManagementWindows.java": 1146,
-        "PluginMarketWindow.java": 1177,
-        "PluginSettingsWindow.java": 1152,
-        "ProfileTransferController.java": 1002,
-        "market/MarketDetailPresenter.java": 1238,
-        "market/MarketOperationCoordinator.java": 1015
-      }
-    },
+    "shell": { },
     "storage": { },
     "task": { },
     "ui": {
@@ -936,12 +936,36 @@
         "maxOutgoing": 0,
         "maxIncoming": 0
       },
+      "dev.turboism.kernel": {
+        "maxOutgoing": 50,
+        "maxIncoming": 0
+      },
+      "dev.turboism.kernel.context": {
+        "maxOutgoing": 25,
+        "maxIncoming": 3
+      },
+      "dev.turboism.kernel.context.capability": {
+        "maxOutgoing": 57,
+        "maxIncoming": 1
+      },
+      "dev.turboism.kernel.lifecycle": {
+        "maxOutgoing": 6,
+        "maxIncoming": 1
+      },
+      "dev.turboism.kernel.logging": {
+        "maxOutgoing": 5,
+        "maxIncoming": 3
+      },
+      "dev.turboism.kernel.wiring": {
+        "maxOutgoing": 50,
+        "maxIncoming": 1
+      },
       "dev.turboism.pluginmanagement": {
         "maxOutgoing": 19,
-        "maxIncoming": 5
+        "maxIncoming": 8
       },
       "dev.turboism.shell": {
-        "maxOutgoing": 22,
+        "maxOutgoing": 13,
         "maxIncoming": 0
       },
       "dev.turboism.ui": {
@@ -950,7 +974,7 @@
       },
       "dev.turboism.ui.panel": {
         "maxOutgoing": 18,
-        "maxIncoming": 18
+        "maxIncoming": 17
       }
     },
     ":sdk": {
@@ -1033,6 +1057,7 @@
     ":plugins:rotation-chain-ik-fk": 1000,
     ":plugins:scene-palette-enhancer": 1000,
     ":plugins:selection-brush": 1000,
+    ":plugins:shape-paste-workbench": 1000,
     ":plugins:skinning-weight-tools": 1000,
     ":plugins:texture-atlas-stats": 1000,
     ":plugins:turbo-mesh": 1000,

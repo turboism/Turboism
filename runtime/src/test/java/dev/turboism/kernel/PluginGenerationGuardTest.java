@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.kernel.lifecycle.PluginGenerationGuard;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.GuardedServiceFixture;
 import dev.turboism.sdk.plugin.PluginContext;

@@ -22,11 +22,11 @@ contracts.
 | `adapter/cubism/optimization/modelupdate/ModelUpdateSkipTarget` | `scripts/verification-sources/model-update-targets.json` → `ModelUpdateTargetTable` + `TargetClassTable` | skip bridge/transformer; bootstrap VerifiedModelUpdateSkipInstaller | Target/Bridge/Transformer/Artifact tests; installer tests; independent class pins | **Migrated** (`ModelUpdateTargetTable`) |
 | `adapter/cubism/optimization/modelupdate/incremental/IncrementalUpdateTarget` | `scripts/verification-sources/model-update-targets.json` → `ModelUpdateTargetTable` + `TargetClassTable` | incremental bridge/transformer; bootstrap VerifiedIncrementalUpdateInstaller | Bridge/Transformer/Artifact tests; installer tests; independent class pins | **Migrated** (`ModelUpdateTargetTable`) |
 | `adapter/cubism/profile/ParameterPointContextMenuHostProfile` | `target-classes/parameter-point-context-menu.json` via `TargetClassTable` (relocated from `bootstrap:`) | ObjectContextMenuHookContributor / parameter-point context menu transformer | parameter-point context-menu profile/transformer and installer tests; parameter-points records | **Migrated** (`TargetClassTable`) |
-| `adapter/cubism/profile/ObjectContextMenuHostProfile` | `target-classes/object-context-menu.json` via `TargetClassTable` + `host-symbols.json` (relocated from `bootstrap:`) | VerifiedObjectContextMenuHookInstaller | installer/profile/transformer tests; object-context-menu records | **Migrated** (`TargetClassTable`) |
+| `adapter/cubism/profile/ObjectContextMenuHostProfile` | `target-classes/object-context-menu.json` via `TargetClassTable` + `host-symbols.json` (`turboism.host-table/v3` index composing `host-symbols/*.json` domain shards) (relocated from `bootstrap:`) | VerifiedObjectContextMenuHookInstaller | installer/profile/transformer tests; object-context-menu records | **Migrated** (`TargetClassTable`) |
 | `adapter/cubism/filechooser/FileChooserHistoryHostProfile` | `FileChooserHistoryVerificationManifest` (`VERIFIED_STATIC`, 21 releases) + `target-classes/file-chooser-history.json` | file chooser hook/service | FileChooserHistory profile/service tests; `file-chooser-history` verified records across 5.0.00–5.3.05 | **Migrated** (`FileChooserHistoryVerificationManifest` + `TargetClassTable`) |
-| `exportsettings/host/ExportSettingsHostProfile` | `target-classes/export-settings.json` via `TargetClassTable` + `host-symbols.json` | export-settings hook / operations | export-settings records; profile/installer tests | **Migrated** (`TargetClassTable`) |
-| `adapter/cubism/mesh/MeshMirrorHostProfile` | `target-classes/mesh-mirror.json` via `TargetClassTable` + `host-symbols.json` | mesh mirror admission and bridge | mesh-mirror records, ClassPinTable, hook/profile/installer tests | **Migrated** (`TargetClassTable`) |
-| `adapter/cubism/warpalt/WarpAltMirrorHostProfile` | `target-classes/warp-alt-mirror.json` via `TargetClassTable` + `host-symbols.json` | warp-alt admission and bridge | warp-alt-mirror records, ClassPinTable, profile/transformer tests | **Migrated** (`TargetClassTable`) |
+| `exportsettings/host/ExportSettingsHostProfile` | `target-classes/export-settings.json` via `TargetClassTable` + `host-symbols.json` (`turboism.host-table/v3` index composing `host-symbols/*.json` domain shards) | export-settings hook / operations | export-settings records; profile/installer tests | **Migrated** (`TargetClassTable`) |
+| `adapter/cubism/mesh/MeshMirrorHostProfile` | `target-classes/mesh-mirror.json` (`turboism.host-table/v3`, reusing `base-tables/*.json` via `includes`) via `TargetClassTable` + `host-symbols.json` (`host-symbols/*.json` shards) | mesh mirror admission and bridge | mesh-mirror records, ClassPinTable, hook/profile/installer tests | **Migrated** (`TargetClassTable`) |
+| `adapter/cubism/warpalt/WarpAltMirrorHostProfile` | `target-classes/warp-alt-mirror.json` (`turboism.host-table/v3`, reusing `base-tables/*.json` via `includes`) via `TargetClassTable` + `host-symbols.json` (`host-symbols/*.json` shards) | warp-alt admission and bridge | warp-alt-mirror records, ClassPinTable, profile/transformer tests | **Migrated** (`TargetClassTable`) |
 | `adapter/cubism/performance/PerformanceProbeTargets` | `target-classes/performance-probe.json` via `TargetClassTable` | VerifiedPerformanceProbeInstaller / FPS installer | performance records, PerformanceProbeMethodTransformerTest and bootstrap profile tests | **Migrated** (`TargetClassTable`) |
 | `adapter/cubism/optimization/atlas/image/AtlasTileBboxTarget` | `target-classes/atlas-tile-bbox.json` via `TargetClassTable` | AtlasTileBboxPatcher/Transformer | patcher/transformer tests and exact class-byte checks | **Migrated** (`TargetClassTable`) |
 | `adapter/cubism/optimization/atlas/cache/AtlasCacheReuseTarget` | single shared atlas class contract across all reviewed builds | AtlasCacheReusePatcher/Transformer | patcher/transformer/delegate tests | **Stable** (no per-version table) |
@@ -94,6 +94,23 @@ literals or constructors bypassing generated rows in the migrated adapters; its
 ordinary generated-source gate rejects a checked-in shadow ModelUpdateTargetTable.
 All authoring, release registry, pin resources and imported loader scripts are
 Gradle inputs for generation/checking; output is deterministic and cacheable.
+
+## Host-table v3 composition (`host-symbols/` and `base-tables/`)
+
+`runtime/src/main/resources/dev/turboism/mapping/host-symbols.json` is a thin
+`turboism.host-table/v3` index that composes 17 domain shards under
+`dev/turboism/mapping/host-symbols/*.json` via `includes`. Shared target-class
+foundations live in `dev/turboism/mapping/base-tables/*.json` (22 shared base
+tables) and are composed into `dev/turboism/adapter/cubism/target-classes/*.json`
+via `includes` (currently 37 of 81 target-class tables use `turboism.host-table/v3`,
+while the remaining 44 stay on `turboism.host-table/v2`). Both formats are parsed
+by `HostTableDocumentParser` and validated by `HostTableValidator` /
+`HostTableIncludeValidator`.
+
+When adding or updating Cubism version mappings, edit the owning
+`dev/turboism/mapping/host-symbols/*.json` domain shard or
+`dev/turboism/mapping/base-tables/*.json` shared base table rather than writing
+symbols back into the top-level `host-symbols.json` index.
 
 ## Adding a reviewed release
 

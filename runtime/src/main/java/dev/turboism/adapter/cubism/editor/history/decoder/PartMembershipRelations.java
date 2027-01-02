@@ -25,7 +25,9 @@ final class PartMembershipRelations {
             "cubism.editor-model.art-mesh-source.class",
             "cubism.editor-model.art-path-source.class",
             "cubism.editor-model.warp-source.class",
-            "cubism.editor-model.rotation-source.class");
+            "cubism.editor-model.rotation-source.class",
+            "cubism.editor-model.glue-source.class",
+            "cubism.editor-model.alias-source.class");
 
     private PartMembershipRelations() {}
 
@@ -166,6 +168,8 @@ final class PartMembershipRelations {
             case "cubism.editor-model.art-path-source.class" -> "ART_PATH";
             case "cubism.editor-model.warp-source.class" -> "WARP_DEFORMER";
             case "cubism.editor-model.rotation-source.class" -> "ROTATION_DEFORMER";
+            case "cubism.editor-model.glue-source.class" -> "GLUE";
+            case "cubism.editor-model.alias-source.class" -> "ALIAS";
             default -> throw new IllegalArgumentException("unsupported native source type");
         };
     }
