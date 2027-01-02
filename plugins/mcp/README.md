@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.63
+version: 0.68.64
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.63` |
+| Version | `0.68.64` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 248 tools · 27 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
@@ -724,9 +724,13 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 ## Changelog
 
+### 0.68.64
+
+- Update the bundled plugin development guide, MCP help catalog, and SDK coverage ledger for the `ArtPathLifecycleEvent`, `AliasLifecycleEvent`, and `GlueLifecycleEvent` families and their intercept permissions (`98` canonical `PermissionIds`).
+
 ### 0.68.63
 
-- Update the bundled plugin development guide, MCP help catalog, and SDK coverage ledger for the `ArtPathLifecycleEvent`, `AliasLifecycleEvent`, and `GlueLifecycleEvent` families and their intercept permissions (`97` canonical `PermissionIds`).
+- Update the bundled plugin development guide, MCP help catalog, and SDK coverage ledger for the `PhysicsSimulatorLifecycleEvent` family and its intercept permission (`95` canonical `PermissionIds`).
 
 ### 0.68.62
 

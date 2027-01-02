@@ -386,14 +386,11 @@ final class ProjectedTrackEffectsSupport {
             final RangeScopedCurveBakeSupport.OutOfRangeKeyframes outOfRange =
                     ProjectedTrackMotionSyncSupport.inspectOutOfRangeKeyframesOnEdt(
                             core, soundLevelAttr, bakeStart, bakeEnd);
-            final boolean outOfRangeBefore = outOfRange.hasBefore();
-            final boolean outOfRangeAfter = outOfRange.hasAfter();
             final Set<Integer> preservedFrames = outOfRange.preservedFrames();
 
             final Object seqCompanion;
             if (fitCurve) {
-                ProjectedTrackMotionSyncSupport.requireLipSyncCurveFitHandlesOnEdt(
-                        core, outOfRangeBefore || outOfRangeAfter);
+                ProjectedTrackMotionSyncSupport.requireLipSyncCurveFitHandlesOnEdt(core, outOfRange.hasAny());
                 seqCompanion =
                         core.handles().trackCurve().mutableSequenceCompanion().readStatic();
                 if (seqCompanion == null) {
@@ -450,8 +447,7 @@ final class ProjectedTrackEffectsSupport {
                                 bakedKeyframes,
                                 fitCurve,
                                 seqCompanion,
-                                outOfRangeBefore,
-                                outOfRangeAfter);
+                                outOfRange);
                     },
                     () -> {
                         final int verifiedCount = verifyBakedLipSyncOnEdt(

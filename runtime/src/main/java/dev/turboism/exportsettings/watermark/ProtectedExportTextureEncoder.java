@@ -2,6 +2,7 @@ package dev.turboism.exportsettings.watermark;
 
 import dev.turboism.core.io.png.FastPngEncoder;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.runtime.exec.ByteBudgetGate;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.awt.image.BufferedImage;
 import java.io.BufferedOutputStream;
@@ -386,14 +387,14 @@ public final class ProtectedExportTextureEncoder {
      * across multi-page protected exports.
      */
     static final class EncodeByteBudget {
-        private final ProtectedExportPageExecutor.ByteBudgetCore core;
+        private final ByteBudgetGate gate;
 
         EncodeByteBudget(final long limitBytes) {
-            this.core = new ProtectedExportPageExecutor.ByteBudgetCore(limitBytes, EXCLUSIVE_BUDGET_DIVISOR);
+            this.gate = new ByteBudgetGate(limitBytes, EXCLUSIVE_BUDGET_DIVISOR);
         }
 
         static EncodeByteBudget createDefault() {
-            return new EncodeByteBudget(ProtectedExportPageExecutor.ByteBudgetCore.defaultLimitBytes());
+            return new EncodeByteBudget(ByteBudgetGate.defaultLimitBytes());
         }
 
         static long estimatePageBytes(final int width, final int height) {
@@ -402,24 +403,24 @@ public final class ProtectedExportTextureEncoder {
         }
 
         Permit acquireInterruptibly(final long bytes) throws InterruptedException {
-            final ProtectedExportPageExecutor.ByteBudgetCore.Permit permit = core.acquireInterruptibly(bytes);
-            return permit == ProtectedExportPageExecutor.ByteBudgetCore.Permit.NOOP ? Permit.NOOP : new Permit(permit);
+            final ByteBudgetGate.Permit permit = gate.acquireInterruptibly(bytes);
+            return permit == ByteBudgetGate.Permit.NOOP ? Permit.NOOP : new Permit(permit);
         }
 
         long inFlightBytes() {
-            return core.inFlightBytes();
+            return gate.inFlightBytes();
         }
 
         long peakInFlightBytes() {
-            return core.peakInFlightBytes();
+            return gate.peakInFlightBytes();
         }
 
         static final class Permit {
-            static final Permit NOOP = new Permit(ProtectedExportPageExecutor.ByteBudgetCore.Permit.NOOP);
+            static final Permit NOOP = new Permit(ByteBudgetGate.Permit.NOOP);
 
-            private final ProtectedExportPageExecutor.ByteBudgetCore.Permit delegate;
+            private final ByteBudgetGate.Permit delegate;
 
-            private Permit(final ProtectedExportPageExecutor.ByteBudgetCore.Permit delegate) {
+            private Permit(final ByteBudgetGate.Permit delegate) {
                 this.delegate = delegate;
             }
 

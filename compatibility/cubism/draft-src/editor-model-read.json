@@ -6249,6 +6249,18 @@
         "template": 41
       }
     ],
+    "cubism.editor-model.parameter-guid.companion": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.parameter-guid.not-initialized": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
     "cubism.editor-model.parameter-id.class": [
       {
         "versions": "5.0.00-",
