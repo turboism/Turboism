@@ -1041,6 +1041,7 @@
     ":plugins:rotation-chain-ik-fk": 1000,
     ":plugins:scene-palette-enhancer": 1000,
     ":plugins:selection-brush": 1000,
+    ":plugins:shape-paste-workbench": 1000,
     ":plugins:skinning-weight-tools": 1000,
     ":plugins:texture-atlas-stats": 1000,
     ":plugins:turbo-mesh": 1000,
