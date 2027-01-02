@@ -2,8 +2,26 @@
   "schemaVersion": 1,
   "description": "Declarative static-method permission manifest for Python SDK gateway enforcement.",
   "entries": [ {
+    "owner": "dev/turboism/sdk/config/PluginConfigStore",
+    "method": "<init>",
+    "argCount": 6,
+    "requiredAnyPermissions": [ "turboism.config.plugin.read", "turboism.config.plugin.write" ],
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/DeformerLockEvent$Before",
+    "method": "<init>",
+    "argCount": 3,
+    "requiredAllPermissions": [ "turboism.cubism.model.read" ],
+    "readOnly": true
+  }, {
     "owner": "dev/turboism/sdk/cubism/event/DeformerLockEvent$Before",
     "method": "openCallback",
+    "requiredAllPermissions": [ "turboism.cubism.model.read" ],
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/DeformerOpacityEvent$Before",
+    "method": "<init>",
+    "argCount": 3,
     "requiredAllPermissions": [ "turboism.cubism.model.read" ],
     "readOnly": true
   }, {
@@ -13,7 +31,19 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/event/DeformerVisibilityEvent$Before",
+    "method": "<init>",
+    "argCount": 3,
+    "requiredAllPermissions": [ "turboism.cubism.model.read" ],
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/DeformerVisibilityEvent$Before",
     "method": "openCallback",
+    "requiredAllPermissions": [ "turboism.cubism.model.read" ],
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/DrawableGeometryEvent$Before",
+    "method": "<init>",
+    "argCount": 3,
     "requiredAllPermissions": [ "turboism.cubism.model.read" ],
     "readOnly": true
   }, {
@@ -23,7 +53,19 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/event/DrawableLockEvent$Before",
+    "method": "<init>",
+    "argCount": 3,
+    "requiredAllPermissions": [ "turboism.cubism.model.read" ],
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/DrawableLockEvent$Before",
     "method": "openCallback",
+    "requiredAllPermissions": [ "turboism.cubism.model.read" ],
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/DrawableOpacityEvent$Before",
+    "method": "<init>",
+    "argCount": 3,
     "requiredAllPermissions": [ "turboism.cubism.model.read" ],
     "readOnly": true
   }, {
@@ -33,7 +75,19 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/event/DrawableVisibilityEvent$Before",
+    "method": "<init>",
+    "argCount": 3,
+    "requiredAllPermissions": [ "turboism.cubism.model.read" ],
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/DrawableVisibilityEvent$Before",
     "method": "openCallback",
+    "requiredAllPermissions": [ "turboism.cubism.model.read" ],
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/ParameterValueEvent$Before",
+    "method": "<init>",
+    "argCount": 3,
     "requiredAllPermissions": [ "turboism.cubism.model.read" ],
     "readOnly": true
   }, {
@@ -43,7 +97,19 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/event/PartNameEvent$Before",
+    "method": "<init>",
+    "argCount": 3,
+    "requiredAllPermissions": [ "turboism.cubism.model.read" ],
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/PartNameEvent$Before",
     "method": "openCallback",
+    "requiredAllPermissions": [ "turboism.cubism.model.read" ],
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/PartOpacityEvent$Before",
+    "method": "<init>",
+    "argCount": 3,
     "requiredAllPermissions": [ "turboism.cubism.model.read" ],
     "readOnly": true
   }, {
@@ -53,12 +119,30 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/event/RotationDeformerBaseAngleEvent$Before",
+    "method": "<init>",
+    "argCount": 3,
+    "requiredAllPermissions": [ "turboism.cubism.model.read" ],
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/RotationDeformerBaseAngleEvent$Before",
     "method": "openCallback",
     "requiredAllPermissions": [ "turboism.cubism.model.read" ],
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/event/RotationDeformerFormEvent$Before",
+    "method": "<init>",
+    "argCount": 3,
+    "requiredAllPermissions": [ "turboism.cubism.model.read" ],
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/RotationDeformerFormEvent$Before",
     "method": "openCallback",
+    "requiredAllPermissions": [ "turboism.cubism.model.read" ],
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/WarpDeformerGridEvent$Before",
+    "method": "<init>",
+    "argCount": 3,
     "requiredAllPermissions": [ "turboism.cubism.model.read" ],
     "readOnly": true
   }, {
@@ -188,6 +272,11 @@
     "owner": "dev/turboism/sdk/cubism/textureatlas/TexelDensityAnalyzer",
     "method": "measureMesh",
     "requiredAllPermissions": [ "turboism.cubism.model.read" ],
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/plugin/PluginServices",
+    "method": "builder",
+    "denyInNarrowed": true,
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/plugin/PluginServices",

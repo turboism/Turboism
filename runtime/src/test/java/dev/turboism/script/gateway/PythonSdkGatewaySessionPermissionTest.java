@@ -81,6 +81,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 
 final class PythonSdkGatewaySessionPermissionTest {
@@ -3815,6 +3816,343 @@ final class PythonSdkGatewaySessionPermissionTest {
                             null,
                             List.of(Map.of())));
             assertNotNull(Long.valueOf(scopedHandle));
+        } finally {
+            scope.close();
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void narrowedSessionPermitsDeclarativeUnprivilegedValueObjectsBuildersAndCurveToolsEndToEnd() throws Exception {
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final GeneratedSdkDispatcher dispatcher = GeneratedSdkDispatcher.INSTANCE;
+            final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+            handles.openBucket(OWNER_ID, scope);
+
+            final PluginContext callerContext = FakePluginContext.builder()
+                    .disposableScope(scope)
+                    .permissions(HIGH_PRIVILEGE_PERMISSIONS.stream()
+                            .map(PythonSdkGatewaySessionPermissionTest::perm)
+                            .toList())
+                    .build();
+
+            final AtomicReference<String> bindingValue = new AtomicReference<>("initial");
+            final PythonSdkGatewaySession zeroPermSession = new PythonSdkGatewaySession(
+                    OWNER_ID,
+                    callerContext,
+                    Set.of(),
+                    handles,
+                    dispatcher,
+                    null,
+                    new PythonSdkGatewaySession.CallbackSender() {
+                        @Override
+                        public void sendAsyncCallback(
+                                final int callbackId, final long rootContextHandleId, final List<Object> wireArgs) {
+                            if (callbackId == 102 && wireArgs != null && !wireArgs.isEmpty()) {
+                                bindingValue.set(String.valueOf(wireArgs.get(0)));
+                            }
+                        }
+
+                        @Override
+                        public Object sendSyncCallback(
+                                final int callbackId,
+                                final long rootContextHandleId,
+                                final List<Object> wireArgs,
+                                final Duration timeout) {
+                            if (callbackId == 101) {
+                                return bindingValue.get();
+                            }
+                            if (callbackId == 102 && wireArgs != null && !wireArgs.isEmpty()) {
+                                bindingValue.set(String.valueOf(wireArgs.get(0)));
+                            }
+                            return null;
+                        }
+                    },
+                    Duration.ofSeconds(3));
+
+            // 1. UiInlineLabel instance methods + PanelView.text / PanelView.toggle overloads
+            final Map<String, Object> labelWire = (Map<String, Object>) zeroPermSession.handleOverload(
+                    dev.turboism.sdk.ui.UiInlineLabel.class.getName(), "text", null, List.of("Hello Label"));
+            final long labelHandle = ((Number) labelWire.get("$h")).longValue();
+            assertEquals(
+                    "Hello Label",
+                    zeroPermSession.handleOverload(
+                            dev.turboism.sdk.ui.UiInlineLabel.class.getName(), "fallbackText", labelHandle, List.of()));
+            assertNotNull(zeroPermSession.handleOverload(
+                    dev.turboism.sdk.ui.PanelView.class.getName(), "text", null, List.of(Map.of("$h", labelHandle))));
+            assertNotNull(zeroPermSession.handleOverload(
+                    dev.turboism.sdk.ui.PanelView.class.getName(),
+                    "text",
+                    null,
+                    List.of(Map.of("$h", labelHandle), Boolean.TRUE)));
+            assertNotNull(zeroPermSession.handleOverload(
+                    dev.turboism.sdk.ui.PanelView.class.getName(),
+                    "toggle",
+                    null,
+                    List.of("toggle-1", Map.of("$h", labelHandle), Boolean.TRUE, "act.toggle")));
+            assertNotNull(zeroPermSession.handleOverload(
+                    dev.turboism.sdk.ui.PanelView.class.getName(),
+                    "toggle",
+                    null,
+                    List.of("toggle-2", Map.of("$h", labelHandle), Boolean.FALSE, Boolean.TRUE, "act.toggle")));
+
+            // 2. DeformerTreeCustomObject.Builder and PartsTreeCustomObject.Builder chained calls
+            final Map<String, Object> defBuilderWire = (Map<String, Object>) zeroPermSession.handleOverload(
+                    dev.turboism.sdk.ui.deformertree.DeformerTreeCustomObject.class.getName(),
+                    "builder",
+                    null,
+                    List.of("model-1", "obj-1", "type-1", "Custom Deformer"));
+            final long defBuilderHandle = ((Number) defBuilderWire.get("$h")).longValue();
+            final Map<String, Object> defBuilderChained = (Map<String, Object>) zeroPermSession.handleOverload(
+                    dev.turboism.sdk.ui.deformertree.DeformerTreeCustomObject.Builder.class.getName(),
+                    "statusBadge",
+                    defBuilderHandle,
+                    List.of("NEW"));
+            final long defBuilderChainedHandle = ((Number) defBuilderChained.get("$h")).longValue();
+            assertNotNull(zeroPermSession.handleOverload(
+                    dev.turboism.sdk.ui.deformertree.DeformerTreeCustomObject.Builder.class.getName(),
+                    "build",
+                    defBuilderChainedHandle,
+                    List.of()));
+
+            final Map<String, Object> partsBuilderWire = (Map<String, Object>) zeroPermSession.handleOverload(
+                    dev.turboism.sdk.ui.partstree.PartsTreeCustomObject.class.getName(),
+                    "builder",
+                    null,
+                    List.of("model-1", "part-obj-1", "type-1", "Custom Part"));
+            final long partsBuilderHandle = ((Number) partsBuilderWire.get("$h")).longValue();
+            final Map<String, Object> partsBuilderChained = (Map<String, Object>) zeroPermSession.handleOverload(
+                    dev.turboism.sdk.ui.partstree.PartsTreeCustomObject.Builder.class.getName(),
+                    "tooltip",
+                    partsBuilderHandle,
+                    List.of("Part tip"));
+            final long partsBuilderChainedHandle = ((Number) partsBuilderChained.get("$h")).longValue();
+            assertNotNull(zeroPermSession.handleOverload(
+                    dev.turboism.sdk.ui.partstree.PartsTreeCustomObject.Builder.class.getName(),
+                    "build",
+                    partsBuilderChainedHandle,
+                    List.of()));
+
+            // 3. AnimationKeyframe (anonymous impl in dev.turboism.sdk.cubism.model) + all 6 AnimationCurveTools
+            // methods
+            final Map<String, Object> kf0Wire = (Map<String, Object>) zeroPermSession.handleOverload(
+                    dev.turboism.sdk.cubism.model.AnimationKeyframe.class.getName(), "scalar", null, List.of(0, 0.0d));
+            final Map<String, Object> kf1Wire = (Map<String, Object>) zeroPermSession.handleOverload(
+                    dev.turboism.sdk.cubism.model.AnimationKeyframe.class.getName(), "scalar", null, List.of(10, 1.0d));
+            final Map<String, Object> ptKfWire = (Map<String, Object>) zeroPermSession.handleOverload(
+                    dev.turboism.sdk.cubism.model.AnimationKeyframe.class.getName(),
+                    "point",
+                    null,
+                    List.of(5, 1.0f, 2.0f));
+            final long kf0Handle = ((Number) kf0Wire.get("$h")).longValue();
+            final long kf1Handle = ((Number) kf1Wire.get("$h")).longValue();
+            final long ptKfHandle = ((Number) ptKfWire.get("$h")).longValue();
+            assertEquals(
+                    0,
+                    ((Number) zeroPermSession.handleOverload(
+                                    dev.turboism.sdk.cubism.model.AnimationKeyframe.class.getName(),
+                                    "frame",
+                                    kf0Handle,
+                                    List.of()))
+                            .intValue());
+            assertEquals(
+                    5,
+                    ((Number) zeroPermSession.handleOverload(
+                                    dev.turboism.sdk.cubism.model.AnimationKeyframe.class.getName(),
+                                    "frame",
+                                    ptKfHandle,
+                                    List.of()))
+                            .intValue());
+
+            final List<Object> track = List.of(Map.of("$h", kf0Handle), Map.of("$h", kf1Handle));
+            final String curveTools = dev.turboism.sdk.cubism.model.AnimationCurveTools.class.getName();
+            final Number segVal = (Number) zeroPermSession.handleOverload(
+                    curveTools,
+                    "evaluateScalarSegment",
+                    null,
+                    List.of(Map.of("$h", kf0Handle), Map.of("$h", kf1Handle), 5.0d));
+            assertEquals(0.5d, segVal.doubleValue(), 1e-6);
+            final List<?> sampled = (List<?>) zeroPermSession.handleOverload(
+                    curveTools, "sampleFrameStep", null, List.of(Map.of("$h", kf0Handle), Map.of("$h", kf1Handle), 5));
+            assertFalse(sampled.isEmpty());
+            final Number trackVal = (Number)
+                    zeroPermSession.handleOverload(curveTools, "evaluateScalarTrack", null, List.of(track, 5.0d));
+            assertEquals(0.5d, trackVal.doubleValue(), 1e-6);
+            assertNotNull(zeroPermSession.handleOverload(
+                    curveTools, "assessLoopSeamContinuity", null, List.of(track, 0, 10)));
+            assertNotNull(zeroPermSession.handleOverload(
+                    curveTools, "assessLoopSeamContinuity", null, List.of(track, 0, 10, 0.01d, 0.01d)));
+            final Map<String, Object> loopAnchorWire = Map.of(
+                    "$e",
+                    dev.turboism.sdk.cubism.model.AnimationCurveTools.LoopAnchor.class.getName(),
+                    "v",
+                    dev.turboism.sdk.cubism.model.AnimationCurveTools.LoopAnchor.AVERAGE.name());
+            assertNotNull(zeroPermSession.handleOverload(
+                    curveTools, "closeScalarLoop", null, List.of(track, 0, 10, loopAnchorWire, Boolean.TRUE)));
+
+            // 4. SettingsBinding.of instance methods
+            final Map<String, Object> bindingWire = (Map<String, Object>) zeroPermSession.handleOverload(
+                    dev.turboism.sdk.ui.settings.SettingsBinding.class.getName(),
+                    "of",
+                    null,
+                    List.of(Map.of("$cb", 101), Map.of("$cb", 102)));
+            final long bindingHandle = ((Number) bindingWire.get("$h")).longValue();
+            assertEquals(
+                    "initial",
+                    zeroPermSession.handleOverload(
+                            dev.turboism.sdk.ui.settings.SettingsBinding.class.getName(),
+                            "read",
+                            bindingHandle,
+                            List.of()));
+            zeroPermSession.handleOverload(
+                    dev.turboism.sdk.ui.settings.SettingsBinding.class.getName(),
+                    "write",
+                    bindingHandle,
+                    List.of("updated"));
+            assertEquals("updated", bindingValue.get());
+
+            // 5. Security boundary checks: PluginServices.builder() and PluginServices$Builder must be denied in
+            // narrowed sessions
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> zeroPermSession.handleOverload(
+                            dev.turboism.sdk.plugin.PluginServices.class.getName(), "builder", null, List.of()));
+            final long rawServicesBuilderHandle = handles.register(
+                    OWNER_ID,
+                    dev.turboism.sdk.plugin.PluginServices.builder(),
+                    dev.turboism.sdk.plugin.PluginServices.Builder.class.getName());
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> zeroPermSession.handleOverload(
+                            dev.turboism.sdk.plugin.PluginServices.Builder.class.getName(),
+                            "build",
+                            rawServicesBuilderHandle,
+                            List.of()));
+
+            // 6. RuntimeLogReader and SettingsRegistry fail closed without matching permissions
+            final long logReaderHandle = handles.register(
+                    OWNER_ID,
+                    dev.turboism.sdk.runtime.RuntimeLogReader.unavailable(),
+                    dev.turboism.sdk.runtime.RuntimeLogReader.class.getName());
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> zeroPermSession.handleOverload(
+                            dev.turboism.sdk.runtime.RuntimeLogReader.class.getName(),
+                            "snapshot",
+                            logReaderHandle,
+                            List.of()));
+            final long settingsRegHandle = handles.register(
+                    OWNER_ID,
+                    dev.turboism.sdk.ui.settings.SettingsRegistry.unavailable(),
+                    dev.turboism.sdk.ui.settings.SettingsRegistry.class.getName());
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> zeroPermSession.handleOverload(
+                            dev.turboism.sdk.ui.settings.SettingsRegistry.class.getName(),
+                            "contribute",
+                            settingsRegHandle,
+                            List.of(Map.of())));
+        } finally {
+            scope.close();
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void narrowedSessionEnforcesPluginConfigStoreConstructorAndMethodPermissionsViaGateway() throws Exception {
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final GeneratedSdkDispatcher dispatcher = GeneratedSdkDispatcher.INSTANCE;
+            final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+            handles.openBucket(OWNER_ID, scope);
+
+            final PluginContext callerContext = FakePluginContext.builder()
+                    .disposableScope(scope)
+                    .permissions(HIGH_PRIVILEGE_PERMISSIONS.stream()
+                            .map(PythonSdkGatewaySessionPermissionTest::perm)
+                            .toList())
+                    .build();
+
+            final long configRegistryHandle = handles.register(
+                    OWNER_ID, PluginConfigRegistry.unavailable(), PluginConfigRegistry.class.getName());
+            final long scopeHandle = handles.register(OWNER_ID, scope, DisposableScope.class.getName());
+            final Map<String, Object> writePolicyWire = Map.of(
+                    "$e",
+                    PluginConfigStore.WritePolicy.class.getName(),
+                    "v",
+                    PluginConfigStore.WritePolicy.DEFERRED.name());
+            final Map<String, Object> keyWire = Map.of(
+                    "$e",
+                    PluginConfigStore.WritePolicy.class.getName(),
+                    "v",
+                    PluginConfigStore.WritePolicy.IMMEDIATE.name());
+            final List<Object> ctorArgs = List.of(
+                    PluginConfigStore.WritePolicy.class.getName(),
+                    Map.of("$h", configRegistryHandle),
+                    Map.of("$h", scopeHandle),
+                    "sample.properties",
+                    writePolicyWire,
+                    Map.of("$cb", 201));
+
+            // 1. Missing config permissions: constructor <init> must fail closed
+            final PythonSdkGatewaySession noConfigSession = new PythonSdkGatewaySession(
+                    OWNER_ID,
+                    callerContext,
+                    Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ),
+                    handles,
+                    dispatcher,
+                    null,
+                    (cb, ctx, args) -> {},
+                    Duration.ofSeconds(3));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> noConfigSession.handleOverload(PluginConfigStore.class.getName(), "<init>", null, ctorArgs));
+
+            // 2. Read-only config permission: <init> and get succeed; put and flush fail closed
+            final PythonSdkGatewaySession readOnlySession = new PythonSdkGatewaySession(
+                    OWNER_ID,
+                    callerContext,
+                    Set.of(PermissionIds.TURBOISM_CONFIG_PLUGIN_READ),
+                    handles,
+                    dispatcher,
+                    null,
+                    (cb, ctx, args) -> {},
+                    Duration.ofSeconds(3));
+            final Map<String, Object> readStoreWire = (Map<String, Object>)
+                    readOnlySession.handleOverload(PluginConfigStore.class.getName(), "<init>", null, ctorArgs);
+            final long readStoreHandle = ((Number) readStoreWire.get("$h")).longValue();
+            assertNull(readOnlySession.handleOverload(
+                    PluginConfigStore.class.getName(), "get", readStoreHandle, List.of(keyWire)));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> readOnlySession.handleOverload(
+                            PluginConfigStore.class.getName(), "put", readStoreHandle, List.of(keyWire, "v1")));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> readOnlySession.handleOverload(
+                            PluginConfigStore.class.getName(), "flush", readStoreHandle, List.of()));
+
+            // 3. Read + write config permissions: <init>, put, get, and flush all succeed
+            final PythonSdkGatewaySession readWriteSession = new PythonSdkGatewaySession(
+                    OWNER_ID,
+                    callerContext,
+                    Set.of(PermissionIds.TURBOISM_CONFIG_PLUGIN_READ, PermissionIds.TURBOISM_CONFIG_PLUGIN_WRITE),
+                    handles,
+                    dispatcher,
+                    null,
+                    (cb, ctx, args) -> {},
+                    Duration.ofSeconds(3));
+            final Map<String, Object> rwStoreWire = (Map<String, Object>)
+                    readWriteSession.handleOverload(PluginConfigStore.class.getName(), "<init>", null, ctorArgs);
+            final long rwStoreHandle = ((Number) rwStoreWire.get("$h")).longValue();
+            readWriteSession.handleOverload(
+                    PluginConfigStore.class.getName(), "put", rwStoreHandle, List.of(keyWire, "v2"));
+            assertEquals(
+                    "v2",
+                    readWriteSession.handleOverload(
+                            PluginConfigStore.class.getName(), "get", rwStoreHandle, List.of(keyWire)));
+            readWriteSession.handleOverload(PluginConfigStore.class.getName(), "flush", rwStoreHandle, List.of());
         } finally {
             scope.close();
         }
