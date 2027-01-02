@@ -188,6 +188,111 @@ final class McpTexturePixelBatchTest {
         assertTrue(p1.orElseThrow() != p3.orElseThrow());
     }
 
+    @Test
+    void prefetchedBatchUsesSingleTextureInputsCallAndDeduplicatesPixels() {
+        final Map<String, String> atlasByMesh = Map.of(
+                "mesh-1", "atlas-0",
+                "mesh-2", "atlas-0",
+                "mesh-3", "atlas-1");
+        final AtomicInteger batchCalls = new AtomicInteger();
+        final AtomicInteger singleCalls = new AtomicInteger();
+        final ModelTextures textures = proxy(ModelTextures.class, (method, args) -> switch (method) {
+            case "textureInputs" -> {
+                batchCalls.incrementAndGet();
+                @SuppressWarnings("unchecked")
+                final java.util.Collection<ArtMeshId> ids = (java.util.Collection<ArtMeshId>) args[0];
+                final java.util.Map<ArtMeshId, Optional<ArtMeshTextureInput>> result = new java.util.LinkedHashMap<>();
+                for (final ArtMeshId id : ids) {
+                    final String atlas = atlasByMesh.get(id.value());
+                    result.put(
+                            id,
+                            atlas == null
+                                    ? Optional.empty()
+                                    : Optional.of(new ArtMeshTextureInput(
+                                            id,
+                                            MODEL,
+                                            GENERATION,
+                                            ArtMeshTextureInput.Kind.TEXTURE_ATLAS_REGION,
+                                            Optional.empty(),
+                                            Optional.of(new TextureAtlasId(atlas)))));
+                }
+                yield result;
+            }
+            case "textureInput" -> {
+                singleCalls.incrementAndGet();
+                throw new AssertionError("per-mesh textureInput should not be called for prefetched meshes");
+            }
+            default -> throw new UnsupportedOperationException(method);
+        });
+        final CubismModel model = proxy(CubismModel.class, (method, args) -> switch (method) {
+            case "textures" -> textures;
+            default -> throw new UnsupportedOperationException(method);
+        });
+
+        final AtomicInteger reads1 = new AtomicInteger();
+        final AtomicInteger reads2 = new AtomicInteger();
+        final AtomicInteger reads3 = new AtomicInteger();
+        final Drawable d1 = drawable("mesh-1", reads1);
+        final Drawable d2 = drawable("mesh-2", reads2);
+        final Drawable d3 = drawable("mesh-3", reads3);
+        final McpTexturePixelBatch batch = new McpTexturePixelBatch(model, java.util.List.of(d1, d2, d3));
+
+        final Optional<TexturePixels> p1 = batch.pixelsOf(d1);
+        final Optional<TexturePixels> p2 = batch.pixelsOf(d2);
+        final Optional<TexturePixels> p3 = batch.pixelsOf(d3);
+
+        assertEquals(1, batchCalls.get(), "prefetch must invoke textureInputs once");
+        assertEquals(0, singleCalls.get(), "prefetched meshes must not fall back to per-mesh textureInput");
+        assertEquals(1, reads1.get());
+        assertEquals(0, reads2.get(), "second drawable on atlas-0 must reuse cached pixels");
+        assertEquals(1, reads3.get(), "drawable on atlas-1 must read its own atlas");
+        assertSame(p1.orElseThrow(), p2.orElseThrow());
+        assertTrue(p1.orElseThrow() != p3.orElseThrow());
+    }
+
+    @Test
+    void prefetchedBatchFallsBackToPerMeshTextureInputWhenBatchThrows() {
+        final AtomicInteger batchCalls = new AtomicInteger();
+        final AtomicInteger singleCalls = new AtomicInteger();
+        final ModelTextures textures = proxy(ModelTextures.class, (method, args) -> switch (method) {
+            case "textureInputs" -> {
+                batchCalls.incrementAndGet();
+                throw new IllegalStateException("batch unavailable");
+            }
+            case "textureInput" -> {
+                singleCalls.incrementAndGet();
+                final ArtMeshId id = (ArtMeshId) args[0];
+                yield Optional.of(new ArtMeshTextureInput(
+                        id,
+                        MODEL,
+                        GENERATION,
+                        ArtMeshTextureInput.Kind.TEXTURE_ATLAS_REGION,
+                        Optional.empty(),
+                        Optional.of(new TextureAtlasId("atlas-0"))));
+            }
+            default -> throw new UnsupportedOperationException(method);
+        });
+        final CubismModel model = proxy(CubismModel.class, (method, args) -> switch (method) {
+            case "textures" -> textures;
+            default -> throw new UnsupportedOperationException(method);
+        });
+
+        final AtomicInteger reads1 = new AtomicInteger();
+        final AtomicInteger reads2 = new AtomicInteger();
+        final Drawable d1 = drawable("mesh-1", reads1);
+        final Drawable d2 = drawable("mesh-2", reads2);
+        final McpTexturePixelBatch batch = new McpTexturePixelBatch(model, java.util.List.of(d1, d2));
+
+        final Optional<TexturePixels> p1 = batch.pixelsOf(d1);
+        final Optional<TexturePixels> p2 = batch.pixelsOf(d2);
+
+        assertEquals(1, batchCalls.get());
+        assertEquals(2, singleCalls.get());
+        assertEquals(1, reads1.get());
+        assertEquals(0, reads2.get());
+        assertSame(p1.orElseThrow(), p2.orElseThrow());
+    }
+
     private static Drawable drawable(final String id, final AtomicInteger reads) {
         return proxy(Drawable.class, (method, args) -> switch (method) {
             case "id" -> new ArtMeshId(id);
