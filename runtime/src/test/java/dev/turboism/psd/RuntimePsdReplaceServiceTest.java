@@ -50,9 +50,13 @@ class RuntimePsdReplaceServiceTest {
             assertEquals(TARGET, target);
             assertTrue(Files.exists(stage));
             assertEquals("原图 模型.PSD", sourceFileName);
-            assertFalse(
-                    stage.getFileName().toString().equals(sourceFileName),
-                    "the native source name must not expose a revision staging filename");
+            assertEquals(
+                    sourceFileName,
+                    stage.getFileName().toString(),
+                    "staged revision must preserve the safe original PSD basename inside its private revision directory");
+            assertTrue(
+                    stage.getParent().getFileName().toString().startsWith("revision-"),
+                    "staged revision must be isolated in a dedicated revision-* subdirectory");
             return applied();
         };
 
