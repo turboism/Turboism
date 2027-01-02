@@ -631,6 +631,36 @@ class EditorTextureRegistrationTest {
         });
     }
 
+    @Test
+    void registerAndRebindEmitTokenizedHistoryValues() throws Exception {
+        onEdt(f -> {
+            final ModelImageBinding first = f.textures().registerImageAndBind(grant(), MESH);
+            final ModelImageBinding second = f.textures().registerImageAndBind(grant(), MESH2);
+            f.textures().rebindModelImage(MESH, second.modelImageId(), false, false);
+
+            assertEquals(3, f.recordedHistoryDetails.size());
+            final var registerChange = f.recordedHistoryDetails.get(0).changes().stream()
+                    .filter(change -> java.util.Optional.of("textureInput").equals(change.property()))
+                    .findFirst()
+                    .orElseThrow();
+            assertEquals(java.util.Optional.of("@hv:TEXTURE_INPUT_NONE"), registerChange.before());
+            assertEquals(java.util.Optional.of("@hv:TEXTURE_INPUT_MODEL_IMAGE"), registerChange.after());
+
+            final var rebindChange = f.recordedHistoryDetails.get(2).changes().stream()
+                    .filter(change -> java.util.Optional.of("textureInput").equals(change.property()))
+                    .findFirst()
+                    .orElseThrow();
+            assertEquals(
+                    java.util.Optional.of("@hv:TEXTURE_INPUT_MODEL_IMAGE_ID("
+                            + first.modelImageId().value() + ")"),
+                    rebindChange.before());
+            assertEquals(
+                    java.util.Optional.of("@hv:TEXTURE_INPUT_MODEL_IMAGE_ID("
+                            + second.modelImageId().value() + ")"),
+                    rebindChange.after());
+        });
+    }
+
     static void onEdt(final Consumer<EditorTextureRegistrationFixture> action) throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             try {
