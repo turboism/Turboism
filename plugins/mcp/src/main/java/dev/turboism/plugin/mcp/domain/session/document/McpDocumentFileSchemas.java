@@ -395,7 +395,7 @@ public final class McpDocumentFileSchemas {
                 required.addAll(List.of("grantId", "expectedState"));
                 title = "Import a reusable .cmp3 part package into the active model";
                 description =
-                        "Invokes typed IMPORT_MODEL_PART_PACKAGE on the expected active modeling document using a same-session one-use READ grant restricted to allowedExtensions=[cmp3] and six-field expectedState. Preflights the .cmp3 format build version against the host build version off the EDT, imports under a single native GroupUndo without blocking modal dialogs, and resets texture inputs. Optional targetParentPartId sets the parent Part and conflictPolicy selects MERGE_COMPATIBLE or FAIL_ON_ID_CONFLICT. Exact operationId replay returns retained outcome; query documents.file_result on timeout. No raw paths/handles.";
+                        "Invokes typed IMPORT_MODEL_PART_PACKAGE on the expected active modeling document using a same-session one-use READ grant restricted to allowedExtensions=[cmp3] and six-field expectedState. Preflights the .cmp3 format build version off the EDT and validates ArtMesh model image bindings (and Part, Parameter, ArtMesh, and Deformer ID conflicts under FAIL_ON_ID_CONFLICT) before mutating. Imports under a single native GroupUndo without blocking modal dialogs, rolls back atomically on failure, and resets texture inputs. Optional targetParentPartId sets the parent Part and conflictPolicy selects MERGE_COMPATIBLE or FAIL_ON_ID_CONFLICT. Exact operationId replay returns retained outcome; query documents.file_result on timeout. No raw paths/handles.";
             }
             default -> {
                 title = "Read document file operation result";
