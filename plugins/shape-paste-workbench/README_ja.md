@@ -56,7 +56,11 @@ interface: swing
 ## 使い方
 
 1. Cubism Editor でモデルドキュメントを開きます。
-2. **Turboism -> シェイプペーストワークベンチ...** を開くか、コマンドパレットからワークベンチやクイック操作を実行します。
+2. **Turboism -> シェイプペーストワークベンチ...** を開くか、`Turboism` メニューまたはコマンドパレットから次の登録済みコマンドを実行します。
+   - `dev.turboism.plugin.shape-paste-workbench.open-workbench`: ノンモーダルのシェイプペーストワークベンチダイアログを開きます。
+   - `dev.turboism.plugin.shape-paste-workbench.capture-selection`: 現在の選択をヘッドレス形状コピーセッションに取得します。
+   - `dev.turboism.plugin.shape-paste-workbench.apply-last-preset`: 最後に使用したプリセットを現在の選択に適用します。
+   - `dev.turboism.plugin.shape-paste-workbench.apply-mirror-positions`: 現在の選択に水平ミラー（位置のみ）ペーストを適用します。
 3. 現在の選択または検索リストからコピー元スナップショットを取得します。
 4. プリセットまたは 11 属性フィルタ・ミラー設定・ブレンド率を調整します。
 5. ペースト先オブジェクトを選択し、**ペーストを適用（単一アンドゥ）** をクリックします。

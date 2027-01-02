@@ -10,15 +10,20 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.fasterxml.jackson.databind.JsonNode;
 import dev.turboism.core.event.EventSubscriptionPermissionCatalog;
 import dev.turboism.runtime.json.RuntimeJson;
+import dev.turboism.sdk.cubism.mesh.MeshMirrorControl;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.plugin.PluginService;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
@@ -201,6 +206,24 @@ final class SdkPermissionPolicyConsistencyTest {
                   "format": "turboism.sdk-permission-policy/v1",
                   "schemaVersion": 1,
                   "services": [
+                    {
+                      "api": "dev.turboism.sdk.performance.PerformanceProbeService",
+                      "serviceGate": true,
+                      "topLevelService": true,
+                      "methods": [
+                        { "method": "isAvailable", "permissionId": "turboism.cubism.model.write", "operationId": "perf.avail", "access": "READ" }
+                      ]
+                    }
+                  ],
+                  "events": { "rootSupertypes": [], "exactRules": [], "assignableRules": [], "coversRules": [] }
+                }
+                """, "Inconsistent READ access paired with write-only permission");
+
+        assertInvalidContract("""
+                {
+                  "format": "turboism.sdk-permission-policy/v1",
+                  "schemaVersion": 1,
+                  "services": [
                     { "api": "dev.turboism.sdk.performance.PerformanceProbeService", "serviceGate": false, "topLevelService": true }
                   ],
                   "events": {
@@ -234,6 +257,155 @@ final class SdkPermissionPolicyConsistencyTest {
         assertFalse(
                 contract.unprivilegedStaticParamTypes().contains(dev.turboism.sdk.plugin.PluginServiceDirectory.class),
                 "PluginServiceDirectory must remain privileged for static method and constructor arguments");
+    }
+
+    @Test
+    void meshMirrorControlMirrorOfRequiresWriteAccess() {
+        final SdkPermissionPolicyContract contract = SdkPermissionPolicyContract.loadDefault();
+        final SdkPermissionPolicyContract.ServicePolicy policy = contract.servicePolicy(MeshMirrorControl.class);
+        assertNotNull(policy, "MeshMirrorControl must be declared in sdk-permission-policy.json");
+        final ServiceGate mirrorOfRow = policy.serviceGateRows().stream()
+                .filter(row -> "mirrorOf".equals(row.method()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("Missing MeshMirrorControl#mirrorOf row"));
+        assertEquals(ServiceGate.Access.WRITE, mirrorOfRow.access());
+        assertEquals("turboism.cubism.model.write", mirrorOfRow.permissionId());
+    }
+
+    @Test
+    void gatewayDomainsArePopulatedInUnifiedPolicyContract() {
+        final SdkPermissionPolicyContract.GatewayDomainPolicy domains =
+                SdkPermissionPolicyContract.loadDefault().gatewayDomains();
+        assertNotNull(domains);
+        assertFalse(domains.preFacadePackageDomains().isEmpty(), "preFacadePackageDomains must be populated");
+        assertFalse(domains.postFacadePackageDomains().isEmpty(), "postFacadePackageDomains must be populated");
+        assertEquals(4, domains.cubismFacadeAccessors().size(), "Expected 4 CubismFacade zero-arg accessors");
+        assertFalse(
+                domains.unprivilegedInfrastructureTypes().isEmpty(),
+                "unprivilegedInfrastructureTypes must be populated");
+        assertFalse(domains.unavailableContextAccessors().isEmpty(), "unavailableContextAccessors must be populated");
+    }
+
+    @Test
+    void cubismEntitiesCoverAllEighteenInterfacesAndPublicMethods() {
+        final SdkPermissionPolicyContract contract = SdkPermissionPolicyContract.loadDefault();
+        final Map<Class<?>, SdkPermissionPolicyContract.CubismEntityPolicy> entities = contract.cubismEntitiesByApi();
+        assertEquals(18, entities.size(), "Expected all 18 Cubism entity interfaces in sdk-permission-policy.json");
+
+        for (final SdkPermissionPolicyContract.CubismEntityPolicy entity : entities.values()) {
+            final Class<?> api = entity.api();
+            assertTrue(api.isInterface(), () -> "Cubism entity API must be an interface: " + api.getName());
+            final Set<String> declaredPolicyMethods = new LinkedHashSet<>();
+            for (final SdkPermissionPolicyContract.CubismEntityMethodPolicy mp : entity.methods()) {
+                declaredPolicyMethods.add(mp.method());
+            }
+            for (final Method method : api.getMethods()) {
+                if (method.isSynthetic() || method.isBridge() || Modifier.isStatic(method.getModifiers())) {
+                    continue;
+                }
+                if (method.getDeclaringClass() == Object.class) {
+                    continue;
+                }
+                final boolean coveredDirectly = declaredPolicyMethods.contains(method.getName());
+                final SdkPermissionPolicyContract.CubismEntityPolicy declaringPolicy =
+                        entities.get(method.getDeclaringClass());
+                final boolean coveredBySuperEntity = declaringPolicy != null
+                        && declaringPolicy.methods().stream()
+                                .anyMatch(m -> m.method().equals(method.getName()));
+                assertTrue(
+                        coveredDirectly || coveredBySuperEntity,
+                        () -> "Cubism entity method missing from sdk-permission-policy.json: "
+                                + api.getName()
+                                + "#"
+                                + method.getName());
+            }
+        }
+
+        // Verify dual-permission method (AnimationTrack#bakeMotionSyncAsync) and readOnlyProbe
+        final SdkPermissionPolicyContract.CubismEntityPolicy trackPolicy =
+                entities.get(dev.turboism.sdk.cubism.model.AnimationTrack.class);
+        assertNotNull(trackPolicy);
+        final SdkPermissionPolicyContract.CubismEntityMethodPolicy bakePolicy = trackPolicy.methods().stream()
+                .filter(m -> "bakeMotionSyncAsync".equals(m.method())
+                        && m.descriptor() != null
+                        && m.descriptor().contains("UserFileTrackBakeRequest"))
+                .findFirst()
+                .orElseThrow();
+        assertTrue(bakePolicy.requiredAllPermissions().contains("turboism.cubism.model.write"));
+        assertTrue(bakePolicy.requiredAllPermissions().contains("turboism.file.read"));
+
+        final SdkPermissionPolicyContract.CubismEntityPolicy drawablePolicy =
+                entities.get(dev.turboism.sdk.cubism.model.Drawable.class);
+        assertNotNull(drawablePolicy);
+        final SdkPermissionPolicyContract.CubismEntityMethodPolicy probePolicy = drawablePolicy.methods().stream()
+                .filter(m -> "ordinaryKeyformWriteSupport".equals(m.method()))
+                .findFirst()
+                .orElseThrow();
+        assertTrue(probePolicy.readOnlyProbe(), "Drawable#ordinaryKeyformWriteSupport must be readOnlyProbe=true");
+    }
+
+    @Test
+    void unifiedPolicyStaticMethodsAndThreadAffinityMatchStandaloneManifests() throws IOException {
+        final SdkPermissionPolicyContract contract = SdkPermissionPolicyContract.loadDefault();
+
+        // Static methods parity with scripts/python-sdk-static-permission-manifest.json
+        final Path staticManifestPath = resolveRepoFile("scripts/python-sdk-static-permission-manifest.json");
+        final JsonNode staticRoot =
+                RuntimeJson.strict().readTree(Files.readString(staticManifestPath, StandardCharsets.UTF_8));
+        final JsonNode staticEntries = staticRoot.get("entries");
+        assertEquals(
+                staticEntries.size(),
+                contract.staticMethods().size(),
+                "sdk-permission-policy.json staticMethods count must match python-sdk-static-permission-manifest.json");
+
+        final Map<String, SdkPermissionPolicyContract.StaticMethodRule> byStaticKey = new LinkedHashMap<>();
+        for (final SdkPermissionPolicyContract.StaticMethodRule sm : contract.staticMethods()) {
+            final String key = sm.owner().getName().replace('.', '/') + "#" + sm.method()
+                    + (sm.argCount() != null ? "/" + sm.argCount() : "");
+            byStaticKey.put(key, sm);
+        }
+        for (final JsonNode entry : staticEntries) {
+            final String key = entry.path("owner").asText()
+                    + "#"
+                    + entry.path("method").asText()
+                    + (entry.hasNonNull("argCount")
+                            ? "/" + entry.path("argCount").asInt()
+                            : "");
+            final SdkPermissionPolicyContract.StaticMethodRule sm = byStaticKey.get(key);
+            assertNotNull(sm, () -> "Missing staticMethods entry in sdk-permission-policy.json: " + key);
+            assertEquals(entry.path("readOnly").asBoolean(true), sm.readOnly(), () -> "readOnly mismatch for " + key);
+            assertEquals(
+                    entry.path("denyInNarrowed").asBoolean(false),
+                    sm.denyInNarrowed(),
+                    () -> "denyInNarrowed mismatch for " + key);
+        }
+
+        // Thread affinity parity with scripts/python-sdk-thread-affinity-manifest.json
+        final Path affinityManifestPath = resolveRepoFile("scripts/python-sdk-thread-affinity-manifest.json");
+        final JsonNode affinityRoot =
+                RuntimeJson.strict().readTree(Files.readString(affinityManifestPath, StandardCharsets.UTF_8));
+        final JsonNode affinityEntries = affinityRoot.get("entries");
+        assertEquals(
+                affinityEntries.size(),
+                contract.threadAffinityRules().size(),
+                "sdk-permission-policy.json threadAffinity count must match python-sdk-thread-affinity-manifest.json");
+
+        final Map<String, String> byAffinityKey = new LinkedHashMap<>();
+        for (final SdkPermissionPolicyContract.ThreadAffinityRule ta : contract.threadAffinityRules()) {
+            final String key = ta.owner().getName().replace('.', '/') + "#" + ta.method()
+                    + (ta.descriptor() != null ? ta.descriptor() : "");
+            byAffinityKey.put(key, ta.affinity().name());
+        }
+        for (final JsonNode entry : affinityEntries) {
+            final String key = entry.path("owner").asText()
+                    + "#"
+                    + entry.path("method").asText()
+                    + (entry.hasNonNull("descriptor") ? entry.path("descriptor").asText() : "");
+            assertEquals(
+                    entry.path("affinity").asText(),
+                    byAffinityKey.get(key),
+                    () -> "threadAffinity mismatch for " + key);
+        }
     }
 
     private static void validateManifestPermissionArray(final JsonNode array) {
