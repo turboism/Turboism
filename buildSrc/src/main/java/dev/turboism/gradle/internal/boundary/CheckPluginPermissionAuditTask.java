@@ -1,7 +1,6 @@
 package dev.turboism.gradle.internal.boundary;
 
 import dev.turboism.gradle.internal.VerificationStamps;
-import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -11,18 +10,14 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.gradle.api.DefaultTask;
 import org.gradle.api.GradleException;
 import org.gradle.api.file.ConfigurableFileCollection;
 import org.gradle.api.file.RegularFileProperty;
 import org.gradle.api.provider.ListProperty;
-import org.gradle.api.provider.Property;
-import org.gradle.api.provider.SetProperty;
 import org.gradle.api.tasks.CacheableTask;
 import org.gradle.api.tasks.Input;
 import org.gradle.api.tasks.InputFile;
 import org.gradle.api.tasks.InputFiles;
-import org.gradle.api.tasks.OutputFile;
 import org.gradle.api.tasks.PathSensitive;
 import org.gradle.api.tasks.PathSensitivity;
 import org.gradle.api.tasks.TaskAction;
@@ -32,31 +27,10 @@ import org.gradle.api.tasks.TaskAction;
  * against manifest permission ids.
  */
 @CacheableTask
-public abstract class CheckPluginPermissionAuditTask extends DefaultTask {
+public abstract class CheckPluginPermissionAuditTask extends AbstractBoundaryCheckTask {
 
-    /**
-     * Root repository directory path.
-     *
-     * @return root repository directory path
-     */
-    @Input
-    public abstract Property<String> getRootDirPath();
-
-    /**
-     * Root project name (used to distinguish full repo builds from synthetic fixtures).
-     *
-     * @return root project name (used to distinguish full repo builds from synthetic fixtures)
-     */
-    @Input
-    public abstract Property<String> getRootProjectName();
-
-    /**
-     * Known project paths across {@code allprojects} for boundary config validation.
-     *
-     * @return known project paths across {@code allprojects} for boundary config validation
-     */
-    @Input
-    public abstract SetProperty<String> getKnownBoundaryProjects();
+    /** Creates a plugin permission audit task instance. */
+    public CheckPluginPermissionAuditTask() {}
 
     /**
      * Serializable entries pairing each plugin path with its descriptor and JAR paths.
@@ -65,33 +39,6 @@ public abstract class CheckPluginPermissionAuditTask extends DefaultTask {
      */
     @Input
     public abstract ListProperty<BoundaryModelSnapshots.PluginPermissionAuditEntry> getPluginAuditEntries();
-
-    /**
-     * Boundary convention script input file.
-     *
-     * @return boundary convention script input file
-     */
-    @InputFile
-    @PathSensitive(PathSensitivity.RELATIVE)
-    public abstract RegularFileProperty getBoundaryScriptFile();
-
-    /**
-     * Plugin boundary rules JSON config file.
-     *
-     * @return plugin boundary rules JSON config file
-     */
-    @InputFile
-    @PathSensitive(PathSensitivity.RELATIVE)
-    public abstract RegularFileProperty getPluginRulesConfigFile();
-
-    /**
-     * Settings script defining the module topology.
-     *
-     * @return settings script defining the module topology
-     */
-    @InputFile
-    @PathSensitive(PathSensitivity.RELATIVE)
-    public abstract RegularFileProperty getSettingsFile();
 
     /**
      * SDK permission vocabulary file.
@@ -120,26 +67,13 @@ public abstract class CheckPluginPermissionAuditTask extends DefaultTask {
     @PathSensitive(PathSensitivity.RELATIVE)
     public abstract ConfigurableFileCollection getPluginDescriptorFiles();
 
-    /**
-     * Persistent verification stamp written only after all checks pass.
-     *
-     * @return persistent verification stamp written only after all checks pass
-     */
-    @OutputFile
-    public abstract RegularFileProperty getStampFile();
-
     /** Executes the plugin permission audit and writes the success stamp only on full pass. */
     @TaskAction
     public void verify() {
-        File rootDir = new File(getRootDirPath().get());
-        Path rootPath = rootDir.toPath();
-        boolean enforceExactEntries =
-                "turboism-root".equals(getRootProjectName().get());
-        Set<String> knownProjects =
-                enforceExactEntries ? getKnownBoundaryProjects().get() : Set.of();
+        BoundaryRootContext context = resolveRootContext();
+        Path rootPath = context.rootPath();
 
-        BoundaryConfigLoader.PluginRulesConfig pluginRulesConfig = BoundaryConfigLoader.loadPluginRules(
-                getPluginRulesConfigFile().get().getAsFile().toPath(), knownProjects);
+        BoundaryConfigLoader.PluginRulesConfig pluginRulesConfig = loadPluginRules(context);
         Map<String, Map<String, String>> permissionAuditWaivers = pluginRulesConfig.permissionAuditWaivers();
 
         boolean failed = false;
