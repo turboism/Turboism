@@ -45,6 +45,14 @@ class HistoryVocabularyTest {
         assertTrue(vocabulary.property("keyformDrawOrdersBatch").isPresent());
         assertTrue(vocabulary.property("keyformControlPoints").isPresent());
         assertTrue(vocabulary.property("parameterBinding").isPresent());
+        assertTrue(vocabulary.property("physicsEnabled").isPresent());
+        assertTrue(vocabulary.property("physicsInputs").isPresent());
+        assertTrue(vocabulary.property("physicsOutputs").isPresent());
+        assertTrue(vocabulary.property("physicsVertices").isPresent());
+        assertTrue(vocabulary.property("physicsTotalAngle").isPresent());
+        assertTrue(vocabulary.property("physicsPositionNormalization").isPresent());
+        assertTrue(vocabulary.property("physicsAngleNormalization").isPresent());
+        assertTrue(vocabulary.valueToken("PHYSICS_NORMALIZATION_RANGE").isPresent());
         assertTrue(vocabulary.valueToken("UNSET").isPresent());
         assertTrue(vocabulary.valueToken("TEXTURE_INPUT_NONE").isPresent());
         assertTrue(vocabulary.valueToken("TEXTURE_INPUT_MODEL_IMAGE").isPresent());
@@ -172,6 +180,17 @@ class HistoryVocabularyTest {
                         .parseValueToken(HistoryVocabulary.encodeValueToken("TEXTURE_INPUT_ATLAS_ID", "atlas-1"))
                         .orElseThrow()
                         .arguments());
+
+        assertEquals(
+                java.util.List.of("-1.0", "0.0", "1.0"),
+                vocabulary
+                        .parseValueToken(
+                                HistoryVocabulary.encodeValueToken("PHYSICS_NORMALIZATION_RANGE", "-1.0", "0.0", "1.0"))
+                        .orElseThrow()
+                        .arguments());
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> HistoryVocabulary.encodeValueToken("PHYSICS_NORMALIZATION_RANGE", "-1.0", "0.0"));
 
         assertTrue(vocabulary.parseValueToken("plain text").isEmpty());
         assertTrue(vocabulary.parseValueToken("@hv:UNKNOWN_TOKEN").isEmpty());

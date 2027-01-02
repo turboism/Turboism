@@ -51,7 +51,19 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[2]
+_ROOT_CANDIDATE = next(
+    (
+        p
+        for p in Path(__file__).resolve().parents
+        if (p / "gradle/common-java.gradle.kts").is_file()
+        or ((p / "settings.gradle.kts").is_file() and (p / "scripts").is_dir())
+        or (p / "scripts" / "preview" / "host_validation.py").is_file()
+    ),
+    None,
+)
+if _ROOT_CANDIDATE is None:
+    raise ValueError(f"no Turboism repository root above {Path(__file__).resolve()}")
+ROOT: Path = _ROOT_CANDIDATE
 VERIFICATION_DIR = ROOT / "build" / "generated" / "verification"
 CLUSTERS_PATH = ROOT / "compatibility" / "cubism" / "clusters.json"
 CAMPAIGN_JOBS_PATH = ROOT / "validation" / "cubism-version-matrix" / "campaign-jobs.json"

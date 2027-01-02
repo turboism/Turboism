@@ -26,14 +26,14 @@
       "alias": "cubism.editor-model.art-path-source.class",
       "optional": true
     },
+    "autoFaceDeformerCreatorApplySlot": {
+      "kind": "method",
+      "alias": "cubism.editor-model.auto-face-deformer-creator.apply-slot",
+      "optional": true
+    },
     "autoFaceDeformerCreatorCreate": {
       "kind": "constructor",
       "alias": "cubism.editor-model.auto-face-deformer-creator.create",
-      "optional": true
-    },
-    "autoFaceDeformerCreatorRun": {
-      "kind": "method",
-      "alias": "cubism.editor-model.auto-face-deformer-creator.run",
       "optional": true
     },
     "autoFaceDeformerDivisionsBezierX": {
@@ -61,6 +61,18 @@
       "alias": "cubism.editor-model.auto-face-deformer-divisions.create",
       "optional": true
     },
+    "autoFaceDeformerPostCommitCallback": {
+      "kind": "staticField",
+      "alias": "cubism.editor-model.auto-face-deformer-post-commit.callback",
+      "optional": true,
+      "strict": false
+    },
+    "autoFaceDeformerPostCommitInvoke": {
+      "kind": "method",
+      "alias": "cubism.editor-model.auto-face-deformer-post-commit.invoke",
+      "optional": true,
+      "strict": false
+    },
     "autoFaceDeformerSlotClass": {
       "kind": "class",
       "alias": "cubism.editor-model.auto-face-deformer-slot.class",
@@ -69,6 +81,16 @@
     "autoFaceDeformerSlotValueOf": {
       "kind": "staticMethod",
       "alias": "cubism.editor-model.auto-face-deformer-slot.value-of",
+      "optional": true
+    },
+    "autoFaceDeformerSlotValues": {
+      "kind": "staticMethod",
+      "alias": "cubism.editor-model.auto-face-deformer-slot.values",
+      "optional": true
+    },
+    "autoFaceDeformerUndoListenerCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.auto-face-deformer-undo-listener.create",
       "optional": true
     },
     "autoFaceMotionContextCreate": {
@@ -84,6 +106,16 @@
     "autoFaceMotionEvaluatorFactoryInstance": {
       "kind": "staticField",
       "alias": "cubism.editor-model.auto-face-motion-evaluator-factory.instance",
+      "optional": true
+    },
+    "autoFaceMotionEvaluatorRetargetSlot": {
+      "kind": "method",
+      "alias": "cubism.editor-model.auto-face-motion-evaluator.retarget-slot",
+      "optional": true
+    },
+    "autoFaceMotionEvaluatorTargetSlot": {
+      "kind": "method",
+      "alias": "cubism.editor-model.auto-face-motion-evaluator.target-slot",
       "optional": true
     },
     "autoFaceMotionGeneratorApply": {
@@ -321,9 +353,19 @@
       "alias": "cubism.editor-model.keyform-binding.parameter-id",
       "optional": true
     },
+    "keyformGridAddKey": {
+      "kind": "method",
+      "alias": "cubism.editor-model.keyform-grid.add-key",
+      "optional": true
+    },
     "keyformGridBindings": {
       "kind": "method",
       "alias": "cubism.editor-model.keyform-grid.bindings",
+      "optional": true
+    },
+    "keyformGridRemoveAllKey": {
+      "kind": "method",
+      "alias": "cubism.editor-model.keyform-grid.remove-all-key",
       "optional": true
     },
     "modelAllDeformers": {
@@ -389,6 +431,11 @@
     "parameterClass": {
       "kind": "class",
       "alias": "cubism.editor-model.parameter.class",
+      "optional": true
+    },
+    "parameterControllableHandlerCreateUndoForAllEdit": {
+      "kind": "method",
+      "alias": "cubism.editor-model.parameter-controllable-handler.create-undo-for-all-edit",
       "optional": true
     },
     "parameterControllableHandlerCreateUndoForKeyformEdit": {
@@ -704,6 +751,11 @@
     "undoAdd": {
       "kind": "method",
       "alias": "cubism.editor-model.undo.add",
+      "optional": true
+    },
+    "undoAddFunctionListener": {
+      "kind": "method",
+      "alias": "cubism.editor-model.undo.add-function-listener",
       "optional": true
     },
     "undoAddListener": {

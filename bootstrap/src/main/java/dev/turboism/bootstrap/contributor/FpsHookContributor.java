@@ -25,6 +25,11 @@ public final class FpsHookContributor implements HookContributor {
     }
 
     @Override
+    public boolean hasPrecaptureTargets() {
+        return false;
+    }
+
+    @Override
     public java.util.Set<String> runtimeHookIds() {
         return java.util.Set.of("performance-fps");
     }

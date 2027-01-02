@@ -7,7 +7,13 @@ import dev.turboism.sdk.cubism.id.ModelId;
 import dev.turboism.sdk.cubism.id.ModelImageId;
 import dev.turboism.sdk.cubism.id.TextureAtlasId;
 import dev.turboism.sdk.cubism.model.ArtMeshTextureInput;
+import dev.turboism.sdk.cubism.model.AtlasTexture;
+import dev.turboism.sdk.cubism.model.ModelImageGroup;
 import dev.turboism.sdk.cubism.model.ModelTextures;
+import dev.turboism.sdk.cubism.model.RawTexture;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -257,6 +263,191 @@ class EditorTextureInputObservationTest {
             assertFalse(f.document.dirty, "no dirty mark");
             assertTrue(f.mutationOrder.isEmpty(), "no mutation callbacks");
         });
+    }
+
+    @Test
+    void batchObservationScansEachHostCollectionOnceForLargeModel() throws Exception {
+        onEdt(f -> {
+            final int imageCount = 150;
+            final int atlasCount = 4;
+            final int meshCount = 600;
+
+            final var group = new EditorTextureRegistrationFixture.ImageGroup("bulk");
+            final List<EditorTextureRegistrationFixture.ModelImage> images = new ArrayList<>(imageCount);
+            for (int i = 0; i < imageCount; i++) {
+                final var img = new EditorTextureRegistrationFixture.ModelImage(
+                        f.source, "img-" + i, new EditorTextureRegistrationFixture.Guid("img-" + i));
+                group.images.add(img);
+                images.add(img);
+            }
+            f.manager.modelImageGroups.add(group);
+
+            for (int i = 0; i < atlasCount; i++) {
+                f.manager.textureAtlases.add(new EditorTextureRegistrationFixture.Atlas(
+                        new EditorTextureRegistrationFixture.Guid("atlas-" + i)));
+            }
+
+            final List<ArtMeshId> targets = new ArrayList<>(meshCount);
+            for (int i = 0; i < meshCount; i++) {
+                final var mesh = new EditorTextureRegistrationFixture.MeshSource(f.source, "bulk-mesh-" + i);
+                if (i % 3 == 0) {
+                    final var ext = new EditorTextureRegistrationFixture.Ext(mesh);
+                    ext.setCurrent(new EditorTextureRegistrationFixture.Input(ext, images.get(i % imageCount)));
+                    mesh.extensions.add(ext);
+                } else if (i % 3 == 1) {
+                    final var ext = new EditorTextureRegistrationFixture.Ext(mesh);
+                    ext.setCurrent(new EditorTextureRegistrationFixture.AtlasInput(
+                            new EditorTextureRegistrationFixture.Guid("atlas-" + (i % atlasCount))));
+                    mesh.extensions.add(ext);
+                }
+                f.source.extraMeshes.add(mesh);
+                targets.add(new ArtMeshId("bulk-mesh-" + i));
+            }
+            // Also include duplicate target entries to verify deduplication in encounter order
+            targets.add(new ArtMeshId("bulk-mesh-0"));
+
+            final var textures = f.textures();
+            f.source.allArtMeshesReads = 0;
+            f.manager.allModelImagesReads = 0;
+            f.manager.textureAtlasesReads = 0;
+
+            final Map<ArtMeshId, Optional<ArtMeshTextureInput>> observed = textures.textureInputs(targets);
+
+            assertEquals(meshCount, observed.size());
+            assertEquals(1, f.source.allArtMeshesReads, "ALL_ART_MESHES must be scanned once");
+            assertEquals(1, f.manager.allModelImagesReads, "ALL_MODEL_IMAGES must be scanned once");
+            assertEquals(1, f.manager.textureAtlasesReads, "TEXTURE_ATLASES must be scanned once");
+
+            for (int i = 0; i < meshCount; i++) {
+                final ArtMeshId id = new ArtMeshId("bulk-mesh-" + i);
+                final Optional<ArtMeshTextureInput> entry = observed.get(id);
+                assertNotNull(entry);
+                if (i % 3 == 0) {
+                    assertTrue(entry.isPresent());
+                    assertEquals(
+                            ArtMeshTextureInput.Kind.MODEL_IMAGE, entry.get().kind());
+                    assertEquals(
+                            new ModelImageId("img-" + (i % imageCount)),
+                            entry.get().modelImageId().orElseThrow());
+                } else if (i % 3 == 1) {
+                    assertTrue(entry.isPresent());
+                    assertEquals(
+                            ArtMeshTextureInput.Kind.TEXTURE_ATLAS_REGION,
+                            entry.get().kind());
+                    assertEquals(
+                            new TextureAtlasId("atlas-" + (i % atlasCount)),
+                            entry.get().textureAtlasId().orElseThrow());
+                } else {
+                    assertTrue(entry.isEmpty());
+                }
+            }
+        });
+    }
+
+    @Test
+    void batchObservationPreservesFailClosedSemantics() throws Exception {
+        onEdt(f -> {
+            bindImage(f, "image-1");
+            assertEquals(Map.of(), f.textures().textureInputs(List.of()));
+            assertThrows(
+                    NoSuchElementException.class,
+                    () -> f.textures().textureInputs(List.of(MESH, new ArtMeshId("absent"))));
+        });
+        onEdt(f -> {
+            bindImage(f, "image-1");
+            f.source.extraMeshes.add(new EditorTextureRegistrationFixture.MeshSource(f.source, "mesh"));
+            assertThrows(IllegalStateException.class, () -> f.textures().textureInputs(List.of(MESH)));
+        });
+        onEdt(f -> {
+            bindImage(f, "image-1");
+            f.source.invalidMeshElements.add("not-a-mesh");
+            assertThrows(IllegalStateException.class, () -> f.textures().textureInputs(List.of(MESH)));
+        });
+        onEdt(f -> {
+            bindImage(f, "image-1");
+            f.manager.invalidModelImages.add("not-a-model-image");
+            assertThrows(IllegalStateException.class, () -> f.textures().textureInputs(List.of(MESH)));
+        });
+        onEdt(f -> {
+            f.manager.textureAtlases.add(
+                    new EditorTextureRegistrationFixture.Atlas(new EditorTextureRegistrationFixture.Guid("atlas-1")));
+            f.manager.invalidTextureAtlases.add("not-an-atlas");
+            final var extension = new EditorTextureRegistrationFixture.Ext(f.meshSource);
+            extension.setCurrent(new EditorTextureRegistrationFixture.AtlasInput(
+                    new EditorTextureRegistrationFixture.Guid("atlas-1")));
+            f.meshSource.extensions.add(extension);
+            assertThrows(IllegalStateException.class, () -> f.textures().textureInputs(List.of(MESH)));
+        });
+    }
+
+    @Test
+    void customModelTexturesImplementationInheritsDefaultTextureInputs() {
+        final AtomicInteger singleCalls = new AtomicInteger();
+        final ModelTextures custom = new ModelTextures() {
+            @Override
+            public List<RawTexture> rawImages() {
+                return List.of();
+            }
+
+            @Override
+            public List<ModelImageGroup> modelImageGroups() {
+                return List.of();
+            }
+
+            @Override
+            public List<AtlasTexture> textureAtlases() {
+                return List.of();
+            }
+
+            @Override
+            public void addModelImageGroup(final String name) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public void removeModelImage(final ModelImageId id) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public TextureAtlasId addTextureAtlas(final String name, final int widthPixels, final int heightPixels) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public void removeTextureAtlas(final TextureAtlasId id) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public void removeRawImage(final dev.turboism.sdk.cubism.id.RawImageId id) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public Optional<ArtMeshTextureInput> textureInput(final ArtMeshId target) {
+                singleCalls.incrementAndGet();
+                return Optional.of(new ArtMeshTextureInput(
+                        target,
+                        new ModelId("custom"),
+                        1L,
+                        ArtMeshTextureInput.Kind.MODEL_IMAGE,
+                        Optional.of(new ModelImageId("img-" + target.value())),
+                        Optional.empty()));
+            }
+        };
+
+        final ArtMeshId m1 = new ArtMeshId("m1");
+        final ArtMeshId m2 = new ArtMeshId("m2");
+        final Map<ArtMeshId, Optional<ArtMeshTextureInput>> result = custom.textureInputs(List.of(m1, m2, m1));
+        assertEquals(2, singleCalls.get(), "default method must deduplicate repeated targets");
+        assertEquals(List.of(m1, m2), List.copyOf(result.keySet()));
+        assertEquals(
+                new ModelImageId("img-m1"),
+                result.get(m1).orElseThrow().modelImageId().orElseThrow());
+        assertEquals(
+                new ModelImageId("img-m2"),
+                result.get(m2).orElseThrow().modelImageId().orElseThrow());
     }
 
     private static EditorTextureRegistrationFixture.ModelImage bindImage(

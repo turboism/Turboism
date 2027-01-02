@@ -283,9 +283,16 @@ history.property.parameter-guid
 history.property.parameter-set
 history.property.parent-group-guid
 history.property.parts-edit-color
+history.property.physics-angle-normalization
+history.property.physics-enabled
+history.property.physics-inputs
+history.property.physics-outputs
+history.property.physics-position-normalization
 history.property.physics-preset
 history.property.physics-settings
 history.property.physics-settings-set
+history.property.physics-total-angle
+history.property.physics-vertices
 history.property.previous-frame-pos
 history.property.quad-transform
 history.property.raw-image
@@ -688,6 +695,7 @@ history.value.paint.texture
 history.value.param-count
 history.value.parameter-binding.keys
 history.value.parameter-keys.summary
+history.value.physics.normalization-range
 history.value.physics.preset-summary
 history.value.physics.settings-set-summary
 history.value.point-weight

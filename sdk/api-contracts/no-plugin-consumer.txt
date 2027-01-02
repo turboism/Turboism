@@ -68,7 +68,6 @@ dev.turboism.sdk.cubism.edit.ParameterKeyOps
 dev.turboism.sdk.cubism.edit.ParameterStructureOps
 dev.turboism.sdk.cubism.edit.PartObjectOps
 dev.turboism.sdk.cubism.edit.SelectionOps
-dev.turboism.sdk.cubism.event.AnimationParameterBookmarkLifecycleEvent
 dev.turboism.sdk.cubism.event.AnimationParameterGroupLifecycleEvent
 dev.turboism.sdk.cubism.modeling.ArtMeshMirrorLifecycleEvent
 dev.turboism.sdk.cubism.event.CubismOperationEvent
@@ -86,13 +85,13 @@ dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent
 dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent
 dev.turboism.sdk.cubism.modeling.ModelingGuideLifecycleEvent
 dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent
+dev.turboism.sdk.cubism.event.ParameterControllerLifecycleEvent
 dev.turboism.sdk.cubism.event.PartOpacityEvent
 dev.turboism.sdk.cubism.event.PhysicsBakeLifecycleEvent
 dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent
 dev.turboism.sdk.cubism.event.PsdTextureReplaceLifecycleEvent
 dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent
 dev.turboism.sdk.cubism.event.RotationDeformerFormEvent
-dev.turboism.sdk.cubism.event.ShapeCopyPasteLifecycleEvent
 dev.turboism.sdk.cubism.event.TemporaryDeformLifecycleEvent
 dev.turboism.sdk.cubism.event.WarpDeformerGridEvent
 dev.turboism.sdk.cubism.modeling.ImportLifecycleEvent
@@ -190,8 +189,6 @@ dev.turboism.sdk.task.TaskRunOutcome
 dev.turboism.sdk.task.TaskRunOutcomeStatus
 dev.turboism.sdk.task.TaskSubmissionStatus
 dev.turboism.sdk.ui.CanvasHintPosition
-dev.turboism.sdk.ui.ChoiceDialogAction
-dev.turboism.sdk.ui.ChoiceDialogDetailRow
 dev.turboism.sdk.ui.ChoiceDialogRefresher
 dev.turboism.sdk.ui.ChoiceDialogResultListener
 dev.turboism.sdk.ui.ColorPickerResultListener

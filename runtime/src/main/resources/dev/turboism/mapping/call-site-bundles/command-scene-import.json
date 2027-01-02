@@ -36,14 +36,94 @@
       "alias": "cubism.editor-command.file.animation-content.update-last-modified",
       "optional": true
     },
+    "animationFileResolverCompanion": {
+      "kind": "staticField",
+      "alias": "cubism.editor-command.file.animation.file-resolver.companion",
+      "optional": true
+    },
+    "animationFileResolverCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-command.file.animation.file-resolver.create",
+      "optional": true
+    },
+    "animationFileResolverKey": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.animation.file-resolver.key",
+      "optional": true
+    },
+    "animationFileResolverSetCurrentFile": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.animation.file-resolver.set-current-file",
+      "optional": true
+    },
+    "animationFileResolverSetInteractive": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.animation.file-resolver.set-interactive",
+      "optional": true
+    },
+    "animationFileResolverSetSavedFile": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.animation.file-resolver.set-saved-file",
+      "optional": true
+    },
+    "animationFileResolverSetSkipAll": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.animation.file-resolver.set-skip-all",
+      "optional": true
+    },
+    "animationResourceManager": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.animation.resource-manager",
+      "optional": true
+    },
     "animationScenes": {
       "kind": "method",
       "alias": "cubism.editor-command.file.animation.scenes",
       "optional": true
     },
+    "animationSetup": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.animation.setup",
+      "optional": true
+    },
+    "animationVerifyDefault": {
+      "kind": "staticMethod",
+      "alias": "cubism.editor-command.file.animation.verify-default",
+      "optional": true
+    },
+    "archiveFormatInstance": {
+      "kind": "staticField",
+      "alias": "cubism.editor-command.file.part-package.archive-format-instance",
+      "optional": true
+    },
+    "archiveFormatTagMainXml": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.archive-format-tag-main-xml",
+      "optional": true
+    },
+    "archiveReaderClose": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.archive-reader-close",
+      "optional": true
+    },
+    "archiveReaderCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-command.file.part-package.archive-reader-create",
+      "optional": true
+    },
+    "archiveReaderFirstByTag": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.archive-reader-first-by-tag",
+      "optional": true
+    },
     "completePackUpdateManager": {
       "kind": "method",
       "alias": "cubism.editor-command.file.complete-pack.update-manager",
+      "optional": true
+    },
+    "constantsInstance": {
+      "kind": "staticField",
+      "alias": "cubism.editor-command.file.part-package.constants-instance",
       "optional": true
     },
     "copyParamCreate": {
@@ -59,6 +139,11 @@
     "copyParamModeNewGuid": {
       "kind": "staticField",
       "alias": "cubism.editor-command.file.copy-param.mode-new-guid",
+      "optional": true
+    },
+    "formatVersion": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.format-version",
       "optional": true
     },
     "groupUndoAddEdit": {
@@ -79,6 +164,31 @@
     "importSceneRebindResources": {
       "kind": "method",
       "alias": "cubism.editor-command.file.import-scene.rebind-resources",
+      "optional": true
+    },
+    "resourceGroupAddEntry": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.resource-group.add-entry",
+      "optional": true
+    },
+    "resourceGroupChildren": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.resource-group.children",
+      "optional": true
+    },
+    "resourceGroupRemove": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.resource-group.remove",
+      "optional": true
+    },
+    "resourceManagerRootGroup": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.resource-manager.root-group",
+      "optional": true
+    },
+    "resourceManagerUpdateMap": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.resource-manager.update-map",
       "optional": true
     },
     "sceneDocEditMode": {
@@ -124,6 +234,16 @@
     "sceneSourceTag": {
       "kind": "method",
       "alias": "cubism.editor-command.file.scene-source.tag",
+      "optional": true
+    },
+    "serializeDefInstance": {
+      "kind": "staticField",
+      "alias": "cubism.editor-command.file.part-package.serialize-def-instance",
+      "optional": true
+    },
+    "serializeDefVersionKey": {
+      "kind": "method",
+      "alias": "cubism.editor-command.file.part-package.serialize-def-version-key",
       "optional": true
     },
     "serializeGetXmlFromFile": {
