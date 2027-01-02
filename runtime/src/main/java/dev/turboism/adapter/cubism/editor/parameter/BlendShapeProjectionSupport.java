@@ -33,19 +33,19 @@ abstract class BlendShapeProjectionSupport extends BlendShapeHostSupport {
     record TargetKeyContext(
             MetadataRead beforeRead, MetadataSnapshot before, String paramGuid, String targetGuid, float key) {}
 
-    /** Per-call parameter lookup index; never retained across EDT writes. */
-    final class ParameterIndex {
+    /** Parameter lookup index; shared across calls within an active ReadScope and cleared on write. */
+    static final class ParameterIndex {
         private Map<Object, ParameterId> idByGuid;
         private Map<ParameterId, Object> sourceById;
 
-        private void ensureLoaded() {
+        private void ensureLoaded(final BlendShapeHostSupport host) {
             if (idByGuid != null) return;
             var ids = new HashMap<Object, ParameterId>();
             var sources = new HashMap<ParameterId, Object>();
-            for (Object p : list(call(PARAMETER_LIST, call(PARAMETERS, model)))) {
-                Object definition = call(PARAMETER_SOURCE, p);
-                Object guid = call(PARAMETER_GUID, definition);
-                ParameterId id = new ParameterId(text(call(ID, call(PARAMETER_ID, definition))));
+            for (Object p : list(host.call(PARAMETER_LIST, host.call(PARAMETERS, host.model)))) {
+                Object definition = host.call(PARAMETER_SOURCE, p);
+                Object guid = host.call(PARAMETER_GUID, definition);
+                ParameterId id = new ParameterId(text(host.call(ID, host.call(PARAMETER_ID, definition))));
                 ids.putIfAbsent(guid, id);
                 sources.putIfAbsent(id, definition);
             }
@@ -53,24 +53,32 @@ abstract class BlendShapeProjectionSupport extends BlendShapeHostSupport {
             this.sourceById = sources;
         }
 
-        ParameterId id(Object guid) {
-            ensureLoaded();
+        ParameterId id(final BlendShapeHostSupport host, final Object guid) {
+            ensureLoaded(host);
             ParameterId id = idByGuid.get(guid);
             if (id == null) throw new NoSuchElementException();
             return id;
         }
 
-        ParameterId findId(Object guid) {
-            ensureLoaded();
+        ParameterId findId(final BlendShapeHostSupport host, final Object guid) {
+            ensureLoaded(host);
             return idByGuid.get(guid);
         }
 
-        Object source(ParameterId id) {
-            ensureLoaded();
+        Object source(final BlendShapeHostSupport host, final ParameterId id) {
+            ensureLoaded(host);
             Object definition = sourceById.get(id);
             if (definition == null) throw new NoSuchElementException();
             return definition;
         }
+    }
+
+    ParameterIndex parameterIndex() {
+        final EditorObjectReadCore.ReadSnapshotState scope = readSnapshot == null ? null : readSnapshot.get();
+        if (scope != null) {
+            return scope.cached(ParameterIndex.class, ParameterIndex::new);
+        }
+        return new ParameterIndex();
     }
 
     void dispatchForTargetKey(float key, Consumer<TargetKeyContext> action) {
@@ -239,7 +247,7 @@ abstract class BlendShapeProjectionSupport extends BlendShapeHostSupport {
                 (baseMap, parameterIndex) -> {
                     var nativeEntries = new ArrayList<Object>(desired.size());
                     for (Map.Entry<ParameterId, Float> entry : desired.entrySet()) {
-                        Object paramSource = parameterIndex.source(entry.getKey());
+                        Object paramSource = parameterIndex.source(this, entry.getKey());
                         float val = entry.getValue();
                         if (val < number(call(MINIMUM, paramSource)) || val > number(call(MAXIMUM, paramSource))) {
                             throw invalid("Edit base parameter value " + val + " outside range for "
@@ -305,7 +313,7 @@ abstract class BlendShapeProjectionSupport extends BlendShapeHostSupport {
             var nativeParameters = new ArrayList<Object>(input.size());
             for (WeightLimit limit : input) {
                 if (!seen.add(limit) || limit.parameterId().equals(parameterId)) throw invalid();
-                Object constraint = parameterIndex.source(limit.parameterId());
+                Object constraint = parameterIndex.source(this, limit.parameterId());
                 if (limit.key() < number(call(MINIMUM, constraint)) || limit.key() > number(call(MAXIMUM, constraint)))
                     throw invalid();
                 nativeParameters.add(call(PARAMETER_GUID, constraint));
@@ -417,7 +425,7 @@ abstract class BlendShapeProjectionSupport extends BlendShapeHostSupport {
             if (guidObj == null) {
                 continue;
             }
-            ParameterId id = parameterIndex.findId(guidObj);
+            ParameterId id = parameterIndex.findId(this, guidObj);
             if (id != null && valueObj instanceof Number n && Float.isFinite(n.floatValue())) {
                 result.put(id, n.floatValue());
             }

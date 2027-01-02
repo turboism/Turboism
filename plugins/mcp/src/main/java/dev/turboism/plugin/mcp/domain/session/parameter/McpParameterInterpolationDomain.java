@@ -197,15 +197,15 @@ public final class McpParameterInterpolationDomain {
         final Map<String, Integer> blendKeyCountsByGuid = new LinkedHashMap<>();
         if (!blendParams.isEmpty()) {
             try {
-                final BlendShapeOperations.Snapshot shared = model.parameterBindings(
+                final BlendShapeOperations.Metadata shared = model.parameterBindings(
                                 blendParams.get(0).id())
                         .blendShapes(target)
-                        .snapshot();
-                for (BlendShapeOperations.Key key : shared.keys()) {
+                        .metadata();
+                for (BlendShapeOperations.KeyMetadata key : shared.keys()) {
                     blendKeyCountsByGuid.merge(key.parameterGuid(), 1, Integer::sum);
                 }
             } catch (RuntimeException ignored) {
-                // BlendShape snapshot may be unavailable on targets or mocks without morph support.
+                // BlendShape metadata may be unavailable on targets or mocks without morph support.
             }
         }
         final Map<ParameterId, ParameterBinding> ordinaryBindingsByParamId = new LinkedHashMap<>();

@@ -17,6 +17,30 @@ public interface BlendShapeOperations {
     Snapshot snapshot();
 
     /**
+     * Returns structural blend-shape metadata (source GUID, base form GUID, bound nonzero key
+     * metadata, and this parameter's weight limits) without decoding keyform vertex geometry.
+     *
+     * @return the lightweight blend-shape metadata
+     */
+    default Metadata metadata() {
+        final Snapshot snap = snapshot();
+        final List<KeyMetadata> keyMeta = snap.keys().stream()
+                .map(k -> new KeyMetadata(k.parameterGuid(), k.value(), k.form().formGuid()))
+                .toList();
+        return new Metadata(snap.sourceGuid(), snap.base().formGuid(), keyMeta, snap.weightLimits());
+    }
+
+    /**
+     * Returns this morph parameter's weight constraints without decoding keyform geometry or
+     * scanning keyform lists.
+     *
+     * @return the weight limits
+     */
+    default List<WeightLimit> weightLimits() {
+        return snapshot().weightLimits();
+    }
+
+    /**
      * Creates absent nonzero keys. The implicit zero key must occur exactly once in the request.
      *
      * @param keys the keys
@@ -447,6 +471,64 @@ public interface BlendShapeOperations {
             keys = List.copyOf(keys);
             weightLimits = List.copyOf(weightLimits);
             if (sourceGuid.isBlank()) throw new IllegalArgumentException(BLANK_SOURCE_IDENTITY);
+        }
+    }
+
+    /**
+     * Lightweight nonzero morph target key metadata without decoded vertex geometry.
+     *
+     * @param parameterGuid the parameter guid
+     * @param value the nonzero key value
+     * @param formGuid the native form guid
+     */
+    record KeyMetadata(String parameterGuid, float value, String formGuid) {
+        private static final String INVALID_MORPH_IDENTITY_OR_KEY = "Invalid morph identity or key.";
+        private static final String BLANK_FORM_IDENTITY = "Blank form identity.";
+        private static final float BASE_KEY = 0f;
+
+        /**
+         * Creates a new {@code KeyMetadata} instance.
+         *
+         * @param parameterGuid the parameter guid
+         * @param value the nonzero key value
+         * @param formGuid the native form guid
+         */
+        public KeyMetadata {
+            Objects.requireNonNull(parameterGuid);
+            Objects.requireNonNull(formGuid);
+            if (parameterGuid.isBlank() || !Float.isFinite(value) || value == BASE_KEY)
+                throw new IllegalArgumentException(INVALID_MORPH_IDENTITY_OR_KEY);
+            if (formGuid.isBlank()) throw new IllegalArgumentException(BLANK_FORM_IDENTITY);
+        }
+    }
+
+    /**
+     * Detached structural blend-shape metadata without decoded keyform vertex geometry.
+     *
+     * @param sourceGuid the source guid
+     * @param baseFormGuid the ordinary base form guid
+     * @param keys the bound nonzero key metadata entries
+     * @param weightLimits this parameter's weight constraints
+     */
+    record Metadata(String sourceGuid, String baseFormGuid, List<KeyMetadata> keys, List<WeightLimit> weightLimits) {
+        private static final String BLANK_SOURCE_IDENTITY = "Blank source identity.";
+        private static final String BLANK_FORM_IDENTITY = "Blank form identity.";
+
+        /**
+         * Creates a new {@code Metadata} instance.
+         *
+         * @param sourceGuid the source guid
+         * @param baseFormGuid the ordinary base form guid
+         * @param keys the bound nonzero key metadata entries
+         * @param weightLimits this parameter's weight constraints
+         */
+        public Metadata {
+            Objects.requireNonNull(sourceGuid);
+            Objects.requireNonNull(baseFormGuid);
+            keys = List.copyOf(keys);
+            weightLimits = List.copyOf(weightLimits);
+            if (sourceGuid.isBlank()) throw new IllegalArgumentException(BLANK_SOURCE_IDENTITY);
+            if (baseFormGuid.isBlank()) throw new IllegalArgumentException(BLANK_FORM_IDENTITY);
         }
     }
 }
