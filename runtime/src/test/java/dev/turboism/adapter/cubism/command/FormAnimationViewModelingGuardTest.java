@@ -137,9 +137,13 @@ final class FormAnimationViewModelingGuardTest {
                     base.document.dirty,
                     "FormAnimationView rejection must not mark document dirty for " + request.commandId());
             assertEquals(
-                    null,
-                    host.lastAxis,
+                    0,
+                    host.reflectionApplyCalls,
                     "FormAnimationView rejection must not invoke reflection for " + request.commandId());
+            assertEquals(
+                    0,
+                    host.legacyReflectCalls,
+                    "FormAnimationView rejection must not invoke legacy dialog reflect for " + request.commandId());
 
             // Restoring standard ModelingView executes the exact same request cleanly, proving the
             // failure above came from the FormAnimationView guard rather than an earlier precondition.

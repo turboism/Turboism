@@ -408,6 +408,7 @@ public final class VerifiedEditorEditSessionHost implements EditorEditSessionHos
                                 case "cubism.editor-model.app-controller.main-frame" -> h.appControllerMainFrame();
                                 case "cubism.editor-model.app-controller.update-manager" ->
                                     h.appControllerUpdateManager();
+                                case "cubism.editor-model.art-mesh-form.positions" -> h.artMeshFormPositions();
                                 case "cubism.editor-model.art-mesh-source.alpha-composition" ->
                                     h.artMeshSourceAlphaComposition();
                                 case "cubism.editor-model.art-mesh-source.clip-guid-list" ->
@@ -580,6 +581,8 @@ public final class VerifiedEditorEditSessionHost implements EditorEditSessionHos
                                     h.parameterControllableHandlerChangeTargetDeformerGuid();
                                 case "cubism.editor-model.parameter-controllable-handler.create-undo-for-all-edit" ->
                                     h.parameterControllableHandlerCreateUndoForAllEdit();
+                                case "cubism.editor-model.parameter-controllable-source.add-extension" ->
+                                    h.parameterControllableSourceAddExtension();
                                 case "cubism.editor-model.parameter-controllable-source.extensions" ->
                                     h.parameterControllableSourceExtensions();
                                 case "cubism.editor-model.parameter-controllable-source.guid" ->
@@ -800,6 +803,8 @@ public final class VerifiedEditorEditSessionHost implements EditorEditSessionHos
                                 case "cubism.editor-model.rotation-form.create" -> h.rotationFormCreate();
                                 case "cubism.editor-model.rotation-source.create" -> h.rotationSourceCreate();
                                 case "cubism.editor-model.simple-undo.create" -> h.simpleUndoCreate();
+                                case "cubism.editor-model.warp-bezier-extension.create" ->
+                                    h.warpBezierExtensionCreate();
                                 case "cubism.editor-model.warp-form.create" -> h.warpFormCreate();
                                 case "cubism.editor-model.warp-source.create" -> h.warpSourceCreate();
                                 default ->
