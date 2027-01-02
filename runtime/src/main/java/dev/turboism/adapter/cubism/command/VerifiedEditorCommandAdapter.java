@@ -834,30 +834,27 @@ public final class VerifiedEditorCommandAdapter
             if (operations == null) {
                 return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.commandId());
             }
-            if (command.command() == EditorFileCommand.REIMPORT_PSD
-                    || command.command() == EditorFileCommand.IMPORT_MOTION
-                    || command.command() == EditorFileCommand.EXPORT_MODEL_PART_PACKAGE
-                    || command.command() == EditorFileCommand.IMPORT_MODEL_PART_PACKAGE
-                    || command.command() == EditorFileCommand.EXPORT_PNG_SEQUENCE
-                    || command.command() == EditorFileCommand.EXPORT_ANIMATED_GIF
-                    || command.command() == EditorFileCommand.EXPORT_EMBEDDED_MODEL) {
-                // These commands keep I/O and encoding off-EDT, bracketing only host access via EdtDispatch.
-                return operations.execute(command);
-            }
-            if (command.command() == EditorFileCommand.EXPORT_VIDEO) {
-                final VerifiedEditorFileCommandOperations.VideoRenderStaging staging =
-                        operations.renderVideoFramesOnEdt(command);
-                if (staging.immediateResult() != null) {
-                    return staging.immediateResult();
+            return switch (command.command()) {
+                case REIMPORT_PSD,
+                        IMPORT_MOTION,
+                        EXPORT_MODEL_PART_PACKAGE,
+                        IMPORT_MODEL_PART_PACKAGE,
+                        EXPORT_PNG_SEQUENCE,
+                        EXPORT_ANIMATED_GIF,
+                        EXPORT_EMBEDDED_MODEL -> operations.execute(command);
+                case EXPORT_VIDEO -> {
+                    final VerifiedEditorFileCommandOperations.VideoRenderStaging staging =
+                            operations.renderVideoFramesOnEdt(command);
+                    yield staging.immediateResult() != null
+                            ? staging.immediateResult()
+                            : operations.encodeRenderedVideoOffEdt(command, staging);
                 }
-                return operations.encodeRenderedVideoOffEdt(command, staging);
-            }
-            if (command.command() == EditorFileCommand.EXPORT_COLLECTED_ANIMATION) {
-                return executeCollectedAnimation(
-                        () -> operations.prepareCollectedAnimationOnEdt(command),
-                        staging -> operations.exportCollectedAnimationOffEdt(command, staging));
-            }
-            return onEdt(() -> operations.execute(command));
+                case EXPORT_COLLECTED_ANIMATION ->
+                    executeCollectedAnimation(
+                            () -> operations.prepareCollectedAnimationOnEdt(command),
+                            staging -> operations.exportCollectedAnimationOffEdt(command, staging));
+                default -> onEdt(() -> operations.execute(command));
+            };
         } catch (RuntimeException exception) {
             reportFailure(command.commandId(), exception);
             return new EditorCommandResult(EditorCommandResult.Status.FAILED, command.commandId());

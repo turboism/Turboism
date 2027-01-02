@@ -109,19 +109,41 @@ public final class BatchMediaExportCoordinator {
         void renderAndWritePng(Object renderCtx, Object frameTime, Path frameFile, int quality) throws IOException;
     }
 
+    /** Single-scene animated GIF export callback. */
+    @FunctionalInterface
+    public interface SingleGifExporter {
+        boolean exportSingleGif(
+                Object sceneDoc, SceneBounds bounds, Path outputPath, EditorAnimatedGifExportOptions options);
+    }
+
     /** Callbacks for exporting animated GIFs across multiple scenes. */
     public interface GifBatchCallbacks extends BoundsResolver {
         /**
-         * Invokes the native GIF exporter for a single scene.
+         * Exports a single scene as an animated GIF.
          *
          * @param sceneDoc host {@code CSceneDocument}
          * @param bounds resolved export bounds
          * @param outputPath validated destination GIF path
          * @param options animated GIF export options
-         * @return {@code true} if the native exporter succeeded
+         * @return {@code true} if export succeeded
          */
         boolean exportSingleGif(
                 Object sceneDoc, SceneBounds bounds, Path outputPath, EditorAnimatedGifExportOptions options);
+
+        static GifBatchCallbacks of(final BoundsResolver resolver, final SingleGifExporter exporter) {
+            return new GifBatchCallbacks() {
+                @Override
+                public SceneBounds resolveBounds(Object doc, int w, int h, double fps, int s, int e) {
+                    return resolver.resolveBounds(doc, w, h, fps, s, e);
+                }
+
+                @Override
+                public boolean exportSingleGif(
+                        Object doc, SceneBounds bounds, Path out, EditorAnimatedGifExportOptions opts) {
+                    return exporter.exportSingleGif(doc, bounds, out, opts);
+                }
+            };
+        }
     }
 
     /**

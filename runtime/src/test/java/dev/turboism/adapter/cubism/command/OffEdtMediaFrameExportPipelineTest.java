@@ -384,6 +384,8 @@ final class OffEdtMediaFrameExportPipelineTest {
             MediaFrameExportPipeline.class,
             AnimatedGifExportPipeline.class,
             Gif89aCodec.class,
+            Class.forName("dev.turboism.adapter.cubism.command.export.Gif89aLzwEncoder"),
+            Class.forName("dev.turboism.adapter.cubism.command.export.AnimatedGifExportCoordinator"),
             BatchMediaExportCoordinator.class,
             VerifiedMediaExportCommandExecutor.class
         };

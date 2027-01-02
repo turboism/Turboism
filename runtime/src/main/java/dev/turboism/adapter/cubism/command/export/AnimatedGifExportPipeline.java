@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.command.export;
 
+import dev.turboism.core.io.AtomicMoves;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.sdk.cubism.command.EditorAnimatedGifExportOptions;
@@ -8,10 +9,8 @@ import java.io.IOException;
 import java.io.InterruptedIOException;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -556,11 +555,11 @@ public final class AnimatedGifExportPipeline {
     }
 
     private static void moveAtomically(final Path tempFile, final Path outputPath) throws IOException {
-        try {
-            Files.move(tempFile, outputPath, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        } catch (AtomicMoveNotSupportedException unsupported) {
-            Files.move(tempFile, outputPath, StandardCopyOption.REPLACE_EXISTING);
-        }
+        AtomicMoves.move(
+                tempFile,
+                outputPath,
+                AtomicMoves.Atomicity.FALLBACK_NON_ATOMIC,
+                AtomicMoves.ExistingTarget.REPLACE_EXISTING);
     }
 
     /** Event-driven active-worker drain gate using lock/condition signaling (zero polling). */
