@@ -1,9 +1,12 @@
 package dev.turboism.adapter.cubism.editor.bridge;
 
+import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
+import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
 import dev.turboism.sdk.cubism.event.ParameterControllerLifecycleEvent.Operation;
 import dev.turboism.sdk.cubism.event.ParameterControllerLifecycleEvent.ScopeKind;
 import dev.turboism.sdk.cubism.model.ParameterControllers;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
 
@@ -372,5 +375,365 @@ public final class ParameterControllerLifecycleDispatch {
                 Optional.of(order.size()),
                 label,
                 action);
+    }
+
+    static void dispatchUpsertController(
+            final ParameterControllerWriteDispatchSupport support,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final ParameterControllers.ControllerSpec spec) {
+        support.crudAndOrderOps().validateUpsertControllerArgs(support.resolver, authoringRuntime, spec);
+        upsertController(
+                support.lifecycleEvents(),
+                identity,
+                ScopeKind.MODEL,
+                identity,
+                spec,
+                ParameterControllerAliases.UPSERT_WRITE_LABEL,
+                () -> support.dispatchForModel(
+                        ParameterControllerAliases.UPSERT_WRITE_LABEL,
+                        modelGuard,
+                        identity,
+                        modelSource,
+                        model,
+                        st -> support.upsertControllerOnEdt(
+                                modelGuard, authoringRuntime, identity, st.scene(), st.track(), model, spec)));
+    }
+
+    static void dispatchUpsertControllerForTrack(
+            final ParameterControllerWriteDispatchSupport support,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final String trackGuid,
+            final Object scene,
+            final Object track,
+            final Object model,
+            final ParameterControllers.ControllerSpec spec) {
+        Objects.requireNonNull(scene, "scene");
+        Objects.requireNonNull(track, "track");
+        support.crudAndOrderOps().validateUpsertControllerArgs(support.resolver, authoringRuntime, spec);
+        upsertController(
+                support.lifecycleEvents(),
+                identity,
+                ScopeKind.ANIMATION_TRACK,
+                trackGuid,
+                spec,
+                ParameterControllerAliases.UPSERT_WRITE_LABEL,
+                () -> support.dispatchForTarget(
+                        ParameterControllerAliases.UPSERT_WRITE_LABEL,
+                        modelGuard,
+                        identity,
+                        model,
+                        () -> support.upsertControllerOnEdt(
+                                modelGuard, authoringRuntime, identity, scene, track, model, spec)));
+    }
+
+    static void dispatchRemoveController(
+            final ParameterControllerWriteDispatchSupport support,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final String markerId) {
+        support.crudAndOrderOps().validateRemoveControllerArgs(markerId, authoringRuntime);
+        removeController(
+                support.lifecycleEvents(),
+                identity,
+                ScopeKind.MODEL,
+                identity,
+                markerId,
+                ParameterControllerAliases.REMOVE_WRITE_LABEL,
+                () -> support.dispatchVoidForModel(
+                        ParameterControllerAliases.REMOVE_WRITE_LABEL,
+                        modelGuard,
+                        identity,
+                        modelSource,
+                        model,
+                        st -> support.removeControllerOnEdt(
+                                modelGuard, authoringRuntime, identity, st.scene(), st.track(), model, markerId)));
+    }
+
+    static void dispatchRemoveControllerForTrack(
+            final ParameterControllerWriteDispatchSupport support,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final String trackGuid,
+            final Object scene,
+            final Object track,
+            final Object model,
+            final String markerId) {
+        Objects.requireNonNull(scene, "scene");
+        Objects.requireNonNull(track, "track");
+        support.crudAndOrderOps().validateRemoveControllerArgs(markerId, authoringRuntime);
+        removeController(
+                support.lifecycleEvents(),
+                identity,
+                ScopeKind.ANIMATION_TRACK,
+                trackGuid,
+                markerId,
+                ParameterControllerAliases.REMOVE_WRITE_LABEL,
+                () -> support.dispatchVoidForTarget(
+                        ParameterControllerAliases.REMOVE_WRITE_LABEL,
+                        modelGuard,
+                        identity,
+                        model,
+                        () -> support.removeControllerOnEdt(
+                                modelGuard, authoringRuntime, identity, scene, track, model, markerId)));
+    }
+
+    static String dispatchConvertToLineController(
+            final ParameterControllerWriteDispatchSupport support,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final String startControllerGuid,
+            final String endControllerGuid) {
+        support.lineOps().validateConvertToLineArgs(startControllerGuid, endControllerGuid, authoringRuntime);
+        return convertToLineController(
+                support.lifecycleEvents(),
+                identity,
+                ScopeKind.MODEL,
+                identity,
+                startControllerGuid,
+                endControllerGuid,
+                ParameterControllerAliases.CONVERT_LINE_WRITE_LABEL,
+                () -> support.dispatchForModel(
+                        ParameterControllerAliases.CONVERT_LINE_WRITE_LABEL,
+                        modelGuard,
+                        identity,
+                        modelSource,
+                        model,
+                        st -> support.convertToLineControllerOnEdt(
+                                modelGuard,
+                                authoringRuntime,
+                                identity,
+                                st.scene(),
+                                st.track(),
+                                model,
+                                startControllerGuid,
+                                endControllerGuid)));
+    }
+
+    static String dispatchConvertToLineControllerForTrack(
+            final ParameterControllerWriteDispatchSupport support,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final String trackGuid,
+            final Object scene,
+            final Object track,
+            final Object model,
+            final String startControllerGuid,
+            final String endControllerGuid) {
+        Objects.requireNonNull(scene, "scene");
+        Objects.requireNonNull(track, "track");
+        support.lineOps().validateConvertToLineArgs(startControllerGuid, endControllerGuid, authoringRuntime);
+        return convertToLineController(
+                support.lifecycleEvents(),
+                identity,
+                ScopeKind.ANIMATION_TRACK,
+                trackGuid,
+                startControllerGuid,
+                endControllerGuid,
+                ParameterControllerAliases.CONVERT_LINE_WRITE_LABEL,
+                () -> support.dispatchForTarget(
+                        ParameterControllerAliases.CONVERT_LINE_WRITE_LABEL,
+                        modelGuard,
+                        identity,
+                        model,
+                        () -> support.convertToLineControllerOnEdt(
+                                modelGuard,
+                                authoringRuntime,
+                                identity,
+                                scene,
+                                track,
+                                model,
+                                startControllerGuid,
+                                endControllerGuid)));
+    }
+
+    static List<String> dispatchSplitLineController(
+            final ParameterControllerWriteDispatchSupport support,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final String lineControllerGuid) {
+        support.lineOps().validateLineControllerGuidArgs(lineControllerGuid, authoringRuntime);
+        return splitLineController(
+                support.lifecycleEvents(),
+                identity,
+                ScopeKind.MODEL,
+                identity,
+                lineControllerGuid,
+                ParameterControllerAliases.SPLIT_LINE_WRITE_LABEL,
+                () -> support.dispatchForModel(
+                        ParameterControllerAliases.SPLIT_LINE_WRITE_LABEL,
+                        modelGuard,
+                        identity,
+                        modelSource,
+                        model,
+                        st -> support.splitLineControllerOnEdt(
+                                modelGuard,
+                                authoringRuntime,
+                                identity,
+                                st.scene(),
+                                st.track(),
+                                model,
+                                lineControllerGuid)));
+    }
+
+    static List<String> dispatchSplitLineControllerForTrack(
+            final ParameterControllerWriteDispatchSupport support,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final String trackGuid,
+            final Object scene,
+            final Object track,
+            final Object model,
+            final String lineControllerGuid) {
+        Objects.requireNonNull(scene, "scene");
+        Objects.requireNonNull(track, "track");
+        support.lineOps().validateLineControllerGuidArgs(lineControllerGuid, authoringRuntime);
+        return splitLineController(
+                support.lifecycleEvents(),
+                identity,
+                ScopeKind.ANIMATION_TRACK,
+                trackGuid,
+                lineControllerGuid,
+                ParameterControllerAliases.SPLIT_LINE_WRITE_LABEL,
+                () -> support.dispatchForTarget(
+                        ParameterControllerAliases.SPLIT_LINE_WRITE_LABEL,
+                        modelGuard,
+                        identity,
+                        model,
+                        () -> support.splitLineControllerOnEdt(
+                                modelGuard, authoringRuntime, identity, scene, track, model, lineControllerGuid)));
+    }
+
+    static String dispatchReverseLineControllerDirection(
+            final ParameterControllerWriteDispatchSupport support,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final String lineControllerGuid) {
+        support.lineOps().validateLineControllerGuidArgs(lineControllerGuid, authoringRuntime);
+        return reverseLineControllerDirection(
+                support.lifecycleEvents(),
+                identity,
+                ScopeKind.MODEL,
+                identity,
+                lineControllerGuid,
+                ParameterControllerAliases.REVERSE_LINE_WRITE_LABEL,
+                () -> support.dispatchForModel(
+                        ParameterControllerAliases.REVERSE_LINE_WRITE_LABEL,
+                        modelGuard,
+                        identity,
+                        modelSource,
+                        model,
+                        st -> support.reverseLineControllerDirectionOnEdt(
+                                modelGuard,
+                                authoringRuntime,
+                                identity,
+                                st.scene(),
+                                st.track(),
+                                model,
+                                lineControllerGuid)));
+    }
+
+    static String dispatchReverseLineControllerDirectionForTrack(
+            final ParameterControllerWriteDispatchSupport support,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final String trackGuid,
+            final Object scene,
+            final Object track,
+            final Object model,
+            final String lineControllerGuid) {
+        Objects.requireNonNull(scene, "scene");
+        Objects.requireNonNull(track, "track");
+        support.lineOps().validateLineControllerGuidArgs(lineControllerGuid, authoringRuntime);
+        return reverseLineControllerDirection(
+                support.lifecycleEvents(),
+                identity,
+                ScopeKind.ANIMATION_TRACK,
+                trackGuid,
+                lineControllerGuid,
+                ParameterControllerAliases.REVERSE_LINE_WRITE_LABEL,
+                () -> support.dispatchForTarget(
+                        ParameterControllerAliases.REVERSE_LINE_WRITE_LABEL,
+                        modelGuard,
+                        identity,
+                        model,
+                        () -> support.reverseLineControllerDirectionOnEdt(
+                                modelGuard, authoringRuntime, identity, scene, track, model, lineControllerGuid)));
+    }
+
+    static void dispatchSetCalculationOrder(
+            final ParameterControllerWriteDispatchSupport support,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final List<ParameterControllers.CalculationOrderUpdate> order) {
+        support.crudAndOrderOps().validateSetCalculationOrderArgs(order, authoringRuntime);
+        setCalculationOrder(
+                support.lifecycleEvents(),
+                identity,
+                ScopeKind.MODEL,
+                identity,
+                order,
+                ParameterControllerAliases.CALC_ORDER_WRITE_LABEL,
+                () -> support.dispatchVoidForModel(
+                        ParameterControllerAliases.CALC_ORDER_WRITE_LABEL,
+                        modelGuard,
+                        identity,
+                        modelSource,
+                        model,
+                        st -> support.setCalculationOrderOnEdt(
+                                modelGuard, authoringRuntime, identity, st.scene(), model, order)));
+    }
+
+    static void dispatchSetCalculationOrderForScene(
+            final ParameterControllerWriteDispatchSupport support,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final ScopeKind scopeKind,
+            final String subjectId,
+            final Object scene,
+            final Object model,
+            final List<ParameterControllers.CalculationOrderUpdate> order) {
+        Objects.requireNonNull(scopeKind, "scopeKind");
+        Objects.requireNonNull(scene, "scene");
+        support.crudAndOrderOps().validateSetCalculationOrderArgs(order, authoringRuntime);
+        setCalculationOrder(
+                support.lifecycleEvents(),
+                identity,
+                scopeKind,
+                subjectId,
+                order,
+                ParameterControllerAliases.CALC_ORDER_WRITE_LABEL,
+                () -> support.dispatchVoidForTarget(
+                        ParameterControllerAliases.CALC_ORDER_WRITE_LABEL,
+                        modelGuard,
+                        identity,
+                        model,
+                        () -> support.setCalculationOrderOnEdt(
+                                modelGuard, authoringRuntime, identity, scene, model, order)));
     }
 }

@@ -11,6 +11,7 @@ import java.util.Objects;
  */
 public final class ParameterControllerVetoedException extends IllegalStateException {
 
+    /** Non-blank cancellation reason supplied by the vetoing subscriber. */
     private final String vetoReason;
 
     /**
