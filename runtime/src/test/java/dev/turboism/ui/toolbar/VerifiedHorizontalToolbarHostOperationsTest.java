@@ -5,15 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.objectweb.asm.Opcodes.ACC_FINAL;
-import static org.objectweb.asm.Opcodes.ACC_PRIVATE;
 import static org.objectweb.asm.Opcodes.ACC_PUBLIC;
-import static org.objectweb.asm.Opcodes.ACC_STATIC;
 import static org.objectweb.asm.Opcodes.ALOAD;
-import static org.objectweb.asm.Opcodes.DUP;
 import static org.objectweb.asm.Opcodes.INVOKESPECIAL;
-import static org.objectweb.asm.Opcodes.NEW;
-import static org.objectweb.asm.Opcodes.PUTSTATIC;
 import static org.objectweb.asm.Opcodes.RETURN;
 import static org.objectweb.asm.Opcodes.V17;
 
@@ -59,11 +53,7 @@ class VerifiedHorizontalToolbarHostOperationsTest {
             mainRoot.add(canvasParent, BorderLayout.CENTER);
         });
 
-        final ClassLoader hostClassLoader = new KotlinUnitClassLoader(getClass().getClassLoader());
-        final Object expectedKotlinUnit = Class.forName("kotlin.Unit", true, hostClassLoader)
-                .getField("INSTANCE")
-                .get(null);
-        final VerifiedMemberResolver resolver = horizontalToolbarResolver(hostClassLoader);
+        final VerifiedMemberResolver resolver = horizontalToolbarResolver();
         final EditorUiPluginResourceRegistry resources = new EditorUiPluginResourceRegistry();
         resources.register("test-plugin", getClass().getClassLoader());
         FakeHorizontalApp.CURRENT.set(new FakeHorizontalApp(mainRoot));
@@ -101,7 +91,7 @@ class VerifiedHorizontalToolbarHostOperationsTest {
 
             final Object callbackResult = created.callback.invoke("click-event");
             assertEquals(List.of("action.a"), clickedActions);
-            assertSame(expectedKotlinUnit, callbackResult, "click callback must return host kotlin.Unit.INSTANCE");
+            assertSame(kotlin.Unit.INSTANCE, callbackResult, "click callback must return host kotlin.Unit.INSTANCE");
 
             registration.close();
             registration = null;
@@ -122,8 +112,7 @@ class VerifiedHorizontalToolbarHostOperationsTest {
 
     @Test
     void jComponentUnwrapsValidWidgetAndRejectsNullOrNonSwingValues() {
-        final VerifiedMemberResolver resolver =
-                horizontalToolbarResolver(getClass().getClassLoader());
+        final VerifiedMemberResolver resolver = horizontalToolbarResolver();
         final JPanel panel = new JPanel();
         final FakeHorizontalWidget valid = new FakeHorizontalWidget(panel);
         final FakeHorizontalWidget nullPeer = new FakeHorizontalWidget(null);
@@ -145,7 +134,7 @@ class VerifiedHorizontalToolbarHostOperationsTest {
         assertEquals("Cubism widget JComponent is unavailable", nonSwingFailure.getMessage());
     }
 
-    private static VerifiedMemberResolver horizontalToolbarResolver(final ClassLoader hostClassLoader) {
+    private static VerifiedMemberResolver horizontalToolbarResolver() {
         final String prefix = "cubism.ui-main-toolbar.";
         final var selectors = new HashMap<String, StaticSelector>();
         selectors.put(
@@ -231,7 +220,10 @@ class VerifiedHorizontalToolbarHostOperationsTest {
                         "(I)V",
                         1));
         return TestVerifiedResolvers.create(
-                "horizontal-toolbar", Set.of("horizontal-toolbar"), List.copyOf(selectors.values()), hostClassLoader);
+                "horizontal-toolbar",
+                Set.of("horizontal-toolbar"),
+                List.copyOf(selectors.values()),
+                VerifiedHorizontalToolbarHostOperationsTest.class.getClassLoader());
     }
 
     private static JComponent newSyntheticGlPanel() throws Exception {
@@ -262,42 +254,6 @@ class VerifiedHorizontalToolbarHostOperationsTest {
 
     private static void flushEdt() throws Exception {
         SwingUtilities.invokeAndWait(() -> {});
-    }
-
-    private static final class KotlinUnitClassLoader extends ClassLoader {
-        private KotlinUnitClassLoader(final ClassLoader parent) {
-            super(parent);
-        }
-
-        @Override
-        protected Class<?> findClass(final String name) throws ClassNotFoundException {
-            if (!"kotlin.Unit".equals(name)) {
-                throw new ClassNotFoundException(name);
-            }
-            final ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
-            writer.visit(V17, ACC_PUBLIC | ACC_FINAL, "kotlin/Unit", null, "java/lang/Object", null);
-            writer.visitField(ACC_PUBLIC | ACC_STATIC | ACC_FINAL, "INSTANCE", "Lkotlin/Unit;", null, null)
-                    .visitEnd();
-            final MethodVisitor ctor = writer.visitMethod(ACC_PRIVATE, "<init>", "()V", null, null);
-            ctor.visitCode();
-            ctor.visitVarInsn(ALOAD, 0);
-            ctor.visitMethodInsn(INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
-            ctor.visitInsn(RETURN);
-            ctor.visitMaxs(0, 0);
-            ctor.visitEnd();
-            final MethodVisitor clinit = writer.visitMethod(ACC_STATIC, "<clinit>", "()V", null, null);
-            clinit.visitCode();
-            clinit.visitTypeInsn(NEW, "kotlin/Unit");
-            clinit.visitInsn(DUP);
-            clinit.visitMethodInsn(INVOKESPECIAL, "kotlin/Unit", "<init>", "()V", false);
-            clinit.visitFieldInsn(PUTSTATIC, "kotlin/Unit", "INSTANCE", "Lkotlin/Unit;");
-            clinit.visitInsn(RETURN);
-            clinit.visitMaxs(0, 0);
-            clinit.visitEnd();
-            writer.visitEnd();
-            final byte[] bytes = writer.toByteArray();
-            return defineClass(name, bytes, 0, bytes.length);
-        }
     }
 
     @FunctionalInterface
