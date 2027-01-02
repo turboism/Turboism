@@ -95,8 +95,8 @@ public final class BasicDataPropertyComparators {
                 HistoryChange.Operation.SET,
                 Optional.of(0),
                 Optional.of(property),
-                Optional.of(Boolean.toString(left)),
-                Optional.of(Boolean.toString(right)),
+                Optional.of(HistoryVocabulary.encodeBoolean(left)),
+                Optional.of(HistoryVocabulary.encodeBoolean(right)),
                 OBJECT_CONTEXT));
     }
 

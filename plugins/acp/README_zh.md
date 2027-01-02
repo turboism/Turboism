@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.acp
-version: 0.68.41
+version: 0.68.42
 kind: feature
 status: preview
 delivery: store-candidate
@@ -21,7 +21,7 @@ interface: swing
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.68.41` |
+| 版本 | `0.68.42` |
 | 插件 ID | `dev.turboism.plugin.acp` |
 | 分类 | `integration` |
 | 标签 | automation, acp, agent |
@@ -177,6 +177,10 @@ OpenCode 1.15.13 在模型接口返回鉴权错误时，可能只返回 `end_tur
 - **无法加载会话**：保存的持久会话可能已失效；插件会自动回退到新会话。
 
 ## 更新日志
+
+### 0.68.42
+
+- 将内置 ACP Agent 目录外置到 `agent-profiles.json`，支持按配置注入环境变量与备用参数探测（包含 Gemini CLI `--acp` 及 `--experimental-acp` 回退），并将内置目录扩展至 31 个国内外 ACP Agent 及配套单色图标。
 
 ### 0.68.41
 

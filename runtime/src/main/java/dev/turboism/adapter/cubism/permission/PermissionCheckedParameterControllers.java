@@ -40,8 +40,11 @@ final class PermissionCheckedParameterControllers implements ParameterController
         final String eventSubject = checked.pointGuid() != null
                 ? checked.pointGuid()
                 : checked.kind().name();
-        return facade.runSemanticWithOutcome(
-                CubismOperation.MANAGE_PARAMETER_CONTROLLERS, eventSubject, () -> delegate.upsertPoint(checked));
+        return facade.runVetoGuardedSemantic(
+                delegate,
+                CubismOperation.MANAGE_PARAMETER_CONTROLLERS,
+                eventSubject,
+                () -> delegate.upsertPoint(checked));
     }
 
     @Override
@@ -49,7 +52,8 @@ final class PermissionCheckedParameterControllers implements ParameterController
         facade.requireModelWrite("model.parameterControllers.movePoint");
         final String checkedGuid = Objects.requireNonNull(pointGuid, "pointGuid");
         final PointPosition checkedPos = Objects.requireNonNull(position, "position");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.MANAGE_PARAMETER_CONTROLLERS,
                 checkedGuid,
                 () -> delegate.movePoint(checkedGuid, checkedPos));
@@ -59,8 +63,11 @@ final class PermissionCheckedParameterControllers implements ParameterController
     public void removePoint(final String pointGuid) {
         facade.requireModelWrite("model.parameterControllers.removePoint");
         final String checkedGuid = Objects.requireNonNull(pointGuid, "pointGuid");
-        facade.runSemanticConfirmed(
-                CubismOperation.MANAGE_PARAMETER_CONTROLLERS, checkedGuid, () -> delegate.removePoint(checkedGuid));
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
+                CubismOperation.MANAGE_PARAMETER_CONTROLLERS,
+                checkedGuid,
+                () -> delegate.removePoint(checkedGuid));
     }
 
     @Override
@@ -68,15 +75,19 @@ final class PermissionCheckedParameterControllers implements ParameterController
         facade.requireModelWrite("model.parameterControllers.upsertController");
         final ControllerSpec checked = Objects.requireNonNull(spec, "spec");
         final String eventSubject = checked.controllerGuid() != null ? checked.controllerGuid() : checked.name();
-        facade.runSemanticConfirmed(
-                CubismOperation.MANAGE_PARAMETER_CONTROLLERS, eventSubject, () -> delegate.upsertController(checked));
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
+                CubismOperation.MANAGE_PARAMETER_CONTROLLERS,
+                eventSubject,
+                () -> delegate.upsertController(checked));
     }
 
     @Override
     public void removeController(final String controllerGuid) {
         facade.requireModelWrite("model.parameterControllers.removeController");
         final String checkedGuid = Objects.requireNonNull(controllerGuid, "controllerGuid");
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.MANAGE_PARAMETER_CONTROLLERS,
                 checkedGuid,
                 () -> delegate.removeController(checkedGuid));
@@ -92,8 +103,11 @@ final class PermissionCheckedParameterControllers implements ParameterController
     public void importJson(final String json) {
         facade.requireModelWrite("model.parameterControllers.importJson");
         final String checkedJson = Objects.requireNonNull(json, "json");
-        facade.runSemanticConfirmed(
-                CubismOperation.MANAGE_PARAMETER_CONTROLLERS, subject, () -> delegate.importJson(checkedJson));
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
+                CubismOperation.MANAGE_PARAMETER_CONTROLLERS,
+                subject,
+                () -> delegate.importJson(checkedJson));
     }
 
     @Override
@@ -101,7 +115,8 @@ final class PermissionCheckedParameterControllers implements ParameterController
         facade.requireModelWrite("model.parameterControllers.convertToLineController");
         final String start = Objects.requireNonNull(startControllerGuid, "startControllerGuid");
         final String end = Objects.requireNonNull(endControllerGuid, "endControllerGuid");
-        return facade.runSemanticWithOutcome(
+        return facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.MANAGE_PARAMETER_CONTROLLERS,
                 start + "->" + end,
                 () -> delegate.convertToLineController(start, end));
@@ -111,15 +126,19 @@ final class PermissionCheckedParameterControllers implements ParameterController
     public List<String> splitLineController(final String lineControllerGuid) {
         facade.requireModelWrite("model.parameterControllers.splitLineController");
         final String checked = Objects.requireNonNull(lineControllerGuid, "lineControllerGuid");
-        return facade.runSemanticWithOutcome(
-                CubismOperation.MANAGE_PARAMETER_CONTROLLERS, checked, () -> delegate.splitLineController(checked));
+        return facade.runVetoGuardedSemantic(
+                delegate,
+                CubismOperation.MANAGE_PARAMETER_CONTROLLERS,
+                checked,
+                () -> delegate.splitLineController(checked));
     }
 
     @Override
     public String reverseLineControllerDirection(final String lineControllerGuid) {
         facade.requireModelWrite("model.parameterControllers.reverseLineControllerDirection");
         final String checked = Objects.requireNonNull(lineControllerGuid, "lineControllerGuid");
-        return facade.runSemanticWithOutcome(
+        return facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.MANAGE_PARAMETER_CONTROLLERS,
                 checked,
                 () -> delegate.reverseLineControllerDirection(checked));
@@ -135,8 +154,11 @@ final class PermissionCheckedParameterControllers implements ParameterController
     public void setCalculationOrder(final List<CalculationOrderUpdate> order) {
         facade.requireModelWrite("model.parameterControllers.setCalculationOrder");
         final List<CalculationOrderUpdate> checked = Objects.requireNonNull(order, "order");
-        facade.runSemanticConfirmed(
-                CubismOperation.MANAGE_PARAMETER_CONTROLLERS, subject, () -> delegate.setCalculationOrder(checked));
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
+                CubismOperation.MANAGE_PARAMETER_CONTROLLERS,
+                subject,
+                () -> delegate.setCalculationOrder(checked));
     }
 
     @Override

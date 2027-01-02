@@ -450,6 +450,7 @@ class HistoryPanelI18nTest {
                                 HistoryVocabulary.encodeValueToken("ENUM_TEXTURE_STATE_TEXTURE_ATLAS"),
                                 HistoryVocabulary.encodeValueToken("ENUM_COLOR_COMP_MULTIPLY"),
                                 "2")),
+                HistoryVocabulary.encodeValueToken("PHYSICS_NORMALIZATION_RANGE", "-1.0", "0.0", "1.0"),
                 HistoryVocabulary.encodeValueToken(
                         "SUMMARY_LIST",
                         HistoryVocabulary.encodeValueToken(
@@ -487,6 +488,12 @@ class HistoryPanelI18nTest {
             sampleTokens.add(
                     HistoryVocabulary.encodeValueToken("SUMMARY_LIST", domainSummaryParts.subList(index, end)));
         }
+        sampleTokens.add(HistoryVocabulary.encodeValueToken(
+                "LAYER_REF_SUMMARY",
+                "0.5",
+                HistoryVocabulary.encodeBoolean(true),
+                HistoryVocabulary.encodeBoolean(false),
+                "[1.0,0.0,0.0;0.0,1.0,0.0]"));
         final List<String> bannedTokens = List.of(
                 "@hv:",
                 "reversed(",
