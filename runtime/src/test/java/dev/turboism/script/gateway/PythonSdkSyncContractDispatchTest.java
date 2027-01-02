@@ -865,6 +865,19 @@ final class PythonSdkSyncContractDispatchTest {
             }
             assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
 
+            // 32. ModelingCommandLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent.BeforeVeto.class);
+            cancelReasonToApply.set("modeling-command-vetoed");
+            try (var cb = dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent.BeforeVeto.openCallback(
+                    dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent.Operation.MODEL_SETTING,
+                    Optional.of("1024x1024"))) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("modeling-command-vetoed"), cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
             for (final Class<? extends EventBus.TurboismEvent> vetoType : testedVetoTypes) {
                 assertTrue(
                         RuntimeEventContractCatalog.isSynchronousEventType(vetoType),
@@ -1379,7 +1392,10 @@ final class PythonSdkSyncContractDispatchTest {
                         Optional.of("slot=0")),
                 new dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent.Before(
                         dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent.Operation.SET_ACTIVE,
-                        Optional.of("active=true")));
+                        Optional.of("active=true")),
+                new dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent.Before(
+                        dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent.Operation.MODEL_SETTING,
+                        Optional.of("model-setting")));
     }
 
     @SuppressWarnings("unchecked")

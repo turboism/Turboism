@@ -4043,7 +4043,15 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/BlendShapeOperations",
+    "method": "metadata",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/BlendShapeOperations",
     "method": "snapshot",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/BlendShapeOperations",
+    "method": "weightLimits",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/Canvas",
@@ -6020,6 +6028,38 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/modeling/ModelingGuideLifecycleEvent$BeforeVeto",
     "method": "operation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ModelingCommandLifecycleEvent",
+    "method": "detail",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ModelingCommandLifecycleEvent",
+    "method": "operation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ModelingCommandLifecycleEvent$BeforeVeto",
+    "method": "cancellationReason",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ModelingCommandLifecycleEvent$BeforeVeto",
+    "method": "detail",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ModelingCommandLifecycleEvent$BeforeVeto",
+    "method": "isCancelled",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ModelingCommandLifecycleEvent$BeforeVeto",
+    "method": "openCallback",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ModelingCommandLifecycleEvent$BeforeVeto",
+    "method": "operation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/modeling/ModelingCommandLifecycleEvent$BeforeVeto$Callback",
+    "method": "event",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/modeling/ModelingGuideLifecycleEvent$BeforeVeto$Callback",

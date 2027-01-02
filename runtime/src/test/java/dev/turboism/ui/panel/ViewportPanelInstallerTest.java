@@ -9,6 +9,8 @@ import dev.turboism.sdk.cubism.ProjectFileOperation;
 import dev.turboism.sdk.cubism.ProjectFileOperationResult;
 import dev.turboism.sdk.cubism.ProjectFileOperationType;
 import dev.turboism.sdk.ui.PanelView;
+import dev.turboism.test.ui.SwingSync;
+import dev.turboism.test.ui.SwingUiTest;
 import dev.turboism.ui.toolbar.ProjectFileCompletionSource;
 import java.awt.BorderLayout;
 import java.awt.Component;
@@ -29,6 +31,7 @@ import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 
 /** Focused tests for {@link ViewportPanelInstaller} event-driven synchronization without global AWT listeners. */
+@SwingUiTest
 class ViewportPanelInstallerTest {
 
     @Test
@@ -53,11 +56,15 @@ class ViewportPanelInstallerTest {
                 frame.getContentPane().add(sidebar, BorderLayout.WEST);
                 frame.setSize(640, 420);
                 frame.setVisible(true);
+            });
+            SwingSync.awaitWindowReady(frame, SwingSync.DEFAULT_TIMEOUT);
 
+            SwingUtilities.invokeAndWait(() -> {
                 otherFrame.setSize(200, 150);
                 otherFrame.setVisible(true);
             });
-            flushEdt();
+            SwingSync.awaitWindowReady(otherFrame, SwingSync.DEFAULT_TIMEOUT);
+            SwingSync.awaitWindowManagerRoundTrip();
 
             SwingUtilities.invokeAndWait(() -> handleRef.set(ViewportPanelInstaller.install(
                     frame,
@@ -73,33 +80,15 @@ class ViewportPanelInstallerTest {
             flushEdt();
             flushEdt();
 
-            final Component overlay = findNamedChild(frame.getRootPane().getLayeredPane(), "board.recent");
-            dev.turboism.test.concurrent.Await.condition(
-                    "overlay must be visible with non-zero bounds before baseline",
-                    () -> {
-                        try {
-                            flushEdt();
-                        } catch (Exception ignored) {
-                            // keep waiting
-                        }
-                        return overlay != null && overlay.isVisible() && overlay.getWidth() > 0;
-                    },
-                    java.time.Duration.ofSeconds(5));
+            final Component overlay =
+                    SwingSync.callOnEdt(() -> findNamedChild(frame.getRootPane().getLayeredPane(), "board.recent"));
+            assertTrue(overlay != null, "overlay must be installed in layered pane");
+            SwingSync.awaitShowing(overlay, SwingSync.DEFAULT_TIMEOUT);
+            SwingSync.awaitWindowManagerRoundTrip();
             flushEdt();
-            // Waits for X11 window-manager map/focus events to settle before snapshotting baseline reads.
-            int stableReads = documentOpenReads.get();
-            for (int attempt = 0; attempt < 10; attempt++) {
-                java.awt.Toolkit.getDefaultToolkit().sync();
-                flushEdt();
-                Thread.sleep(50L);
-                java.awt.Toolkit.getDefaultToolkit().sync();
-                flushEdt();
-                final int currentReads = documentOpenReads.get();
-                if (currentReads == stableReads && attempt >= 1) {
-                    break;
-                }
-                stableReads = currentReads;
-            }
+            assertTrue(
+                    SwingSync.callOnEdt(() -> overlay.isVisible() && overlay.getWidth() > 0),
+                    "overlay must be visible with non-zero bounds before baseline");
             assertEquals(1, completionSource.listenerCount(), "installer must register one completion listener");
 
             final int baselineReads = documentOpenReads.get();
@@ -147,15 +136,15 @@ class ViewportPanelInstallerTest {
             assertTrue(documentOpenReads.get() > readsAfterOpen, "CLOSE must trigger documentOpen re-sync");
 
             // Resizing the frame updates overlay bounds via OverlayLayoutBinding.
-            final int widthBeforeResize = overlay.getWidth();
+            final int widthBeforeResize = SwingSync.callOnEdt(overlay::getWidth);
             SwingUtilities.invokeAndWait(() -> {
                 frame.setSize(900, 560);
                 frame.validate();
             });
-            flushEdt();
+            SwingSync.awaitWindowManagerRoundTrip();
             flushEdt();
             assertTrue(
-                    overlay.getWidth() > widthBeforeResize,
+                    SwingSync.callOnEdt(overlay::getWidth) > widthBeforeResize,
                     "overlay bounds must track viewport resize via OverlayLayoutBinding");
 
             // Closing the handle removes the overlay and unregisters the completion listener.

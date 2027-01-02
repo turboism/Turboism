@@ -1,5 +1,6 @@
 {
-  "format": "turboism.host-table/v2",
-  "schemaVersion": 2,
-  "default": [ "@cubism.doc.model.deformer.warp.CWarpDeformerForm", "@cubism.doc.model.deformer.warp.CWarpDeformerSource", "@cubism.doc.model.deformer.warp.WarpPointRef", "@cubism.doc.model.interpolator.extendedInterpolation.CExtendedInterpolationExtension", "@graphics3d.type.GVector2", "@graphics3d.type.f" ]
+  "format": "turboism.host-table/v3",
+  "schemaVersion": 3,
+  "includes": [ "base-tables/cubism-gvector2.json", "base-tables/cubism-deformer-classes.json" ],
+  "default": [ "@cubism.doc.model.deformer.warp.WarpPointRef", "@cubism.doc.model.interpolator.extendedInterpolation.CExtendedInterpolationExtension", "@graphics3d.type.f" ]
 }
