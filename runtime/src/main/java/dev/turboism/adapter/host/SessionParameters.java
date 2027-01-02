@@ -179,6 +179,11 @@ final class SessionParameters implements Parameters {
     public void removeMany(final List<dev.turboism.sdk.cubism.id.ParameterId> ids) {
         host.guardedVoid(generation, () -> delegate.removeMany(ids));
     }
+
+    @Override
+    public void applyTransientValues(final java.util.Map<dev.turboism.sdk.cubism.id.ParameterId, Float> values) {
+        host.guardedVoid(generation, () -> delegate.applyTransientValues(values));
+    }
 }
 
 final class SessionParameterGroups implements ParameterGroups {

@@ -57,6 +57,7 @@ final class McpPluginDevelopmentGuideTest {
             "AnimationParameterGroupLifecycleEvent.BeforeVeto",
             "OwViewerLifecycleEvent.BeforeVeto",
             "MirrorRelationLifecycleEvent.BeforeVeto",
+            "ModelingCommandLifecycleEvent.BeforeVeto",
             "ActionInvocationEvent.BeforeVeto",
             "WorkspaceLifecycleEvent.BeforeVeto");
 

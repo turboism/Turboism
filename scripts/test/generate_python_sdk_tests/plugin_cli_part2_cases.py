@@ -264,6 +264,7 @@ class PluginCliAndWheelPart2Test(_PluginCliAndWheelBase):
                 "turboism.cubism.art-mesh-mirror.intercept",
                 "turboism.cubism.temp-snapshot.intercept",
                 "turboism.cubism.modeling-solo.intercept",
+                "turboism.cubism.modeling-command.intercept",
                 "turboism.cubism.backup.intercept",
                 "turboism.cubism.export.intercept",
                 "turboism.cubism.import.intercept",

@@ -4,6 +4,7 @@ import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
@@ -246,5 +247,23 @@ public interface Parameters {
     default void removeMany(final List<ParameterId> ids) {
         Objects.requireNonNull(ids, "ids");
         throw new UnsupportedOperationException("Batch parameter deletion is unavailable.");
+    }
+
+    /**
+     * Applies a batch of transient parameter values for live model evaluation and viewport
+     * rendering without creating an Editor Undo entry or marking the document dirty.
+     *
+     * <p>Each value is clamped to its parameter's declared {@code [minimum, maximum]} range.
+     * When {@code values} is empty, an authorized backend performs no host mutation.</p>
+     *
+     * @param values parameter values keyed by {@link ParameterId}
+     * @throws IllegalArgumentException when any value is non-finite
+     * @throws NoSuchElementException when any parameter ID is absent
+     * @throws UnsupportedOperationException when the backend does not support transient parameter evaluation
+     */
+    @CubismEditor(from = "5.0.00")
+    default void applyTransientValues(final Map<ParameterId, Float> values) {
+        Objects.requireNonNull(values, "values");
+        throw new UnsupportedOperationException("Transient parameter evaluation is unavailable.");
     }
 }

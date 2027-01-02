@@ -127,6 +127,8 @@ final class HostSessionCoordinators {
             new dev.turboism.adapter.cubism.modeling.ModelingToolCoordinator();
     private final dev.turboism.adapter.cubism.modeling.ModelingSoloLifecycleEvents modelingSoloLifecycleEvents =
             new dev.turboism.adapter.cubism.modeling.ModelingSoloLifecycleEvents();
+    private final dev.turboism.adapter.cubism.modeling.ModelingCommandLifecycleEvents modelingCommandLifecycleEvents =
+            new dev.turboism.adapter.cubism.modeling.ModelingCommandLifecycleEvents();
     private final dev.turboism.adapter.cubism.modeling.ModelingSoloCoordinator modelingSoloCoordinator =
             new dev.turboism.adapter.cubism.modeling.ModelingSoloCoordinator(modelingSoloLifecycleEvents);
     private final dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformCoordinator temporaryDeformCoordinator =
@@ -197,21 +199,21 @@ final class HostSessionCoordinators {
                     modelingTempSnapshotLifecycleEvents::attachEventBroker,
                     modelingTempSnapshotLifecycleEvents::detachEventBroker),
             bind(modelingSoloLifecycleEvents::attachEventBroker, modelingSoloLifecycleEvents::detachEventBroker),
-            new LifecyclePublisherBinding(
+            bind(modelingCommandLifecycleEvents::attachEventBroker, modelingCommandLifecycleEvents::detachEventBroker),
+            bind(
                     psdTextureReplaceLifecycleEvents::attachEventBroker,
                     psdTextureReplaceLifecycleEvents::detachEventBroker),
-            new LifecyclePublisherBinding(
+            bind(
                     animationResourceLifecycleEvents::attachEventBroker,
                     animationResourceLifecycleEvents::detachEventBroker),
-            new LifecyclePublisherBinding(
+            bind(
                     animationParameterBookmarkLifecycleEvents::attachEventBroker,
                     animationParameterBookmarkLifecycleEvents::detachEventBroker),
-            new LifecyclePublisherBinding(
+            bind(
                     animationParameterGroupLifecycleEvents::attachEventBroker,
                     animationParameterGroupLifecycleEvents::detachEventBroker),
-            new LifecyclePublisherBinding(
-                    shapeCopyPasteLifecycleEvents::attachEventBroker, shapeCopyPasteLifecycleEvents::detachEventBroker),
-            new LifecyclePublisherBinding(
+            bind(shapeCopyPasteLifecycleEvents::attachEventBroker, shapeCopyPasteLifecycleEvents::detachEventBroker),
+            bind(
                     parameterStructureLifecycleEvents::attachEventBroker,
                     parameterStructureLifecycleEvents::detachEventBroker));
     private final RuntimeEditorUiHostLifecycle editorUiLifecycle = new RuntimeEditorUiHostLifecycle();
@@ -453,6 +455,10 @@ final class HostSessionCoordinators {
 
     dev.turboism.adapter.cubism.modeling.ModelingSoloLifecycleEvents modelingSoloLifecycleEvents() {
         return modelingSoloLifecycleEvents;
+    }
+
+    dev.turboism.adapter.cubism.modeling.ModelingCommandLifecycleEvents modelingCommandLifecycleEvents() {
+        return modelingCommandLifecycleEvents;
     }
 
     dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents psdTextureReplaceLifecycleEvents() {
@@ -980,11 +986,8 @@ final class HostSessionCoordinators {
          * @return the merged outcome
          */
         Outcome combine(final Outcome other) {
-            if (succeeded()) {
-                return other;
-            }
-            if (other.succeeded()) {
-                return this;
+            if (succeeded() || other.succeeded()) {
+                return succeeded() ? other : this;
             }
             if (failure != other.failure) {
                 failure.addSuppressed(other.failure);

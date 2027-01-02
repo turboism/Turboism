@@ -207,6 +207,9 @@ class EventFamilyPermissionContractTest {
                 Set.of(PermissionIds.MODELING_SOLO_INTERCEPT),
                 requiredPermissions(dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent.BeforeVeto.class));
         assertEquals(
+                Set.of(PermissionIds.MODELING_COMMAND_INTERCEPT),
+                requiredPermissions(dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent.BeforeVeto.class));
+        assertEquals(
                 Set.of(PermissionIds.WORKSPACE_INTERCEPT),
                 requiredPermissions(WorkspaceLifecycleEvent.BeforeVeto.class));
 
@@ -295,7 +298,11 @@ class EventFamilyPermissionContractTest {
                 dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent.class,
                 dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent.On.class,
-                dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent.After.class)) {
+                dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent.After.class,
+                dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent.class,
+                dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent.On.class,
+                dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent.After.class)) {
             assertEquals(
                     Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(observeEvent), observeEvent.getName());
         }
@@ -364,6 +371,7 @@ class EventFamilyPermissionContractTest {
                 dev.turboism.sdk.cubism.modeling.ArtMeshMirrorLifecycleEvent.BeforeVeto.class,
                 dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotLifecycleEvent.BeforeVeto.class,
                 dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent.BeforeVeto.class,
+                dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent.BeforeVeto.class,
                 WorkspaceLifecycleEvent.BeforeVeto.class)) {
             assertTrue(
                     RuntimeEventContractCatalog.runtimeOwnedFamilies().stream()
@@ -897,6 +905,8 @@ class EventFamilyPermissionContractTest {
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_TEMP_SNAPSHOT_INTERCEPT;
         private static final String MODELING_SOLO_INTERCEPT =
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_MODELING_SOLO_INTERCEPT;
+        private static final String MODELING_COMMAND_INTERCEPT =
+                dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_MODELING_COMMAND_INTERCEPT;
         private static final String BACKUP_INTERCEPT =
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_BACKUP_INTERCEPT;
         private static final String ACTION_INTERCEPT =

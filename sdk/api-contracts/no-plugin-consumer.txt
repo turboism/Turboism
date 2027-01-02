@@ -86,6 +86,7 @@ dev.turboism.sdk.cubism.event.EditSessionLifecycleEvent
 dev.turboism.sdk.cubism.modeling.GlueLifecycleEvent
 dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent
 dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent
+dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent
 dev.turboism.sdk.cubism.modeling.ModelingGuideLifecycleEvent
 dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent
 dev.turboism.sdk.cubism.event.PartOpacityEvent
