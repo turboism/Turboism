@@ -2,10 +2,12 @@ package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
 import dev.turboism.adapter.cubism.command.constraint.VerifiedMorphTargetConstraintSupport;
+import dev.turboism.adapter.cubism.command.modeling.EditorCommandLifecycleHooks;
 import dev.turboism.adapter.cubism.editor.parameter.EditorParameterDefinitionWriteAccess;
 import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureVetoedException;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
+import dev.turboism.core.event.LifecycleOperationVetoedException;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.EditorCommandExtendedVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedAccessException;
@@ -25,10 +27,12 @@ import dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ParameterGroupId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.CubismModel;
+import dev.turboism.sdk.cubism.model.ModelObjectOperationException;
 import dev.turboism.sdk.cubism.model.Parameter;
 import dev.turboism.sdk.cubism.model.ParameterDefinition;
 import dev.turboism.sdk.cubism.model.ParameterMetadata;
 import dev.turboism.sdk.cubism.model.ParameterType;
+import dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.NoSuchElementException;
@@ -176,6 +180,8 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
     private final Supplier<CubismModel> activeModelSupplier;
     private volatile ParameterStructureLifecycleEvents parameterStructureLifecycleEvents;
     private volatile Supplier<String> modelIdentitySupplier;
+    private volatile EditorCommandLifecycleHooks.ShapeCopyPasteLifecycle shapeCopyPasteLifecycle;
+    private volatile EditorCommandLifecycleHooks.ModelingCommandLifecycle modelingCommandLifecycle;
 
     VerifiedParameterSettingsCommandExecutor(
             final VerifiedCommandSupport support,
@@ -201,6 +207,23 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
             final ParameterStructureLifecycleEvents events, final Supplier<String> modelIdentitySupplier) {
         this.parameterStructureLifecycleEvents = Objects.requireNonNull(events, "events");
         this.modelIdentitySupplier = modelIdentitySupplier;
+    }
+
+    void bindShapeCopyPasteLifecycle(final EditorCommandLifecycleHooks.ShapeCopyPasteLifecycle lifecycle) {
+        this.shapeCopyPasteLifecycle = lifecycle;
+    }
+
+    void bindModelingCommandLifecycle(final EditorCommandLifecycleHooks.ModelingCommandLifecycle lifecycle) {
+        this.modelingCommandLifecycle = lifecycle;
+    }
+
+    private EditorCommandResult executeWithModelingLifecycle(
+            final ModelingCommandLifecycleEvent.Operation operation,
+            final Optional<String> detail,
+            final String commandId,
+            final Supplier<EditorCommandResult> action) {
+        return EditorCommandLifecycleHooks.executeWithModelingLifecycle(
+                modelingCommandLifecycle, operation, detail, commandId, action);
     }
 
     private GeneratedCommandExtendedCallSites ext(final VerifiedMemberResolver extended) {
@@ -249,30 +272,38 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
         if (holder == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        final boolean previous =
-                (Boolean) ext(extended).extendedMultiPasteGetEnabled().invoke(holder);
-        try {
-            ext(extended).extendedMultiPasteSetEnabled().invoke(holder, request.enabled());
-            final boolean actual =
-                    (Boolean) ext(extended).extendedMultiPasteGetEnabled().invoke(holder);
-            if (actual != request.enabled()) {
-                throw new IllegalStateException("Multi-paste shape dialog preference readback mismatch: " + actual);
-            }
-        } catch (RuntimeException | Error failure) {
-            // @containment-exempt: restore previous preference value on failure
-            try {
-                ext(extended).extendedMultiPasteSetEnabled().invoke(holder, previous);
-            } catch (RuntimeException | Error rollbackFailure) {
-                // @containment-exempt: fatal prioritized before rethrow
-                throw FatalErrors.propagate(FatalErrors.mergeForCleanup(rollbackFailure, failure));
-            }
-            throw failure;
-        }
-        return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
+        return executeWithModelingLifecycle(
+                ModelingCommandLifecycleEvent.Operation.DISPLAY_MULTI_PASTE_SHAPE_DIALOG,
+                Optional.of("enabled=" + request.enabled()),
+                request.commandId(),
+                () -> {
+                    final boolean previous = (Boolean)
+                            ext(extended).extendedMultiPasteGetEnabled().invoke(holder);
+                    try {
+                        ext(extended).extendedMultiPasteSetEnabled().invoke(holder, request.enabled());
+                        final boolean actual = (Boolean)
+                                ext(extended).extendedMultiPasteGetEnabled().invoke(holder);
+                        if (actual != request.enabled()) {
+                            throw new IllegalStateException(
+                                    "Multi-paste shape dialog preference readback mismatch: " + actual);
+                        }
+                    } catch (RuntimeException | Error failure) {
+                        // @containment-exempt: restore previous preference value on failure
+                        try {
+                            ext(extended).extendedMultiPasteSetEnabled().invoke(holder, previous);
+                        } catch (RuntimeException | Error rollbackFailure) {
+                            // @containment-exempt: fatal prioritized before rethrow
+                            throw FatalErrors.propagate(FatalErrors.mergeForCleanup(rollbackFailure, failure));
+                        }
+                        throw failure;
+                    }
+                    return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
+                });
     }
 
     private EditorCommandResult pasteBlendSetting(final EditorPasteBlendSettingRequest request) {
-        return PasteBlendSettingHandler.execute(support, extendedCommandResolver, request);
+        return VerifiedParamControllerDisplaySettingsCommandExecutor.PasteBlendSettingHandler.execute(
+                support, extendedCommandResolver, request, shapeCopyPasteLifecycle);
     }
 
     private EditorCommandResult parameterBookmarkSetting(final EditorParameterBookmarkSettingRequest request) {
@@ -300,72 +331,94 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
         if (bookmark == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        final boolean oldRecall = (Boolean)
-                ext(extended).extendedBookmarkGetWindowPositionRecall().invoke(bookmark);
-        final boolean oldLock =
-                (Boolean) ext(extended).extendedBookmarkGetDefaultLockPin().invoke(bookmark);
-        final boolean oldCopy =
-                (Boolean) ext(extended).extendedBookmarkGetLabelCopyWithTrack().invoke(bookmark);
-        final int oldWinOpacity =
-                (Integer) ext(extended).extendedBookmarkGetWindowOpacity().invoke(bookmark);
-        final int oldLblOpacity =
-                (Integer) ext(extended).extendedBookmarkGetLabelOpacity().invoke(bookmark);
-        final int oldLblSize =
-                (Integer) ext(extended).extendedBookmarkGetLabelSizeEffect().invoke(bookmark);
-        final boolean oldHide =
-                (Boolean) ext(extended).extendedBookmarkGetHideLabel().invoke(bookmark);
-        try {
-            ext(extended).extendedBookmarkSetWindowPositionRecall().invoke(bookmark, request.windowPositionRecall());
-            ext(extended).extendedBookmarkSetDefaultLockPin().invoke(bookmark, request.defaultLockPin());
-            ext(extended).extendedBookmarkSetLabelCopyWithTrack().invoke(bookmark, request.labelCopyWithTrack());
-            ext(extended).extendedBookmarkSetWindowOpacity().invoke(bookmark, request.windowOpacity());
-            ext(extended).extendedBookmarkSetLabelOpacity().invoke(bookmark, request.labelOpacity());
-            ext(extended).extendedBookmarkSetLabelSizeEffect().invoke(bookmark, request.labelSizeEffect());
-            ext(extended).extendedBookmarkSetHideLabel().invoke(bookmark, request.hideParameterBookmarkLabel());
+        return executeWithModelingLifecycle(
+                ModelingCommandLifecycleEvent.Operation.OPEN_PARAMETER_BOOKMARK_SETTING,
+                Optional.empty(),
+                request.commandId(),
+                () -> {
+                    final boolean oldRecall = (Boolean) ext(extended)
+                            .extendedBookmarkGetWindowPositionRecall()
+                            .invoke(bookmark);
+                    final boolean oldLock = (Boolean)
+                            ext(extended).extendedBookmarkGetDefaultLockPin().invoke(bookmark);
+                    final boolean oldCopy = (Boolean) ext(extended)
+                            .extendedBookmarkGetLabelCopyWithTrack()
+                            .invoke(bookmark);
+                    final int oldWinOpacity = (Integer)
+                            ext(extended).extendedBookmarkGetWindowOpacity().invoke(bookmark);
+                    final int oldLblOpacity = (Integer)
+                            ext(extended).extendedBookmarkGetLabelOpacity().invoke(bookmark);
+                    final int oldLblSize = (Integer)
+                            ext(extended).extendedBookmarkGetLabelSizeEffect().invoke(bookmark);
+                    final boolean oldHide = (Boolean)
+                            ext(extended).extendedBookmarkGetHideLabel().invoke(bookmark);
+                    try {
+                        ext(extended)
+                                .extendedBookmarkSetWindowPositionRecall()
+                                .invoke(bookmark, request.windowPositionRecall());
+                        ext(extended).extendedBookmarkSetDefaultLockPin().invoke(bookmark, request.defaultLockPin());
+                        ext(extended)
+                                .extendedBookmarkSetLabelCopyWithTrack()
+                                .invoke(bookmark, request.labelCopyWithTrack());
+                        ext(extended).extendedBookmarkSetWindowOpacity().invoke(bookmark, request.windowOpacity());
+                        ext(extended).extendedBookmarkSetLabelOpacity().invoke(bookmark, request.labelOpacity());
+                        ext(extended).extendedBookmarkSetLabelSizeEffect().invoke(bookmark, request.labelSizeEffect());
+                        ext(extended)
+                                .extendedBookmarkSetHideLabel()
+                                .invoke(bookmark, request.hideParameterBookmarkLabel());
 
-            if ((Boolean) ext(extended)
-                                    .extendedBookmarkGetWindowPositionRecall()
-                                    .invoke(bookmark)
-                            != request.windowPositionRecall()
-                    || (Boolean) ext(extended)
-                                    .extendedBookmarkGetDefaultLockPin()
-                                    .invoke(bookmark)
-                            != request.defaultLockPin()
-                    || (Boolean) ext(extended)
-                                    .extendedBookmarkGetLabelCopyWithTrack()
-                                    .invoke(bookmark)
-                            != request.labelCopyWithTrack()
-                    || (Integer) ext(extended)
-                                    .extendedBookmarkGetWindowOpacity()
-                                    .invoke(bookmark)
-                            != request.windowOpacity()
-                    || (Integer) ext(extended).extendedBookmarkGetLabelOpacity().invoke(bookmark)
-                            != request.labelOpacity()
-                    || (Integer) ext(extended)
-                                    .extendedBookmarkGetLabelSizeEffect()
-                                    .invoke(bookmark)
-                            != request.labelSizeEffect()
-                    || (Boolean) ext(extended).extendedBookmarkGetHideLabel().invoke(bookmark)
-                            != request.hideParameterBookmarkLabel()) {
-                throw new IllegalStateException("Parameter bookmark setting readback mismatch");
-            }
-        } catch (RuntimeException | Error failure) {
-            // @containment-exempt: restore previous bookmark settings on failure
-            try {
-                ext(extended).extendedBookmarkSetWindowPositionRecall().invoke(bookmark, oldRecall);
-                ext(extended).extendedBookmarkSetDefaultLockPin().invoke(bookmark, oldLock);
-                ext(extended).extendedBookmarkSetLabelCopyWithTrack().invoke(bookmark, oldCopy);
-                ext(extended).extendedBookmarkSetWindowOpacity().invoke(bookmark, oldWinOpacity);
-                ext(extended).extendedBookmarkSetLabelOpacity().invoke(bookmark, oldLblOpacity);
-                ext(extended).extendedBookmarkSetLabelSizeEffect().invoke(bookmark, oldLblSize);
-                ext(extended).extendedBookmarkSetHideLabel().invoke(bookmark, oldHide);
-            } catch (RuntimeException | Error rollbackFailure) {
-                // @containment-exempt: fatal prioritized before rethrow
-                throw FatalErrors.propagate(FatalErrors.mergeForCleanup(rollbackFailure, failure));
-            }
-            throw failure;
-        }
-        return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
+                        if ((Boolean) ext(extended)
+                                                .extendedBookmarkGetWindowPositionRecall()
+                                                .invoke(bookmark)
+                                        != request.windowPositionRecall()
+                                || (Boolean) ext(extended)
+                                                .extendedBookmarkGetDefaultLockPin()
+                                                .invoke(bookmark)
+                                        != request.defaultLockPin()
+                                || (Boolean) ext(extended)
+                                                .extendedBookmarkGetLabelCopyWithTrack()
+                                                .invoke(bookmark)
+                                        != request.labelCopyWithTrack()
+                                || (Integer) ext(extended)
+                                                .extendedBookmarkGetWindowOpacity()
+                                                .invoke(bookmark)
+                                        != request.windowOpacity()
+                                || (Integer) ext(extended)
+                                                .extendedBookmarkGetLabelOpacity()
+                                                .invoke(bookmark)
+                                        != request.labelOpacity()
+                                || (Integer) ext(extended)
+                                                .extendedBookmarkGetLabelSizeEffect()
+                                                .invoke(bookmark)
+                                        != request.labelSizeEffect()
+                                || (Boolean) ext(extended)
+                                                .extendedBookmarkGetHideLabel()
+                                                .invoke(bookmark)
+                                        != request.hideParameterBookmarkLabel()) {
+                            throw new IllegalStateException("Parameter bookmark setting readback mismatch");
+                        }
+                    } catch (RuntimeException | Error failure) {
+                        // @containment-exempt: restore previous bookmark settings on failure
+                        try {
+                            ext(extended)
+                                    .extendedBookmarkSetWindowPositionRecall()
+                                    .invoke(bookmark, oldRecall);
+                            ext(extended).extendedBookmarkSetDefaultLockPin().invoke(bookmark, oldLock);
+                            ext(extended)
+                                    .extendedBookmarkSetLabelCopyWithTrack()
+                                    .invoke(bookmark, oldCopy);
+                            ext(extended).extendedBookmarkSetWindowOpacity().invoke(bookmark, oldWinOpacity);
+                            ext(extended).extendedBookmarkSetLabelOpacity().invoke(bookmark, oldLblOpacity);
+                            ext(extended).extendedBookmarkSetLabelSizeEffect().invoke(bookmark, oldLblSize);
+                            ext(extended).extendedBookmarkSetHideLabel().invoke(bookmark, oldHide);
+                        } catch (RuntimeException | Error rollbackFailure) {
+                            // @containment-exempt: fatal prioritized before rethrow
+                            throw FatalErrors.propagate(FatalErrors.mergeForCleanup(rollbackFailure, failure));
+                        }
+                        throw failure;
+                    }
+                    return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
+                });
     }
 
     private EditorCommandResult parameterGroupSetting(final EditorParameterGroupSettingRequest request) {
@@ -658,6 +711,17 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
                 new ParameterDefinition(id, name, minValue, defaultValue, maxValue, currentType, repeat);
         try {
             target.updateDefinition(definition, metadata);
+        } catch (ParameterStructureVetoedException | LifecycleOperationVetoedException vetoed) {
+            return new EditorCommandResult(EditorCommandResult.Status.REJECTED, commandId);
+        } catch (ModelObjectOperationException opFailure) {
+            final EditorCommandResult.Status status =
+                    switch (opFailure.code()) {
+                        case CONFLICT -> EditorCommandResult.Status.REJECTED;
+                        case UNAVAILABLE -> EditorCommandResult.Status.UNAVAILABLE;
+                        case INVALID_REQUEST, NOT_FOUND, STALE -> EditorCommandResult.Status.INVALID_STATE;
+                        default -> EditorCommandResult.Status.FAILED;
+                    };
+            return new EditorCommandResult(status, commandId);
         } catch (EditorParameterDefinitionWriteAccess.ValidationRejectedException
                 | IllegalArgumentException
                 | NoSuchElementException rejected) {
@@ -670,7 +734,9 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
             }
             throw accessFailure;
         }
-        return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, commandId);
+        return DeferredSemanticLifecycleScope.enterIfPresent(
+                () -> new EditorCommandResult(EditorCommandResult.Status.EXECUTED, commandId),
+                EditorCommandResult::executed);
     }
 
     private EditorCommandResult morphTargetConstraintEdit(final EditorMorphTargetConstraintEditRequest request) {
@@ -738,88 +804,104 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
         if (targetConstraintSets.isEmpty()) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        final int undoPosBefore = support.undoPosition(context.editMode());
-        final Runnable sync = () -> {
-            ext(extended).extendedModelSourceUpdateInstances().invoke(context.modelSource());
-            support.refreshModelingInspector(modeling);
-        };
-        try {
-            final Object groupUndo = support.beginCanvasEdit(context, MORPH_CONSTRAINT_UNDO_LABEL);
-            registerUndoRedoSyncListener(extended, groupUndo, sync);
-            boolean anyRemoved = false;
-            for (final Object constraints : targetConstraintSets) {
-                final Object undoable = ext(extended)
-                        .extendedMorphConstraintCreateUndoDefault()
-                        .invokeStatic(constraints, null, Integer.valueOf(1), null);
-                support.admitUndoable(groupUndo, MORPH_CONSTRAINT_UNDO_LABEL, undoable);
-                switch (request.action()) {
-                    case CLEAR -> ext(extended).extendedMorphConstraintClear().invoke(constraints);
-                    case ADD -> {
-                        for (final Object conflicting : VerifiedMorphTargetConstraintSupport.matchingEntries(
-                                constraintHandles,
-                                constraints,
-                                morphTargetGuid,
-                                constraintGuid,
-                                request.constraintParameterValue())) {
-                            extCallSites.extendedMorphConstraintRemoveEntry().invoke(constraints, conflicting);
+        final Object resolvedMorphTargetGuid = morphTargetGuid;
+        final Object resolvedConstraintGuid = constraintGuid;
+        return executeWithModelingLifecycle(
+                ModelingCommandLifecycleEvent.Operation.SHOW_MORPH_TARGET_CONSTRAINT_EDIT_DIALOG,
+                Optional.of("action=" + request.action() + ",targets=" + targetConstraintSets.size()),
+                request.commandId(),
+                () -> {
+                    final int undoPosBefore = support.undoPosition(context.editMode());
+                    final Runnable sync = () -> {
+                        ext(extended).extendedModelSourceUpdateInstances().invoke(context.modelSource());
+                        support.refreshModelingInspector(modeling);
+                    };
+                    try {
+                        final Object groupUndo = support.beginCanvasEdit(context, MORPH_CONSTRAINT_UNDO_LABEL);
+                        registerUndoRedoSyncListener(extended, groupUndo, sync);
+                        boolean anyRemoved = false;
+                        for (final Object constraints : targetConstraintSets) {
+                            final Object undoable = ext(extended)
+                                    .extendedMorphConstraintCreateUndoDefault()
+                                    .invokeStatic(constraints, null, Integer.valueOf(1), null);
+                            support.admitUndoable(groupUndo, MORPH_CONSTRAINT_UNDO_LABEL, undoable);
+                            switch (request.action()) {
+                                case CLEAR ->
+                                    ext(extended).extendedMorphConstraintClear().invoke(constraints);
+                                case ADD -> {
+                                    for (final Object conflicting :
+                                            VerifiedMorphTargetConstraintSupport.matchingEntries(
+                                                    constraintHandles,
+                                                    constraints,
+                                                    resolvedMorphTargetGuid,
+                                                    resolvedConstraintGuid,
+                                                    request.constraintParameterValue())) {
+                                        extCallSites
+                                                .extendedMorphConstraintRemoveEntry()
+                                                .invoke(constraints, conflicting);
+                                    }
+                                    if (!Boolean.TRUE.equals(extCallSites
+                                            .extendedMorphConstraintTryAdd()
+                                            .invoke(
+                                                    constraints,
+                                                    resolvedMorphTargetGuid,
+                                                    resolvedConstraintGuid,
+                                                    Float.valueOf(request.constraintParameterValue()),
+                                                    Float.valueOf(request.blendWeight())))) {
+                                        throw new VerifiedTypedEditorCommandOperations.InvalidState();
+                                    }
+                                    if (!VerifiedMorphTargetConstraintSupport.hasMatchingConstraint(
+                                            constraintHandles,
+                                            constraints,
+                                            resolvedMorphTargetGuid,
+                                            resolvedConstraintGuid,
+                                            request.constraintParameterValue(),
+                                            Float.valueOf(request.blendWeight()))) {
+                                        throw new IllegalStateException(
+                                                "Morph target constraint add readback mismatch");
+                                    }
+                                }
+                                case REMOVE -> {
+                                    final List<Object> matchedEntries =
+                                            VerifiedMorphTargetConstraintSupport.matchingEntries(
+                                                    constraintHandles,
+                                                    constraints,
+                                                    resolvedMorphTargetGuid,
+                                                    resolvedConstraintGuid,
+                                                    request.constraintParameterValue());
+                                    if (!matchedEntries.isEmpty()) {
+                                        for (final Object entry : matchedEntries) {
+                                            extCallSites
+                                                    .extendedMorphConstraintRemoveEntry()
+                                                    .invoke(constraints, entry);
+                                        }
+                                        if (VerifiedMorphTargetConstraintSupport.hasMatchingConstraint(
+                                                constraintHandles,
+                                                constraints,
+                                                resolvedMorphTargetGuid,
+                                                resolvedConstraintGuid,
+                                                request.constraintParameterValue(),
+                                                null)) {
+                                            throw new IllegalStateException(
+                                                    "Morph target constraint remove readback mismatch");
+                                        }
+                                        anyRemoved = true;
+                                    }
+                                }
+                            }
                         }
-                        if (!Boolean.TRUE.equals(extCallSites
-                                .extendedMorphConstraintTryAdd()
-                                .invoke(
-                                        constraints,
-                                        morphTargetGuid,
-                                        constraintGuid,
-                                        Float.valueOf(request.constraintParameterValue()),
-                                        Float.valueOf(request.blendWeight())))) {
+                        if (request.action() == EditorMorphTargetConstraintEditRequest.Action.REMOVE && !anyRemoved) {
                             throw new VerifiedTypedEditorCommandOperations.InvalidState();
                         }
-                        if (!VerifiedMorphTargetConstraintSupport.hasMatchingConstraint(
-                                constraintHandles,
-                                constraints,
-                                morphTargetGuid,
-                                constraintGuid,
-                                request.constraintParameterValue(),
-                                Float.valueOf(request.blendWeight()))) {
-                            throw new IllegalStateException("Morph target constraint add readback mismatch");
-                        }
+                        support.endCanvasEditAndMarkDirty(context);
+                        sync.run();
+                    } catch (RuntimeException | Error failure) {
+                        // @containment-exempt: rollback failure prioritized over ordinary failure, but fatal original
+                        // preserved
+                        throw support.rollbackOrThrow(context.editMode(), undoPosBefore, failure, sync);
                     }
-                    case REMOVE -> {
-                        final List<Object> matchedEntries = VerifiedMorphTargetConstraintSupport.matchingEntries(
-                                constraintHandles,
-                                constraints,
-                                morphTargetGuid,
-                                constraintGuid,
-                                request.constraintParameterValue());
-                        if (!matchedEntries.isEmpty()) {
-                            for (final Object entry : matchedEntries) {
-                                extCallSites
-                                        .extendedMorphConstraintRemoveEntry()
-                                        .invoke(constraints, entry);
-                            }
-                            if (VerifiedMorphTargetConstraintSupport.hasMatchingConstraint(
-                                    constraintHandles,
-                                    constraints,
-                                    morphTargetGuid,
-                                    constraintGuid,
-                                    request.constraintParameterValue(),
-                                    null)) {
-                                throw new IllegalStateException("Morph target constraint remove readback mismatch");
-                            }
-                            anyRemoved = true;
-                        }
-                    }
-                }
-            }
-            if (request.action() == EditorMorphTargetConstraintEditRequest.Action.REMOVE && !anyRemoved) {
-                throw new VerifiedTypedEditorCommandOperations.InvalidState();
-            }
-            support.endCanvasEditAndMarkDirty(context);
-            sync.run();
-        } catch (RuntimeException | Error failure) {
-            // @containment-exempt: rollback failure prioritized over ordinary failure, but fatal original preserved
-            throw support.rollbackOrThrow(context.editMode(), undoPosBefore, failure, sync);
-        }
-        return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
+                    return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
+                });
     }
 
     /** Resolves one parameter group by {@code Id.getIdString()}, never by index or display name. */

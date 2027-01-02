@@ -99,6 +99,8 @@ public sealed interface ParameterStructureLifecycleEvent extends TurboismEvent
         RENAME_GROUP,
         /** Moving a parameter into a target parameter group or index. */
         MOVE_PARAMETER,
+        /** Renaming or converting identifiers of one or more parameters. */
+        RENAME_PARAMETER,
         /** Updating a parameter definition (ID, name, range, type, repeat, or combined metadata). */
         UPDATE_PARAMETER_DEFINITION,
         /** Updating a parameter's decimal places precision. */
