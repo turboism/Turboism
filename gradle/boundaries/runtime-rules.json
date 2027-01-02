@@ -3,7 +3,7 @@
   "compositionLayers": [ "shell", "kernel", "distribution", "pluginmanagement", "ingress" ],
   "corePackages": [ "core", "adapter", "mapping", "ui" ],
   "featureImpls": [ "recentfile", "recentpreview", "screenshot", "script", "storage", "task", "config", "userfile", "hostread", "performance", "exportsettings", "filechooser", "mcp", "update", "worktime", "keybinding", "automesh", "psd" ],
-  "infraPackages": [ "permissions", "diagnostics", "failure", "cleanup", "home", "graal", "i18n" ],
+  "infraPackages": [ "permissions", "diagnostics", "failure", "cleanup", "home", "graal", "i18n", "delivery" ],
   "leafPackages": [ "internal", "runtime" ],
   "classifiedRuntimeSubPackages": [ "env", "exec", "json", "log" ],
   "leafSubPackages": [ "env", "exec", "json", "log" ],
@@ -37,12 +37,16 @@
     "forbiddenTopPackages": [ "shell", "kernel", "distribution", "pluginmanagement", "ingress" ],
     "message": "service implementations must not reach into composition layers"
   }, {
-    "sourceTopPackages": [ "permissions", "diagnostics", "failure", "cleanup", "home", "graal", "i18n", "internal", "runtime" ],
+    "sourceTopPackages": [ "permissions", "diagnostics", "failure", "cleanup", "home", "graal", "i18n", "delivery", "internal", "runtime" ],
     "forbiddenTopPackages": [ "adapter", "ui", "hook", "mapping", "shell", "kernel", "distribution", "pluginmanagement", "ingress" ],
     "message": "shared infrastructure must not reach into runtime surfaces"
   }, {
+    "sourceTopPackages": [ "delivery" ],
+    "forbiddenTopPackages": [ "recentfile", "recentpreview", "screenshot", "script", "storage", "task", "config", "userfile", "hostread", "performance", "exportsettings", "filechooser", "mcp", "update", "worktime", "keybinding", "automesh", "psd" ],
+    "message": "delivery infrastructure must remain strictly below feature implementations"
+  }, {
     "sourceTopPackages": [ "internal", "runtime" ],
-    "forbiddenTopPackages": [ "adapter", "ui", "hook", "mapping", "core", "shell", "kernel", "distribution", "pluginmanagement", "ingress", "recentfile", "recentpreview", "screenshot", "script", "storage", "task", "config", "userfile", "hostread", "performance", "exportsettings", "filechooser", "mcp", "update", "worktime", "keybinding", "automesh", "psd", "permissions", "diagnostics", "failure", "cleanup", "home", "graal", "i18n" ],
+    "forbiddenTopPackages": [ "adapter", "ui", "hook", "mapping", "core", "shell", "kernel", "distribution", "pluginmanagement", "ingress", "recentfile", "recentpreview", "screenshot", "script", "storage", "task", "config", "userfile", "hostread", "performance", "exportsettings", "filechooser", "mcp", "update", "worktime", "keybinding", "automesh", "psd", "permissions", "diagnostics", "failure", "cleanup", "home", "graal", "i18n", "delivery" ],
     "message": "leaf runtime/internal packages must not reach into core, feature, or surface layers"
   }, {
     "sourceTopPackages": [ "pluginmanagement" ],
@@ -85,7 +89,7 @@
     "editor": [ "core", "edit", "editor/artmesh", "editor/artpath", "editor/bridge", "editor/deformer", "editor/history", "editor/host", "editor/model", "editor/object", "editor/object/composition", "editor/object/rename", "editor/ow", "editor/parameter", "editor/part", "editor/physics", "editor/texture", "editor/timeline", "editor/transaction", "editor/warp", "lifecycle", "mesh", "model", "optimization", "textureatlas", "warp" ],
     "editor/artmesh": [ "editor/host", "editor/object", "editor/transaction" ],
     "editor/artpath": [ "editor/host", "editor/object", "editor/transaction", "model" ],
-    "editor/bridge": [ "editor/host", "editor/physics", "editor/transaction", "optimization/baking", "warpalt" ],
+    "editor/bridge": [ "editor/host", "editor/physics", "editor/transaction", "model", "optimization/baking", "warpalt" ],
     "editor/deformer": [ "editor/transaction" ],
     "editor/history": [ "editor/history/decoder", "editor/history/snapshot", "editor/transaction", "lifecycle", "optimization" ],
     "editor/history/decoder": [ "editor/history/decoder/basicdata", "editor/history/decoder/list" ],
@@ -212,6 +216,21 @@
     "forbiddenPrefixes": [ "script/" ],
     "message": "script.host may only depend on script.shm, script.msgpack, and script.gateway within dev.turboism.script",
     "allowedTargetPrefixes": [ "script/shm/", "script/msgpack/", "script/gateway/", "script/host/" ]
+  }, {
+    "sourcePrefix": "delivery/crypto/",
+    "forbiddenPrefixes": [ "delivery/" ],
+    "message": "delivery.crypto must stay a pure leaf without importing other delivery sub-packages",
+    "allowedTargetPrefixes": [ "delivery/crypto/" ]
+  }, {
+    "sourcePrefix": "delivery/http/",
+    "forbiddenPrefixes": [ "delivery/" ],
+    "message": "delivery.http must stay a pure leaf without importing other delivery sub-packages",
+    "allowedTargetPrefixes": [ "delivery/http/" ]
+  }, {
+    "sourcePrefix": "delivery/schedule/",
+    "forbiddenPrefixes": [ "delivery/" ],
+    "message": "delivery.schedule must stay a pure leaf without importing other delivery sub-packages",
+    "allowedTargetPrefixes": [ "delivery/schedule/" ]
   } ],
   "subPackageWaivers": { },
   "bootstrapClassifiedSubPackages": [ "carrier", "contributor", "installer", "startup", "wiring" ],

@@ -1,6 +1,7 @@
 package dev.turboism.update;
 
 import dev.turboism.core.FrameworkBuildInfo;
+import dev.turboism.update.apply.FrameworkRuntimeArtifact;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.concurrent.TimeUnit;
