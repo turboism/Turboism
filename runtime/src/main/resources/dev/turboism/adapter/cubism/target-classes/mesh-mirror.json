@@ -1,10 +1,11 @@
 {
-  "format": "turboism.host-table/v2",
-  "schemaVersion": 2,
-  "default": [ "@cubism.view.palette.tool.toolMode.meshEditor.g", "@cubism.view.palette.tool.toolMode.meshEditor.ToolPanel_MeshEdit", "@cubism.view.context.CEViewContext", "@cubism.view.context.canvasController", "@cubism.view.context.action.action_meshEditor.d", "@cubism.view.context.action.action_meshEditor.d.g", "@cubism.view.context.action.action_meshEditor.d.f", "@cubism.doc.modeling.CModelingEditMode_MeshEditor", "@cubism.view.context.action.p.b", "@graphics3d.editableMesh.GEditableMesh2", "@graphics3d.editableMesh.GEditableMeshHandler", "@graphics3d.a.d" ],
+  "format": "turboism.host-table/v3",
+  "schemaVersion": 3,
+  "includes": [ "base-tables/cubism-view-context.json" ],
+  "default": [ "@cubism.view.palette.tool.toolMode.meshEditor.g", "@cubism.view.palette.tool.toolMode.meshEditor.ToolPanel_MeshEdit", "@cubism.view.context.canvasController", "@cubism.view.context.action.action_meshEditor.d", "@cubism.view.context.action.action_meshEditor.d.g", "@cubism.view.context.action.action_meshEditor.d.f", "@cubism.doc.modeling.CModelingEditMode_MeshEditor", "@cubism.view.context.action.p.b", "@graphics3d.editableMesh.GEditableMesh2", "@graphics3d.editableMesh.GEditableMeshHandler", "@graphics3d.a.d" ],
   "overrides": {
-    "5.2.00..5.2.03": [ "@cubism.view.palette.tool.toolMode.meshEditor.g", "@cubism.view.palette.tool.toolMode.meshEditor.ToolPanel_MeshEdit", "@cubism.view.context.CEViewContext", "@cubism.view.context.canvasController", "@cubism.view.context.action.action_meshEditor.d", "@cubism.view.context.action.action_meshEditor.d.g", "@cubism.view.context.action.action_meshEditor.d.f", "@cubism.doc.modeling.CModelingEditMode_MeshEditor", "@cubism.view.context.action.p.b", "@graphics3d.editableMesh.GEditableMesh2", "@graphics3d.editableMesh.GEditableMeshHandler" ],
-    "5.3.00..5.3.05": [ "@cubism.view.palette.tool.toolMode.meshEditor.g", "@cubism.view.palette.tool.toolMode.meshEditor.ToolPanel_MeshEdit", "@cubism.view.context.CEViewContext", "@cubism.view.context.canvasController" ]
+    "5.2.00..5.2.03": [ "@cubism.view.palette.tool.toolMode.meshEditor.g", "@cubism.view.palette.tool.toolMode.meshEditor.ToolPanel_MeshEdit", "@cubism.view.context.canvasController", "@cubism.view.context.action.action_meshEditor.d", "@cubism.view.context.action.action_meshEditor.d.g", "@cubism.view.context.action.action_meshEditor.d.f", "@cubism.doc.modeling.CModelingEditMode_MeshEditor", "@cubism.view.context.action.p.b", "@graphics3d.editableMesh.GEditableMesh2", "@graphics3d.editableMesh.GEditableMeshHandler" ],
+    "5.3.00..5.3.05": [ "@cubism.view.palette.tool.toolMode.meshEditor.g", "@cubism.view.palette.tool.toolMode.meshEditor.ToolPanel_MeshEdit", "@cubism.view.context.canvasController" ]
   },
   "values": {
     "default": {

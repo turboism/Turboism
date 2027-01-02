@@ -1,0 +1,8 @@
+{
+  "format": "turboism.host-table/v2",
+  "schemaVersion": 2,
+  "default": [ "@cubism.doc.webSocket.server", "@cubism.doc.webSocket.y" ],
+  "overrides": {
+    "5.0.00..5.0.06": [ ]
+  }
+}

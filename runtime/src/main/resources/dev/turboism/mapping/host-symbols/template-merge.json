@@ -1,0 +1,43 @@
+{
+  "format": "turboism.host-table/v2",
+  "schemaVersion": 2,
+  "default": [ "@cubism.doc.modeling.ui.template.chooser.H", "@cubism.doc.modeling.ui.template.chooser.I", "@cubism.doc.modeling.ui.template.merge.TemplateIdMergeType", "@cubism.doc.modeling.ui.template.merge.a", "@cubism.doc.modeling.ui.template.merge.b", "@cubism.doc.modeling.ui.template.merge.c" ],
+  "overrides": {
+    "5.0.00..5.0.06": [ "@cubism.doc.modeling.ui.template.legacyApplyEngine", "@cubism.doc.modeling.ui.template.legacyModel", "@cubism.doc.modeling.ui.template.legacySession" ]
+  },
+  "values": {
+    "default": {
+      "applyHistory.chooser": "b",
+      "chooserLoader": "@binary:cubism.doc.modeling.ui.template.chooser.H",
+      "chooserView": "@binary:cubism.doc.modeling.ui.template.chooser.I",
+      "companionSuffixMatch": "$a",
+      "initializeSession.model": "i",
+      "innerTemplateCompanionSuffix": "$a",
+      "instanceField": "a",
+      "instanceGetter": "c",
+      "legacyTemplateApplyEngine": "@binary:cubism.doc.modeling.ui.template.legacyApplyEngine",
+      "localDirectoryMethod": "d",
+      "mergeConfig": "@binary:cubism.doc.modeling.ui.template.merge.c",
+      "mergeConfigLabelMergeType": "@binary:cubism.doc.modeling.ui.template.merge.b",
+      "mergeConfigLabelSetting": "@binary:cubism.doc.modeling.ui.template.merge.a",
+      "nativeModelTemplateResolver.companionField": "b",
+      "officialDirectoryMethod": "e",
+      "snapshotSource.snapshot": "a",
+      "templateIdMergeType": "@binary:cubism.doc.modeling.ui.template.merge.TemplateIdMergeType",
+      "verifySource.bridge": "a"
+    },
+    "overrides": {
+      "5.0.00..5.0.06": {
+        "chooserLoader": null,
+        "chooserView": null,
+        "mergeConfig": null,
+        "mergeConfigLabelMergeType": null,
+        "mergeConfigLabelSetting": null,
+        "templateIdMergeType": null
+      },
+      "5.1.00..5.3.05": {
+        "legacyTemplateApplyEngine": null
+      }
+    }
+  }
+}

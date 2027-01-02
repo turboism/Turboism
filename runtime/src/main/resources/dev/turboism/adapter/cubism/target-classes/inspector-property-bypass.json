@@ -1,9 +1,10 @@
 {
-  "format": "turboism.host-table/v2",
-  "schemaVersion": 2,
-  "default": [ "@cubism.doc.model.CModelSource", "@cubism.doc.model.drawable.artMesh.CArtMesh", "@cubism.doc.model.parts.CPart", "@cubism.view.palette.inspector.editPalette.ArtMesh_wrapperForInspector", "@cubism.view.palette.inspector.editPalette.Parts_wrapperForInspector" ],
+  "format": "turboism.host-table/v3",
+  "schemaVersion": 3,
+  "includes": [ "base-tables/cubism-model-source.json" ],
+  "default": [ "@cubism.doc.model.drawable.artMesh.CArtMesh", "@cubism.doc.model.parts.CPart", "@cubism.view.palette.inspector.editPalette.ArtMesh_wrapperForInspector", "@cubism.view.palette.inspector.editPalette.Parts_wrapperForInspector" ],
   "overrides": {
-    "5.3.00..5.3.05": [ "@cubism.doc.model.CModelSource", "@cubism.doc.model.alias.CAlias", "@cubism.doc.model.drawable.artMesh.CArtMesh", "@cubism.doc.model.parts.CPart", "@cubism.view.palette.inspector.editPalette.Alias_wrapperForInspector.DrawingSetting", "@cubism.view.palette.inspector.editPalette.Alias_wrapperForInspector.DrawingSetting.alphaComposition.1", "@cubism.view.palette.inspector.editPalette.ArtMesh_wrapperForInspector", "@cubism.view.palette.inspector.editPalette.ArtMesh_wrapperForInspector.alphaComposition.1", "@cubism.view.palette.inspector.editPalette.Parts_wrapperForInspector", "@cubism.view.palette.inspector.editPalette.Parts_wrapperForInspector.alphaComposition.1" ]
+    "5.3.00..5.3.05": [ "@cubism.doc.model.alias.CAlias", "@cubism.doc.model.drawable.artMesh.CArtMesh", "@cubism.doc.model.parts.CPart", "@cubism.view.palette.inspector.editPalette.Alias_wrapperForInspector.DrawingSetting", "@cubism.view.palette.inspector.editPalette.Alias_wrapperForInspector.DrawingSetting.alphaComposition.1", "@cubism.view.palette.inspector.editPalette.ArtMesh_wrapperForInspector", "@cubism.view.palette.inspector.editPalette.ArtMesh_wrapperForInspector.alphaComposition.1", "@cubism.view.palette.inspector.editPalette.Parts_wrapperForInspector", "@cubism.view.palette.inspector.editPalette.Parts_wrapperForInspector.alphaComposition.1" ]
   },
   "values": {
     "default": {

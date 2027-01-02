@@ -1,7 +1,8 @@
 {
-  "format": "turboism.host-table/v2",
-  "schemaVersion": 2,
-  "default": [ "@graphics3d.mesh.a.a", "@graphics3d.mesh.a.b", "@graphics3d.mesh.a.c", "@graphics3d.shader.errorOwner" ],
+  "format": "turboism.host-table/v3",
+  "schemaVersion": 3,
+  "includes": [ "base-tables/cubism-graphics3d-mesh-classes.json" ],
+  "default": [ "@graphics3d.shader.errorOwner" ],
   "values": {
     "default": {
       "sizeOwner": "@graphics3d.shader.w",

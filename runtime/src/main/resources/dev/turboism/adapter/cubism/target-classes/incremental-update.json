@@ -1,7 +1,8 @@
 {
-  "format": "turboism.host-table/v2",
-  "schemaVersion": 2,
-  "default": [ "@cubism.doc.ACEditMode", "@cubism.doc.model.ACParameterControllableSource", "@cubism.doc.model.CModel", "@cubism.doc.model.CModelSource", "@cubism.doc.model.updateContext", "@cubism.doc.model.deformer.ACDeformer", "@cubism.doc.model.deformer.ACDeformerSource", "@cubism.doc.model.deformer.rotation.CRotationDeformerForm", "@cubism.doc.model.deformer.rotation.CRotationDeformerSource", "@cubism.doc.model.deformer.warp.CWarpDeformerForm", "@cubism.doc.model.deformer.warp.CWarpDeformerSource", "@cubism.doc.model.drawable.ACDrawable", "@cubism.doc.model.drawable.ACDrawableSource", "@cubism.doc.model.drawable.artMesh.CArtMesh", "@cubism.doc.model.drawable.artMesh.CArtMeshForm", "@cubism.doc.model.drawable.artMesh.CArtMeshSource", "@cubism.doc.model.drawable.artPath.CArtPathForm", "@cubism.doc.model.drawable.artPath.CArtPathPoint", "@cubism.doc.model.param.CParameter", "@cubism.doc.model.param.CParameterSet", "@cubism.doc.modeling.CModelingDocument", "@cubism.view.updater", "@cubism.view.context.CEViewContext", "@cubism.view.context.incrementalUpdateOwner", "@doc.selection.d", "@graphics.splineCurve.CSplineCurvePoint", "@graphics3d.type.GVector2" ],
+  "format": "turboism.host-table/v3",
+  "schemaVersion": 3,
+  "includes": [ "base-tables/cubism-model-source.json", "base-tables/cubism-view-context.json", "base-tables/cubism-gvector2.json", "base-tables/cubism-edit-mode.json", "base-tables/cubism-param-controllable.json", "base-tables/cubism-core-classes.json", "base-tables/cubism-deformer-classes.json", "base-tables/cubism-art-path-classes.json", "base-tables/cubism-drawable-classes.json" ],
+  "default": [ "@cubism.doc.model.updateContext", "@cubism.doc.model.deformer.ACDeformer", "@cubism.doc.model.deformer.ACDeformerSource", "@cubism.doc.model.deformer.rotation.CRotationDeformerForm", "@cubism.doc.model.deformer.rotation.CRotationDeformerSource", "@cubism.doc.model.drawable.ACDrawable", "@cubism.doc.model.drawable.artMesh.CArtMesh", "@cubism.view.updater", "@cubism.view.context.incrementalUpdateOwner", "@doc.selection.d" ],
   "values": {
     "default": {
       "legacyUpdateArity": "false"

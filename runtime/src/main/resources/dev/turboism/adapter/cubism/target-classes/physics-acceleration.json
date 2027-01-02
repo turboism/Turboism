@@ -1,7 +1,8 @@
 {
-  "format": "turboism.host-table/v2",
-  "schemaVersion": 2,
-  "default": [ "@cubism.doc.gameData.physics.angleInterpolation", "@cubism.doc.gameData.physics.CPhysicsController", "@cubism.doc.gameData.physics.CPhysicsController.CPhysicsSourceType", "@cubism.doc.gameData.physics.CPhysicsController.a", "@cubism.doc.gameData.physics.CPhysicsInput", "@cubism.doc.gameData.physics.CPhysicsOutput", "@cubism.doc.gameData.physics.CPhysicsSettingsSource", "@cubism.doc.gameData.physics.CPhysicsVertex", "@cubism.doc.model.id.CParameterId", "@cubism.doc.model.param.CParameter", "@cubism.doc.model.param.CParameterSet", "@cubism.doc.modeling.ui.viewer.c", "@graphics3d.type.GVector2", "@type.CArrayList", "@util.physicsHelper" ],
+  "format": "turboism.host-table/v3",
+  "schemaVersion": 3,
+  "includes": [ "base-tables/cubism-gvector2.json", "base-tables/cubism-physics-classes.json" ],
+  "default": [ "@cubism.doc.gameData.physics.angleInterpolation", "@cubism.doc.gameData.physics.CPhysicsController.a", "@cubism.doc.model.id.CParameterId", "@cubism.doc.model.param.CParameter", "@cubism.doc.model.param.CParameterSet", "@cubism.doc.modeling.ui.viewer.c", "@type.CArrayList", "@util.physicsHelper" ],
   "values": {
     "default": {
       "gravityDefaultField": "c",

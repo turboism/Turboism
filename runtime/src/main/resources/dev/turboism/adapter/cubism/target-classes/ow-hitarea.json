@@ -1,7 +1,8 @@
 {
-  "format": "turboism.host-table/v2",
-  "schemaVersion": 2,
-  "default": [ "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.OWData_Project", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.hitArea.OWData_HitArea_forModelSDK", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.hitArea.a", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.a", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.modelSdk.OWData_ModelSDK", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.hitArea.OWHitAreaSettingWidget", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.hitArea.OWSetting_forHitArea" ],
+  "format": "turboism.host-table/v3",
+  "schemaVersion": 3,
+  "includes": [ "base-tables/cubism-ow-project-classes.json" ],
+  "default": [ "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.hitArea.OWData_HitArea_forModelSDK", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.hitArea.a", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.a", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.modelSdk.OWData_ModelSDK", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.hitArea.OWHitAreaSettingWidget", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.hitArea.OWSetting_forHitArea" ],
   "values": {
     "default": {
       "generation": "v2",

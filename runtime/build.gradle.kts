@@ -316,6 +316,16 @@ val generateHostTableBindings by
             rootProject.file("compatibility/cubism/reviewed-releases.json"),
             rootProject.file("runtime/src/main/resources/dev/turboism/mapping/host-symbols.json"),
             fileTree(
+                rootProject.file("runtime/src/main/resources/dev/turboism/mapping/base-tables")
+            ) {
+                include("*.json")
+            },
+            fileTree(
+                rootProject.file("runtime/src/main/resources/dev/turboism/mapping/host-symbols")
+            ) {
+                include("*.json")
+            },
+            fileTree(
                 rootProject.file(
                     "runtime/src/main/resources/dev/turboism/adapter/cubism/target-classes"
                 )

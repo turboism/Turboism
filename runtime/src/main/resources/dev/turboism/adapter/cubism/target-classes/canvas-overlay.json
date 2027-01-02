@@ -1,8 +1,8 @@
 {
-  "format": "turboism.host-table/v2",
-  "schemaVersion": 2,
-  "default": [ "@cubism.view.context.CEViewContext_ModelingView", "@cubism.view.context.CEViewContext", "@cubism.view.context.actionManager.CEActionManager", "@cubism.view.context.actionManager.N" ],
-  "overrides": { },
+  "format": "turboism.host-table/v3",
+  "schemaVersion": 3,
+  "includes": [ "base-tables/cubism-view-context.json" ],
+  "default": [ "@cubism.view.context.CEViewContext_ModelingView", "@cubism.view.context.actionManager.CEActionManager", "@cubism.view.context.actionManager.N" ],
   "values": {
     "default": {
       "modelingViewInternalName": "@cubism.view.context.CEViewContext_ModelingView",

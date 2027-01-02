@@ -1,10 +1,11 @@
 {
-  "format": "turboism.host-table/v2",
-  "schemaVersion": 2,
-  "default": [ "@cubism.doc.model.deformer.warp.WarpPointRef", "@cubism.doc.model.deformer.warp.a.b", "@cubism.view.context.CEViewContext", "@cubism.view.context.warpAltMirrorOwner", "@cubism.view.context.actionManager.CEActionManager", "@cubism.view.context.temporaryHandler.a", "@doc.selection.PointSelector", "@cubism.doc.model.drawable.artMesh.MeshPointRef", "@cubism.doc.model.drawable.artMesh.MeshPointRefEx" ],
+  "format": "turboism.host-table/v3",
+  "schemaVersion": 3,
+  "includes": [ "base-tables/cubism-view-context.json" ],
+  "default": [ "@cubism.doc.model.deformer.warp.WarpPointRef", "@cubism.doc.model.deformer.warp.a.b", "@cubism.view.context.warpAltMirrorOwner", "@cubism.view.context.actionManager.CEActionManager", "@cubism.view.context.temporaryHandler.a", "@doc.selection.PointSelector", "@cubism.doc.model.drawable.artMesh.MeshPointRef", "@cubism.doc.model.drawable.artMesh.MeshPointRefEx" ],
   "overrides": {
-    "5.2.00..5.3.03": [ "@cubism.doc.model.deformer.warp.WarpPointRef", "@cubism.view.context.temporaryHandler.a", "@cubism.view.context.warpAltMirrorOwner", "@cubism.doc.model.deformer.warp.a.b", "@doc.selection.PointSelector", "@cubism.view.context.actionManager.CEActionManager", "@cubism.view.context.CEViewContext", "@cubism.doc.model.drawable.artMesh.MeshPointRef", "@cubism.doc.model.drawable.artMesh.MeshPointRefEx" ],
-    "5.3.04..5.3.05": [ "@cubism.doc.model.deformer.warp.WarpPointRef", "@cubism.view.context.temporaryHandler.a", "@cubism.view.context.warpAltMirrorOwner", "@cubism.doc.model.deformer.warp.a.b", "@doc.selection.PointSelector", "@cubism.view.context.actionManager.CEActionManager", "@cubism.view.context.CEViewContext", "@cubism.doc.model.drawable.artMesh.MeshPointRef", "@cubism.doc.model.drawable.artMesh.MeshPointRefEx" ]
+    "5.2.00..5.3.03": [ "@cubism.doc.model.deformer.warp.WarpPointRef", "@cubism.view.context.temporaryHandler.a", "@cubism.view.context.warpAltMirrorOwner", "@cubism.doc.model.deformer.warp.a.b", "@doc.selection.PointSelector", "@cubism.view.context.actionManager.CEActionManager", "@cubism.doc.model.drawable.artMesh.MeshPointRef", "@cubism.doc.model.drawable.artMesh.MeshPointRefEx" ],
+    "5.3.04..5.3.05": [ "@cubism.doc.model.deformer.warp.WarpPointRef", "@cubism.view.context.temporaryHandler.a", "@cubism.view.context.warpAltMirrorOwner", "@cubism.doc.model.deformer.warp.a.b", "@doc.selection.PointSelector", "@cubism.view.context.actionManager.CEActionManager", "@cubism.doc.model.drawable.artMesh.MeshPointRef", "@cubism.doc.model.drawable.artMesh.MeshPointRefEx" ]
   },
   "values": {
     "default": {

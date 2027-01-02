@@ -1,9 +1,10 @@
 {
-  "format": "turboism.host-table/v2",
-  "schemaVersion": 2,
-  "default": [ "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.OWData_Project", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.modelSdk.OWData_ModelSDK", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.preview.OWPreviewWidget", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.model.OWRenderOrderWidget", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.model.OWSetting_forModel", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.model.OWStatisticsSelectionWidget", "@graphics3d.sceneGraph.GCameraManager", "@type.CColor" ],
+  "format": "turboism.host-table/v3",
+  "schemaVersion": 3,
+  "includes": [ "base-tables/cubism-ow-project-classes.json" ],
+  "default": [ "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.modelSdk.OWData_ModelSDK", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.preview.OWPreviewWidget", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.model.OWRenderOrderWidget", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.model.OWSetting_forModel", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.model.OWStatisticsSelectionWidget", "@graphics3d.sceneGraph.GCameraManager", "@type.CColor" ],
   "overrides": {
-    "5.0.00..5.2.03": [ "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.OWData_Project", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.modelSdk.OWData_ModelSDK", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.preview.OWPreviewWidget", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.model.OWSetting_forModel", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.model.OWStatisticsSelectionWidget", "@graphics3d.sceneGraph.GCameraManager", "@type.CColor" ]
+    "5.0.00..5.2.03": [ "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.data.model.modelSdk.OWData_ModelSDK", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.preview.OWPreviewWidget", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.model.OWSetting_forModel", "@cubism.doc.modeling.ui.viewerForOriginalWorkflow.setting.model.OWStatisticsSelectionWidget", "@graphics3d.sceneGraph.GCameraManager", "@type.CColor" ]
   },
   "values": {
     "default": {

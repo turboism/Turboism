@@ -1,0 +1,5 @@
+{
+  "format": "turboism.host-table/v2",
+  "schemaVersion": 2,
+  "default": [ "@cubism.doc.model.CModel", "@cubism.doc.modeling.CModelingDocument", "@cubism.doc.model.param.CParameterSet", "@cubism.doc.model.drawable.artMesh.CArtMeshForm", "@cubism.doc.model.param.CParameter" ]
+}

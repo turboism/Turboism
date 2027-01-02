@@ -1,0 +1,5 @@
+{
+  "format": "turboism.host-table/v2",
+  "schemaVersion": 2,
+  "default": [ "@cubism.doc.animation.movie.core.CMvMovieInfo", "@cubism.doc.animation.movie.effect.attr.value.CBezierCtrlPt", "@cubism.doc.animation.movie.effect.attr.value.CBezierPt", "@cubism.doc.animation.movie.effect.attr.value.CCurveType", "@cubism.doc.animation.movie.effect.attr.value.CMutableSequence", "@cubism.doc.animation.movie.effect.attr.value.CSeqPt" ]
+}

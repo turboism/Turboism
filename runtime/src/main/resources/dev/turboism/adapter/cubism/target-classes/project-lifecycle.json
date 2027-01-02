@@ -1,7 +1,8 @@
 {
-  "format": "turboism.host-table/v2",
-  "schemaVersion": 2,
-  "default": [ "@cubism.CEAppCtrl", "@cubism.doc.modeling.CModelingDocument", "@cubism.doc.animation.CAnimationFileContent" ],
+  "format": "turboism.host-table/v3",
+  "schemaVersion": 3,
+  "includes": [ "base-tables/cubism-app-ctrl.json" ],
+  "default": [ "@cubism.doc.modeling.CModelingDocument", "@cubism.doc.animation.CAnimationFileContent" ],
   "values": {
     "default": {
       "appOwner": "@cubism.CEAppCtrl",

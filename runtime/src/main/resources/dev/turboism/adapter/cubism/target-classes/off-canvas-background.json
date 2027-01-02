@@ -1,7 +1,8 @@
 {
-  "format": "turboism.host-table/v2",
-  "schemaVersion": 2,
-  "default": [ "@cubism.view.gl.SGFramework.h.d", "@cubism.CEAppCtrl", "@cubism.pack.CECompletePack", "@cubism.view.context.CEViewContext", "@cubism.view.context.canvasDrawInnerA", "@graphics3d.geometry.GSimpleMeshEntity", "@graphics3d.component.GMeshRenderer", "@graphics3d.component.AGRenderer", "@graphics3d.material.GMaterial", "@type.CColor", "@cubism.CEUpdateManager" ],
+  "format": "turboism.host-table/v3",
+  "schemaVersion": 3,
+  "includes": [ "base-tables/cubism-view-context.json", "base-tables/cubism-app-ctrl.json" ],
+  "default": [ "@cubism.view.gl.SGFramework.h.d", "@cubism.pack.CECompletePack", "@cubism.view.context.canvasDrawInnerA", "@graphics3d.geometry.GSimpleMeshEntity", "@graphics3d.component.GMeshRenderer", "@graphics3d.component.AGRenderer", "@graphics3d.material.GMaterial", "@type.CColor", "@cubism.CEUpdateManager" ],
   "values": {
     "default": {
       "colorsHolder": "@cubism.view.gl.SGFramework.h.d",

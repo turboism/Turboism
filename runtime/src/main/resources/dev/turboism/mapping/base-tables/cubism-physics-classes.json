@@ -1,0 +1,5 @@
+{
+  "format": "turboism.host-table/v2",
+  "schemaVersion": 2,
+  "default": [ "@cubism.doc.gameData.physics.CPhysicsController", "@cubism.doc.gameData.physics.CPhysicsController.CPhysicsSourceType", "@cubism.doc.gameData.physics.CPhysicsInput", "@cubism.doc.gameData.physics.CPhysicsOutput", "@cubism.doc.gameData.physics.CPhysicsSettingsSource", "@cubism.doc.gameData.physics.CPhysicsVertex" ]
+}

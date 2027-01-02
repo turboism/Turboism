@@ -1,7 +1,8 @@
 {
-  "format": "turboism.host-table/v2",
-  "schemaVersion": 2,
-  "default": [ "@cubism.doc.model.exporter.e", "@cubism.doc.model.exporter.CModelExportSettingDialogData", "@cubism.doc.model.CModelSource", "@ui.window.y", "@cubism.doc.model.exporter.b" ],
+  "format": "turboism.host-table/v3",
+  "schemaVersion": 3,
+  "includes": [ "base-tables/cubism-model-source.json" ],
+  "default": [ "@cubism.doc.model.exporter.e", "@cubism.doc.model.exporter.CModelExportSettingDialogData", "@ui.window.y", "@cubism.doc.model.exporter.b" ],
   "values": {
     "default": {
       "settingsDialogOwner": "@cubism.doc.model.exporter.e",

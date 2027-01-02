@@ -1,7 +1,8 @@
 {
-  "format": "turboism.host-table/v2",
-  "schemaVersion": 2,
-  "default": [ "@graphics3d.rendering.clipMaskCache", "@graphics3d.rendering.renderSystem", "@graphics3d.component.AGRenderer", "@graphics3d.component.GClipping", "@graphics3d.entity.GEntity", "@graphics3d.material.GMaterial", "@graphics3d.texture.GTexture", "@graphics3d.texture.GRenderTexture", "@graphics3d.type.GVector2" ],
+  "format": "turboism.host-table/v3",
+  "schemaVersion": 3,
+  "includes": [ "base-tables/cubism-gvector2.json" ],
+  "default": [ "@graphics3d.rendering.clipMaskCache", "@graphics3d.rendering.renderSystem", "@graphics3d.component.AGRenderer", "@graphics3d.component.GClipping", "@graphics3d.entity.GEntity", "@graphics3d.material.GMaterial", "@graphics3d.texture.GTexture", "@graphics3d.texture.GRenderTexture" ],
   "values": {
     "default": {
       "renderSystemOwner": "@graphics3d.rendering.d",
