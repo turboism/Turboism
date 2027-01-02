@@ -803,8 +803,7 @@ public final class VerifiedEditorCommandAdapter
     @Override
     public EditorCommandResult execute(final ResolvedEditorFileCommand command) {
         Objects.requireNonNull(command, "command");
-        // File commands bind the dedicated file-command record, so a host without the top-menu
-        // selectors still admits save and open.
+        // File commands bind the dedicated file-command record, so save/open work without top-menu selectors.
         final VerifiedMemberResolver fileResolver = fileCommandResolver != null ? fileCommandResolver : resolver;
         if (fileResolver == null) {
             return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.commandId());

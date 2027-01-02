@@ -13,7 +13,10 @@ import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorEmbeddedModelExportOptions;
 import dev.turboism.sdk.cubism.command.EditorFileCommand;
+import dev.turboism.sdk.cubism.command.EditorModelTrackTarget;
+import dev.turboism.sdk.cubism.command.EditorMotionExportOptions;
 import dev.turboism.sdk.cubism.command.EditorOverwritePolicy;
+import dev.turboism.sdk.cubism.command.export.EditorSceneExportScope;
 import dev.turboism.sdk.cubism.model.CubismMocExportSettings;
 import dev.turboism.sdk.cubism.model.CubismMocExportType;
 import dev.turboism.test.ui.SwingUiTest;
@@ -194,6 +197,97 @@ class VerifiedEditorCommandAdapterTest {
                 1L,
                 dispatchedSince(baseline, VerifiedEditorFileCommandOperations.MOTION_IMPORT_HOST_LABEL),
                 "the native import phase must be a round trip from the calling thread");
+    }
+
+    @Test
+    void exportMotionSingleAndMultiSceneRunHostAccessOnEdtAndDiskIoOffEdt() throws Exception {
+        MultiSceneBatchExportTest.FakeHost batchHost = new MultiSceneBatchExportTest.FakeHost();
+        MultiSceneBatchExportTest.FakeSceneDoc s1 = batchHost.addScene("guid-1", "Intro", true, "track-intro");
+        batchHost.addScene("guid-2", "Idle", false, "track-idle");
+        batchHost.addScene("guid-3", "Outro", true, "track-outro");
+        batchHost.setActiveScene(s1);
+
+        VerifiedEditorCommandAdapter adapter =
+                new VerifiedEditorCommandAdapter(null, null, batchHost.openResolver("5.3.05"));
+        assertFalse(SwingUtilities.isEventDispatchThread(), "test must invoke adapter from a non-EDT thread");
+
+        // 1. Single-scene EXPORT_MOTION: 0 global EDT wrapper hops, 1 short host-serialize hop on EDT.
+        Path singleOut = tempDir.resolve("adapter-single.motion3.json");
+        List<Boolean> singleOnEdt = new ArrayList<>();
+        Map<String, long[]> singleBaseline = EdtDispatch.labelSnapshot();
+        MultiSceneBatchExportTest.FakeMotionExporter.HOOK = (doc, track) -> {
+            singleOnEdt.add(SwingUtilities.isEventDispatchThread());
+            return "{\"scene\":\"" + doc.source.sceneName + "\",\"track\":\"" + track.name + "\"}";
+        };
+        try {
+            EditorCommandResult singleResult = adapter.execute(new ResolvedEditorFileCommand(
+                    EditorFileCommand.EXPORT_MOTION,
+                    singleOut,
+                    EditorOverwritePolicy.REPLACE_EXISTING,
+                    false,
+                    Optional.of(EditorMotionExportOptions.defaults())));
+            assertEquals(EditorCommandResult.Status.EXECUTED, singleResult.status());
+        } finally {
+            MultiSceneBatchExportTest.FakeMotionExporter.HOOK = null;
+        }
+        assertEquals(List.of(Boolean.TRUE), singleOnEdt, "single-scene host serialization must run on EDT");
+        assertEquals(
+                0L,
+                dispatchedSince(singleBaseline, "editor command EDT operation"),
+                "adapter must not wrap EXPORT_MOTION in the global onEdt wrapper");
+        assertEquals(
+                1L,
+                dispatchedSince(singleBaseline, VerifiedMotionCommandExecutor.MOTION_EXPORT_HOST_LABEL),
+                "single-scene EXPORT_MOTION must perform exactly one short EDT round trip");
+        assertTrue(Files.readString(singleOut, StandardCharsets.UTF_8).contains("track-intro"));
+
+        // 2. Multi-scene EXPORT_MOTION (2 flagged scenes): 0 global EDT wrapper hops, 1 plan + 2 scene hops.
+        Path batchDir = Files.createDirectories(tempDir.resolve("adapter-batch-motion"));
+        EditorMotionExportOptions batchOpts = new EditorMotionExportOptions(
+                EditorModelTrackTarget.first(),
+                false,
+                EditorMotionExportOptions.ParameterExportMode.ALL_PARAMETERS,
+                EditorMotionExportOptions.PartOpacityExportMode.ALL_PARTS,
+                EditorMotionExportOptions.CurveExportMode.EXPORT,
+                EditorMotionExportOptions.CurveExportMode.EXPORT,
+                EditorMotionExportOptions.CurveExportMode.EXPORT,
+                true,
+                false,
+                false,
+                EditorSceneExportScope.exportFlaggedScenes());
+        List<Boolean> batchOnEdt = new ArrayList<>();
+        Map<String, long[]> batchBaseline = EdtDispatch.labelSnapshot();
+        MultiSceneBatchExportTest.FakeMotionExporter.HOOK = (doc, track) -> {
+            batchOnEdt.add(SwingUtilities.isEventDispatchThread());
+            return "{\"scene\":\"" + doc.source.sceneName + "\",\"track\":\"" + track.name + "\"}";
+        };
+        try {
+            EditorCommandResult batchResult = adapter.execute(new ResolvedEditorFileCommand(
+                    EditorFileCommand.EXPORT_MOTION,
+                    batchDir.resolve("bundle.motion3.json"),
+                    EditorOverwritePolicy.REPLACE_EXISTING,
+                    true,
+                    Optional.of(batchOpts)));
+            assertEquals(EditorCommandResult.Status.EXECUTED, batchResult.status());
+        } finally {
+            MultiSceneBatchExportTest.FakeMotionExporter.HOOK = null;
+        }
+        assertEquals(List.of(Boolean.TRUE, Boolean.TRUE), batchOnEdt, "each scene serialization must run on EDT");
+        assertEquals(
+                0L,
+                dispatchedSince(batchBaseline, "editor command EDT operation"),
+                "adapter must not wrap multi-scene EXPORT_MOTION in the global onEdt wrapper");
+        assertEquals(
+                1L,
+                dispatchedSince(batchBaseline, VerifiedMotionCommandExecutor.MOTION_BATCH_PLAN_LABEL),
+                "multi-scene EXPORT_MOTION must perform 1 short planning EDT round trip");
+        assertEquals(
+                2L,
+                dispatchedSince(batchBaseline, VerifiedMotionCommandExecutor.MOTION_BATCH_SCENE_LABEL),
+                "multi-scene EXPORT_MOTION must perform N independent per-scene EDT round trips");
+        assertTrue(Files.isRegularFile(batchDir.resolve("Intro.motion3.json")));
+        assertTrue(Files.isRegularFile(batchDir.resolve("Outro.motion3.json")));
+        assertFalse(Files.exists(batchDir.resolve("Idle.motion3.json")));
     }
 
     @Test

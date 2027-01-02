@@ -1,7 +1,10 @@
 {
   "format": "turboism.verification-source-family/v1",
   "family": "automesh",
-  "records": [ "cubism-5.0.00-automesh.json", "cubism-5.0.01-automesh.json", "cubism-5.0.02-automesh.json", "cubism-5.0.03-automesh.json", "cubism-5.0.04-automesh.json", "cubism-5.0.05-automesh.json", "cubism-5.0.06-automesh.json", "cubism-5.1.00-automesh.json", "cubism-5.1.01-automesh.json", "cubism-5.1.02-automesh.json", "cubism-5.1.03-automesh.json", "cubism-5.2.00-automesh.json", "cubism-5.2.01-automesh.json", "cubism-5.2.02-automesh.json", "cubism-5.2.03-automesh.json", "cubism-5.3.00-automesh.json", "cubism-5.3.01-automesh.json", "cubism-5.3.02-automesh.json", "cubism-5.3.03-automesh.json", "cubism-5.3.04-automesh.json", "cubism-5.3.05-automesh.json" ],
+  "recordSpecs": [ {
+    "slug": "automesh",
+    "versions": "5.0.00-"
+  } ],
   "files": [ ],
   "coverage": false,
   "packs": [ ],

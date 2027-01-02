@@ -1759,6 +1759,76 @@
         "access": "WRITE"
       }
     }
+  }, {
+    "api": "dev.turboism.sdk.plugin.PluginServices$Builder",
+    "serviceGate": false,
+    "topLevelService": false,
+    "gateway": {
+      "phase": "PRE_FACADE",
+      "defaultRule": {
+        "denyInNarrowed": true,
+        "unprivilegedWhenUnnarrowed": true,
+        "access": "WRITE"
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.action.ActionInvocationEvent$BeforeVeto$Callback",
+    "serviceGate": false,
+    "topLevelService": false,
+    "gateway": {
+      "phase": "PRE_FACADE",
+      "allowZeroArgTerminals": true,
+      "defaultRule": {
+        "requiredAll": [ "turboism.action.invocation.intercept" ],
+        "access": "WRITE"
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.config.PluginConfigChangedEvent$Before$Callback",
+    "serviceGate": false,
+    "topLevelService": false,
+    "gateway": {
+      "phase": "PRE_FACADE",
+      "allowZeroArgTerminals": true,
+      "defaultRule": {
+        "requiredAll": [ "turboism.config.plugin.write" ],
+        "access": "WRITE"
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.ui.workspace.event.WorkspaceLifecycleEvent$BeforeVeto$Callback",
+    "serviceGate": false,
+    "topLevelService": false,
+    "gateway": {
+      "phase": "PRE_FACADE",
+      "allowZeroArgTerminals": true,
+      "defaultRule": {
+        "requiredAll": [ "turboism.ui.workspace.intercept" ],
+        "access": "WRITE"
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.runtime.RuntimeLogReader",
+    "serviceGate": false,
+    "topLevelService": false,
+    "gateway": {
+      "phase": "PRE_FACADE",
+      "defaultRule": {
+        "requiredAll": [ "turboism.cubism.log.observe" ],
+        "access": "READ"
+      }
+    }
+  }, {
+    "api": "dev.turboism.sdk.ui.settings.SettingsRegistry",
+    "serviceGate": false,
+    "topLevelService": false,
+    "gateway": {
+      "phase": "PRE_FACADE",
+      "defaultRule": {
+        "requiredAll": [ "turboism.ui.settings.contribute" ],
+        "access": "WRITE"
+      }
+    }
   } ],
   "events": {
     "rootSupertypes": [ "dev.turboism.sdk.event.EventBus$TurboismEvent", "dev.turboism.sdk.event.TurboismEvent", "dev.turboism.sdk.event.CancellableEvent" ],
@@ -2209,5 +2279,7 @@
       "eventType": "dev.turboism.sdk.runtime.PluginLifecycleEvent$Family",
       "permissions": [ "turboism.plugin.lifecycle.observe" ]
     } ]
-  }
+  },
+  "unprivilegedValueTypes": [ "dev.turboism.sdk.action.ActionRegistry$ActionContext", "dev.turboism.sdk.cubism.model.AnimationKeyframe", "dev.turboism.sdk.geometry.ConstrainedDelaunay$DomainFilter", "dev.turboism.sdk.hostread.AsyncHostReadValue", "dev.turboism.sdk.ui.PanelView", "dev.turboism.sdk.ui.SelectionTableFooter", "dev.turboism.sdk.ui.UiInlineLabel", "dev.turboism.sdk.ui.UiInlineLabel$Run", "dev.turboism.sdk.ui.deformertree.DeformerTreeCustomObject$Builder", "dev.turboism.sdk.ui.partstree.PartsTreeCustomObject$Builder", "dev.turboism.sdk.ui.settings.SettingsBinding", "dev.turboism.sdk.ui.settings.SettingsChangeValidator", "dev.turboism.sdk.ui.settings.SettingsContributionSource" ],
+  "unprivilegedInfrastructureTypes": [ "dev.turboism.sdk.diagnostics.DiagnosticReport", "dev.turboism.sdk.i18n.PluginLocalization", "dev.turboism.sdk.io.BoundedLineReader", "dev.turboism.sdk.mcp.McpHttpConnection", "dev.turboism.sdk.mcp.McpStdioLaunch", "dev.turboism.sdk.permission.PluginPermission", "dev.turboism.sdk.plugin.CancellationToken", "dev.turboism.sdk.plugin.DisposableScope", "dev.turboism.sdk.plugin.PluginContext", "dev.turboism.sdk.plugin.PluginDescriptor", "dev.turboism.sdk.plugin.PluginLogger", "dev.turboism.sdk.plugin.PluginPaths", "dev.turboism.sdk.plugin.PluginServiceDirectory", "dev.turboism.sdk.plugin.Registration", "dev.turboism.sdk.runtime.RuntimeSettingsService", "dev.turboism.sdk.script.ScriptRunHandle", "dev.turboism.sdk.script.ScriptService", "dev.turboism.sdk.task.PluginTaskScheduler", "dev.turboism.sdk.ui.UiScheduler", "dev.turboism.sdk.ui.resource.UiResourceService" ]
 }

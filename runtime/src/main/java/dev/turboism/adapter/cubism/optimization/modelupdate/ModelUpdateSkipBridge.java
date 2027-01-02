@@ -445,11 +445,6 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
         pendingParameters = null;
         pendingDigest = null;
         pendingProbe = false;
-        if (!evaluating.get()) {
-            currentParams.list = null;
-            lastUpdatedParams.list = null;
-            scratch.clearReferences();
-        }
     }
 
     private void onProjectFileCompleted(final ProjectFileOperationResult result) {
@@ -1170,8 +1165,6 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
         refreshFlags();
         invalidationEpoch.incrementAndGet();
         clearBaselineState();
-        currentParams.list = null;
-        lastUpdatedParams.list = null;
         final Properties properties = installedProperties;
         installedProperties = null;
         if (properties != null)
@@ -1194,7 +1187,8 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
 
         @Override
         public int size() {
-            return list == null ? -1 : list.size();
+            final List<Object> current = list;
+            return current == null ? -1 : current.size();
         }
 
         @Override
