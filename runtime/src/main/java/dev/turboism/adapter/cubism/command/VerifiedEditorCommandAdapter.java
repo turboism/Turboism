@@ -819,13 +819,6 @@ public final class VerifiedEditorCommandAdapter
                 // These commands keep I/O, parsing, and encoding off-EDT, bracketing only host access via EdtDispatch.
                 return operations.execute(command);
             }
-            if (command.command() == EditorFileCommand.EXPORT_VIDEO) {
-                final VerifiedEditorFileCommandOperations.VideoRenderStaging staging =
-                        operations.renderVideoFramesOnEdt(command);
-                return staging.immediateResult() != null
-                        ? staging.immediateResult()
-                        : operations.encodeRenderedVideoOffEdt(command, staging);
-            }
             if (command.command() == EditorFileCommand.EXPORT_COLLECTED_ANIMATION) {
                 final CollectedAnimationExporter.CollectedAnimationStaging staging =
                         onEdt(() -> operations.prepareCollectedAnimationOnEdt(command));

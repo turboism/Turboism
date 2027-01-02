@@ -326,6 +326,50 @@ public final class MediaFrameExportPipeline {
     }
 
     /**
+     * Creates a pipeline via {@code factory}, runs a frame sequence, and guarantees
+     * {@link #markAborted(Throwable)} and {@link #abortAndAwaitQuiescence()} on any failure.
+     *
+     * @param factory pipeline factory
+     * @param width frame width in pixels
+     * @param height frame height in pixels
+     * @param outputFrameCount total number of output frames to produce
+     * @param sceneFrameMapper maps each output index to its scene frame
+     * @param outputPathResolver resolves each output index to its destination PNG path
+     * @param capturer captures one rendered frame
+     * @param quality PNG compression quality hint in {@code [1, 100]}
+     * @param useFastDefault {@code true} to prefer {@link FastPngEncoder}
+     * @return the path of the first written frame, or {@code null} if {@code outputFrameCount <= 0}
+     * @throws IOException if frame capture, encoding, or duplicate copying fails
+     */
+    public static Path runManagedSequence(
+            final Factory factory,
+            final int width,
+            final int height,
+            final int outputFrameCount,
+            final SceneFrameMapper sceneFrameMapper,
+            final OutputPathResolver outputPathResolver,
+            final FrameCapturer capturer,
+            final int quality,
+            final boolean useFastDefault)
+            throws IOException {
+        final MediaFrameExportPipeline pipeline = factory.create(width, height, outputFrameCount);
+        boolean succeeded = false;
+        try {
+            final Path firstFrame = pipeline.runSequence(
+                    outputFrameCount, sceneFrameMapper, outputPathResolver, capturer, quality, useFastDefault);
+            succeeded = true;
+            return firstFrame;
+        } catch (IOException | RuntimeException failure) {
+            pipeline.markAborted(failure);
+            throw failure;
+        } finally {
+            if (!succeeded) {
+                pipeline.abortAndAwaitQuiescence();
+            }
+        }
+    }
+
+    /**
      * Runs the complete off-EDT frame staging loop: acquires a backpressure slot before each unique
      * scene frame, captures via {@code capturer}, submits encoding or duplicate copy tasks, and
      * awaits all completions.

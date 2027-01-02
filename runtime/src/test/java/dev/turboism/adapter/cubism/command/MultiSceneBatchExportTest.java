@@ -15,10 +15,12 @@ import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.
 import dev.turboism.adapter.cubism.command.batch.BatchSceneExportPlanner;
 import dev.turboism.adapter.cubism.command.batch.GeneratedBatchSceneExportCallSites;
 import dev.turboism.adapter.cubism.command.batch.StagedVideoScene;
+import dev.turboism.adapter.cubism.command.export.MediaFrameExportPipeline;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedAccessException;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.sdk.cubism.command.EditorAnimatedGifExportOptions;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorFileCommand;
@@ -38,8 +40,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiFunction;
+import javax.imageio.ImageIO;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -515,6 +523,193 @@ final class MultiSceneBatchExportTest {
     }
 
     @Test
+    void batchPngSequenceUsesPerFrameEdtDispatchOffEdtFastPngNonDefaultQualityAndDuplicateCopy() throws Exception {
+        final FakeHost host = new FakeHost();
+        final FakeSceneDoc s1 = host.addScene("guid-a", "Alpha", true, "track-a");
+        host.addScene("guid-b", "Beta", true, "track-b");
+        host.setActiveScene(s1);
+
+        final ExecutorService encodeExecutor =
+                RuntimeThreads.fixedLane(2, 32, RuntimeThreads.daemonThreads("turboism-test-batch-png"));
+        FakeRenderContext.resetInstrumentation();
+        FakeWritableImage.WRITE_IMAGE_CALLS.set(0);
+        try (VerifiedEditorFileCommandOperations ops = host.openOperations("5.3.05")) {
+            final VerifiedMediaExportCommandExecutor executor = new VerifiedMediaExportCommandExecutor(ops);
+            final List<Boolean> recordedUseFastDefault = new CopyOnWriteArrayList<>();
+            final List<Boolean> recordedEncodeOnEdt = new CopyOnWriteArrayList<>();
+            final MediaFrameExportPipeline.Factory spyFactory = (w, h, count) -> MediaFrameExportPipeline.create(
+                    encodeExecutor,
+                    (snapshot, targetFile, quality, useFastDefault, singleFrame) -> {
+                        recordedUseFastDefault.add(useFastDefault);
+                        recordedEncodeOnEdt.add(SwingUtilities.isEventDispatchThread());
+                        MediaFrameExportPipeline.DEFAULT_ENCODER.encode(
+                                snapshot, targetFile, quality, useFastDefault, singleFrame);
+                    },
+                    4,
+                    count <= 1);
+
+            // 1. Default quality (100) + 60fps from 30fps scene -> 4 output frames per scene, only 2 unique renders per
+            // scene.
+            final Path defaultDir = Files.createDirectories(tempDir.resolve("png-fast-default"));
+            final EditorCommandResult defaultRes = executor.exportSceneAsPngSequence(
+                    new ResolvedEditorFileCommand(
+                            EditorFileCommand.EXPORT_PNG_SEQUENCE,
+                            defaultDir.resolve("frame.png"),
+                            EditorOverwritePolicy.REPLACE_EXISTING,
+                            true,
+                            Optional.of(new EditorPngSequenceExportOptions(
+                                    16, 16, 60.0, 0, 1, true, 100, 4, EditorSceneExportScope.exportFlaggedScenes()))),
+                    spyFactory);
+            assertEquals(EditorCommandResult.Status.EXECUTED, defaultRes.status());
+            assertEquals(
+                    4,
+                    FakeRenderContext.RENDER_CALLS.get(),
+                    "Duplicate frames must be copied off-EDT, not re-rendered");
+            assertEquals(4, recordedUseFastDefault.size(), "Only unique frames should invoke PNG encoder");
+            assertTrue(
+                    recordedUseFastDefault.stream().allMatch(Boolean::booleanValue),
+                    "quality=100 must use FastPngEncoder");
+            assertTrue(recordedEncodeOnEdt.stream().noneMatch(Boolean::booleanValue), "PNG encoding must run off-EDT");
+            assertTrue(FakeRenderContext.ALL_RENDERS_ON_EDT.get(), "Host renderFrame must execute on EDT");
+            assertTrue(FakeRenderContext.ALL_DISPOSES_ON_EDT.get(), "Host dispose must execute on EDT");
+            assertEquals(2, FakeRenderContext.DISPOSE_CALLS.get());
+            assertEquals(0, FakeWritableImage.WRITE_IMAGE_CALLS.get(), "BufferedImage frames must bypass writeImage");
+            for (final String sceneName : List.of("Alpha", "Beta")) {
+                for (int i = 0; i < 4; i++) {
+                    assertTrue(Files.isRegularFile(
+                            defaultDir.resolve(sceneName).resolve(sceneName + "_000" + i + ".png")));
+                }
+            }
+
+            // 2. Non-default quality (25) -> routes off-EDT ImageWriter (useFastDefault=false) with pixel parity.
+            recordedUseFastDefault.clear();
+            recordedEncodeOnEdt.clear();
+            final Path customDir = Files.createDirectories(tempDir.resolve("png-custom-quality"));
+            final EditorCommandResult customRes = executor.exportSceneAsPngSequence(
+                    new ResolvedEditorFileCommand(
+                            EditorFileCommand.EXPORT_PNG_SEQUENCE,
+                            customDir.resolve("frame.png"),
+                            EditorOverwritePolicy.REPLACE_EXISTING,
+                            true,
+                            Optional.of(new EditorPngSequenceExportOptions(
+                                    16, 16, 30.0, 0, 1, true, 25, 4, EditorSceneExportScope.exportFlaggedScenes()))),
+                    spyFactory);
+            assertEquals(EditorCommandResult.Status.EXECUTED, customRes.status());
+            assertFalse(recordedUseFastDefault.isEmpty());
+            assertTrue(
+                    recordedUseFastDefault.stream().noneMatch(Boolean::booleanValue),
+                    "quality=25 must set useFastDefault=false");
+            assertTrue(
+                    recordedEncodeOnEdt.stream().noneMatch(Boolean::booleanValue),
+                    "Non-default quality must encode off-EDT");
+
+            final BufferedImage fastDecoded = ImageIO.read(
+                    defaultDir.resolve("Alpha").resolve("Alpha_0000.png").toFile());
+            final BufferedImage customDecoded = ImageIO.read(
+                    customDir.resolve("Alpha").resolve("Alpha_0000.png").toFile());
+            assertNotNull(fastDecoded);
+            assertNotNull(customDecoded);
+            assertEquals(fastDecoded.getWidth(), customDecoded.getWidth());
+            assertEquals(fastDecoded.getHeight(), customDecoded.getHeight());
+            assertEquals(fastDecoded.getRGB(0, 0), customDecoded.getRGB(0, 0));
+        } finally {
+            FakeRenderContext.resetInstrumentation();
+            encodeExecutor.shutdownNow();
+        }
+    }
+
+    @Test
+    void batchVideoPipelinedExportThroughExecutorOverlapsAndCleansUpOnFault() throws Exception {
+        final FakeHost host = new FakeHost();
+        final FakeSceneDoc s1 = host.addScene("guid-a", "Alpha", true, "track-a");
+        host.addScene("guid-b", "Beta", true, "track-b");
+        host.addScene("guid-c", "Gamma", true, "track-c");
+        host.setActiveScene(s1);
+
+        final ExecutorService encodeLane =
+                RuntimeThreads.fixedLane(1, 16, RuntimeThreads.daemonThreads("turboism-test-exec-vid-encode"));
+        final ExecutorService pngLane =
+                RuntimeThreads.fixedLane(2, 32, RuntimeThreads.daemonThreads("turboism-test-exec-vid-png"));
+        FakeRenderContext.resetInstrumentation();
+        try (VerifiedEditorFileCommandOperations ops = host.openOperations("5.3.05")) {
+            final VerifiedMediaExportCommandExecutor executor = new VerifiedMediaExportCommandExecutor(ops);
+            final Path videoDir = Files.createDirectories(tempDir.resolve("exec-pipelined-video"));
+            final EditorVideoExportOptions opts = new EditorVideoExportOptions(
+                    16,
+                    16,
+                    30.0,
+                    0,
+                    1,
+                    false,
+                    90,
+                    false,
+                    EditorVideoExportOptions.VideoFormat.MP4,
+                    EditorSceneExportScope.exportFlaggedScenes());
+            final ResolvedEditorFileCommand cmd = new ResolvedEditorFileCommand(
+                    EditorFileCommand.EXPORT_VIDEO,
+                    videoDir.resolve("out.mp4"),
+                    EditorOverwritePolicy.REPLACE_EXISTING,
+                    true,
+                    Optional.of(opts));
+
+            final List<Path> stagedDirs = new CopyOnWriteArrayList<>();
+            final CountDownLatch firstEncodeStarted = new CountDownLatch(1);
+            final EditorCommandResult result = executor.exportSceneAsVideoBatch(
+                    cmd,
+                    opts,
+                    (w, h, count) -> MediaFrameExportPipeline.create(
+                            pngLane, MediaFrameExportPipeline.DEFAULT_ENCODER, 2, count <= 1),
+                    (scene, encodeOpts) -> {
+                        assertFalse(SwingUtilities.isEventDispatchThread());
+                        stagedDirs.add(scene.tempDir());
+                        assertTrue(Files.isRegularFile(scene.tempDir().resolve("frame_000000.png")));
+                        firstEncodeStarted.countDown();
+                        return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, "file.export_video");
+                    },
+                    encodeLane,
+                    2);
+            assertEquals(EditorCommandResult.Status.EXECUTED, result.status());
+            assertTrue(firstEncodeStarted.await(5, TimeUnit.SECONDS));
+            assertEquals(3, stagedDirs.size());
+            assertEquals(3, FakeRenderContext.DISPOSE_CALLS.get());
+            assertTrue(FakeRenderContext.ALL_RENDERS_ON_EDT.get());
+            assertTrue(FakeRenderContext.ALL_DISPOSES_ON_EDT.get());
+            for (final Path dir : stagedDirs) {
+                assertFalse(Files.exists(dir), "Temp dir must be removed immediately after encode: " + dir);
+            }
+
+            // Fault injection: throw on the 3rd renderFrame (during scene 1) -> returns FAILED, disposes all contexts,
+            // cleans up all temp dirs.
+            FakeRenderContext.resetInstrumentation();
+            FakeRenderContext.FAIL_ON_RENDER_CALL.set(3);
+            final List<Path> faultDirs = new CopyOnWriteArrayList<>();
+            final EditorCommandResult faultResult = executor.exportSceneAsVideoBatch(
+                    cmd,
+                    opts,
+                    (w, h, count) -> MediaFrameExportPipeline.create(
+                            pngLane, MediaFrameExportPipeline.DEFAULT_ENCODER, 2, count <= 1),
+                    (scene, encodeOpts) -> {
+                        faultDirs.add(scene.tempDir());
+                        return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, "file.export_video");
+                    },
+                    encodeLane,
+                    2);
+            assertEquals(EditorCommandResult.Status.FAILED, faultResult.status());
+            assertEquals(
+                    FakeRenderContext.RECORDED.size(),
+                    FakeRenderContext.DISPOSE_CALLS.get(),
+                    "Every created render context must be disposed on EDT after fault");
+            for (final Path dir : faultDirs) {
+                assertFalse(Files.exists(dir), "Temp dir must be cleaned up on fault: " + dir);
+            }
+        } finally {
+            FakeRenderContext.resetInstrumentation();
+            encodeLane.shutdownNow();
+            pngLane.shutdownNow();
+        }
+    }
+
+    @Test
     void batchMotionExportStreamsPerSceneAcrossIndependentEdtDispatchesAndCleansUpOnFailure() throws Exception {
         final FakeHost host = new FakeHost();
         final FakeSceneDoc s1 = host.addScene("guid-1", "Intro", true, "track-intro");
@@ -866,11 +1061,14 @@ final class MultiSceneBatchExportTest {
     public static final class FakeWritableImage {
         final BufferedImage image = new BufferedImage(4, 4, BufferedImage.TYPE_INT_ARGB);
 
+        static final AtomicInteger WRITE_IMAGE_CALLS = new AtomicInteger();
+
         public BufferedImage getBufferedImage() {
             return image;
         }
 
         public boolean writeImage(final File out) throws IOException {
+            WRITE_IMAGE_CALLS.incrementAndGet();
             Files.write(out.toPath(), new byte[] {(byte) 0x89, 'P', 'N', 'G'});
             return true;
         }
@@ -884,10 +1082,24 @@ final class MultiSceneBatchExportTest {
 
     public static final class FakeRenderContext {
         static final List<FakeRenderContext> RECORDED = new ArrayList<>();
+        static final AtomicInteger RENDER_CALLS = new AtomicInteger();
+        static final AtomicInteger DISPOSE_CALLS = new AtomicInteger();
+        static final AtomicBoolean ALL_RENDERS_ON_EDT = new AtomicBoolean(true);
+        static final AtomicBoolean ALL_DISPOSES_ON_EDT = new AtomicBoolean(true);
+        static final AtomicInteger FAIL_ON_RENDER_CALL = new AtomicInteger(-1);
         final boolean applyPhysicsAndMotionSync;
         final boolean showCanvasBackground;
         final boolean showWatermark;
         final boolean usedSixArgConstructor;
+
+        static void resetInstrumentation() {
+            RECORDED.clear();
+            RENDER_CALLS.set(0);
+            DISPOSE_CALLS.set(0);
+            ALL_RENDERS_ON_EDT.set(true);
+            ALL_DISPOSES_ON_EDT.set(true);
+            FAIL_ON_RENDER_CALL.set(-1);
+        }
 
         public FakeRenderContext(
                 final FakeSceneDoc doc,
@@ -917,10 +1129,22 @@ final class MultiSceneBatchExportTest {
         }
 
         public FakeWritableImage renderFrame(final FakeFrameTime time) {
+            if (!SwingUtilities.isEventDispatchThread()) {
+                ALL_RENDERS_ON_EDT.set(false);
+            }
+            final int call = RENDER_CALLS.incrementAndGet();
+            if (FAIL_ON_RENDER_CALL.get() == call) {
+                throw new IllegalStateException("Injected renderFrame failure on call " + call);
+            }
             return new FakeWritableImage();
         }
 
-        public void dispose() {}
+        public void dispose() {
+            if (!SwingUtilities.isEventDispatchThread()) {
+                ALL_DISPOSES_ON_EDT.set(false);
+            }
+            DISPOSE_CALLS.incrementAndGet();
+        }
     }
 
     public static final class FakeCanvas {

@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.command;
 
+import static dev.turboism.adapter.cubism.command.VerifiedEditorFileCommandOperations.*;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import dev.turboism.compatibility.policy.CubismVersion;
 import dev.turboism.runtime.json.RuntimeJson;
@@ -406,6 +408,62 @@ final class MediaExportContractCatalog {
         return RuntimeJsonFields.requireInt(
                 node, field, ignored -> new IllegalArgumentException("Missing int field: " + field));
     }
+
+    static final String[] MEDIA_RENDER_ALIASES = {
+        SCENE_MOVIE_INFO,
+        MOVIE_INFO_DURATION,
+        MEDIA_SCENE_WIDTH,
+        MEDIA_SCENE_HEIGHT,
+        MEDIA_FRAME_TIME_CREATE,
+        MEDIA_FRAME_TIME_SET,
+        MEDIA_RENDER_CTX_CREATE,
+        MEDIA_RENDER_CTX_DISPOSE,
+        MEDIA_RENDER_CTX_RENDER_FRAME,
+        MEDIA_WRITABLE_IMAGE_BUFFERED_IMAGE,
+        MEDIA_IMAGE_UNPREMULTIPLY_INSTANCE,
+        MEDIA_IMAGE_UNPREMULTIPLY_APPLY,
+        MEDIA_WRITABLE_IMAGE_WRITE_IMAGE
+    };
+
+    static final String[] GIF_EXPORT_ALIASES = {
+        SCENE_MOVIE_INFO,
+        MOVIE_INFO_FPS,
+        MOVIE_INFO_DURATION,
+        MEDIA_APP_CTRL_INSTANCE,
+        MEDIA_SCENE_WIDTH,
+        MEDIA_SCENE_HEIGHT,
+        MEDIA_CANVAS_CREATE,
+        MEDIA_ARRAY_LIST_CREATE,
+        MEDIA_PROGRESS_MONITOR_DEFAULT,
+        MEDIA_EXPORT_GIF
+    };
+
+    static final String[] AUDIO_EXPORT_ALIASES = {
+        SCENE_ANIMATION,
+        ANIMATION_CURRENT_SCENE,
+        SCENE_ALL_SOUND_TRACKS,
+        MEDIA_SOUND_TRACK,
+        MEDIA_SOUND_TRACK_ENTRY_TRACK,
+        MEDIA_SOUND_TRACK_ENTRY_PARENT_SCENE_TRACK,
+        MEDIA_SOUND_TRACK_ENTRY_EFFECTIVE_START_FRAME,
+        MEDIA_SOUND_TRACK_ENTRY_CLIPPED_START_FRAME,
+        MEDIA_SOUND_TRACK_ENTRY_CLIPPED_END_FRAME,
+        MEDIA_SOUND_TRACK_START_FRAME,
+        MEDIA_TRACK_IS_SOUND_TRACK,
+        MEDIA_TRACK_MUTE,
+        MEDIA_TRACK_VISIBLE_IN_HIERARCHY,
+        MEDIA_TRACK_SOLO_OR_VISIBLE,
+        MEDIA_TRACK_START,
+        MEDIA_TRACK_INTERNAL_OFFSET,
+        MEDIA_TRACK_DURATION,
+        MEDIA_TRACK_IS_REPEAT,
+        MEDIA_TRACK_SOUND_EFFECT,
+        MEDIA_LINKED_TRACK_RESOURCE_REF,
+        MEDIA_RESOURCE_REF_SRC_FILE,
+        MEDIA_SOUND_EFFECT_ATTR_VOLUME,
+        MEDIA_ATTR_VOLUME_DOUBLE_VALUE,
+        MEDIA_ATTR_VOLUME_KEY_FRAMES
+    };
 
     private static Optional<CubismVersion> parseVersion(final String raw) {
         if (raw == null) {
