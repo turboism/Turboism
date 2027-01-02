@@ -462,18 +462,6 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
     }
 
     /**
-     * Returns whether a host deformer source is a rotation deformer source.
-     *
-     * @param objectSource host deformer source, or {@code null}
-     * @return {@code true} when rotation deformer
-     */
-    public boolean isRotationDeformerSource(final Object objectSource) {
-        return objectSource != null
-                && handles().hasRotationSourceClass()
-                && handles().rotationSourceClass().isInstance(objectSource);
-    }
-
-    /**
      * Finds a deformer reference by its identifier, using the active read-snapshot hash index when
      * a read scope is open.
      *

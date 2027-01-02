@@ -374,11 +374,9 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
      */
     public void bindEventBrokerSupplier(
             final java.util.function.Supplier<dev.turboism.core.event.RuntimeEventBroker> supplier) {
-        final java.util.function.Supplier<dev.turboism.core.event.RuntimeEventBroker> nonNull =
-                supplier == null ? () -> null : supplier;
-        this.eventBrokerSupplier = nonNull;
-        this.objectReadAccess.bindEventBrokerSupplier(nonNull);
-        this.modelTemplateBridge.bindInvalidationEventBroker(nonNull.get());
+        this.eventBrokerSupplier = supplier == null ? () -> null : supplier;
+        this.objectReadAccess.bindEventBrokerSupplier(this.eventBrokerSupplier);
+        this.modelTemplateBridge.bindInvalidationEventBroker(this.eventBrokerSupplier.get());
     }
 
     /**

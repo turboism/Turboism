@@ -803,13 +803,36 @@ public final class EditorModelObjectLifecycleSupport {
     }
 
     /**
-     * Runs a model-object ID update wrapped with four-phase {@link ModelObjectLifecycleEvent.Operation#SET_ID} events.
+     * Single target descriptor for a pre-transaction atomic batch model-object lifecycle write.
+     *
+     * @param kind affected model object kind
+     * @param target target object reference
+     * @param requestedName optional requested name or identifier summary
+     */
+    public record BatchTargetRequest(
+            ModelObjectKind kind, ModelObjectReference target, Optional<String> requestedName) {
+        /**
+         * Validates non-null components of a batch target request.
+         *
+         * @param kind affected model object kind
+         * @param target target object reference
+         * @param requestedName optional requested name or identifier summary
+         */
+        public BatchTargetRequest {
+            Objects.requireNonNull(kind, "kind");
+            Objects.requireNonNull(target, "target");
+            Objects.requireNonNull(requestedName, "requestedName");
+        }
+    }
+
+    /**
+     * Runs an identifier change operation wrapped with four-phase model-object lifecycle events.
      *
      * @param events lifecycle event publisher, or {@code null}
      * @param kind model object kind
      * @param target target object reference
      * @param requestedId requested new identifier
-     * @param action ID update action
+     * @param action identifier update action
      */
     public static void runSetId(
             final ModelObjectLifecycleEvents events,
@@ -820,175 +843,137 @@ public final class EditorModelObjectLifecycleSupport {
         Objects.requireNonNull(kind, "kind");
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(action, "action");
-        if (events == null || events.isActiveOnCurrentThread()) {
+        runBatchOperation(
+                events,
+                ModelObjectLifecycleEvent.Operation.SET_ID,
+                "Set model object ID",
+                List.of(new BatchTargetRequest(kind, target, nonBlankName(requestedId))),
+                action);
+    }
+
+    /**
+     * Runs a homogeneous batch rename operation with pre-transaction atomic veto checks.
+     *
+     * @param events lifecycle event publisher, or {@code null}
+     * @param requests rename target requests
+     * @param action batch rename action
+     */
+    public static void runRenameBatch(
+            final ModelObjectLifecycleEvents events, final List<BatchTargetRequest> requests, final Runnable action) {
+        runBatchOperation(events, ModelObjectLifecycleEvent.Operation.RENAME, "Rename model object", requests, action);
+    }
+
+    /**
+     * Runs a batch clip-mask replacement operation with pre-transaction atomic veto checks.
+     *
+     * @param events lifecycle event publisher, or {@code null}
+     * @param requests affected ArtMesh target requests
+     * @param action batch clip-mask replacement action
+     */
+    public static void runReplaceClipMasks(
+            final ModelObjectLifecycleEvents events, final List<BatchTargetRequest> requests, final Runnable action) {
+        runBatchOperation(
+                events,
+                ModelObjectLifecycleEvent.Operation.REPLACE_CLIP_MASKS,
+                "Replace ArtMesh clip masks",
+                requests,
+                action);
+    }
+
+    /**
+     * Runs a batch draw-order shift operation with pre-transaction atomic veto checks.
+     *
+     * @param events lifecycle event publisher, or {@code null}
+     * @param requests affected ArtMesh target requests
+     * @param action batch draw-order shift action
+     */
+    public static void runShiftDrawOrders(
+            final ModelObjectLifecycleEvents events, final List<BatchTargetRequest> requests, final Runnable action) {
+        runBatchOperation(
+                events,
+                ModelObjectLifecycleEvent.Operation.SHIFT_DRAW_ORDERS,
+                "Shift ArtMesh draw orders",
+                requests,
+                action);
+    }
+
+    private static void runBatchOperation(
+            final ModelObjectLifecycleEvents events,
+            final ModelObjectLifecycleEvent.Operation operation,
+            final String operationLabel,
+            final List<BatchTargetRequest> requests,
+            final Runnable action) {
+        Objects.requireNonNull(operation, "operation");
+        Objects.requireNonNull(operationLabel, "operationLabel");
+        Objects.requireNonNull(requests, "requests");
+        Objects.requireNonNull(action, "action");
+        if (events == null || events.isActiveOnCurrentThread() || requests.isEmpty()) {
             dev.turboism.core.event.DeferredSemanticLifecycleScope.enterConfirmedIfPresent(action);
             return;
         }
-        final Optional<ModelObjectReference> targetOpt = Optional.of(target);
-        final Optional<String> idOpt = nonBlankName(requestedId);
-        final Optional<String> vetoReason = events.veto(
-                ModelObjectLifecycleEvent.Operation.SET_ID, kind, targetOpt, Optional.empty(), Optional.empty(), idOpt);
-        if (vetoReason.isPresent()) {
-            throw vetoed("Set model object ID", vetoReason.orElseThrow());
+        for (final BatchTargetRequest request : requests) {
+            final Optional<String> vetoReason = events.veto(
+                    operation,
+                    request.kind(),
+                    Optional.of(request.target()),
+                    Optional.empty(),
+                    Optional.empty(),
+                    request.requestedName());
+            if (vetoReason.isPresent()) {
+                throw vetoed(operationLabel, vetoReason.orElseThrow());
+            }
         }
         dev.turboism.core.event.DeferredSemanticLifecycleScope.enterConfirmedIfPresent(() -> {
-            events.before(
-                    ModelObjectLifecycleEvent.Operation.SET_ID,
-                    kind,
-                    targetOpt,
-                    Optional.empty(),
-                    Optional.empty(),
-                    idOpt);
+            for (final BatchTargetRequest request : requests) {
+                events.before(
+                        operation,
+                        request.kind(),
+                        Optional.of(request.target()),
+                        Optional.empty(),
+                        Optional.empty(),
+                        request.requestedName());
+            }
             boolean succeeded = false;
-            String summary = null;
+            String failureSummary = null;
             try {
                 events.runWithinActiveScope(action);
                 succeeded = true;
-                summary = idOpt.orElse(null);
-                events.on(
-                        ModelObjectLifecycleEvent.Operation.SET_ID,
-                        kind,
-                        targetOpt,
-                        Optional.empty(),
-                        Optional.empty(),
-                        nonBlankName(summary));
+                for (final BatchTargetRequest request : requests) {
+                    events.on(
+                            operation,
+                            request.kind(),
+                            Optional.of(request.target()),
+                            Optional.empty(),
+                            Optional.empty(),
+                            request.requestedName());
+                }
             } catch (RuntimeException failure) {
-                summary = failure.getMessage();
+                failureSummary = failure.getMessage();
                 throw failure;
             } finally {
-                events.after(
-                        ModelObjectLifecycleEvent.Operation.SET_ID,
-                        kind,
-                        targetOpt,
-                        Optional.empty(),
-                        Optional.empty(),
-                        succeeded,
-                        nonBlankName(summary));
+                final Optional<String> failureOpt = nonBlankName(failureSummary);
+                for (final BatchTargetRequest request : requests) {
+                    events.after(
+                            operation,
+                            request.kind(),
+                            Optional.of(request.target()),
+                            Optional.empty(),
+                            Optional.empty(),
+                            succeeded,
+                            succeeded ? request.requestedName() : failureOpt);
+                }
             }
         });
     }
 
     /**
-     * Resolves the parent {@link ModelObjectReference} for a target deformer ID from model sources.
+     * Builds a conflict {@link ModelObjectOperationException} for a vetoed lifecycle operation.
      *
-     * @param core object read core
-     * @param identity document identity
-     * @param modelSource model source
-     * @param model live host model
-     * @param targetDeformer optional target deformer ID
-     * @return resolved parent reference, or empty when cleared
+     * @param operation human-readable operation label
+     * @param reason cancellation reason supplied by the veto subscriber
+     * @return conflict exception describing the veto
      */
-    public static Optional<ModelObjectReference> resolveDeformerParentRef(
-            final EditorObjectReadCore core,
-            final String identity,
-            final Object modelSource,
-            final Object model,
-            final Optional<dev.turboism.sdk.cubism.id.DeformerId> targetDeformer) {
-        if (targetDeformer.isEmpty()) return Optional.empty();
-        final var targetId = targetDeformer.get();
-        final Object source = core.handles().hasModelSourceAllDeformers()
-                ? core.deformerSourceById(identity, modelSource, model, targetId)
-                : null;
-        final ModelObjectKind parentKind = core.isRotationDeformerSource(source)
-                ? ModelObjectKind.ROTATION_DEFORMER
-                : ModelObjectKind.WARP_DEFORMER;
-        return Optional.of(new ModelObjectReference(parentKind, targetId.value()));
-    }
-
-    /**
-     * Runs a deformer {@code setId} write wrapped with {@code SET_ID} lifecycle events.
-     *
-     * @param events lifecycle event publisher, or {@code null}
-     * @param ref target deformer reference
-     * @param newId requested new ID string, or {@code null}
-     * @param action host write action
-     */
-    public static void runDeformerSetId(
-            final ModelObjectLifecycleEvents events,
-            final EditorObjectReadCore.DeformerRef ref,
-            final String newId,
-            final Runnable action) {
-        final ModelObjectKind kind = ref.kind() == EditorObjectReadCore.Kind.WARP
-                ? ModelObjectKind.WARP_DEFORMER
-                : ModelObjectKind.ROTATION_DEFORMER;
-        runSetId(events, kind, new ModelObjectReference(kind, ref.id()), newId, action);
-    }
-
-    /**
-     * Runs a deformer {@code setTargetDeformer} write wrapped with {@code REPARENT} lifecycle events.
-     *
-     * @param events lifecycle event publisher, or {@code null}
-     * @param ref target deformer reference
-     * @param parentRef resolved parent reference, or empty when cleared
-     * @param action host write action
-     */
-    public static void runDeformerReparent(
-            final ModelObjectLifecycleEvents events,
-            final EditorObjectReadCore.DeformerRef ref,
-            final Optional<ModelObjectReference> parentRef,
-            final Runnable action) {
-        final ModelObjectKind kind = ref.kind() == EditorObjectReadCore.Kind.WARP
-                ? ModelObjectKind.WARP_DEFORMER
-                : ModelObjectKind.ROTATION_DEFORMER;
-        runReparent(events, kind, new ModelObjectReference(kind, ref.id()), parentRef, action);
-    }
-
-    /**
-     * Runs a void delete-and-reflect operation wrapped with four-phase model-object lifecycle events.
-     *
-     * @param events lifecycle event publisher, or {@code null}
-     * @param deformer target deformer handle
-     * @param action delete-and-reflect action
-     */
-    public static void runDeleteAndReflectDeformer(
-            final ModelObjectLifecycleEvents events, final Deformer deformer, final Runnable action) {
-        final ModelObjectKind kind = deformerKind(deformer);
-        runDeleteAndReflect(
-                events, kind, objectRef(deformer, kind, () -> deformer.id().value()), () -> {
-                    action.run();
-                    return null;
-                });
-    }
-
-    /**
-     * Runs an auto-create deformers batch wrapped with heterogeneous create lifecycle events.
-     *
-     * @param events model-object lifecycle event dispatcher
-     * @param assignments map from source items to target auto-deformer slots
-     * @param action batch deformer creation action
-     * @return created auto-deformer result
-     */
-    public static dev.turboism.sdk.cubism.model.AutoCreateDeformersResult runAutoCreateDeformers(
-            final ModelObjectLifecycleEvents events,
-            final java.util.Map<?, dev.turboism.sdk.cubism.model.AutoDeformerSlot> assignments,
-            final Supplier<dev.turboism.sdk.cubism.model.AutoCreateDeformersResult> action) {
-        final java.util.Set<dev.turboism.sdk.cubism.model.AutoDeformerSlot> distinctSlots =
-                new java.util.LinkedHashSet<>();
-        for (final dev.turboism.sdk.cubism.model.AutoDeformerSlot slot : assignments.values()) {
-            if (slot != null && slot != dev.turboism.sdk.cubism.model.AutoDeformerSlot.NOTHING) {
-                distinctSlots.add(slot);
-            }
-        }
-        final List<CreateRequest> requests = distinctSlots.stream()
-                .map(slot -> new CreateRequest(autoDeformerSlotKind(slot), Optional.empty(), Optional.of(slot.name())))
-                .toList();
-        return runCreateHeterogeneousBatch(
-                events,
-                requests,
-                action,
-                result -> result.createdDeformers().entrySet().stream()
-                        .map(entry -> {
-                            final ModelObjectKind refKind = autoDeformerSlotKind(entry.getKey());
-                            return new CreatedObject(
-                                    refKind,
-                                    new ModelObjectReference(
-                                            refKind, entry.getValue().value()),
-                                    Optional.of(entry.getValue().value()));
-                        })
-                        .toList());
-    }
-
-    private static ModelObjectOperationException vetoed(final String operation, final String reason) {
+    public static ModelObjectOperationException vetoed(final String operation, final String reason) {
         return new ModelObjectOperationException(
                 ModelObjectOperationException.Code.CONFLICT, operation + " was vetoed: " + reason);
     }

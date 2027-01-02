@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.editor.object.EditorModelObjectLifecycleSupport;
+import dev.turboism.adapter.cubism.editor.object.rename.EditorModelObjectBatchRenameLifecycleSupport;
+import dev.turboism.adapter.cubism.editor.object.rename.EditorObjectBatchRenameAccess;
 import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents;
 import dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents;
@@ -588,6 +590,11 @@ final class Tier1LifecycleWriteBoundariesTest {
             final AtomicInteger hostMutations = new AtomicInteger();
             final ModelObjectReference mesh1 = new ModelObjectReference(ModelObjectKind.ART_MESH, "ArtMesh1");
             final ModelObjectReference mesh2 = new ModelObjectReference(ModelObjectKind.ART_MESH, "ArtMesh2");
+            final List<EditorModelObjectLifecycleSupport.BatchTargetRequest> artMeshBatch = List.of(
+                    new EditorModelObjectLifecycleSupport.BatchTargetRequest(
+                            ModelObjectKind.ART_MESH, mesh1, Optional.empty()),
+                    new EditorModelObjectLifecycleSupport.BatchTargetRequest(
+                            ModelObjectKind.ART_MESH, mesh2, Optional.empty()));
 
             // 1. Veto aborts SET_ID and both batch ArtMesh operations with zero host mutations and zero
             // Before/On/After.
@@ -597,20 +604,12 @@ final class Tier1LifecycleWriteBoundariesTest {
                             events, ModelObjectKind.ART_MESH, mesh1, "ArtMeshRenamed", hostMutations::incrementAndGet));
             assertThrows(
                     ModelObjectOperationException.class,
-                    () -> ModelObjectLifecyclePortAdapter.runArtMeshBatchOperation(
-                            events,
-                            ModelObjectLifecycleEvent.Operation.REPLACE_CLIP_MASKS,
-                            List.of(mesh1, mesh2),
-                            "replaceArtMeshClipMasks",
-                            hostMutations::incrementAndGet));
+                    () -> EditorModelObjectLifecycleSupport.runReplaceClipMasks(
+                            events, artMeshBatch, hostMutations::incrementAndGet));
             assertThrows(
                     ModelObjectOperationException.class,
-                    () -> ModelObjectLifecyclePortAdapter.runArtMeshBatchOperation(
-                            events,
-                            ModelObjectLifecycleEvent.Operation.SHIFT_DRAW_ORDERS,
-                            List.of(mesh1, mesh2),
-                            "shiftDrawOrders",
-                            hostMutations::incrementAndGet));
+                    () -> EditorModelObjectLifecycleSupport.runShiftDrawOrders(
+                            events, artMeshBatch, hostMutations::incrementAndGet));
             assertEquals(0, hostMutations.get());
             assertTrue(recorded.stream().allMatch(ModelObjectLifecycleEvent.BeforeVeto.class::isInstance));
             assertEquals(5, recorded.size(), "SET_ID(1) + REPLACE_CLIP_MASKS(2) + SHIFT_DRAW_ORDERS(2)");
@@ -623,18 +622,8 @@ final class Tier1LifecycleWriteBoundariesTest {
                         assertTrue(events.isActiveOnCurrentThread());
                         hostMutations.incrementAndGet();
                     });
-            ModelObjectLifecyclePortAdapter.runArtMeshBatchOperation(
-                    events,
-                    ModelObjectLifecycleEvent.Operation.REPLACE_CLIP_MASKS,
-                    List.of(mesh1, mesh2),
-                    "replaceArtMeshClipMasks",
-                    hostMutations::incrementAndGet);
-            ModelObjectLifecyclePortAdapter.runArtMeshBatchOperation(
-                    events,
-                    ModelObjectLifecycleEvent.Operation.SHIFT_DRAW_ORDERS,
-                    List.of(mesh1, mesh2),
-                    "shiftDrawOrders",
-                    hostMutations::incrementAndGet);
+            EditorModelObjectLifecycleSupport.runReplaceClipMasks(events, artMeshBatch, hostMutations::incrementAndGet);
+            EditorModelObjectLifecycleSupport.runShiftDrawOrders(events, artMeshBatch, hostMutations::incrementAndGet);
 
             assertTrue(afterLatch.await(5, TimeUnit.SECONDS));
             assertEquals(3, hostMutations.get());
@@ -747,25 +736,33 @@ final class Tier1LifecycleWriteBoundariesTest {
             final ParameterStructureLifecycleEvents paramEvents = new ParameterStructureLifecycleEvents();
             paramEvents.attachEventBroker(broker);
 
-            final List<ModelObjectLifecyclePortAdapter.RenameRequest> deformerBatch = List.of(
-                    new ModelObjectLifecyclePortAdapter.RenameRequest(
+            final List<EditorModelObjectLifecycleSupport.BatchTargetRequest> deformerBatch = List.of(
+                    new EditorModelObjectLifecycleSupport.BatchTargetRequest(
                             ModelObjectKind.WARP_DEFORMER,
                             new ModelObjectReference(ModelObjectKind.WARP_DEFORMER, "WarpA"),
-                            "WarpA_R"),
-                    new ModelObjectLifecyclePortAdapter.RenameRequest(
+                            Optional.of("WarpA_R")),
+                    new EditorModelObjectLifecycleSupport.BatchTargetRequest(
                             ModelObjectKind.ROTATION_DEFORMER,
                             new ModelObjectReference(ModelObjectKind.ROTATION_DEFORMER, "RotA"),
-                            "RotA_R"));
+                            Optional.of("RotA_R")));
 
-            final List<ModelObjectLifecyclePortAdapter.HeterogeneousRenameRequest> mixedBatch = List.of(
-                    new ModelObjectLifecyclePortAdapter.HeterogeneousRenameRequest(
-                            ObjectRename.Kind.PART, ModelObjectKind.PART, "PartA", "PartA", "PartA_R"),
-                    new ModelObjectLifecyclePortAdapter.HeterogeneousRenameRequest(
-                            ObjectRename.Kind.DEFORMER, ModelObjectKind.WARP_DEFORMER, "WarpA", "WarpA", "WarpA_R"),
-                    new ModelObjectLifecyclePortAdapter.HeterogeneousRenameRequest(
-                            ObjectRename.Kind.ART_MESH, ModelObjectKind.ART_MESH, "MeshA", "MeshA", "MeshA_R"),
-                    new ModelObjectLifecyclePortAdapter.HeterogeneousRenameRequest(
-                            ObjectRename.Kind.PARAMETER, null, "ParamAngleX", "Angle X", "Angle X_R"));
+            final List<EditorModelObjectBatchRenameLifecycleSupport.BatchRenameItem> mixedBatch = List.of(
+                    new EditorModelObjectBatchRenameLifecycleSupport.BatchRenameItem(
+                            new EditorObjectBatchRenameAccess.ObjectRenameTarget(
+                                    ObjectRename.Kind.PART, "PartA", new Object(), "PartA", "PartA_R"),
+                            ModelObjectKind.PART),
+                    new EditorModelObjectBatchRenameLifecycleSupport.BatchRenameItem(
+                            new EditorObjectBatchRenameAccess.ObjectRenameTarget(
+                                    ObjectRename.Kind.DEFORMER, "WarpA", new Object(), "WarpA", "WarpA_R"),
+                            ModelObjectKind.WARP_DEFORMER),
+                    new EditorModelObjectBatchRenameLifecycleSupport.BatchRenameItem(
+                            new EditorObjectBatchRenameAccess.ObjectRenameTarget(
+                                    ObjectRename.Kind.ART_MESH, "MeshA", new Object(), "MeshA", "MeshA_R"),
+                            ModelObjectKind.ART_MESH),
+                    new EditorModelObjectBatchRenameLifecycleSupport.BatchRenameItem(
+                            new EditorObjectBatchRenameAccess.ObjectRenameTarget(
+                                    ObjectRename.Kind.PARAMETER, "ParamAngleX", new Object(), "Angle X", "Angle X_R"),
+                            null));
 
             final AtomicInteger hostMutations = new AtomicInteger();
 
@@ -814,7 +811,7 @@ final class Tier1LifecycleWriteBoundariesTest {
             modelRecorded.clear();
             assertThrows(
                     ModelObjectOperationException.class,
-                    () -> ModelObjectLifecyclePortAdapter.runRenameBatch(
+                    () -> EditorModelObjectLifecycleSupport.runRenameBatch(
                             modelEvents, deformerBatch, hostMutations::incrementAndGet));
             assertEquals(0, hostMutations.get());
             assertEquals(2, modelRecorded.size());
@@ -827,14 +824,16 @@ final class Tier1LifecycleWriteBoundariesTest {
             partNameRecorded.clear();
             final AtomicReference<List<String>> capturedEffectiveNames = new AtomicReference<>();
 
-            ModelObjectLifecyclePortAdapter.runRenameBatch(modelEvents, deformerBatch, () -> {
+            EditorModelObjectLifecycleSupport.runRenameBatch(modelEvents, deformerBatch, () -> {
                 assertTrue(modelEvents.isActiveOnCurrentThread());
                 hostMutations.incrementAndGet();
             });
             ModelObjectLifecyclePortAdapter.runHeterogeneousRenameBatch(
-                    modelEvents, paramEvents, broker, "model-1", mixedBatch, effectiveNames -> {
+                    modelEvents, paramEvents, broker, "model-1", mixedBatch, effectiveTargets -> {
                         assertTrue(modelEvents.isActiveOnCurrentThread());
-                        capturedEffectiveNames.set(List.copyOf(effectiveNames));
+                        capturedEffectiveNames.set(effectiveTargets.stream()
+                                .map(EditorObjectBatchRenameAccess.ObjectRenameTarget::replacementName)
+                                .toList());
                         hostMutations.incrementAndGet();
                     });
 

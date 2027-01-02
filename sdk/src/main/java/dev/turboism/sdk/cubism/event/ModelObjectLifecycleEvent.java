@@ -78,9 +78,9 @@ public sealed interface ModelObjectLifecycleEvent extends TurboismEvent
         DELETE_AND_REFLECT_TO_CHILDREN,
         /** An existing model object's identifier is being changed. */
         SET_ID,
-        /** Clipping masks on one or more ArtMeshes are being replaced in batch. */
+        /** ArtMesh clipping masks are being replaced. */
         REPLACE_CLIP_MASKS,
-        /** Draw orders on one or more ArtMeshes are being shifted in batch. */
+        /** ArtMesh draw orders are being shifted. */
         SHIFT_DRAW_ORDERS
     }
 

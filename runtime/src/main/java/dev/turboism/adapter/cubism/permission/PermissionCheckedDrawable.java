@@ -99,27 +99,28 @@ final class PermissionCheckedDrawable implements dev.turboism.sdk.cubism.model.D
         return delegate.guid();
     }
 
+    private void runVetoGuarded(final String action, final CubismOperation operation, final Runnable work) {
+        facade.requireModelWrite(action);
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate, operation, delegate.id().value(), work);
+    }
+
     @Override
     public void setName(final String name) {
-        writeVetoGuarded("artMesh.setName", CubismOperation.UPDATE_DRAWABLE_PROPERTIES, () -> delegate.setName(name));
+        runVetoGuarded("artMesh.setName", CubismOperation.UPDATE_DRAWABLE_PROPERTIES, () -> delegate.setName(name));
     }
 
     @Override
     public void setId(final String id) {
-        writeVetoGuarded("artMesh.setId", CubismOperation.UPDATE_DRAWABLE_PROPERTIES, () -> delegate.setId(id));
+        runVetoGuarded("artMesh.setId", CubismOperation.UPDATE_DRAWABLE_PROPERTIES, () -> delegate.setId(id));
     }
 
     @Override
     public void setTargetDeformer(final Optional<dev.turboism.sdk.cubism.id.DeformerId> targetDeformer) {
-        writeVetoGuarded(
+        runVetoGuarded(
                 "artMesh.setTargetDeformer",
                 CubismOperation.SET_HIERARCHY_PARENT,
                 () -> delegate.setTargetDeformer(targetDeformer));
-    }
-
-    private void writeVetoGuarded(final String action, final CubismOperation op, final Runnable body) {
-        facade.requireModelWrite(action);
-        facade.runVetoGuardedSemanticConfirmed(delegate, op, delegate.id().value(), body);
     }
 
     @Override

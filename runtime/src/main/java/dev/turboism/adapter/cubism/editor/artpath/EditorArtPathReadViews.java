@@ -362,7 +362,7 @@ public final class EditorArtPathReadViews {
                     modelObjectLifecycleEvents,
                     ModelObjectKind.ART_PATH,
                     new ModelObjectReference(ModelObjectKind.ART_PATH, value.id()),
-                    id == null ? null : id.value(),
+                    id != null ? id.value() : null,
                     () -> inspector.setArtPathId(identity, modelSource, model, value, id));
         }
 

@@ -9,12 +9,10 @@ import dev.turboism.adapter.cubism.editor.object.*;
 import dev.turboism.adapter.cubism.editor.object.EditorObjectReadCore.*;
 import dev.turboism.adapter.cubism.editor.object.composition.EditorCompositionCodec;
 import dev.turboism.adapter.cubism.editor.parameter.EditorMorphTargetAccess;
-import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.warp.EditorDeformerAndGlueReadViews;
 import dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents;
 import dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents;
-import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistoryReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorObjectReadSelectorContract;
@@ -84,9 +82,10 @@ abstract class EditorObjectReadAccessSupport {
     Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding;
     volatile ModelObjectLifecycleEvents modelObjectLifecycleEvents = new ModelObjectLifecycleEvents();
     volatile MeshEditLifecycleEvents meshEditLifecycleEvents = new MeshEditLifecycleEvents();
-    volatile ParameterStructureLifecycleEvents parameterStructureLifecycleEvents =
-            new ParameterStructureLifecycleEvents();
-    volatile Supplier<RuntimeEventBroker> eventBrokerSupplier = () -> null;
+    volatile dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents
+            parameterStructureLifecycleEvents =
+                    new dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents();
+    volatile Supplier<dev.turboism.core.event.RuntimeEventBroker> eventBrokerSupplier = () -> null;
 
     abstract class ObjectView {
         final String identity;
@@ -302,16 +301,36 @@ abstract class EditorObjectReadAccessSupport {
 
         @Override
         public void setTargetDeformer(final Optional<DeformerId> targetDeformer) {
-            final Optional<DeformerId> requested = Objects.requireNonNull(targetDeformer, "targetDeformer");
+            final Optional<DeformerId> checked = Objects.requireNonNull(targetDeformer, "targetDeformer");
             final ObjectRef value = current();
-            final Optional<ModelObjectReference> parentRef = EditorModelObjectLifecycleSupport.resolveDeformerParentRef(
-                    core, identity, modelSource, model, requested);
+            final Optional<ModelObjectReference> parentRef =
+                    resolveTargetDeformerRef(identity, modelSource, model, checked);
             EditorModelObjectLifecycleSupport.runReparent(
                     modelObjectLifecycleEvents,
                     ModelObjectKind.ART_MESH,
                     new ModelObjectReference(ModelObjectKind.ART_MESH, value.id()),
                     parentRef,
-                    () -> writes.setTargetDeformer(identity, modelSource, model, value, requested));
+                    () -> writes.setTargetDeformer(identity, modelSource, model, value, checked));
+        }
+
+        private Optional<ModelObjectReference> resolveTargetDeformerRef(
+                final String currentIdentity,
+                final Object currentModelSource,
+                final Object currentModel,
+                final Optional<DeformerId> targetDeformer) {
+            if (targetDeformer.isEmpty()) {
+                return Optional.empty();
+            }
+            final DeformerId targetId = targetDeformer.get();
+            final Object source = resolver.hasAlias("cubism.editor-model.model-source.all-deformers")
+                    ? core.deformerSourceById(currentIdentity, currentModelSource, currentModel, targetId)
+                    : null;
+            final ModelObjectKind parentKind = source != null
+                            && objectCallSites.hasWarpSourceClass()
+                            && !objectCallSites.warpSourceClass().isInstance(source)
+                    ? ModelObjectKind.ROTATION_DEFORMER
+                    : ModelObjectKind.WARP_DEFORMER;
+            return Optional.of(new ModelObjectReference(parentKind, targetId.value()));
         }
 
         @Override

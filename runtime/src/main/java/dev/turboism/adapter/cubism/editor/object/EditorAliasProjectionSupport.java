@@ -217,7 +217,7 @@ abstract class EditorAliasProjectionSupport {
             EditorModelObjectLifecycleSupport.runSetId(
                     modelObjectLifecycleEvents,
                     ModelObjectKind.ALIAS,
-                    rawLifecycleReference(),
+                    new ModelObjectReference(ModelObjectKind.ALIAS, id.value()),
                     checked.value(),
                     () -> EditorHostThread.dispatch("Cubism Alias ID write", () -> {
                         requireWriteAuthorized();

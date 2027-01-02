@@ -9,14 +9,11 @@ import dev.turboism.adapter.cubism.editor.object.*;
 import dev.turboism.adapter.cubism.editor.object.EditorObjectReadCore.*;
 import dev.turboism.adapter.cubism.editor.object.rename.EditorObjectBatchRenameAccess;
 import dev.turboism.adapter.cubism.editor.parameter.EditorMorphTargetAccess;
-import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.warp.EditorDeformerAndGlueReadViews;
 import dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents;
 import dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents;
-import dev.turboism.core.event.DeferredSemanticLifecycleScope;
-import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorParameterStructureSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorPartNameSelectorContract;
@@ -105,11 +102,12 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
         this.meshEditLifecycleEvents = Objects.requireNonNull(events, "events");
     }
 
-    void bindParameterStructureLifecycleEvents(final ParameterStructureLifecycleEvents events) {
+    void bindParameterStructureLifecycleEvents(
+            final dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents events) {
         this.parameterStructureLifecycleEvents = Objects.requireNonNull(events, "events");
     }
 
-    void bindEventBrokerSupplier(final Supplier<RuntimeEventBroker> supplier) {
+    void bindEventBrokerSupplier(final Supplier<dev.turboism.core.event.RuntimeEventBroker> supplier) {
         this.eventBrokerSupplier = supplier == null ? () -> null : supplier;
     }
 
@@ -495,10 +493,7 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
             final List<dev.turboism.sdk.cubism.model.DeformerRename> renames) {
         final List<dev.turboism.sdk.cubism.model.DeformerRename> batch =
                 dev.turboism.sdk.cubism.model.DeformerRename.requireUnique(renames);
-        if (batch.isEmpty()) {
-            DeferredSemanticLifecycleScope.enterConfirmedIfPresent(() -> {});
-            return;
-        }
+        if (batch.isEmpty()) return;
         core.requireAuthorized();
         currentGuard.requireCurrent(identity, model);
         final java.util.HashMap<String, EditorObjectReadCore.DeformerRef> refsById = new java.util.HashMap<>();
@@ -506,25 +501,39 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
             refsById.put(ref.id(), ref);
         }
         final ArrayList<EditorObjectHierarchyEditAccess.RenameTarget> targets = new ArrayList<>(batch.size());
-        final ArrayList<ModelObjectLifecyclePortAdapter.RenameRequest> lifecycleRequests =
-                new ArrayList<>(batch.size());
+        final ArrayList<EditorModelObjectLifecycleSupport.BatchTargetRequest> requests = new ArrayList<>(batch.size());
         for (dev.turboism.sdk.cubism.model.DeformerRename rename : batch) {
             final EditorObjectReadCore.DeformerRef ref =
-                    requireRenameTarget(refsById.get(rename.deformerId().value()), "Deformer");
+                    refsById.get(rename.deformerId().value());
+            if (ref == null) {
+                throw unavailable("Rename target Deformer is outside the active model.");
+            }
             final ModelObjectKind kind =
-                    ref.kind() == Kind.WARP ? ModelObjectKind.WARP_DEFORMER : ModelObjectKind.ROTATION_DEFORMER;
+                    ref.kind() == Kind.ROTATION ? ModelObjectKind.ROTATION_DEFORMER : ModelObjectKind.WARP_DEFORMER;
             targets.add(new EditorObjectHierarchyEditAccess.RenameTarget(
                     ref.id(), ref.source(), rename.expectedName(), rename.replacementName()));
-            lifecycleRequests.add(new ModelObjectLifecyclePortAdapter.RenameRequest(
-                    kind, new ModelObjectReference(kind, ref.id()), rename.replacementName()));
+            requests.add(new EditorModelObjectLifecycleSupport.BatchTargetRequest(
+                    kind,
+                    new ModelObjectReference(kind, ref.id()),
+                    EditorModelObjectLifecycleSupport.nonBlankName(rename.replacementName())));
         }
-        ModelObjectLifecyclePortAdapter.runRenameBatch(
+        EditorModelObjectLifecycleSupport.runRenameBatch(
                 modelObjectLifecycleEvents,
-                lifecycleRequests,
+                requests,
                 () -> hierarchyEditAccess.renameAll(identity, modelSource, model, targets, "Deformer"));
     }
 
-    /** Applies one conditional multi-object rename batch across Parts, Deformers, ArtMeshes, and Parameters. */
+    /**
+     * Applies one conditional multi-object rename batch across Parts, Deformers, ArtMeshes, and
+     * Parameters as one Editor edit.
+     *
+     * @param identity the current model binding identity
+     * @param modelSource the model source the objects belong to
+     * @param model the model instance the objects belong to
+     * @param renames the conditional renames to apply
+     * @throws IllegalArgumentException when an object appears more than once
+     * @throws IllegalStateException when any target's expected name no longer matches
+     */
     void renameObjects(
             final String identity,
             final Object modelSource,
@@ -532,10 +541,7 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
             final List<dev.turboism.sdk.cubism.model.rename.ObjectRename> renames) {
         final List<dev.turboism.sdk.cubism.model.rename.ObjectRename> batch =
                 dev.turboism.sdk.cubism.model.rename.ObjectRename.requireUnique(renames);
-        if (batch.isEmpty()) {
-            DeferredSemanticLifecycleScope.enterConfirmedIfPresent(() -> {});
-            return;
-        }
+        if (batch.isEmpty()) return;
         core.requireAuthorized();
         currentGuard.requireCurrent(identity, model);
 
@@ -605,61 +611,24 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
             }
         }
 
-        final ArrayList<Object> targetSources = new ArrayList<>(batch.size());
-        final ArrayList<ModelObjectLifecyclePortAdapter.HeterogeneousRenameRequest> lifecycleRequests =
-                new ArrayList<>(batch.size());
-        for (dev.turboism.sdk.cubism.model.rename.ObjectRename rename : batch) {
-            final Object targetSource;
-            final ModelObjectKind modelObjectKind;
-            switch (rename.kind()) {
-                case PART -> {
-                    targetSource = requireRenameTarget(partsById.get(rename.objectId()), "Part");
-                    modelObjectKind = ModelObjectKind.PART;
-                }
-                case DEFORMER -> {
-                    final EditorObjectReadCore.DeformerRef ref =
-                            requireRenameTarget(deformersById.get(rename.objectId()), "Deformer");
-                    targetSource = ref.source();
-                    modelObjectKind =
-                            ref.kind() == Kind.WARP ? ModelObjectKind.WARP_DEFORMER : ModelObjectKind.ROTATION_DEFORMER;
-                }
-                case ART_MESH -> {
-                    targetSource = requireRenameTarget(artMeshesById.get(rename.objectId()), "ArtMesh")
-                            .source();
-                    modelObjectKind = ModelObjectKind.ART_MESH;
-                }
-                case PARAMETER -> {
-                    targetSource = requireRenameTarget(parameterSourcesById.get(rename.objectId()), "Parameter");
-                    modelObjectKind = null;
-                }
-                default -> throw new IllegalStateException("Unsupported rename kind: " + rename.kind());
-            }
-            targetSources.add(targetSource);
-            lifecycleRequests.add(new ModelObjectLifecyclePortAdapter.HeterogeneousRenameRequest(
-                    rename.kind(),
-                    modelObjectKind,
-                    rename.objectId(),
-                    rename.expectedName(),
-                    rename.replacementName()));
-        }
+        final List<
+                        dev.turboism.adapter.cubism.editor.object.rename.EditorModelObjectBatchRenameLifecycleSupport
+                                .BatchRenameItem>
+                items = dev.turboism.adapter.cubism.editor.object.rename.EditorModelObjectBatchRenameLifecycleSupport
+                        .resolveBatchItems(
+                                batch,
+                                partsById,
+                                deformersById,
+                                artMeshesById,
+                                parameterSourcesById,
+                                EditorObjectReadCore::unavailable);
         ModelObjectLifecyclePortAdapter.runHeterogeneousRenameBatch(
                 modelObjectLifecycleEvents,
                 parameterStructureLifecycleEvents,
                 eventBrokerSupplier.get(),
                 identity,
-                lifecycleRequests,
-                effectiveNames -> batchRenames.renameObjects(
-                        identity,
-                        modelSource,
-                        model,
-                        ModelObjectLifecyclePortAdapter.toObjectRenameTargets(batch, targetSources, effectiveNames)));
-    }
-
-    private static <T> T requireRenameTarget(final T target, final String label) {
-        if (target == null) {
-            throw unavailable("Rename target " + label + " is outside the active model.");
-        }
-        return target;
+                items,
+                effectiveTargets -> batchRenames.renameObjects(identity, modelSource, model, effectiveTargets));
     }
 
     public Deformers deformers(final String identity, final Object source, final Object model) {
@@ -691,9 +660,17 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
         if (batch.isEmpty()) {
             throw new IllegalArgumentException("replacements must not be empty");
         }
-        ModelObjectLifecyclePortAdapter.runReplaceClipMasks(
+        final List<EditorModelObjectLifecycleSupport.BatchTargetRequest> requests = batch.stream()
+                .map(replacement -> new EditorModelObjectLifecycleSupport.BatchTargetRequest(
+                        ModelObjectKind.ART_MESH,
+                        new ModelObjectReference(
+                                ModelObjectKind.ART_MESH,
+                                replacement.targetArtMeshId().value()),
+                        Optional.empty()))
+                .toList();
+        EditorModelObjectLifecycleSupport.runReplaceClipMasks(
                 modelObjectLifecycleEvents,
-                batch,
+                requests,
                 () -> clipMasks.replaceArtMeshClipMasks(identity, modelSource, model, batch));
     }
 
@@ -705,7 +682,6 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
         final List<dev.turboism.sdk.cubism.model.DrawOrderShift> batch =
                 dev.turboism.sdk.cubism.model.DrawOrderShift.requireUnique(shifts);
         if (batch.isEmpty()) {
-            DeferredSemanticLifecycleScope.enterConfirmedIfPresent(() -> {});
             return;
         }
         core.requireAuthorized();
@@ -723,11 +699,18 @@ final class EditorObjectReadAccess extends EditorObjectReadAccessSupport
             }
             final Object form = core.artMeshForm(ref.instance());
             final int original = integer(coreHandles().drawableFormDrawOrder().invoke(form), "ArtMesh draw order");
-            targets.add(new EditorObjectWriteAccess.DrawOrderShiftTarget(
-                    ref.source(), form, original, shift.resolve(original)));
+            final int resolved = shift.resolve(original);
+            targets.add(new EditorObjectWriteAccess.DrawOrderShiftTarget(ref.source(), form, original, resolved));
         }
-        ModelObjectLifecyclePortAdapter.runShiftDrawOrders(
-                modelObjectLifecycleEvents, batch, () -> writes.shiftDrawOrders(modelSource, targets));
+        final List<EditorModelObjectLifecycleSupport.BatchTargetRequest> requests = batch.stream()
+                .map(shift -> new EditorModelObjectLifecycleSupport.BatchTargetRequest(
+                        ModelObjectKind.ART_MESH,
+                        new ModelObjectReference(
+                                ModelObjectKind.ART_MESH, shift.artMeshId().value()),
+                        Optional.empty()))
+                .toList();
+        EditorModelObjectLifecycleSupport.runShiftDrawOrders(
+                modelObjectLifecycleEvents, requests, () -> writes.shiftDrawOrders(modelSource, targets));
     }
 
     List<ParameterBinding> parameterBindings(

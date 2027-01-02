@@ -14,8 +14,8 @@ import java.util.Optional;
  *
  * <p>The family mixes one synchronous veto scope with three observation states.
  * {@link BeforeVeto} is delivered synchronously on the calling thread inside a callback scope
- * before a parameter creation, batch create/remove, copy, deletion, rename, folder creation/removal/rename,
- * or parameter move begins, so a subscriber holding
+ * before a parameter creation, batch create/remove, copy, deletion, rename, folder
+ * creation/removal/rename, or parameter move begins, so a subscriber holding
  * {@code turboism.cubism.parameter-structure.intercept} may call {@link BeforeVeto#cancel(String)}
  * to reject the mutation before host state is modified. {@link Before} is published synchronously
  * once admitted, while {@link On} and {@link After} are asynchronous observations. Only
