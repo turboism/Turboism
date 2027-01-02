@@ -318,6 +318,26 @@
     "forbiddenPrefixes": [ "delivery/" ],
     "message": "delivery.schedule must stay a pure leaf without importing other delivery sub-packages",
     "allowedTargetPrefixes": [ "delivery/schedule/" ]
+  }, {
+    "sourcePrefix": "adapter/cubism/optimization/warpdeform/support/",
+    "forbiddenPrefixes": [ "adapter/cubism/optimization/warpdeform/" ],
+    "message": "warpdeform.support must stay a pure leaf without importing other warpdeform packages",
+    "allowedTargetPrefixes": [ "adapter/cubism/optimization/warpdeform/support/" ]
+  }, {
+    "sourcePrefix": "adapter/cubism/optimization/warpdeform/hostops/",
+    "forbiddenPrefixes": [ "adapter/cubism/optimization/warpdeform/" ],
+    "message": "warpdeform.hostops may only depend on warpdeform.support within warpdeform",
+    "allowedTargetPrefixes": [ "adapter/cubism/optimization/warpdeform/support/", "adapter/cubism/optimization/warpdeform/hostops/" ]
+  }, {
+    "sourcePrefix": "adapter/cubism/optimization/warpdeform/engine/",
+    "forbiddenPrefixes": [ "adapter/cubism/optimization/warpdeform/" ],
+    "message": "warpdeform.engine may only depend on warpdeform.support and warpdeform.hostops within warpdeform",
+    "allowedTargetPrefixes": [ "adapter/cubism/optimization/warpdeform/support/", "adapter/cubism/optimization/warpdeform/hostops/", "adapter/cubism/optimization/warpdeform/engine/" ]
+  }, {
+    "sourcePrefix": "adapter/cubism/optimization/warpdeform/weave/",
+    "forbiddenPrefixes": [ "adapter/cubism/optimization/warpdeform/" ],
+    "message": "warpdeform.weave may only depend on warpdeform.support within warpdeform",
+    "allowedTargetPrefixes": [ "adapter/cubism/optimization/warpdeform/support/", "adapter/cubism/optimization/warpdeform/weave/" ]
   } ],
   "subPackageWaivers": { },
   "bootstrapClassifiedSubPackages": [ "carrier", "contributor", "installer", "startup", "wiring" ],

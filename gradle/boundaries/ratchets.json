@@ -231,8 +231,15 @@
     "label": "Runtime high-density package",
     "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/warpdeform",
     "scope": "directOnly",
-    "maxFiles": 28,
+    "maxFiles": 7,
     "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+  }, {
+    "id": "runtimeHighDensityCubismOptimizationWarpDeformHostops",
+    "label": "Runtime high-density package",
+    "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/warpdeform/hostops",
+    "scope": "directOnly",
+    "maxFiles": 20,
+    "fileCountGuidance": "keep hostops focused on host handles, resolution, and generated direct accessors"
   }, {
     "id": "runtimeHighDensityCubismEditorOw",
     "label": "Runtime high-density package",
@@ -756,16 +763,6 @@
         "cubism/optimization/shader/ShaderUniformTransformer.java": 1369,
         "cubism/optimization/triangulation/TriangulationSpatialIndex.java": 1365,
         "cubism/optimization/triangulation/TriangulationSpatialIndexTransformer.java": 1568,
-        "cubism/optimization/warpdeform/EditModelTopologyCache.java": 1478,
-        "cubism/optimization/warpdeform/EditOverlayBridge.java": 1353,
-        "cubism/optimization/warpdeform/EditOverlayElisionCoordinator.java": 1488,
-        "cubism/optimization/warpdeform/EditSubtreeBridge.java": 1153,
-        "cubism/optimization/warpdeform/EditSubtreeCompiledAccessors.java": 1441,
-        "cubism/optimization/warpdeform/EditSubtreeCoordinator.java": 1388,
-        "cubism/optimization/warpdeform/EditSubtreeFallbackHostOps.java": 1408,
-        "cubism/optimization/warpdeform/EditSubtreeMethodWeavers.java": 1150,
-        "cubism/optimization/warpdeform/WarpDeformEditTarget.java": 1092,
-        "cubism/optimization/warpdeform/WarpDeformMath.java": 1296,
         "cubism/optimization/warpgrid/WarpGridInterpolationBridge.java": 1200,
         "cubism/optimization/warpgrid/WarpGridInterpolationTransformer.java": 1390,
         "cubism/physics/PhysicsEditorCoordinator.java": 1497,
@@ -918,7 +915,27 @@
       },
       "dev.turboism.adapter.cubism.optimization": {
         "maxOutgoing": 7,
-        "maxIncoming": 80
+        "maxIncoming": 84
+      },
+      "dev.turboism.adapter.cubism.optimization.warpdeform": {
+        "maxOutgoing": 10,
+        "maxIncoming": 0
+      },
+      "dev.turboism.adapter.cubism.optimization.warpdeform.engine": {
+        "maxOutgoing": 5,
+        "maxIncoming": 1
+      },
+      "dev.turboism.adapter.cubism.optimization.warpdeform.hostops": {
+        "maxOutgoing": 5,
+        "maxIncoming": 2
+      },
+      "dev.turboism.adapter.cubism.optimization.warpdeform.support": {
+        "maxOutgoing": 5,
+        "maxIncoming": 4
+      },
+      "dev.turboism.adapter.cubism.optimization.warpdeform.weave": {
+        "maxOutgoing": 4,
+        "maxIncoming": 1
       },
       "dev.turboism.adapter.cubism.textureatlas": {
         "maxOutgoing": 18,
