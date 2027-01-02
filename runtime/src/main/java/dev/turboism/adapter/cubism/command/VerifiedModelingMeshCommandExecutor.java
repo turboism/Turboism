@@ -151,8 +151,16 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
                                 true,
                                 "Generate Mesh (Mesh Editor)"));
             }
-            case CHANGE_MESH_DRAW_ORDER -> changeSelectedMeshDrawOrder((EditorChangeMeshDrawOrderRequest) request);
-            case CHANGE_ALL_MESH_DRAW_ORDER -> changeAllMeshDrawOrder((EditorChangeAllMeshDrawOrderRequest) request);
+            case CHANGE_MESH_DRAW_ORDER ->
+                executeWithMeshLifecycle(
+                        MeshEditLifecycleEvent.Operation.CHANGE_DRAW_ORDER,
+                        request.commandId(),
+                        () -> changeSelectedMeshDrawOrder((EditorChangeMeshDrawOrderRequest) request));
+            case CHANGE_ALL_MESH_DRAW_ORDER ->
+                executeWithMeshLifecycle(
+                        MeshEditLifecycleEvent.Operation.CHANGE_DRAW_ORDER,
+                        request.commandId(),
+                        () -> changeAllMeshDrawOrder((EditorChangeAllMeshDrawOrderRequest) request));
             default -> new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
         };
     }
