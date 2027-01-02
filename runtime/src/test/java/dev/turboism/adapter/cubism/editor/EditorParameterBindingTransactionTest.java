@@ -83,6 +83,53 @@ class EditorParameterBindingTransactionTest {
         });
     }
 
+    @Test
+    void parameterBindingHistoryUsesStaticPropertyObjectContextAndValueTokens() {
+        EditorHostThread.dispatch("Parameter binding history tokens", () -> {
+            final var vocabulary = HistoryVocabulary.standard();
+            final var f = new Fixture();
+            final var result = f.coordinator.execute(f.binding, AuthoringTransactionOptions.of("Bind values"), () -> {
+                f.access.bindValues(f.target, List.of(-1f, 0f, 1f));
+                return null;
+            });
+            assertEquals(AuthoringTransactionOutcome.COMMITTED, result.outcome());
+            assertEquals(1, f.recordedHistoryDetails.size());
+            final var change = f.recordedHistoryDetails.get(0).changes().get(0);
+            assertEquals(Optional.of("parameterBinding"), change.property());
+            assertTrue(vocabulary.properties().containsKey("parameterBinding"));
+            assertEquals(HistoryEditContext.Kind.OBJECT, change.context().kind());
+            assertEquals(
+                    Optional.of(HistoryVocabulary.encodeValueToken("PARAMETER_BINDING_KEYS", "same-id", "[]")),
+                    change.before());
+            assertEquals(
+                    Optional.of(HistoryVocabulary.encodeValueToken(
+                            "PARAMETER_BINDING_KEYS", "same-id", "[-1.0, 0.0, 1.0]")),
+                    change.after());
+
+            final var fLong = new Fixture();
+            final var longKeys = new ArrayList<Float>();
+            for (int i = 0; i < 60; i++) {
+                longKeys.add((float) i);
+            }
+            final var longResult =
+                    fLong.coordinator.execute(fLong.binding, AuthoringTransactionOptions.of("Bind many"), () -> {
+                        fLong.access.bindValues(fLong.target, longKeys);
+                        return null;
+                    });
+            assertEquals(AuthoringTransactionOutcome.COMMITTED, longResult.outcome());
+            assertEquals(1, fLong.recordedHistoryDetails.size());
+            final var longChange = fLong.recordedHistoryDetails.get(0).changes().get(0);
+            assertEquals(Optional.of("parameterBinding"), longChange.property());
+            final String expectedSummary =
+                    HistoryVocabulary.encodeValueToken("PARAMETER_KEYS_SUMMARY", "60", "0.0", "59.0");
+            assertEquals(
+                    Optional.of(
+                            HistoryVocabulary.encodeValueToken("PARAMETER_BINDING_KEYS", "same-id", expectedSummary)),
+                    longChange.after());
+            return null;
+        });
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"mesh", "warp", "rotation"})
     void valueBasedPartialNativeInsertionRollsBack(String kind) {
@@ -1043,6 +1090,19 @@ class EditorParameterBindingTransactionTest {
 
         @Override
         public void refresh(EditorAuthoringTransactionCoordinator.Binding b, Set<EditorRefreshRequirement> r) {}
+
+        final List<HistoryEntryDetail> recordedHistoryDetails = new ArrayList<>();
+
+        @Override
+        public Optional<String> prepareHistoryMetadata(
+                EditorAuthoringTransactionCoordinator.Binding b,
+                Object edit,
+                String transactionId,
+                HistoryEntryDetail detail,
+                Optional<HistoryAction> action) {
+            recordedHistoryDetails.add(detail);
+            return Optional.empty();
+        }
 
         @Override
         public Optional<String> committedHistoryEntryId(
