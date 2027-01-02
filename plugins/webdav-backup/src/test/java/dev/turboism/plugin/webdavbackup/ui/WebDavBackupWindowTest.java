@@ -20,6 +20,9 @@ import java.awt.Component;
 import java.awt.Container;
 import java.awt.Graphics2D;
 import java.awt.GraphicsEnvironment;
+import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
+import java.awt.event.WindowEvent;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.net.URI;
@@ -39,11 +42,15 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import javax.imageio.ImageIO;
 import javax.swing.JButton;
+import javax.swing.JComponent;
+import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JPasswordField;
 import javax.swing.JProgressBar;
 import javax.swing.JTextField;
+import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
+import javax.swing.WindowConstants;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
@@ -1464,6 +1471,416 @@ final class WebDavBackupWindowTest {
                 window.dispose();
             }
         });
+    }
+
+    @Test
+    void showAndFrontOnVisibleWindowPreservesUnsavedEditsAndRevertingClearsDirtyState() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing UI test requires a display");
+
+        final AtomicInteger loadCalls = new AtomicInteger();
+        final AtomicInteger promptCalls = new AtomicInteger();
+        SwingUtilities.invokeAndWait(() -> {
+            final WebDavBackupWindow window = new WebDavBackupWindow(
+                    englishLocalization(),
+                    new WebDavSyncHistory(),
+                    new WebDavBackupWindow.HostActions() {
+                        @Override
+                        public void loadConfig(final Consumer<WebDavConfig> onLoaded) {
+                            loadCalls.incrementAndGet();
+                            onLoaded.accept(sampleConfig("studio_artist", "stored-secret"));
+                        }
+
+                        @Override
+                        public void saveConfig(
+                                final boolean enabled,
+                                final String url,
+                                final String username,
+                                final WebDavConfigWriter.PasswordUpdate passwordUpdate,
+                                final String newPassword,
+                                final String remotePath,
+                                final boolean verifyTls,
+                                final WebDavConfig.RemoteTrigger remoteTrigger,
+                                final int timeoutSeconds,
+                                final Consumer<Boolean> onResult) {
+                            onResult.accept(true);
+                        }
+
+                        @Override
+                        public void testConnection(
+                                final WebDavConfig candidate,
+                                final Consumer<WebDavBackupWindow.ProbeResult> onResult) {}
+
+                        @Override
+                        public void retryEvent(final long eventId) {}
+
+                        @Override
+                        public void retryAllFailed() {}
+                    },
+                    EDT_SCHEDULER);
+            try {
+                window.setUnsavedPrompterForTests((owner, title, msg, save, discard, keep) -> {
+                    promptCalls.incrementAndGet();
+                    return WebDavBackupWindow.UnsavedDecision.KEEP_EDITING;
+                });
+
+                window.showAndFront();
+                assertEquals(1, loadCalls.get(), "initial showAndFront must load config");
+                assertFalse(window.isDirtyForTests(), "freshly loaded form must be clean");
+
+                final JTextField usernameField = find(window.dialogForTests(), "webdav.username", JTextField.class);
+                usernameField.setText("edited_artist");
+                assertTrue(window.isDirtyForTests(), "editing a field must mark the form dirty");
+
+                // Re-showing an already visible window must bring it to front without reloading/overwriting edits.
+                window.showAndFront();
+                assertEquals(1, loadCalls.get(), "re-showing visible window must not reload from host");
+                assertEquals("edited_artist", usernameField.getText(), "unsaved edits must survive showAndFront");
+
+                // Reverting back to the loaded value must clear dirty state and allow closing without prompt.
+                usernameField.setText("studio_artist");
+                assertFalse(window.isDirtyForTests(), "reverting field back to loaded value must clear dirty state");
+
+                dispatchWindowClosing(window.dialogForTests());
+                assertEquals(0, promptCalls.get(), "closing a clean form must not prompt");
+                assertFalse(window.dialogForTests().isVisible(), "clean form must hide on close");
+            } finally {
+                window.dispose();
+            }
+        });
+    }
+
+    @Test
+    void closeGuardPromptsOnWindowCloseAndEscapeForKeepDiscardSaveAndSaveInFlight() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing UI test requires a display");
+
+        final AtomicInteger loadCalls = new AtomicInteger();
+        final AtomicInteger saveCalls = new AtomicInteger();
+        final AtomicInteger promptCalls = new AtomicInteger();
+        final AtomicReference<WebDavBackupWindow.UnsavedDecision> nextDecision =
+                new AtomicReference<>(WebDavBackupWindow.UnsavedDecision.KEEP_EDITING);
+        final AtomicReference<Consumer<Boolean>> pendingSaveCallback = new AtomicReference<>();
+        final AtomicBoolean failNextSaveImmediately = new AtomicBoolean(false);
+        final AtomicReference<WebDavBackupWindow> ref = new AtomicReference<>();
+
+        SwingUtilities.invokeAndWait(() -> {
+            final WebDavBackupWindow window = new WebDavBackupWindow(
+                    englishLocalization(),
+                    new WebDavSyncHistory(),
+                    new WebDavBackupWindow.HostActions() {
+                        @Override
+                        public void loadConfig(final Consumer<WebDavConfig> onLoaded) {
+                            loadCalls.incrementAndGet();
+                            onLoaded.accept(sampleConfig("studio_artist", "stored-secret"));
+                        }
+
+                        @Override
+                        public void saveConfig(
+                                final boolean enabled,
+                                final String url,
+                                final String username,
+                                final WebDavConfigWriter.PasswordUpdate passwordUpdate,
+                                final String newPassword,
+                                final String remotePath,
+                                final boolean verifyTls,
+                                final WebDavConfig.RemoteTrigger remoteTrigger,
+                                final int timeoutSeconds,
+                                final Consumer<Boolean> onResult) {
+                            saveCalls.incrementAndGet();
+                            if (failNextSaveImmediately.getAndSet(false)) {
+                                onResult.accept(false);
+                            } else {
+                                pendingSaveCallback.set(onResult);
+                            }
+                        }
+
+                        @Override
+                        public void testConnection(
+                                final WebDavConfig candidate,
+                                final Consumer<WebDavBackupWindow.ProbeResult> onResult) {}
+
+                        @Override
+                        public void retryEvent(final long eventId) {}
+
+                        @Override
+                        public void retryAllFailed() {}
+                    },
+                    EDT_SCHEDULER);
+            ref.set(window);
+            assertEquals(
+                    WindowConstants.DO_NOTHING_ON_CLOSE,
+                    window.dialogForTests().getDefaultCloseOperation(),
+                    "dialog must use DO_NOTHING_ON_CLOSE for guarded close");
+            window.setUnsavedPrompterForTests((owner, title, msg, save, discard, keep) -> {
+                promptCalls.incrementAndGet();
+                return nextDecision.get();
+            });
+
+            window.showAndFront();
+            final JTextField usernameField = find(window.dialogForTests(), "webdav.username", JTextField.class);
+            usernameField.setText("unsaved_artist");
+
+            // 1. KEEP_EDITING via window closing keeps dialog open with edits intact.
+            nextDecision.set(WebDavBackupWindow.UnsavedDecision.KEEP_EDITING);
+            dispatchWindowClosing(window.dialogForTests());
+            assertEquals(1, promptCalls.get());
+            assertTrue(window.dialogForTests().isVisible());
+            assertEquals("unsaved_artist", usernameField.getText());
+
+            // 2. DISCARD via Escape hides dialog, discards edits, and reloads on next showAndFront.
+            nextDecision.set(WebDavBackupWindow.UnsavedDecision.DISCARD);
+            triggerEscape(window.dialogForTests());
+            assertEquals(2, promptCalls.get());
+            assertFalse(window.dialogForTests().isVisible());
+            assertFalse(window.isDirtyForTests());
+
+            window.showAndFront();
+            assertEquals(2, loadCalls.get(), "reopening after discard must reload from host");
+            assertEquals("studio_artist", usernameField.getText());
+
+            // 3. SAVE_AND_CLOSE with save failure keeps dialog open and dirty.
+            usernameField.setText("failed_save_artist");
+            failNextSaveImmediately.set(true);
+            nextDecision.set(WebDavBackupWindow.UnsavedDecision.SAVE_AND_CLOSE);
+            dispatchWindowClosing(window.dialogForTests());
+            assertEquals(3, promptCalls.get());
+            assertEquals(1, saveCalls.get());
+            assertTrue(window.dialogForTests().isVisible(), "failed save must keep dialog open");
+            assertTrue(window.isDirtyForTests(), "failed save must leave form dirty");
+
+            // 4. SAVE_AND_CLOSE with async save in flight blocks duplicate close/Escape until completion.
+            nextDecision.set(WebDavBackupWindow.UnsavedDecision.SAVE_AND_CLOSE);
+            triggerEscape(window.dialogForTests());
+            assertEquals(4, promptCalls.get());
+            assertEquals(2, saveCalls.get());
+            assertTrue(window.dialogForTests().isVisible(), "dialog must stay open while save is in flight");
+
+            dispatchWindowClosing(window.dialogForTests());
+            triggerEscape(window.dialogForTests());
+            assertEquals(4, promptCalls.get(), "close attempts during in-flight save must not re-prompt");
+            assertEquals(2, saveCalls.get(), "close attempts during in-flight save must not re-submit");
+        });
+
+        // Complete the async save; dialog must now hide and become clean.
+        pendingSaveCallback.get().accept(true);
+        awaitEdtCondition(() -> !ref.get().dialogForTests().isVisible());
+
+        SwingUtilities.invokeAndWait(() -> {
+            assertFalse(ref.get().isDirtyForTests(), "successful save-and-close must clear dirty state");
+            ref.get().dispose();
+        });
+    }
+
+    @Test
+    void clearPasswordShowsPendingClearHintBeforeSavePreservesStateOnFailureAndResetsOnNewInput() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing UI test requires a display");
+
+        final AtomicBoolean saveSucceeds = new AtomicBoolean(false);
+        SwingUtilities.invokeAndWait(() -> {
+            final WebDavBackupWindow window = new WebDavBackupWindow(
+                    englishLocalization(),
+                    new WebDavSyncHistory(),
+                    new WebDavBackupWindow.HostActions() {
+                        @Override
+                        public void loadConfig(final Consumer<WebDavConfig> onLoaded) {
+                            onLoaded.accept(sampleConfig("studio_artist", "initial-secret"));
+                        }
+
+                        @Override
+                        public void saveConfig(
+                                final boolean enabled,
+                                final String url,
+                                final String username,
+                                final WebDavConfigWriter.PasswordUpdate passwordUpdate,
+                                final String newPassword,
+                                final String remotePath,
+                                final boolean verifyTls,
+                                final WebDavConfig.RemoteTrigger remoteTrigger,
+                                final int timeoutSeconds,
+                                final Consumer<Boolean> onResult) {
+                            onResult.accept(saveSucceeds.get());
+                        }
+
+                        @Override
+                        public void testConnection(
+                                final WebDavConfig candidate,
+                                final Consumer<WebDavBackupWindow.ProbeResult> onResult) {}
+
+                        @Override
+                        public void retryEvent(final long eventId) {}
+
+                        @Override
+                        public void retryAllFailed() {}
+                    },
+                    EDT_SCHEDULER);
+            try {
+                window.reloadFromHost();
+                final JLabel passwordHint = find(window.dialogForTests(), "webdav.passwordHint", JLabel.class);
+                final JPasswordField passwordField =
+                        find(window.dialogForTests(), "webdav.password", JPasswordField.class);
+                final JButton clearButton = find(window.dialogForTests(), "webdav.clearPassword", JButton.class);
+                final JButton saveButton = find(window.dialogForTests(), "webdav.saveSettings", JButton.class);
+
+                final String storedHint = passwordHint.getText();
+                assertTrue(passwordHint.isVisible());
+                assertFalse(window.isDirtyForTests());
+
+                // Clicking Clear before saving must show a distinct pending-clear hint and mark form dirty.
+                clearButton.doClick();
+                assertTrue(window.isDirtyForTests(), "pending password clear must mark form dirty");
+                assertTrue(passwordHint.isVisible(), "pending clear hint must remain visible before save");
+                assertNotEquals(storedHint, passwordHint.getText(), "pending clear hint must differ from stored hint");
+                assertTrue(
+                        passwordHint.getText().contains("cleared when you save"),
+                        "pending clear hint should explain password clears on save");
+
+                // Save failure must preserve the stored password / pending-clear state.
+                saveSucceeds.set(false);
+                saveButton.doClick();
+                assertTrue(passwordHint.isVisible(), "failed save must keep pending clear hint visible");
+                assertTrue(window.isDirtyForTests(), "failed save must keep dirty state");
+
+                // Typing a new password after Clear must exit pending-clear state and restore normal hint.
+                passwordField.setText("replacement-secret");
+                assertTrue(passwordHint.isVisible());
+                assertEquals(storedHint, passwordHint.getText(), "typing a new password must restore normal hint");
+                assertTrue(window.isDirtyForTests());
+
+                // Clicking Clear again and saving successfully must hide the hint and clear dirty state.
+                clearButton.doClick();
+                saveSucceeds.set(true);
+                saveButton.doClick();
+                assertFalse(passwordHint.isVisible(), "saving after clear must hide password hint");
+                assertFalse(window.isDirtyForTests(), "saving after clear must clear dirty state");
+            } finally {
+                window.dispose();
+            }
+        });
+    }
+
+    @Test
+    void cancelableConnectionTestCancelsPromptlyDiscardsLateCallbackAndCleansUpOnDispose() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing UI test requires a display");
+
+        final AtomicInteger cancelCalls = new AtomicInteger();
+        final AtomicReference<Consumer<WebDavBackupWindow.ProbeResult>> firstCallback = new AtomicReference<>();
+        final AtomicReference<Consumer<WebDavBackupWindow.ProbeResult>> secondCallback = new AtomicReference<>();
+        final AtomicInteger probeCalls = new AtomicInteger();
+        final AtomicReference<WebDavBackupWindow> ref = new AtomicReference<>();
+
+        SwingUtilities.invokeAndWait(() -> {
+            final WebDavBackupWindow window = new WebDavBackupWindow(
+                    englishLocalization(),
+                    new WebDavSyncHistory(),
+                    new WebDavBackupWindow.HostActions() {
+                        @Override
+                        public void loadConfig(final Consumer<WebDavConfig> onLoaded) {
+                            onLoaded.accept(sampleConfig("studio_artist", "stored-secret"));
+                        }
+
+                        @Override
+                        public void saveConfig(
+                                final boolean enabled,
+                                final String url,
+                                final String username,
+                                final WebDavConfigWriter.PasswordUpdate passwordUpdate,
+                                final String newPassword,
+                                final String remotePath,
+                                final boolean verifyTls,
+                                final WebDavConfig.RemoteTrigger remoteTrigger,
+                                final int timeoutSeconds,
+                                final Consumer<Boolean> onResult) {
+                            onResult.accept(true);
+                        }
+
+                        @Override
+                        public void testConnection(
+                                final WebDavConfig candidate,
+                                final Consumer<WebDavBackupWindow.ProbeResult> onResult) {}
+
+                        @Override
+                        public Registration testConnectionCancelable(
+                                final WebDavConfig candidate, final Consumer<WebDavBackupWindow.ProbeResult> onResult) {
+                            final int call = probeCalls.incrementAndGet();
+                            if (call == 1) {
+                                firstCallback.set(onResult);
+                            } else {
+                                secondCallback.set(onResult);
+                            }
+                            return cancelCalls::incrementAndGet;
+                        }
+
+                        @Override
+                        public void retryEvent(final long eventId) {}
+
+                        @Override
+                        public void retryAllFailed() {}
+                    },
+                    EDT_SCHEDULER);
+            ref.set(window);
+            window.reloadFromHost();
+
+            final JButton testBtn = find(window.dialogForTests(), "webdav.testConnection", JButton.class);
+            final JButton cancelBtn = find(window.dialogForTests(), "webdav.cancelTest", JButton.class);
+            final JProgressBar spinner = find(window.dialogForTests(), "webdav.testSpinner", JProgressBar.class);
+
+            assertFalse(cancelBtn.isVisible(), "cancel button must be hidden initially");
+            assertFalse(spinner.isVisible(), "spinner must be hidden initially");
+
+            // Start probe #1 -> Test disabled, Cancel + spinner visible.
+            testBtn.doClick();
+            assertFalse(testBtn.isEnabled(), "Test connection button must disable during probe");
+            assertTrue(cancelBtn.isVisible(), "Cancel button must be visible during probe");
+            assertTrue(cancelBtn.isEnabled(), "Cancel button must be enabled during probe");
+            assertTrue(spinner.isVisible(), "Spinner must be visible during probe");
+
+            // Click Cancel -> immediate UI restore + cancellation handle invoked + cancelled banner shown.
+            cancelBtn.doClick();
+            assertEquals(1, cancelCalls.get(), "clicking Cancel must invoke cancellation registration");
+            assertTrue(testBtn.isEnabled(), "Test connection button must re-enable immediately on cancel");
+            assertFalse(cancelBtn.isVisible(), "Cancel button must hide on cancel");
+            assertFalse(spinner.isVisible(), "Spinner must hide on cancel");
+            assertTrue(
+                    window.statusBannerTextForTests().contains("cancelled"),
+                    "cancelled banner must be displayed after cancel");
+
+            // Start probe #2 immediately after cancelling probe #1.
+            testBtn.doClick();
+            assertEquals(2, probeCalls.get());
+            assertFalse(testBtn.isEnabled());
+            assertTrue(cancelBtn.isVisible());
+        });
+
+        // Deliver late callback from cancelled probe #1 -> must be ignored without resetting probe #2.
+        firstCallback.get().accept(new WebDavBackupWindow.ProbeResult(false, "Late stale failure"));
+        SwingUtilities.invokeAndWait(() -> {
+            final WebDavBackupWindow window = ref.get();
+            final JButton testBtn = find(window.dialogForTests(), "webdav.testConnection", JButton.class);
+            final JButton cancelBtn = find(window.dialogForTests(), "webdav.cancelTest", JButton.class);
+            assertFalse(testBtn.isEnabled(), "stale callback from cancelled probe must not finish active probe #2");
+            assertTrue(cancelBtn.isVisible(), "active probe #2 must remain cancelable");
+            assertFalse(
+                    window.statusBannerTextForTests().contains("Late stale failure"),
+                    "stale callback must not overwrite status banner");
+
+            // Disposing the window must also cancel the in-flight probe #2.
+            window.dispose();
+            assertEquals(2, cancelCalls.get(), "dispose() must cancel any in-flight connection probe");
+        });
+    }
+
+    private static void dispatchWindowClosing(final JDialog dialog) {
+        dialog.dispatchEvent(new WindowEvent(dialog, WindowEvent.WINDOW_CLOSING));
+    }
+
+    private static void triggerEscape(final JDialog dialog) {
+        final Object key = dialog.getRootPane()
+                .getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
+                .get(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0));
+        assertEquals(WebDavBackupWindow.ESCAPE_ACTION_KEY, key, "Escape key must be bound to close guard");
+        dialog.getRootPane()
+                .getActionMap()
+                .get(key)
+                .actionPerformed(new ActionEvent(dialog.getRootPane(), ActionEvent.ACTION_PERFORMED, "escape"));
     }
 
     private static void captureThemedScreenshot(

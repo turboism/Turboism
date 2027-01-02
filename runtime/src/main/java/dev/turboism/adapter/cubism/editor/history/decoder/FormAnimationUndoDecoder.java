@@ -57,8 +57,6 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
 
     private record SingleFrameSnapshotSummary(int keyframeCount, List<String> sampledKeys) {}
 
-    private record FormScopeSummary(int targets, int keyframes, boolean truncated) {}
-
     void registerExactRoutes(final NativeHistoryDecoderRegistry.ExactRouteRegistrar registrar) {
         registrar.register(
                 FRAME_CLASS,
@@ -111,8 +109,8 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
     private static NativeHistoryDecodeResult decodeSingleFrame(
             final NativeHistoryDecodeContext context, final Object entry, final String boundedLabel) {
         final VerifiedMemberResolver resolver = context.resolver();
-        final Object rawPos = safeInvoke(resolver, FRAME_POS, entry);
-        final Object rawLocal = safeInvoke(resolver, FRAME_LOCAL, entry);
+        final Object rawPos = HistoryDecoderRuntime.safeInvoke(resolver, FRAME_POS, entry);
+        final Object rawLocal = HistoryDecoderRuntime.safeInvoke(resolver, FRAME_LOCAL, entry);
         final Optional<String> framePos =
                 rawPos instanceof Integer pos ? Optional.of(Integer.toString(pos)) : Optional.empty();
         final Optional<Boolean> isLocal = rawLocal instanceof Boolean local ? Optional.of(local) : Optional.empty();
@@ -120,9 +118,10 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
                 resolveSelectedObjectId(resolver, entry).or(() -> resolveSelectedGuid(resolver, entry));
         final HistoryTarget target = new HistoryTarget(TYPE_FORM_ANIMATION, targetId, Optional.empty());
 
-        final Map<?, ?> prevMap = asMap(safeInvoke(resolver, FRAME_PREV_FRAMES, entry));
-        final Map<?, ?> postMap = asMap(safeInvoke(resolver, FRAME_POST_FRAMES, entry));
-        final Collection<?> selectedGuids = asCollection(safeInvoke(resolver, FRAME_SELECTED_GUIDS, entry));
+        final Map<?, ?> prevMap = asMap(HistoryDecoderRuntime.safeInvoke(resolver, FRAME_PREV_FRAMES, entry));
+        final Map<?, ?> postMap = asMap(HistoryDecoderRuntime.safeInvoke(resolver, FRAME_POST_FRAMES, entry));
+        final Collection<?> selectedGuids =
+                asCollection(HistoryDecoderRuntime.safeInvoke(resolver, FRAME_SELECTED_GUIDS, entry));
         final Boolean canRedo = readCanRedo(resolver, entry);
 
         final SingleFrameSnapshotSummary prevSummary =
@@ -183,10 +182,10 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
             final NativeHistoryDecodeContext context, final Object entry, final String boundedLabel) {
         final VerifiedMemberResolver resolver = context.resolver();
         final HistoryTarget target = new HistoryTarget(TYPE_FORM_ANIMATION, Optional.empty(), Optional.empty());
-        final Map<?, ?> prevGlobal = asMap(safeReadField(resolver, ALL_FRAMES_PREV, entry));
-        final Map<?, ?> postGlobal = asMap(safeReadField(resolver, ALL_FRAMES_POST, entry));
-        final Map<?, ?> prevLocal = asMap(safeReadField(resolver, ALL_FRAMES_PREV_LOCAL, entry));
-        final Map<?, ?> postLocal = asMap(safeReadField(resolver, ALL_FRAMES_POST_LOCAL, entry));
+        final Map<?, ?> prevGlobal = asMap(HistoryDecoderRuntime.safeReadField(resolver, ALL_FRAMES_PREV, entry));
+        final Map<?, ?> postGlobal = asMap(HistoryDecoderRuntime.safeReadField(resolver, ALL_FRAMES_POST, entry));
+        final Map<?, ?> prevLocal = asMap(HistoryDecoderRuntime.safeReadField(resolver, ALL_FRAMES_PREV_LOCAL, entry));
+        final Map<?, ?> postLocal = asMap(HistoryDecoderRuntime.safeReadField(resolver, ALL_FRAMES_POST_LOCAL, entry));
 
         final boolean prevPresent = prevGlobal != null || prevLocal != null;
         final boolean postPresent = postGlobal != null || postLocal != null;
@@ -350,15 +349,17 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
                 if (formAnimationSet == null) {
                     return Optional.empty();
                 }
-                final FormScopeSummary global =
-                        summarizeLiveFormScope(resolver, handles, formAnimationSet, Boolean.FALSE);
-                final FormScopeSummary local =
-                        summarizeLiveFormScope(resolver, handles, formAnimationSet, Boolean.TRUE);
+                final HistoryDecoderRuntime.FormScopeSummary global =
+                        HistoryDecoderRuntime.summarizeFormScope(resolver, handles, formAnimationSet, Boolean.FALSE);
+                final HistoryDecoderRuntime.FormScopeSummary local =
+                        HistoryDecoderRuntime.summarizeFormScope(resolver, handles, formAnimationSet, Boolean.TRUE);
                 if (global == null && local == null) {
                     return Optional.empty();
                 }
-                final FormScopeSummary resolvedGlobal = global != null ? global : new FormScopeSummary(0, 0, false);
-                final FormScopeSummary resolvedLocal = local != null ? local : new FormScopeSummary(0, 0, false);
+                final HistoryDecoderRuntime.FormScopeSummary resolvedGlobal =
+                        global != null ? global : HistoryDecoderRuntime.FormScopeSummary.EMPTY;
+                final HistoryDecoderRuntime.FormScopeSummary resolvedLocal =
+                        local != null ? local : HistoryDecoderRuntime.FormScopeSummary.EMPTY;
                 final String summary = HistoryVocabulary.encodeValueToken(
                         "FORM_ANIMATION_ALL_FRAMES",
                         Integer.toString(resolvedGlobal.targets()),
@@ -371,40 +372,6 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
         } catch (RuntimeException unavailable) {
             return Optional.empty();
         }
-    }
-
-    private static FormScopeSummary summarizeLiveFormScope(
-            final VerifiedMemberResolver resolver,
-            final HistoryDecoderRuntime handles,
-            final Object formAnimationSet,
-            final Boolean isLocal) {
-        final Map<?, ?> formMap =
-                asMap(handles.basicData().formAnimationSetFormMap().invoke(formAnimationSet, isLocal));
-        if (formMap == null) {
-            return null;
-        }
-        int targets = 0;
-        int keyframes = 0;
-        boolean truncated = false;
-        for (final Object value : formMap.values()) {
-            if (targets >= NativeHistoryDecodeContext.MAX_NODES) {
-                truncated = true;
-                break;
-            }
-            targets++;
-            if (value instanceof Map<?, ?> nestedMap) {
-                keyframes += nestedMap.size();
-            } else if (value instanceof Collection<?> nestedCollection) {
-                keyframes += nestedCollection.size();
-            } else if (value != null && resolver.hasAlias(FORM_KEY_FORMS_KEYFRAMES)) {
-                final Object rawList =
-                        handles.basicData().formKeyFormsKeyframes().invoke(value);
-                if (rawList instanceof Collection<?> keyformList) {
-                    keyframes += keyformList.size();
-                }
-            }
-        }
-        return new FormScopeSummary(formMap.size(), keyframes, truncated);
     }
 
     private static HistoryEntryDetail postStateUnavailable(
@@ -429,7 +396,7 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
     }
 
     private static Boolean readCanRedo(final VerifiedMemberResolver resolver, final Object entry) {
-        final Object raw = safeInvoke(resolver, UNDOABLE_CAN_REDO, entry);
+        final Object raw = HistoryDecoderRuntime.safeInvoke(resolver, UNDOABLE_CAN_REDO, entry);
         return raw instanceof Boolean value ? value : null;
     }
 
@@ -536,7 +503,7 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
             return ModelTargetProjection.semanticString(text);
         }
         if (resolver.hasAlias(GUID_VALUE)) {
-            return ModelTargetProjection.semanticString(safeInvoke(resolver, GUID_VALUE, key));
+            return ModelTargetProjection.semanticString(HistoryDecoderRuntime.safeInvoke(resolver, GUID_VALUE, key));
         }
         return "";
     }
@@ -615,31 +582,6 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
 
     private static Map<?, ?> asMap(final Object value) {
         return value instanceof Map<?, ?> map ? map : null;
-    }
-
-    private static Object safeInvoke(final VerifiedMemberResolver resolver, final String alias, final Object receiver) {
-        if (receiver == null || !resolver.hasAlias(alias)) {
-            return null;
-        }
-        try {
-            return HistoryDecoderRuntime.withHandles(
-                    resolver, handles -> handles.catalogMethod(alias).invoke(receiver));
-        } catch (RuntimeException unavailable) {
-            return null;
-        }
-    }
-
-    private static Object safeReadField(
-            final VerifiedMemberResolver resolver, final String alias, final Object receiver) {
-        if (receiver == null || !resolver.hasAlias(alias)) {
-            return null;
-        }
-        try {
-            return HistoryDecoderRuntime.withHandles(
-                    resolver, handles -> handles.catalogField(alias).read(receiver));
-        } catch (RuntimeException unavailable) {
-            return null;
-        }
     }
 
     private static boolean isSingleFrame(final VerifiedMemberResolver resolver, final Object entry) {
