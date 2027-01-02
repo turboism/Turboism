@@ -9,6 +9,7 @@ import dev.turboism.mapping.verification.contract.StaticSelector;
 import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasSizeBucket;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasSummary;
+import dev.turboism.test.ui.SwingUiTest;
 import java.awt.BorderLayout;
 import java.util.List;
 import java.util.Set;
@@ -27,6 +28,7 @@ import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 
+@SwingUiTest
 class RuntimeTextureAtlasEditorSessionTest {
 
     @Test

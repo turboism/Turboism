@@ -16,6 +16,7 @@ import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.ui.filter.PaletteFilterRegistry;
 import dev.turboism.sdk.ui.window.TurboismThemeTokens;
 import dev.turboism.test.concurrent.Await;
+import dev.turboism.test.ui.SwingUiTest;
 import dev.turboism.ui.appearance.control.PaletteAppearanceCoordinator;
 import dev.turboism.ui.appearance.control.ParameterControlAppearanceProvider;
 import dev.turboism.ui.toolbar.PaletteToolbarContributionDescriptor;
@@ -50,6 +51,7 @@ import javax.swing.plaf.metal.MetalLookAndFeel;
 import org.junit.jupiter.api.Test;
 
 /** Focused tests for the palette filter host operations: pure logic and Swing attachment. */
+@SwingUiTest
 class PaletteFilterHostOperationsTest {
 
     @Test

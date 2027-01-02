@@ -499,7 +499,7 @@
     "label": "Plugin high-density package",
     "directory": "plugins/model-import-3d/src/main/java/dev/turboism/plugin/modelimport3d/planner",
     "scope": "directOnly",
-    "maxFiles": 32,
+    "maxFiles": 28,
     "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   }, {
     "id": "pluginHighDensityTurboMeshDomainRegions",
@@ -837,7 +837,7 @@
     "script": { },
     "shell": {
       "legacyFileLimits": {
-        "FrameworkUpdatesWindow.java": 1454,
+        "FrameworkUpdatesWindow.java": 1403,
         "KeybindingsWindow.java": 1453,
         "PluginManagementWindows.java": 1146,
         "PluginMarketWindow.java": 1177,

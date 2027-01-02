@@ -23,6 +23,7 @@ import dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformTool;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.permission.PluginPermission;
 import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.test.ui.SwingUiTest;
 import dev.turboism.ui.host.EdtDispatch;
 import java.awt.Window;
 import java.lang.reflect.Proxy;
@@ -44,6 +45,7 @@ import javax.swing.JMenuItem;
 import javax.swing.JSeparator;
 import org.junit.jupiter.api.Test;
 
+@SwingUiTest
 class TemporaryDeformCoordinatorTest {
 
     @Test

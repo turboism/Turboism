@@ -13,6 +13,7 @@ import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.contract.StaticSelector;
 import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
+import dev.turboism.test.ui.SwingUiTest;
 import dev.turboism.testkit.RuntimeTestKit;
 import java.awt.BorderLayout;
 import java.awt.Frame;
@@ -30,6 +31,7 @@ import javax.swing.JTabbedPane;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 
+@SwingUiTest
 class RuntimeTextureAtlasEditorUiTest {
 
     @Test

@@ -34,6 +34,7 @@ import dev.turboism.sdk.cubism.model.AnimationTimelineEditException;
 import dev.turboism.sdk.cubism.model.AnimationTimelineEditIssue;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
+import dev.turboism.sdk.cubism.model.Point2;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -760,6 +761,336 @@ class EditorTimelineRetimeAndPasteTest {
         assertFalse(mismatchHost.events.contains("end:false"));
     }
 
+    @Test
+    void retimeSelectionPreservesForceFixSmoothHandleWithoutHandlesAndPointCornerWithDirtyRefresh() {
+        final FakeHost host = new FakeHost();
+        final EditorTimelineAccessCore core = core(host);
+
+        final FakeAttr floatAttr = host.createAttr("attr-f", host.track1, true, true, true, -30.0, 30.0);
+        floatAttr.setValueAuto(10, 0.0);
+        floatAttr.setValueAuto(20, 10.0);
+        floatAttr.sequence.point(10).setForceFixSmoothHandle(true);
+        floatAttr.sequence.point(20).setForceFixSmoothHandle(true);
+
+        final FakeAttr pointAttr = host.createPointAttr("attr-pt", host.track1, true, true);
+        pointAttr.setPointAuto(10, 1.0f, 2.0f);
+        pointAttr.setPointAuto(20, 3.0f, 4.0f);
+        pointAttr.pointSequence.pointAt(10).setCorner(true);
+        pointAttr.pointSequence.pointAt(20).setCorner(false);
+
+        final ProjectedScene scene = scene(
+                core,
+                host,
+                List.of(projectedTrack(
+                        core,
+                        host,
+                        host.track1,
+                        "track-1",
+                        List.of(
+                                projectedAttr(
+                                        core,
+                                        host,
+                                        floatAttr,
+                                        host.track1,
+                                        Optional.of(new ParameterId("ParamAngleX")),
+                                        AnimationAttributeKind.FLOAT,
+                                        true,
+                                        true),
+                                projectedAttr(
+                                        core,
+                                        host,
+                                        pointAttr,
+                                        host.track1,
+                                        Optional.empty(),
+                                        AnimationAttributeKind.POINT,
+                                        true,
+                                        true)))));
+
+        final AnimationSelectionRetimeResult result = scene.retimeSelection(new AnimationSelectionRetimeRequest(
+                Map.of("attr-f", List.of(10, 20), "attr-pt", List.of(10, 20)),
+                List.of(),
+                Map.of(),
+                AnimationRetimeAnchor.EARLIEST,
+                2.0,
+                Map.of()));
+        assertEquals(2, result.affectedAttributes());
+        assertEquals(1, host.events.stream().filter("end:false"::equals).count());
+        assertFalse(host.events.contains("groupUndo.undo"));
+
+        // No-handle FLOAT keyframes preserved forceFixSmoothHandle at 10 and moved frame 30
+        assertTrue(floatAttr.sequence.point(10).forceFixSmoothHandle());
+        assertTrue(floatAttr.sequence.point(30).forceFixSmoothHandle());
+        // POINT keyframes preserved pointCorner at 10 and moved frame 30 and marked sequence dirty
+        assertTrue(pointAttr.pointSequence.pointAt(10).corner());
+        assertFalse(pointAttr.pointSequence.pointAt(30).corner());
+        assertTrue(pointAttr.pointSequence.dirtyCalls >= 1);
+    }
+
+    @Test
+    void retimeSelectionRollsBackWhenForceFixSmoothHandleOrPointCornerVerificationFails() {
+        // 1. forceFixSmoothHandle verification failure rolls back transaction
+        final FakeHost floatHost = new FakeHost();
+        final EditorTimelineAccessCore floatCore = core(floatHost);
+        final FakeAttr floatAttr = floatHost.createAttr("attr-f", floatHost.track1, true, true, true, -30.0, 30.0);
+        floatAttr.setValueAuto(10, 0.0);
+        floatAttr.setValueAuto(20, 10.0);
+        floatAttr.sequence.point(20).setForceFixSmoothHandle(true);
+        floatAttr.sequence.ignoreForceFixSmoothHandleWrites = true;
+
+        final ProjectedScene floatScene = scene(
+                floatCore,
+                floatHost,
+                List.of(projectedTrack(
+                        floatCore,
+                        floatHost,
+                        floatHost.track1,
+                        "track-1",
+                        List.of(projectedAttr(
+                                floatCore,
+                                floatHost,
+                                floatAttr,
+                                floatHost.track1,
+                                Optional.of(new ParameterId("ParamAngleX")),
+                                AnimationAttributeKind.FLOAT,
+                                true,
+                                true)))));
+
+        final IllegalStateException floatEx = assertThrows(
+                IllegalStateException.class,
+                () -> floatScene.retimeSelection(new AnimationSelectionRetimeRequest(
+                        Map.of("attr-f", List.of(10, 20)),
+                        List.of(),
+                        Map.of(),
+                        AnimationRetimeAnchor.EARLIEST,
+                        2.0,
+                        Map.of())));
+        assertTrue(floatEx.getMessage().contains("postcondition failed"));
+        assertTrue(floatHost.events.contains("end:true"));
+        assertFalse(floatHost.events.contains("end:false"));
+
+        // 2. pointCorner verification failure rolls back transaction
+        final FakeHost pointHost = new FakeHost();
+        final EditorTimelineAccessCore pointCore = core(pointHost);
+        final FakeAttr pointAttr = pointHost.createPointAttr("attr-pt", pointHost.track1, true, true);
+        pointAttr.setPointAuto(10, 1.0f, 2.0f);
+        pointAttr.setPointAuto(20, 3.0f, 4.0f);
+        pointAttr.pointSequence.pointAt(20).setCorner(true);
+        pointAttr.pointSequence.ignoreCornerWrites = true;
+
+        final ProjectedScene pointScene = scene(
+                pointCore,
+                pointHost,
+                List.of(projectedTrack(
+                        pointCore,
+                        pointHost,
+                        pointHost.track1,
+                        "track-1",
+                        List.of(projectedAttr(
+                                pointCore,
+                                pointHost,
+                                pointAttr,
+                                pointHost.track1,
+                                Optional.empty(),
+                                AnimationAttributeKind.POINT,
+                                true,
+                                true)))));
+
+        final IllegalStateException pointEx = assertThrows(
+                IllegalStateException.class,
+                () -> pointScene.retimeSelection(new AnimationSelectionRetimeRequest(
+                        Map.of("attr-pt", List.of(10, 20)),
+                        List.of(),
+                        Map.of(),
+                        AnimationRetimeAnchor.EARLIEST,
+                        2.0,
+                        Map.of())));
+        assertTrue(pointEx.getMessage().contains("postcondition failed"));
+        assertTrue(pointHost.events.contains("end:true"));
+        assertFalse(pointHost.events.contains("end:false"));
+    }
+
+    @Test
+    void pasteKeysWithCurvesPreservesForceFixSmoothHandleWithoutHandlesAndPointCornerWithDirtyRefresh() {
+        final FakeHost host = new FakeHost();
+        final EditorTimelineAccessCore core = core(host);
+
+        final FakeAttr floatAttr = host.createAttr("attr-f", host.track1, true, true, true, -30.0, 30.0);
+        final FakeAttr pointAttr = host.createPointAttr("attr-pt", host.track1, true, true);
+
+        final ProjectedScene scene = scene(
+                core,
+                host,
+                List.of(projectedTrack(
+                        core,
+                        host,
+                        host.track1,
+                        "track-1",
+                        List.of(
+                                projectedAttr(
+                                        core,
+                                        host,
+                                        floatAttr,
+                                        host.track1,
+                                        Optional.of(new ParameterId("ParamAngleX")),
+                                        AnimationAttributeKind.FLOAT,
+                                        true,
+                                        true),
+                                projectedAttr(
+                                        core,
+                                        host,
+                                        pointAttr,
+                                        host.track1,
+                                        Optional.empty(),
+                                        AnimationAttributeKind.POINT,
+                                        true,
+                                        true)))));
+
+        final AnimationPasteKeyEntry floatLockedNoHandle = new AnimationPasteKeyEntry(
+                "track-1",
+                Optional.of("attr-f"),
+                Optional.empty(),
+                5,
+                OptionalDouble.of(12.0),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.of(dev.turboism.sdk.cubism.model.AnimationCurveType.LINEAR),
+                Optional.empty(),
+                Optional.of(true));
+        final AnimationPasteKeyEntry pointSharp = new AnimationPasteKeyEntry(
+                "track-1",
+                Optional.of("attr-pt"),
+                Optional.empty(),
+                5,
+                OptionalDouble.empty(),
+                Optional.of(new Point2(7.0f, -3.0f)),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.of(true));
+        // 10-arg backward-compatible entry
+        final AnimationPasteKeyEntry pointCompat = new AnimationPasteKeyEntry(
+                "track-1",
+                Optional.of("attr-pt"),
+                Optional.empty(),
+                15,
+                OptionalDouble.empty(),
+                Optional.of(new Point2(9.0f, 4.0f)),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty());
+
+        final AnimationBezierKeyPasteResult result = scene.pasteKeysWithCurves(new AnimationBezierKeyPasteRequest(
+                List.of(floatLockedNoHandle, pointSharp, pointCompat),
+                10,
+                false,
+                AnimationPasteMissingParameterPolicy.AUTO_CREATE_OR_ACTIVATE));
+        assertEquals(2, result.affectedAttributes());
+        assertEquals(3, result.writtenKeyframes());
+        assertEquals(1, host.events.stream().filter("end:false"::equals).count());
+
+        assertTrue(floatAttr.sequence.point(15).forceFixSmoothHandle());
+        assertTrue(pointAttr.pointSequence.pointAt(15).corner());
+        assertFalse(pointAttr.pointSequence.pointAt(25).corner());
+        assertTrue(pointAttr.pointSequence.dirtyCalls >= 1);
+    }
+
+    @Test
+    void pasteKeysWithCurvesRollsBackWhenForceFixSmoothHandleOrPointCornerVerificationFails() {
+        // 1. forceFixSmoothHandle verification failure
+        final FakeHost floatHost = new FakeHost();
+        final EditorTimelineAccessCore floatCore = core(floatHost);
+        final FakeAttr floatAttr = floatHost.createAttr("attr-f", floatHost.track1, true, true, true, -30.0, 30.0);
+        floatAttr.sequence.ignoreForceFixSmoothHandleWrites = true;
+
+        final ProjectedScene floatScene = scene(
+                floatCore,
+                floatHost,
+                List.of(projectedTrack(
+                        floatCore,
+                        floatHost,
+                        floatHost.track1,
+                        "track-1",
+                        List.of(projectedAttr(
+                                floatCore,
+                                floatHost,
+                                floatAttr,
+                                floatHost.track1,
+                                Optional.of(new ParameterId("ParamAngleX")),
+                                AnimationAttributeKind.FLOAT,
+                                true,
+                                true)))));
+
+        final AnimationPasteKeyEntry floatLocked = new AnimationPasteKeyEntry(
+                "track-1",
+                Optional.of("attr-f"),
+                Optional.empty(),
+                5,
+                OptionalDouble.of(4.0),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.of(dev.turboism.sdk.cubism.model.AnimationCurveType.LINEAR),
+                Optional.empty(),
+                Optional.of(true));
+
+        final IllegalStateException floatEx = assertThrows(
+                IllegalStateException.class,
+                () -> floatScene.pasteKeysWithCurves(new AnimationBezierKeyPasteRequest(
+                        List.of(floatLocked),
+                        10,
+                        false,
+                        AnimationPasteMissingParameterPolicy.AUTO_CREATE_OR_ACTIVATE)));
+        assertTrue(floatEx.getMessage().contains("postcondition failed"));
+        assertTrue(floatHost.events.contains("end:true"));
+        assertFalse(floatHost.events.contains("end:false"));
+
+        // 2. pointCorner verification failure
+        final FakeHost pointHost = new FakeHost();
+        final EditorTimelineAccessCore pointCore = core(pointHost);
+        final FakeAttr pointAttr = pointHost.createPointAttr("attr-pt", pointHost.track1, true, true);
+        pointAttr.pointSequence.ignoreCornerWrites = true;
+
+        final ProjectedScene pointScene = scene(
+                pointCore,
+                pointHost,
+                List.of(projectedTrack(
+                        pointCore,
+                        pointHost,
+                        pointHost.track1,
+                        "track-1",
+                        List.of(projectedAttr(
+                                pointCore,
+                                pointHost,
+                                pointAttr,
+                                pointHost.track1,
+                                Optional.empty(),
+                                AnimationAttributeKind.POINT,
+                                true,
+                                true)))));
+
+        final AnimationPasteKeyEntry pointSharp = new AnimationPasteKeyEntry(
+                "track-1",
+                Optional.of("attr-pt"),
+                Optional.empty(),
+                5,
+                OptionalDouble.empty(),
+                Optional.of(new Point2(2.0f, 3.0f)),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.of(true));
+
+        final IllegalStateException pointEx = assertThrows(
+                IllegalStateException.class,
+                () -> pointScene.pasteKeysWithCurves(new AnimationBezierKeyPasteRequest(
+                        List.of(pointSharp), 10, false, AnimationPasteMissingParameterPolicy.AUTO_CREATE_OR_ACTIVATE)));
+        assertTrue(pointEx.getMessage().contains("postcondition failed"));
+        assertTrue(pointHost.events.contains("end:true"));
+        assertFalse(pointHost.events.contains("end:false"));
+    }
+
     private static AnimationPasteKeyEntry scalarAttrEntry(
             final String trackGuid,
             final String attrGuid,
@@ -1133,6 +1464,18 @@ class EditorTimelineRetimeAndPasteTest {
                 "cubism.editor-model.vector2.class", EditorTestFixtures.internal(FakeVector2.class)));
         selectors.add(EditorTestFixtures.method("cubism.editor-model.vector2.x", FakeVector2.class, "x", "()F"));
         selectors.add(EditorTestFixtures.method("cubism.editor-model.vector2.y", FakeVector2.class, "y", "()F"));
+        selectors.add(StaticSelector.classSelector(
+                "cubism.editor-model.xy-tns-sequence.class", EditorTestFixtures.internal(FakeXyTnsSequence.class)));
+        selectors.add(EditorTestFixtures.method(
+                "cubism.editor-model.xy-tns-sequence.points", FakeXyTnsSequence.class, "points", "()Ljava/util/List;"));
+        selectors.add(EditorTestFixtures.method(
+                "cubism.editor-model.xy-tns-sequence.set-dirty", FakeXyTnsSequence.class, "setDirty", "()V"));
+        selectors.add(StaticSelector.classSelector(
+                "cubism.editor-model.pt-tns.class", EditorTestFixtures.internal(FakePtTns.class)));
+        selectors.add(EditorTestFixtures.method("cubism.editor-model.pt-tns.pos", FakePtTns.class, "pos", "()I"));
+        selectors.add(EditorTestFixtures.method("cubism.editor-model.pt-tns.corner", FakePtTns.class, "corner", "()Z"));
+        selectors.add(EditorTestFixtures.method(
+                "cubism.editor-model.pt-tns.set-corner", FakePtTns.class, "setCorner", "(Z)V"));
 
         for (final String alias : EditorAnimationTimelineEditSelectorContract.WRITE_REQUIRED_ALIASES) {
             if (selectors.stream().noneMatch(s -> s.alias().equals(alias))) {
@@ -1209,6 +1552,15 @@ class EditorTimelineRetimeAndPasteTest {
         final FakeCtrlPoint prev = new FakeCtrlPoint();
         final FakeCtrlPoint next = new FakeCtrlPoint();
         boolean forceFixSmoothHandle;
+        final FakeMutableSequence owner;
+
+        FakeBezierPoint() {
+            this(null);
+        }
+
+        FakeBezierPoint(final FakeMutableSequence owner) {
+            this.owner = owner;
+        }
 
         public FakeCtrlPoint prev() {
             return prev;
@@ -1223,6 +1575,9 @@ class EditorTimelineRetimeAndPasteTest {
         }
 
         public void setForceFixSmoothHandle(final boolean value) {
+            if (owner != null && owner.ignoreForceFixSmoothHandleWrites) {
+                return;
+            }
             this.forceFixSmoothHandle = value;
         }
     }
@@ -1231,6 +1586,7 @@ class EditorTimelineRetimeAndPasteTest {
         final Map<Integer, FakeCurveType> curveTypes = new TreeMap<>();
         final Map<Integer, FakeBezierPoint> points = new TreeMap<>();
         int forceUpdateCalls = 0;
+        boolean ignoreForceFixSmoothHandleWrites;
 
         public void setCurveType(final int frame, final FakeCurveType type) {
             curveTypes.put(frame, type);
@@ -1249,6 +1605,50 @@ class EditorTimelineRetimeAndPasteTest {
         }
     }
 
+    public static final class FakePtTns {
+        final int pos;
+        final FakeXyTnsSequence owner;
+        boolean corner;
+
+        FakePtTns(final int pos, final FakeXyTnsSequence owner) {
+            this.pos = pos;
+            this.owner = owner;
+        }
+
+        public int pos() {
+            return pos;
+        }
+
+        public boolean corner() {
+            return corner;
+        }
+
+        public void setCorner(final boolean corner) {
+            if (owner != null && owner.ignoreCornerWrites) {
+                return;
+            }
+            this.corner = corner;
+        }
+    }
+
+    public static final class FakeXyTnsSequence {
+        final Map<Integer, FakePtTns> pointsByFrame = new TreeMap<>();
+        int dirtyCalls = 0;
+        boolean ignoreCornerWrites;
+
+        public List<FakePtTns> points() {
+            return new ArrayList<>(pointsByFrame.values());
+        }
+
+        public void setDirty() {
+            dirtyCalls++;
+        }
+
+        FakePtTns pointAt(final int frame) {
+            return pointsByFrame.get(frame);
+        }
+    }
+
     public static final class FakeAttr {
         final String guid;
         final Object track;
@@ -1257,6 +1657,7 @@ class EditorTimelineRetimeAndPasteTest {
         final double rangeMin;
         final double rangeMax;
         final FakeMutableSequence sequence;
+        final FakeXyTnsSequence pointSequence;
         final Map<Integer, Double> scalarValues = new TreeMap<>();
         final Map<Integer, FakeVector2> pointValues = new TreeMap<>();
         int keyFramesCalls;
@@ -1273,6 +1674,18 @@ class EditorTimelineRetimeAndPasteTest {
                 final boolean mutableSequence,
                 final double rangeMin,
                 final double rangeMax) {
+            this(guid, track, active, editable, mutableSequence, false, rangeMin, rangeMax);
+        }
+
+        FakeAttr(
+                final String guid,
+                final Object track,
+                final boolean active,
+                final boolean editable,
+                final boolean mutableSequence,
+                final boolean hasPointSequence,
+                final double rangeMin,
+                final double rangeMax) {
             this.guid = guid;
             this.track = track;
             this.active = active;
@@ -1280,6 +1693,7 @@ class EditorTimelineRetimeAndPasteTest {
             this.rangeMin = rangeMin;
             this.rangeMax = rangeMax;
             this.sequence = mutableSequence ? new FakeMutableSequence() : null;
+            this.pointSequence = hasPointSequence ? new FakeXyTnsSequence() : null;
         }
 
         public Object track() {
@@ -1311,7 +1725,7 @@ class EditorTimelineRetimeAndPasteTest {
         }
 
         public Object valueData() {
-            return sequence;
+            return pointSequence != null ? pointSequence : sequence;
         }
 
         public int[] keyFrames() {
@@ -1334,7 +1748,7 @@ class EditorTimelineRetimeAndPasteTest {
             final double targetValue = corruptFrame != null && corruptFrame == frame ? value + corruptDelta : value;
             scalarValues.put(targetFrame, targetValue);
             if (sequence != null) {
-                sequence.points.computeIfAbsent(frame, ignored -> new FakeBezierPoint());
+                sequence.points.computeIfAbsent(frame, ignored -> new FakeBezierPoint(sequence));
                 sequence.curveTypes.putIfAbsent(frame, FakeCurveType.LINEAR);
             }
         }
@@ -1343,6 +1757,9 @@ class EditorTimelineRetimeAndPasteTest {
             final int targetFrame = remapFrameFrom != null && remapFrameFrom == frame ? remapFrameTo : frame;
             final float targetX = corruptFrame != null && corruptFrame == frame ? (float) (x + corruptDelta) : x;
             pointValues.put(targetFrame, new FakeVector2(targetX, y));
+            if (pointSequence != null) {
+                pointSequence.pointsByFrame.computeIfAbsent(targetFrame, f -> new FakePtTns(f, pointSequence));
+            }
         }
 
         public void removeValueAuto(final int frame) {
@@ -1351,6 +1768,9 @@ class EditorTimelineRetimeAndPasteTest {
             if (sequence != null) {
                 sequence.points.remove(frame);
                 sequence.curveTypes.remove(frame);
+            }
+            if (pointSequence != null) {
+                pointSequence.pointsByFrame.remove(frame);
             }
         }
     }
@@ -1530,6 +1950,11 @@ class EditorTimelineRetimeAndPasteTest {
                 final double rangeMin,
                 final double rangeMax) {
             return new FakeAttr(guid, track, active, editable, mutableSequence, rangeMin, rangeMax);
+        }
+
+        FakeAttr createPointAttr(
+                final String guid, final FakeTrackSource track, final boolean active, final boolean editable) {
+            return new FakeAttr(guid, track, active, editable, false, true, -1000.0, 1000.0);
         }
     }
 

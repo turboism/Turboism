@@ -14,6 +14,7 @@ import dev.turboism.mapping.verification.contract.StaticSelector;
 import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
+import dev.turboism.test.ui.SwingUiTest;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Image;
@@ -40,6 +41,7 @@ import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 
 /** Focused tests for {@link VerifiedVerticalToolbarHostOperations} structure-event pre-filtering. */
+@SwingUiTest
 class VerifiedVerticalToolbarHostOperationsTest {
 
     private static final String GL_PANEL_INTERNAL = "com/jogamp/opengl/awt/GLJPanel";
