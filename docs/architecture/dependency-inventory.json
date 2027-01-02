@@ -1359,6 +1359,14 @@
         "dev.turboism.runtime"
       ],
       [
+        "dev.turboism.delivery",
+        "dev.turboism.core"
+      ],
+      [
+        "dev.turboism.delivery",
+        "dev.turboism.runtime"
+      ],
+      [
         "dev.turboism.diagnostics",
         "dev.turboism.internal"
       ],
@@ -1664,6 +1672,10 @@
       ],
       [
         "dev.turboism.pluginmanagement",
+        "dev.turboism.delivery"
+      ],
+      [
+        "dev.turboism.pluginmanagement",
         "dev.turboism.distribution"
       ],
       [
@@ -1916,6 +1928,10 @@
       ],
       [
         "dev.turboism.update",
+        "dev.turboism.delivery"
+      ],
+      [
+        "dev.turboism.update",
         "dev.turboism.internal"
       ],
       [
@@ -1973,6 +1989,7 @@
       "dev.turboism.cleanup",
       "dev.turboism.config",
       "dev.turboism.core",
+      "dev.turboism.delivery",
       "dev.turboism.diagnostics",
       "dev.turboism.distribution",
       "dev.turboism.exportsettings",
