@@ -44,6 +44,7 @@ final class PaletteFlyoutHostTest {
     private static final int MIN_RIGHT_DOCK_HEIGHT = 500;
     private static final long GEOMETRY_SETTLE_TIMEOUT_MILLIS = 2_000L;
     private static final long GEOMETRY_POLL_INTERVAL_MILLIS = 20L;
+    private static final int GEOMETRY_STABLE_CHECKS = 3;
 
     @Test
     void sharedFlyoutSupportsConcurrentFloatingWindowsAndSinglePaneExpandedDock() throws Exception {
@@ -240,9 +241,9 @@ final class PaletteFlyoutHostTest {
                     dockDialogAHolder[0] = dockHost.dialogForTest(floatingTokenA);
                 });
 
-                // Flushes X11 MapNotify for dialogA before dialogB resizes it during relayout.
-                Toolkit.getDefaultToolkit().sync();
-                SwingUtilities.invokeAndWait(() -> {});
+                // Waits for Openbox to finish delivering dialogA's initial Map/ConfigureNotify before dialogB resizes
+                // it during relayout.
+                awaitDialogGeometrySettled(dockDialogAHolder[0]);
 
                 SwingUtilities.invokeAndWait(() -> {
                     final JPanel dockedAnchorB = dockedAnchorBHolder[0];
@@ -273,22 +274,25 @@ final class PaletteFlyoutHostTest {
                     assertEquals(2, dockHost.openFloatingCountForTest());
                     assertTrue(dockDialogA.isVisible());
                     assertTrue(dockDialogB.isVisible());
+                    final java.awt.Rectangle boundsA = dockDialogA.getBounds();
+                    final java.awt.Rectangle boundsB = dockDialogB.getBounds();
+                    final Point anchorBLoc = dockedAnchorB.getLocationOnScreen();
                     assertTrue(
-                            dockDialogB.getY() >= dockDialogA.getY() + dockDialogA.getHeight(),
+                            boundsB.y >= boundsA.y + boundsA.height,
                             () -> "stacked floating flyouts must not overlap vertically: A="
-                                    + dockDialogA.getBounds()
+                                    + boundsA
                                     + ", B="
-                                    + dockDialogB.getBounds()
+                                    + boundsB
                                     + ", dockHeight="
                                     + rightDock.getHeight()
                                     + ", owner="
                                     + ownerHolder[0].getBounds());
                     assertTrue(
-                            dockedAnchorB.getLocationOnScreen().y >= dockDialogA.getY() + dockDialogA.getHeight(),
+                            anchorBLoc.y >= boundsA.y + boundsA.height,
                             () -> "lower icon button must shift below the upper open flyout: anchorB="
-                                    + dockedAnchorB.getLocationOnScreen()
+                                    + anchorBLoc
                                     + ", A="
-                                    + dockDialogA.getBounds()
+                                    + boundsA
                                     + ", dockHeight="
                                     + rightDock.getHeight());
 
@@ -1246,15 +1250,57 @@ final class PaletteFlyoutHostTest {
     private static void awaitRightDockGeometry(
             final JFrame owner, final dev.turboism.ui.toolbar.RightDockPanel rightDock) throws Exception {
         final long deadlineNanos = System.nanoTime() + GEOMETRY_SETTLE_TIMEOUT_MILLIS * 1_000_000L;
+        java.awt.Rectangle previousOwnerBounds = null;
+        java.awt.Rectangle previousDockScreenBounds = null;
+        int stableChecks = 0;
         while (System.nanoTime() < deadlineNanos) {
             Toolkit.getDefaultToolkit().sync();
-            final boolean[] settled = new boolean[1];
+            final java.awt.Rectangle[] snapshot = new java.awt.Rectangle[2];
             SwingUtilities.invokeAndWait(() -> {
                 owner.validate();
-                settled[0] = rightDock.isShowing() && rightDock.getHeight() >= MIN_RIGHT_DOCK_HEIGHT;
+                if (rightDock.isShowing() && rightDock.getHeight() >= MIN_RIGHT_DOCK_HEIGHT) {
+                    final Point dockOnScreen = rightDock.getLocationOnScreen();
+                    snapshot[0] = owner.getBounds();
+                    snapshot[1] = new java.awt.Rectangle(
+                            dockOnScreen.x, dockOnScreen.y, rightDock.getWidth(), rightDock.getHeight());
+                }
             });
-            if (settled[0]) {
-                return;
+            if (snapshot[0] != null
+                    && snapshot[0].equals(previousOwnerBounds)
+                    && snapshot[1].equals(previousDockScreenBounds)) {
+                stableChecks++;
+                if (stableChecks >= GEOMETRY_STABLE_CHECKS) {
+                    return;
+                }
+            } else {
+                previousOwnerBounds = snapshot[0];
+                previousDockScreenBounds = snapshot[1];
+                stableChecks = 0;
+            }
+            Thread.sleep(GEOMETRY_POLL_INTERVAL_MILLIS);
+        }
+    }
+
+    private static void awaitDialogGeometrySettled(final JDialog dialog) throws Exception {
+        final long deadlineNanos = System.nanoTime() + GEOMETRY_SETTLE_TIMEOUT_MILLIS * 1_000_000L;
+        java.awt.Rectangle previousBounds = null;
+        int stableChecks = 0;
+        while (System.nanoTime() < deadlineNanos) {
+            Toolkit.getDefaultToolkit().sync();
+            final java.awt.Rectangle[] currentBounds = new java.awt.Rectangle[1];
+            SwingUtilities.invokeAndWait(() -> {
+                if (dialog.isShowing() && dialog.getWidth() > 0 && dialog.getHeight() > 0) {
+                    currentBounds[0] = dialog.getBounds();
+                }
+            });
+            if (currentBounds[0] != null && currentBounds[0].equals(previousBounds)) {
+                stableChecks++;
+                if (stableChecks >= GEOMETRY_STABLE_CHECKS) {
+                    return;
+                }
+            } else {
+                previousBounds = currentBounds[0];
+                stableChecks = 0;
             }
             Thread.sleep(GEOMETRY_POLL_INTERVAL_MILLIS);
         }
@@ -1263,19 +1309,34 @@ final class PaletteFlyoutHostTest {
     private static void awaitStackedFlyoutGeometry(
             final JDialog upperDialog, final JDialog lowerDialog, final JComponent lowerAnchor) throws Exception {
         final long deadlineNanos = System.nanoTime() + GEOMETRY_SETTLE_TIMEOUT_MILLIS * 1_000_000L;
+        java.awt.Rectangle previousUpper = null;
+        java.awt.Rectangle previousLower = null;
+        int stableChecks = 0;
         while (System.nanoTime() < deadlineNanos) {
             Toolkit.getDefaultToolkit().sync();
-            final boolean[] settled = new boolean[1];
+            final java.awt.Rectangle[] bounds = new java.awt.Rectangle[2];
+            final boolean[] valid = new boolean[1];
             SwingUtilities.invokeAndWait(() -> {
-                final int upperBottom = upperDialog.getY() + upperDialog.getHeight();
-                settled[0] = upperDialog.isVisible()
+                final java.awt.Rectangle upper = upperDialog.getBounds();
+                final java.awt.Rectangle lower = lowerDialog.getBounds();
+                final int upperBottom = upper.y + upper.height;
+                valid[0] = upperDialog.isVisible()
                         && lowerDialog.isVisible()
-                        && lowerDialog.getY() >= upperBottom
+                        && lower.y >= upperBottom
                         && lowerAnchor.isShowing()
                         && lowerAnchor.getLocationOnScreen().y >= upperBottom;
+                bounds[0] = upper;
+                bounds[1] = lower;
             });
-            if (settled[0]) {
-                return;
+            if (valid[0] && bounds[0].equals(previousUpper) && bounds[1].equals(previousLower)) {
+                stableChecks++;
+                if (stableChecks >= GEOMETRY_STABLE_CHECKS) {
+                    return;
+                }
+            } else {
+                previousUpper = valid[0] ? bounds[0] : null;
+                previousLower = valid[0] ? bounds[1] : null;
+                stableChecks = 0;
             }
             Thread.sleep(GEOMETRY_POLL_INTERVAL_MILLIS);
         }
