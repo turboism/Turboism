@@ -88,6 +88,7 @@ final class HistorySwingManagerTracker {
     HistorySnapshot cleanSnapshotIfUnchanged(
             final Object manager,
             final long currentGeneration,
+            final long currentMetadataEpoch,
             final VerifiedMemberResolver currentResolver,
             final int entryCount,
             final int position,
@@ -103,6 +104,7 @@ final class HistorySwingManagerTracker {
             final HistorySnapshot previous = tracked.lastSnapshot;
             if (previous == null
                     || tracked.revisionGeneration != currentGeneration
+                    || tracked.metadataEpoch != currentMetadataEpoch
                     || tracked.lastResolver.get() != currentResolver
                     || previous.entries().size() != entryCount
                     || previous.position() != position
@@ -125,6 +127,7 @@ final class HistorySwingManagerTracker {
     HistorySnapshot snapshotFor(
             final Object manager,
             final long currentGeneration,
+            final long currentMetadataEpoch,
             final VerifiedMemberResolver currentResolver,
             final Object tip,
             final int position,
@@ -150,6 +153,7 @@ final class HistorySwingManagerTracker {
                     && previous.managerBindingId().equals(managerId)
                     && previous.entries().equals(entries)) {
                 tracked.dirty = false;
+                tracked.metadataEpoch = currentMetadataEpoch;
                 tracked.lastResolver = new WeakReference<>(currentResolver);
                 tracked.lastTip = new WeakReference<>(tip);
                 tracked.hasObservedState = true;
@@ -169,6 +173,7 @@ final class HistorySwingManagerTracker {
                     scopeId,
                     managerId);
             tracked.dirty = false;
+            tracked.metadataEpoch = currentMetadataEpoch;
             tracked.lastResolver = new WeakReference<>(currentResolver);
             tracked.lastTip = new WeakReference<>(tip);
             tracked.hasObservedState = true;
@@ -404,6 +409,7 @@ final class HistorySwingManagerTracker {
         private long revision;
         private HistorySnapshot lastSnapshot;
         private boolean dirty = true;
+        private long metadataEpoch = -1;
         private WeakReference<VerifiedMemberResolver> lastResolver = new WeakReference<>(null);
         private WeakReference<Object> lastTip = new WeakReference<>(null);
         private boolean hasObservedState;

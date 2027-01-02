@@ -37,6 +37,7 @@ import dev.turboism.adapter.cubism.editor.transaction.RuntimeAuthoringTransactio
 import dev.turboism.adapter.cubism.editor.transaction.RuntimeAuthoringTransactionService;
 import dev.turboism.adapter.cubism.editor.transaction.VerifiedEditorAuthoringTransactionHost;
 import dev.turboism.adapter.cubism.editor.warp.EditorWarpMirrorAccess;
+import dev.turboism.adapter.cubism.lifecycle.NativeParameterLifecycleBridge;
 import dev.turboism.adapter.cubism.lifecycle.ParameterLifecycleCoordinator;
 import dev.turboism.adapter.cubism.model.RuntimeModelObjectCreateProvider;
 import dev.turboism.adapter.cubism.warp.RuntimeWarpMirrorProvider;
@@ -44,6 +45,7 @@ import dev.turboism.adapter.cubism.warp.WarpMirrorRuntimeService;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistoryReadSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorParameterTransientPreviewSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorParameterValueWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorWarpMirrorSelectorContract;
 import dev.turboism.sdk.cubism.history.HistoryAction;
@@ -68,8 +70,10 @@ import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionWork;
 import dev.turboism.sdk.ui.appearance.NativeLabelColor;
 import dev.turboism.sdk.ui.appearance.NativeLabelColorState;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -371,6 +375,17 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
     public void bindEventBrokerSupplier(
             final java.util.function.Supplier<dev.turboism.core.event.RuntimeEventBroker> supplier) {
         this.eventBrokerSupplier = supplier == null ? () -> null : supplier;
+        this.modelTemplateBridge.bindInvalidationEventBroker(this.eventBrokerSupplier.get());
+    }
+
+    /**
+     * Attaches or rebinds the session event broker for session-owned subscribers such as the
+     * model template preview cache invalidator.
+     *
+     * @param broker active session event broker, or {@code null} to detach subscriptions
+     */
+    public void attachEventBroker(final dev.turboism.core.event.RuntimeEventBroker broker) {
+        this.modelTemplateBridge.bindInvalidationEventBroker(broker);
     }
 
     /**
@@ -863,6 +878,69 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
         if (Float.compare(finalValue, expectedValue) != 0) {
             throw new IllegalStateException("Editor parameter value postcondition failed.");
         }
+    }
+
+    @Override
+    void applyTransientParameterValues(
+            final String expectedIdentity,
+            final Object expectedSource,
+            final Object expectedModel,
+            final Map<ParameterId, Float> values) {
+        Objects.requireNonNull(values, "values");
+        if (!resolver.authorizesFeature(
+                EditorParameterTransientPreviewSelectorContract.ADAPTER_SLICE_ID,
+                EditorParameterTransientPreviewSelectorContract.CAPABILITY_ID,
+                EditorParameterTransientPreviewSelectorContract.REQUIRED_ALIASES)) {
+            throw new UnsupportedOperationException(
+                    "Transient parameter preview is unavailable without exact verified host evidence.");
+        }
+        modelGeneration.requireCurrent(expectedIdentity, expectedModel);
+        if (values.isEmpty()) {
+            return;
+        }
+        EditorHostThread.requireHostThread("Parameters.applyTransientValues");
+
+        record TransientWrite(Object parameterSource, float clampedValue) {}
+
+        final List<TransientWrite> writes = new ArrayList<>(values.size());
+        for (final Map.Entry<ParameterId, Float> entry : values.entrySet()) {
+            final ParameterId id = Objects.requireNonNull(entry.getKey(), "parameterId");
+            final Float rawValue = Objects.requireNonNull(entry.getValue(), "value");
+            final float requested = rawValue.floatValue();
+            if (!Float.isFinite(requested)) {
+                throw new IllegalArgumentException("value must be finite");
+            }
+            final ParameterBinding parameterBinding = parameter(expectedModel, id);
+            final Object source = coreHandles().parameterSource().invoke(parameterBinding.parameter());
+            final float minimum = number(coreHandles().parameterSourceMinimum().invoke(source));
+            final float maximum = number(coreHandles().parameterSourceMaximum().invoke(source));
+            final float clamped = Math.max(minimum, Math.min(requested, maximum));
+            final float currentValue = number(coreHandles().parameterValue().invoke(parameterBinding.parameter()));
+            if (Float.compare(currentValue, clamped) != 0) {
+                writes.add(new TransientWrite(source, clamped));
+            }
+        }
+        if (writes.isEmpty()) {
+            return;
+        }
+
+        final Object app = coreHandles().appControllerInstance().invokeStatic();
+        final Object mainFrame = coreHandles().appControllerMainFrame().invoke(app);
+        final Object palette = coreHandles().mainFrameParameterPalette().invoke(mainFrame);
+        final Object paletteView = coreHandles().parameterPaletteView().invoke(palette);
+        final Object operation = coreHandles().parameterPaletteViewOperation().invoke(paletteView);
+        final Object completePack = coreHandles().appControllerCompletePack().invoke(app);
+
+        NativeParameterLifecycleBridge.runWithTransientPreviewBypass(() -> {
+            for (final TransientWrite write : writes) {
+                coreHandles()
+                        .parameterOperationSetValue()
+                        .invoke(operation, write.parameterSource(), Float.valueOf(write.clampedValue()));
+            }
+            coreHandles().modelSourceUpdateInstances().invoke(expectedSource);
+            coreHandles().completePackUpdateParameter().invoke(completePack, Boolean.FALSE);
+            coreHandles().completePackRepaintCanvas().invoke(completePack, Boolean.TRUE);
+        });
     }
 
     @Override

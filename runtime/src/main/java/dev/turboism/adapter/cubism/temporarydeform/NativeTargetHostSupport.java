@@ -23,6 +23,7 @@ final class NativeTargetHostSupport {
     private static final String HOST_MOVE_CANVAS_METHOD = hostSymbol("moveCanvasMethod");
     private static final String CONTROLLABLE_SOURCE_GET_GUID = hostSymbol("controllableSource.getGuid");
     private static final String MODEL_UPDATE_METHOD = hostSymbol("cImageResource.update");
+    private static final String SET_UPDATED_FLAG_METHOD = hostSymbol("aCDeformerSource.setUpdatedFlag");
     private static final String GUID_CLASS = "com.live2d.type.Guid";
     private static final String GVECTOR2_CLASS = "com.live2d.graphics3d.type.GVector2";
     private static final float FULL_WEIGHT = 1.0F;
@@ -289,6 +290,30 @@ final class NativeTargetHostSupport {
         final Method update = TemporaryDeformHostBindings.optionalPublicMethod(model.getClass(), MODEL_UPDATE_METHOD);
         if (update != null) {
             TemporaryDeformHostBindings.invokeMethod(update, model);
+        }
+    }
+
+    /**
+     * Marks the edited deformer or drawable source after a stroke write via
+     * {@code ACDeformerSource.setUpdatedFlag}, invalidating host caches such as the Bezier
+     * controller grid.
+     */
+    static void notifySourceUpdated(final TemporaryDeformHostBindings bindings, final Object source) {
+        if (source == null) {
+            return;
+        }
+        try {
+            if (bindings.isHostInstance("deformerSource", source)) {
+                bindings.invokeVoid0("deformerSource", "deformerSourceSetUpdatedFlag", source, SET_UPDATED_FLAG_METHOD);
+                return;
+            }
+            final Method setUpdated =
+                    TemporaryDeformHostBindings.optionalPublicMethod(source.getClass(), SET_UPDATED_FLAG_METHOD);
+            if (setUpdated != null) {
+                TemporaryDeformHostBindings.invokeMethod(setUpdated, source);
+            }
+        } catch (ReflectiveOperationException ignored) {
+            // Not all host stubs declare setUpdatedFlag on deformer/drawable sources.
         }
     }
 

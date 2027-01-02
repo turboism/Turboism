@@ -688,22 +688,15 @@ public final class VerifiedEditorCommandAdapter
         return state.typedFileCommandOperations();
     }
 
-    /**
-     * Binds the session-owned {@link PsdTextureReplaceLifecycleEvents} publisher for PSD re-import.
-     *
-     * @param events the session PSD texture replace lifecycle publisher
-     */
+    /** Binds the session-owned {@link PsdTextureReplaceLifecycleEvents} publisher for PSD re-import.
+     * @param events the session PSD texture replace lifecycle publisher */
     public void bindPsdTextureReplaceLifecycleEvents(final PsdTextureReplaceLifecycleEvents events) {
         bindPsdTextureReplaceLifecycleEvents(events, null);
     }
 
-    /**
-     * Binds the session-owned {@link PsdTextureReplaceLifecycleEvents} publisher and canonical
-     * model-identity supplier for PSD re-import.
-     *
+    /** Binds the session-owned {@link PsdTextureReplaceLifecycleEvents} publisher and model-identity supplier.
      * @param events the session PSD texture replace lifecycle publisher
-     * @param modelIdentitySupplier optional supplier returning the canonical {@code EditorModelGeneration} identity
-     */
+     * @param modelIdentitySupplier optional supplier returning the canonical {@code EditorModelGeneration} identity */
     public void bindPsdTextureReplaceLifecycleEvents(
             final PsdTextureReplaceLifecycleEvents events, final Supplier<String> modelIdentitySupplier) {
         state.bindPsdTextureReplaceLifecycleEvents(events, modelIdentitySupplier);
@@ -754,46 +747,37 @@ public final class VerifiedEditorCommandAdapter
         ExternalAppOperationResult start(ExternalAppLinkConfig config);
     }
 
-    /**
-     * Binds the session-owned {@link ExternalAppStartDelegate} for parameterized external-application
-     * settings commands.
-     *
-     * @param delegate the session external-app start delegate
-     */
+    /** Binds the session-owned {@link ExternalAppStartDelegate} for external-application settings commands.
+     * @param delegate the session external-app start delegate */
     public void bindExternalAppStartDelegate(final ExternalAppStartDelegate delegate) {
         state.bindExternalAppStartDelegate(delegate);
     }
 
-    /**
-     * Binds the session-owned {@link ParameterStructureLifecycleEvents} publisher for parameterized
-     * parameter-group settings commands.
-     *
-     * @param events the session parameter-structure lifecycle publisher
-     */
+    /** Binds the session-owned {@link ParameterStructureLifecycleEvents} publisher for parameter commands.
+     * @param events the session parameter-structure lifecycle publisher */
     public void bindParameterStructureLifecycleEvents(final ParameterStructureLifecycleEvents events) {
         bindParameterStructureLifecycleEvents(events, null);
     }
 
-    /**
-     * Binds the session-owned {@link ParameterStructureLifecycleEvents} publisher and canonical
-     * model-identity supplier for parameterized parameter-group settings commands.
-     *
+    /** Binds the session-owned {@link ParameterStructureLifecycleEvents} publisher and model-identity supplier.
      * @param events the session parameter-structure lifecycle publisher
-     * @param modelIdentitySupplier optional supplier returning the canonical {@code EditorModelGeneration} identity
-     */
+     * @param modelIdentitySupplier optional supplier returning the canonical {@code EditorModelGeneration} identity */
     public void bindParameterStructureLifecycleEvents(
             final ParameterStructureLifecycleEvents events, final Supplier<String> modelIdentitySupplier) {
         state.bindParameterStructureLifecycleEvents(events, modelIdentitySupplier);
     }
 
-    /**
-     * Binds the session-owned {@link TextureAtlasLifecycleEvents} publisher for parameterized
-     * texture-atlas commands.
-     *
-     * @param events the session texture-atlas lifecycle publisher
-     */
+    /** Binds the session-owned {@link TextureAtlasLifecycleEvents} publisher for texture-atlas commands.
+     * @param events the session texture-atlas lifecycle publisher */
     public void bindTextureAtlasLifecycleEvents(final TextureAtlasLifecycleEvents events) {
         state.bindTextureAtlasLifecycleEvents(events);
+    }
+
+    /** Binds decoupled domain lifecycle hooks for parameterized modeling, rename, and paste-blend commands.
+     * @param hooks the session-owned command lifecycle hooks bundle */
+    public void bindCommandLifecycleHooks(
+            final dev.turboism.adapter.cubism.command.modeling.EditorCommandLifecycleHooks hooks) {
+        state.bindCommandLifecycleHooks(hooks);
     }
 
     @Override
@@ -977,7 +961,7 @@ public final class VerifiedEditorCommandAdapter
             if (operations == null) {
                 return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, commandId);
             }
-            return onEdt(() -> operations.executeCreateSceneFromSounds(soundFiles, targetModelName));
+            return operations.executeCreateSceneFromSounds(soundFiles, targetModelName);
         } catch (RuntimeException exception) {
             reportFailure(commandId, exception);
             return new EditorCommandResult(EditorCommandResult.Status.FAILED, commandId);
