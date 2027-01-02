@@ -38,6 +38,32 @@ public final class RestrictedModeLifecycleCoordinator {
     private volatile Set<String> postExitRestartRequiredIds = Set.of();
 
     /**
+     * Creates a Restricted Mode coordinator wired to a {@link PluginEnablementStore} and discovery callbacks.
+     *
+     * @param enablementStore persisted plugin enablement store
+     * @param runtimePlugins supplier of plugins currently live in the runtime
+     * @param installedPlugins supplier of plugins installed on disk
+     * @param installedArchiveLookup lookup from plugin ID to its installed archive or directory
+     * @param dependencyIdsLookup lookup returning declared dependency IDs for a plugin archive path
+     * @param hotReloadSupplier supplier of the optional hot-reload coordinator
+     */
+    public RestrictedModeLifecycleCoordinator(
+            final PluginEnablementStore enablementStore,
+            final Supplier<List<PluginInfo>> runtimePlugins,
+            final Supplier<List<PluginInfo>> installedPlugins,
+            final Function<String, Optional<Path>> installedArchiveLookup,
+            final Function<Path, List<String>> dependencyIdsLookup,
+            final Supplier<PluginHotReloadPort> hotReloadSupplier) {
+        this(
+                Objects.requireNonNull(enablementStore, "enablementStore").repository(),
+                runtimePlugins,
+                installedPlugins,
+                installedArchiveLookup,
+                dependencyIdsLookup,
+                hotReloadSupplier);
+    }
+
+    /**
      * Creates a Restricted Mode coordinator wired to runtime configuration and plugin discovery callbacks.
      *
      * @param config runtime configuration repository storing persisted Safe Mode and disabled plugins
