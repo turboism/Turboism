@@ -224,6 +224,7 @@ val generatePythonSdkBindings by
             rootProject.file("scripts/python-sdk-read-only-manifest.json"),
             rootProject.file("scripts/python-sdk-static-permission-manifest.json"),
             rootProject.file("scripts/python-sdk-thread-affinity-manifest.json"),
+            file("src/main/resources/dev/turboism/permissions/sdk-permission-policy.json"),
             fileTree(rootProject.file("scripts/sdk-api")) { include("*.py") },
             javadocExtractorSource,
             fileTree(sdkSourceDir) { include("**/*.java") },
