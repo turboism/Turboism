@@ -9,7 +9,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.turboism.adapter.cubism.workspace.VerifiedClipMaskHostOperations;
 import dev.turboism.adapter.cubism.workspace.VerifiedProjectWorkspaceHostOperations;
-import dev.turboism.exportsettings.VerifiedProtectedExportHostOperations;
+import dev.turboism.exportsettings.host.VerifiedProtectedExportHostOperations;
 import dev.turboism.mapping.schema.MappingPackValidator;
 import dev.turboism.mapping.verification.AutoBackupVerificationManifest;
 import dev.turboism.mapping.verification.BoundingBoxOverlayButtonVerificationManifest;
