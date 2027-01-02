@@ -278,6 +278,8 @@ public final class UvAlphaCoverageEvaluator {
         validateParameters(alphaThreshold, maxUncoveredOpaqueFraction, pixelTestBudget);
 
         final ModelTextures textures = resolveTextures(model);
+        final Map<ArtMeshId, Optional<ArtMeshTextureInput>> prefetchedInputs =
+                observeTextureInputsBatch(textures, artMeshIds);
         final Map<ResourceKey, Optional<TexturePixels>> pixelCache = new HashMap<>();
         final List<MeshReport> reports = new ArrayList<>(artMeshIds.size());
         long remainingBudget = pixelTestBudget;
@@ -289,7 +291,9 @@ public final class UvAlphaCoverageEvaluator {
         double maxUncovered = 0.0;
 
         for (final ArtMeshId meshId : artMeshIds) {
-            final Optional<ArtMeshTextureInput> textureInput = observeTextureInput(textures, meshId);
+            final Optional<ArtMeshTextureInput> textureInput = prefetchedInputs != null
+                    ? normalizeTextureInput(prefetchedInputs.get(meshId))
+                    : observeTextureInput(textures, meshId);
             final CoverageScope scope = resolveScope(textureInput);
             if (remainingBudget <= 0L) {
                 budgetExceeded++;
@@ -702,6 +706,22 @@ public final class UvAlphaCoverageEvaluator {
         } catch (RuntimeException ignored) {
             return null;
         }
+    }
+
+    private static Map<ArtMeshId, Optional<ArtMeshTextureInput>> observeTextureInputsBatch(
+            final ModelTextures textures, final List<ArtMeshId> artMeshIds) {
+        if (textures == null || artMeshIds.isEmpty()) {
+            return Map.of();
+        }
+        try {
+            return textures.textureInputs(artMeshIds);
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+    }
+
+    private static Optional<ArtMeshTextureInput> normalizeTextureInput(final Optional<ArtMeshTextureInput> observed) {
+        return observed != null ? observed : Optional.empty();
     }
 
     private static Optional<ArtMeshTextureInput> observeTextureInput(

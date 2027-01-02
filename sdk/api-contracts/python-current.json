@@ -80585,6 +80585,21 @@
                 "return_annotation": "ModelTextures.TextureInputMode"
               }
             ],
+            "texture_inputs": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Any",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "targets"
+                  }
+                ],
+                "return_annotation": "dict[_sdk_cubism_id.ArtMeshId, ArtMeshTextureInput | None]"
+              }
+            ],
             "update_model_image_layer_inputs": [
               {
                 "is_async": false,
