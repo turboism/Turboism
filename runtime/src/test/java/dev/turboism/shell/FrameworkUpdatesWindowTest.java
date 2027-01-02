@@ -983,33 +983,24 @@ class FrameworkUpdatesWindowTest {
                 return laid;
             });
             final java.awt.Dimension minSize = edt(frame::getMinimumSize);
+            final java.awt.Container root = edt(frame::getContentPane);
             final boolean needsResize = edt(() -> !frame.getSize().equals(minSize));
             if (needsResize) {
-                SwingSync.awaitComponentResized(
-                        frame.getContentPane(), () -> frame.setSize(minSize), SwingSync.DEFAULT_TIMEOUT);
-                // Waits for X11 window manager ConfigureNotify round-trip before snapshotting bounds.
-                await(() -> edt(() -> frame.getSize().equals(minSize)));
+                SwingSync.awaitComponentResized(root, () -> frame.setSize(minSize), SwingSync.DEFAULT_TIMEOUT);
             }
-            // Locks WM_NORMAL_HINTS so delayed Openbox ConfigureNotify events cannot restore initial width.
-            edt(() -> {
-                frame.setResizable(false);
-                if (!frame.getSize().equals(minSize)) {
-                    frame.setSize(minSize);
-                }
-                return null;
-            });
+            // Wait for any in-flight X11 ConfigureNotify / _NET_FRAME_EXTENTS updates to settle at minSize.
+            // Avoid frame.setResizable(false) on a live X11 frame: mutating _MOTIF_WM_HINTS under Openbox
+            // changes frame decorations asynchronously and can reset cached insets mid-test.
             for (int pass = 0; pass < X11_SETTLE_PASSES; pass++) {
                 java.awt.Toolkit.getDefaultToolkit().sync();
                 SwingSync.flushEdt();
-                if (!edt(() -> frame.getSize().equals(minSize))) {
-                    edt(() -> {
-                        frame.setSize(minSize);
-                        return null;
-                    });
-                }
+                await(() -> edt(() -> {
+                    frame.validate();
+                    final java.awt.Insets insets = frame.getInsets();
+                    return frame.getSize().equals(minSize)
+                            && root.getWidth() == minSize.width - insets.left - insets.right;
+                }));
             }
-            await(() -> edt(() -> frame.getSize().equals(minSize)));
-            final java.awt.Container root = edt(frame::getContentPane);
             final java.awt.Rectangle[] initialBounds = edt(() -> {
                 frame.validate();
                 frame.getRootPane().validate();
