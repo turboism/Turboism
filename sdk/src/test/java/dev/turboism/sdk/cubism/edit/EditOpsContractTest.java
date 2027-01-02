@@ -127,6 +127,130 @@ final class EditOpsContractTest {
                         new dev.turboism.sdk.cubism.id.ParameterId("p"),
                         new dev.turboism.sdk.cubism.id.ParameterGroupId("g"),
                         Optional.of(-1)));
+
+        // Range checks for drawOrder [0, 1000], opacity [0.0, 100.0], and scale [0.01, 10000.0]
+        final EditLabelColor undefined = EditLabelColor.of(EditLabelColorType.UNDEFINED);
+        final EditRectangle rect = new EditRectangle(p(), p(), p(), p());
+        for (final int badOrder : new int[] {-1, 1001}) {
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> new PartObjectOps.EditPart(
+                            new dev.turboism.sdk.cubism.model.PartId("p"),
+                            List.of(),
+                            false,
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.of(badOrder),
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.empty()));
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> new EditPartData(
+                            "p",
+                            Optional.empty(),
+                            false,
+                            false,
+                            false,
+                            List.of(),
+                            false,
+                            badOrder,
+                            100.0,
+                            Optional.empty(),
+                            Optional.empty(),
+                            EditColorBlend.NORMAL,
+                            EditAlphaBlend.OVER,
+                            undefined));
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> new EditArtPathData(
+                            "ap",
+                            Optional.empty(),
+                            Optional.empty(),
+                            badOrder,
+                            100.0,
+                            Optional.empty(),
+                            Optional.empty(),
+                            0,
+                            undefined));
+        }
+        for (final double badOpacity : new double[] {-0.1, 100.1, Double.NaN}) {
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> new DeformerOps.EditWarpDeformer(
+                            new dev.turboism.sdk.cubism.id.DeformerId("w"),
+                            List.of(),
+                            false,
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.of(badOpacity),
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.empty()));
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> new EditWarpDeformerData(
+                            "w",
+                            Optional.empty(),
+                            Optional.empty(),
+                            badOpacity,
+                            Optional.empty(),
+                            Optional.empty(),
+                            2,
+                            2,
+                            Optional.empty(),
+                            Optional.empty(),
+                            undefined,
+                            rect));
+        }
+        for (final double badScale : new double[] {0.0, 0.009, 10000.1, Double.NaN}) {
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> new DeformerOps.EditRotationDeformer(
+                            new dev.turboism.sdk.cubism.id.DeformerId("r"),
+                            List.of(),
+                            false,
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.of(badScale),
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.empty()));
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> new EditRotationDeformerData(
+                            "r",
+                            Optional.empty(),
+                            Optional.empty(),
+                            0.0,
+                            0.0,
+                            badScale,
+                            100.0,
+                            Optional.empty(),
+                            Optional.empty(),
+                            undefined,
+                            p()));
+        }
     }
 
     /**

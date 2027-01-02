@@ -2137,7 +2137,7 @@ class VerifiedEditorFileCommandOperationsTest {
             assertEquals(6, snapshot.internalOffsetFrames());
             assertEquals(45, snapshot.durationFrames());
             assertFalse(snapshot.repeat());
-            assertEquals(-6.0, snapshot.volumeDb(), 1e-6);
+            assertEquals(-4.0, snapshot.volumeDb(), 1e-6);
         } finally {
             deleteRecursively(staging.tempDir());
         }
@@ -2699,7 +2699,162 @@ class VerifiedEditorFileCommandOperationsTest {
             assertEquals(42, nestedSnapshot.startFrame());
             assertEquals(3, nestedSnapshot.internalOffsetFrames());
             assertEquals(25, nestedSnapshot.durationFrames());
-            assertEquals(-4.0, nestedSnapshot.volumeDb(), 1e-6);
+            assertEquals(-3.0, nestedSnapshot.volumeDb(), 1e-6);
+        } finally {
+            deleteRecursively(staging.tempDir());
+        }
+    }
+
+    @Test
+    void videoExportClipsNestedAudioWindowsForHeadTailRepeatAndSkipsEmptyOrDisjointWindows() throws Exception {
+        final Path headTailWav = createSyntheticWav(tempDir.resolve("nested-head-tail.wav"), 3.0, 440.0);
+        final Path repeatWav = createSyntheticWav(tempDir.resolve("nested-repeat.wav"), 1.0, 550.0);
+        final Path singleFrameWav = createSyntheticWav(tempDir.resolve("nested-single-frame.wav"), 1.0, 600.0);
+        final Path emptyWindowWav = createSyntheticWav(tempDir.resolve("nested-empty.wav"), 1.0, 660.0);
+        final Path disjointWav = createSyntheticWav(tempDir.resolve("nested-disjoint.wav"), 1.0, 770.0);
+
+        final var parentScene = new VideoExportFakeHost.FakeSceneTrack(false, true, true);
+        // Unclipped start d()=10, internalOffset=5, duration=60 (10..69), clipped by parent to [25, 54] (30 frames).
+        final var headTailTrack = new VideoExportFakeHost.FakeSoundTrack(
+                true, false, true, true, 10, 0, 5, 60, false, -6.0f, -2.5, headTailWav.toFile());
+        // Unclipped start d()=10, duration=30, repeat=true, clipped by parent to [25, 84] (60 frames).
+        final var repeatTrack = new VideoExportFakeHost.FakeSoundTrack(
+                true, false, true, true, 10, 0, 0, 30, true, -3.0f, -4.0, repeatWav.toFile());
+        // Single-frame track (repeat=false, duration=1) has inclusive clipped window [15, 15] and must be retained.
+        final var singleFrameTrack = new VideoExportFakeHost.FakeSoundTrack(
+                true, false, true, true, 15, 0, 0, 1, false, 0.0f, -1.0, singleFrameWav.toFile());
+        // Empty clipped window (i() < h()) must be skipped.
+        final var emptyTrack = new VideoExportFakeHost.FakeSoundTrack(
+                true, false, true, true, 10, 0, 0, 30, false, 0.0f, 0.0, emptyWindowWav.toFile());
+        // Clipped window [95, 110] is disjoint from export range [0, 89] and must be skipped.
+        final var disjointTrack = new VideoExportFakeHost.FakeSoundTrack(
+                true, false, true, true, 90, 0, 0, 30, false, 0.0f, 0.0, disjointWav.toFile());
+
+        final VideoExportFakeHost host = new VideoExportFakeHost(
+                30.0,
+                120,
+                List.of(
+                        new VideoExportFakeHost.FakeSoundTrackEntry(headTailTrack, parentScene, 10, 25, 54),
+                        new VideoExportFakeHost.FakeSoundTrackEntry(repeatTrack, parentScene, 10, 25, 84),
+                        new VideoExportFakeHost.FakeSoundTrackEntry(singleFrameTrack, null, 15, 15, 15),
+                        new VideoExportFakeHost.FakeSoundTrackEntry(emptyTrack, parentScene, 10, 30, 29),
+                        new VideoExportFakeHost.FakeSoundTrackEntry(disjointTrack, parentScene, 90, 95, 110)));
+
+        final VerifiedTypedEditorCommandOperations ops = host.ops("5.3.05", true);
+        final EditorVideoExportOptions options = new EditorVideoExportOptions(
+                64, 64, 30.0, 0, 89, false, 90, true, EditorVideoExportOptions.VideoFormat.MP4);
+        final ResolvedEditorFileCommand command = new ResolvedEditorFileCommand(
+                EditorFileCommand.EXPORT_VIDEO,
+                tempDir.resolve("nested-clipped.mp4"),
+                EditorOverwritePolicy.REPLACE_EXISTING,
+                false,
+                Optional.of(options));
+
+        final VerifiedEditorFileCommandOperations.VideoRenderStaging staging = ops.renderVideoFramesOnEdt(command);
+        try {
+            assertNull(staging.immediateResult());
+            assertEquals(3, staging.audioTracks().size());
+
+            final var headTailSnapshot = staging.audioTracks().get(0);
+            assertEquals(10, headTailSnapshot.startFrame());
+            assertEquals(25, headTailSnapshot.clippedStartFrame());
+            assertEquals(54, headTailSnapshot.clippedEndFrame());
+            assertEquals(-2.5, headTailSnapshot.volumeDb(), 1e-6);
+
+            final var repeatSnapshot = staging.audioTracks().get(1);
+            assertEquals(10, repeatSnapshot.startFrame());
+            assertEquals(25, repeatSnapshot.clippedStartFrame());
+            assertEquals(84, repeatSnapshot.clippedEndFrame());
+            assertTrue(repeatSnapshot.repeat());
+            assertEquals(-4.0, repeatSnapshot.volumeDb(), 1e-6);
+
+            final var singleFrameSnapshot = staging.audioTracks().get(2);
+            assertEquals(15, singleFrameSnapshot.startFrame());
+            assertEquals(15, singleFrameSnapshot.clippedStartFrame());
+            assertEquals(15, singleFrameSnapshot.clippedEndFrame());
+            assertEquals(1, singleFrameSnapshot.durationFrames());
+            assertFalse(singleFrameSnapshot.repeat());
+            assertEquals(-1.0, singleFrameSnapshot.volumeDb(), 1e-6);
+
+            final String filterGraph = VerifiedEditorFileCommandOperations.buildAudioFilterComplex(
+                    staging.audioTracks(), staging.sceneFps(), staging.startFrame(), staging.sceneTotalFrames());
+            // Head+tail clipped: preRoll = 25 - 10 = 15, trimStart = (5 + 15)/30 = 0.666667s, dur = 30/30 = 1.000000s,
+            // delay = 25/30 = 833ms.
+            assertTrue(
+                    filterGraph.contains(
+                            "[1:a]atrim=start=0.666667:duration=1.000000,asetpts=PTS-STARTPTS,volume=-2.500dB,adelay=833:all=1[a0];"),
+                    "Unexpected head/tail clipped filter: " + filterGraph);
+            // Repeat clipped: loopPreRoll = (25 - 10) % 30 = 15 (0.500000s), dur = 60/30 = 2.000000s, delay = 833ms.
+            assertTrue(
+                    filterGraph.contains(
+                            "[2:a]atrim=start=0.000000:duration=1.000000,asetpts=PTS-STARTPTS,aloop=loop=-1:size=2147483647,atrim=start=0.500000:duration=2.000000,asetpts=PTS-STARTPTS,volume=-4.000dB,adelay=833:all=1[a1];"),
+                    "Unexpected repeat clipped filter: " + filterGraph);
+            // Single-frame track: trimStart = 0.000000s, dur = 1/30 = 0.033333s, delay = 15/30 = 500ms.
+            assertTrue(
+                    filterGraph.contains(
+                            "[3:a]atrim=start=0.000000:duration=0.033333,asetpts=PTS-STARTPTS,volume=-1.000dB,adelay=500:all=1[a2];"),
+                    "Unexpected single-frame filter: " + filterGraph);
+        } finally {
+            deleteRecursively(staging.tempDir());
+        }
+    }
+
+    @Test
+    void videoExportIgnoresDefaultVolumeForConstantKeyframedAndFallbackTracks() throws Exception {
+        final Path constWav = createSyntheticWav(tempDir.resolve("const-vol.wav"), 2.0, 440.0);
+        final Path rampWav = createSyntheticWav(tempDir.resolve("ramp-vol.wav"), 2.0, 550.0);
+        final Path nullEffectWav = createSyntheticWav(tempDir.resolve("null-effect.wav"), 2.0, 660.0);
+
+        final var rampAttr = new VideoExportFakeHost.FakeVolumeAttr(
+                new int[] {0, 30, 59}, frame -> frame <= 30 ? (-12.0 + (12.0 * frame / 30.0)) : 0.0);
+
+        final var constTrack = new VideoExportFakeHost.FakeSoundTrack(
+                true, false, true, true, 0, 0, 0, 60, false, -10.0f, -3.5, constWav.toFile());
+        final var rampTrack = new VideoExportFakeHost.FakeSoundTrack(
+                true, false, true, true, 0, 0, 0, 60, false, -10.0f, rampAttr, rampWav.toFile());
+        final var nullEffectTrack = new VideoExportFakeHost.FakeSoundTrack(
+                true,
+                false,
+                true,
+                true,
+                0,
+                0,
+                0,
+                60,
+                false,
+                -10.0f,
+                (VideoExportFakeHost.FakeVolumeAttr) null,
+                nullEffectWav.toFile());
+
+        final VideoExportFakeHost host =
+                new VideoExportFakeHost(30.0, 60, List.of(constTrack, rampTrack, nullEffectTrack));
+        final VerifiedTypedEditorCommandOperations ops = host.ops("5.3.05", true);
+        final EditorVideoExportOptions options = new EditorVideoExportOptions(
+                64, 64, 30.0, 0, 59, false, 90, true, EditorVideoExportOptions.VideoFormat.MP4);
+        final ResolvedEditorFileCommand command = new ResolvedEditorFileCommand(
+                EditorFileCommand.EXPORT_VIDEO,
+                tempDir.resolve("volume-parity.mp4"),
+                EditorOverwritePolicy.REPLACE_EXISTING,
+                false,
+                Optional.of(options));
+
+        final VerifiedEditorFileCommandOperations.VideoRenderStaging staging = ops.renderVideoFramesOnEdt(command);
+        try {
+            assertNull(staging.immediateResult());
+            assertEquals(3, staging.audioTracks().size());
+
+            // Constant attrVolume must not add defaultVolume (-10.0f).
+            assertEquals(-3.5, staging.audioTracks().get(0).volumeDb(), 1e-6);
+
+            // Keyframed attrVolume envelope must not add defaultVolume (-10.0f).
+            final var rampSnapshot = staging.audioTracks().get(1);
+            assertEquals(3, rampSnapshot.volumeEnvelope().size());
+            assertEquals(-12.0, rampSnapshot.volumeEnvelope().get(0).volumeDb(), 1e-3);
+            assertEquals(0.0, rampSnapshot.volumeEnvelope().get(1).volumeDb(), 1e-3);
+            assertEquals(0.0, rampSnapshot.volumeEnvelope().get(2).volumeDb(), 1e-3);
+
+            // Missing attrVolume must fall back to 0.0 dB instead of defaultVolume (-10.0f).
+            assertEquals(0.0, staging.audioTracks().get(2).volumeDb(), 1e-6);
         } finally {
             deleteRecursively(staging.tempDir());
         }
@@ -3038,10 +3193,10 @@ class VerifiedEditorFileCommandOperationsTest {
         final Path voiceWav = tempDir.resolve("voice.wav").toAbsolutePath().normalize();
         final Path bgmWav = tempDir.resolve("bgm.wav").toAbsolutePath().normalize();
 
-        final var delayedWithOffset =
-                new VerifiedEditorFileCommandOperations.VideoAudioTrackSnapshot(voiceWav, 30, 15, 45, false, -3.5);
-        final var repeatingBgm =
-                new VerifiedEditorFileCommandOperations.VideoAudioTrackSnapshot(bgmWav, 0, 0, 30, true, -6.0);
+        final var delayedWithOffset = new VerifiedEditorFileCommandOperations.VideoAudioTrackSnapshot(
+                voiceWav, 30, 30, 74, 15, 45, false, -3.5, List.of());
+        final var repeatingBgm = new VerifiedEditorFileCommandOperations.VideoAudioTrackSnapshot(
+                bgmWav, 0, 0, Integer.MAX_VALUE, 0, 30, true, -6.0, List.of());
 
         final EditorVideoExportOptions mp4Options = new EditorVideoExportOptions(
                 128, 128, 30.0, 15, 74, false, 85, true, EditorVideoExportOptions.VideoFormat.MP4);
@@ -3405,10 +3560,15 @@ class VerifiedEditorFileCommandOperationsTest {
                         "d",
                         "()I"));
                 s.add(EditorTestFixtures.method(
-                        VerifiedEditorFileCommandOperations.MEDIA_SOUND_TRACK_DEFAULT_VOLUME,
-                        FakeSoundTrack.class,
-                        "getDefaultVolume",
-                        "()F"));
+                        VerifiedEditorFileCommandOperations.MEDIA_SOUND_TRACK_ENTRY_CLIPPED_START_FRAME,
+                        FakeSoundTrackEntry.class,
+                        "h",
+                        "()I"));
+                s.add(EditorTestFixtures.method(
+                        VerifiedEditorFileCommandOperations.MEDIA_SOUND_TRACK_ENTRY_CLIPPED_END_FRAME,
+                        FakeSoundTrackEntry.class,
+                        "i",
+                        "()I"));
                 s.add(EditorTestFixtures.method(
                         VerifiedEditorFileCommandOperations.MEDIA_SOUND_TRACK_START_FRAME,
                         FakeSoundTrack.class,
@@ -3929,12 +4089,30 @@ class VerifiedEditorFileCommandOperationsTest {
             final FakeSoundTrack track;
             final FakeSceneTrack parentSceneTrack;
             final int effectiveStartFrame;
+            final int clippedStartFrame;
+            final int clippedEndFrame;
 
             FakeSoundTrackEntry(
                     final FakeSoundTrack track, final FakeSceneTrack parentSceneTrack, final int effectiveStartFrame) {
+                this(
+                        track,
+                        parentSceneTrack,
+                        effectiveStartFrame,
+                        effectiveStartFrame,
+                        track.repeat ? Integer.MAX_VALUE : effectiveStartFrame + Math.max(1, track.duration) - 1);
+            }
+
+            FakeSoundTrackEntry(
+                    final FakeSoundTrack track,
+                    final FakeSceneTrack parentSceneTrack,
+                    final int effectiveStartFrame,
+                    final int clippedStartFrame,
+                    final int clippedEndFrame) {
                 this.track = track;
                 this.parentSceneTrack = parentSceneTrack;
                 this.effectiveStartFrame = effectiveStartFrame;
+                this.clippedStartFrame = clippedStartFrame;
+                this.clippedEndFrame = clippedEndFrame;
             }
 
             public FakeSoundTrack a() {
@@ -3948,13 +4126,21 @@ class VerifiedEditorFileCommandOperationsTest {
             public int d() {
                 return effectiveStartFrame;
             }
+
+            public int h() {
+                return clippedStartFrame;
+            }
+
+            public int i() {
+                return clippedEndFrame;
+            }
         }
 
         record VideoAudioTrackSnapshotForTest(
                 Path sourceFile, List<VerifiedEditorFileCommandOperations.VolumeEnvelopePoint> points) {
             VerifiedEditorFileCommandOperations.VideoAudioTrackSnapshot toSnapshot() {
                 return new VerifiedEditorFileCommandOperations.VideoAudioTrackSnapshot(
-                        sourceFile, 0, 0, 200, false, 0.0, points);
+                        sourceFile, 0, 0, 199, 0, 200, false, 0.0, points);
             }
         }
 

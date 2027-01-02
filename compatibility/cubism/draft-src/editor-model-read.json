@@ -9937,12 +9937,6 @@
         "template": 8
       }
     ],
-    "cubism.editor-model.auto-face-deformer-creator.run": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 8
-      }
-    ],
     "cubism.editor-model.auto-face-motion-slot.class": [
       {
         "versions": "5.0.00-5.3.05",
@@ -16967,6 +16961,42 @@
       {
         "versions": "5.0.00-5.3.05",
         "template": 19
+      }
+    ],
+    "cubism.editor-model.auto-face-deformer-creator.apply-slot": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.auto-face-deformer-slot.values": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.auto-face-deformer-undo-listener.create": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.undo.add-function-listener": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.auto-face-deformer-post-commit.callback": [
+      {
+        "versions": "5.2.03-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.auto-face-deformer-post-commit.invoke": [
+      {
+        "versions": "5.2.03-5.3.05",
+        "template": 8
       }
     ]
   },
