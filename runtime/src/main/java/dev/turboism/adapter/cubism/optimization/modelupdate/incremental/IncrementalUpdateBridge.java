@@ -2,27 +2,22 @@ package dev.turboism.adapter.cubism.optimization.modelupdate.incremental;
 
 import dev.turboism.adapter.cubism.optimization.ExternalMutationVersion;
 import dev.turboism.adapter.cubism.optimization.modelupdate.DrawableFormDigest;
-import dev.turboism.adapter.cubism.optimization.modelupdate.ModelUpdateBridgeSupport;
-import dev.turboism.core.io.Sha256;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.lang.ref.WeakReference;
-import java.nio.ByteBuffer;
-import java.security.MessageDigest;
 import java.util.ArrayDeque;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.LongAdder;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -89,6 +84,9 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
 
     private static volatile boolean configuredDefault = false;
     private static volatile boolean configuredAffecterDefault = true;
+    private static volatile boolean enableCached = readEnableFlag(false);
+    private static volatile boolean affecterCached = readAffecterFlag(true);
+    private static volatile boolean probeCached = readProbeFlag();
     private static final Object NO_PARENT = new Object();
 
     private final IncrementalUpdateTarget target;
@@ -157,44 +155,17 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
     private final Set<Object> currentAnimatedObjects = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Object> visited = Collections.newSetFromMap(new IdentityHashMap<>());
     private final ArrayDeque<Object> descendantQueue = new ArrayDeque<>();
+    private final AtomicBoolean updateInProgress = new AtomicBoolean();
+    private final AtomicLong invalidationEpoch = new AtomicLong();
     private volatile Thread observedThread;
-    private int activeDepth;
+    private volatile int activeDepth;
+    private volatile long baselineEpoch = -1L;
+    private long activeEpoch = -1L;
     private WeakReference<Object> lastViewContext = new WeakReference<>(null);
     private WeakReference<Object> lastModel = new WeakReference<>(null);
     private volatile boolean epochFull = true, epochUnsafe = true, priorSkipInterpolation;
-    private volatile boolean pendingHotStateClear;
-    private UpdateBaseline completedUpdate;
-    private volatile UpdateBaseline pendingUpdate;
-
-    private record UpdateBaseline(
-            Object model,
-            Object context,
-            Object source,
-            Object parameters,
-            Object document,
-            long modified,
-            long externalMutationVersion,
-            boolean editing,
-            boolean enabled) {}
-
-    private record DeformerTopology(
-            Object model,
-            Object source,
-            long documentModified,
-            long externalMutationVersion,
-            Map<Object, List<Object>> childrenByParent,
-            Map<Object, Object> parentByDeformer) {
-        boolean matches(
-                final Object model,
-                final Object source,
-                final long documentModified,
-                final long externalMutationVersion) {
-            return this.model == model
-                    && this.source == source
-                    && this.documentModified == documentModified
-                    && this.externalMutationVersion == externalMutationVersion;
-        }
-    }
+    private final BaselineSlot completedSlot = new BaselineSlot();
+    private final BaselineSlot pendingSlot = new BaselineSlot();
 
     private volatile byte[] previousDigest, previousInputs, currentInputs;
     private volatile boolean previousNarrowed;
@@ -295,6 +266,7 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
                 HostSlotRegistry.put(properties, REINIT_PROPERTY, reinitCallback);
                 HostSlotRegistry.put(properties, STATS_PROPERTY, statistics);
                 installedProperties = properties;
+                refreshFlags();
                 active.set(true);
                 installed = true;
             } finally {
@@ -330,6 +302,7 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
      */
     public static void setConfiguredDefault(final boolean enabled) {
         configuredDefault = enabled;
+        refreshFlags();
     }
 
     /**
@@ -339,24 +312,56 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
      */
     public static void setAffecterConfiguredDefault(final boolean enabled) {
         configuredAffecterDefault = enabled;
+        refreshFlags();
     }
 
     /**
-     * Returns true only for an explicit experimental opt-in; missing or malformed values stay native.
-     *
-     * @return {@code true} if flag enabled succeeds
+     * Refreshes cached system-property flags ({@link #ENABLE_PROPERTY}, {@link #AFFECTER_PROPERTY},
+     * and {@link #PROBE_PROPERTY}).
      */
-    public static boolean flagEnabled() {
+    public static void refreshFlags() {
+        enableCached = readEnableFlag(configuredDefault);
+        affecterCached = readAffecterFlag(configuredAffecterDefault);
+        probeCached = readProbeFlag();
+    }
+
+    private static boolean readEnableFlag(final boolean defaultValue) {
         try {
             final String explicit = System.getProperty(ENABLE_PROPERTY);
-            return explicit == null ? configuredDefault : Boolean.parseBoolean(explicit);
+            return explicit == null ? defaultValue : Boolean.parseBoolean(explicit);
         } catch (SecurityException denied) {
             return false;
         }
     }
 
+    private static boolean readAffecterFlag(final boolean defaultValue) {
+        try {
+            final String explicit = System.getProperty(AFFECTER_PROPERTY);
+            return explicit == null ? defaultValue : Boolean.parseBoolean(explicit);
+        } catch (SecurityException denied) {
+            return false;
+        }
+    }
+
+    private static boolean readProbeFlag() {
+        try {
+            return Boolean.getBoolean(PROBE_PROPERTY);
+        } catch (SecurityException denied) {
+            return false;
+        }
+    }
+
+    /**
+     * Returns whether incremental updates are enabled according to the cached property and default.
+     *
+     * @return {@code true} if flag enabled succeeds
+     */
+    public static boolean flagEnabled() {
+        return enableCached;
+    }
+
     private boolean enabled() {
-        return active.get() && flagEnabled();
+        return active.get() && enableCached;
     }
 
     /**
@@ -368,34 +373,35 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
      */
     public String affecterReuseRefusal() {
         if (glueType == null) return "host-glue-class-absent";
-        return affecterReuseEnabled() ? null : "preference-disabled";
+        return affecterCached ? null : "preference-disabled";
     }
 
     /** Invalidates all baseline and pending epoch state so subsequent epochs re-evaluate natively. */
     public synchronized void invalidate() {
-        final boolean hadActive = activeDepth > 0;
-        activeDepth = 0;
-        invalidateEpochState(hadActive);
-    }
-
-    private void invalidateEpochState() {
-        invalidateEpochState(activeDepth > 0);
-    }
-
-    private void invalidateEpochState(final boolean hadActive) {
-        completedUpdate = null;
-        pendingUpdate = null;
-        lastModel = new WeakReference<>(null);
-        lastViewContext = new WeakReference<>(null);
+        invalidationEpoch.incrementAndGet();
         epochFull = true;
         epochUnsafe = true;
         deformerTopology = null;
-        final Thread owner = observedThread;
-        if (!hadActive || owner == null || Thread.currentThread() == owner) {
-            clearHotStateSets();
-        } else {
-            pendingHotStateClear = true;
+        if (updateInProgress.compareAndSet(false, true)) {
+            try {
+                activeDepth = 0;
+                clearUpdateThreadOwnedState();
+            } finally {
+                updateInProgress.set(false);
+            }
+        } else if (Thread.currentThread() == observedThread) {
+            activeDepth = 0;
+            clearUpdateThreadOwnedState();
+            updateInProgress.set(false);
         }
+    }
+
+    private void clearUpdateThreadOwnedState() {
+        completedSlot.clear();
+        pendingSlot.clear();
+        lastModel = new WeakReference<>(null);
+        lastViewContext = new WeakReference<>(null);
+        clearHotStateSets();
     }
 
     private void clearHotStateSets() {
@@ -406,7 +412,6 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
         currentAnimatedObjects.clear();
         visited.clear();
         descendantQueue.clear();
-        pendingHotStateClear = false;
     }
 
     /** Undo/Redo may rebuild forms in place without a timestamp or interpolation callback. */
@@ -438,10 +443,13 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
 
     /** Synchronized slow path when a lock-free hot callback catches an unexpected failure. */
     private synchronized void failClosedFromHotPath() {
-        pendingUpdate = null;
+        invalidationEpoch.incrementAndGet();
         epochFull = true;
         epochUnsafe = true;
         failures.increment();
+        if (Thread.currentThread() == observedThread) {
+            pendingSlot.clear();
+        }
     }
 
     /** Replacement callbacks must throw to replay the injected native sequence. */
@@ -454,35 +462,48 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
     }
 
     /**
-     * Update-core entry: starts a fresh epoch, decides whether probe or active interactive
-     * authoring forces a full update, applies the host skip flag and recomputes the per-model
-     * unsafe-input check.
+     * Update-core entry: lock-free fast path on the steady-state update thread; delegates first
+     * frame, re-entrancy, thread switch, and concurrent invalidation to the synchronized slow path.
      */
-    private synchronized void beginUpdate(final Object args) {
+    private void beginUpdate(final Object args) {
+        final Thread current = Thread.currentThread();
+        if (current == observedThread
+                && active.get()
+                && activeDepth == 0
+                && updateInProgress.compareAndSet(false, true)) {
+            beginUpdateOwned(args, false);
+            return;
+        }
+        beginUpdateSlow(args);
+    }
+
+    private synchronized void beginUpdateSlow(final Object args) {
         try {
             final Thread current = Thread.currentThread();
             if (activeDepth > 0 && observedThread != null && current != observedThread) {
-                completedUpdate = null;
-                pendingUpdate = null;
+                invalidationEpoch.incrementAndGet();
                 epochFull = true;
                 epochUnsafe = true;
                 setSkipInterpolation.invokeExact(updaterInstance, (Object) Boolean.FALSE);
                 return;
             }
-            activeDepth++;
-            if (activeDepth > 1) {
-                completedUpdate = null;
-                pendingUpdate = null;
+            if (activeDepth > 0 && current == observedThread) {
+                activeDepth++;
+                invalidationEpoch.incrementAndGet();
+                completedSlot.clear();
+                pendingSlot.clear();
                 epochFull = true;
                 epochUnsafe = true;
                 setSkipInterpolation.invokeExact(updaterInstance, (Object) Boolean.FALSE);
                 return;
             }
-            epochFull = true;
-            epochUnsafe = true;
-            UpdateBaseline previous = completedUpdate;
-            completedUpdate = null;
-            pendingUpdate = null;
+            if (!updateInProgress.compareAndSet(false, true)) {
+                invalidationEpoch.incrementAndGet();
+                epochFull = true;
+                epochUnsafe = true;
+                setSkipInterpolation.invokeExact(updaterInstance, (Object) Boolean.FALSE);
+                return;
+            }
             boolean threadSwitched = false;
             if (observedThread == null) {
                 observedThread = current;
@@ -490,37 +511,49 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
                 observedThread = current;
                 threadSwitched = true;
             }
-            if (threadSwitched) {
-                invalidateEpochState();
-                previous = null;
+            beginUpdateOwned(args, threadSwitched);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            epochFull = true;
+            epochUnsafe = true;
+            pendingSlot.clear();
+            failures.increment();
+        }
+    }
+
+    private void beginUpdateOwned(final Object args, final boolean threadSwitched) {
+        activeDepth = 1;
+        try {
+            epochFull = true;
+            epochUnsafe = true;
+            final long startEpoch = invalidationEpoch.get();
+            activeEpoch = startEpoch;
+            if (threadSwitched || startEpoch != baselineEpoch) {
+                completedSlot.clear();
+                deformerTopology = null;
+                clearHotStateSets();
             }
+            pendingSlot.clear();
             setSkipInterpolation.invokeExact(updaterInstance, (Object) Boolean.FALSE);
-            if (!(args instanceof Object[] pair) || pair.length < 2 || pair[0] == null) return;
+            if (!(args instanceof Object[] pair) || pair.length < 2 || pair[0] == null) {
+                completedSlot.clear();
+                return;
+            }
             final Object model = pair[0], ctx = pair[1];
-
-            final Object previousModel = lastModel.get();
-            final Object previousViewContext = lastViewContext.get();
-            final boolean viewContextChanged = ctx != previousViewContext;
-            final boolean modelChanged = model != previousModel;
-
+            final boolean modelChanged = model != lastModel.get();
+            final boolean viewContextChanged = ctx != lastViewContext.get();
             if (threadSwitched || modelChanged || viewContextChanged) {
-                if (!threadSwitched) {
-                    invalidateEpochState();
-                    previous = null;
-                }
+                completedSlot.clear();
+                deformerTopology = null;
+                clearHotStateSets();
                 lastModel = new WeakReference<>(model);
                 lastViewContext = new WeakReference<>(ctx);
             }
-
             epochs.increment();
-            if (pendingHotStateClear) {
-                clearHotStateSets();
-            } else {
-                changedForms.clear();
-                markedDeformers.clear();
-                cleanDeformers.clear();
-                currentAnimatedObjects.clear();
-            }
+            changedForms.clear();
+            markedDeformers.clear();
+            cleanDeformers.clear();
+            currentAnimatedObjects.clear();
             final Object editMode = ctx == null ? null : (Object) getCurrentEditMode.invokeExact(ctx);
             final Object source = (Object) getSource.invokeExact(model);
             final Object parameters = (Object) getParameterSet.invokeExact(model);
@@ -543,20 +576,13 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
                 deformerTopology = null;
             }
             final boolean enabled = enabled();
-            final boolean authoringFull = previous == null
+            final boolean authoringFull = editing
                     || document == null
                     || parameters == null
-                    || previous.model() != model
-                    || previous.context() != ctx
-                    || previous.source() != source
-                    || previous.parameters() != parameters
-                    || previous.document() != document
-                    || previous.modified() != documentModified
-                    || previous.externalMutationVersion() != externalMutationVersion
-                    || !previous.enabled()
-                    || editing
-                    || previous.editing();
-            pendingUpdate = new UpdateBaseline(
+                    || !completedSlot.matches(
+                            model, ctx, source, parameters, document, documentModified, externalMutationVersion);
+            completedSlot.clear();
+            pendingSlot.set(
                     model,
                     ctx,
                     source,
@@ -566,9 +592,16 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
                     externalMutationVersion,
                     editing,
                     enabled);
-            final boolean probe = Boolean.getBoolean(PROBE_PROPERTY);
-            epochUnsafe = !enabled || unsafe(model);
+            final boolean probe = probeCached;
+            epochUnsafe = !enabled || authoringFull || unsafe(model);
             epochFull = epochUnsafe || authoringFull || (probe && (epochs.sum() & 1L) == 1L);
+            if (invalidationEpoch.get() != startEpoch || !active.get()) {
+                pendingSlot.clear();
+                epochFull = true;
+                epochUnsafe = true;
+                setSkipInterpolation.invokeExact(updaterInstance, (Object) Boolean.FALSE);
+                return;
+            }
             setSkipInterpolation.invokeExact(updaterInstance, (Object) Boolean.valueOf(enabled && !epochFull));
             if (probe) {
                 currentInputs = inputsVersion(model, ctx);
@@ -577,7 +610,8 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
             FatalErrors.rethrowIfFatal(failure);
             epochFull = true;
             epochUnsafe = true;
-            pendingUpdate = null;
+            completedSlot.clear();
+            pendingSlot.clear();
             failures.increment();
         }
     }
@@ -592,7 +626,7 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
         if (owner != null && Thread.currentThread() != owner) {
             return;
         }
-        if (epochFull || pendingUpdate == null) {
+        if (epochFull || !pendingSlot.valid) {
             return;
         }
         try {
@@ -622,7 +656,7 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
                 return;
             }
             if (epochFull) {
-                if (pendingUpdate != null && (Object) deformerAnimatedForm.invokeExact(deformer) != null) {
+                if (pendingSlot.valid && (Object) deformerAnimatedForm.invokeExact(deformer) != null) {
                     currentAnimatedObjects.add(deformer);
                 }
                 setDirty.invokeExact(deformer, (Object) Boolean.TRUE);
@@ -633,7 +667,7 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
                 return;
             }
             final boolean animated = (Object) deformerAnimatedForm.invokeExact(deformer) != null;
-            if (animated && pendingUpdate != null) {
+            if (animated && pendingSlot.valid) {
                 currentAnimatedObjects.add(deformer);
             }
             final boolean dirty = animated
@@ -684,7 +718,7 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
                 return false;
             }
             final boolean parentAnimated = (Object) deformerAnimatedForm.invokeExact(parent) != null;
-            if (parentAnimated && pendingUpdate != null) {
+            if (parentAnimated && pendingSlot.valid) {
                 currentAnimatedObjects.add(parent);
             }
             if (parentAnimated
@@ -733,62 +767,34 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
         }
     }
 
-    /** Cross-frame deformer parent/child topology cache bound to (model, source, documentModified, externalMutationVersion). */
+    /** Cross-frame deformer topology and affecter-safety cache bound to (model, source, documentModified, externalMutationVersion). */
     private DeformerTopology topology(final Object model) throws Throwable {
-        final UpdateBaseline current = pendingUpdate;
+        final BaselineSlot current = pendingSlot;
         final DeformerTopology cached = deformerTopology;
         if (cached != null
-                && current != null
-                && !current.editing()
-                && current.document() != null
-                && current.source() != null
-                && cached.matches(model, current.source(), current.modified(), current.externalMutationVersion())) {
+                && current.valid
+                && !current.editing
+                && current.document != null
+                && current.source != null
+                && cached.matches(model, current.source, current.modified, current.externalMutationVersion)) {
             return cached;
         }
-        final Map<Object, Object> byGuid = new HashMap<>();
-        final List<Object> deformers = new ArrayList<>();
-        final Object all = (Object) getAllDeformers.invokeExact(model);
-        if (all instanceof List<?> list) {
-            for (final Object candidate : list) {
-                if (candidate == null) continue;
-                deformers.add(candidate);
-                final Object guid = (Object) getDeformerGuid.invokeExact(candidate);
-                if (guid != null) {
-                    byGuid.put(guid, candidate);
-                }
-            }
-        }
-        final Map<Object, List<Object>> childrenByParent = new IdentityHashMap<>(deformers.size());
-        final Map<Object, Object> parentByDeformer = new IdentityHashMap<>(deformers.size());
-        for (final Object candidate : deformers) {
-            final Object targetGuid = (Object) getTargetDeformerGuid.invokeExact(candidate);
-            if (targetGuid == null) {
-                parentByDeformer.put(candidate, NO_PARENT);
-                continue;
-            }
-            Object parent = byGuid.get(targetGuid);
-            if (parent == null) {
-                parent = (Object) getDeformer.invokeExact(model, targetGuid);
-            }
-            if (parent == null || parent == candidate) {
-                parentByDeformer.put(candidate, NO_PARENT);
-                continue;
-            }
-            parentByDeformer.put(candidate, parent);
-            childrenByParent.computeIfAbsent(parent, key -> new ArrayList<>(2)).add(candidate);
-        }
-        final DeformerTopology built = new DeformerTopology(
+        final DeformerTopology built = DeformerTopology.build(
                 model,
-                current == null ? null : current.source(),
-                current == null ? Long.MIN_VALUE : current.modified(),
-                current == null ? Long.MIN_VALUE : current.externalMutationVersion(),
-                childrenByParent,
-                parentByDeformer);
-        if (current != null
-                && current.model() == model
-                && !current.editing()
-                && current.document() != null
-                && current.source() != null) {
+                current,
+                NO_PARENT,
+                glueType,
+                getAllDeformers,
+                getDeformerGuid,
+                getTargetDeformerGuid,
+                getDeformer,
+                getAllArtPaths,
+                getAllAffecters);
+        if (current.valid
+                && current.model == model
+                && !current.editing
+                && current.document != null
+                && current.source != null) {
             deformerTopology = built;
         }
         topologyBuilds.increment();
@@ -809,7 +815,7 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
             }
             final Object preDeform = args[0], target3 = args[1], out = args[2], mesh = args[3];
             final boolean animated = mesh != null && (Object) meshAnimatedForm.invokeExact(mesh) != null;
-            if (animated && pendingUpdate != null) {
+            if (animated && pendingSlot.valid) {
                 currentAnimatedObjects.add(mesh);
             }
             final boolean deform = epochFull
@@ -837,18 +843,43 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
         }
     }
 
-    /** Update-core return: probe digest comparison against the next forced-full epoch. */
-    private synchronized void afterUpdate(final Object args) {
+    /** Update-core return: lock-free fast path on the steady-state update thread. */
+    private void afterUpdate(final Object args) {
+        if (Thread.currentThread() == observedThread && activeDepth == 1) {
+            afterUpdateFast(args);
+            return;
+        }
+        afterUpdateSlow(args);
+    }
+
+    private synchronized void afterUpdateSlow(final Object args) {
         if (observedThread != null && Thread.currentThread() != observedThread) {
             return;
         }
         try {
-            if (activeDepth > 0) {
+            if (activeDepth > 1) {
                 activeDepth--;
+                pendingSlot.clear();
+                return;
             }
+            if (activeDepth == 1) {
+                afterUpdateFast(args);
+            }
+        } finally {
+            try {
+                setSkipInterpolation.invokeExact(updaterInstance, (Object) Boolean.FALSE);
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                failures.increment();
+            }
+        }
+    }
+
+    private void afterUpdateFast(final Object args) {
+        try {
             if (!(args instanceof Object[] pair) || pair.length < 2) {
-                completedUpdate = null;
-                pendingUpdate = null;
+                completedSlot.clear();
+                pendingSlot.clear();
                 currentAnimatedObjects.clear();
                 epochFull = true;
                 epochUnsafe = true;
@@ -858,21 +889,23 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
                 previousNarrowed = false;
                 return;
             }
-            if (activeDepth > 0) {
-                pendingUpdate = null;
-                return;
-            }
-            final UpdateBaseline completed = pendingUpdate;
-            pendingUpdate = null;
-            if (pendingHotStateClear) {
-                clearHotStateSets();
-            } else if (completed != null && pair[0] == completed.model() && pair[1] == completed.context()) {
-                completedUpdate = completed;
+            final long endEpoch = invalidationEpoch.get();
+            final boolean unchangedEpoch = endEpoch == activeEpoch && active.get();
+            if (unchangedEpoch && pendingSlot.valid && pair[0] == pendingSlot.model && pair[1] == pendingSlot.context) {
+                completedSlot.copyFrom(pendingSlot);
+                baselineEpoch = endEpoch;
                 previousAnimatedObjects.clear();
                 previousAnimatedObjects.addAll(currentAnimatedObjects);
+            } else {
+                completedSlot.clear();
+                previousAnimatedObjects.clear();
+                if (!unchangedEpoch) {
+                    deformerTopology = null;
+                }
             }
+            pendingSlot.clear();
             currentAnimatedObjects.clear();
-            if (!Boolean.getBoolean(PROBE_PROPERTY) || pair[0] == null) return;
+            if (!probeCached || !unchangedEpoch || pair[0] == null) return;
             final Object model = pair[0];
             final byte[] digest;
             try {
@@ -883,6 +916,9 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
                 writeProbe(null, failure);
                 previousDigest = null;
                 previousNarrowed = false;
+                return;
+            }
+            if (invalidationEpoch.get() != endEpoch) {
                 return;
             }
             if (previousNarrowed && epochFull && previousDigest != null && previousInputs != null) {
@@ -901,11 +937,14 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
             previousInputs = currentInputs;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            pendingUpdate = null;
+            completedSlot.clear();
+            pendingSlot.clear();
             epochFull = true;
             epochUnsafe = true;
             failures.increment();
         } finally {
+            activeDepth = 0;
+            updateInProgress.set(false);
             try {
                 setSkipInterpolation.invokeExact(updaterInstance, (Object) Boolean.FALSE);
             } catch (Throwable failure) {
@@ -915,84 +954,29 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
         }
     }
 
-    /**
-     * A coarse fingerprint of the inputs that legitimately change drawable output between
-     * adjacent epochs: parameter-set version and values plus the document timestamp.
-     */
-    private static final int TAG_ABSENT_PARAMETER_SET = -1;
-
-    private static final int TAG_ABSENT_PARAMETER = -1;
-    private static final int TAG_INVALID_PARAMETERS = -2;
-    private static final int TAG_EDITING_TRUE = 1;
-    private static final int TAG_EDITING_FALSE = 0;
-    private static final long ABSENT_DOCUMENT_TIMESTAMP = Long.MIN_VALUE;
-
     private byte[] inputsVersion(final Object model, final Object ctx) throws Throwable {
-        final MessageDigest md = Sha256.digest();
-        final ByteBuffer buffer = DrawableFormDigest.newBuffer();
-        final Object parameterSet = (Object) getParameterSet.invokeExact(model);
-        if (parameterSet == null) {
-            DrawableFormDigest.putInt(md, buffer, TAG_ABSENT_PARAMETER_SET);
-        } else {
-            DrawableFormDigest.putInt(md, buffer, (int) getUpdateVersion.invokeExact(parameterSet));
-            final Object parameters = (Object) getParameters.invokeExact(parameterSet);
-            if (parameters instanceof List) {
-                DrawableFormDigest.putInt(md, buffer, ((List<?>) parameters).size());
-                for (final Object parameter : (List<?>) parameters) {
-                    DrawableFormDigest.putInt(
-                            md,
-                            buffer,
-                            parameter == null
-                                    ? TAG_ABSENT_PARAMETER
-                                    : Float.floatToRawIntBits((float) paramValue.invokeExact(parameter)));
-                }
-            } else {
-                DrawableFormDigest.putInt(md, buffer, TAG_INVALID_PARAMETERS);
-            }
-        }
-        Object document = ctx == null ? null : (Object) getDoc.invokeExact(ctx);
-        if (!modelingDocumentType.isInstance(document)) document = null;
-        DrawableFormDigest.putLong(
-                md,
-                buffer,
-                document == null ? ABSENT_DOCUMENT_TIMESTAMP : (long) getLastModifiedTime.invokeExact(document));
-        final Object editMode = ctx == null ? null : (Object) getCurrentEditMode.invokeExact(ctx);
-        final boolean editing = editMode != null
-                && editModeType.isInstance(editMode)
-                && (boolean) isEditModeEditing.invokeExact(editMode);
-        DrawableFormDigest.putInt(md, buffer, editing ? TAG_EDITING_TRUE : TAG_EDITING_FALSE);
-        return DrawableFormDigest.finish(md, buffer);
+        return IncrementalUpdateProbe.inputsVersion(
+                model,
+                ctx,
+                modelingDocumentType,
+                editModeType,
+                getParameterSet,
+                getUpdateVersion,
+                getParameters,
+                paramValue,
+                getDoc,
+                getLastModifiedTime,
+                getCurrentEditMode,
+                isEditModeEditing);
     }
 
     /**
-     * ArtPath drawables stay on the host's native update path (the deform hook only rewrites
-     * {@code CArtMesh}), so their presence no longer forces unaffected {@code CArtMesh} instances
-     * back to full updates. Glue affecters are recomputed by the host from cleared affected forms
-     * and the current deformed forms each update; verified {@code CGlue}-only models are admitted
-     * unless {@link #AFFECTER_PROPERTY} (or configured default) disables them. Unknown affecter
-     * types, missing {@code CGlue}, and unexpected host shapes fail closed.
+     * Evaluates affecter/artPath safety via the cached {@link DeformerTopology} lifecycle bound to
+     * {@code (model, source, documentModified, externalMutationVersion)}, avoiding per-frame
+     * {@code O(A)} scans while still reacting immediately to {@link #AFFECTER_PROPERTY} changes.
      */
     private boolean unsafe(final Object model) throws Throwable {
-        final Object paths = (Object) getAllArtPaths.invokeExact(model);
-        if (!(paths instanceof List)) return true;
-        final Object affecters = (Object) getAllAffecters.invokeExact(model);
-        if (!(affecters instanceof List)) return true;
-        if (((List<?>) affecters).isEmpty()) return false;
-        if (glueType == null || !affecterReuseEnabled()) return true;
-        for (final Object affecter : (List<?>) affecters) {
-            if (affecter == null || !glueType.isInstance(affecter)) return true;
-        }
-        return false;
-    }
-
-    /** Admits verified glue-affecter models by default unless explicitly opted out. */
-    private static boolean affecterReuseEnabled() {
-        try {
-            final String explicit = System.getProperty(AFFECTER_PROPERTY);
-            return explicit == null ? configuredAffecterDefault : Boolean.parseBoolean(explicit);
-        } catch (SecurityException denied) {
-            return false;
-        }
+        return topology(model).isUnsafe(affecterCached);
     }
 
     private byte[] digest(final Object model) throws Throwable {
@@ -1006,15 +990,7 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
     }
 
     private void writeProbe(final byte[] post, final Throwable failure) {
-        ModelUpdateBridgeSupport.appendProbeLine(
-                RESULT_PROPERTY,
-                () -> {
-                    final StringBuilder json = new StringBuilder(256).append('{');
-                    json.append("\"target\":\"").append(target.version()).append('\"');
-                    ModelUpdateBridgeSupport.appendPostAndError(json, post, failure);
-                    return json.append("}\n");
-                },
-                failures::increment);
+        IncrementalUpdateProbe.writeProbe(RESULT_PROPERTY, target.version(), post, failure, failures::increment);
     }
 
     /**
@@ -1045,14 +1021,12 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
     @Override
     public synchronized void close() {
         active.set(false);
+        invalidate();
         observedThread = null;
-        activeDepth = 0;
-        invalidateEpochState();
         try {
             setSkipInterpolation.invokeExact(updaterInstance, (Object) Boolean.valueOf(priorSkipInterpolation));
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            pendingUpdate = null;
             epochFull = true;
             epochUnsafe = true;
             failures.increment();

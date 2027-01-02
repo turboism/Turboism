@@ -1995,6 +1995,67 @@ class EditorObjectHierarchyEditAccessTest {
         assertEquals(4, scoped.fixture.source.deformerSet.sources.size());
     }
 
+    @Test
+    void createdObjectHistoryChangesOmitPropertyAndUseSpecificDeformerTargets() {
+        final var scoped = HierarchyScopedFixture.onEdt(resolver("5.3.02"));
+        final var vocabulary = dev.turboism.sdk.cubism.history.HistoryVocabulary.standard();
+        final WarpGrid grid = new WarpGrid(
+                1,
+                2,
+                true,
+                List.of(
+                        new Point2(-2F, -1F),
+                        new Point2(0F, -1F),
+                        new Point2(2F, -1F),
+                        new Point2(-2F, 1F),
+                        new Point2(0F, 1F),
+                        new Point2(2F, 1F)));
+        final RotationDeformerForm form = new RotationDeformerForm(0F, 512F, 512F, 1F, false, false);
+
+        scoped.execute(AuthoringTransactionOptions.of("create part"), () -> {
+            scoped.access.createPartSource(
+                    "model", scoped.fixture.source, scoped.fixture.source.model, "PART_X", null, -1);
+            return null;
+        });
+        scoped.execute(AuthoringTransactionOptions.of("create warp"), () -> {
+            scoped.access.createWarpSource(
+                    "model", scoped.fixture.source, scoped.fixture.source.model, "WARP_X", null, false, -1, grid);
+            return null;
+        });
+        scoped.execute(AuthoringTransactionOptions.of("create rotation"), () -> {
+            scoped.access.createRotationSource(
+                    "model", scoped.fixture.source, scoped.fixture.source.model, "ROTATION_X", null, false, -1, form);
+            return null;
+        });
+        scoped.execute(AuthoringTransactionOptions.of("create artmesh batch"), () -> {
+            scoped.access.createArtMeshSources(
+                    "model",
+                    scoped.fixture.source,
+                    scoped.fixture.source.model,
+                    List.of(new dev.turboism.sdk.cubism.model.Drawables.SourceGeometryRequest(
+                            "MESH_X",
+                            java.util.Optional.empty(),
+                            nativeGeometry(),
+                            nativeGeometry().positions())));
+            return null;
+        });
+
+        assertEquals(4, scoped.host.recordedHistoryDetails.size());
+        final List<String> expectedTypes = List.of("PART", "WARP_DEFORMER", "ROTATION_DEFORMER", "ART_MESH");
+        for (int i = 0; i < expectedTypes.size(); i++) {
+            final var detail = scoped.host.recordedHistoryDetails.get(i);
+            assertEquals(1, detail.changes().size());
+            final var change = detail.changes().get(0);
+            assertEquals(dev.turboism.sdk.cubism.history.HistoryChange.Operation.ADD, change.operation());
+            assertTrue(change.property().isEmpty(), "ADD change must omit unregistered property: " + change);
+            final var target = detail.targets().get(change.targetIndex().orElseThrow());
+            assertEquals(expectedTypes.get(i), target.type());
+            assertTrue(
+                    vocabulary.targets().containsKey(target.type()),
+                    "Target type must be registered: " + target.type());
+        }
+    }
+
     /**
      * Full ownership matrix: first/second create admission rejection x Part-root
      * vs deformer parent x native abort behaviour x Cubism version. The native

@@ -18,15 +18,39 @@ class PsdStableSnapshotTest {
     Path root;
 
     @Test
-    void copiesIntoDistinctSiblingWithMatchingStreamedDigest() throws Exception {
+    void copiesIntoPrivateRevisionSubdirectoryWithOriginalBasenameSyncedMtimeAndDigest() throws Exception {
         final PsdTemporaryFile allocation = PsdTemporaryFile.createIn(root);
+        allocation.useSourceName("character_v2.psd");
         final byte[] bytes = new byte[150_003];
         for (int i = 0; i < bytes.length; i++) bytes[i] = (byte) (i * 31);
         final Path source = allocation.validatedPath();
         Files.write(source, bytes);
+        final java.nio.file.attribute.FileTime expectedMtime =
+                java.nio.file.attribute.FileTime.fromMillis(1_700_000_123_000L);
+        Files.setLastModifiedTime(source, expectedMtime);
+
         final var snapshot = PsdStableSnapshot.capture(allocation);
         assertNotEquals(source, snapshot.path());
-        assertEquals(source.getParent(), snapshot.path().getParent());
+        assertEquals(source.getParent(), snapshot.path().getParent().getParent());
+        assertTrue(
+                snapshot.path().getParent().getFileName().toString().startsWith("revision-"),
+                "staged snapshot must reside in a dedicated revision-<random>/ subdirectory");
+        assertEquals(
+                allocation.fileName(),
+                snapshot.path().getFileName().toString(),
+                "staged snapshot must preserve the allocation's safe original basename");
+        assertEquals(
+                expectedMtime.toMillis(),
+                snapshot.path().toFile().lastModified(),
+                "staged snapshot must synchronize source lastModifiedTime at millisecond granularity");
+        if (Files.getFileStore(snapshot.path()).supportsFileAttributeView("posix")) {
+            assertEquals(
+                    java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"),
+                    Files.getPosixFilePermissions(snapshot.path().getParent()));
+            assertEquals(
+                    java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"),
+                    Files.getPosixFilePermissions(snapshot.path()));
+        }
         assertArrayEquals(bytes, Files.readAllBytes(snapshot.path()));
         assertArrayEquals(bytes, Files.readAllBytes(source));
         assertEquals(bytes.length, snapshot.size());

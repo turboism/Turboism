@@ -206,6 +206,17 @@ public final class HostHandleBinder {
         return ReflectAccess.declaredMethods(type);
     }
 
+    /**
+     * Returns a fresh, uncached {@link Method} copy for {@code resolved} directly from its
+     * declaring class so callers opening accessibility do not mutate cached reflection objects.
+     *
+     * @param resolved previously resolved method
+     * @return fresh matching {@link Method} copy, or {@code null} if not found
+     */
+    public static Method freshDeclaredMethodCopy(final Method resolved) {
+        return ReflectAccess.freshDeclaredMethodCopy(resolved);
+    }
+
     /** Returns all public methods on {@code type}.
      * @param type target class
      * @return immutable list of public methods

@@ -302,13 +302,17 @@ final class ViewportPanelInstaller {
 
     private static boolean hasOpenDocuments(final Object app) {
         try {
-            final Object pack =
-                    HostHandleBinder.invokeMethod(MethodHandleCache.method(app.getClass(), "getCompletePack"), app);
+            final Object pack = HostHandleBinder.invokeMethod(
+                    MethodHandleCache.method(
+                            app.getClass(), ReviewedResourceTable.hostSymbol("cEAppCtrl.getCompletePack")),
+                    app);
             if (pack == null) {
                 throw new IllegalStateException("Cubism complete pack is unavailable");
             }
-            final Object documents =
-                    HostHandleBinder.invokeMethod(MethodHandleCache.method(pack.getClass(), "getAllDocs"), pack);
+            final Object documents = HostHandleBinder.invokeMethod(
+                    MethodHandleCache.method(
+                            pack.getClass(), ReviewedResourceTable.hostSymbol("cECompletePack.getAllDocs")),
+                    pack);
             return documents instanceof java.util.List<?> list && !list.isEmpty();
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException("Cubism document list is unavailable", failure);

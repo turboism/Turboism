@@ -98,7 +98,8 @@ public final class RecentProjectBoardHostOperations {
         }
         final Object pack;
         try {
-            pack = HostHandleBinder.invokeMethod(MethodHandleCache.method(app.getClass(), "getCompletePack"), app);
+            pack = HostHandleBinder.invokeMethod(
+                    MethodHandleCache.method(app.getClass(), hostSymbol("cEAppCtrl.getCompletePack")), app);
         } catch (ReflectiveOperationException failure) {
             return false;
         }

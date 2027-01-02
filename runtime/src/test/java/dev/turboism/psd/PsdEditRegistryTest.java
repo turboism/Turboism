@@ -91,6 +91,18 @@ class PsdEditRegistryTest {
         assertThrows(SecurityException.class, () -> registry.issueRevision(binding, file, other));
         final var live = new PsdStableSnapshot.Snapshot(own.validatedPath(), "a".repeat(64), 1);
         assertThrows(SecurityException.class, () -> registry.issueRevision(binding, file, live));
+        final Path flatSibling = Files.writeString(own.validatedPath().resolveSibling("rogue.psd"), "rogue");
+        assertThrows(
+                SecurityException.class,
+                () -> registry.issueRevision(
+                        binding, file, new PsdStableSnapshot.Snapshot(flatSibling, "a".repeat(64), 5)));
+        final Path rogueSubdir =
+                Files.createDirectory(own.validatedPath().getParent().resolve("other-dir"));
+        final Path rogueNested = Files.writeString(rogueSubdir.resolve("external-edit.psd"), "rogue");
+        assertThrows(
+                SecurityException.class,
+                () -> registry.issueRevision(
+                        binding, file, new PsdStableSnapshot.Snapshot(rogueNested, "a".repeat(64), 5)));
     }
 
     @Test

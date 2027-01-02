@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.edit;
 
+import dev.turboism.adapter.cubism.model.WarpDeformerPrimitives;
 import dev.turboism.adapter.cubism.model.WarpDivisionResampler;
 import dev.turboism.mapping.verification.selector.EditorEditDeformerSelectorContract;
 import dev.turboism.sdk.cubism.edit.DeformerOps;
@@ -13,12 +14,17 @@ import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ModelObjectId;
 import dev.turboism.sdk.cubism.model.PartId;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -32,13 +38,13 @@ import java.util.Set;
  * {@code change-target-deformer-guid} for deformer parents and {@code part-handler.add-part-child}
  * for part parents.</p>
  *
- * <p>Fail-closed fields: {@code AddWarpDeformer}'s {@code bezierDivH}/{@code bezierDivV},
- * {@code considerChildKeyforms}, and {@code snapCenter}, and {@code EditWarpDeformer}'s
- * {@code bezierDiv*} carry no verified member on any supported record and are rejected before
- * admission. The {@code parameters} keyform condition is likewise unverifiable — no verified
- * member resolves a form by key coordinate — so conditioned requests are rejected. Reparenting
- * an existing object under a part requires {@code part-source.remove-child}, which no admitted
- * record carries, so {@code ParentId} requests are rejected.</p>
+ * <p>Fail-closed fields: {@code AddWarpDeformer}'s {@code considerChildKeyforms} and
+ * {@code snapCenter} carry no verified member on any supported record and are rejected before
+ * admission. {@code AddWarpDeformer} attaches Cubism's default Level-2 and Level-3
+ * {@code CWarpDeformerBezierExtension} instances through the shared {@link WarpDeformerPrimitives}
+ * initializer and applies optional {@code bezierDivH}/{@code bezierDivV} overrides to the Level-2
+ * extension; {@code EditWarpDeformer} captures a {@code SimpleUndo} snapshot on the Level-2 Bezier
+ * extension before mutating {@code bezierDivH}/{@code bezierDivV}.</p>
  */
 final class SessionDeformerOps implements DeformerOps {
 
@@ -153,9 +159,23 @@ final class SessionDeformerOps implements DeformerOps {
                     "WarpDeformer");
             final int cols = request.warpDivH().orElse(2);
             final int rows = request.warpDivV().orElse(2);
+            if (cols <= 0 || rows <= 0) {
+                throw new IllegalArgumentException(
+                        "Warp deformer divisions must be positive integers (col=" + cols + ", row=" + rows + ").");
+            }
+            if ((request.bezierDivH().isPresent() && request.bezierDivH().get() <= 0)
+                    || (request.bezierDivV().isPresent() && request.bezierDivV().get() <= 0)) {
+                throw new IllegalArgumentException("Warp deformer Bezier divisions must be positive integers.");
+            }
+            final List<Object> resolvedTargets = resolveTargetSources(access, request.targetObjectIds());
+            final Optional<WarpDeformerPrimitives.Bounds2D> initialBounds =
+                    request.mode() == EditDeformerAttachMode.AS_PARENT && !resolvedTargets.isEmpty()
+                            ? computeTargetBounds(access, resolvedTargets)
+                            : Optional.empty();
             access.invoke("cubism.editor-model.warp-source.set-row", created, Integer.valueOf(rows));
             access.invoke("cubism.editor-model.warp-source.set-col", created, Integer.valueOf(cols));
             access.invoke("cubism.editor-model.warp-source.set-quad-transform", created, Boolean.FALSE);
+            WarpDeformerPrimitives.attachDefaultBezierExtensions(bezierExtensionBridge(access), created, cols, rows);
             if (request.bezierDivH().isPresent() || request.bezierDivV().isPresent()) {
                 applyBezierDivisions(
                         access,
@@ -169,7 +189,10 @@ final class SessionDeformerOps implements DeformerOps {
                     created,
                     null,
                     access.invokeStatic("cubism.editor-model.coord-type.canvas"));
-            access.invoke("cubism.editor-model.warp-form.set-positions", form, defaultWarpPositions(cols, rows));
+            access.invoke(
+                    "cubism.editor-model.warp-form.set-positions",
+                    form,
+                    WarpDeformerPrimitives.buildInitialWarpPositions(cols, rows, initialBounds));
             initializeKeyformSource(access, created, form, "cubism.editor-model.warp-source.keyforms");
             registerCreatedSource(access, created, "Turboism: Add Warp Deformer");
             attach(
@@ -306,7 +329,26 @@ final class SessionDeformerOps implements DeformerOps {
                                         null,
                                         null)
                                 : null;
+                        final boolean bezierRequested = request.bezierDivH().isPresent()
+                                || request.bezierDivV().isPresent();
+                        if ((request.bezierDivH().isPresent()
+                                        && request.bezierDivH().get() <= 0)
+                                || (request.bezierDivV().isPresent()
+                                        && request.bezierDivV().get() <= 0)) {
+                            throw new IllegalArgumentException(
+                                    "Warp deformer Bezier divisions must be positive integers.");
+                        }
+                        final Object levelTwoBezier =
+                                bezierRequested ? requireLevelTwoBezierExtension(access, source) : null;
                         ops.captureUndoForAllEdit(access, source, "Turboism: Edit Warp Deformer");
+                        if (levelTwoBezier != null) {
+                            WarpDeformerPrimitives.captureBezierExtensionUndo(
+                                    levelTwoBezier,
+                                    "Turboism: Edit Warp Deformer",
+                                    (undoLabel, target) -> access.construct(
+                                            "cubism.editor-model.simple-undo.create", undoLabel, target, null),
+                                    undo -> ops.addUndo(access, undo, "Turboism: Edit Warp Deformer"));
+                        }
                         if (divisionPlan != null) {
                             for (final Object ext : divisionPlan.extendedExtensions()) {
                                 final Object extUndo = access.construct(
@@ -341,14 +383,12 @@ final class SessionDeformerOps implements DeformerOps {
                             WarpDivisionResampler.applyResizes(
                                     warpBridge, source, divisionPlan.formResizes(), true, true);
                         }
-                        if (request.bezierDivH().isPresent()
-                                || request.bezierDivV().isPresent()) {
-                            applyBezierDivisions(
+                        if (levelTwoBezier != null) {
+                            writeBezierDivisions(
                                     access,
-                                    source,
+                                    levelTwoBezier,
                                     request.bezierDivH().orElse(null),
-                                    request.bezierDivV().orElse(null),
-                                    true);
+                                    request.bezierDivV().orElse(null));
                         }
                         ops.finishWrite(access);
                         ops.recordMutation(
@@ -447,11 +487,14 @@ final class SessionDeformerOps implements DeformerOps {
     }
 
     /**
-     * Attaches a created deformer: under {@code parentId} when present; otherwise by {@code
-     * mode} — {@code AS_PARENT} reparents every target under the new deformer through the
-     * verified {@code change-target-deformer-guid} undo path, {@code AS_CHILD} attaches the new
-     * deformer under the first target's own deformer parent (or part parent when the target has
-     * no deformer parent).
+     * Attaches a created deformer into both the Part hierarchy and the Deformer hierarchy:
+     * always resolves a valid owning {@code CPartSource} through
+     * {@link WarpDeformerPrimitives#resolveAttachmentPart} (explicit {@code parentId}, else first
+     * target's owning Part, else {@code model-source.root-part}) and mounts via
+     * {@code part-handler.add-part-child}. When {@code parentId == null} and targets are present,
+     * {@code AS_PARENT} reparents every target under the new deformer through
+     * {@link EditSessionOps#changeTargetDeformer}, and {@code AS_CHILD} sets the new deformer's
+     * target deformer to the first target's own parent deformer when one exists.
      */
     private void attach(
             final EditSessionOpsAccess access,
@@ -460,40 +503,33 @@ final class SessionDeformerOps implements DeformerOps {
             final List<ModelObjectId> targetObjectIds,
             final EditDeformerAttachMode mode,
             final String label) {
-        if (parentId != null) {
-            attachToPart(access, created, ops.requirePartSource(access, parentId), label);
-            return;
-        }
-        if (targetObjectIds.isEmpty()) {
+        final Object explicitPart = parentId != null ? ops.requirePartSource(access, parentId) : null;
+        final List<Object> targets = parentId == null ? resolveTargetSources(access, targetObjectIds) : List.of();
+        final Object firstTarget = targets.isEmpty() ? null : targets.get(0);
+        final Object attachmentPart = WarpDeformerPrimitives.resolveAttachmentPart(
+                explicitPart,
+                firstTarget != null ? () -> access.invoke("cubism.editor-model.part-source.parent", firstTarget) : null,
+                () -> access.invoke("cubism.editor-model.model-source.root-part", access.modelSource()),
+                candidate -> access.isInstance("cubism.editor-model.part-source.class", candidate),
+                () -> ops.unavailable("Editor root Part is unavailable."));
+        attachToPart(access, created, attachmentPart, label);
+        if (parentId != null || targets.isEmpty()) {
             return;
         }
         final Object createdGuid = access.invoke("cubism.editor-model.deformer-source.guid", created);
         if (mode == EditDeformerAttachMode.AS_PARENT) {
-            for (final ModelObjectId id : targetObjectIds) {
-                final Object target = ops.requireObjectSourceById(access, id);
-                final Object undo = access.invoke(
-                        "cubism.editor-model.parameter-controllable-handler.change-target-deformer-guid",
-                        ops.controllableHandler(access, target),
-                        access.model(),
-                        createdGuid,
-                        Boolean.FALSE);
-                ops.addUndo(access, undo, label);
+            for (final Object target : targets) {
+                ops.changeTargetDeformer(access, target, createdGuid, label);
             }
             return;
         }
-        // AS_CHILD: the new deformer takes the first target's own parent.
-        final Object first = ops.requireObjectSourceById(access, targetObjectIds.get(0));
+        // AS_CHILD: the new deformer inherits the first target's own parent deformer when present.
         final Object targetParent =
-                access.invoke("cubism.editor-model.parameter-controllable-source.target-deformer-source", first);
+                access.invoke("cubism.editor-model.parameter-controllable-source.target-deformer-source", firstTarget);
         if (targetParent != null && access.isInstance("cubism.editor-model.deformer-source.class", targetParent)) {
             final Object parentGuid = access.invoke("cubism.editor-model.deformer-source.guid", targetParent);
             access.invoke(
                     "cubism.editor-model.parameter-controllable-source.set-target-deformer-guid", created, parentGuid);
-            return;
-        }
-        final Object partParent = access.invoke("cubism.editor-model.part-source.parent", first);
-        if (partParent != null && access.isInstance("cubism.editor-model.part-source.class", partParent)) {
-            attachToPart(access, created, partParent, label);
         }
     }
 
@@ -543,13 +579,7 @@ final class SessionDeformerOps implements DeformerOps {
         if (parentDeformerId != null) {
             final Object parent = ops.requireDeformerSource(access, parentDeformerId);
             final Object parentGuid = access.invoke("cubism.editor-model.deformer-source.guid", parent);
-            final Object undo = access.invoke(
-                    "cubism.editor-model.parameter-controllable-handler.change-target-deformer-guid",
-                    ops.controllableHandler(access, source),
-                    access.model(),
-                    parentGuid,
-                    Boolean.FALSE);
-            ops.addUndo(access, undo, label);
+            ops.changeTargetDeformer(access, source, parentGuid, label);
         }
         if (opacity != null || multiplyColor != null || screenColor != null) {
             final Object form = currentDeformerForm(access, source);
@@ -622,40 +652,201 @@ final class SessionDeformerOps implements DeformerOps {
                 null);
     }
 
+    private WarpDeformerPrimitives.BezierExtensionBridge bezierExtensionBridge(final EditSessionOpsAccess access) {
+        return new WarpDeformerPrimitives.BezierExtensionBridge() {
+            @Override
+            public Object createBezierExtension(
+                    final Object warpSource, final int bezierCol, final int bezierRow, final int editLevel) {
+                return access.construct(
+                        "cubism.editor-model.warp-bezier-extension.create",
+                        warpSource,
+                        Integer.valueOf(bezierCol),
+                        Integer.valueOf(bezierRow),
+                        Integer.valueOf(editLevel));
+            }
+
+            @Override
+            public void addExtension(final Object warpSource, final Object extension, final int index) {
+                access.invoke(
+                        "cubism.editor-model.parameter-controllable-source.add-extension",
+                        warpSource,
+                        extension,
+                        Integer.valueOf(index));
+            }
+        };
+    }
+
+    private Optional<Object> findLevelTwoBezierExtension(final EditSessionOpsAccess access, final Object warpSource) {
+        final Object rawExtensions =
+                access.invoke("cubism.editor-model.parameter-controllable-source.extensions", warpSource);
+        final List<?> extensions = rawExtensions instanceof List<?> list ? list : List.of();
+        return WarpDeformerPrimitives.findBezierExtension(
+                extensions,
+                ext -> access.isInstance("cubism.editor-model.warp-bezier-extension.class", ext),
+                ext -> ops.integer(
+                        access.invoke("cubism.editor-model.warp-bezier-extension.edit-level", ext),
+                        "Editor warp bezier edit level"),
+                WarpDeformerPrimitives.EDIT_LEVEL_TWO);
+    }
+
+    private Object requireLevelTwoBezierExtension(final EditSessionOpsAccess access, final Object warpSource) {
+        return findLevelTwoBezierExtension(access, warpSource)
+                .orElseThrow(() -> ops.unavailable("Editor warp deformer level-2 bezier extension is unavailable."));
+    }
+
     private void applyBezierDivisions(
             final EditSessionOpsAccess access,
             final Object warpSource,
             final Integer bezierDivH,
             final Integer bezierDivV,
             final boolean requireExtension) {
-        final Object rawExtensions =
-                access.invoke("cubism.editor-model.parameter-controllable-source.extensions", warpSource);
-        Object levelTwo = null;
-        if (rawExtensions instanceof List<?> extensions) {
-            for (final Object ext : extensions) {
-                if (ext != null
-                        && access.isInstance("cubism.editor-model.warp-bezier-extension.class", ext)
-                        && ops.integer(
-                                        access.invoke("cubism.editor-model.warp-bezier-extension.edit-level", ext),
-                                        "Editor warp bezier edit level")
-                                == 2) {
-                    levelTwo = ext;
-                    break;
-                }
-            }
-        }
-        if (levelTwo == null) {
+        final Optional<Object> levelTwo = findLevelTwoBezierExtension(access, warpSource);
+        if (levelTwo.isEmpty()) {
             if (requireExtension) {
                 throw ops.unavailable("Editor warp deformer level-2 bezier extension is unavailable.");
             }
             return;
         }
+        writeBezierDivisions(access, levelTwo.get(), bezierDivH, bezierDivV);
+    }
+
+    private void writeBezierDivisions(
+            final EditSessionOpsAccess access,
+            final Object levelTwo,
+            final Integer bezierDivH,
+            final Integer bezierDivV) {
         if (bezierDivH != null) {
             access.invoke("cubism.editor-model.warp-bezier-extension.set-bezier-col", levelTwo, bezierDivH);
         }
         if (bezierDivV != null) {
             access.invoke("cubism.editor-model.warp-bezier-extension.set-bezier-row", levelTwo, bezierDivV);
         }
+    }
+
+    private List<Object> resolveTargetSources(
+            final EditSessionOpsAccess access, final List<ModelObjectId> targetObjectIds) {
+        if (targetObjectIds.isEmpty()) {
+            return List.of();
+        }
+        final ArrayList<Object> targets = new ArrayList<>(targetObjectIds.size());
+        for (final ModelObjectId id : targetObjectIds) {
+            targets.add(ops.requireObjectSourceById(access, id));
+        }
+        return targets;
+    }
+
+    private Optional<WarpDeformerPrimitives.Bounds2D> computeTargetBounds(
+            final EditSessionOpsAccess access, final List<Object> targets) {
+        final ArrayList<float[]> pointArrays = new ArrayList<>(targets.size());
+        final Set<Object> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+        final Deque<Object> queue = new ArrayDeque<>(targets);
+        Map<String, List<Object>> childrenByDeformerGuid = null;
+        while (!queue.isEmpty()) {
+            final Object current = queue.poll();
+            if (current == null || !visited.add(current)) {
+                continue;
+            }
+            final float[] coords = readTargetCanvasPoints(access, current);
+            if (coords != null && coords.length >= 2) {
+                pointArrays.add(coords);
+            }
+            if (access.isInstance("cubism.editor-model.rotation-source.class", current)) {
+                if (childrenByDeformerGuid == null) {
+                    childrenByDeformerGuid = indexChildrenByDeformerGuid(access);
+                }
+                final String guid =
+                        ops.guidValue(access, access.invoke("cubism.editor-model.deformer-source.guid", current));
+                for (final Object child : childrenByDeformerGuid.getOrDefault(guid, List.of())) {
+                    if (!visited.contains(child)) {
+                        queue.add(child);
+                    }
+                }
+            }
+        }
+        return WarpDeformerPrimitives.computeBounds(pointArrays);
+    }
+
+    private Map<String, List<Object>> indexChildrenByDeformerGuid(final EditSessionOpsAccess access) {
+        final Map<String, List<Object>> childrenByParent = new HashMap<>();
+        for (final Object candidate : ops.allObjectSources(access)) {
+            if (candidate == null || !isGeometryTargetSource(access, candidate)) {
+                continue;
+            }
+            final Object parent = access.invoke(
+                    "cubism.editor-model.parameter-controllable-source.target-deformer-source", candidate);
+            if (parent == null || !access.isInstance("cubism.editor-model.deformer-source.class", parent)) {
+                continue;
+            }
+            final String parentGuid =
+                    ops.guidValue(access, access.invoke("cubism.editor-model.deformer-source.guid", parent));
+            childrenByParent.computeIfAbsent(parentGuid, k -> new ArrayList<>()).add(candidate);
+        }
+        return childrenByParent;
+    }
+
+    private boolean isGeometryTargetSource(final EditSessionOpsAccess access, final Object candidate) {
+        return access.isInstance("cubism.editor-model.art-mesh-source.class", candidate)
+                || access.isInstance("cubism.editor-model.warp-source.class", candidate)
+                || access.isInstance("cubism.editor-model.rotation-source.class", candidate);
+    }
+
+    private float[] readTargetCanvasPoints(final EditSessionOpsAccess access, final Object target) {
+        if (access.isInstance("cubism.editor-model.art-mesh-source.class", target)) {
+            final Object liveForm = currentArtMeshFormOrNull(access, target);
+            if (liveForm != null) {
+                final Object rawFormPositions = access.invoke("cubism.editor-model.art-mesh-form.positions", liveForm);
+                if (rawFormPositions != null) {
+                    final float[] formPositions = ops.floatArray(rawFormPositions, "Editor art mesh form positions");
+                    if (formPositions.length >= 2) {
+                        return formPositions;
+                    }
+                }
+            }
+            final Object rawSourcePositions = access.invoke("cubism.editor-model.art-mesh-source.positions", target);
+            return rawSourcePositions == null
+                    ? null
+                    : ops.floatArray(rawSourcePositions, "Editor art mesh source positions");
+        }
+        if (access.isInstance("cubism.editor-model.warp-source.class", target)) {
+            Object warpForm = currentDeformerFormOrNull(access, target);
+            if (warpForm == null) {
+                final Object rawKeyforms = access.invoke("cubism.editor-model.warp-source.keyforms", target);
+                if (rawKeyforms instanceof List<?> keyforms && !keyforms.isEmpty()) {
+                    warpForm = keyforms.get(0);
+                }
+            }
+            if (warpForm != null) {
+                final Object rawPositions = access.invoke("cubism.editor-model.warp-form.positions", warpForm);
+                return rawPositions == null ? null : ops.floatArray(rawPositions, "Editor warp positions");
+            }
+            return null;
+        }
+        if (access.isInstance("cubism.editor-model.rotation-source.class", target)) {
+            final Object rotForm = currentDeformerFormOrNull(access, target);
+            if (rotForm != null) {
+                final float ox = (float) ops.number(
+                        access.invoke("cubism.editor-model.rotation-form.origin-x", rotForm),
+                        "Editor rotation origin X");
+                final float oy = (float) ops.number(
+                        access.invoke("cubism.editor-model.rotation-form.origin-y", rotForm),
+                        "Editor rotation origin Y");
+                return new float[] {ox, oy};
+            }
+        }
+        return null;
+    }
+
+    private Object currentArtMeshFormOrNull(final EditSessionOpsAccess access, final Object source) {
+        final Object raw = access.invoke("cubism.editor-model.model.all-art-meshes", access.model());
+        if (!(raw instanceof List<?> instances)) {
+            return null;
+        }
+        for (final Object instance : instances) {
+            if (access.invoke("cubism.editor-model.art-mesh.source", instance) == source) {
+                return access.invoke("cubism.editor-model.art-mesh.current-keyform", instance);
+            }
+        }
+        return null;
     }
 
     private Object currentDeformerFormOrNull(final EditSessionOpsAccess access, final Object source) {
@@ -740,18 +931,5 @@ final class SessionDeformerOps implements DeformerOps {
                 }
             }
         };
-    }
-
-    private float[] defaultWarpPositions(final int cols, final int rows) {
-        final int points = (cols + 1) * (rows + 1);
-        final float[] positions = new float[points * 2];
-        int index = 0;
-        for (int row = 0; row <= rows; row++) {
-            for (int col = 0; col <= cols; col++) {
-                positions[index++] = (float) col / cols;
-                positions[index++] = (float) row / rows;
-            }
-        }
-        return positions;
     }
 }

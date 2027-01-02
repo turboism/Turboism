@@ -1,11 +1,13 @@
 package dev.turboism.adapter.cubism.editor.texture;
 
+import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.guidValue;
 import static dev.turboism.adapter.cubism.editor.texture.EditorTextureAccessSupport.list;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.VerifiedEditorAuthoringTransactionHost;
 import dev.turboism.sdk.cubism.event.CubismOperation;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.model.ArtMeshTextureInputs;
 import dev.turboism.sdk.cubism.model.AuthorizedImageContent;
@@ -75,7 +77,8 @@ final class EditorTextureRegistrationRebindSupport {
                         targetState,
                         syncSourceUvs,
                         removePreviousInputs,
-                        "model-image:" + registration.modelImageGuidValue);
+                        HistoryVocabulary.encodeValueToken(
+                                "TEXTURE_INPUT_MODEL_IMAGE_ID", registration.modelImageGuidValue));
                 active.mutate(
                         binding,
                         access.rebindContribution(
@@ -157,5 +160,26 @@ final class EditorTextureRegistrationRebindSupport {
                             members));
             return access.snapshotArtMeshTextureInputs(source, target, extension);
         });
+    }
+
+    static String describeInputSummary(final GeneratedEditorTextureCallSites callSites, final Object input) {
+        if (input == null) {
+            return HistoryVocabulary.encodeValueToken("TEXTURE_INPUT_NONE");
+        }
+        if (callSites.textureInputModelImageClass().isInstance(input)) {
+            final Object guid = callSites.textureInputModelImageModelImageGuid().invoke(input);
+            return guid == null
+                    ? HistoryVocabulary.encodeValueToken("TEXTURE_INPUT_MODEL_IMAGE")
+                    : HistoryVocabulary.encodeValueToken(
+                            "TEXTURE_INPUT_MODEL_IMAGE_ID", guidValue(callSites, guid, "model image"));
+        }
+        if (callSites.textureInputTextureAtlasRegionClass().isInstance(input)) {
+            final Object guid = callSites.textureAtlasGuid().invoke(input);
+            return guid == null
+                    ? HistoryVocabulary.encodeValueToken("UNKNOWN")
+                    : HistoryVocabulary.encodeValueToken(
+                            "TEXTURE_INPUT_ATLAS_ID", guidValue(callSites, guid, "texture atlas"));
+        }
+        return HistoryVocabulary.encodeValueToken("UNKNOWN");
     }
 }

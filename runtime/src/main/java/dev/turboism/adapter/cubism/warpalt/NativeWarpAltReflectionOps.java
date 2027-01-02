@@ -294,7 +294,7 @@ final class NativeWarpAltReflectionOps {
     private static WarpRefOps resolveWarpRefOps(final Class<?> type) {
         MethodHandle posOnCanvas = null;
         try {
-            final Method method = MethodHandleCache.declaredByArity(type, "getPosOnCanvas", 1);
+            final Method method = MethodHandleCache.declaredByArity(type, hostSymbol("warpPointRef.getPosOnCanvas"), 1);
             HostHandleBinder.open(method);
             posOnCanvas = LOOKUP.unreflect(method).asType(OBJ_OBJ_TO_OBJ);
         } catch (ReflectiveOperationException | RuntimeException ignored) {
@@ -332,7 +332,8 @@ final class NativeWarpAltReflectionOps {
         MethodHandle setWeight = null;
         MethodHandle add = null;
         try {
-            final Method compatMethod = MethodHandleCache.declaredByArity(selectorType, "getCompatible", 1);
+            final Method compatMethod =
+                    MethodHandleCache.declaredByArity(selectorType, hostSymbol("pointSelector.getCompatible"), 1);
             HostHandleBinder.open(compatMethod);
             final Class<?> pointRefType = compatMethod.getParameterTypes()[0];
             getCompatible = LOOKUP.unreflect(compatMethod).asType(OBJ_OBJ_TO_OBJ);
@@ -378,7 +379,7 @@ final class NativeWarpAltReflectionOps {
 
     private static List<WrapRefEntry> resolveWrapRefEntries(final Class<?> refClass) {
         final List<WrapRefEntry> entries = new ArrayList<>();
-        for (final Constructor<?> ctor : refClass.getDeclaredConstructors()) {
+        for (final Constructor<?> ctor : HostHandleBinder.declaredConstructors(refClass)) {
             final Class<?>[] params = ctor.getParameterTypes();
             if (params.length == 2 && !params[0].isPrimitive() && !params[1].isPrimitive()) {
                 final MethodHandle transformGetter = findFieldGetterOfType(refClass, params[1]);

@@ -6,6 +6,7 @@ import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.HostIdentityProbe;
 import java.io.IOException;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
@@ -97,6 +98,35 @@ public final class StartupSuppressionInstaller {
             final Path workingDirectory,
             final boolean sessionSafeMode,
             final Consumer<String> diagnostic) {
+        return install(
+                mode, instrumentation, turboismHome, classPath, workingDirectory, sessionSafeMode, null, diagnostic);
+    }
+
+    /**
+     * Admits or refuses bounded Cubism startup suppression while sharing a phase-scoped
+     * {@link HostArtifactContext} so subsequent premain contributors reuse the located host
+     * artifact path, digest, and verified identity probe.
+     *
+     * @param mode how the agent was attached; only {@code PREMAIN} is admitted
+     * @param instrumentation the JVM instrumentation used to add and later remove the transformer
+     * @param turboismHome Turboism home directory the startup policy is loaded from
+     * @param classPath class path searched for the Cubism host artifact; may be {@code null}
+     * @param workingDirectory directory the artifact search is anchored at
+     * @param sessionSafeMode whether the launch requested a session-only Safe Mode override
+     * @param hostContext optional shared phase-scoped host artifact context, or {@code null}
+     * @param diagnostic sink for diagnostic codes; exceptions it throws are ignored
+     * @return an installation carrying the outcome status and the effective startup policy
+     * @throws NullPointerException when any argument other than {@code classPath} or {@code hostContext} is {@code null}
+     */
+    public static Installation install(
+            final AttachmentMode mode,
+            final Instrumentation instrumentation,
+            final Path turboismHome,
+            final String classPath,
+            final Path workingDirectory,
+            final boolean sessionSafeMode,
+            final HostArtifactContext hostContext,
+            final Consumer<String> diagnostic) {
         Objects.requireNonNull(mode, "mode");
         Objects.requireNonNull(instrumentation, "instrumentation");
         Objects.requireNonNull(turboismHome, "turboismHome");
@@ -113,8 +143,9 @@ public final class StartupSuppressionInstaller {
             return Installation.completed(Status.AGENTMAIN_REFUSED, policy);
         }
 
-        final StartupHostArtifactLocator.Result located =
-                StartupHostArtifactLocator.locate(classPath, workingDirectory);
+        final StartupHostArtifactLocator.Result located = hostContext != null
+                ? hostContext.locateResult()
+                : StartupHostArtifactLocator.locate(classPath, workingDirectory);
         if (located.status() != StartupHostArtifactLocator.Status.FOUND) {
             FatalErrors.reportSafely(
                     diagnostic,
@@ -125,7 +156,9 @@ public final class StartupSuppressionInstaller {
         final HostArtifactDigest digest;
         final long digestStartedNanos = System.nanoTime();
         try {
-            digest = HostArtifactDigest.cached(located.artifact());
+            digest = hostContext != null
+                    ? hostContext.digest(located.artifact())
+                    : HostArtifactDigest.cached(located.artifact());
         } catch (IOException | RuntimeException failure) {
             FatalErrors.reportSafely(diagnostic, "STARTUP_SUPPRESSION_ARTIFACT_UNREADABLE");
             return Installation.completed(Status.ARTIFACT_REJECTED, policy);
@@ -133,7 +166,8 @@ public final class StartupSuppressionInstaller {
             FatalErrors.reportSafely(
                     diagnostic, "STARTUP_SUPPRESSION_ARTIFACT_HASH_MILLIS_" + elapsedMillis(digestStartedNanos));
         }
-        final Optional<StartupSuppressionProfile> admitted = runtimeProfileForArtifact(located.artifact(), digest);
+        final Optional<StartupSuppressionProfile> admitted =
+                runtimeProfileForArtifact(located.artifact(), digest, hostContext);
         if (admitted.isEmpty()) {
             FatalErrors.reportSafely(diagnostic, "STARTUP_SUPPRESSION_ARTIFACT_NOT_RUNTIME_ADMITTED");
             return Installation.completed(Status.ARTIFACT_REJECTED, policy);
@@ -178,14 +212,172 @@ public final class StartupSuppressionInstaller {
      */
     static Optional<StartupSuppressionProfile> runtimeProfileForArtifact(
             final Path artifact, final HostArtifactDigest observedDigest) {
+        return runtimeProfileForArtifact(artifact, observedDigest, null);
+    }
+
+    private static Optional<StartupSuppressionProfile> runtimeProfileForArtifact(
+            final Path artifact, final HostArtifactDigest observedDigest, final HostArtifactContext hostContext) {
         Objects.requireNonNull(artifact, "artifact");
         Objects.requireNonNull(observedDigest, "observedDigest");
-        final var resolution = ReviewedHostContract.resolve(artifact, CANDIDATES);
+        final HostIdentityProbe cachedProbe =
+                hostContext != null ? hostContext.verifiedProbe(artifact).orElse(null) : null;
+        final var resolution = ReviewedHostContract.resolve(artifact, CANDIDATES, cachedProbe);
         if (!(resolution instanceof ReviewedHostContract.Bound<String> bound)
                 || !observedDigest.equals(bound.probe().identity().orElseThrow().artifact())) {
             return Optional.empty();
         }
+        if (hostContext != null) {
+            hostContext.recordVerifiedProbe(artifact, bound.probe());
+        }
         return StartupSuppressionProfile.forReviewedVersion(bound.contract(), observedDigest);
+    }
+
+    /**
+     * Phase-scoped shared context caching the single startup host-artifact path scan, file digest,
+     * and verified {@link HostIdentityProbe} across {@code JvmShims} and {@code Phase.PREMAIN}
+     * contributors.
+     */
+    public static final class HostArtifactContext {
+        private final String classPath;
+        private final Path workingDirectory;
+        private final java.util.function.Supplier<StartupHostArtifactLocator.Result> locator;
+        private final Object lock = new Object();
+        private StartupHostArtifactLocator.Result locatedResult;
+        private Path verifiedArtifactPath;
+        private HostArtifactDigest verifiedDigest;
+        private HostIdentityProbe verifiedProbe;
+
+        private HostArtifactContext(
+                final String classPath,
+                final Path workingDirectory,
+                final java.util.function.Supplier<StartupHostArtifactLocator.Result> locator) {
+            this.classPath = classPath == null ? "" : classPath;
+            this.workingDirectory = Objects.requireNonNull(workingDirectory, "workingDirectory");
+            this.locator = Objects.requireNonNull(locator, "locator");
+        }
+
+        /**
+         * Creates a new phase-scoped context backed by {@link StartupHostArtifactLocator}.
+         *
+         * @param classPath process classpath to scan once
+         * @param workingDirectory working directory for relative classpath entries
+         * @return a fresh phase-scoped context
+         */
+        public static HostArtifactContext of(final String classPath, final Path workingDirectory) {
+            final String normalizedClassPath = classPath == null ? "" : classPath;
+            final Path normalizedWorkingDirectory = Objects.requireNonNull(workingDirectory, "workingDirectory");
+            return new HostArtifactContext(
+                    normalizedClassPath,
+                    normalizedWorkingDirectory,
+                    () -> StartupHostArtifactLocator.locate(normalizedClassPath, normalizedWorkingDirectory));
+        }
+
+        /**
+         * Locates the host artifact at most once for this context.
+         *
+         * @return the located host JAR, or empty when unavailable or ambiguous
+         */
+        public Optional<Path> locateHostArtifact() {
+            final StartupHostArtifactLocator.Result result = locateResult();
+            return result.status() == StartupHostArtifactLocator.Status.FOUND
+                    ? Optional.of(result.artifact())
+                    : Optional.empty();
+        }
+
+        StartupHostArtifactLocator.Result locateResult() {
+            synchronized (lock) {
+                if (locatedResult == null) {
+                    locatedResult = locator.get();
+                }
+                return locatedResult;
+            }
+        }
+
+        /**
+         * Returns the cached digest for {@code artifact} if already computed in this context,
+         * otherwise computes and caches it via {@link HostArtifactDigest#cached(Path)}.
+         *
+         * @param artifact host artifact path
+         * @return the artifact digest
+         * @throws IOException when reading the artifact fails
+         */
+        public HostArtifactDigest digest(final Path artifact) throws IOException {
+            final Path normalized = Objects.requireNonNull(artifact, "artifact")
+                    .toAbsolutePath()
+                    .normalize();
+            synchronized (lock) {
+                if (normalized.equals(verifiedArtifactPath) && verifiedDigest != null) {
+                    return verifiedDigest;
+                }
+            }
+            final HostArtifactDigest computed = HostArtifactDigest.cached(normalized);
+            synchronized (lock) {
+                if (!normalized.equals(verifiedArtifactPath)) {
+                    verifiedArtifactPath = normalized;
+                    verifiedProbe = null;
+                }
+                verifiedDigest = computed;
+            }
+            return computed;
+        }
+
+        /**
+         * Returns the cached verified {@link HostIdentityProbe} for {@code artifact}, if present.
+         *
+         * @param artifact host artifact path
+         * @return the cached probe, or empty when none has been verified for {@code artifact}
+         */
+        public Optional<HostIdentityProbe> verifiedProbe(final Path artifact) {
+            final Path normalized = Objects.requireNonNull(artifact, "artifact")
+                    .toAbsolutePath()
+                    .normalize();
+            synchronized (lock) {
+                if (normalized.equals(verifiedArtifactPath) && verifiedProbe != null) {
+                    return Optional.of(verifiedProbe);
+                }
+                return Optional.empty();
+            }
+        }
+
+        /**
+         * Records a verified {@link HostIdentityProbe} (and its digest) for {@code artifact} so
+         * subsequent contributors in the same phase reuse it.
+         *
+         * @param artifact host artifact path
+         * @param probe verified host identity probe
+         */
+        public void recordVerifiedProbe(final Path artifact, final HostIdentityProbe probe) {
+            final Path normalized = Objects.requireNonNull(artifact, "artifact")
+                    .toAbsolutePath()
+                    .normalize();
+            Objects.requireNonNull(probe, "probe");
+            if (!probe.declared() || probe.identity().isEmpty()) {
+                return;
+            }
+            synchronized (lock) {
+                verifiedArtifactPath = normalized;
+                verifiedProbe = probe;
+                verifiedDigest = probe.identity().orElseThrow().artifact();
+            }
+        }
+
+        /** Clears phase-scoped references when the phase completes. */
+        public void clear() {
+            synchronized (lock) {
+                locatedResult = null;
+                verifiedArtifactPath = null;
+                verifiedDigest = null;
+                verifiedProbe = null;
+            }
+        }
+
+        String classPath() {
+            return classPath;
+        }
+
+        Path workingDirectory() {
+            return workingDirectory;
+        }
     }
 
     private static boolean requested(final RuntimeStartupConfig policy) {

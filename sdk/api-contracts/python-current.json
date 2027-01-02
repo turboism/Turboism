@@ -26721,6 +26721,12 @@
               "has_default": true,
               "order": 0,
               "value": null
+            },
+            "reflect_motion_on_children": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1,
+              "value": null
             }
           },
           "is_dataclass": true,

@@ -77,6 +77,7 @@ from code_quality.host_mapping import (  # noqa: F401
     HOST_HANDLE_BINDER_MEMBER_METHODS,
     HOST_MAPPING_GENERATED_EXEMPT,
     HOST_MAPPING_GUARDRAIL_ALLOWLIST_PATH,
+    HOST_METHOD_HANDLE_CACHE_MEMBER_METHODS,
     HOST_NON_OBFUSCATED_SHORT_MEMBERS,
     HOST_NON_OBFUSCATED_SHORT_SEGMENTS,
     HOST_REFLECT_ACCESS_MEMBER_METHODS,
@@ -182,6 +183,9 @@ from code_quality.source_rules import (  # noqa: F401
     check_validation_catalog,
     python_runtime_and_plugin_sources,
 )
+from code_quality.swing_ui_test_guard import (  # noqa: F401
+    check_swing_ui_test_guard,
+)
 from turboism_dev.java_source import (  # noqa: F401
     strip_java_comments as _strip_java_comments,
 )
@@ -235,6 +239,7 @@ CHECKS = {
     "python-runtime-docstrings": check_python_runtime_docstrings,
     "validation-catalog": check_validation_catalog,
     "edt-affinity-guard": check_edt_affinity_guard,
+    "swing-ui-test-guard": check_swing_ui_test_guard,
 }
 
 

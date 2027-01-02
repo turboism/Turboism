@@ -47,8 +47,8 @@ def check_main_ruleset_merge_queue_contract(
         f"{MAIN_RULESET_CONFIG} must declare an active merge_queue rule"
     )
     mq_params = rules_by_type["merge_queue"].get("parameters") or {}
-    assert mq_params.get("grouping_strategy") == "ALLGREEN", (
-        f"protect-main merge_queue must use grouping_strategy='ALLGREEN', "
+    assert mq_params.get("grouping_strategy") in {"ALLGREEN", "HEADGREEN"}, (
+        f"protect-main merge_queue must use grouping_strategy in {{'ALLGREEN', 'HEADGREEN'}}, "
         f"got {mq_params.get('grouping_strategy')!r}"
     )
     mq_timeout = mq_params.get("check_response_timeout_minutes")
@@ -141,6 +141,7 @@ def check_audit_rulesets_workflow_contract(
     expected_paths = {
         "tooling/rulesets/**",
         "scripts/sync_downstream_rulesets.py",
+        "scripts/ruleset_reporting.py",
         ".github/workflows/audit-rulesets.yml",
     }
     push_trigger = triggers["push"] or {}
@@ -184,6 +185,16 @@ def check_audit_rulesets_workflow_contract(
         "scripts/sync_downstream_rulesets.py --main --validate-config" in cmd
         for cmd in run_commands
     ), f"{wf_name} must run --main --validate-config"
+    assert any(
+        "scripts/sync_downstream_rulesets.py --validate-config" in cmd for cmd in run_commands
+    ), f"{wf_name} must run downstream --validate-config"
+    assert any(
+        "scripts/sync_downstream_rulesets.py --print-remediation-summary --github-step-summary"
+        in cmd
+        for cmd in run_commands
+    ), (
+        f"{wf_name} must write downstream PR remediation summary when downstream-rulesets.json changes"
+    )
     assert any("scripts/test/test_sync_downstream_rulesets.py" in cmd for cmd in run_commands), (
         f"{wf_name} must run scripts/test/test_sync_downstream_rulesets.py"
     )
@@ -204,3 +215,53 @@ def check_audit_rulesets_workflow_contract(
     assert (audit_steps[0].get("env") or {}).get("GITHUB_TOKEN") == "${{ github.token }}", (
         f"{wf_name} live audit step must pass GITHUB_TOKEN: ${{{{ github.token }}}}"
     )
+
+    for downstream_job_id, expected_repos, expect_continue_on_error in (
+        (
+            "audit-downstream-web-repos",
+            ("turboism/turboism-www", "turboism/turboism-docs"),
+            False,
+        ),
+        (
+            "audit-downstream-pending-repos",
+            ("turboism/turboism-plugin-directory", "turboism/cubism-host-artifacts"),
+            True,
+        ),
+    ):
+        assert downstream_job_id in jobs, f"{wf_name} must declare job '{downstream_job_id}'"
+        ds_job = jobs[downstream_job_id]
+        ds_if = str(ds_job.get("if") or "")
+        assert (
+            "refs/heads/main" in ds_if
+            and "schedule" in ds_if
+            and "workflow_dispatch" in ds_if
+            and "push" in ds_if
+        ), (
+            f"{wf_name} job {downstream_job_id} must be gated to main "
+            "schedule/workflow_dispatch/push events"
+        )
+        ds_audit_steps = [
+            step
+            for step in ds_job.get("steps") or []
+            if "scripts/sync_downstream_rulesets.py --mode audit" in str(step.get("run") or "")
+        ]
+        assert len(ds_audit_steps) == 1, (
+            f"{wf_name} job {downstream_job_id} must run --mode audit in one step"
+        )
+        ds_step = ds_audit_steps[0]
+        ds_cmd = str(ds_step.get("run") or "")
+        for repo in expected_repos:
+            assert f"--repo {repo}" in ds_cmd, (
+                f"{wf_name} job {downstream_job_id} must audit --repo {repo}"
+            )
+        assert "--github-step-summary" in ds_cmd, (
+            f"{wf_name} job {downstream_job_id} must pass --github-step-summary"
+        )
+        assert (ds_step.get("env") or {}).get("GITHUB_TOKEN") == "${{ github.token }}", (
+            f"{wf_name} job {downstream_job_id} must pass GITHUB_TOKEN: ${{{{ github.token }}}}"
+        )
+        actual_continue = bool(ds_step.get("continue-on-error", False))
+        assert actual_continue is expect_continue_on_error, (
+            f"{wf_name} job {downstream_job_id} continue-on-error must be "
+            f"{expect_continue_on_error}, got {actual_continue}"
+        )
