@@ -6,7 +6,7 @@ import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
 import dev.turboism.adapter.cubism.editor.timeline.loopassist.TimelineLoopEditAssistHook;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorAnimationResourceSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAnimationSceneOperationSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAnimationTimelineEditSelectorContract;

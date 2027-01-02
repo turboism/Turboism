@@ -1,9 +1,9 @@
 package dev.turboism.adapter.cubism.optimization.hittest;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
-import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
+import dev.turboism.adapter.cubism.weaving.HostClassWriters;
+import dev.turboism.adapter.cubism.weaving.ReviewedMethodShape;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;

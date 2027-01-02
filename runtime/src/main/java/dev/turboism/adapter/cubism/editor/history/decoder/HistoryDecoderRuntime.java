@@ -1,11 +1,11 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
-import dev.turboism.mapping.verification.StaticSelector;
-import dev.turboism.mapping.verification.VerifiedAccessException;
-import dev.turboism.mapping.verification.VerifiedClassCheck;
-import dev.turboism.mapping.verification.VerifiedFieldHandle;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
-import dev.turboism.mapping.verification.VerifiedMethodCallSite;
+import dev.turboism.mapping.verification.contract.StaticSelector;
+import dev.turboism.mapping.verification.resolver.VerifiedAccessException;
+import dev.turboism.mapping.verification.resolver.VerifiedClassCheck;
+import dev.turboism.mapping.verification.resolver.VerifiedFieldHandle;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMethodCallSite;
 import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;

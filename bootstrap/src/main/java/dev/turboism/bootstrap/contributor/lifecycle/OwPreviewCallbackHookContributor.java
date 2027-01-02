@@ -4,7 +4,7 @@ import dev.turboism.adapter.cubism.editor.ow.OwPreviewCameraScaleHookTarget;
 import dev.turboism.bootstrap.installer.lifecycle.VerifiedOwPreviewCallbackHookInstaller;
 import dev.turboism.bootstrap.policy.HookContributor;
 import dev.turboism.bootstrap.policy.HookEnvironment;
-import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 import java.io.IOException;
 import java.nio.file.Path;
 
@@ -55,7 +55,7 @@ public final class OwPreviewCallbackHookContributor implements HookContributor {
         }
         final Path artifact = environment.host().orElseThrow().artifact();
         try {
-            return OwPreviewCameraScaleHookTarget.of(HostArtifactDigest.cached(artifact))
+            return OwPreviewCameraScaleHookTarget.of(HostArtifactDigestCache.cached(artifact))
                     .isPresent();
         } catch (final IOException unreadable) {
             return false;

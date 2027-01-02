@@ -2,7 +2,7 @@ package dev.turboism.adapter.host;
 
 import dev.turboism.adapter.RuntimeHostAdapters;
 import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLayoutProvider;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.model.CubismModelAccess;
 import dev.turboism.ui.appearance.AppearanceHostProvider;
 import dev.turboism.ui.appearance.UnavailableAppearanceHostProvider;

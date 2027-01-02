@@ -1,6 +1,6 @@
 package dev.turboism.ui.panel;
 
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.ui.panel.host.NativeWorkspaceDockOperations;
 import java.util.ArrayList;
 import java.util.List;

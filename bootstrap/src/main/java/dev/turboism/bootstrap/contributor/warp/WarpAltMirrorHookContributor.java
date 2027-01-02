@@ -1,9 +1,9 @@
 package dev.turboism.bootstrap.contributor.warp;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+import static dev.turboism.mapping.verification.contract.ReviewedResourceTable.hostSymbol;
 
-import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.warpalt.WarpAltMirrorHostProfile;
+import dev.turboism.adapter.cubism.weaving.ReviewedHostContract;
 import dev.turboism.bootstrap.installer.warp.VerifiedWarpAltMirrorHookInstaller;
 import dev.turboism.bootstrap.policy.HookContributor;
 import dev.turboism.bootstrap.policy.HookEnvironment;
@@ -11,7 +11,7 @@ import dev.turboism.bootstrap.policy.NativeOptimizationHookContributor;
 import dev.turboism.core.lifecycle.CapabilityAdmission;
 import dev.turboism.core.lifecycle.PluginAdmissionView;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.nio.file.Path;
 import java.util.List;

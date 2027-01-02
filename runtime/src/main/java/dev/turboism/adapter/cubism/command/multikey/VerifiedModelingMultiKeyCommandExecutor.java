@@ -1,10 +1,10 @@
 package dev.turboism.adapter.cubism.command.multikey;
 
 import dev.turboism.adapter.cubism.command.multikey.MultiKeyFormSupport.MultiKeyFormKind;
-import dev.turboism.mapping.verification.VerifiedClassCheck;
-import dev.turboism.mapping.verification.VerifiedConstructorCallSite;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
-import dev.turboism.mapping.verification.VerifiedMethodCallSite;
+import dev.turboism.mapping.verification.resolver.VerifiedClassCheck;
+import dev.turboism.mapping.verification.resolver.VerifiedConstructorCallSite;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMethodCallSite;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorEditMultiKeyForArtPathRequest;
 import dev.turboism.sdk.cubism.command.EditorEditMultiKeyRequest;

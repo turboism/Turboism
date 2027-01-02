@@ -9,7 +9,7 @@ import dev.turboism.adapter.cubism.editor.bridge.*;
 import dev.turboism.adapter.cubism.editor.bridge.NativeParameterControllerBridge;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.ParameterControllerAssessorMode;
@@ -1154,14 +1154,14 @@ final class NativeParameterControllerBridgeTest {
         }
 
         VerifiedMemberResolver resolver(final boolean includeSelectLock) {
-            final List<dev.turboism.mapping.verification.StaticSelector> selectors = new ArrayList<>();
-            selectors.add(dev.turboism.mapping.verification.StaticSelector.staticMethod(
+            final List<dev.turboism.mapping.verification.contract.StaticSelector> selectors = new ArrayList<>();
+            selectors.add(dev.turboism.mapping.verification.contract.StaticSelector.staticMethod(
                     "cubism.editor-model.app-controller.instance",
                     EditorTestFixtures.internal(FakeAppController.class),
                     "instance",
                     "()L" + EditorTestFixtures.internal(FakeAppController.class) + ";",
-                    dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC
-                            | dev.turboism.mapping.verification.StaticSelector.ACCESS_STATIC));
+                    dev.turboism.mapping.verification.contract.StaticSelector.ACCESS_PUBLIC
+                            | dev.turboism.mapping.verification.contract.StaticSelector.ACCESS_STATIC));
             selectors.add(EditorTestFixtures.method(
                     "cubism.editor-model.app-controller.current-project",
                     FakeAppController.class,
@@ -1172,11 +1172,11 @@ final class NativeParameterControllerBridgeTest {
                     FakeAppController.class,
                     "currentProject",
                     "()L" + EditorTestFixtures.internal(FakeProject.class) + ";"));
-            selectors.add(dev.turboism.mapping.verification.StaticSelector.classSelector(
+            selectors.add(dev.turboism.mapping.verification.contract.StaticSelector.classSelector(
                     "cubism.editor-model.project.class", EditorTestFixtures.internal(FakeProject.class)));
             selectors.add(EditorTestFixtures.method(
                     "cubism.editor-model.project.children", FakeProject.class, "children", "()Ljava/util/List;"));
-            selectors.add(dev.turboism.mapping.verification.StaticSelector.classSelector(
+            selectors.add(dev.turboism.mapping.verification.contract.StaticSelector.classSelector(
                     "cubism.editor-model.animation-file-content.class",
                     EditorTestFixtures.internal(FakeAnimFileContent.class)));
             selectors.add(EditorTestFixtures.method(
@@ -1193,14 +1193,14 @@ final class NativeParameterControllerBridgeTest {
                     FakeScene.class,
                     "rootTrack",
                     "()Ljava/lang/Object;"));
-            selectors.add(dev.turboism.mapping.verification.StaticSelector.classSelector(
+            selectors.add(dev.turboism.mapping.verification.contract.StaticSelector.classSelector(
                     "cubism.editor-model.track-group.class", EditorTestFixtures.internal(FakeTrackGroup.class)));
             selectors.add(EditorTestFixtures.method(
                     "cubism.editor-model.track-group.children",
                     FakeTrackGroup.class,
                     "children",
                     "()Ljava/util/List;"));
-            selectors.add(dev.turboism.mapping.verification.StaticSelector.classSelector(
+            selectors.add(dev.turboism.mapping.verification.contract.StaticSelector.classSelector(
                     "cubism.editor-model.track-model.class", EditorTestFixtures.internal(FakeTrackModel.class)));
             selectors.add(EditorTestFixtures.method(
                     "cubism.editor-model.track-model.model",
@@ -1228,19 +1228,19 @@ final class NativeParameterControllerBridgeTest {
                     "cubism.editor-model.guid.value", FakeGuid.class, "value", "()Ljava/lang/String;"));
             selectors.add(EditorTestFixtures.method(
                     "cubism.editor-model.id.value", FakeId.class, "value", "()Ljava/lang/String;"));
-            selectors.add(dev.turboism.mapping.verification.StaticSelector.constructor(
+            selectors.add(dev.turboism.mapping.verification.contract.StaticSelector.constructor(
                     "cubism.editor-model.parameter-id.create",
                     EditorTestFixtures.internal(FakeId.class),
                     "(Ljava/lang/String;)V",
-                    dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC));
-            selectors.add(dev.turboism.mapping.verification.StaticSelector.constructor(
+                    dev.turboism.mapping.verification.contract.StaticSelector.ACCESS_PUBLIC));
+            selectors.add(dev.turboism.mapping.verification.contract.StaticSelector.constructor(
                     "cubism.editor-model.simple-undo.create",
                     EditorTestFixtures.internal(FakeSimpleUndo.class),
                     "(Ljava/lang/String;Ljava/lang/Object;Ljava/lang/Object;)V",
-                    dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC));
+                    dev.turboism.mapping.verification.contract.StaticSelector.ACCESS_PUBLIC));
             selectors.add(EditorTestFixtures.method(
                     "cubism.editor-model.undo.add", FakeUndoEdit.class, "add", "(Ljava/lang/Object;Z)Z"));
-            selectors.add(dev.turboism.mapping.verification.StaticSelector.classSelector(
+            selectors.add(dev.turboism.mapping.verification.contract.StaticSelector.classSelector(
                     "cubism.editor-model.undo-listener.class", EditorTestFixtures.internal(FakeUndoListener.class)));
             selectors.add(EditorTestFixtures.method(
                     "cubism.editor-model.undo.add-listener",
@@ -1264,7 +1264,7 @@ final class NativeParameterControllerBridgeTest {
                     FakeAttr.class,
                     "setValueAuto",
                     "(ILjava/lang/Object;)V"));
-            selectors.add(dev.turboism.mapping.verification.StaticSelector.classSelector(
+            selectors.add(dev.turboism.mapping.verification.contract.StaticSelector.classSelector(
                     "cubism.editor-model.param-ctrl-track-source.class",
                     EditorTestFixtures.internal(FakeTrackModel.class)));
             selectors.add(EditorTestFixtures.method(
@@ -1282,7 +1282,7 @@ final class NativeParameterControllerBridgeTest {
                     FakeTrackModel.class,
                     "groupEffect",
                     "()L" + EditorTestFixtures.internal(FakeGroupEffect.class) + ";"));
-            selectors.add(dev.turboism.mapping.verification.StaticSelector.classSelector(
+            selectors.add(dev.turboism.mapping.verification.contract.StaticSelector.classSelector(
                     "cubism.editor-model.param-ctrl-group-set.class", EditorTestFixtures.internal(FakeGroupSet.class)));
             selectors.add(EditorTestFixtures.method(
                     "cubism.editor-model.param-ctrl-group-set.markers",
@@ -1304,7 +1304,7 @@ final class NativeParameterControllerBridgeTest {
                     FakeGroupSet.class,
                     "point",
                     "(Ljava/lang/Object;)Ljava/lang/Object;"));
-            selectors.add(dev.turboism.mapping.verification.StaticSelector.classSelector(
+            selectors.add(dev.turboism.mapping.verification.contract.StaticSelector.classSelector(
                     "cubism.editor-model.param-ctrl-marker.class", EditorTestFixtures.internal(FakeMarker.class)));
             selectors.add(EditorTestFixtures.method(
                     "cubism.editor-model.param-ctrl-marker.guid",
@@ -1385,40 +1385,40 @@ final class NativeParameterControllerBridgeTest {
                         "setSelectLock",
                         "(Z)V"));
             }
-            selectors.add(dev.turboism.mapping.verification.StaticSelector.classSelector(
+            selectors.add(dev.turboism.mapping.verification.contract.StaticSelector.classSelector(
                     "cubism.editor-model.param-ctrl-single-marker.class",
                     EditorTestFixtures.internal(FakeSingleMarker.class)));
-            selectors.add(dev.turboism.mapping.verification.StaticSelector.constructor(
+            selectors.add(dev.turboism.mapping.verification.contract.StaticSelector.constructor(
                     "cubism.editor-model.param-ctrl-single-marker.create",
                     EditorTestFixtures.internal(FakeSingleMarker.class),
                     "()V",
-                    dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC));
-            selectors.add(dev.turboism.mapping.verification.StaticSelector.constructor(
+                    dev.turboism.mapping.verification.contract.StaticSelector.ACCESS_PUBLIC));
+            selectors.add(dev.turboism.mapping.verification.contract.StaticSelector.constructor(
                     "cubism.editor-model.param-ctrl-single-marker.create-with-point",
                     EditorTestFixtures.internal(FakeSingleMarker.class),
                     "(L" + EditorTestFixtures.internal(FakeGuid.class) + ";L"
                             + EditorTestFixtures.internal(FakePoint.class) + ";Ljava/lang/String;)V",
-                    dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC));
+                    dev.turboism.mapping.verification.contract.StaticSelector.ACCESS_PUBLIC));
             selectors.add(EditorTestFixtures.method(
                     "cubism.editor-model.param-ctrl-single-marker.point-guid",
                     FakeSingleMarker.class,
                     "pointGuid",
                     "()L" + EditorTestFixtures.internal(FakeGuid.class) + ";"));
-            selectors.add(dev.turboism.mapping.verification.StaticSelector.classSelector(
+            selectors.add(dev.turboism.mapping.verification.contract.StaticSelector.classSelector(
                     "cubism.editor-model.param-ctrl-line-marker.class",
                     EditorTestFixtures.internal(FakeLineMarker.class)));
-            selectors.add(dev.turboism.mapping.verification.StaticSelector.constructor(
+            selectors.add(dev.turboism.mapping.verification.contract.StaticSelector.constructor(
                     "cubism.editor-model.param-ctrl-line-marker.create",
                     EditorTestFixtures.internal(FakeLineMarker.class),
                     "()V",
-                    dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC));
-            selectors.add(dev.turboism.mapping.verification.StaticSelector.constructor(
+                    dev.turboism.mapping.verification.contract.StaticSelector.ACCESS_PUBLIC));
+            selectors.add(dev.turboism.mapping.verification.contract.StaticSelector.constructor(
                     "cubism.editor-model.param-ctrl-line-marker.create-with-points",
                     EditorTestFixtures.internal(FakeLineMarker.class),
                     "(L" + EditorTestFixtures.internal(FakeGuid.class) + ";L"
                             + EditorTestFixtures.internal(FakePoint.class) + ";L"
                             + EditorTestFixtures.internal(FakePoint.class) + ";Ljava/lang/String;)V",
-                    dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC));
+                    dev.turboism.mapping.verification.contract.StaticSelector.ACCESS_PUBLIC));
             selectors.add(EditorTestFixtures.method(
                     "cubism.editor-model.param-ctrl-line-marker.start-point-guid",
                     FakeLineMarker.class,
@@ -1439,33 +1439,33 @@ final class NativeParameterControllerBridgeTest {
                     FakeAssessor.class,
                     "targetTrackGuid",
                     "()L" + EditorTestFixtures.internal(FakeGuid.class) + ";"));
-            selectors.add(dev.turboism.mapping.verification.StaticSelector.classSelector(
+            selectors.add(dev.turboism.mapping.verification.contract.StaticSelector.classSelector(
                     "cubism.editor-model.param-ctrl-single-assessor.class",
                     EditorTestFixtures.internal(FakeSingleAssessor.class)));
-            selectors.add(dev.turboism.mapping.verification.StaticSelector.constructor(
+            selectors.add(dev.turboism.mapping.verification.contract.StaticSelector.constructor(
                     "cubism.editor-model.param-ctrl-single-assessor.create",
                     EditorTestFixtures.internal(FakeSingleAssessor.class),
                     "(L" + EditorTestFixtures.internal(FakeSingleMarker.class) + ";L"
                             + EditorTestFixtures.internal(FakeSingleMarker.class) + ";)V",
-                    dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC));
-            selectors.add(dev.turboism.mapping.verification.StaticSelector.classSelector(
+                    dev.turboism.mapping.verification.contract.StaticSelector.ACCESS_PUBLIC));
+            selectors.add(dev.turboism.mapping.verification.contract.StaticSelector.classSelector(
                     "cubism.editor-model.param-ctrl-direction-assessor.class",
                     EditorTestFixtures.internal(FakeDirectionAssessor.class)));
-            selectors.add(dev.turboism.mapping.verification.StaticSelector.constructor(
+            selectors.add(dev.turboism.mapping.verification.contract.StaticSelector.constructor(
                     "cubism.editor-model.param-ctrl-direction-assessor.create",
                     EditorTestFixtures.internal(FakeDirectionAssessor.class),
                     "(L" + EditorTestFixtures.internal(FakeLineMarker.class) + ";L"
                             + EditorTestFixtures.internal(FakeLineMarker.class) + ";)V",
-                    dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC));
-            selectors.add(dev.turboism.mapping.verification.StaticSelector.classSelector(
+                    dev.turboism.mapping.verification.contract.StaticSelector.ACCESS_PUBLIC));
+            selectors.add(dev.turboism.mapping.verification.contract.StaticSelector.classSelector(
                     "cubism.editor-model.param-ctrl-aim-assessor.class",
                     EditorTestFixtures.internal(FakeAimAssessor.class)));
-            selectors.add(dev.turboism.mapping.verification.StaticSelector.constructor(
+            selectors.add(dev.turboism.mapping.verification.contract.StaticSelector.constructor(
                     "cubism.editor-model.param-ctrl-aim-assessor.create",
                     EditorTestFixtures.internal(FakeAimAssessor.class),
                     "(L" + EditorTestFixtures.internal(FakeLineMarker.class) + ";L"
                             + EditorTestFixtures.internal(FakeSingleMarker.class) + ";)V",
-                    dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC));
+                    dev.turboism.mapping.verification.contract.StaticSelector.ACCESS_PUBLIC));
             selectors.add(EditorTestFixtures.method(
                     "cubism.editor-model.param-ctrl-aim-assessor.enable-pre-start-contact",
                     FakeAimAssessor.class,
@@ -1486,15 +1486,15 @@ final class NativeParameterControllerBridgeTest {
                     FakeAimAssessor.class,
                     "setEnablePostEndContact",
                     "(Z)V"));
-            selectors.add(dev.turboism.mapping.verification.StaticSelector.classSelector(
+            selectors.add(dev.turboism.mapping.verification.contract.StaticSelector.classSelector(
                     "cubism.editor-model.param-ctrl-area-assessor.class",
                     EditorTestFixtures.internal(FakeAreaAssessor.class)));
-            selectors.add(dev.turboism.mapping.verification.StaticSelector.constructor(
+            selectors.add(dev.turboism.mapping.verification.contract.StaticSelector.constructor(
                     "cubism.editor-model.param-ctrl-area-assessor.create",
                     EditorTestFixtures.internal(FakeAreaAssessor.class),
                     "(L" + EditorTestFixtures.internal(FakeSingleMarker.class) + ";L"
                             + EditorTestFixtures.internal(FakeLineMarker.class) + ";)V",
-                    dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC));
+                    dev.turboism.mapping.verification.contract.StaticSelector.ACCESS_PUBLIC));
             selectors.add(EditorTestFixtures.method(
                     "cubism.editor-model.param-ctrl-area-assessor.enable-pre-start-contact",
                     FakeAreaAssessor.class,
@@ -1515,11 +1515,11 @@ final class NativeParameterControllerBridgeTest {
                     FakeAreaAssessor.class,
                     "setEnablePostEndContact",
                     "(Z)V"));
-            selectors.add(dev.turboism.mapping.verification.StaticSelector.constructor(
+            selectors.add(dev.turboism.mapping.verification.contract.StaticSelector.constructor(
                     "cubism.editor-model.c-array-list.create",
                     EditorTestFixtures.internal(ArrayList.class),
                     "()V",
-                    dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC));
+                    dev.turboism.mapping.verification.contract.StaticSelector.ACCESS_PUBLIC));
             selectors.add(EditorTestFixtures.method(
                     "cubism.editor-model.param-ctrl-group-effect.add-marker-attrs",
                     FakeGroupEffect.class,
@@ -1583,13 +1583,13 @@ final class NativeParameterControllerBridgeTest {
                     "()L" + EditorTestFixtures.internal(FakeGuid.class) + ";"));
             selectors.add(EditorTestFixtures.method(
                     "cubism.editor-model.param-ctrl-group.markers", FakeGroup.class, "markers", "()Ljava/util/List;"));
-            selectors.add(dev.turboism.mapping.verification.StaticSelector.field(
+            selectors.add(dev.turboism.mapping.verification.contract.StaticSelector.field(
                     "cubism.editor-model.param-ctrl-bake-utils.instance",
                     EditorTestFixtures.internal(FakeBakeUtils.class),
                     "INSTANCE",
                     "L" + EditorTestFixtures.internal(FakeBakeUtils.class) + ";",
-                    dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC
-                            | dev.turboism.mapping.verification.StaticSelector.ACCESS_STATIC));
+                    dev.turboism.mapping.verification.contract.StaticSelector.ACCESS_PUBLIC
+                            | dev.turboism.mapping.verification.contract.StaticSelector.ACCESS_STATIC));
             selectors.add(EditorTestFixtures.method(
                     "cubism.editor-model.param-ctrl-bake-utils.bake-groups",
                     FakeBakeUtils.class,
@@ -1620,13 +1620,13 @@ final class NativeParameterControllerBridgeTest {
                     FakeBakeUtils.class,
                     "refreshPreviewCacheFrame",
                     "(Ljava/lang/Object;I)Ljava/lang/Object;"));
-            selectors.add(dev.turboism.mapping.verification.StaticSelector.field(
+            selectors.add(dev.turboism.mapping.verification.contract.StaticSelector.field(
                     "cubism.editor-model.editor-window-holder.instance",
                     EditorTestFixtures.internal(FakeBakeUtils.class),
                     "INSTANCE",
                     "L" + EditorTestFixtures.internal(FakeBakeUtils.class) + ";",
-                    dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC
-                            | dev.turboism.mapping.verification.StaticSelector.ACCESS_STATIC));
+                    dev.turboism.mapping.verification.contract.StaticSelector.ACCESS_PUBLIC
+                            | dev.turboism.mapping.verification.contract.StaticSelector.ACCESS_STATIC));
             selectors.add(EditorTestFixtures.method(
                     "cubism.editor-model.editor-window-holder.active-frame",
                     FakeBakeUtils.class,
@@ -1646,18 +1646,18 @@ final class NativeParameterControllerBridgeTest {
                     "cubism.editor-model.movie-info.workspace-start", FakeMovieInfo.class, "workspaceStart", "()I"));
             selectors.add(EditorTestFixtures.method(
                     "cubism.editor-model.movie-info.workspace-end", FakeMovieInfo.class, "workspaceEnd", "()I"));
-            selectors.add(dev.turboism.mapping.verification.StaticSelector.field(
+            selectors.add(dev.turboism.mapping.verification.contract.StaticSelector.field(
                     "cubism.editor-model.param-ctrl-json-serializer.companion",
                     EditorTestFixtures.internal(FakeBakeUtils.class),
                     "INSTANCE",
                     "L" + EditorTestFixtures.internal(FakeBakeUtils.class) + ";",
-                    dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC
-                            | dev.turboism.mapping.verification.StaticSelector.ACCESS_STATIC));
-            selectors.add(dev.turboism.mapping.verification.StaticSelector.constructor(
+                    dev.turboism.mapping.verification.contract.StaticSelector.ACCESS_PUBLIC
+                            | dev.turboism.mapping.verification.contract.StaticSelector.ACCESS_STATIC));
+            selectors.add(dev.turboism.mapping.verification.contract.StaticSelector.constructor(
                     "cubism.editor-model.param-ctrl-json-serializer.create",
                     EditorTestFixtures.internal(FakeBakeUtils.class),
                     "()V",
-                    dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC));
+                    dev.turboism.mapping.verification.contract.StaticSelector.ACCESS_PUBLIC));
             selectors.add(EditorTestFixtures.method(
                     "cubism.editor-model.param-ctrl-json-serializer.export",
                     FakeBakeUtils.class,
@@ -1673,11 +1673,11 @@ final class NativeParameterControllerBridgeTest {
                     FakeTrackModel.class,
                     "guid",
                     "()L" + EditorTestFixtures.internal(FakeGuid.class) + ";"));
-            selectors.add(dev.turboism.mapping.verification.StaticSelector.constructor(
+            selectors.add(dev.turboism.mapping.verification.contract.StaticSelector.constructor(
                     "cubism.editor-model.drawable-id.create",
                     EditorTestFixtures.internal(FakeId.class),
                     "(Ljava/lang/String;)V",
-                    dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC));
+                    dev.turboism.mapping.verification.contract.StaticSelector.ACCESS_PUBLIC));
             selectors.add(EditorTestFixtures.method(
                     "cubism.editor-model.param-ctrl-group-set.point-list",
                     FakeGroupSet.class,
@@ -1717,14 +1717,14 @@ final class NativeParameterControllerBridgeTest {
                     "()L" + EditorTestFixtures.internal(FakeGuid.class) + ";"));
             selectors.add(EditorTestFixtures.method(
                     "cubism.editor-model.param-ctrl-point.can-use-effector", FakePoint.class, "canUseEffector", "()Z"));
-            selectors.add(dev.turboism.mapping.verification.StaticSelector.classSelector(
+            selectors.add(dev.turboism.mapping.verification.contract.StaticSelector.classSelector(
                     "cubism.editor-model.art-mesh-param-ctrl-point.class",
                     EditorTestFixtures.internal(FakeArtMeshPoint.class)));
-            selectors.add(dev.turboism.mapping.verification.StaticSelector.constructor(
+            selectors.add(dev.turboism.mapping.verification.contract.StaticSelector.constructor(
                     "cubism.editor-model.art-mesh-param-ctrl-point.create",
                     EditorTestFixtures.internal(FakeArtMeshPoint.class),
                     "()V",
-                    dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC));
+                    dev.turboism.mapping.verification.contract.StaticSelector.ACCESS_PUBLIC));
             selectors.add(EditorTestFixtures.method(
                     "cubism.editor-model.art-mesh-param-ctrl-point.owner-art-mesh-id",
                     FakeArtMeshPoint.class,
@@ -1750,24 +1750,24 @@ final class NativeParameterControllerBridgeTest {
                     FakeArtMeshPoint.class,
                     "recoveryPoint",
                     "()L" + EditorTestFixtures.internal(FakeFloat2D.class) + ";"));
-            selectors.add(dev.turboism.mapping.verification.StaticSelector.classSelector(
+            selectors.add(dev.turboism.mapping.verification.contract.StaticSelector.classSelector(
                     "cubism.editor-model.instant-drag-edit-point.class",
                     EditorTestFixtures.internal(FakeInstantDragPoint.class)));
-            selectors.add(dev.turboism.mapping.verification.StaticSelector.constructor(
+            selectors.add(dev.turboism.mapping.verification.contract.StaticSelector.constructor(
                     "cubism.editor-model.instant-drag-edit-point.create",
                     EditorTestFixtures.internal(FakeInstantDragPoint.class),
                     "(L" + EditorTestFixtures.internal(FakeFloat2D.class) + ";)V",
-                    dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC));
+                    dev.turboism.mapping.verification.contract.StaticSelector.ACCESS_PUBLIC));
             selectors.add(EditorTestFixtures.method(
                     "cubism.editor-model.instant-drag-edit-point.canvas-pos",
                     FakeInstantDragPoint.class,
                     "canvasPos",
                     "()L" + EditorTestFixtures.internal(FakeFloat2D.class) + ";"));
-            selectors.add(dev.turboism.mapping.verification.StaticSelector.constructor(
+            selectors.add(dev.turboism.mapping.verification.contract.StaticSelector.constructor(
                     "cubism.editor-model.point-in-triangle.create",
                     EditorTestFixtures.internal(FakeTrianglePoint.class),
                     "(IDIDID)V",
-                    dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC));
+                    dev.turboism.mapping.verification.contract.StaticSelector.ACCESS_PUBLIC));
             selectors.add(EditorTestFixtures.method(
                     "cubism.editor-model.point-in-triangle.pt-index-1", FakeTrianglePoint.class, "index1", "()I"));
             selectors.add(EditorTestFixtures.method(
@@ -1780,18 +1780,18 @@ final class NativeParameterControllerBridgeTest {
                     "cubism.editor-model.point-in-triangle.pt-index-3", FakeTrianglePoint.class, "index3", "()I"));
             selectors.add(EditorTestFixtures.method(
                     "cubism.editor-model.point-in-triangle.weight-3", FakeTrianglePoint.class, "weight3", "()D"));
-            selectors.add(dev.turboism.mapping.verification.StaticSelector.constructor(
+            selectors.add(dev.turboism.mapping.verification.contract.StaticSelector.constructor(
                     "cubism.editor-model.vector2.create",
                     EditorTestFixtures.internal(FakeFloat2D.class),
                     "(FF)V",
-                    dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC));
+                    dev.turboism.mapping.verification.contract.StaticSelector.ACCESS_PUBLIC));
             selectors.add(
                     EditorTestFixtures.method("cubism.editor-model.vector2.set", FakeFloat2D.class, "set", "(FF)V"));
             selectors.add(EditorTestFixtures.method("cubism.editor-model.vector2.x", FakeFloat2D.class, "x", "()F"));
             selectors.add(EditorTestFixtures.method("cubism.editor-model.vector2.y", FakeFloat2D.class, "y", "()F"));
 
             final List<String> allAliases = selectors.stream()
-                    .map(dev.turboism.mapping.verification.StaticSelector::alias)
+                    .map(dev.turboism.mapping.verification.contract.StaticSelector::alias)
                     .toList();
             final java.util.LinkedHashSet<String> caps = new java.util.LinkedHashSet<>();
             caps.add(

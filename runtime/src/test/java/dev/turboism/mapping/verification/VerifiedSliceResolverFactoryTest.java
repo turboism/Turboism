@@ -3,6 +3,11 @@ package dev.turboism.mapping.verification;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.StaticSelector;
+import dev.turboism.mapping.verification.contract.StaticVerificationRecord;
+import dev.turboism.mapping.verification.contract.StaticVerificationRecordLoader;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;

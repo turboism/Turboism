@@ -22,7 +22,7 @@ import org.junit.jupiter.api.Test;
  * {@code >= 4}.
  *
  * <p>Host-method weavers must read host parameter/local bindings from
- * {@link dev.turboism.mapping.verification.BytecodeContractTable} and allocate scratch locals
+ * {@link dev.turboism.mapping.verification.contract.BytecodeContractTable} and allocate scratch locals
  * through {@link dev.turboism.adapter.cubism.optimization.DynamicLocalAllocator}. Synthetic-class
  * emitters that generate complete classes and own their full stack frames are excluded.</p>
  */

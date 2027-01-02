@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.editor;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+import static dev.turboism.mapping.verification.contract.ReviewedResourceTable.hostSymbol;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.turboism.adapter.cubism.editor.deformer.NativeDeformPathBridge;

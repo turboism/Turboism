@@ -6,7 +6,7 @@ import dev.turboism.adapter.cubism.optimization.atlas.cache.AtlasPageScheduler;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostTableHandleBinder;
+import dev.turboism.mapping.verification.resolver.HostTableHandleBinder;
 import java.awt.image.BufferedImage;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;

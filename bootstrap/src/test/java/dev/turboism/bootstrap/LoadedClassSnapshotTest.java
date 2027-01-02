@@ -180,7 +180,7 @@ class LoadedClassSnapshotTest {
 
             // After endPhase(), subsequent lookups take a fresh enumeration.
             phase.endPhase();
-            assertTrue(dev.turboism.adapter.cubism.optimization.LoadedClassIndex.snapshot(wrappedA)
+            assertTrue(dev.turboism.adapter.cubism.weaving.LoadedClassIndex.snapshot(wrappedA)
                     .containsName(Target.class.getName()));
             assertEquals(2, enumerations.get(), "after endPhase(), lookups must take a fresh enumeration");
         } finally {
@@ -190,25 +190,27 @@ class LoadedClassSnapshotTest {
         }
     }
 
-    private static dev.turboism.mapping.verification.StaticSelector method(final String owner, final String name) {
-        return dev.turboism.mapping.verification.StaticSelector.method(
+    private static dev.turboism.mapping.verification.contract.StaticSelector method(
+            final String owner, final String name) {
+        return dev.turboism.mapping.verification.contract.StaticSelector.method(
                 owner + "." + name,
                 owner,
                 name,
                 "(Ljava/lang/Object;)V",
-                dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC);
+                dev.turboism.mapping.verification.contract.StaticSelector.ACCESS_PUBLIC);
     }
 
-    private static dev.turboism.mapping.verification.StaticSelector field(final String owner, final String name) {
-        return new dev.turboism.mapping.verification.StaticSelector(
+    private static dev.turboism.mapping.verification.contract.StaticSelector field(
+            final String owner, final String name) {
+        return new dev.turboism.mapping.verification.contract.StaticSelector(
                 owner + "." + name,
                 owner + "." + name,
-                dev.turboism.mapping.verification.StaticSelector.Kind.FIELD,
+                dev.turboism.mapping.verification.contract.StaticSelector.Kind.FIELD,
                 owner,
                 name,
                 "Ljava/lang/Object;",
                 0,
-                dev.turboism.mapping.verification.StaticSelector.ACCESS_STATIC);
+                dev.turboism.mapping.verification.contract.StaticSelector.ACCESS_STATIC);
     }
 
     private static Instrumentation countingInstrumentation(

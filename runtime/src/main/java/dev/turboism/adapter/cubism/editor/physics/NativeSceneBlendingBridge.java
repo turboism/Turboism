@@ -6,7 +6,7 @@ import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorB
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.newInstance;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.readFloat;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.type;
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+import static dev.turboism.mapping.verification.contract.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.physics.simulator.PhysicsSimulatorWriteCoordinator;

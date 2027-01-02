@@ -1,12 +1,12 @@
 package dev.turboism.adapter.cubism.editor.deformer;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+import static dev.turboism.mapping.verification.contract.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.core.reflect.HostAccessorFactory;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;
-import dev.turboism.mapping.verification.BytecodeContractTable;
+import dev.turboism.mapping.verification.contract.BytecodeContractTable;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.invoke.MethodHandles;

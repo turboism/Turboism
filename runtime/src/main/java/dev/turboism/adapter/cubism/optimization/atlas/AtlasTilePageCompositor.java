@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.optimization.atlas;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostTableHandleBinder;
+import dev.turboism.mapping.verification.resolver.HostTableHandleBinder;
 import java.awt.AlphaComposite;
 import java.awt.Graphics;
 import java.awt.Graphics2D;

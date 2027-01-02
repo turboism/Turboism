@@ -19,8 +19,9 @@ import dev.turboism.bootstrap.weave.WeavePlan;
 import dev.turboism.bootstrap.weave.WeaveSpec;
 import dev.turboism.bootstrap.weave.WeaveTarget;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostArtifactDigest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 import dev.turboism.ui.appearance.SwingFlatLafHostOperations;
 import java.beans.PropertyChangeListener;
 import java.lang.instrument.Instrumentation;
@@ -107,7 +108,7 @@ public final class PerformanceFpsHookInstaller implements PerformanceFpsHook {
                 instrumentation,
                 hostArtifact,
                 hostClassLoader,
-                fpsTargets(HostArtifactDigest.cached(hostArtifact), admittedGeneration),
+                fpsTargets(HostArtifactDigestCache.cached(hostArtifact), admittedGeneration),
                 LAF_READY_TIMEOUT_MILLIS);
     }
 

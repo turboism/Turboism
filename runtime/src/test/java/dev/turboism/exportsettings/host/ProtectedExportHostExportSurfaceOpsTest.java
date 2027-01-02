@@ -11,7 +11,7 @@ import dev.turboism.exportsettings.orchestration.ProtectedExportStaging;
 import dev.turboism.exportsettings.orchestration.ProtectedExportSurfacePort;
 import dev.turboism.exportsettings.watermark.Moc3HardeningAndWatermarkTest;
 import dev.turboism.exportsettings.watermark.ProtectedExportTextureEncoder;
-import dev.turboism.mapping.verification.VerifiedAccessException;
+import dev.turboism.mapping.verification.resolver.VerifiedAccessException;
 import dev.turboism.sdk.cubism.model.CubismExportTexture;
 import dev.turboism.sdk.cubism.model.CubismMocExport;
 import dev.turboism.sdk.cubism.model.CubismMocExportSettings;

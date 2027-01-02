@@ -13,7 +13,7 @@ import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorB
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.readFloat;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.readInt;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.type;
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+import static dev.turboism.mapping.verification.contract.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.physics.simulator.PhysicsSimulatorWindowSupport;
@@ -21,7 +21,7 @@ import dev.turboism.adapter.cubism.editor.physics.simulator.PhysicsSimulatorWrit
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.ReviewedResourceTable;
+import dev.turboism.mapping.verification.contract.ReviewedResourceTable;
 import dev.turboism.sdk.cubism.modeling.PhysicsSimulatorLifecycleEvent;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService;
 import dev.turboism.ui.host.EdtDispatch;

@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization;
 
+import dev.turboism.adapter.cubism.weaving.SlotBridgeEmitter;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import java.util.Objects;
 import org.objectweb.asm.ClassReader;

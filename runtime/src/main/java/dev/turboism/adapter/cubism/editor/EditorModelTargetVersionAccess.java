@@ -2,7 +2,7 @@ package dev.turboism.adapter.cubism.editor;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorModelTargetVersionReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorModelTargetVersionWriteSelectorContract;
 import dev.turboism.sdk.cubism.model.ModelTargetVersion;

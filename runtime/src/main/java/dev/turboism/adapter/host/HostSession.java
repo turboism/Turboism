@@ -284,7 +284,7 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
     @Override
     public java.util.Optional<String> cubismEditorVersion() {
         return binding.optionalEditorModelResolver()
-                .map(dev.turboism.mapping.verification.VerifiedMemberResolver::cubismVersion);
+                .map(dev.turboism.mapping.verification.resolver.VerifiedMemberResolver::cubismVersion);
     }
 
     @Override
@@ -295,7 +295,7 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
     @Override
     public java.util.Optional<String> admittedCubismGeneration() {
         return binding.optionalEditorModelResolver()
-                .map(dev.turboism.mapping.verification.VerifiedMemberResolver::admittedCubismVersion);
+                .map(dev.turboism.mapping.verification.resolver.VerifiedMemberResolver::admittedCubismVersion);
     }
 
     @Override
@@ -577,7 +577,7 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
      * @return the verified member resolver for the Editor model of the active connection
      * @throws IllegalStateException if no host connection is active, so no verified resolver exists
      */
-    public dev.turboism.mapping.verification.VerifiedMemberResolver editorModelResolver() {
+    public dev.turboism.mapping.verification.resolver.VerifiedMemberResolver editorModelResolver() {
         return binding.editorModelResolver();
     }
 
@@ -596,16 +596,19 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
      *     {@link #editorModelResolver()} this never throws
      */
     @Override
-    public java.util.Optional<dev.turboism.mapping.verification.VerifiedMemberResolver> boundingBoxOverlayResolver() {
+    public java.util.Optional<dev.turboism.mapping.verification.resolver.VerifiedMemberResolver>
+            boundingBoxOverlayResolver() {
         return binding.boundingBoxOverlayResolver();
     }
 
     @Override
-    public java.util.Optional<dev.turboism.mapping.verification.VerifiedMemberResolver> canvasOverlayResolver() {
+    public java.util.Optional<dev.turboism.mapping.verification.resolver.VerifiedMemberResolver>
+            canvasOverlayResolver() {
         return binding.canvasOverlayResolver();
     }
 
-    private java.util.Optional<dev.turboism.mapping.verification.VerifiedMemberResolver> safeEditorModelResolver() {
+    private java.util.Optional<dev.turboism.mapping.verification.resolver.VerifiedMemberResolver>
+            safeEditorModelResolver() {
         try {
             return java.util.Optional.ofNullable(editorModelResolver());
         } catch (IllegalStateException ignored) {

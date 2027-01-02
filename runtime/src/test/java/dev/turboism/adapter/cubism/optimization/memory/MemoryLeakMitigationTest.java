@@ -17,9 +17,10 @@ import dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessTrans
 import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUploadElisionTarget;
 import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUploadElisionTransformer;
 import dev.turboism.core.reflect.HostHandles;
-import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
@@ -490,7 +491,7 @@ class MemoryLeakMitigationTest {
         try {
             for (int i = 0; i < jars.size(); i++) {
                 final Path jarPath = jars.get(i);
-                final HostArtifactDigest digest = HostArtifactDigest.cached(jarPath);
+                final HostArtifactDigest digest = HostArtifactDigestCache.cached(jarPath);
                 final MemoryLeakMitigationTarget target =
                         MemoryLeakMitigationTarget.of(digest).orElse(null);
                 if (target == null) {
@@ -1152,8 +1153,8 @@ class MemoryLeakMitigationTest {
             }
         }
 
-        final dev.turboism.mapping.verification.HostTableHandleBinder deformerBinder =
-                dev.turboism.mapping.verification.HostTableHandleBinder.forLoader(
+        final dev.turboism.mapping.verification.resolver.HostTableHandleBinder deformerBinder =
+                dev.turboism.mapping.verification.resolver.HostTableHandleBinder.forLoader(
                         "deformer-palette", LegacyDeformerHandler.class.getClassLoader());
         assertFalse(deformerBinder.hasPublicVirtualMethod(LegacyDeformerHandler.class, "handlerSyncSelection"));
         assertTrue(deformerBinder.hasPublicVirtualMethod(LegacyDeformerHandler.class, "handlerSyncTreeSelection"));
@@ -1184,8 +1185,8 @@ class MemoryLeakMitigationTest {
         assertTrue(deformerHandler.publicGCalled);
         assertEquals(List.of(activeNode), deformerHandler.j);
 
-        final dev.turboism.mapping.verification.HostTableHandleBinder partsBinder =
-                dev.turboism.mapping.verification.HostTableHandleBinder.forLoader(
+        final dev.turboism.mapping.verification.resolver.HostTableHandleBinder partsBinder =
+                dev.turboism.mapping.verification.resolver.HostTableHandleBinder.forLoader(
                         "parts-palette", LegacyPartsHandler.class.getClassLoader());
         assertFalse(partsBinder.hasPublicVirtualMethod(LegacyPartsHandler.class, "interactionFullSync"));
         assertTrue(partsBinder.hasPublicVirtualMethod(LegacyPartsHandler.class, "interactionLegacySync"));

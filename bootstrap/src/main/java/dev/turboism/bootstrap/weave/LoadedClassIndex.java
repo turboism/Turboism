@@ -7,16 +7,16 @@ import java.util.Objects;
 import java.util.function.Predicate;
 
 /**
- * Bootstrap view over the shared {@link dev.turboism.adapter.cubism.optimization.LoadedClassIndex}.
+ * Bootstrap view over the shared {@link dev.turboism.adapter.cubism.weaving.LoadedClassIndex}.
  *
  * <p>Delegates all enumeration and indexing to the shared runtime index so bootstrap and runtime
  * installers share one loaded-class snapshot per install phase.</p>
  */
 public final class LoadedClassIndex {
 
-    private final dev.turboism.adapter.cubism.optimization.LoadedClassIndex delegate;
+    private final dev.turboism.adapter.cubism.weaving.LoadedClassIndex delegate;
 
-    private LoadedClassIndex(final dev.turboism.adapter.cubism.optimization.LoadedClassIndex delegate) {
+    private LoadedClassIndex(final dev.turboism.adapter.cubism.weaving.LoadedClassIndex delegate) {
         this.delegate = Objects.requireNonNull(delegate, "delegate");
     }
 
@@ -28,8 +28,7 @@ public final class LoadedClassIndex {
      * @return the snapshot for this pass
      */
     public static LoadedClassIndex snapshot(final Instrumentation instrumentation) {
-        return new LoadedClassIndex(
-                dev.turboism.adapter.cubism.optimization.LoadedClassIndex.snapshot(instrumentation));
+        return new LoadedClassIndex(dev.turboism.adapter.cubism.weaving.LoadedClassIndex.snapshot(instrumentation));
     }
 
     /**
@@ -39,8 +38,7 @@ public final class LoadedClassIndex {
      * @return a newly sampled snapshot
      */
     public static LoadedClassIndex captureFresh(final Instrumentation instrumentation) {
-        return new LoadedClassIndex(
-                dev.turboism.adapter.cubism.optimization.LoadedClassIndex.captureFresh(instrumentation));
+        return new LoadedClassIndex(dev.turboism.adapter.cubism.weaving.LoadedClassIndex.captureFresh(instrumentation));
     }
 
     /**
@@ -48,7 +46,7 @@ public final class LoadedClassIndex {
      *
      * @return the result
      */
-    public dev.turboism.adapter.cubism.optimization.LoadedClassIndex unwrap() {
+    public dev.turboism.adapter.cubism.weaving.LoadedClassIndex unwrap() {
         return delegate;
     }
 

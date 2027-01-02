@@ -4,7 +4,7 @@ import dev.turboism.adapter.cubism.lifecycle.ProjectLifecycleHostProfile;
 import dev.turboism.bootstrap.installer.lifecycle.VerifiedProjectLifecycleHookInstaller;
 import dev.turboism.bootstrap.policy.HookContributor;
 import dev.turboism.bootstrap.policy.HookEnvironment;
-import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 import java.util.concurrent.atomic.AtomicReference;
 
 /** Declarative contributor for the verified project lifecycle hook. */
@@ -59,7 +59,7 @@ public final class ProjectLifecycleHookContributor implements HookContributor {
         final var host = environment.host().orElseThrow();
         final var profile = environment
                 .hostProfile(
-                        HostArtifactDigest.cached(host.artifact()),
+                        HostArtifactDigestCache.cached(host.artifact()),
                         ProjectLifecycleHostProfile::forArtifact,
                         ProjectLifecycleHostProfile::forReviewedVersion)
                 .orElseThrow(() -> new IllegalStateException("Unsupported project lifecycle host artifact"));

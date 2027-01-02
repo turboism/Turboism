@@ -123,7 +123,7 @@ final class HostConnectionKey {
             String reviewedRecord,
             String verifiedArtifact,
             ClassLoader hostClassLoader,
-            Optional<dev.turboism.mapping.verification.SliceContract> contract) {
+            Optional<dev.turboism.mapping.verification.contract.SliceContract> contract) {
 
         private static SliceKey from(final HostVerificationEvidence.Slice slice) {
             return new SliceKey(

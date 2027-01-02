@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.editor.timeline.loopassist;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Field;

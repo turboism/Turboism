@@ -1,9 +1,9 @@
 package dev.turboism.bootstrap.installer.lifecycle;
 
-import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.animation.AnimationAccelerationBridge;
 import dev.turboism.adapter.cubism.optimization.animation.AnimationAccelerationTarget;
 import dev.turboism.adapter.cubism.optimization.animation.AnimationAccelerationTransformer;
+import dev.turboism.adapter.cubism.weaving.ReviewedHostContract;
 import dev.turboism.bootstrap.installer.warp.VerifiedWarpDeformEditAccelerationInstaller;
 import dev.turboism.bootstrap.weave.Admission;
 import dev.turboism.bootstrap.weave.BridgeLayer;

@@ -653,6 +653,10 @@ def render_record_manifest(
     imports = []
     if has_reviewed_versions:
         imports.append("import dev.turboism.internal.ReviewedVersions;")
+    imports.append("import dev.turboism.mapping.verification.contract.HostArtifactDigest;")
+    imports.append("import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;")
+    if spec.get("authorizesMethod"):
+        imports.append("import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;")
     imports.append("import java.util.List;")
     if has_optional_version:
         imports.append("import java.util.Optional;")

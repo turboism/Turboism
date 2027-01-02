@@ -5,6 +5,15 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.mapping.verification.contract.CapabilitySelectorDependencies;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.HostArtifactFingerprint;
+import dev.turboism.mapping.verification.contract.StaticSelectorResult;
+import dev.turboism.mapping.verification.contract.StaticVerificationRecord;
+import dev.turboism.mapping.verification.contract.StaticVerificationRecordLoader;
+import dev.turboism.mapping.verification.contract.StaticVerificationStatus;
+import dev.turboism.mapping.verification.contract.StructureVerificationReport;
+import dev.turboism.mapping.verification.resolver.VerifiedAccessPlan;
 import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.Set;
@@ -57,7 +66,7 @@ class CapabilitySelectorDependenciesTest {
         assertFalse(capabilities.contains("cubism.editor-model.texture.write"));
 
         final var digest = new HostArtifactDigest(100, "e".repeat(64));
-        final var report = new StaticSelectorVerifier.StructureVerificationReport(
+        final var report = new StructureVerificationReport(
                 digest,
                 record.selectors().stream()
                         .map(selector -> new StaticSelectorResult(

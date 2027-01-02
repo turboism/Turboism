@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.editor.part;
 import dev.turboism.adapter.cubism.editor.object.EditorObjectReadCore;
 import dev.turboism.adapter.cubism.editor.object.composition.EditorCompositionCodec;
 import dev.turboism.adapter.cubism.editor.part.EditorPartOpacityAccess.PartBinding;
-import dev.turboism.mapping.verification.VerifiedMethodCallSite;
+import dev.turboism.mapping.verification.resolver.VerifiedMethodCallSite;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.model.AlphaComposition;
 import dev.turboism.sdk.cubism.model.BlendMode;

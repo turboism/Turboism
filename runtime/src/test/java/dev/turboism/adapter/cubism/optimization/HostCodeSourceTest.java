@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.weaving.HostClassWriters;
+import dev.turboism.adapter.cubism.weaving.SlotBridgeEmitter;
 import java.net.URL;
 import java.nio.file.Path;
 import java.security.CodeSource;

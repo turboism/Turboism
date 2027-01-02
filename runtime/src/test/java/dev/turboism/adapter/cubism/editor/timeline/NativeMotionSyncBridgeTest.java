@@ -20,9 +20,9 @@ import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLayoutCoordinator;
 import dev.turboism.core.runtime.DefaultWorkBudgetPolicy;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
-import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.contract.StaticSelector;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorAnimationTimelineEditSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorMotionSyncBakeSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorMotionSyncReadSelectorContract;
@@ -1621,11 +1621,14 @@ final class NativeMotionSyncBridgeTest {
         assertEquals(totalFrames - 1, FakeMotionSyncHost.stepCallCount.get());
 
         // Verify ALIAS_ANALYZER_STEP was executed via pre-bound VerifiedMethodCallSite, not resolver.invoke(...)
+        final java.lang.reflect.Field bindingField = VerifiedMemberResolver.class.getDeclaredField("binding");
+        bindingField.setAccessible(true);
+        final Object bindingSupport = bindingField.get(resolver);
         final java.lang.reflect.Field callSitesField =
-                VerifiedMemberResolver.class.getDeclaredField("invocationCallSites");
+                bindingSupport.getClass().getDeclaredField("invocationCallSites");
         callSitesField.setAccessible(true);
         @SuppressWarnings("unchecked")
-        final Map<String, ?> invokedAliases = (Map<String, ?>) callSitesField.get(resolver);
+        final Map<String, ?> invokedAliases = (Map<String, ?>) callSitesField.get(bindingSupport);
         assertFalse(
                 invokedAliases.containsKey("cubism.editor-model.motion-sync-cri-analyzer.step-frame"),
                 "step-frame must use pre-bound VerifiedMethodCallSite instead of resolver.invoke");

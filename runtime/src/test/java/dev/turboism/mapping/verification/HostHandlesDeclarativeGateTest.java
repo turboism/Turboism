@@ -9,6 +9,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostHandles;
+import dev.turboism.mapping.verification.contract.HostBindingTable;
+import dev.turboism.mapping.verification.resolver.HostTableHandleBinder;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -104,7 +106,7 @@ final class HostHandlesDeclarativeGateTest {
             "java/lang/reflect/Executable");
 
     private static final Set<String> ALLOWED_TRACK1_CALLERS = Set.of(
-            "dev/turboism/mapping/verification/HostTableHandleBinder",
+            "dev/turboism/mapping/verification/resolver/HostTableHandleBinder",
             "dev/turboism/core/reflect/HostHandleBinder",
             "dev/turboism/core/reflect/HostHandles",
             "dev/turboism/adapter/cubism/optimization/HostMemberVerifier");

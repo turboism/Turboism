@@ -1,6 +1,6 @@
 package dev.turboism.bootstrap.weave;
 
-import dev.turboism.adapter.cubism.optimization.BatchRetransform;
+import dev.turboism.adapter.cubism.weaving.BatchRetransform;
 import java.lang.instrument.Instrumentation;
 import java.util.List;
 

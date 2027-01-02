@@ -1,13 +1,14 @@
 package dev.turboism.adapter.cubism.optimization.startup;
 
 import dev.turboism.adapter.bytecode.RuntimeTransformerLifecycle;
-import dev.turboism.adapter.cubism.optimization.LoadedClassIndex;
 import dev.turboism.adapter.cubism.optimization.OwnedInstrumentation;
-import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
+import dev.turboism.adapter.cubism.weaving.LoadedClassIndex;
+import dev.turboism.adapter.cubism.weaving.ReviewedHostContract;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostArtifactDigest;
-import dev.turboism.mapping.verification.HostIdentityProbe;
+import dev.turboism.mapping.verification.compat.HostIdentityProbe;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 import java.io.IOException;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
@@ -159,7 +160,7 @@ public final class StartupSuppressionInstaller {
         try {
             digest = hostContext != null
                     ? hostContext.digest(located.artifact())
-                    : HostArtifactDigest.cached(located.artifact());
+                    : HostArtifactDigestCache.cached(located.artifact());
         } catch (IOException | RuntimeException failure) {
             FatalErrors.reportSafely(diagnostic, "STARTUP_SUPPRESSION_ARTIFACT_UNREADABLE");
             return Installation.completed(Status.ARTIFACT_REJECTED, policy);
@@ -296,7 +297,7 @@ public final class StartupSuppressionInstaller {
 
         /**
          * Returns the cached digest for {@code artifact} if already computed in this context,
-         * otherwise computes and caches it via {@link HostArtifactDigest#cached(Path)}.
+         * otherwise computes and caches it via {@link HostArtifactDigestCache#cached(Path)}.
          *
          * @param artifact host artifact path
          * @return the artifact digest
@@ -311,7 +312,7 @@ public final class StartupSuppressionInstaller {
                     return verifiedDigest;
                 }
             }
-            final HostArtifactDigest computed = HostArtifactDigest.cached(normalized);
+            final HostArtifactDigest computed = HostArtifactDigestCache.cached(normalized);
             synchronized (lock) {
                 if (!normalized.equals(verifiedArtifactPath)) {
                     verifiedArtifactPath = normalized;

@@ -5,7 +5,7 @@ import static dev.turboism.mapping.selector.ModelingSelectionSelectorContract.*;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.SelectorAdmission;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.cubism.modeling.ModelingBrush;
 import dev.turboism.sdk.cubism.modeling.ModelingTool;

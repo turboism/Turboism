@@ -1,8 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.memory;
 
 import dev.turboism.adapter.cubism.optimization.InstructionReplayBuffer;
-import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
-import dev.turboism.mapping.verification.BytecodeContractTable;
+import dev.turboism.adapter.cubism.weaving.SlotBridgeEmitter;
+import dev.turboism.mapping.verification.contract.BytecodeContractTable;
 import org.objectweb.asm.Handle;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;

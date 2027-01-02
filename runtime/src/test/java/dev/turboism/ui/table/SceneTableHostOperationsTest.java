@@ -3,8 +3,8 @@ package dev.turboism.ui.table;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.mapping.verification.HostArtifactDigest;
-import dev.turboism.mapping.verification.StaticSelector;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.StaticSelector;
 import dev.turboism.test.ui.SwingUiTest;
 import java.nio.file.Files;
 import java.nio.file.Path;

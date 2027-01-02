@@ -3,7 +3,7 @@ package dev.turboism.exportsettings.host;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import dev.turboism.mapping.verification.VerifiedAccessException;
+import dev.turboism.mapping.verification.resolver.VerifiedAccessException;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 

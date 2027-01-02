@@ -6,8 +6,8 @@ import static dev.turboism.adapter.cubism.editor.history.decoder.basicdata.Basic
 import dev.turboism.adapter.cubism.editor.history.decoder.basicdata.BasicDataFieldCatalog;
 import dev.turboism.adapter.cubism.editor.history.decoder.basicdata.BasicDataFieldSpec;
 import dev.turboism.adapter.cubism.editor.history.decoder.basicdata.BasicDataPostState;
-import dev.turboism.mapping.verification.StaticSelector;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.contract.StaticSelector;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;

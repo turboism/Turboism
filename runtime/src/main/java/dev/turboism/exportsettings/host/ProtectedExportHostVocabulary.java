@@ -2,7 +2,7 @@ package dev.turboism.exportsettings.host;
 
 /**
  * The exact {@code cubism.protected-export.*} alias vocabulary the protected-export host
- * surface resolves through {@link dev.turboism.mapping.verification.VerifiedMemberResolver}.
+ * surface resolves through {@link dev.turboism.mapping.verification.resolver.VerifiedMemberResolver}.
  *
  * <p>Keeping the literals in one constant-only class makes the reviewed evidence traceable:
  * the roster in {@link VerifiedProtectedExportHostOperations} composes these constants, and no

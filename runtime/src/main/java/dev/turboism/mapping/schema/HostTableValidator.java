@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import dev.turboism.compatibility.policy.CubismVersion;
 import dev.turboism.core.schema.AbstractJsonValidator;
 import dev.turboism.core.schema.SchemaValidationError;
-import dev.turboism.mapping.verification.HostClassNameRules;
+import dev.turboism.mapping.verification.contract.HostClassNameRules;
 import dev.turboism.runtime.json.RuntimeJson;
 import java.io.IOException;
 import java.io.InputStream;

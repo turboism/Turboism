@@ -8,11 +8,12 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.turboism.adapter.bytecode.AsmBytecodeTestSupport;
 import dev.turboism.bootstrap.policy.HookContributor;
-import dev.turboism.mapping.verification.HostArtifactDigest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import dev.turboism.mapping.verification.SliceDescriptor;
 import dev.turboism.mapping.verification.StaticSliceResolver21JarBridge;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.instrument.ClassDefinition;
@@ -166,7 +167,7 @@ final class ReviewedHookContributor21JarHarness {
         }
 
         static ReviewedRelease open(final String version, final Path jarPath, final Path repoRoot) throws IOException {
-            final HostArtifactDigest digest = HostArtifactDigest.cached(jarPath);
+            final HostArtifactDigest digest = HostArtifactDigestCache.cached(jarPath);
             final JarFile jarFile = new JarFile(jarPath.toFile());
             final URL jarUrl = jarPath.toUri().toURL();
             final URLClassLoader loader =

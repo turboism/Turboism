@@ -1,8 +1,8 @@
 package dev.turboism.adapter.cubism.command;
 
-import dev.turboism.mapping.verification.VerifiedAccessException;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
-import dev.turboism.mapping.verification.VerifiedMethodCallSite;
+import dev.turboism.mapping.verification.resolver.VerifiedAccessException;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMethodCallSite;
 
 /** Prebound app-controller instance selector routing for {@link GeneratedCommandCallSites}. */
 final class CommandAppInstanceRouting {

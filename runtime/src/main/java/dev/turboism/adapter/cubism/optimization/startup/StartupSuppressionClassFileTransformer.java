@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.startup;
 
-import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
-import dev.turboism.adapter.cubism.optimization.TransformOutcome;
+import dev.turboism.adapter.cubism.weaving.TargetedClassFileTransformer;
+import dev.turboism.adapter.cubism.weaving.TransformOutcome;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.core.reflect.CodeSources;
 import dev.turboism.core.runtime.work.FatalErrors;

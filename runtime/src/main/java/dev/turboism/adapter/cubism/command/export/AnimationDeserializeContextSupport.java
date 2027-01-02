@@ -1,9 +1,9 @@
 package dev.turboism.adapter.cubism.command.export;
 
-import dev.turboism.mapping.verification.VerifiedConstructorCallSite;
-import dev.turboism.mapping.verification.VerifiedFieldHandle;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
-import dev.turboism.mapping.verification.VerifiedMethodCallSite;
+import dev.turboism.mapping.verification.resolver.VerifiedConstructorCallSite;
+import dev.turboism.mapping.verification.resolver.VerifiedFieldHandle;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMethodCallSite;
 import dev.turboism.sdk.cubism.command.EditorSceneImportOptions;
 import java.io.ByteArrayInputStream;
 import java.io.File;

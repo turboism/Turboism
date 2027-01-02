@@ -1,9 +1,9 @@
 package dev.turboism.bootstrap.installer.warp;
 
-import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.warpgrid.WarpGridInterpolationBridge;
 import dev.turboism.adapter.cubism.optimization.warpgrid.WarpGridInterpolationTarget;
 import dev.turboism.adapter.cubism.optimization.warpgrid.WarpGridInterpolationTransformer;
+import dev.turboism.adapter.cubism.weaving.ReviewedHostContract;
 import dev.turboism.bootstrap.installer.VerifiedHookInstaller;
 import dev.turboism.bootstrap.weave.Admission;
 import dev.turboism.bootstrap.weave.BridgeLayer;

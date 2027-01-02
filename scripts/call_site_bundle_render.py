@@ -117,14 +117,14 @@ def render_bundle_java_source(
         used_types.add(kind_specs[kind_name].java_type)
 
     imports = [
-        "dev.turboism.mapping.verification.VerifiedCallSiteBundle",
-        "dev.turboism.mapping.verification.VerifiedMemberResolver",
+        "dev.turboism.mapping.verification.resolver.VerifiedCallSiteBundle",
+        "dev.turboism.mapping.verification.resolver.VerifiedMemberResolver",
         "java.util.Objects",
     ]
     if needs_require:
-        imports.append("dev.turboism.mapping.verification.VerifiedAccessException")
+        imports.append("dev.turboism.mapping.verification.resolver.VerifiedAccessException")
     for java_type in sorted(used_types):
-        imports.append(f"dev.turboism.mapping.verification.{java_type}")
+        imports.append(f"dev.turboism.mapping.verification.resolver.{java_type}")
     for _, child in resolved_sub_tables:
         imports.append(child.qualified_class_name)
     imports = sorted(set(imports))

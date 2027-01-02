@@ -1,6 +1,5 @@
 package dev.turboism.bootstrap.installer.lifecycle;
 
-import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.animation.AnimationAccelerationTarget;
 import dev.turboism.adapter.cubism.optimization.animation.AnimationAccelerationTransformer;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
@@ -8,6 +7,7 @@ import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingTarget;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingTransformer;
 import dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessTarget;
 import dev.turboism.adapter.cubism.optimization.drag.EditDragResponsivenessTransformer;
+import dev.turboism.adapter.cubism.weaving.ReviewedHostContract;
 import dev.turboism.bootstrap.policy.HookContributor;
 import dev.turboism.bootstrap.weave.Admission;
 import dev.turboism.bootstrap.weave.BridgeLayer;

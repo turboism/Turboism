@@ -8,9 +8,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.turboism.adapter.host.HostInstanceDescriptor;
 import dev.turboism.adapter.host.HostSession;
 import dev.turboism.mapping.verification.ClipMaskVerificationManifest;
-import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ProjectWorkspaceVerificationManifest;
-import dev.turboism.mapping.verification.SliceContract;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.SliceContract;
 import java.io.InputStream;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -183,9 +183,9 @@ class VerifiedRuntimeHostAdaptersFactoryTest {
 
         final java.util.concurrent.atomic.AtomicInteger projectBuilds = new java.util.concurrent.atomic.AtomicInteger();
         final java.util.concurrent.atomic.AtomicInteger panelBuilds = new java.util.concurrent.atomic.AtomicInteger();
-        final dev.turboism.mapping.verification.SliceResolverFactory countingProject = countingFactory(
+        final dev.turboism.mapping.verification.resolver.SliceResolverFactory countingProject = countingFactory(
                 dev.turboism.mapping.verification.SliceRegistry.PROJECT_WORKSPACE.resolverFactory(), projectBuilds);
-        final dev.turboism.mapping.verification.SliceResolverFactory countingPanel = countingFactory(
+        final dev.turboism.mapping.verification.resolver.SliceResolverFactory countingPanel = countingFactory(
                 dev.turboism.mapping.verification.SliceRegistry.EMBEDDED_PANEL.resolverFactory(), panelBuilds);
         final VerifiedRuntimeHostAdaptersFactory factory = new VerifiedRuntimeHostAdaptersFactory(
                 countingProject,
@@ -201,7 +201,7 @@ class VerifiedRuntimeHostAdaptersFactoryTest {
 
         projectBuilds.set(0);
         panelBuilds.set(0);
-        final dev.turboism.mapping.verification.VerifiedMemberResolver prebuiltPanel =
+        final dev.turboism.mapping.verification.resolver.VerifiedMemberResolver prebuiltPanel =
                 dev.turboism.mapping.verification.SliceRegistry.EMBEDDED_PANEL
                         .resolverFactory()
                         .createCompatible(panelRecord, artifact, loader, panelContract);
@@ -210,12 +210,12 @@ class VerifiedRuntimeHostAdaptersFactoryTest {
         assertEquals(0, panelBuilds.get(), "embeddedPanel factory must not run when a prebuilt resolver is provided");
     }
 
-    private static dev.turboism.mapping.verification.SliceResolverFactory countingFactory(
-            final dev.turboism.mapping.verification.SliceResolverFactory delegate,
+    private static dev.turboism.mapping.verification.resolver.SliceResolverFactory countingFactory(
+            final dev.turboism.mapping.verification.resolver.SliceResolverFactory delegate,
             final java.util.concurrent.atomic.AtomicInteger counter) {
-        return new dev.turboism.mapping.verification.SliceResolverFactory() {
+        return new dev.turboism.mapping.verification.resolver.SliceResolverFactory() {
             @Override
-            public dev.turboism.mapping.verification.VerifiedMemberResolver create(
+            public dev.turboism.mapping.verification.resolver.VerifiedMemberResolver create(
                     final Path reviewedRecord, final Path verifiedArtifact, final ClassLoader hostClassLoader)
                     throws java.io.IOException {
                 counter.incrementAndGet();
@@ -223,7 +223,7 @@ class VerifiedRuntimeHostAdaptersFactoryTest {
             }
 
             @Override
-            public dev.turboism.mapping.verification.VerifiedMemberResolver createCompatible(
+            public dev.turboism.mapping.verification.resolver.VerifiedMemberResolver createCompatible(
                     final Path reviewedRecord,
                     final Path hostArtifact,
                     final ClassLoader hostClassLoader,
@@ -256,7 +256,8 @@ class VerifiedRuntimeHostAdaptersFactoryTest {
             final List<String> capabilityIds,
             final Set<String> aliases)
             throws Exception {
-        var fingerprint = dev.turboism.mapping.verification.HostArtifactFingerprint.from(cubismVersion, artifact);
+        var fingerprint =
+                dev.turboism.mapping.verification.contract.HostArtifactFingerprint.from(cubismVersion, artifact);
         String owner = Host.class.getName().replace('.', '/');
         Path record = Files.createTempFile("turboism-runtime-adapters", ".json");
         var capabilities = mapper.createArrayNode();

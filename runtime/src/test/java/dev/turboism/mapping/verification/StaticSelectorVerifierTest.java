@@ -5,6 +5,14 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.HostArtifactFingerprint;
+import dev.turboism.mapping.verification.contract.StaticSelector;
+import dev.turboism.mapping.verification.contract.StaticVerificationReport;
+import dev.turboism.mapping.verification.contract.StaticVerificationStatus;
+import dev.turboism.mapping.verification.contract.StructureVerificationReport;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
+import dev.turboism.mapping.verification.jar.StaticSelectorVerifier;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -338,8 +346,8 @@ class StaticSelectorVerifierTest {
         final java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(threads);
         try (StaticSelectorVerifier.AdmissionSession session = new StaticSelectorVerifier.AdmissionSession()) {
             final java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
-            final java.util.List<java.util.concurrent.Future<StaticSelectorVerifier.StructureVerificationReport>>
-                    futures = new java.util.ArrayList<>(threads);
+            final java.util.List<java.util.concurrent.Future<StructureVerificationReport>> futures =
+                    new java.util.ArrayList<>(threads);
             for (int i = 0; i < threads; i++) {
                 futures.add(pool.submit(() -> {
                     start.await();

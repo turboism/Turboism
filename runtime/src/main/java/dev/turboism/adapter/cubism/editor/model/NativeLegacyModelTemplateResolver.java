@@ -1,10 +1,10 @@
 package dev.turboism.adapter.cubism.editor.model;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.optionalHostSymbol;
+import static dev.turboism.mapping.verification.contract.ReviewedResourceTable.optionalHostSymbol;
 
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostTableHandleBinder;
+import dev.turboism.mapping.verification.resolver.HostTableHandleBinder;
 import java.io.File;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;

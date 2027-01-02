@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.modeling;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.cubism.modeling.ModelingSoloService;
 import dev.turboism.sdk.cubism.modeling.ModelingSoloState;

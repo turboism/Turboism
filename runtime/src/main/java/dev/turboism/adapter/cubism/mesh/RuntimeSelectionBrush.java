@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.mesh;
 
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.mesh.MeshBrush;
 import dev.turboism.sdk.cubism.mesh.MeshEditor;
 import dev.turboism.sdk.cubism.mesh.MeshTool;

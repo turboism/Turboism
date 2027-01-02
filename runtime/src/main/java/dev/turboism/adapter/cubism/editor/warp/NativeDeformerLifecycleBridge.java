@@ -8,7 +8,7 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.mapping.callsite.CallSiteScope;
 import dev.turboism.mapping.verification.DeformerLifecycleSliceLoader;
 import dev.turboism.mapping.verification.DeformerLifecycleVerificationManifest;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;

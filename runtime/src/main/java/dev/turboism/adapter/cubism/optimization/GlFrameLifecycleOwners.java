@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization;
 
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.adapter.cubism.weaving.TargetClassTable;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
 
 /**
  * Shared reviewed target-class lookup for the {@code uniform-location-lifecycle} frame and error

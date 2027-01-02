@@ -11,9 +11,9 @@ import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderRegist
 import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderRegistry.SwingUndoDecodeContext;
 import dev.turboism.adapter.cubism.editor.history.decoder.TestKotlinMutableProperty;
 import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
-import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.contract.StaticSelector;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;

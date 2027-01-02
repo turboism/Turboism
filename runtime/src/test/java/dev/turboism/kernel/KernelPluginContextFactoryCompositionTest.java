@@ -18,8 +18,8 @@ import dev.turboism.failure.RuntimeFailureCollector;
 import dev.turboism.hostread.SharedAsyncHostReadLane;
 import dev.turboism.kernel.context.CorePluginContext;
 import dev.turboism.kernel.wiring.KernelPluginContextFactory;
-import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
+import dev.turboism.mapping.verification.contract.StaticSelector;
 import dev.turboism.sdk.cubism.ArtMeshSnapshot;
 import dev.turboism.sdk.cubism.CubismEditorApiUnavailableException;
 import dev.turboism.sdk.cubism.DeformerSnapshot;
@@ -328,7 +328,7 @@ class KernelPluginContextFactoryCompositionTest {
                 "option-1", "label.key", (selected, documentId, modelId) -> ExportSettingsDecision.proceedUnchanged());
     }
 
-    private static dev.turboism.mapping.verification.VerifiedMemberResolver exportSettingsResolver() {
+    private static dev.turboism.mapping.verification.resolver.VerifiedMemberResolver exportSettingsResolver() {
         // This synthetic version-only resolver drives the existing host-version gate; it does not
         // attest native selectors or make this inert registry host-ready.
         return TestVerifiedResolvers.create(
@@ -339,7 +339,7 @@ class KernelPluginContextFactoryCompositionTest {
                 KernelPluginContextFactoryCompositionTest.class.getClassLoader());
     }
 
-    private static dev.turboism.mapping.verification.VerifiedMemberResolver selectionResolver() {
+    private static dev.turboism.mapping.verification.resolver.VerifiedMemberResolver selectionResolver() {
         final String owner = SelectionHost.class.getName().replace('.', '/');
         final String self = "()L" + owner + ";";
         final var methods = new java.util.ArrayList<StaticSelector>();

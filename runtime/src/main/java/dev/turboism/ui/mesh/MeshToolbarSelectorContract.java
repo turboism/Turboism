@@ -1,6 +1,6 @@
 package dev.turboism.ui.mesh;
 
-import dev.turboism.mapping.verification.ReviewedResourceTable;
+import dev.turboism.mapping.verification.contract.ReviewedResourceTable;
 import java.util.Set;
 
 /** Exact-version selector admission contract for ui.mesh-toolbar.contribute. */

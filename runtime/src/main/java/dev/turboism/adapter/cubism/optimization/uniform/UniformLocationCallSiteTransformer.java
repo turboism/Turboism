@@ -1,11 +1,11 @@
 package dev.turboism.adapter.cubism.optimization.uniform;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.OptimizationRenderHostNames;
-import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
-import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.adapter.cubism.weaving.HostClassWriters;
+import dev.turboism.adapter.cubism.weaving.ReviewedMethodShape;
+import dev.turboism.adapter.cubism.weaving.SlotBridgeEmitter;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;

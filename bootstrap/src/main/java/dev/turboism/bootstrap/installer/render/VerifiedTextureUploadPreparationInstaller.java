@@ -1,11 +1,11 @@
 package dev.turboism.bootstrap.installer.render;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+import static dev.turboism.mapping.verification.contract.ReviewedResourceTable.hostSymbol;
 
-import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.image.TextureUploadPreparationBridge;
 import dev.turboism.adapter.cubism.optimization.image.TextureUploadPreparationTarget;
 import dev.turboism.adapter.cubism.optimization.image.TextureUploadPreparationTransformer;
+import dev.turboism.adapter.cubism.weaving.ReviewedHostContract;
 import dev.turboism.bootstrap.installer.VerifiedHookInstaller;
 import dev.turboism.bootstrap.weave.Admission;
 import dev.turboism.bootstrap.weave.BridgeLayer;

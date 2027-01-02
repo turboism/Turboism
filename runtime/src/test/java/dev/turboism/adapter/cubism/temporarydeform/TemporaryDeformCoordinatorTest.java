@@ -9,9 +9,9 @@ import dev.turboism.core.event.PluginEventBus;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.mapping.selector.ModelingSelectionSelectorContract;
 import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
-import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.contract.StaticSelector;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.permissions.CubismPermissionGate;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.cubism.event.TemporaryDeformLifecycleEvent;
@@ -684,7 +684,7 @@ class TemporaryDeformCoordinatorTest {
         final String packInternal = "com/live2d/cubism/pack/CECompletePack";
         final String appInternal = "dev/turboism/test/FakeTempDeformHostApp";
         final String actionPackHelper =
-                dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol("managerActionPackHelper");
+                dev.turboism.mapping.verification.contract.ReviewedResourceTable.hostSymbol("managerActionPackHelper");
 
         final org.objectweb.asm.ClassWriter packCw = new org.objectweb.asm.ClassWriter(
                 org.objectweb.asm.ClassWriter.COMPUTE_FRAMES | org.objectweb.asm.ClassWriter.COMPUTE_MAXS);

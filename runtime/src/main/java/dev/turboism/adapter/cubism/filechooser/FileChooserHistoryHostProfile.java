@@ -1,11 +1,11 @@
 package dev.turboism.adapter.cubism.filechooser;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+import static dev.turboism.mapping.verification.contract.ReviewedResourceTable.hostSymbol;
 
-import dev.turboism.adapter.cubism.optimization.TargetClassTable;
+import dev.turboism.adapter.cubism.weaving.TargetClassTable;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.FileChooserHistoryVerificationManifest;
-import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;

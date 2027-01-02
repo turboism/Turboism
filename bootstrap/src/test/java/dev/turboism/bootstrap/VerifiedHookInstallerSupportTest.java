@@ -283,8 +283,8 @@ class VerifiedHookInstallerSupportTest {
                 new dev.turboism.config.RuntimeStartupConfig(false, false, false, false),
                 Runtime.version().feature());
         final ClassFileTransformer noop = new ClassFileTransformer() {};
-        try (var session = dev.turboism.mapping.verification.ArtifactJarSession.open();
-                var handle = dev.turboism.mapping.verification.ArtifactJarSession.openJar(hostJar)) {
+        try (var session = dev.turboism.mapping.verification.jar.ArtifactJarSession.open();
+                var handle = dev.turboism.mapping.verification.jar.ArtifactJarSession.openJar(hostJar)) {
             final WeaveSource source = new WeaveSource("zero-copy-test", context, handle.jar());
             HookInstallCostProbe.begin();
 

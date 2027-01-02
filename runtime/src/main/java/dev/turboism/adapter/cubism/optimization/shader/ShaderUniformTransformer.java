@@ -1,15 +1,16 @@
 package dev.turboism.adapter.cubism.optimization.shader;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.InstructionReplayBuffer;
 import dev.turboism.adapter.cubism.optimization.OptimizationRenderHostNames;
-import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
-import dev.turboism.adapter.cubism.optimization.TargetClassTable;
-import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
+import dev.turboism.adapter.cubism.weaving.HostClassWriters;
+import dev.turboism.adapter.cubism.weaving.ReviewedMethodShape;
+import dev.turboism.adapter.cubism.weaving.TargetClassTable;
+import dev.turboism.adapter.cubism.weaving.TargetedClassFileTransformer;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostArtifactDigest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
 import java.util.ArrayList;
@@ -270,8 +271,8 @@ public final class ShaderUniformTransformer implements TargetedClassFileTransfor
             return null;
         }
         try {
-            Path artifactPath = Path.of(domain.getCodeSource().getLocation().toURI());
-            HostArtifactDigest artifact = HostArtifactDigest.cached(artifactPath);
+            HostArtifactDigest artifact = HostArtifactDigestCache.cached(
+                    Path.of(domain.getCodeSource().getLocation().toURI()));
             if (!admits(artifact)) {
                 report("DECLINED_ARTIFACT_HASH");
                 return null;
@@ -280,10 +281,8 @@ public final class ShaderUniformTransformer implements TargetedClassFileTransfor
             patched = true;
             markPatched(loader, OWNER);
             NativeShaderUniformBridge.patched(true);
-            report("PATCHED_"
-                    + ReviewedHostArtifacts.cubismVersionOf(artifact)
-                            .orElseThrow()
-                            .replace(".", ""));
+            String version = ReviewedHostArtifacts.cubismVersionOf(artifact).orElseThrow();
+            report("PATCHED_" + version.replace(".", ""));
             return result;
         } catch (Exception | LinkageError rejected) {
             report("DECLINED_SHAPE_OR_SOURCE");

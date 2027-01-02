@@ -3,6 +3,7 @@ package dev.turboism.mapping.verification;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.mapping.verification.contract.HostBindingTable;
 import org.junit.jupiter.api.Test;
 
 /**

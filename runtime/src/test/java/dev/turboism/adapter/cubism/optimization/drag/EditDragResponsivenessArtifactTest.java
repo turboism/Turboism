@@ -10,9 +10,10 @@ import dev.turboism.adapter.cubism.optimization.HostArtifactTestLoader;
 import dev.turboism.adapter.cubism.optimization.inputpath.InputPathElisionTarget;
 import dev.turboism.adapter.cubism.optimization.inputpath.InputPathElisionTransformer;
 import dev.turboism.adapter.cubism.optimization.warpdeform.WarpDeformEditTarget;
-import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -60,7 +61,7 @@ final class EditDragResponsivenessArtifactTest {
         int verifiedCount = 0;
 
         for (final Path jarPath : jars) {
-            final HostArtifactDigest digest = HostArtifactDigest.cached(jarPath);
+            final HostArtifactDigest digest = HostArtifactDigestCache.cached(jarPath);
             final EditDragResponsivenessTarget contract =
                     EditDragResponsivenessTarget.of(digest).orElse(null);
             if (contract == null) {

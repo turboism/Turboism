@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.workspace;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.CanvasHintSnapshot;
 import java.util.LinkedHashSet;
 import java.util.List;

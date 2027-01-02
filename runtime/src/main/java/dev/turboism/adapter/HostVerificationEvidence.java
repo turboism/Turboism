@@ -1,6 +1,6 @@
 package dev.turboism.adapter;
 
-import dev.turboism.mapping.verification.SliceContract;
+import dev.turboism.mapping.verification.contract.SliceContract;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;

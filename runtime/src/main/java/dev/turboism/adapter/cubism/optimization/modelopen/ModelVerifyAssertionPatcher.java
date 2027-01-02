@@ -9,8 +9,8 @@ import static org.objectweb.asm.Opcodes.INVOKESTATIC;
 import static org.objectweb.asm.Opcodes.ISTORE;
 import static org.objectweb.asm.Opcodes.POP2;
 
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
-import dev.turboism.mapping.verification.BytecodeContractTable;
+import dev.turboism.adapter.cubism.weaving.HostClassWriters;
+import dev.turboism.mapping.verification.contract.BytecodeContractTable;
 import java.util.BitSet;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;

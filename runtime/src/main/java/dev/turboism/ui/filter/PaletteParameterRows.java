@@ -2,7 +2,7 @@ package dev.turboism.ui.filter;
 
 import dev.turboism.mapping.callsite.CallSiteScope;
 import dev.turboism.mapping.profile.CubismPaletteHostProfile;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import java.awt.Component;
 import java.awt.Container;
 import java.util.ArrayList;

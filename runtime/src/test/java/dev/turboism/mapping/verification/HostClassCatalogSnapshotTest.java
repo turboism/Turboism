@@ -11,6 +11,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import dev.turboism.core.io.Sha256;
 import dev.turboism.internal.HostTableVersions;
+import dev.turboism.mapping.verification.contract.ReviewedResourceTable;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;

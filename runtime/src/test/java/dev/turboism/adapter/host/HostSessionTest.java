@@ -17,7 +17,7 @@ import dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator;
 import dev.turboism.adapter.cubism.optimization.paramrow.ParameterRowRepaintArtifactTest;
 import dev.turboism.adapter.cubism.workspace.ProjectWorkspaceAdapter;
 import dev.turboism.diagnostics.AdapterResult;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.cubism.ClipMaskSnapshot;
 import dev.turboism.sdk.cubism.DocumentKind;

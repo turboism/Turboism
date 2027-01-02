@@ -7,7 +7,7 @@ import dev.turboism.adapter.cubism.editor.warp.EditorDeformerKeyformSupport.Coor
 import dev.turboism.adapter.cubism.editor.warp.EditorDeformerKeyformSupport.DeformerKeyformCodec;
 import dev.turboism.adapter.cubism.editor.warp.EditorDeformerKeyformSupport.Form;
 import dev.turboism.adapter.cubism.editor.warp.EditorDeformerKeyformSupport.KeyformEdit;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorWarpAuthoringSelectorContract;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.Color;

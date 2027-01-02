@@ -11,9 +11,9 @@ import dev.turboism.adapter.cubism.textureatlas.TextureAtlasDataModelCapture;
 import dev.turboism.adapter.cubism.textureatlas.VerifiedTextureAtlasLayoutProvider;
 import dev.turboism.adapter.cubism.textureatlas.VerifiedTextureAtlasSelectorContract;
 import dev.turboism.mapping.verification.EditorModelVerificationManifest;
-import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.contract.StaticSelector;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
@@ -29,7 +29,7 @@ class VerifiedHostAdapterConnectorTextureAtlasTest {
                 EditorModelVerificationManifest.RECORD_5_3_02.cubismVersion(),
                 EditorModelVerificationManifest.ADAPTER_SLICE_ID,
                 Set.of("cubism.editor-model.read"),
-                List.of(dev.turboism.mapping.verification.StaticSelector.classSelector(
+                List.of(dev.turboism.mapping.verification.contract.StaticSelector.classSelector(
                         "fixture.class", getClass().getName().replace('.', '/'))),
                 getClass().getClassLoader());
         final VerifiedHostAdapterConnector connector = VerifiedHostAdapterConnector.builder()

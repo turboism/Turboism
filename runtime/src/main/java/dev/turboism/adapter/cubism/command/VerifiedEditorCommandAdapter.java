@@ -6,7 +6,7 @@ import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleE
 import dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents;
 import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLifecycleEvents;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorDeformerValidationResult;

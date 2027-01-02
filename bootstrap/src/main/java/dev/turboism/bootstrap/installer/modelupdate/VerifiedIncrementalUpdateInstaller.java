@@ -1,12 +1,12 @@
 package dev.turboism.bootstrap.installer.modelupdate;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+import static dev.turboism.mapping.verification.contract.ReviewedResourceTable.hostSymbol;
 
-import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
-import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.modelupdate.incremental.IncrementalUpdateBridge;
 import dev.turboism.adapter.cubism.optimization.modelupdate.incremental.IncrementalUpdateTarget;
 import dev.turboism.adapter.cubism.optimization.modelupdate.incremental.IncrementalUpdateTransformer;
+import dev.turboism.adapter.cubism.weaving.ReviewedHostContract;
+import dev.turboism.adapter.cubism.weaving.ReviewedMethodShape;
 import dev.turboism.bootstrap.installer.VerifiedHookInstaller;
 import dev.turboism.bootstrap.weave.Admission;
 import dev.turboism.bootstrap.weave.BridgeLayer;

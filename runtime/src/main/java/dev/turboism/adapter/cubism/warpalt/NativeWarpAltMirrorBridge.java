@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.warpalt;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbolValues;
+import static dev.turboism.mapping.verification.contract.ReviewedResourceTable.hostSymbol;
+import static dev.turboism.mapping.verification.contract.ReviewedResourceTable.hostSymbolValues;
 
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.ReflectCaches;

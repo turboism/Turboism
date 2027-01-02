@@ -6,9 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.contract.StaticSelector;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorCanvasSettingsRequest;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorExternalAppSettingsRequest;
@@ -76,7 +76,8 @@ class VerifiedTypedEditorCommandAdapterTest {
 
     @Test
     void canvasSettingRebuildsInstancesOnEveryReviewedGeneration() {
-        for (String version : dev.turboism.mapping.verification.ReviewedHostArtifacts.reviewedCubismVersions()) {
+        for (String version :
+                dev.turboism.mapping.verification.contract.ReviewedHostArtifacts.reviewedCubismVersions()) {
             FakeHost host = new FakeHost();
             var adapter = new VerifiedEditorCommandAdapter(host.resolver(version));
             assertEquals(

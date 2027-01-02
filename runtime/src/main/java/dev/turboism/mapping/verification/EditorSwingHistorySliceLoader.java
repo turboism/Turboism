@@ -1,5 +1,7 @@
 package dev.turboism.mapping.verification;
 
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedSliceLoaderSupport;
 import java.util.Optional;
 import java.util.Set;
 

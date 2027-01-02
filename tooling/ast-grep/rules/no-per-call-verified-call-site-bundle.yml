@@ -9,8 +9,8 @@ files:
   - core/*/src/main/java/**/*.java
   - plugins/*/src/main/java/**/*.java
 ignores:
-  - runtime/src/main/java/dev/turboism/mapping/verification/VerifiedCallSiteBundle.java
+  - runtime/src/main/java/dev/turboism/mapping/verification/resolver/VerifiedCallSiteBundle.java
 rule:
   any:
     - pattern: new VerifiedCallSiteBundle($$$)
-    - pattern: new dev.turboism.mapping.verification.VerifiedCallSiteBundle($$$)
+    - pattern: new dev.turboism.mapping.verification.resolver.VerifiedCallSiteBundle($$$)

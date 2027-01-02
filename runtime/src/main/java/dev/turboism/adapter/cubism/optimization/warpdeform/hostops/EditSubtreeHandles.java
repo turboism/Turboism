@@ -1,11 +1,11 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform.hostops;
 
-import dev.turboism.adapter.cubism.optimization.HashMix64;
 import dev.turboism.adapter.cubism.optimization.warpdeform.support.WarpDeformTargetTable;
+import dev.turboism.adapter.cubism.weaving.HashMix64;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostTableHandleBinder;
 import dev.turboism.mapping.verification.ModelUpdateTargetTable;
+import dev.turboism.mapping.verification.resolver.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.util.HashSet;

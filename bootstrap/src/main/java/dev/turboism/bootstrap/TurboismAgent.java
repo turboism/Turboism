@@ -19,7 +19,7 @@ import dev.turboism.bootstrap.weave.WeaveRetransform;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.kernel.KernelRuntime;
-import dev.turboism.mapping.verification.ArtifactJarSession;
+import dev.turboism.mapping.verification.jar.ArtifactJarSession;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;

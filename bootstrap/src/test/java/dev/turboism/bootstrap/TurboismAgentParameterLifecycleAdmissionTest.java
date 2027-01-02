@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.bootstrap.contributor.lifecycle.ParameterHookContributor;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
 import org.junit.jupiter.api.Test;
 
 final class TurboismAgentParameterLifecycleAdmissionTest {

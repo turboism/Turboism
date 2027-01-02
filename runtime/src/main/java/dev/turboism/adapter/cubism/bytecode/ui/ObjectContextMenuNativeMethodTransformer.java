@@ -1,10 +1,10 @@
 package dev.turboism.adapter.cubism.bytecode.ui;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
-import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
-import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
+import dev.turboism.adapter.cubism.weaving.SlotBridgeEmitter;
+import dev.turboism.adapter.cubism.weaving.TargetedClassFileTransformer;
 import dev.turboism.internal.Requirements;
-import dev.turboism.mapping.verification.BytecodeContractTable;
+import dev.turboism.mapping.verification.contract.BytecodeContractTable;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry.Location;
 import java.security.ProtectionDomain;
 import java.util.Objects;

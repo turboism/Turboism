@@ -1,14 +1,14 @@
 package dev.turboism.adapter.cubism.temporarydeform;
 
 import static dev.turboism.mapping.selector.ModelingSelectionSelectorContract.*;
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+import static dev.turboism.mapping.verification.contract.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.SelectorAdmission;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.cubism.event.TemporaryDeformLifecycleEvent;

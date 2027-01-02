@@ -14,7 +14,7 @@ import dev.turboism.bootstrap.weave.AgentOptions;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.config.optimization.OptimizationCatalog;
 import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;

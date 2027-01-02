@@ -1,11 +1,11 @@
 package dev.turboism.bootstrap.installer.modelupdate;
 
 import dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator;
-import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
-import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.modelupdate.ModelUpdateSkipBridge;
 import dev.turboism.adapter.cubism.optimization.modelupdate.ModelUpdateSkipTarget;
 import dev.turboism.adapter.cubism.optimization.modelupdate.ModelUpdateSkipTransformer;
+import dev.turboism.adapter.cubism.weaving.ReviewedHostContract;
+import dev.turboism.adapter.cubism.weaving.ReviewedMethodShape;
 import dev.turboism.bootstrap.installer.VerifiedHookInstaller;
 import dev.turboism.bootstrap.policy.HookEnvironment;
 import dev.turboism.bootstrap.weave.Admission;

@@ -8,7 +8,7 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransaction
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.adapter.cubism.editor.transaction.EditorUndoContribution;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorArtPathAuthoringSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtPathSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorHistoryReadSelectorContract;
@@ -837,7 +837,7 @@ abstract class EditorObjectHierarchyLowLevelSupport {
     }
 
     void setObjectId(final Object source, final String family, final String id) {
-        final dev.turboism.mapping.verification.VerifiedConstructorCallSite idConstructor;
+        final dev.turboism.mapping.verification.resolver.VerifiedConstructorCallSite idConstructor;
         final String setterAlias;
         switch (family) {
             case "Part" -> {

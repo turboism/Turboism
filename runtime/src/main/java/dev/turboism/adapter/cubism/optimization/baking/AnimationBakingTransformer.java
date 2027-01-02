@@ -1,13 +1,13 @@
 package dev.turboism.adapter.cubism.optimization.baking;
 
 import dev.turboism.adapter.cubism.optimization.DynamicLocalAllocator;
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
-import dev.turboism.adapter.cubism.optimization.ModuleClassFileTransformer;
-import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
-import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.adapter.cubism.weaving.HostClassWriters;
+import dev.turboism.adapter.cubism.weaving.ModuleClassFileTransformer;
+import dev.turboism.adapter.cubism.weaving.ReviewedMethodShape;
+import dev.turboism.adapter.cubism.weaving.SlotBridgeEmitter;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.BytecodeContractTable;
+import dev.turboism.mapping.verification.contract.BytecodeContractTable;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
 import java.util.LinkedHashMap;

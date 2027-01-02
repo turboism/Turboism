@@ -570,6 +570,8 @@ def render_model_update_targets(root: Path) -> dict[str, str]:
                 raise GenerationError(f"{relative}: targets must consume generated rows")
     content = """package dev.turboism.mapping.verification;
 
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
 import java.util.List;
 
 /** Reviewed model-update declaration data; generated from verification-sources/model-update-targets.json. */
@@ -791,6 +793,8 @@ def checked_in_targets(root: Path) -> set[str]:
         return set()
     found = set()
     for path in sorted(base.rglob("*.java")):
+        if path.name == "package-info.java":
+            continue
         relative = path.relative_to(root / SOURCE_ROOT).as_posix()
         if (
             GENERATED_TARGETS.match(relative)

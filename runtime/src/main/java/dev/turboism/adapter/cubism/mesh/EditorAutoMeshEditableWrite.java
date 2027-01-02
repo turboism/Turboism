@@ -7,7 +7,7 @@ import dev.turboism.automesh.AutoMeshWriteRefusal;
 import dev.turboism.automesh.host.AutoMeshFunnel;
 import dev.turboism.automesh.host.AutoMeshResolvedTarget;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import java.util.ArrayList;
 import java.util.List;

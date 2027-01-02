@@ -1371,9 +1371,9 @@ class HookInstallPipelineTest {
                 new java.util.concurrent.atomic.AtomicBoolean();
         final java.util.List<String> prepareThreads = java.util.Collections.synchronizedList(new ArrayList<>());
 
-        final dev.turboism.adapter.cubism.optimization.BatchRetransform.Participant firstParticipant =
+        final dev.turboism.adapter.cubism.weaving.BatchRetransform.Participant firstParticipant =
                 parallelParticipant("p1", FirstTarget.class, overlap, sawConcurrency, prepareThreads);
-        final dev.turboism.adapter.cubism.optimization.BatchRetransform.Participant secondParticipant =
+        final dev.turboism.adapter.cubism.weaving.BatchRetransform.Participant secondParticipant =
                 parallelParticipant("p2", SecondTarget.class, overlap, sawConcurrency, prepareThreads);
 
         final HookContributor first = FakeContributor.deferring("first", events, DeferredWeave.of(firstParticipant));
@@ -1395,13 +1395,13 @@ class HookInstallPipelineTest {
                 "prepareReadOnly must precede prepareAndRegister: " + events);
     }
 
-    private dev.turboism.adapter.cubism.optimization.BatchRetransform.Participant parallelParticipant(
+    private dev.turboism.adapter.cubism.weaving.BatchRetransform.Participant parallelParticipant(
             final String id,
             final Class<?> target,
             final java.util.concurrent.CountDownLatch overlap,
             final java.util.concurrent.atomic.AtomicBoolean sawConcurrency,
             final List<String> prepareThreads) {
-        return new dev.turboism.adapter.cubism.optimization.BatchRetransform.Participant() {
+        return new dev.turboism.adapter.cubism.weaving.BatchRetransform.Participant() {
             @Override
             public Instrumentation instrumentation() {
                 return null;

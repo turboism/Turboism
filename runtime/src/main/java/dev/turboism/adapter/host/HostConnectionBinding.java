@@ -6,7 +6,7 @@ import dev.turboism.adapter.cubism.command.VerifiedEditorCommandAdapter;
 import dev.turboism.adapter.cubism.editor.EditorBackedCubismModelAccess;
 import dev.turboism.adapter.host.connect.HostEditorCommandLifecycleBinding;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.ui.contribution.EditorUiContributionProvider;
 import dev.turboism.ui.contribution.EditorUiProviderAdmission;

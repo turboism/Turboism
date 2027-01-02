@@ -511,7 +511,7 @@ final class TimelineTrackBindingSupport {
     static Object initializeSimpleTrack(
             final EditorTimelineAccessCore core,
             final Object sceneSource,
-            final dev.turboism.mapping.verification.VerifiedConstructorCallSite constructorCallSite,
+            final dev.turboism.mapping.verification.resolver.VerifiedConstructorCallSite constructorCallSite,
             final String trackName) {
         final Object track = constructorCallSite.construct();
         final Object trackGuid = core.handles().animation().newTrackGuidCreate().construct();

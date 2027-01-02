@@ -364,9 +364,9 @@ class BytecodeContractValidatorTest {
 
     @Test
     void validatesExpectedShapeSha256FormatOverridesAndConsistencyWithExpectedShape() throws Exception {
-        final String validDigest =
-                dev.turboism.mapping.verification.BytecodeContractTable.digestShape(List.of("access:1", "op:177"));
-        final String overrideDigest = dev.turboism.mapping.verification.BytecodeContractTable.digestShape(
+        final String validDigest = dev.turboism.mapping.verification.contract.BytecodeContractTable.digestShape(
+                List.of("access:1", "op:177"));
+        final String overrideDigest = dev.turboism.mapping.verification.contract.BytecodeContractTable.digestShape(
                 List.of("access:1", "op:4", "op:172"));
 
         final JsonNode validDigestOnly = MAPPER.readTree("""

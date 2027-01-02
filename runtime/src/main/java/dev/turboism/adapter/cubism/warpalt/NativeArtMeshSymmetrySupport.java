@@ -2,7 +2,7 @@ package dev.turboism.adapter.cubism.warpalt;
 
 import static dev.turboism.adapter.cubism.warpalt.NativeArtMeshSymmetryBridge.*;
 import static dev.turboism.adapter.cubism.warpalt.NativeArtMeshSymmetryHandles.*;
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+import static dev.turboism.mapping.verification.contract.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.adapter.cubism.mesh.MirrorAxisColors;
 import dev.turboism.adapter.cubism.mesh.MirrorAxisImage;

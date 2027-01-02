@@ -215,7 +215,7 @@ final class KernelShutdownOrchestrator {
             final LocalPluginRuntime.LoadReport loadReport,
             final boolean stopped,
             final boolean shutdownAttempted,
-            final dev.turboism.mapping.verification.CompatibilityResolution hostResolution) {
+            final dev.turboism.mapping.verification.compat.CompatibilityResolution hostResolution) {
         final LocalPluginRuntimeReportSnapshot snapshot = pluginRuntime.reportSnapshot();
         final java.util.Map<dev.turboism.kernel.report.KernelReportType, com.fasterxml.jackson.databind.node.ObjectNode>
                 reports = KernelReportSnapshotFactory.create(
@@ -261,7 +261,7 @@ final class KernelShutdownOrchestrator {
 
     static java.util.Set<String> disableEditorCapabilitiesRequiringHook(
             final HostRuntimeIngress hostIngress, final KernelLog log, final String hookId) {
-        final dev.turboism.mapping.verification.VerifiedMemberResolver resolver;
+        final dev.turboism.mapping.verification.resolver.VerifiedMemberResolver resolver;
         try {
             resolver = hostIngress.editorModelResolver();
         } catch (IllegalStateException unavailable) {
@@ -300,7 +300,7 @@ final class KernelShutdownOrchestrator {
             java.nio.file.Path home,
             java.nio.file.Path hostArtifact,
             java.nio.file.Path verificationRecord,
-            dev.turboism.mapping.verification.CompatibilityResolution hostResolution) {
+            dev.turboism.mapping.verification.compat.CompatibilityResolution hostResolution) {
         boolean writeOnce(
                 final LocalPluginRuntime pluginRuntime,
                 final LocalPluginRuntime.LoadReport loadReport,

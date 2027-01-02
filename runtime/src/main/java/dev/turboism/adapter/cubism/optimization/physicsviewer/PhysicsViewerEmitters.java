@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.physicsviewer;
 
-import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.adapter.cubism.weaving.SlotBridgeEmitter;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;

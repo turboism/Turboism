@@ -3,7 +3,7 @@ package dev.turboism.mapping.draft;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import dev.turboism.core.schema.diagnostic.DiagnosticReportValidator;
-import dev.turboism.mapping.verification.StaticVerificationRecordValidator;
+import dev.turboism.mapping.verification.contract.StaticVerificationRecordValidator;
 import java.io.IOException;
 import java.nio.channels.FileChannel;
 import java.nio.file.Files;

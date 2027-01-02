@@ -6,6 +6,13 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.turboism.mapping.verification.contract.HostArtifactFingerprint;
+import dev.turboism.mapping.verification.contract.StaticSelector;
+import dev.turboism.mapping.verification.contract.StaticVerificationRecordLoader;
+import dev.turboism.mapping.verification.jar.ArtifactJarSession;
+import dev.turboism.mapping.verification.jar.HostClassSourceAttestor;
+import dev.turboism.mapping.verification.resolver.SliceResolverFactory;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.net.URL;

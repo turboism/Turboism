@@ -7,7 +7,7 @@ import dev.turboism.adapter.cubism.editor.object.EditorKeyformSelectionSupport.C
 import dev.turboism.adapter.cubism.editor.object.EditorKeyformSelectionSupport.CoordinateView;
 import dev.turboism.adapter.cubism.editor.object.EditorKeyformSelectionSupport.Selection;
 import dev.turboism.adapter.cubism.editor.object.EditorKeyformWriteSupport.BatchGrid;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorGlueKeyformSelectorContract;
 import dev.turboism.sdk.cubism.model.GlueAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.GlueAuthoringSnapshot.Axis;

@@ -9,9 +9,9 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.contract.StaticSelector;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import java.awt.Component;
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
@@ -99,7 +99,8 @@ class NativeEditToggleInjectorTest {
      */
     @Test
     void aRecordWithoutTheCapabilityFailsClosedOnEveryReviewedVersion() {
-        for (final String version : dev.turboism.mapping.verification.ReviewedHostArtifacts.reviewedCubismVersions()) {
+        for (final String version :
+                dev.turboism.mapping.verification.contract.ReviewedHostArtifacts.reviewedCubismVersions()) {
             final VerifiedMemberResolver withoutCapability = TestVerifiedResolvers.create(
                     version,
                     "adapter.editor-model.readwrite",

@@ -2,7 +2,7 @@ package dev.turboism.adapter.host;
 
 import dev.turboism.adapter.HostVerificationEvidence;
 import dev.turboism.adapter.RuntimeHostAdapters;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import java.nio.file.Path;
 
 /**

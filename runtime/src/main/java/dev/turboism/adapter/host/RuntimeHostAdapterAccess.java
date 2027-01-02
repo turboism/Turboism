@@ -354,13 +354,14 @@ public sealed interface RuntimeHostAdapterAccess permits HostSession, SessionRun
      * @return the verified member resolver backing bounding-box overlays, or empty when the
      *     active connection cannot supply one
      */
-    java.util.Optional<dev.turboism.mapping.verification.VerifiedMemberResolver> boundingBoxOverlayResolver();
+    java.util.Optional<dev.turboism.mapping.verification.resolver.VerifiedMemberResolver> boundingBoxOverlayResolver();
 
     /**
      * @return the verified member resolver backing host canvas overlays, or empty when the
      *     active connection cannot supply one
      */
-    default java.util.Optional<dev.turboism.mapping.verification.VerifiedMemberResolver> canvasOverlayResolver() {
+    default java.util.Optional<dev.turboism.mapping.verification.resolver.VerifiedMemberResolver>
+            canvasOverlayResolver() {
         return java.util.Optional.empty();
     }
 
@@ -368,7 +369,8 @@ public sealed interface RuntimeHostAdapterAccess permits HostSession, SessionRun
      * @return the verified member resolver backing editor-model operations, or empty when no
      *     connection is active
      */
-    default java.util.Optional<dev.turboism.mapping.verification.VerifiedMemberResolver> editorModelResolverOptional() {
+    default java.util.Optional<dev.turboism.mapping.verification.resolver.VerifiedMemberResolver>
+            editorModelResolverOptional() {
         return java.util.Optional.empty();
     }
 
@@ -471,13 +473,13 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
     private final dev.turboism.ui.context.NativeObjectContextMenuBridge.Handler objectContextMenuHandler;
     private final dev.turboism.ui.context.NativeParameterPointContextMenuBridge.Handler parameterPointMenuHandler;
     private final dev.turboism.ui.panel.RuntimeDockMaintenanceCoordinator dockMaintenance;
-    private final java.util.Optional<dev.turboism.mapping.verification.VerifiedMemberResolver>
+    private final java.util.Optional<dev.turboism.mapping.verification.resolver.VerifiedMemberResolver>
             boundingBoxOverlayResolver;
     private final java.util.function.Supplier<
-                    java.util.Optional<dev.turboism.mapping.verification.VerifiedMemberResolver>>
+                    java.util.Optional<dev.turboism.mapping.verification.resolver.VerifiedMemberResolver>>
             canvasOverlayResolver;
     private final java.util.function.Supplier<
-                    java.util.Optional<dev.turboism.mapping.verification.VerifiedMemberResolver>>
+                    java.util.Optional<dev.turboism.mapping.verification.resolver.VerifiedMemberResolver>>
             editorModelResolver;
     private final AppearanceCoordinator appearanceCoordinator;
     private final dev.turboism.sdk.ui.table.SceneTableService sceneTable;
@@ -536,13 +538,13 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
             final dev.turboism.ui.context.NativeObjectContextMenuBridge.Handler objectContextMenuHandler,
             final dev.turboism.ui.context.NativeParameterPointContextMenuBridge.Handler parameterPointMenuHandler,
             final dev.turboism.ui.panel.RuntimeDockMaintenanceCoordinator dockMaintenance,
-            final java.util.Optional<dev.turboism.mapping.verification.VerifiedMemberResolver>
+            final java.util.Optional<dev.turboism.mapping.verification.resolver.VerifiedMemberResolver>
                     boundingBoxOverlayResolver,
             final java.util.function.Supplier<
-                            java.util.Optional<dev.turboism.mapping.verification.VerifiedMemberResolver>>
+                            java.util.Optional<dev.turboism.mapping.verification.resolver.VerifiedMemberResolver>>
                     canvasOverlayResolver,
             final java.util.function.Supplier<
-                            java.util.Optional<dev.turboism.mapping.verification.VerifiedMemberResolver>>
+                            java.util.Optional<dev.turboism.mapping.verification.resolver.VerifiedMemberResolver>>
                     editorModelResolver,
             final AppearanceCoordinator appearanceCoordinator,
             final dev.turboism.sdk.ui.table.SceneTableService sceneTable,
@@ -833,17 +835,20 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
     }
 
     @Override
-    public java.util.Optional<dev.turboism.mapping.verification.VerifiedMemberResolver> boundingBoxOverlayResolver() {
+    public java.util.Optional<dev.turboism.mapping.verification.resolver.VerifiedMemberResolver>
+            boundingBoxOverlayResolver() {
         return boundingBoxOverlayResolver;
     }
 
     @Override
-    public java.util.Optional<dev.turboism.mapping.verification.VerifiedMemberResolver> canvasOverlayResolver() {
+    public java.util.Optional<dev.turboism.mapping.verification.resolver.VerifiedMemberResolver>
+            canvasOverlayResolver() {
         return canvasOverlayResolver.get();
     }
 
     @Override
-    public java.util.Optional<dev.turboism.mapping.verification.VerifiedMemberResolver> editorModelResolverOptional() {
+    public java.util.Optional<dev.turboism.mapping.verification.resolver.VerifiedMemberResolver>
+            editorModelResolverOptional() {
         return editorModelResolver.get();
     }
 

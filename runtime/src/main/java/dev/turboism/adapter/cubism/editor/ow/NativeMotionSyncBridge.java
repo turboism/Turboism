@@ -6,7 +6,7 @@ import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorMotionSyncReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorMotionSyncWriteSelectorContract;
 import dev.turboism.runtime.exec.RuntimeThreads;

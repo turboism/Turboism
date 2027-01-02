@@ -1,7 +1,7 @@
 package dev.turboism.bootstrap.installer.modelupdate;
 
-import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.pair.ReinitPairElisionTransformer;
+import dev.turboism.adapter.cubism.weaving.ReviewedHostContract;
 import dev.turboism.bootstrap.installer.VerifiedHookInstaller;
 import dev.turboism.bootstrap.weave.Admission;
 import dev.turboism.bootstrap.weave.BridgeFactory;

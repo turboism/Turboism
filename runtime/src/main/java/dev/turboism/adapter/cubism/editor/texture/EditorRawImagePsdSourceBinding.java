@@ -2,7 +2,7 @@ package dev.turboism.adapter.cubism.editor.texture;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.object.*;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.id.RawImageId;
 import java.util.ArrayList;
 import java.util.HashSet;

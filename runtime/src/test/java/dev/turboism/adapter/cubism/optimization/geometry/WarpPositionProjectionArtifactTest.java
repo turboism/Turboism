@@ -3,10 +3,10 @@ package dev.turboism.adapter.cubism.optimization.geometry;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
-import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.adapter.cubism.weaving.ReviewedMethodShape;
 import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;

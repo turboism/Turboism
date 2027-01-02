@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.guide;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
 import org.junit.jupiter.api.Test;
 
 final class ModelingGuideHostProfileTest {

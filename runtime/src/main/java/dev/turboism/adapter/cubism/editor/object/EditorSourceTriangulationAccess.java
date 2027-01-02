@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.editor.object;
 
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorSourceTriangulationSelectorContract;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
 import dev.turboism.sdk.cubism.model.ArtMeshSourceTriangulation;

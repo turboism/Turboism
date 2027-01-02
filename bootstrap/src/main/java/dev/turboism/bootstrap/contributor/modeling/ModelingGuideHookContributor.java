@@ -1,11 +1,11 @@
 package dev.turboism.bootstrap.contributor.modeling;
 
 import dev.turboism.adapter.cubism.guide.ModelingGuideHostProfile;
-import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
+import dev.turboism.adapter.cubism.weaving.ReviewedHostContract;
 import dev.turboism.bootstrap.installer.modeling.VerifiedModelingGuideHookInstaller;
 import dev.turboism.bootstrap.policy.HookContributor;
 import dev.turboism.bootstrap.policy.HookEnvironment;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
 import java.nio.file.Path;
 
 /** Installs the exact native modeling-guide draw, snap and drag hook for reviewed hosts. */

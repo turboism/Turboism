@@ -1,10 +1,10 @@
 package dev.turboism.bootstrap.installer.ui;
 
-import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
-import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.inputpath.InputPathElisionBridge;
 import dev.turboism.adapter.cubism.optimization.inputpath.InputPathElisionTarget;
 import dev.turboism.adapter.cubism.optimization.inputpath.InputPathElisionTransformer;
+import dev.turboism.adapter.cubism.weaving.ReviewedHostContract;
+import dev.turboism.adapter.cubism.weaving.ReviewedMethodShape;
 import dev.turboism.bootstrap.policy.HookEnvironment;
 import dev.turboism.bootstrap.policy.NativeOptimizationPolicy;
 import dev.turboism.bootstrap.weave.Admission;
@@ -22,7 +22,7 @@ import dev.turboism.bootstrap.weave.WeaveSource;
 import dev.turboism.bootstrap.weave.WeaveSpec;
 import dev.turboism.bootstrap.weave.WeaveTarget;
 import dev.turboism.config.RuntimeStartupConfig;
-import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;

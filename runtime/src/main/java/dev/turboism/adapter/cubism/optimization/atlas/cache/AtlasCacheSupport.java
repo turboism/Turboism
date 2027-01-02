@@ -1,11 +1,11 @@
 package dev.turboism.adapter.cubism.optimization.atlas.cache;
 
-import dev.turboism.adapter.cubism.optimization.HashMix64;
 import dev.turboism.adapter.cubism.optimization.atlas.cache.AtlasCacheReuseDelegate.HostAccess;
 import dev.turboism.adapter.cubism.optimization.atlas.cache.AtlasCacheReuseDelegate.SideHandles;
+import dev.turboism.adapter.cubism.weaving.HashMix64;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostTableHandleBinder;
+import dev.turboism.mapping.verification.resolver.HostTableHandleBinder;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBuffer;
 import java.awt.image.DataBufferInt;

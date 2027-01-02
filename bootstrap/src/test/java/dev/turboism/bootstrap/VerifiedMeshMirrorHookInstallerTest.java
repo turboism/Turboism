@@ -21,7 +21,7 @@ import dev.turboism.bootstrap.pipeline.HookManifest;
 import dev.turboism.bootstrap.pipeline.KernelRuntimeLauncher;
 import dev.turboism.bootstrap.policy.OptimizationPlan;
 import dev.turboism.bootstrap.weave.AgentOptions;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
 import dev.turboism.sdk.cubism.mesh.MeshEditContributionSurface.MirrorAxisAngleControl;
 import dev.turboism.test.Stubs;
 import java.lang.instrument.Instrumentation;
@@ -402,7 +402,7 @@ final class VerifiedMeshMirrorHookInstallerTest {
                     List.class,
                     HookManifest.Parsed.class,
                     List.class,
-                    dev.turboism.mapping.verification.ArtifactJarSession.Handoff.class,
+                    dev.turboism.mapping.verification.jar.ArtifactJarSession.Handoff.class,
                     OptimizationPlan.class,
                     long.class);
             start.setAccessible(true);

@@ -14,7 +14,7 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.warp.EditorDeformerAndGlueReadViews;
 import dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents;
 import dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorParameterStructureSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorPartNameSelectorContract;
 import dev.turboism.sdk.cubism.clipmask.ClipMaskReplacement;

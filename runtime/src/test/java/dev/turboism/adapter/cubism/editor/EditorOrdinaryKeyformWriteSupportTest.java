@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import dev.turboism.adapter.cubism.editor.object.EditorObjectReadCore;
 import dev.turboism.adapter.cubism.editor.object.EditorOrdinaryKeyformWriteSupport;
 import dev.turboism.mapping.verification.*;
+import dev.turboism.mapping.verification.contract.*;
+import dev.turboism.mapping.verification.resolver.*;
 import dev.turboism.mapping.verification.selector.*;
 import dev.turboism.sdk.cubism.model.OrdinaryKeyformWriteSupport.Check;
 import dev.turboism.sdk.cubism.model.OrdinaryKeyformWriteSupport.Operation;

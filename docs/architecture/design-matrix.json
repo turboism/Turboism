@@ -1100,7 +1100,7 @@
     "relation": "AFFECTS",
     "evidenceStatus": "OBSERVED",
     "effectSummary": "VerifiedInstall bytecode weaves inject slot bridges and class transformations for native render and warp optimization hooks.",
-    "evidencePaths": [ "bootstrap/src/main/java/dev/turboism/bootstrap", "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/SlotBridgeEmitter.java" ]
+    "evidencePaths": [ "bootstrap/src/main/java/dev/turboism/bootstrap", "runtime/src/main/java/dev/turboism/adapter/cubism/weaving/SlotBridgeEmitter.java" ]
   }, {
     "frId": "FR17",
     "dpId": "DP2",
@@ -1108,7 +1108,7 @@
     "relation": "AFFECTS",
     "evidenceStatus": "OBSERVED",
     "effectSummary": "ReviewedHostContract and HostMemberVerifier gate every optimization bridge against exact-version verified host slices.",
-    "evidencePaths": [ "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/ReviewedHostContract.java", "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/HostMemberVerifier.java" ]
+    "evidencePaths": [ "runtime/src/main/java/dev/turboism/adapter/cubism/weaving/ReviewedHostContract.java", "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/HostMemberVerifier.java" ]
   }, {
     "frId": "FR17",
     "dpId": "DP4",

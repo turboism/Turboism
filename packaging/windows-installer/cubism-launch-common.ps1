@@ -162,7 +162,7 @@ function Get-CubismVersionFromArtifact {
     try {
         $info = [System.Diagnostics.ProcessStartInfo]::new()
         $info.FileName = $Java
-        $info.Arguments = '-cp "{0}" dev.turboism.mapping.verification.CubismHostProbeCli "{1}"' -f $agent, $ApplicationJar
+        $info.Arguments = '-cp "{0}" dev.turboism.mapping.verification.compat.CubismHostProbeCli "{1}"' -f $agent, $ApplicationJar
         $info.UseShellExecute = $false
         $info.CreateNoWindow = $true
         $info.RedirectStandardOutput = $true

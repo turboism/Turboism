@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.bytecode.externalapp;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.bytecode.TargetedClassFileTransformer;
 import dev.turboism.adapter.cubism.externalapp.ExternalAppCallbackHookTarget;
-import dev.turboism.mapping.verification.BytecodeContractTable;
+import dev.turboism.mapping.verification.contract.BytecodeContractTable;
 import java.net.URISyntaxException;
 import java.nio.file.Path;
 import java.security.CodeSource;

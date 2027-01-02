@@ -2,8 +2,8 @@ package dev.turboism.adapter.cubism.workspace;
 
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.MethodHandleCache;
-import dev.turboism.mapping.verification.ReviewedResourceTable;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.contract.ReviewedResourceTable;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.CubismFacade.ModelTabAction;
 import java.awt.EventQueue;
 import java.io.File;

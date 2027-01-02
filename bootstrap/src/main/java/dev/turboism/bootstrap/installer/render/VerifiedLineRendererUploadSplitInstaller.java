@@ -1,9 +1,9 @@
 package dev.turboism.bootstrap.installer.render;
 
-import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.lineupload.LineRendererUploadSplitBridge;
 import dev.turboism.adapter.cubism.optimization.lineupload.LineRendererUploadSplitTarget;
 import dev.turboism.adapter.cubism.optimization.lineupload.LineRendererUploadSplitTransformer;
+import dev.turboism.adapter.cubism.weaving.ReviewedHostContract;
 import dev.turboism.bootstrap.weave.Admission;
 import dev.turboism.bootstrap.weave.BridgeLayer;
 import dev.turboism.bootstrap.weave.InstallContext;

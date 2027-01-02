@@ -1,6 +1,8 @@
 package dev.turboism.adapter.cubism.optimization;
 
 import dev.turboism.adapter.bytecode.RuntimeTransformerLifecycle;
+import dev.turboism.adapter.cubism.weaving.LoadedClassIndex;
+import dev.turboism.adapter.cubism.weaving.TargetedClassFileTransformer;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;

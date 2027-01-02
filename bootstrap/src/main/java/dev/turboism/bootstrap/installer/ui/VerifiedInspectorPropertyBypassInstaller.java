@@ -15,8 +15,8 @@ import dev.turboism.bootstrap.weave.WeavePlan;
 import dev.turboism.bootstrap.weave.WeaveSource;
 import dev.turboism.bootstrap.weave.WeaveSpec;
 import dev.turboism.bootstrap.weave.WeaveTarget;
-import dev.turboism.mapping.verification.HostArtifactDigest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -105,14 +105,14 @@ public final class VerifiedInspectorPropertyBypassInstaller implements AutoClose
      *     seam this hook rewrites
      */
     private static Optional<String> resolve(final Path artifact) throws Exception {
-        final String version = ReviewedHostArtifacts.cubismVersionOf(HostArtifactDigest.cached(artifact))
+        final String version = ReviewedHostArtifacts.cubismVersionOf(HostArtifactDigestCache.cached(artifact))
                 .orElse("");
         if (!InspectorPropertyBypassTarget.supports(version)) return Optional.empty();
         return verifySeamsPresent(artifact, version);
     }
 
     private static Optional<String> verifySeamsPresent(final Path artifact, final String version) throws Exception {
-        try (var jarHandle = dev.turboism.mapping.verification.ArtifactJarSession.openJar(artifact)) {
+        try (var jarHandle = dev.turboism.mapping.verification.jar.ArtifactJarSession.openJar(artifact)) {
             final JarFile jar = jarHandle.jar();
             for (final InspectorPropertyBypassTarget.Seam seam : InspectorPropertyBypassTarget.SEAMS) {
                 if (jar.getJarEntry(seam.owner() + ".class") == null) return Optional.empty();

@@ -1,7 +1,7 @@
 package dev.turboism.ui.filter;
 
-import dev.turboism.mapping.verification.StaticSelector;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.contract.StaticSelector;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import java.util.Objects;
 import java.util.Optional;
 

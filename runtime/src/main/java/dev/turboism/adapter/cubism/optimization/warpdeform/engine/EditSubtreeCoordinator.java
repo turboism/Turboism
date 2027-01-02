@@ -1,12 +1,12 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform.engine;
 
 import dev.turboism.adapter.cubism.optimization.ExternalMutationVersion;
-import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.adapter.cubism.optimization.warpdeform.engine.EditSubtreeWorkspace.FrameWorkspace;
 import dev.turboism.adapter.cubism.optimization.warpdeform.engine.EditSubtreeWorkspace.MorphScratch;
 import dev.turboism.adapter.cubism.optimization.warpdeform.hostops.EditSubtreeHandles;
 import dev.turboism.adapter.cubism.optimization.warpdeform.hostops.HostOps;
 import dev.turboism.adapter.cubism.optimization.warpdeform.support.SubtreeParallelExecutor;
+import dev.turboism.adapter.cubism.weaving.WeakIdentityMap;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.ref.WeakReference;
 import java.util.IdentityHashMap;

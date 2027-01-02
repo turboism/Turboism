@@ -9,7 +9,7 @@ import dev.turboism.bootstrap.weave.LoadedClassIndex;
 import dev.turboism.bootstrap.weave.VerifiedHookInstallerSupport;
 import dev.turboism.bootstrap.weave.VerifiedInstall;
 import dev.turboism.bootstrap.weave.WeaveSpec;
-import dev.turboism.mapping.verification.StaticSelector;
+import dev.turboism.mapping.verification.contract.StaticSelector;
 import dev.turboism.sdk.plugin.Registration;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;

@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.archive;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import dev.turboism.adapter.cubism.optimization.TargetClassTable;
+import dev.turboism.adapter.cubism.weaving.TargetClassTable;
 import dev.turboism.core.archive.ArchivePathPolicy;
 import dev.turboism.core.archive.ArchivePaths;
 import dev.turboism.core.archive.ArchiveStructureException;

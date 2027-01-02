@@ -1,5 +1,7 @@
 package dev.turboism.mapping.verification;
 
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
+import dev.turboism.mapping.verification.resolver.SliceResolverFactory;
 import dev.turboism.mapping.verification.selector.CorePublicApiSelectorContract;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -173,7 +175,7 @@ public final class SliceRegistry {
      * @throws IOException if the artifact cannot be read
      */
     public static String corePublicApiProfileForArtifact(final Path artifact) throws IOException {
-        return CorePublicApiVerificationManifest.profileFor(HostArtifactDigest.cached(artifact));
+        return CorePublicApiVerificationManifest.profileFor(HostArtifactDigestCache.cached(artifact));
     }
 
     /**

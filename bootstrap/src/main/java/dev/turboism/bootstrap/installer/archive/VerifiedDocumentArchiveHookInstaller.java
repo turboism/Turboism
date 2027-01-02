@@ -8,7 +8,8 @@ import dev.turboism.bootstrap.weave.LoadedClassIndex;
 import dev.turboism.bootstrap.weave.VerifiedHookInstallerSupport;
 import dev.turboism.bootstrap.weave.VerifiedInstall;
 import dev.turboism.bootstrap.weave.WeaveSpec;
-import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.io.IOException;
 import java.lang.instrument.Instrumentation;
@@ -111,7 +112,7 @@ public final class VerifiedDocumentArchiveHookInstaller implements AutoCloseable
 
     private static DocumentArchiveHostProfile resolveProfileForExactArtifact(final Path hostArtifact)
             throws IOException {
-        final HostArtifactDigest digest = HostArtifactDigest.cached(hostArtifact);
+        final HostArtifactDigest digest = HostArtifactDigestCache.cached(hostArtifact);
         return DocumentArchiveHostProfile.forArtifact(digest)
                 .orElseThrow(() ->
                         new IllegalArgumentException("Unsupported Cubism artifact for document archive extension hook"

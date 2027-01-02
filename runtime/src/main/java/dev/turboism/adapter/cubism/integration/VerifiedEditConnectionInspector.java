@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.integration;
 
 import dev.turboism.mapping.callsite.CallSiteScope;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import java.util.Objects;
 import java.util.Optional;
 

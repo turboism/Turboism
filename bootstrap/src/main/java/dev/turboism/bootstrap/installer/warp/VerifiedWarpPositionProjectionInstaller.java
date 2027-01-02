@@ -1,13 +1,13 @@
 package dev.turboism.bootstrap.installer.warp;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+import static dev.turboism.mapping.verification.contract.ReviewedResourceTable.hostSymbol;
 
-import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
-import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.geometry.WarpPositionProjectionBridge;
 import dev.turboism.adapter.cubism.optimization.geometry.WarpPositionProjectionTarget;
 import dev.turboism.adapter.cubism.optimization.geometry.WarpPositionProjectionTransformer;
 import dev.turboism.adapter.cubism.optimization.interpolation.MeshInterpolationTransformer;
+import dev.turboism.adapter.cubism.weaving.ReviewedHostContract;
+import dev.turboism.adapter.cubism.weaving.ReviewedMethodShape;
 import dev.turboism.bootstrap.installer.VerifiedHookInstaller;
 import dev.turboism.bootstrap.policy.HookEnvironment;
 import dev.turboism.bootstrap.weave.Admission;
@@ -25,7 +25,7 @@ import dev.turboism.bootstrap.weave.WeaveSpec;
 import dev.turboism.bootstrap.weave.WeaveTarget;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.mapping.verification.HostBindingTable;
+import dev.turboism.mapping.verification.contract.HostBindingTable;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;

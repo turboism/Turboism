@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.editor.history.decoder;
 import com.fasterxml.jackson.databind.JsonNode;
 import dev.turboism.compatibility.policy.CubismVersion;
 import dev.turboism.core.reflect.HostHandleBinder;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.runtime.json.RuntimeJson;
 import dev.turboism.runtime.json.RuntimeJsonFields;
 import dev.turboism.sdk.cubism.event.CubismOperation;

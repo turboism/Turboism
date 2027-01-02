@@ -12,7 +12,7 @@ import dev.turboism.bootstrap.weave.WeaveEffects;
 import dev.turboism.bootstrap.weave.WeavePlan;
 import dev.turboism.bootstrap.weave.WeaveSpec;
 import dev.turboism.bootstrap.weave.WeaveTarget;
-import dev.turboism.mapping.verification.StaticSelector;
+import dev.turboism.mapping.verification.contract.StaticSelector;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.ui.overlay.NativeCanvasOverlayBridge;
 import java.lang.instrument.ClassFileTransformer;

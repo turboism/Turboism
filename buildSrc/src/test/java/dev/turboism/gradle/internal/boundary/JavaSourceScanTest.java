@@ -522,7 +522,7 @@ class JavaSourceScanTest {
                                 "}")))
                 .isEmpty());
         List<String> hostWritersViolations = JavaSourceScan.runtimeClassWriterBoundaries(new JavaSourceScan.SourceFile(
-                root + "adapter/cubism/optimization/HostClassWriters.java",
+                root + "adapter/cubism/weaving/HostClassWriters.java",
                 List.of(
                         "class HostClassWriters {",
                         "    ClassReader cr(byte[] raw) { return new ClassReader(raw); }",

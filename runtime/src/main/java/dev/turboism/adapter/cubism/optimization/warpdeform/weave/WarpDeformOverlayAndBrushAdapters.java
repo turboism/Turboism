@@ -13,12 +13,12 @@ import static dev.turboism.adapter.cubism.optimization.warpdeform.weave.WarpDefo
 import static dev.turboism.adapter.cubism.optimization.warpdeform.weave.WarpDeformEditBytecodeScanners.emitActiveSlotCheck;
 
 import dev.turboism.adapter.cubism.optimization.DynamicLocalAllocator;
-import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.adapter.cubism.optimization.warpdeform.support.WarpDeformHostDescriptors;
 import dev.turboism.adapter.cubism.optimization.warpdeform.support.WarpDeformSlotNames;
 import dev.turboism.adapter.cubism.optimization.warpdeform.weave.WarpDeformEditBytecodeScanners.ActionLegacyAnchors;
 import dev.turboism.adapter.cubism.optimization.warpdeform.weave.WarpDeformEditBytecodeScanners.ActionOffsetAnchors;
-import dev.turboism.mapping.verification.BytecodeContractTable;
+import dev.turboism.adapter.cubism.weaving.SlotBridgeEmitter;
+import dev.turboism.mapping.verification.contract.BytecodeContractTable;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;

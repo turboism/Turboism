@@ -17,7 +17,7 @@ import dev.turboism.bootstrap.weave.WeaveSource;
 import dev.turboism.bootstrap.weave.WeaveSpec;
 import dev.turboism.bootstrap.weave.WeaveTarget;
 import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.nio.file.Path;
 import java.util.List;
@@ -82,7 +82,9 @@ public final class VerifiedAsyncReadbackInstaller implements AutoCloseable {
     private static Optional<Path> resolve(final InstallContext context) throws Exception {
         final Path artifact = context.artifact();
         final Path jogl = joglArtifact(artifact);
-        return AsyncReadbackTarget.admitted(HostArtifactDigest.cached(jogl)) ? Optional.of(jogl) : Optional.empty();
+        return AsyncReadbackTarget.admitted(HostArtifactDigestCache.cached(jogl))
+                ? Optional.of(jogl)
+                : Optional.empty();
     }
 
     private static Path joglArtifact(final Path artifact) {
@@ -100,7 +102,7 @@ public final class VerifiedAsyncReadbackInstaller implements AutoCloseable {
         // The rewritten bytecode calls the bridge statically, so it must link from the JOGL loader.
         HostClassCache.load(entry.getClassLoader(), AsyncReadbackTarget.BRIDGE_CLASS, false);
         final byte[] reference;
-        try (var jarHandle = dev.turboism.mapping.verification.ArtifactJarSession.openJar(jogl)) {
+        try (var jarHandle = dev.turboism.mapping.verification.jar.ArtifactJarSession.openJar(jogl)) {
             reference = VerifiedHookInstallerSupport.readReferenceBytes(
                     jarHandle.jar(), entry, "async readback reference class missing");
         }

@@ -3,6 +3,7 @@ package dev.turboism.mapping.verification;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.mapping.verification.contract.BytecodeContractTable;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -231,7 +232,7 @@ final class AsmEmissionContractScannerTest {
         factory.visitLdcInsn("owner");
         factory.visitMethodInsn(
                 Opcodes.INVOKESTATIC,
-                "dev/turboism/adapter/cubism/optimization/TargetClassTable",
+                "dev/turboism/adapter/cubism/weaving/TargetClassTable",
                 "value",
                 "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
                 false);
@@ -240,7 +241,7 @@ final class AsmEmissionContractScannerTest {
         factory.visitLdcInsn("method");
         factory.visitMethodInsn(
                 Opcodes.INVOKESTATIC,
-                "dev/turboism/adapter/cubism/optimization/TargetClassTable",
+                "dev/turboism/adapter/cubism/weaving/TargetClassTable",
                 "value",
                 "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
                 false);
@@ -534,7 +535,7 @@ final class AsmEmissionContractScannerTest {
         mv.visitLdcInsn("driftingOwner");
         mv.visitMethodInsn(
                 Opcodes.INVOKESTATIC,
-                "dev/turboism/adapter/cubism/optimization/TargetClassTable",
+                "dev/turboism/adapter/cubism/weaving/TargetClassTable",
                 "baselineValue",
                 "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
                 false);
@@ -555,7 +556,7 @@ final class AsmEmissionContractScannerTest {
         mv.visitLdcInsn("singleSubsetOwner");
         mv.visitMethodInsn(
                 Opcodes.INVOKESTATIC,
-                "dev/turboism/adapter/cubism/optimization/TargetClassTable",
+                "dev/turboism/adapter/cubism/weaving/TargetClassTable",
                 "uniqueValue",
                 "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
                 false);
@@ -576,7 +577,7 @@ final class AsmEmissionContractScannerTest {
         mv.visitLdcInsn("driftingOwner");
         mv.visitMethodInsn(
                 Opcodes.INVOKESTATIC,
-                "dev/turboism/adapter/cubism/optimization/TargetClassTable",
+                "dev/turboism/adapter/cubism/weaving/TargetClassTable",
                 "uniqueValue",
                 "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
                 false);
@@ -793,7 +794,7 @@ final class AsmEmissionContractScannerTest {
         final MethodVisitor resolvedMethod = cw.visitMethod(
                 Opcodes.ACC_PUBLIC,
                 "emitVerifiedField",
-                "(Ldev/turboism/mapping/verification/VerifiedMemberResolver;)V",
+                "(Ldev/turboism/mapping/verification/resolver/VerifiedMemberResolver;)V",
                 null,
                 null);
         resolvedMethod.visitCode();
@@ -801,9 +802,9 @@ final class AsmEmissionContractScannerTest {
         resolvedMethod.visitLdcInsn(EditorSwingHistorySliceLoader.MANAGER_RECORDING_ENABLED_ALIAS);
         resolvedMethod.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
-                "dev/turboism/mapping/verification/VerifiedMemberResolver",
+                "dev/turboism/mapping/verification/resolver/VerifiedMemberResolver",
                 "verifiedSelector",
-                "(Ljava/lang/String;)Ldev/turboism/mapping/verification/StaticSelector;",
+                "(Ljava/lang/String;)Ldev/turboism/mapping/verification/contract/StaticSelector;",
                 false);
         resolvedMethod.visitVarInsn(Opcodes.ASTORE, 2);
 
@@ -813,7 +814,7 @@ final class AsmEmissionContractScannerTest {
         resolvedMethod.visitVarInsn(Opcodes.ALOAD, 2);
         resolvedMethod.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
-                "dev/turboism/mapping/verification/StaticSelector",
+                "dev/turboism/mapping/verification/contract/StaticSelector",
                 "ownerInternalName",
                 "()Ljava/lang/String;",
                 false);
@@ -828,7 +829,7 @@ final class AsmEmissionContractScannerTest {
         resolvedMethod.visitVarInsn(Opcodes.ALOAD, 2);
         resolvedMethod.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
-                "dev/turboism/mapping/verification/StaticSelector",
+                "dev/turboism/mapping/verification/contract/StaticSelector",
                 "memberName",
                 "()Ljava/lang/String;",
                 false);
@@ -843,7 +844,7 @@ final class AsmEmissionContractScannerTest {
         resolvedMethod.visitVarInsn(Opcodes.ALOAD, 2);
         resolvedMethod.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
-                "dev/turboism/mapping/verification/StaticSelector",
+                "dev/turboism/mapping/verification/contract/StaticSelector",
                 "descriptor",
                 "()Ljava/lang/String;",
                 false);
@@ -869,7 +870,7 @@ final class AsmEmissionContractScannerTest {
         final MethodVisitor unknownMethod = cw.visitMethod(
                 Opcodes.ACC_PUBLIC,
                 "emitUnknownAliasField",
-                "(Ldev/turboism/mapping/verification/VerifiedMemberResolver;)V",
+                "(Ldev/turboism/mapping/verification/resolver/VerifiedMemberResolver;)V",
                 null,
                 null);
         unknownMethod.visitCode();
@@ -877,9 +878,9 @@ final class AsmEmissionContractScannerTest {
         unknownMethod.visitLdcInsn("cubism.editor-swing-history.manager.doesNotExist");
         unknownMethod.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
-                "dev/turboism/mapping/verification/VerifiedMemberResolver",
+                "dev/turboism/mapping/verification/resolver/VerifiedMemberResolver",
                 "verifiedSelector",
-                "(Ljava/lang/String;)Ldev/turboism/mapping/verification/StaticSelector;",
+                "(Ljava/lang/String;)Ldev/turboism/mapping/verification/contract/StaticSelector;",
                 false);
         unknownMethod.visitVarInsn(Opcodes.ASTORE, 2);
 
@@ -888,21 +889,21 @@ final class AsmEmissionContractScannerTest {
         unknownMethod.visitVarInsn(Opcodes.ALOAD, 2);
         unknownMethod.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
-                "dev/turboism/mapping/verification/StaticSelector",
+                "dev/turboism/mapping/verification/contract/StaticSelector",
                 "ownerInternalName",
                 "()Ljava/lang/String;",
                 false);
         unknownMethod.visitVarInsn(Opcodes.ALOAD, 2);
         unknownMethod.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
-                "dev/turboism/mapping/verification/StaticSelector",
+                "dev/turboism/mapping/verification/contract/StaticSelector",
                 "memberName",
                 "()Ljava/lang/String;",
                 false);
         unknownMethod.visitVarInsn(Opcodes.ALOAD, 2);
         unknownMethod.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
-                "dev/turboism/mapping/verification/StaticSelector",
+                "dev/turboism/mapping/verification/contract/StaticSelector",
                 "descriptor",
                 "()Ljava/lang/String;",
                 false);

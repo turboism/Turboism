@@ -20,7 +20,7 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAmbientTransactionRe
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.core.event.LifecycleOperationVetoedException;
-import dev.turboism.mapping.verification.VerifiedAccessException;
+import dev.turboism.mapping.verification.resolver.VerifiedAccessException;
 import dev.turboism.mapping.verification.selector.EditorMocExportSelectorContract;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorCsvEncoding;

@@ -2,7 +2,7 @@ package dev.turboism.adapter.cubism.tempsnapshot;
 
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.event.LifecycleOperationVetoedException;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotLifecycleEvent;
 import dev.turboism.sdk.cubism.tempsnapshot.ModelingTempSnapshotService;
 import dev.turboism.sdk.cubism.tempsnapshot.TempSnapshotOperationResult;

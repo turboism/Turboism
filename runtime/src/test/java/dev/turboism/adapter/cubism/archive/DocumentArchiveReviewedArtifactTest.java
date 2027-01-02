@@ -7,10 +7,11 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.OptimizationTransformers;
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
-import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.adapter.cubism.weaving.HostClassWriters;
 import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 import dev.turboism.sdk.cubism.archive.DocumentArchiveSettings;
 import java.io.File;
 import java.io.IOException;
@@ -52,7 +53,7 @@ final class DocumentArchiveReviewedArtifactTest {
         for (final Map.Entry<String, Path> entry : jars.entrySet()) {
             final String version = entry.getKey();
             final Path jarPath = entry.getValue();
-            final HostArtifactDigest digest = HostArtifactDigest.cached(jarPath);
+            final HostArtifactDigest digest = HostArtifactDigestCache.cached(jarPath);
             final DocumentArchiveHostProfile profile = DocumentArchiveHostProfile.forArtifact(digest)
                     .orElseThrow(() -> new AssertionError("Missing profile for reviewed Cubism " + version));
             assertEquals(version, profile.editorVersion());

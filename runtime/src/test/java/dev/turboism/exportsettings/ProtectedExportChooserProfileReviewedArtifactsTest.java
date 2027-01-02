@@ -5,12 +5,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.turboism.exportsettings.host.ProtectedExportChooserProfile;
-import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
-import dev.turboism.mapping.verification.StaticSelectorResult;
-import dev.turboism.mapping.verification.StaticSelectorVerifier;
-import dev.turboism.mapping.verification.StaticVerificationStatus;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.StaticSelectorResult;
+import dev.turboism.mapping.verification.contract.StaticVerificationStatus;
+import dev.turboism.mapping.verification.contract.StructureVerificationReport;
+import dev.turboism.mapping.verification.jar.StaticSelectorVerifier;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -57,8 +58,7 @@ final class ProtectedExportChooserProfileReviewedArtifactsTest {
                 ProtectedExportChooserProfile.forArtifact(expectedArtifact).orElseThrow();
         assertEquals(version, profile.hostVersion());
         assertEquals(6, profile.selectors().size(), "expected 6 protected-export chooser selectors for " + version);
-        final StaticSelectorVerifier.StructureVerificationReport report =
-                verifier.verifyStructure(jar, profile.selectors());
+        final StructureVerificationReport report = verifier.verifyStructure(jar, profile.selectors());
         assertEquals(expectedArtifact, report.artifact(), "artifact digest mismatch for " + version);
         final List<String> failures = report.results().stream()
                 .filter(result -> result.status() != StaticVerificationStatus.VERIFIED_STATIC)

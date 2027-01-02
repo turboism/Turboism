@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.mesh;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+import static dev.turboism.mapping.verification.contract.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.adapter.cubism.mesh.mirror.NativeMeshMirrorHostValues;
 import dev.turboism.core.reflect.HostClassCache;
@@ -8,7 +8,7 @@ import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostMemberReflector;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostTableHandleBinder;
+import dev.turboism.mapping.verification.resolver.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;

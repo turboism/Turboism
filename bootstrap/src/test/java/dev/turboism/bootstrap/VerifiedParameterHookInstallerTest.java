@@ -65,10 +65,14 @@ class VerifiedParameterHookInstallerTest {
         assertEquals(List.of("add:true", "retransform:" + Target.class.getName(), "remove"), calls);
     }
 
-    private static dev.turboism.mapping.verification.StaticSelector methodSelector(
+    private static dev.turboism.mapping.verification.contract.StaticSelector methodSelector(
             final String alias, final String owner, final String name, final String descriptor) {
-        return dev.turboism.mapping.verification.StaticSelector.method(
-                alias, owner, name, descriptor, dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC);
+        return dev.turboism.mapping.verification.contract.StaticSelector.method(
+                alias,
+                owner,
+                name,
+                descriptor,
+                dev.turboism.mapping.verification.contract.StaticSelector.ACCESS_PUBLIC);
     }
 
     private static Object defaultValue(final Class<?> type) {

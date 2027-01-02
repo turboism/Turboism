@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.renderpass;
 
 import dev.turboism.adapter.cubism.optimization.DynamicLocalAllocator;
-import dev.turboism.mapping.verification.BytecodeContractTable;
+import dev.turboism.mapping.verification.contract.BytecodeContractTable;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;

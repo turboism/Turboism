@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.optimization.image;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostTableHandleBinder;
+import dev.turboism.mapping.verification.resolver.HostTableHandleBinder;
 import dev.turboism.sdk.plugin.Registration;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;

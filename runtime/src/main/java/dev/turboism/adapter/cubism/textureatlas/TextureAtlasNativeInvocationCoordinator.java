@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.textureatlas;
 
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;

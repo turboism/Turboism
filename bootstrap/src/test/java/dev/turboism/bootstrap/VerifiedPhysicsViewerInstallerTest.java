@@ -11,9 +11,9 @@ import dev.turboism.adapter.cubism.optimization.physicsviewer.PhysicsViewerTarge
 import dev.turboism.bootstrap.installer.physics.VerifiedPhysicsViewerInstaller;
 import dev.turboism.bootstrap.installer.warp.VerifiedWarpDeformEditAccelerationInstaller;
 import dev.turboism.config.RuntimeStartupConfig;
-import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;

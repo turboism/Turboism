@@ -18,7 +18,7 @@ import dev.turboism.bootstrap.pipeline.HookRegistry;
 import dev.turboism.bootstrap.policy.HookContributor;
 import dev.turboism.bootstrap.policy.HookEnvironment;
 import dev.turboism.bootstrap.weave.WeaveRetransform;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
 import dev.turboism.sdk.json.Json;
 import dev.turboism.test.Stubs;
 import java.io.ByteArrayOutputStream;
@@ -306,7 +306,7 @@ class TurboismAgentBootstrapTest {
         assertTrue(diagnostics.contains("Turboism agent start failed safely"), diagnostics);
         assertTrue(diagnostics.contains("IllegalStateException"), diagnostics);
         assertTrue(
-                dev.turboism.mapping.verification.ArtifactJarSession.capture() == null,
+                dev.turboism.mapping.verification.jar.ArtifactJarSession.capture() == null,
                 "failed bootstrap thread start must not leak an active ArtifactJarSession");
         assertNoBootstrapThread();
     }

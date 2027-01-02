@@ -1,6 +1,6 @@
 package dev.turboism.bootstrap.installer.modelupdate;
 
-import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
+import dev.turboism.adapter.cubism.weaving.ReviewedMethodShape;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;

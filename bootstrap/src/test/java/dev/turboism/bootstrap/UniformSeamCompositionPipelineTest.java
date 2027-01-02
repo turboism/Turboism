@@ -6,12 +6,12 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
-import dev.turboism.adapter.cubism.optimization.SyntheticReferenceShapeTestSupport;
 import dev.turboism.adapter.cubism.optimization.deferred.DeferredGlErrorCheckTarget;
 import dev.turboism.adapter.cubism.optimization.deferred.DeferredGlErrorCheckTransformer;
 import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationCallSiteTransformer;
 import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationHookBridge;
 import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationTarget;
+import dev.turboism.adapter.cubism.weaving.SyntheticReferenceShapeTestSupport;
 import dev.turboism.bootstrap.installer.render.VerifiedUniformLocationInstaller;
 import dev.turboism.bootstrap.pipeline.HookInstallPipeline;
 import dev.turboism.bootstrap.pipeline.HookRegistry;

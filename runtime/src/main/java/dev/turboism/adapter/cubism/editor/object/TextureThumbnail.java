@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.editor.object;
 import dev.turboism.adapter.cubism.editor.object.read.EditorObjectReadProjectionOps;
 import dev.turboism.adapter.cubism.editor.object.read.GeneratedEditorObjectReadSessionCallSites;
 import dev.turboism.mapping.callsite.CallSiteScope;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorObjectReadSelectorContract;
 import dev.turboism.sdk.cubism.model.TexturePixels;
 import java.util.Optional;
@@ -200,8 +200,8 @@ final class TextureThumbnail {
     }
 
     static int[] readArgbRaster(
-            final dev.turboism.mapping.verification.VerifiedMethodCallSite intBufferSite,
-            final dev.turboism.mapping.verification.VerifiedMethodCallSite jbufferedSite,
+            final dev.turboism.mapping.verification.resolver.VerifiedMethodCallSite intBufferSite,
+            final dev.turboism.mapping.verification.resolver.VerifiedMethodCallSite jbufferedSite,
             final Object image,
             final int width,
             final int height) {

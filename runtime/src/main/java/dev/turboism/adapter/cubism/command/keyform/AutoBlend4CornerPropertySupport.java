@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.command.keyform;
 
-import dev.turboism.mapping.verification.VerifiedClassCheck;
-import dev.turboism.mapping.verification.VerifiedMethodCallSite;
+import dev.turboism.mapping.verification.resolver.VerifiedClassCheck;
+import dev.turboism.mapping.verification.resolver.VerifiedMethodCallSite;
 import dev.turboism.sdk.cubism.command.EditorAutoBlend4CornerRequest;
 import java.util.ArrayList;
 import java.util.Collections;

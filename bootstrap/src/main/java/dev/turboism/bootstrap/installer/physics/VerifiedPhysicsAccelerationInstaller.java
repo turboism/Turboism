@@ -1,9 +1,9 @@
 package dev.turboism.bootstrap.installer.physics;
 
-import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.physics.PhysicsAccelerationBridge;
 import dev.turboism.adapter.cubism.optimization.physics.PhysicsAccelerationTarget;
 import dev.turboism.adapter.cubism.optimization.physics.PhysicsAccelerationTransformer;
+import dev.turboism.adapter.cubism.weaving.ReviewedHostContract;
 import dev.turboism.bootstrap.installer.warp.VerifiedWarpDeformEditAccelerationInstaller;
 import dev.turboism.bootstrap.weave.Admission;
 import dev.turboism.bootstrap.weave.BridgeLayer;

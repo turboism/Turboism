@@ -37,7 +37,7 @@ import dev.turboism.bootstrap.weave.Admission;
 import dev.turboism.bootstrap.weave.PolicyCheck;
 import dev.turboism.bootstrap.weave.VerifiedInstall;
 import dev.turboism.config.RuntimeStartupConfig;
-import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;

@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.editor.history;
 
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistoryReadSelectorContract;
 import java.util.Objects;
 

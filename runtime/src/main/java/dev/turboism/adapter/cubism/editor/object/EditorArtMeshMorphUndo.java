@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.editor.object;
 
 import dev.turboism.adapter.cubism.editor.transaction.EditorUndoContribution;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import java.util.Objects;
 
 /** Pure admission snapshots. The eager native creation undo must never be registered too. */

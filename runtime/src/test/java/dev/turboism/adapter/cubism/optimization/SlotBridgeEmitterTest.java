@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.adapter.cubism.weaving.SlotBridgeEmitter;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -182,8 +183,7 @@ final class SlotBridgeEmitterTest {
 
     @Test
     void slotBridgeEmitterContainsNoAsmInternalReflection() throws IOException {
-        final Path emitterPath =
-                Path.of("src/main/java/dev/turboism/adapter/cubism/optimization/SlotBridgeEmitter.java");
+        final Path emitterPath = Path.of("src/main/java/dev/turboism/adapter/cubism/weaving/SlotBridgeEmitter.java");
         assertTrue(
                 Files.isRegularFile(emitterPath), "expected SlotBridgeEmitter.java at " + emitterPath.toAbsolutePath());
         final String source = Files.readString(emitterPath);

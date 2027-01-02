@@ -2,7 +2,7 @@ package dev.turboism.ui.panel.host;
 
 import dev.turboism.core.reflect.HostKotlinInterop;
 import dev.turboism.mapping.verification.UiEmbeddedPanelAliases;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;

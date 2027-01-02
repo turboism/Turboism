@@ -2,9 +2,9 @@ package dev.turboism.adapter.cubism.optimization.warpdeform;
 
 import dev.turboism.adapter.cubism.optimization.warpdeform.support.WarpDeformHostDescriptors;
 import dev.turboism.adapter.cubism.optimization.warpdeform.support.WarpDeformTargetTable;
-import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ModelUpdateTargetTable;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;

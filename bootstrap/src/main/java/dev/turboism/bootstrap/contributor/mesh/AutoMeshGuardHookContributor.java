@@ -13,8 +13,8 @@ import dev.turboism.bootstrap.policy.HookContributor;
 import dev.turboism.bootstrap.policy.HookEnvironment;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.kernel.KernelRuntime;
-import dev.turboism.mapping.verification.HostArtifactDigest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
@@ -94,7 +94,7 @@ public final class AutoMeshGuardHookContributor implements HookContributor {
         final var host = environment.host().orElseThrow();
         final AutoMeshHostProfile profile = environment
                 .hostProfile(
-                        HostArtifactDigest.cached(host.artifact()),
+                        HostArtifactDigestCache.cached(host.artifact()),
                         AutoMeshHostProfile::forArtifact,
                         AutoMeshHostProfile::forReviewedVersion)
                 .orElseThrow(() -> new IllegalStateException("Unsupported auto mesh guard host artifact"));

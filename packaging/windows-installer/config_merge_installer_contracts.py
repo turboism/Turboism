@@ -923,7 +923,7 @@ def _check_configurator_flow_execution(
     )
     detector_source = (
         INSTALLER_NSI.parent.parent.parent
-        / "runtime/src/main/java/dev/turboism/mapping/verification/CubismEditorReleaseDetector.java"
+        / "runtime/src/main/java/dev/turboism/mapping/verification/compat/CubismEditorReleaseDetector.java"
     ).read_text(encoding="utf-8")
     check(
         "CF5 candidate selection resolves declared identity and admission from application artifacts",
@@ -932,6 +932,7 @@ def _check_configurator_flow_execution(
         and (
             "HostArtifactDigest.from" in detector_source
             or "HostArtifactDigest.cached" in detector_source
+            or "HostArtifactDigestCache.cached" in detector_source
         )
         and "Get-CubismVersionFromPath" not in common
         and "application artifacts are selectable" in common,

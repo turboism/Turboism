@@ -3,6 +3,9 @@ package dev.turboism.mapping.verification;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.mapping.verification.contract.StaticSelector;
+import dev.turboism.mapping.verification.contract.StaticVerificationRecord;
+import dev.turboism.mapping.verification.contract.StaticVerificationRecordLoader;
 import dev.turboism.mapping.verification.selector.EditorArtMeshKeyformSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtPathKeyformSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorGlueKeyformSelectorContract;

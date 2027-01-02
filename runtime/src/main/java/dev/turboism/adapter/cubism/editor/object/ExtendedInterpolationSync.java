@@ -1,11 +1,11 @@
 package dev.turboism.adapter.cubism.editor.object;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+import static dev.turboism.mapping.verification.contract.ReviewedResourceTable.hostSymbol;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationDeformHostNames;
+import dev.turboism.adapter.cubism.weaving.TargetClassTable;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import java.lang.reflect.Method;
 import java.util.List;
 
@@ -27,7 +27,7 @@ public final class ExtendedInterpolationSync {
             hostSymbol("extendedKeyFormMorphTargetSet.updateInterpolatedForms");
     private static final String GET_HANDLER_METHOD = hostSymbol("cModelSource.getHandler");
     private static final String RECORD_UNDO_METHOD =
-            OptimizationDeformHostNames.EXTENDED_INTERPOLATION_HANDLER_RECORD_UNDO;
+            TargetClassTable.baselineValue("optimization-deform-host-names", "extendedInterpolationHandlerRecordUndo");
 
     private static final String SETUP_FORMS_ALIAS = "cubism.editor-model.extended-interpolation.setup-forms";
     private static final String UPDATE_FORMS_ALIAS = "cubism.editor-model.extended-interpolation.update-forms";

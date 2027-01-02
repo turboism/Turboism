@@ -1,8 +1,8 @@
 package dev.turboism.bootstrap.installer.mesh;
 
-import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.hittest.MeshHitTestTarget;
 import dev.turboism.adapter.cubism.optimization.hittest.MeshHitTestTransformer;
+import dev.turboism.adapter.cubism.weaving.ReviewedHostContract;
 import dev.turboism.bootstrap.installer.VerifiedHookInstaller;
 import dev.turboism.bootstrap.weave.Admission;
 import dev.turboism.bootstrap.weave.BridgeFactory;

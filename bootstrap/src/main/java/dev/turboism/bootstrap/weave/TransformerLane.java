@@ -1,7 +1,7 @@
 package dev.turboism.bootstrap.weave;
 
 import dev.turboism.adapter.bytecode.TargetedClassFileTransformer;
-import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
+import dev.turboism.adapter.cubism.weaving.ReviewedMethodShape;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.lang.instrument.ClassFileTransformer;

@@ -9,10 +9,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.DeferredGlErrorAccessors;
-import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SyntheticReferenceShapeExtension;
 import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationHookBridge;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.adapter.cubism.weaving.ReviewedMethodShape;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.InvocationTargetException;
@@ -558,7 +558,7 @@ class DeferredGlErrorCheckTransformerTest {
                     ARTIFACT,
                     errorReference,
                     dev.turboism.adapter.cubism.optimization.uniform.UniformLocationLifecycleTransformer.Role.ERROR,
-                    dev.turboism.mapping.verification.ReviewedHostArtifacts.CUBISM_5_3_03);
+                    dev.turboism.mapping.verification.contract.ReviewedHostArtifacts.CUBISM_5_3_03);
             return upstream.transform(
                     null, loader, DeferredGlErrorCheckTarget.ERROR_OWNER, null, domain, errorReference);
         }

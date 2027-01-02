@@ -1,11 +1,11 @@
 package dev.turboism.bootstrap.installer.modelupdate;
 
-import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
-import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.modelinstances.ModelInstanceCoalesceBridge;
 import dev.turboism.adapter.cubism.optimization.modelinstances.ModelInstanceCoalesceDependencies;
 import dev.turboism.adapter.cubism.optimization.modelinstances.ModelInstanceCoalesceTarget;
 import dev.turboism.adapter.cubism.optimization.modelinstances.ModelInstanceCoalesceTransformer;
+import dev.turboism.adapter.cubism.weaving.ReviewedHostContract;
+import dev.turboism.adapter.cubism.weaving.ReviewedMethodShape;
 import dev.turboism.bootstrap.weave.Admission;
 import dev.turboism.bootstrap.weave.BridgeLayer;
 import dev.turboism.bootstrap.weave.InstallContext;

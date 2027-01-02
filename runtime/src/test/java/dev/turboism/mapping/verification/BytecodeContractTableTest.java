@@ -10,6 +10,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.turboism.core.schema.SchemaValidationError;
 import dev.turboism.mapping.schema.BytecodeContractValidator;
+import dev.turboism.mapping.verification.contract.BytecodeContractTable;
+import dev.turboism.mapping.verification.contract.ReviewedResourceTable;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;

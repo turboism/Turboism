@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.editor.history;
 import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecodeResult;
 import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecoderRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
@@ -192,7 +192,7 @@ public final class NativeEditIngress implements AutoCloseable {
     /**
      * Registers the native listener.
      *
-     * @throws dev.turboism.mapping.verification.VerifiedAccessException when the exact listener
+     * @throws dev.turboism.mapping.verification.resolver.VerifiedAccessException when the exact listener
      *     interface or registration selector is not admitted
      */
     public void attach() {

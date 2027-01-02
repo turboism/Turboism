@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.editor.history;
 
-import dev.turboism.mapping.verification.StaticSelector;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.contract.StaticSelector;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistoryIngressSelectorContract;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;

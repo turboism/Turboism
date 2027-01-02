@@ -7,6 +7,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import dev.turboism.mapping.verification.compat.CompatibilityResolution;
+import dev.turboism.mapping.verification.compat.CubismHostProbeCli;
+import dev.turboism.mapping.verification.compat.HostIdentityProbe;
+import dev.turboism.mapping.verification.contract.CubismHostIdentity;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;

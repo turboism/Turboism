@@ -6,8 +6,12 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.mapping.verification.contract.StaticSelector;
 import dev.turboism.mapping.verification.fixture.PackagePrivateMethodHost;
 import dev.turboism.mapping.verification.fixture.PackagePrivateMethodOnlyHost;
+import dev.turboism.mapping.verification.resolver.VerifiedAccessException;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMethodCallSite;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;

@@ -10,7 +10,7 @@ import dev.turboism.exportsettings.dialog.RuntimeExportSettingsAuthority;
 import dev.turboism.exportsettings.host.ExportSettingsHostProfile;
 import dev.turboism.exportsettings.host.ProtectedExportChooserProfile;
 import dev.turboism.kernel.KernelRuntime;
-import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -72,7 +72,7 @@ public final class ExportSettingsHookContributor implements HookContributor {
         final var host = environment.host().orElseThrow();
         final var profile = environment
                 .hostProfile(
-                        HostArtifactDigest.cached(host.artifact()),
+                        HostArtifactDigestCache.cached(host.artifact()),
                         ExportSettingsHostProfile::forArtifact,
                         ExportSettingsHostProfile::forReviewedVersion)
                 .orElseThrow(() -> new IllegalStateException("Unsupported export-settings host artifact"));
@@ -141,7 +141,7 @@ public final class ExportSettingsHookContributor implements HookContributor {
         try {
             final var profile = environment
                     .hostProfile(
-                            HostArtifactDigest.cached(host.artifact()),
+                            HostArtifactDigestCache.cached(host.artifact()),
                             ProtectedExportChooserProfile::forArtifact,
                             ProtectedExportChooserProfile::forReviewedVersion)
                     .orElseThrow(() -> new IllegalStateException("Unsupported protected-export chooser host artifact"));

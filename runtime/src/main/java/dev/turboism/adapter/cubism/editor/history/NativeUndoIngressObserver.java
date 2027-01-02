@@ -2,7 +2,7 @@ package dev.turboism.adapter.cubism.editor.history;
 
 import dev.turboism.adapter.cubism.optimization.extendedinterpolation.ExtendedInterpolationSetupBridge;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import java.lang.ref.WeakReference;
 import java.util.List;
 import java.util.Objects;
@@ -266,7 +266,7 @@ public final class NativeUndoIngressObserver implements AutoCloseable {
     /**
      * Registers the listener on the native undo manager.
      *
-     * @throws dev.turboism.mapping.verification.VerifiedAccessException when the exact host
+     * @throws dev.turboism.mapping.verification.resolver.VerifiedAccessException when the exact host
      *     interface or listener registration selector is not admitted
      */
     public void attach() {

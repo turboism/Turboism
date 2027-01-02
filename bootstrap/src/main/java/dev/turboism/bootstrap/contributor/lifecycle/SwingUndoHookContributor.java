@@ -8,7 +8,7 @@ import dev.turboism.bootstrap.policy.NativeOptimizationHookContributor;
 import dev.turboism.bootstrap.weave.WeaveDeferral;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import java.util.Optional;
 import java.util.Set;
 

@@ -1,6 +1,6 @@
 package dev.turboism.ui.host;
 
-import dev.turboism.mapping.verification.ReviewedResourceTable;
+import dev.turboism.mapping.verification.contract.ReviewedResourceTable;
 import java.awt.AWTEvent;
 import java.awt.Component;
 import java.awt.Container;

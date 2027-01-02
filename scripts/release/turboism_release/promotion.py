@@ -245,7 +245,7 @@ def verify_bundle(source_root, bundle_root, run, source_sha):
             "distribution/release-notes",
             "scripts/release/turboism_release/release_notes.py",
             "compatibility/cubism/reviewed-releases.json",
-            "runtime/src/main/java/dev/turboism/mapping/verification/ReviewedHostArtifacts.java",
+            "runtime/src/main/java/dev/turboism/mapping/verification/contract/ReviewedHostArtifacts.java",
             "core/compatibility-policy/src/main/java/dev/turboism/compatibility/policy/ReviewedReleaseTable.java",
         ],
         capture_output=True,

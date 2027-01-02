@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.turboism.bootstrap.installer.ui.VerifiedFloatingFrameDisposeHookInstaller;
-import dev.turboism.mapping.verification.StaticSelector;
+import dev.turboism.mapping.verification.contract.StaticSelector;
 import dev.turboism.test.Stubs;
 import java.lang.instrument.Instrumentation;
 import java.lang.reflect.Proxy;

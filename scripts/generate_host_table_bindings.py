@@ -142,6 +142,7 @@ def render_host_name_binding(repo_root: Path, table_name: str, class_name: str) 
     lines: list[str] = [
         f"package {OPTIMIZATION_BINDINGS_PACKAGE};",
         "",
+        "import dev.turboism.adapter.cubism.weaving.TargetClassTable;",
         "import java.util.ArrayList;",
         "import java.util.Collections;",
         "import java.util.LinkedHashSet;",

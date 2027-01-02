@@ -1,9 +1,9 @@
 package dev.turboism.adapter.cubism.optimization.warpgrid;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationDeformHostNames;
-import dev.turboism.adapter.cubism.optimization.TargetClassTable;
-import dev.turboism.mapping.verification.HostArtifactDigest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.adapter.cubism.weaving.TargetClassTable;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;

@@ -1,11 +1,11 @@
 package dev.turboism.adapter.cubism.deformer;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
-import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
-import dev.turboism.adapter.cubism.optimization.TargetClassTable;
-import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
+import dev.turboism.adapter.cubism.weaving.SlotBridgeEmitter;
+import dev.turboism.adapter.cubism.weaving.TargetClassTable;
+import dev.turboism.adapter.cubism.weaving.TargetedClassFileTransformer;
 import dev.turboism.core.reflect.HostSlotRegistry;
-import dev.turboism.mapping.verification.BytecodeContractTable;
+import dev.turboism.mapping.verification.contract.BytecodeContractTable;
 import dev.turboism.sdk.appearance.DeformerPart;
 import java.awt.Color;
 import java.security.ProtectionDomain;

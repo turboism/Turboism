@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.editor.timeline;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.event.AnimationResourceLifecycleEvent;
 import java.io.File;
 import java.io.IOException;

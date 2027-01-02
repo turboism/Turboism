@@ -1,15 +1,15 @@
 package dev.turboism.adapter.cubism.integration;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
-import static dev.turboism.mapping.verification.ReviewedResourceTable.optionalHostSymbol;
+import static dev.turboism.mapping.verification.contract.ReviewedResourceTable.hostSymbol;
+import static dev.turboism.mapping.verification.contract.ReviewedResourceTable.optionalHostSymbol;
 
 import dev.turboism.adapter.bytecode.RuntimeTransformerLifecycle;
-import dev.turboism.adapter.cubism.optimization.BatchRetransform;
+import dev.turboism.adapter.cubism.weaving.BatchRetransform;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.StaticSelector;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.contract.StaticSelector;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorIntegrationWebSocketSelectorContract;
 import java.lang.instrument.Instrumentation;
 import java.util.ArrayList;

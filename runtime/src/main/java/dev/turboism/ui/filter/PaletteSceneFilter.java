@@ -1,6 +1,6 @@
 package dev.turboism.ui.filter;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+import static dev.turboism.mapping.verification.contract.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.mapping.profile.CubismPaletteHostProfile;
 import java.util.ArrayList;

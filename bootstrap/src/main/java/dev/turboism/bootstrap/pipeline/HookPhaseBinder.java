@@ -11,7 +11,7 @@ import dev.turboism.bootstrap.weave.LoadedBytesCache;
 import dev.turboism.bootstrap.weave.VerifiedHookInstallerSupport;
 import dev.turboism.bootstrap.weave.WeaveDeferral;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.ArtifactJarSession;
+import dev.turboism.mapping.verification.jar.ArtifactJarSession;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.util.ArrayList;
 import java.util.Collection;

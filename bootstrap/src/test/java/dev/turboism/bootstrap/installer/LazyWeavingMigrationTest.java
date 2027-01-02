@@ -8,10 +8,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.geometry.MatrixScratchTransformer;
 import dev.turboism.adapter.cubism.optimization.geometry.RenderMatrixTransformer;
 import dev.turboism.adapter.cubism.optimization.modelinstances.ModelInstanceCoalesceTarget;
+import dev.turboism.adapter.cubism.weaving.ReviewedHostContract;
 import dev.turboism.bootstrap.installer.modelupdate.VerifiedModelInstanceCoalesceInstaller;
 import dev.turboism.bootstrap.installer.render.VerifiedMatrixScratchInstaller;
 import dev.turboism.bootstrap.weave.InstallContext;

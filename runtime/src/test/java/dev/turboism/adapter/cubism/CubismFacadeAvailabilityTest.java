@@ -121,7 +121,7 @@ class CubismFacadeAvailabilityTest {
                         dev.turboism.mapping.verification.TestVerifiedResolvers.create(
                                 "slice",
                                 java.util.Set.of("test.capability"),
-                                List.of(dev.turboism.mapping.verification.StaticSelector.classSelector(
+                                List.of(dev.turboism.mapping.verification.contract.StaticSelector.classSelector(
                                         "test.ui", Object.class.getName().replace('.', '/'))),
                                 getClass().getClassLoader()),
                         new Object()));

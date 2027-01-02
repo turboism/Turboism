@@ -3,10 +3,10 @@ package dev.turboism.adapter.cubism.optimization.warpdeform.hostops;
 import static dev.turboism.adapter.cubism.optimization.warpdeform.hostops.EditSubtreeOverlayAndKeyformEmitter.*;
 import static dev.turboism.adapter.cubism.optimization.warpdeform.hostops.HostCompiledConstants.*;
 
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.cubism.weaving.HostClassWriters;
 import dev.turboism.core.reflect.HostAccessorFactory;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostTableHandleBinder;
+import dev.turboism.mapping.verification.resolver.HostTableHandleBinder;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;

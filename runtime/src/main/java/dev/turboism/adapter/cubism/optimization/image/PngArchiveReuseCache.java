@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.image;
 
-import dev.turboism.adapter.cubism.optimization.HashMix64;
+import dev.turboism.adapter.cubism.weaving.HashMix64;
 import java.lang.ref.Reference;
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;

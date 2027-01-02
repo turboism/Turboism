@@ -10,11 +10,11 @@ import dev.turboism.kernel.report.KernelReportDocuments;
 import dev.turboism.kernel.report.KernelReportType;
 import dev.turboism.kernel.report.KernelReportValidator;
 import dev.turboism.kernel.wiring.KernelHostAdmission;
-import dev.turboism.mapping.verification.CompatibilityResolution;
-import dev.turboism.mapping.verification.CubismHostIdentity;
-import dev.turboism.mapping.verification.HostArtifactDigest;
-import dev.turboism.mapping.verification.HostIdentityProbe;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.compat.CompatibilityResolution;
+import dev.turboism.mapping.verification.compat.HostIdentityProbe;
+import dev.turboism.mapping.verification.contract.CubismHostIdentity;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -74,17 +74,17 @@ class KernelRuntimeEditorReleaseAdmissionTest {
     @Test
     void compatibilityAdmissionRejectsAnArtifactChangedSinceIdentityProbe() throws Exception {
         final Path artifact = editorJar("5.3.02", 503020001);
-        final var identity = new dev.turboism.mapping.verification.CubismHostIdentity(
+        final var identity = new dev.turboism.mapping.verification.contract.CubismHostIdentity(
                 "Live2D Cubism Editor",
                 "5.3.02",
                 java.util.Optional.empty(),
                 503020001,
                 "com/live2d/cubism/h",
-                dev.turboism.mapping.verification.HostArtifactDigest.from(artifact));
-        final var resolution = dev.turboism.mapping.verification.CompatibilityResolution.of(
-                dev.turboism.mapping.verification.CompatibilityResolution.Mode.COMPATIBLE,
-                new dev.turboism.mapping.verification.HostIdentityProbe(
-                        dev.turboism.mapping.verification.HostIdentityProbe.Status.DECLARED,
+                dev.turboism.mapping.verification.contract.HostArtifactDigest.from(artifact));
+        final var resolution = dev.turboism.mapping.verification.compat.CompatibilityResolution.of(
+                dev.turboism.mapping.verification.compat.CompatibilityResolution.Mode.COMPATIBLE,
+                new dev.turboism.mapping.verification.compat.HostIdentityProbe(
+                        dev.turboism.mapping.verification.compat.HostIdentityProbe.Status.DECLARED,
                         java.util.Optional.of(identity),
                         "fixture identity"),
                 java.util.Map.of(),
@@ -152,19 +152,19 @@ class KernelRuntimeEditorReleaseAdmissionTest {
     @Test
     void exactModeStillRequiresBaseCapabilityAndTheObservedArtifactSnapshot() throws Exception {
         final Path artifact = editorJar("5.3.02", 503020001);
-        final var identity = new dev.turboism.mapping.verification.CubismHostIdentity(
+        final var identity = new dev.turboism.mapping.verification.contract.CubismHostIdentity(
                 "Live2D Cubism Editor",
                 "5.3.02",
                 java.util.Optional.empty(),
                 503020001,
                 "com/live2d/cubism/h",
-                dev.turboism.mapping.verification.HostArtifactDigest.from(artifact));
-        final var probe = new dev.turboism.mapping.verification.HostIdentityProbe(
-                dev.turboism.mapping.verification.HostIdentityProbe.Status.DECLARED,
+                dev.turboism.mapping.verification.contract.HostArtifactDigest.from(artifact));
+        final var probe = new dev.turboism.mapping.verification.compat.HostIdentityProbe(
+                dev.turboism.mapping.verification.compat.HostIdentityProbe.Status.DECLARED,
                 java.util.Optional.of(identity),
                 "fixture identity");
-        final var missingBase = dev.turboism.mapping.verification.CompatibilityResolution.of(
-                dev.turboism.mapping.verification.CompatibilityResolution.Mode.VERIFIED,
+        final var missingBase = dev.turboism.mapping.verification.compat.CompatibilityResolution.of(
+                dev.turboism.mapping.verification.compat.CompatibilityResolution.Mode.VERIFIED,
                 probe,
                 java.util.Map.of(),
                 false,
@@ -177,8 +177,8 @@ class KernelRuntimeEditorReleaseAdmissionTest {
                                 () -> KernelHostAdmission.requireAdmittedEditorRelease(artifact, missingBase))
                         .getMessage());
 
-        final var admitted = dev.turboism.mapping.verification.CompatibilityResolution.of(
-                dev.turboism.mapping.verification.CompatibilityResolution.Mode.VERIFIED,
+        final var admitted = dev.turboism.mapping.verification.compat.CompatibilityResolution.of(
+                dev.turboism.mapping.verification.compat.CompatibilityResolution.Mode.VERIFIED,
                 probe,
                 java.util.Map.of(),
                 true,

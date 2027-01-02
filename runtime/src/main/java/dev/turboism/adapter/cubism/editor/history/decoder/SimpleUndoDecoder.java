@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import java.util.List;
 
 /** Decodes only exact {@code SimpleUndo} snapshots backed by a reviewed domain descriptor. */

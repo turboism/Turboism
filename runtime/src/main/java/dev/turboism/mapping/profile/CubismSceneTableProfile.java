@@ -1,7 +1,7 @@
 package dev.turboism.mapping.profile;
 
-import dev.turboism.mapping.verification.ReviewedResourceTable;
-import dev.turboism.mapping.verification.StaticSelector;
+import dev.turboism.mapping.verification.contract.ReviewedResourceTable;
+import dev.turboism.mapping.verification.contract.StaticSelector;
 import java.lang.reflect.Modifier;
 import java.util.List;
 

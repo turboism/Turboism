@@ -9,8 +9,8 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.turboism.adapter.cubism.bytecode.automesh.AutoMeshPanelAttachTransformer;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeBytecodeAssertions;
-import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
@@ -159,7 +159,7 @@ class AutoMeshPanelAttachReviewedArtifactsTest {
                         selector.descriptor(),
                         "every reviewed container takes the pack alone: " + container.token());
                 assertEquals(
-                        dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC,
+                        dev.turboism.mapping.verification.contract.StaticSelector.ACCESS_PUBLIC,
                         selector.requiredAccessFlags(),
                         "every reviewed container constructor is public: " + container.token());
             }
@@ -185,9 +185,11 @@ class AutoMeshPanelAttachReviewedArtifactsTest {
     }
 
     private static AutoMeshHostProfile profileOf(final String version) {
-        for (final HostArtifactDigest artifact : dev.turboism.mapping.verification.ReviewedHostArtifacts.all()) {
-            if (version.equals(dev.turboism.mapping.verification.ReviewedHostArtifacts.cubismVersionOf(artifact)
-                    .orElse(null))) {
+        for (final HostArtifactDigest artifact :
+                dev.turboism.mapping.verification.contract.ReviewedHostArtifacts.all()) {
+            if (version.equals(
+                    dev.turboism.mapping.verification.contract.ReviewedHostArtifacts.cubismVersionOf(artifact)
+                            .orElse(null))) {
                 return AutoMeshHostProfile.forArtifact(artifact).orElseThrow();
             }
         }

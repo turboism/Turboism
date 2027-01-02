@@ -1,9 +1,9 @@
 package dev.turboism.adapter.cubism.lifecycle;
 
 import dev.turboism.internal.Requirements;
-import dev.turboism.mapping.verification.CubismVersionAdapter;
-import dev.turboism.mapping.verification.CubismVersionAdapter.VersionFacts;
-import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.compat.CubismVersionAdapter;
+import dev.turboism.mapping.verification.compat.CubismVersionAdapter.VersionFacts;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
 import dev.turboism.sdk.cubism.ProjectContentKind;
 import dev.turboism.sdk.cubism.ProjectFileOperationType;
 import java.util.List;

@@ -4,9 +4,9 @@ import static dev.turboism.adapter.cubism.editor.bridge.NativeExtensionBridgeSel
 
 import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
-import dev.turboism.mapping.verification.VerifiedClassCheck;
-import dev.turboism.mapping.verification.VerifiedConstructorCallSite;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedClassCheck;
+import dev.turboism.mapping.verification.resolver.VerifiedConstructorCallSite;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AutoFacePartSlot;
@@ -158,7 +158,7 @@ final class NativeExtensionBridgeSupport {
             final Object source,
             final java.util.function.Function<
                             GeneratedEditorBridgeExtensionsCallSites,
-                            dev.turboism.mapping.verification.VerifiedClassCheck>
+                            dev.turboism.mapping.verification.resolver.VerifiedClassCheck>
                     extensionClass) {
         return withHandles(resolver, handles -> {
             final Object rawExtensions =
@@ -166,7 +166,7 @@ final class NativeExtensionBridgeSupport {
             if (!(rawExtensions instanceof List<?> extensions)) {
                 return null;
             }
-            final dev.turboism.mapping.verification.VerifiedClassCheck check = extensionClass.apply(handles);
+            final dev.turboism.mapping.verification.resolver.VerifiedClassCheck check = extensionClass.apply(handles);
             for (int i = 0; i < extensions.size(); i++) {
                 final Object extension = extensions.get(i);
                 if (extension != null && check.isInstance(extension)) {
@@ -319,7 +319,7 @@ final class NativeExtensionBridgeSupport {
             final DeformerId deformerId,
             final java.util.function.Function<
                             GeneratedEditorBridgeExtensionsCallSites,
-                            dev.turboism.mapping.verification.VerifiedClassCheck>
+                            dev.turboism.mapping.verification.resolver.VerifiedClassCheck>
                     requiredDeformerClass,
             final String notWarpMessage) {
         final Object rawDeformers =

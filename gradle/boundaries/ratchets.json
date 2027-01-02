@@ -52,7 +52,7 @@
     "label": "Cubism high-density sub-package",
     "directory": "runtime/src/main/java/dev/turboism/adapter/cubism/optimization",
     "scope": "directOnly",
-    "maxFiles": 36,
+    "maxFiles": 23,
     "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   }, {
     "id": "bootstrapRoot",
@@ -116,7 +116,14 @@
     "label": "Runtime high-density package",
     "directory": "runtime/src/main/java/dev/turboism/mapping/verification",
     "scope": "directOnly",
-    "maxFiles": 53,
+    "maxFiles": 11,
+    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+  }, {
+    "id": "runtimeHighDensityMappingVerificationContract",
+    "label": "Runtime high-density package",
+    "directory": "runtime/src/main/java/dev/turboism/mapping/verification/contract",
+    "scope": "directOnly",
+    "maxFiles": 28,
     "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   }, {
     "id": "runtimeHighDensityKernel",
@@ -784,7 +791,7 @@
         "cubism/optimization/physics/PhysicsMethodEmitters.java": 1482,
         "cubism/optimization/renderpass/RenderPassTraversalTransformer.java": 1419,
         "cubism/optimization/shader/NativeShaderUniformBridge.java": 1322,
-        "cubism/optimization/shader/ShaderUniformTransformer.java": 1369,
+        "cubism/optimization/shader/ShaderUniformTransformer.java": 1368,
         "cubism/optimization/triangulation/TriangulationSpatialIndex.java": 1365,
         "cubism/optimization/triangulation/TriangulationSpatialIndexTransformer.java": 1568,
         "cubism/optimization/warpgrid/WarpGridInterpolationBridge.java": 1200,
@@ -838,13 +845,7 @@
         "RuntimeKeybindingService.java": 1118
       }
     },
-    "mapping": {
-      "legacyFileLimits": {
-        "verification/BytecodeContractTable.java": 1807,
-        "verification/ReviewedResourceTable.java": 1075,
-        "verification/VerifiedMemberResolver.java": 1434
-      }
-    },
+    "mapping": { },
     "mcp": { },
     "performance": { },
     "permissions": { },
@@ -927,47 +928,51 @@
         "maxIncoming": 14
       },
       "dev.turboism.adapter.cubism.command": {
-        "maxOutgoing": 31,
+        "maxOutgoing": 34,
         "maxIncoming": 4
       },
       "dev.turboism.adapter.cubism.editor": {
-        "maxOutgoing": 34,
+        "maxOutgoing": 36,
         "maxIncoming": 6
       },
       "dev.turboism.adapter.cubism.editor.object": {
-        "maxOutgoing": 20,
+        "maxOutgoing": 23,
         "maxIncoming": 8
       },
       "dev.turboism.adapter.cubism.optimization": {
-        "maxOutgoing": 7,
-        "maxIncoming": 84
+        "maxOutgoing": 10,
+        "maxIncoming": 57
       },
       "dev.turboism.adapter.cubism.optimization.warpdeform": {
-        "maxOutgoing": 10,
+        "maxOutgoing": 13,
         "maxIncoming": 0
       },
       "dev.turboism.adapter.cubism.optimization.warpdeform.engine": {
-        "maxOutgoing": 5,
+        "maxOutgoing": 6,
         "maxIncoming": 1
       },
       "dev.turboism.adapter.cubism.optimization.warpdeform.hostops": {
-        "maxOutgoing": 5,
+        "maxOutgoing": 7,
         "maxIncoming": 2
       },
       "dev.turboism.adapter.cubism.optimization.warpdeform.support": {
-        "maxOutgoing": 5,
+        "maxOutgoing": 7,
         "maxIncoming": 4
       },
       "dev.turboism.adapter.cubism.optimization.warpdeform.weave": {
-        "maxOutgoing": 4,
+        "maxOutgoing": 5,
         "maxIncoming": 1
       },
       "dev.turboism.adapter.cubism.textureatlas": {
-        "maxOutgoing": 18,
+        "maxOutgoing": 20,
         "maxIncoming": 9
       },
+      "dev.turboism.adapter.cubism.weaving": {
+        "maxOutgoing": 7,
+        "maxIncoming": 84
+      },
       "dev.turboism.adapter.cubism.workspace": {
-        "maxOutgoing": 19,
+        "maxOutgoing": 21,
         "maxIncoming": 9
       },
       "dev.turboism.config": {
@@ -979,7 +984,7 @@
         "maxIncoming": 0
       },
       "dev.turboism.kernel": {
-        "maxOutgoing": 49,
+        "maxOutgoing": 53,
         "maxIncoming": 0
       },
       "dev.turboism.kernel.context": {
@@ -999,8 +1004,28 @@
         "maxIncoming": 3
       },
       "dev.turboism.kernel.wiring": {
-        "maxOutgoing": 49,
+        "maxOutgoing": 53,
         "maxIncoming": 1
+      },
+      "dev.turboism.mapping.verification": {
+        "maxOutgoing": 6,
+        "maxIncoming": 32
+      },
+      "dev.turboism.mapping.verification.compat": {
+        "maxOutgoing": 6,
+        "maxIncoming": 18
+      },
+      "dev.turboism.mapping.verification.contract": {
+        "maxOutgoing": 6,
+        "maxIncoming": 120
+      },
+      "dev.turboism.mapping.verification.jar": {
+        "maxOutgoing": 4,
+        "maxIncoming": 19
+      },
+      "dev.turboism.mapping.verification.resolver": {
+        "maxOutgoing": 4,
+        "maxIncoming": 120
       },
       "dev.turboism.pluginmanagement": {
         "maxOutgoing": 17,
@@ -1015,7 +1040,7 @@
         "maxIncoming": 4
       },
       "dev.turboism.ui.panel": {
-        "maxOutgoing": 18,
+        "maxOutgoing": 19,
         "maxIncoming": 17
       }
     },

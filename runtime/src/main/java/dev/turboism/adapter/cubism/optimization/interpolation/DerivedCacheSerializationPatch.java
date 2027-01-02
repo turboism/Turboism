@@ -2,9 +2,9 @@ package dev.turboism.adapter.cubism.optimization.interpolation;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.DynamicLocalAllocator;
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationDeformHostNames;
-import dev.turboism.mapping.verification.BytecodeContractTable;
+import dev.turboism.adapter.cubism.weaving.HostClassWriters;
+import dev.turboism.mapping.verification.contract.BytecodeContractTable;
 import org.objectweb.asm.*;
 
 /** Used only after exact artifact admission and target-class scoping by MeshInterpolationTransformer. */

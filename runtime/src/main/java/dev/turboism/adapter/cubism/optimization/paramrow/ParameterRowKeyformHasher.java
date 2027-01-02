@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.paramrow;
 
-import dev.turboism.adapter.cubism.optimization.HashMix64;
+import dev.turboism.adapter.cubism.weaving.HashMix64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;

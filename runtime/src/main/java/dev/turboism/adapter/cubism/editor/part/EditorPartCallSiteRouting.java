@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.editor.part;
 
-import dev.turboism.mapping.verification.VerifiedFieldHandle;
-import dev.turboism.mapping.verification.VerifiedMethodCallSite;
+import dev.turboism.mapping.verification.resolver.VerifiedFieldHandle;
+import dev.turboism.mapping.verification.resolver.VerifiedMethodCallSite;
 import dev.turboism.sdk.cubism.model.AlphaComposition;
 import java.util.List;
 import java.util.function.Function;

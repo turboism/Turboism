@@ -1,6 +1,6 @@
 package dev.turboism.bootstrap.pipeline;
 
-import dev.turboism.adapter.cubism.optimization.BatchRetransform;
+import dev.turboism.adapter.cubism.weaving.BatchRetransform;
 import dev.turboism.bootstrap.policy.HookContributor;
 import dev.turboism.bootstrap.weave.HookInstrumentation;
 import dev.turboism.core.runtime.work.FatalErrors;

@@ -14,7 +14,7 @@ import static dev.turboism.adapter.cubism.editor.model.ModelTemplateFileSupport.
 import static dev.turboism.adapter.cubism.editor.model.ModelTemplateFileSupport.moveAtomicallyWithFallback;
 import static dev.turboism.adapter.cubism.editor.model.ModelTemplateFileSupport.resolveChildDirectory;
 import static dev.turboism.adapter.cubism.editor.model.ModelTemplateFileSupport.toPath;
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+import static dev.turboism.mapping.verification.contract.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;

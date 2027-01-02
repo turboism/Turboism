@@ -1,6 +1,6 @@
 package dev.turboism.adapter.bytecode;
 
-import dev.turboism.mapping.verification.StaticSelector;
+import dev.turboism.mapping.verification.contract.StaticSelector;
 
 /**
  * Test-fixture facade exposing {@link AsmBytecodeVerificationSupport} to cross-module test suites

@@ -20,8 +20,8 @@ import dev.turboism.kernel.wiring.KernelHostFeatureServices;
 import dev.turboism.kernel.wiring.StartupBanner;
 import dev.turboism.kernel.wiring.StartupCrashMarker;
 import dev.turboism.kernel.wiring.StartupPhaseTimer;
-import dev.turboism.mapping.verification.ArtifactJarSession;
-import dev.turboism.mapping.verification.CompatibilityResolution;
+import dev.turboism.mapping.verification.compat.CompatibilityResolution;
+import dev.turboism.mapping.verification.jar.ArtifactJarSession;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -345,7 +345,7 @@ final class KernelStartupSequence {
                         normalizedHostArtifact,
                         verifiedHostClassLoader,
                         hostResolution,
-                        dev.turboism.mapping.verification.CompatibilityResolution.SHAPE_COPY_PASTE_SLICE));
+                        dev.turboism.mapping.verification.compat.CompatibilityResolution.SHAPE_COPY_PASTE_SLICE));
             }
             if (editorCommandSliceRecords.canvasOverlay().isPresent()) {
                 evidence = evidence.addingCanvasOverlay(KernelHostAdmission.editorSlice(
@@ -357,7 +357,7 @@ final class KernelStartupSequence {
                         normalizedHostArtifact,
                         verifiedHostClassLoader,
                         hostResolution,
-                        dev.turboism.mapping.verification.CompatibilityResolution.CANVAS_OVERLAY_SLICE));
+                        dev.turboism.mapping.verification.compat.CompatibilityResolution.CANVAS_OVERLAY_SLICE));
             }
             if (editorCommandSliceRecords.deformBrush().isPresent()) {
                 evidence = evidence.addingDeformBrush(KernelHostAdmission.editorSlice(
@@ -369,7 +369,7 @@ final class KernelStartupSequence {
                         normalizedHostArtifact,
                         verifiedHostClassLoader,
                         hostResolution,
-                        dev.turboism.mapping.verification.CompatibilityResolution.DEFORM_BRUSH_SLICE));
+                        dev.turboism.mapping.verification.compat.CompatibilityResolution.DEFORM_BRUSH_SLICE));
             }
             if (editorCommandSliceRecords.tempSnapshot().isPresent()) {
                 evidence = evidence.addingTempSnapshot(KernelHostAdmission.editorSlice(
@@ -381,7 +381,7 @@ final class KernelStartupSequence {
                         normalizedHostArtifact,
                         verifiedHostClassLoader,
                         hostResolution,
-                        dev.turboism.mapping.verification.CompatibilityResolution.TEMP_SNAPSHOT_SLICE));
+                        dev.turboism.mapping.verification.compat.CompatibilityResolution.TEMP_SNAPSHOT_SLICE));
             }
             final HostVerificationEvidence evidenceWithCore = evidence;
             final HostVerificationEvidence evidenceWithStatus = statusBarVerificationRecord
@@ -590,7 +590,7 @@ final class KernelStartupSequence {
             final java.util.Locale locale,
             final KernelLog log) {
         runtime.bindAutoMeshSelection(plugins.autoMeshSelection());
-        final dev.turboism.mapping.verification.VerifiedMemberResolver resolver;
+        final dev.turboism.mapping.verification.resolver.VerifiedMemberResolver resolver;
         try {
             resolver = ingress.editorModelResolver();
         } catch (IllegalStateException unavailable) {

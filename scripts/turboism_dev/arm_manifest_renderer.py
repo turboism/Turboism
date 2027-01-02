@@ -52,6 +52,8 @@ def render_arm_manifest(
     lines: list[str] = [
         "package dev.turboism.mapping.verification;",
         "",
+        "import dev.turboism.mapping.verification.contract.HostArtifactDigest;",
+        "import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;",
         "import java.util.Set;",
         "",
         f"/** {javadoc} */",

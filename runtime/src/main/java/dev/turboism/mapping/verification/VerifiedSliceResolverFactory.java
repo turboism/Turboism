@@ -1,5 +1,10 @@
 package dev.turboism.mapping.verification;
 
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.SliceContract;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
+import dev.turboism.mapping.verification.resolver.SliceResolverFactory;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Objects;
@@ -34,7 +39,7 @@ public final class VerifiedSliceResolverFactory implements SliceResolverFactory 
     public VerifiedMemberResolver create(
             final Path reviewedRecord, final Path verifiedArtifact, final ClassLoader hostClassLoader)
             throws IOException {
-        final HostArtifactDigest artifact = HostArtifactDigest.cached(verifiedArtifact);
+        final HostArtifactDigest artifact = HostArtifactDigestCache.cached(verifiedArtifact);
         return workflow.create(
                 reviewedRecord,
                 verifiedArtifact,

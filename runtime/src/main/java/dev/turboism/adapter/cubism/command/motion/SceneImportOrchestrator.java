@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.command.motion;
 
-import dev.turboism.mapping.verification.VerifiedConstructorCallSite;
-import dev.turboism.mapping.verification.VerifiedMethodCallSite;
+import dev.turboism.mapping.verification.resolver.VerifiedConstructorCallSite;
+import dev.turboism.mapping.verification.resolver.VerifiedMethodCallSite;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.ui.host.EdtDispatch;
 import java.util.ArrayList;

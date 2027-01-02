@@ -13,10 +13,10 @@ import static dev.turboism.adapter.cubism.optimization.atlas.interactive.AtlasIn
 import static dev.turboism.adapter.cubism.optimization.atlas.interactive.AtlasInteractiveOverlayRenderer.transformBounds;
 import static dev.turboism.adapter.cubism.optimization.atlas.interactive.AtlasInteractiveOverlayRenderer.transformedBoundsIntersectsExpanded;
 
-import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.adapter.cubism.optimization.atlas.interactive.AtlasInteractiveOverlayGeometry.CompiledEntry;
 import dev.turboism.adapter.cubism.optimization.atlas.interactive.AtlasInteractiveOverlayGeometry.CompiledOverlay;
 import dev.turboism.adapter.cubism.optimization.atlas.interactive.AtlasInteractiveOverlayGeometry.GeometryFingerprint;
+import dev.turboism.adapter.cubism.weaving.WeakIdentityMap;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Graphics2D;

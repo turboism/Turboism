@@ -397,7 +397,7 @@ using System.IO;
 public static class SyntheticCubismProbe {
     public static int Main(string[] args) {
         if (args.Length == 4 && args[0] == "-cp" &&
-            args[2] == "dev.turboism.mapping.verification.CubismHostProbeCli") {
+            args[2] == "dev.turboism.mapping.verification.compat.CubismHostProbeCli") {
             string result = args[3] + ".fixture-probe.json";
             if (!File.Exists(result)) return 2;
             Console.Write(File.ReadAllText(result));

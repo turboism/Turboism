@@ -7,7 +7,7 @@ import dev.turboism.bootstrap.weave.LoadedClassIndex;
 import dev.turboism.bootstrap.weave.VerifiedHookInstallerSupport;
 import dev.turboism.bootstrap.weave.VerifiedInstall;
 import dev.turboism.bootstrap.weave.WeaveSpec;
-import dev.turboism.mapping.verification.ArtifactJarSession;
+import dev.turboism.mapping.verification.jar.ArtifactJarSession;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.io.IOException;
 import java.io.InputStream;

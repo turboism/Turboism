@@ -3,9 +3,9 @@ package dev.turboism.bootstrap;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-import dev.turboism.adapter.cubism.optimization.SyntheticReferenceShapeTestSupport;
 import dev.turboism.adapter.cubism.optimization.geometry.MatrixScratchBridge;
 import dev.turboism.adapter.cubism.optimization.geometry.MatrixScratchTransformer;
+import dev.turboism.adapter.cubism.weaving.SyntheticReferenceShapeTestSupport;
 import dev.turboism.bootstrap.installer.render.VerifiedMatrixScratchInstaller;
 import dev.turboism.bootstrap.weave.HookInstallCostProbe;
 import dev.turboism.bootstrap.weave.HookInstrumentation;

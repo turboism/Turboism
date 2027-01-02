@@ -1,8 +1,8 @@
 package dev.turboism.ui.resource;
 
-import dev.turboism.mapping.verification.HostArtifactDigest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
-import dev.turboism.mapping.verification.ReviewedResourceTable;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.ReviewedResourceTable;
 import dev.turboism.sdk.ui.resource.CubismIcon;
 import java.util.LinkedHashMap;
 import java.util.Map;

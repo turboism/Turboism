@@ -258,7 +258,7 @@ exempt_package_mutations() {
   }
   rm -rf "$classes/dev/turboism/adapter/cubism/optimization/neighbor"
   helper="$sandbox/scripts/test/asm_admission_gate.py"
-  perl -pi -e 's#"dev/turboism/adapter/cubism/optimization/SlotBridgeEmitter",#"dev/turboism/adapter/cubism/optimization/SlotBridgeEmitter",\n    "dev/turboism/adapter/cubism/optimization/AbsentPrimitive",#' "$helper"
+  perl -pi -e 's#"dev/turboism/adapter/cubism/weaving/SlotBridgeEmitter",#"dev/turboism/adapter/cubism/weaving/SlotBridgeEmitter",\n    "dev/turboism/adapter/cubism/weaving/AbsentPrimitive",#' "$helper"
   if python3 "$helper" api "$classes" >"$log" 2>&1; then
     rm -rf "$sandbox" "$log"
     fail 'stale ASM API exemption unexpectedly passed'

@@ -1,6 +1,6 @@
 package dev.turboism.bootstrap.weave;
 
-import dev.turboism.mapping.verification.CubismHostEntry;
+import dev.turboism.mapping.verification.contract.CubismHostEntry;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.LinkedHashMap;

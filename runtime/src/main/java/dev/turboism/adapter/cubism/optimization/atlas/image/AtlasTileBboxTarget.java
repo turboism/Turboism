@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.atlas.image;
 
-import dev.turboism.adapter.cubism.optimization.TargetClassTable;
+import dev.turboism.adapter.cubism.weaving.TargetClassTable;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;

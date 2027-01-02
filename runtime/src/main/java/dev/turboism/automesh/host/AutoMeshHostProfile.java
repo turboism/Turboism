@@ -2,9 +2,9 @@ package dev.turboism.automesh.host;
 
 import dev.turboism.compatibility.policy.ReviewedReleaseTable;
 import dev.turboism.internal.Requirements;
-import dev.turboism.mapping.verification.HostArtifactDigest;
-import dev.turboism.mapping.verification.MaterializedVerificationRecords;
-import dev.turboism.mapping.verification.StaticSelector;
+import dev.turboism.mapping.verification.compat.MaterializedVerificationRecords;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.StaticSelector;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;

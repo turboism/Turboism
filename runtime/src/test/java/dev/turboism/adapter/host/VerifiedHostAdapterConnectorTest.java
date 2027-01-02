@@ -110,20 +110,20 @@ class VerifiedHostAdapterConnectorTest {
                 .addingEmbeddedPanel(slice("panel", "host/Live2D_Cubism.jar", hostClassLoader));
         final java.util.concurrent.atomic.AtomicInteger panelResolverBuilds =
                 new java.util.concurrent.atomic.AtomicInteger();
-        final AtomicReference<dev.turboism.mapping.verification.VerifiedMemberResolver> adapterReceivedPanel =
+        final AtomicReference<dev.turboism.mapping.verification.resolver.VerifiedMemberResolver> adapterReceivedPanel =
                 new AtomicReference<>();
-        final dev.turboism.mapping.verification.VerifiedMemberResolver fakePanelResolver =
+        final dev.turboism.mapping.verification.resolver.VerifiedMemberResolver fakePanelResolver =
                 dev.turboism.mapping.verification.TestVerifiedResolvers.create(
                         "ui.embedded_panel",
                         java.util.Set.of("ui.embedded_panel"),
-                        java.util.List.of(dev.turboism.mapping.verification.StaticSelector.classSelector(
+                        java.util.List.of(dev.turboism.mapping.verification.contract.StaticSelector.classSelector(
                                 "dummy", "java/lang/Object")),
                         hostClassLoader);
-        final dev.turboism.mapping.verification.VerifiedMemberResolver fakeEditorResolver =
+        final dev.turboism.mapping.verification.resolver.VerifiedMemberResolver fakeEditorResolver =
                 dev.turboism.mapping.verification.TestVerifiedResolvers.create(
                         "editor.model",
                         java.util.Set.of("editor.model"),
-                        java.util.List.of(dev.turboism.mapping.verification.StaticSelector.classSelector(
+                        java.util.List.of(dev.turboism.mapping.verification.contract.StaticSelector.classSelector(
                                 "dummy", "java/lang/Object")),
                         hostClassLoader);
         final VerifiedHostAdapterConnector.VerifiedAdapterFactory adapterFactory =
@@ -136,7 +136,7 @@ class VerifiedHostAdapterConnectorTest {
                     @Override
                     public RuntimeHostAdapters create(
                             final HostVerificationEvidence ev,
-                            final dev.turboism.mapping.verification.VerifiedMemberResolver prebuiltPanel) {
+                            final dev.turboism.mapping.verification.resolver.VerifiedMemberResolver prebuiltPanel) {
                         adapterReceivedPanel.set(prebuiltPanel);
                         return RuntimeHostAdapters.safeMode();
                     }

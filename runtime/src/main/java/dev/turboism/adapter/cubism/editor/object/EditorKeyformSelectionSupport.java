@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.editor.object;
 
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.model.AliasAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.AliasAuthoringSnapshot.Form;
 import dev.turboism.sdk.cubism.model.AliasKeyformValues;

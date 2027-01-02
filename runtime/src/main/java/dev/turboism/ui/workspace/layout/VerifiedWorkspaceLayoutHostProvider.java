@@ -3,7 +3,7 @@ package dev.turboism.ui.workspace.layout;
 import dev.turboism.mapping.callsite.CallSiteScope;
 import dev.turboism.mapping.verification.EmbeddedPanelVerificationManifest;
 import dev.turboism.mapping.verification.UiEmbeddedPanelAliases;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.ui.workspace.layout.DockComponent;
 import dev.turboism.sdk.ui.workspace.layout.PaletteDock;
 import dev.turboism.sdk.ui.workspace.layout.PaletteTab;

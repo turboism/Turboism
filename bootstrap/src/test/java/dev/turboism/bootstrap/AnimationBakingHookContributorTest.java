@@ -23,7 +23,7 @@ import dev.turboism.bootstrap.policy.NativeOptimizationPolicy;
 import dev.turboism.bootstrap.weave.AgentOptions;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;

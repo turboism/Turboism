@@ -1,6 +1,6 @@
 package dev.turboism.mapping.profile;
 
-import dev.turboism.mapping.verification.ReviewedResourceTable;
+import dev.turboism.mapping.verification.contract.ReviewedResourceTable;
 
 /**
  * Host UI widget class names the auto-mesh selector row instantiates.

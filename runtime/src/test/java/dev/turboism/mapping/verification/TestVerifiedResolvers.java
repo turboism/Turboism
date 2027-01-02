@@ -1,5 +1,15 @@
 package dev.turboism.mapping.verification;
 
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.HostArtifactFingerprint;
+import dev.turboism.mapping.verification.contract.StaticSelector;
+import dev.turboism.mapping.verification.contract.StaticSelectorResult;
+import dev.turboism.mapping.verification.contract.StaticVerificationRecord;
+import dev.turboism.mapping.verification.contract.StaticVerificationReport;
+import dev.turboism.mapping.verification.contract.StaticVerificationStatus;
+import dev.turboism.mapping.verification.contract.StructureVerificationReport;
+import dev.turboism.mapping.verification.resolver.VerifiedAccessPlan;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -117,13 +127,12 @@ public final class TestVerifiedResolvers {
                 "Fail closed.",
                 selectors);
         HostArtifactDigest liveArtifact = new HostArtifactDigest(1, "b".repeat(64));
-        StaticSelectorVerifier.StructureVerificationReport report =
-                new StaticSelectorVerifier.StructureVerificationReport(
-                        liveArtifact,
-                        selectors.stream()
-                                .map(selector -> new StaticSelectorResult(
-                                        selector, StaticVerificationStatus.VERIFIED_STATIC, "verified"))
-                                .toList());
+        StructureVerificationReport report = new StructureVerificationReport(
+                liveArtifact,
+                selectors.stream()
+                        .map(selector -> new StaticSelectorResult(
+                                selector, StaticVerificationStatus.VERIFIED_STATIC, "verified"))
+                        .toList());
         return new VerifiedMemberResolver(
                 VerifiedAccessPlan.fromCompatibility(
                         record,

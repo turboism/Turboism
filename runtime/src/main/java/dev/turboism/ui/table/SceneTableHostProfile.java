@@ -3,9 +3,10 @@ package dev.turboism.ui.table;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.internal.Requirements;
-import dev.turboism.mapping.verification.HostArtifactDigest;
-import dev.turboism.mapping.verification.MaterializedVerificationRecords;
-import dev.turboism.mapping.verification.StaticSelector;
+import dev.turboism.mapping.verification.compat.MaterializedVerificationRecords;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.StaticSelector;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 import java.io.IOException;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Field;
@@ -113,7 +114,7 @@ public final class SceneTableHostProfile {
     static Optional<Bound> bindArtifact(final Path artifact, final ClassLoader hostClassLoader) throws IOException {
         Objects.requireNonNull(artifact, "artifact");
         Objects.requireNonNull(hostClassLoader, "hostClassLoader");
-        final HostArtifactDigest digest = HostArtifactDigest.cached(artifact);
+        final HostArtifactDigest digest = HostArtifactDigestCache.cached(artifact);
         final Optional<SceneTableHostProfile> resolved = forArtifact(digest);
         if (resolved.isEmpty()) {
             return Optional.empty();
@@ -121,7 +122,7 @@ public final class SceneTableHostProfile {
         final SceneTableHostProfile profile = resolved.orElseThrow();
         MaterializedVerificationRecords.attestHostClassSources(artifact, hostClassLoader, profile.selectors());
         final Bound bound = profile.bind(hostClassLoader);
-        if (!digest.equals(HostArtifactDigest.cached(artifact))) {
+        if (!digest.equals(HostArtifactDigestCache.cached(artifact))) {
             throw new IllegalArgumentException("Scene palette artifact changed during binding");
         }
         return Optional.of(bound);

@@ -1,6 +1,5 @@
 package dev.turboism.bootstrap.installer.probe;
 
-import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.adapter.cubism.performance.NativePerformanceProbeBridge;
 import dev.turboism.adapter.cubism.performance.PerformanceProbeMethodTransformer;
 import dev.turboism.adapter.cubism.performance.PerformanceProbeMetric;
@@ -10,6 +9,7 @@ import dev.turboism.adapter.cubism.performance.PerformanceProbeRollbackWriter;
 import dev.turboism.adapter.cubism.performance.PerformanceProbeSessionMonitor;
 import dev.turboism.adapter.cubism.performance.PerformanceProbeStartupTimeline;
 import dev.turboism.adapter.cubism.performance.PerformanceProbeTargets;
+import dev.turboism.adapter.cubism.weaving.TargetClassTable;
 import dev.turboism.bootstrap.carrier.PerformanceProbeCallback;
 import dev.turboism.bootstrap.carrier.PerformanceProbeCarrier;
 import dev.turboism.bootstrap.weave.Admission;
@@ -25,8 +25,9 @@ import dev.turboism.bootstrap.weave.WeaveSpec;
 import dev.turboism.bootstrap.weave.WeaveTarget;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostArtifactDigest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 import java.io.IOException;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.ClosedWatchServiceException;
@@ -223,7 +224,7 @@ public final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
         this.hostClassLoader = Objects.requireNonNull(hostClassLoader, "hostClassLoader");
         this.loadedClasses = loadedClasses;
         this.startupTimeline = startupTimeline;
-        final HostArtifactDigest digest = HostArtifactDigest.cached(hostArtifact);
+        final HostArtifactDigest digest = HostArtifactDigestCache.cached(hostArtifact);
         final ProbeProfile profile = profileForArtifact(digest, scenario, admittedGeneration);
         this.cubismVersion = profile.cubismVersion();
         this.artifactSha256 = digest.sha256();

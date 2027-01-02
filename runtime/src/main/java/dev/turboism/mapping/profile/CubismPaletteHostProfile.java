@@ -1,6 +1,6 @@
 package dev.turboism.mapping.profile;
 
-import dev.turboism.mapping.verification.ReviewedResourceTable;
+import dev.turboism.mapping.verification.contract.ReviewedResourceTable;
 import dev.turboism.sdk.ui.PaletteTabInfo;
 import java.util.List;
 

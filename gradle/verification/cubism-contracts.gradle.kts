@@ -355,7 +355,7 @@ val checkCompatibilityMatrix by
             fileTree("scripts/turboism_dev") { include("*.py") },
             "scripts/version-monotonicity-exceptions.json",
             "compatibility/cubism/reviewed-releases.json",
-            "runtime/src/main/java/dev/turboism/mapping/verification/ReviewedHostArtifacts.java",
+            "runtime/src/main/java/dev/turboism/mapping/verification/contract/ReviewedHostArtifacts.java",
             "runtime/src/main/resources/dev/turboism/kernel/context/sdk-boundary-capabilities.json",
             "validation/cubism-version-matrix/campaign-jobs.json",
             "compatibility/cubism/version-boundaries.json",

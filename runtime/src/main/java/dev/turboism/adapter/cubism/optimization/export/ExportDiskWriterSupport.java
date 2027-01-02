@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.export;
 
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostTableHandleBinder;
+import dev.turboism.mapping.verification.resolver.HostTableHandleBinder;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.io.File;
 import java.io.IOException;

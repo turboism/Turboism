@@ -29,7 +29,7 @@ import dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEve
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.VerifiedEditorAuthoringTransactionHost;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorEffectParameterGroupsReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorEffectParameterGroupsWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorMotionSyncBakeSelectorContract;

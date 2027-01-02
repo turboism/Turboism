@@ -12,7 +12,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.turboism.adapter.cubism.optimization.ExternalMutationVersion;
-import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.adapter.cubism.optimization.extendedinterpolation.ExtendedInterpolationSetupBridge;
 import dev.turboism.adapter.cubism.optimization.memory.MemoryLeakMitigationBridge;
 import dev.turboism.adapter.cubism.optimization.memory.MemoryLeakMitigationTarget;
@@ -32,10 +31,12 @@ import dev.turboism.adapter.cubism.optimization.warpdeform.support.WarpDeformMat
 import dev.turboism.adapter.cubism.optimization.warpgrid.WarpGridInterpolationBridge;
 import dev.turboism.adapter.cubism.optimization.warpgrid.WarpGridInterpolationTarget;
 import dev.turboism.adapter.cubism.optimization.warpgrid.WarpGridInterpolationTransformer;
+import dev.turboism.adapter.cubism.weaving.WeakIdentityMap;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.mapping.verification.HostAppLibArtifactTest;
-import dev.turboism.mapping.verification.HostArtifactDigest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.awt.Toolkit;
 import java.awt.event.AWTEventListener;
@@ -1134,7 +1135,7 @@ class WarpDeformEditAccelerationTest {
 
         final List<String> strictManifestLines = new ArrayList<>();
         for (final Path jar : jars) {
-            final HostArtifactDigest digest = HostArtifactDigest.cached(jar);
+            final HostArtifactDigest digest = HostArtifactDigestCache.cached(jar);
             final WarpDeformEditTarget target = WarpDeformEditTarget.of(digest)
                     .orElseThrow(() -> new AssertionError("missing target table entry for " + jar));
             final Map<String, byte[]> refs = readTargetBytes(jar, target.targetClasses());
@@ -1275,7 +1276,7 @@ class WarpDeformEditAccelerationTest {
     }
 
     private void verifyRuntimeParityForJar(final Path jar) throws Throwable {
-        final HostArtifactDigest digest = HostArtifactDigest.cached(jar);
+        final HostArtifactDigest digest = HostArtifactDigestCache.cached(jar);
         final WarpDeformEditTarget target = WarpDeformEditTarget.of(digest).orElseThrow();
         final Map<String, byte[]> refs = readTargetBytes(jar, target.targetClasses());
         final ProtectionDomain domain = protectionDomain(jar);
@@ -1354,7 +1355,7 @@ class WarpDeformEditAccelerationTest {
     }
 
     private void verifyEditSubtreeParallelParityAndCompositionForJar(final Path jar) throws Throwable {
-        final HostArtifactDigest digest = HostArtifactDigest.cached(jar);
+        final HostArtifactDigest digest = HostArtifactDigestCache.cached(jar);
         final WarpDeformEditTarget warpEditTarget =
                 WarpDeformEditTarget.of(digest).orElseThrow();
         final ModelUpdateSkipTarget updateSkipTarget =
@@ -5574,7 +5575,7 @@ class WarpDeformEditAccelerationTest {
     }
 
     private static void verifyKeyformParityStandaloneJar(final Path jar) throws Throwable {
-        final HostArtifactDigest digest = HostArtifactDigest.cached(jar);
+        final HostArtifactDigest digest = HostArtifactDigestCache.cached(jar);
         final WarpDeformEditTarget target = WarpDeformEditTarget.of(digest).orElseThrow();
         final Map<String, byte[]> refs = readTargetBytes(jar, target.targetClasses());
         final ProtectionDomain domain = protectionDomain(jar);

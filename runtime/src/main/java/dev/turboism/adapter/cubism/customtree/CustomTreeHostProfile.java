@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.customtree;
 
-import dev.turboism.adapter.cubism.optimization.TargetClassTable;
-import dev.turboism.mapping.verification.CubismVersionAdapter.VersionFacts;
+import dev.turboism.adapter.cubism.weaving.TargetClassTable;
+import dev.turboism.mapping.verification.compat.CubismVersionAdapter.VersionFacts;
 import java.util.List;
 
 /**

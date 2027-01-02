@@ -6,9 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.geometry.MatrixScratchTransformer;
 import dev.turboism.adapter.cubism.optimization.sorting.SortingInfoCacheTarget;
+import dev.turboism.adapter.cubism.weaving.ReviewedHostContract;
 import dev.turboism.bootstrap.contributor.mesh.MeshMirrorHookContributor;
 import dev.turboism.bootstrap.contributor.modeling.ModelingGuideHookContributor;
 import dev.turboism.bootstrap.contributor.warp.WarpAltMirrorHookContributor;
@@ -45,9 +45,9 @@ import dev.turboism.bootstrap.installer.warp.VerifiedWarpNormalPointElisionInsta
 import dev.turboism.bootstrap.installer.warp.VerifiedWarpPositionProjectionInstaller;
 import dev.turboism.compatibility.policy.ReviewedCubismReleases;
 import dev.turboism.config.RuntimeStartupConfig;
-import dev.turboism.mapping.verification.CubismEditorReleaseDetector;
-import dev.turboism.mapping.verification.CubismHostIdentity;
 import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
+import dev.turboism.mapping.verification.compat.CubismEditorReleaseDetector;
+import dev.turboism.mapping.verification.contract.CubismHostIdentity;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;

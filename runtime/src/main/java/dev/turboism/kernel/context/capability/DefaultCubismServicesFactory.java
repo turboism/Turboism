@@ -67,7 +67,7 @@ public final class DefaultCubismServicesFactory {
     private final dev.turboism.adapter.cubism.command.EditorFileCommandResolver editorFiles;
     private final AutoBackupAdapter autoBackup;
     private final java.util.function.Supplier<
-                    java.util.Optional<dev.turboism.mapping.verification.VerifiedMemberResolver>>
+                    java.util.Optional<dev.turboism.mapping.verification.resolver.VerifiedMemberResolver>>
             editorModelResolver;
 
     private DefaultCubismServicesFactory(final Builder builder) {
@@ -217,7 +217,7 @@ public final class DefaultCubismServicesFactory {
         private AutoBackupAdapter autoBackup;
         private CubismHistory history = CubismHistory.unavailable();
         private java.util.function.Supplier<
-                        java.util.Optional<dev.turboism.mapping.verification.VerifiedMemberResolver>>
+                        java.util.Optional<dev.turboism.mapping.verification.resolver.VerifiedMemberResolver>>
                 editorModelResolver = java.util.Optional::empty;
 
         private Builder(final RuntimeHostAdapters hostAdapters) {
@@ -245,7 +245,7 @@ public final class DefaultCubismServicesFactory {
          */
         public Builder editorModelResolver(
                 final java.util.function.Supplier<
-                                java.util.Optional<dev.turboism.mapping.verification.VerifiedMemberResolver>>
+                                java.util.Optional<dev.turboism.mapping.verification.resolver.VerifiedMemberResolver>>
                         editorModelResolver) {
             this.editorModelResolver = java.util.Objects.requireNonNull(editorModelResolver, "editorModelResolver");
             return this;

@@ -141,7 +141,7 @@ class VerifiedUniformLocationInstallerTest {
             // A byte-identical elision produced by an unregistered transformer is
             // indistinguishable from foreign instrumentation: strict admission.
             var target = dev.turboism.adapter.cubism.optimization.glerror.GlGetErrorElisionTarget.of(
-                            dev.turboism.mapping.verification.HostArtifactDigest.from(fixture.artifact))
+                            dev.turboism.mapping.verification.contract.HostArtifactDigest.from(fixture.artifact))
                     .orElseThrow();
             byte[] reference;
             try (var jar = new java.util.jar.JarFile(fixture.artifact.toFile());

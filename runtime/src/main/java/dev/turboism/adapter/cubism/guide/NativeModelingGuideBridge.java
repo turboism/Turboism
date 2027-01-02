@@ -7,7 +7,7 @@ import static dev.turboism.adapter.cubism.guide.NativeModelingGuideReflectionOps
 import static dev.turboism.adapter.cubism.guide.NativeModelingGuideReflectionOps.invoke;
 import static dev.turboism.adapter.cubism.guide.NativeModelingGuideReflectionOps.newPoint;
 import static dev.turboism.adapter.cubism.guide.NativeModelingGuideReflectionOps.newVector;
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+import static dev.turboism.mapping.verification.contract.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.adapter.cubism.guide.ModelingGuideGeometry.Line;
 import dev.turboism.adapter.cubism.guide.ModelingGuideGeometry.Point;

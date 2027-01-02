@@ -1,7 +1,5 @@
 package dev.turboism.bootstrap.installer.render;
 
-import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
-import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.glerror.GlGetErrorElisionTarget;
 import dev.turboism.adapter.cubism.optimization.glerror.GlGetErrorElisionTransformer;
 import dev.turboism.adapter.cubism.optimization.shader.ShaderUniformTransformer;
@@ -9,6 +7,8 @@ import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationCallSiteT
 import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationHookBridge;
 import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationLifecycleTransformer;
 import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationTarget;
+import dev.turboism.adapter.cubism.weaving.ReviewedHostContract;
+import dev.turboism.adapter.cubism.weaving.ReviewedMethodShape;
 import dev.turboism.bootstrap.policy.HookEnvironment;
 import dev.turboism.bootstrap.weave.Admission;
 import dev.turboism.bootstrap.weave.BridgeLayer;
@@ -24,7 +24,8 @@ import dev.turboism.bootstrap.weave.WeaveSpec;
 import dev.turboism.bootstrap.weave.WeaveTarget;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -113,7 +114,7 @@ public final class VerifiedUniformLocationInstaller implements AutoCloseable {
         final var contract =
                 ReviewedHostContract.requireBound(ReviewedHostContract.resolve(artifact, CANDIDATES), "uniform cache");
         final String editorVersion = contract.sourceVersion();
-        final HostArtifactDigest editor = HostArtifactDigest.cached(artifact);
+        final HostArtifactDigest editor = HostArtifactDigestCache.cached(artifact);
         if (!ADMISSION.jvmCheck().admits(context.jvmFeature())
                 || !context.instrumentation().isRetransformClassesSupported()) {
             throw new IllegalStateException("uniform cache requires JVM17+ retransformation");
@@ -124,8 +125,8 @@ public final class VerifiedUniformLocationInstaller implements AutoCloseable {
         }
         bridge = new UniformLocationHookBridge(loader);
         Map<Class<?>, byte[]> observed = new HashMap<>();
-        try (var cubismHandle = dev.turboism.mapping.verification.ArtifactJarSession.openJar(artifact);
-                var joglHandle = dev.turboism.mapping.verification.ArtifactJarSession.openJar(joglArtifact)) {
+        try (var cubismHandle = dev.turboism.mapping.verification.jar.ArtifactJarSession.openJar(artifact);
+                var joglHandle = dev.turboism.mapping.verification.jar.ArtifactJarSession.openJar(joglArtifact)) {
             final JarFile cubism = cubismHandle.jar();
             final JarFile jogl = joglHandle.jar();
             verifyMutationInventory(jogl);

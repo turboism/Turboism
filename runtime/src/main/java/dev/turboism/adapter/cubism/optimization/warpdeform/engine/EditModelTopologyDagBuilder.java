@@ -1,8 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform.engine;
 
-import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.adapter.cubism.optimization.warpdeform.hostops.EditSubtreeHandles;
 import dev.turboism.adapter.cubism.optimization.warpdeform.support.TopologyAndElisionSupport;
+import dev.turboism.adapter.cubism.weaving.WeakIdentityMap;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Arrays;

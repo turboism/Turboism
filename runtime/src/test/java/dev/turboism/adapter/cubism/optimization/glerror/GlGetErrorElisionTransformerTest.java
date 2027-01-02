@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.objectweb.asm.Opcodes.*;
 
 import dev.turboism.adapter.cubism.optimization.SyntheticReferenceShapeExtension;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -316,7 +316,7 @@ public class GlGetErrorElisionTransformerTest {
         assertNotNull(rewritten, transformer.failure());
         assertEquals(
                 composed,
-                dev.turboism.adapter.cubism.optimization.ReviewedMethodShape.read(
+                dev.turboism.adapter.cubism.weaving.ReviewedMethodShape.read(
                         rewritten, OWNER, "a", "(Lcom/jogamp/opengl/GL;Ljava/lang/String;Z)I"),
                 "the advertised composed shape must equal the real rewrite output");
         assertTrue(
@@ -370,7 +370,7 @@ public class GlGetErrorElisionTransformerTest {
         uniform.acceptComposedShape("a", composed);
         byte[] output = uniform.transform(type.getModule(), loader, OWNER, type, loader.domain, elided);
         assertNotNull(output, uniform.failure());
-        List<String> outputShape = dev.turboism.adapter.cubism.optimization.ReviewedMethodShape.read(
+        List<String> outputShape = dev.turboism.adapter.cubism.weaving.ReviewedMethodShape.read(
                 output, OWNER, "a", "(Lcom/jogamp/opengl/GL;Ljava/lang/String;Z)I");
         assertTrue(
                 outputShape.stream().noneMatch(op -> op.contains("glGetError")),

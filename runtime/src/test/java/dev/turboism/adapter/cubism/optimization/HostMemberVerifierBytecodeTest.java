@@ -105,8 +105,8 @@ class HostMemberVerifierBytecodeTest {
     void multipleInspectorsShareSessionMetadataCacheWithoutPollutingWithJdkClasses() throws Exception {
         final Path jarPath = buildFixtureJar(SampleContract.class, SampleBase.class, SampleFinalChild.class);
         final String child = internalName(SampleFinalChild.class);
-        try (var session = dev.turboism.mapping.verification.ArtifactJarSession.open();
-                var handle = dev.turboism.mapping.verification.ArtifactJarSession.openJar(jarPath)) {
+        try (var session = dev.turboism.mapping.verification.jar.ArtifactJarSession.open();
+                var handle = dev.turboism.mapping.verification.jar.ArtifactJarSession.openJar(jarPath)) {
             final JarFile jar = handle.jar();
             final HostMemberVerifier.BytecodeInspector first = HostMemberVerifier.bytecodeInspector(jar, null);
             final HostMemberVerifier.BytecodeInspector second = HostMemberVerifier.bytecodeInspector(jar, null);
@@ -114,7 +114,7 @@ class HostMemberVerifierBytecodeTest {
             first.requireMethod(child, "toString", "()Ljava/lang/String;");
             second.requireField(child, "baseField", "J");
 
-            final var sessionCache = dev.turboism.mapping.verification.ArtifactJarSession.metadataCache(jar);
+            final var sessionCache = dev.turboism.mapping.verification.jar.ArtifactJarSession.metadataCache(jar);
             org.junit.jupiter.api.Assertions.assertTrue(
                     sessionCache.containsKey(child), "JAR class metadata must be cached in session metadataCache");
             org.junit.jupiter.api.Assertions.assertFalse(

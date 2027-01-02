@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.atlas.interactive;
 
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostTableHandleBinder;
+import dev.turboism.mapping.verification.resolver.HostTableHandleBinder;
 import java.awt.Color;
 import java.awt.Point;
 import java.lang.invoke.MethodHandle;

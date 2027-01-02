@@ -8,7 +8,8 @@ import dev.turboism.bootstrap.weave.LoadedClassIndex;
 import dev.turboism.bootstrap.weave.VerifiedHookInstallerSupport;
 import dev.turboism.bootstrap.weave.VerifiedInstall;
 import dev.turboism.bootstrap.weave.WeaveSpec;
-import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 import dev.turboism.sdk.plugin.Registration;
 import java.io.IOException;
 import java.lang.instrument.Instrumentation;
@@ -117,7 +118,7 @@ public final class VerifiedOwPreviewCallbackHookInstaller implements AutoCloseab
 
     private static OwPreviewCameraScaleHookTarget resolveTargetForExactArtifact(final Path hostArtifact)
             throws IOException {
-        final HostArtifactDigest digest = HostArtifactDigest.cached(hostArtifact);
+        final HostArtifactDigest digest = HostArtifactDigestCache.cached(hostArtifact);
         return OwPreviewCameraScaleHookTarget.of(digest)
                 .orElseThrow(() ->
                         new IllegalArgumentException("Unsupported Cubism artifact for OW Preview callback guard hook"

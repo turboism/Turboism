@@ -8,7 +8,7 @@ import dev.turboism.bootstrap.weave.VerifiedInstall;
 import dev.turboism.bootstrap.weave.WeaveSpec;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.exportsettings.host.ProtectedExportChooserProfile;
-import dev.turboism.mapping.verification.StaticSelector;
+import dev.turboism.mapping.verification.contract.StaticSelector;
 import java.lang.instrument.Instrumentation;
 import java.lang.reflect.Modifier;
 import java.util.List;

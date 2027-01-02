@@ -1,11 +1,11 @@
 package dev.turboism.adapter.cubism.textureatlas;
 
 import dev.turboism.adapter.bytecode.RuntimeTransformerLifecycle;
-import dev.turboism.adapter.cubism.optimization.BatchRetransform;
-import dev.turboism.adapter.cubism.optimization.LoadedClassIndex;
+import dev.turboism.adapter.cubism.weaving.BatchRetransform;
+import dev.turboism.adapter.cubism.weaving.LoadedClassIndex;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.StaticSelector;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.contract.StaticSelector;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import java.lang.instrument.Instrumentation;
 import java.util.ArrayList;
 import java.util.List;

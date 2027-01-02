@@ -30,7 +30,7 @@ from turboism_dev.json_io import read_json
 r1_CANONICAL = "reviewed-releases.json"
 r1_RELEASES = RELEASES
 r1_REVIEWED_HOST_ARTIFACTS = Path(
-    "runtime/src/main/java/dev/turboism/mapping/verification/ReviewedHostArtifacts.java"
+    "runtime/src/main/java/dev/turboism/mapping/verification/contract/ReviewedHostArtifacts.java"
 )
 r1_COMPATIBILITY_CATALOG = Path("scripts/verification-sources/families/compatibility-catalog.json")
 r1_AVAILABILITY_POLICY = Path(
@@ -111,7 +111,7 @@ def r1_derived_consumers(root: Path) -> list[str]:
             "core/compatibility-policy/src/main/java/dev/turboism/compatibility/policy/ReviewedCubismReleases.java"
         ): "ReviewedReleaseTable.find(version)",
         Path(
-            "runtime/src/main/java/dev/turboism/mapping/verification/CorePublicApiTrustRoots.java"
+            "runtime/src/main/java/dev/turboism/mapping/verification/contract/CorePublicApiTrustRoots.java"
         ): "ReviewedReleaseTable.find(profile)",
         Path(
             "runtime/src/main/java/dev/turboism/adapter/cubism/core/CoreVersionExpectation.java"

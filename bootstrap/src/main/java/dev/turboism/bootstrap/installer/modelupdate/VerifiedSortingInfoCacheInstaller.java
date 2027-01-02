@@ -1,9 +1,9 @@
 package dev.turboism.bootstrap.installer.modelupdate;
 
-import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.sorting.MeshContainerLookupTransformer;
 import dev.turboism.adapter.cubism.optimization.sorting.SortingInfoCacheTarget;
 import dev.turboism.adapter.cubism.optimization.sorting.SortingInfoCacheTransformer;
+import dev.turboism.adapter.cubism.weaving.ReviewedHostContract;
 import dev.turboism.bootstrap.weave.Admission;
 import dev.turboism.bootstrap.weave.BridgeFactory;
 import dev.turboism.bootstrap.weave.InstallContext;

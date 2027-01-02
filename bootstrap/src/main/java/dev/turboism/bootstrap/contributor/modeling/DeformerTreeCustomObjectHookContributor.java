@@ -4,7 +4,7 @@ import dev.turboism.adapter.cubism.deformertree.DeformerTreeCustomObjectHookInst
 import dev.turboism.adapter.cubism.deformertree.DeformerTreeCustomObjectHostProfile;
 import dev.turboism.bootstrap.policy.HookContributor;
 import dev.turboism.bootstrap.policy.HookEnvironment;
-import dev.turboism.mapping.verification.HostArtifactDigest;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 import java.util.Set;
 
 /**
@@ -47,7 +47,7 @@ public final class DeformerTreeCustomObjectHookContributor implements HookContri
         final var runtime = environment.runtime().orElseThrow();
         final var host = environment.host().orElseThrow();
         final DeformerTreeCustomObjectHostProfile profile = DeformerTreeCustomObjectHostProfile.forArtifact(
-                        HostArtifactDigest.cached(host.artifact()))
+                        HostArtifactDigestCache.cached(host.artifact()))
                 .orElseGet(DeformerTreeCustomObjectHostProfile::defaultProfile);
         final DeformerTreeCustomObjectHookInstaller installer = new DeformerTreeCustomObjectHookInstaller(
                 environment.instrumentation(),

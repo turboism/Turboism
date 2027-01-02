@@ -51,7 +51,7 @@ ADAPTER_WEAK_REFLECTION_CACHE_PATTERN = re.compile(
 HOST_MAPPING_GUARDRAIL_ALLOWLIST_PATH = "scripts/test/host-mapping-guardrail-allowlist.json"
 HOST_MAPPING_GENERATED_EXEMPT = frozenset(
     {
-        "runtime/src/main/java/dev/turboism/mapping/verification/ReviewedHostArtifacts.java",
+        "runtime/src/main/java/dev/turboism/mapping/verification/contract/ReviewedHostArtifacts.java",
         "core/compatibility-policy/src/main/java/dev/turboism/compatibility/policy/ReviewedReleaseTable.java",
     }
 )

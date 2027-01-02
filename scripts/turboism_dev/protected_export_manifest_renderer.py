@@ -62,6 +62,8 @@ def render_protected_export_manifest(
     lines: list[str] = [
         "package dev.turboism.mapping.verification;",
         "",
+        "import dev.turboism.mapping.verification.contract.HostArtifactDigest;",
+        "import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;",
         "import java.util.List;",
         "import java.util.Objects;",
         "import java.util.Optional;",

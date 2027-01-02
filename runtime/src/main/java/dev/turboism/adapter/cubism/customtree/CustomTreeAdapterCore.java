@@ -1,13 +1,13 @@
 package dev.turboism.adapter.cubism.customtree;
 
 import static dev.turboism.adapter.cubism.customtree.CustomTreeTransferSupport.*;
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+import static dev.turboism.mapping.verification.contract.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.adapter.cubism.CubismModelIdentity;
 import dev.turboism.core.reflect.HostHandleBinder;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostTableHandleBinder;
+import dev.turboism.mapping.verification.resolver.HostTableHandleBinder;
 import dev.turboism.ui.host.EdtDispatch;
 import java.awt.Component;
 import java.awt.datatransfer.DataFlavor;

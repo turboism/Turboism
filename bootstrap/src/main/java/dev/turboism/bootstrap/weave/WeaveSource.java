@@ -2,7 +2,7 @@ package dev.turboism.bootstrap.weave;
 
 import dev.turboism.adapter.cubism.optimization.HostMemberVerifier;
 import dev.turboism.core.reflect.HostClassCache;
-import dev.turboism.mapping.verification.ArtifactJarSession;
+import dev.turboism.mapping.verification.jar.ArtifactJarSession;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;

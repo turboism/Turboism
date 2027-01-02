@@ -9,8 +9,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.HostMemberVerifier;
 import dev.turboism.mapping.verification.HostAppLibArtifactTest;
-import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 import dev.turboism.test.ui.SwingUiTest;
 import java.awt.Component;
 import java.awt.Graphics2D;
@@ -100,7 +101,7 @@ class ClipMaskPickerArtifactTest {
                 continue;
             }
             verifiedJars++;
-            final HostArtifactDigest digest = HostArtifactDigest.cached(jarPath);
+            final HostArtifactDigest digest = HostArtifactDigestCache.cached(jarPath);
             final ClipMaskPickerTarget resolved =
                     ClipMaskPickerTarget.of(digest).orElseThrow();
             assertEquals(expected, resolved, "Digest target mismatch for " + expected.version());
@@ -747,7 +748,7 @@ class ClipMaskPickerArtifactTest {
         final Path cubismJar = appLib.resolve(CUBISM_JAR_NAME);
         Assumptions.assumeTrue(Files.isRegularFile(cubismJar), "Local Cubism 5.3.05 app/lib not present");
 
-        final HostArtifactDigest digest = HostArtifactDigest.cached(cubismJar);
+        final HostArtifactDigest digest = HostArtifactDigestCache.cached(cubismJar);
         final ClipMaskPickerTarget target = ClipMaskPickerTarget.of(digest).orElseThrow();
         final List<URL> urls = new ArrayList<>();
         try (Stream<Path> stream = Files.walk(appLib, 2)) {

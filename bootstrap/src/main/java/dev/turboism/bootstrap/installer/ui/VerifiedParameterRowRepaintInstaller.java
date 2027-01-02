@@ -1,9 +1,9 @@
 package dev.turboism.bootstrap.installer.ui;
 
-import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.paramrow.ParameterRowRepaintBridge;
 import dev.turboism.adapter.cubism.optimization.paramrow.ParameterRowRepaintTarget;
 import dev.turboism.adapter.cubism.optimization.paramrow.ParameterRowRepaintTransformer;
+import dev.turboism.adapter.cubism.weaving.ReviewedHostContract;
 import dev.turboism.bootstrap.installer.VerifiedHookInstaller;
 import dev.turboism.bootstrap.weave.Admission;
 import dev.turboism.bootstrap.weave.BridgeLayer;

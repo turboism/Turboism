@@ -74,20 +74,20 @@ class CubismNativeIconResolverTest {
             }
         }
         assertSame(
-                dev.turboism.mapping.verification.ReviewedHostArtifacts.CUBISM_5_2_00,
+                dev.turboism.mapping.verification.contract.ReviewedHostArtifacts.CUBISM_5_2_00,
                 CubismNativeIconCatalog.artifact("5.2.00").orElseThrow());
         assertSame(
-                dev.turboism.mapping.verification.ReviewedHostArtifacts.CUBISM_5_2_03,
+                dev.turboism.mapping.verification.contract.ReviewedHostArtifacts.CUBISM_5_2_03,
                 CubismNativeIconCatalog.artifact("5.2.03").orElseThrow());
         assertSame(
-                dev.turboism.mapping.verification.ReviewedHostArtifacts.CUBISM_5_3_02,
+                dev.turboism.mapping.verification.contract.ReviewedHostArtifacts.CUBISM_5_3_02,
                 CubismNativeIconCatalog.artifact("5.3.02").orElseThrow());
         assertSame(
-                dev.turboism.mapping.verification.ReviewedHostArtifacts.CUBISM_5_3_04,
+                dev.turboism.mapping.verification.contract.ReviewedHostArtifacts.CUBISM_5_3_04,
                 CubismNativeIconCatalog.artifact("5.3.04").orElseThrow());
         assertEquals(
                 10L,
-                dev.turboism.mapping.verification.ReviewedHostArtifacts.reviewedCubismVersions().stream()
+                dev.turboism.mapping.verification.contract.ReviewedHostArtifacts.reviewedCubismVersions().stream()
                         .filter(version ->
                                 CubismNativeIconCatalog.artifact(version).isPresent())
                         .count());
@@ -188,7 +188,7 @@ class CubismNativeIconResolverTest {
     @Test
     void publicFactoryRejectsUnverifiedCodeSourceAndNeverUsesContextLoaderOrInitializesOwner() {
         final ClassLoader trusted = getClass().getClassLoader();
-        final var selector = dev.turboism.mapping.verification.StaticSelector.classSelector(
+        final var selector = dev.turboism.mapping.verification.contract.StaticSelector.classSelector(
                 "fixture.owner", UninitializedOwner.class.getName().replace('.', '/'));
         final var resolver = dev.turboism.mapping.verification.TestVerifiedResolvers.create(
                 "fixture.icons", java.util.Set.of("fixture.icons"), java.util.List.of(selector), trusted);
@@ -213,7 +213,7 @@ class CubismNativeIconResolverTest {
     @Test
     void delegatedOwnerCannotSatisfyDefiningLoaderAttestation() {
         final ClassLoader delegated = new ClassLoader(getClass().getClassLoader()) {};
-        final var selector = dev.turboism.mapping.verification.StaticSelector.classSelector(
+        final var selector = dev.turboism.mapping.verification.contract.StaticSelector.classSelector(
                 "fixture.owner", UninitializedOwner.class.getName().replace('.', '/'));
         final var resolver = dev.turboism.mapping.verification.TestVerifiedResolvers.create(
                 "fixture.icons", java.util.Set.of("fixture.icons"), java.util.List.of(selector), delegated);

@@ -1,7 +1,7 @@
 package dev.turboism.bootstrap.weave;
 
-import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.adapter.cubism.weaving.ReviewedHostContract;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;

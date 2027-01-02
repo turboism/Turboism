@@ -2,10 +2,10 @@ package dev.turboism.adapter.cubism.tempsnapshot;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TempSnapshotVerificationManifest;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.contract.StaticSelector;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.tempsnapshot.ModelingTempSnapshotService;
 import dev.turboism.sdk.cubism.tempsnapshot.TempSnapshotOperationResult;
 import dev.turboism.sdk.cubism.tempsnapshot.TempSnapshotOperationStatus;

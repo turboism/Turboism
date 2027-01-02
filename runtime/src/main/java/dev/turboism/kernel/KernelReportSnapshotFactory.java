@@ -9,9 +9,10 @@ import dev.turboism.i18n.RuntimePluginLocalization;
 import dev.turboism.kernel.report.KernelReportDocuments;
 import dev.turboism.kernel.report.KernelReportType;
 import dev.turboism.kernel.report.KernelReportValidator;
-import dev.turboism.mapping.verification.CompatibilityResolution;
-import dev.turboism.mapping.verification.HostArtifactDigest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.compat.CompatibilityResolution;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 import dev.turboism.sdk.permission.PermissionIds;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -835,7 +836,7 @@ public final class KernelReportSnapshotFactory {
             return java.util.Optional.empty();
         }
         try {
-            final HostArtifactDigest digest = HostArtifactDigest.cached(path);
+            final HostArtifactDigest digest = HostArtifactDigestCache.cached(path);
             return java.util.Optional.of(new FileDigest(digest.sha256(), digest.size()));
         } catch (IOException exception) {
             return java.util.Optional.empty();

@@ -1,10 +1,10 @@
 package dev.turboism.ui.overlay;
 
 import dev.turboism.core.reflect.HostHandles;
-import dev.turboism.mapping.verification.HostTableHandleBinder;
 import dev.turboism.mapping.verification.UiCanvasOverlayAliases;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
-import dev.turboism.mapping.verification.VerifiedMethodCallSite;
+import dev.turboism.mapping.verification.resolver.HostTableHandleBinder;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMethodCallSite;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.util.ArrayList;

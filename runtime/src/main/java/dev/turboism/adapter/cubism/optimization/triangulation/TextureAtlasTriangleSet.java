@@ -6,9 +6,9 @@ import dev.turboism.core.reflect.CodeSources;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostArtifactDigest;
-import dev.turboism.mapping.verification.HostTableHandleBinder;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
+import dev.turboism.mapping.verification.resolver.HostTableHandleBinder;
 import java.io.IOException;
 import java.io.Serial;
 import java.lang.invoke.MethodHandle;
@@ -50,7 +50,7 @@ public final class TextureAtlasTriangleSet extends LinkedHashSet<Object> {
             final Path hostArtifact = CodeSources.pathOf(owner.getProtectionDomain());
             if (loader == null
                     || hostArtifact == null
-                    || !ReviewedHostArtifacts.isReviewed(HostArtifactDigest.cached(hostArtifact))) {
+                    || !ReviewedHostArtifacts.isReviewed(HostArtifactDigestCache.cached(hostArtifact))) {
                 return Optional.empty();
             }
             final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(TABLE, loader);

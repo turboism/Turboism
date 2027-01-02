@@ -1,6 +1,6 @@
 package dev.turboism.shell.shared;
 
-import dev.turboism.mapping.verification.CubismEditorReleaseDetector;
+import dev.turboism.mapping.verification.compat.CubismEditorReleaseDetector;
 import dev.turboism.sdk.ui.window.TurboismWindowBounds;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import dev.turboism.ui.host.EdtDispatch;

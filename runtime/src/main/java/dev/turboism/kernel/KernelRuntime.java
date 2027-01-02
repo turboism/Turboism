@@ -5,7 +5,7 @@ import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.ingress.HostRuntimeIngress;
 import dev.turboism.kernel.report.KernelReportWriter;
 import dev.turboism.kernel.wiring.KernelHostFeatureServices;
-import dev.turboism.mapping.verification.CompatibilityResolution;
+import dev.turboism.mapping.verification.compat.CompatibilityResolution;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
@@ -788,7 +788,7 @@ public final class KernelRuntime implements AutoCloseable {
     /**
      * @return the resolver for verified editor-model members
      */
-    public dev.turboism.mapping.verification.VerifiedMemberResolver editorModelResolver() {
+    public dev.turboism.mapping.verification.resolver.VerifiedMemberResolver editorModelResolver() {
         return hostIngress.editorModelResolver();
     }
 

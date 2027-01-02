@@ -2,7 +2,7 @@ package dev.turboism.mapping.profile;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import dev.turboism.mapping.verification.ReviewedResourceTable;
+import dev.turboism.mapping.verification.contract.ReviewedResourceTable;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;

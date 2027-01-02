@@ -1,10 +1,10 @@
 package dev.turboism.adapter.cubism.optimization.interpolation;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
-import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
+import dev.turboism.adapter.cubism.weaving.TargetedClassFileTransformer;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.BytecodeContractTable;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.BytecodeContractTable;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
 import java.util.LinkedHashSet;
@@ -20,7 +20,7 @@ public final class MeshInterpolationTransformer implements TargetedClassFileTran
     public static final String OWNER = NativeMeshInterpolationBridge.EXTENSION.replace('.', '/');
 
     private static final java.util.Map<String, java.util.List<String>> REVIEWED_CLASSES =
-            dev.turboism.adapter.cubism.optimization.TargetClassTable.load("mesh-interpolation");
+            dev.turboism.adapter.cubism.weaving.TargetClassTable.load("mesh-interpolation");
 
     static final String METHOD = "updateInterpolatedForms_common";
     static final String DESC =
@@ -103,7 +103,7 @@ public final class MeshInterpolationTransformer implements TargetedClassFileTran
         }
         try {
             Path artifact = Path.of(domain.getCodeSource().getLocation().toURI());
-            dev.turboism.mapping.verification.HostArtifactDigest hostDigest =
+            dev.turboism.mapping.verification.contract.HostArtifactDigest hostDigest =
                     NativeMeshInterpolationBridge.hostArtifactDigest(artifact);
             var cubismVersion = ReviewedHostArtifacts.cubismVersionOf(hostDigest);
             if (cubismVersion.isEmpty()) {
@@ -144,7 +144,7 @@ public final class MeshInterpolationTransformer implements TargetedClassFileTran
      * @return the composed shape
      */
     public static java.util.List<String> composedShape(byte[] reference) {
-        return dev.turboism.adapter.cubism.optimization.ReviewedMethodShape.resolveExpected(
+        return dev.turboism.adapter.cubism.weaving.ReviewedMethodShape.resolveExpected(
                 CONTRACT_ID,
                 "updateInterpolatedFormsCommon",
                 patch(java.util.Objects.requireNonNull(reference, "reference")),

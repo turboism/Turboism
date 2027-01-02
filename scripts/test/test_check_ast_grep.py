@@ -801,7 +801,7 @@ class NoPerCallBundleConstructionGateTest(unittest.TestCase):
             "class Bad {\n"
             "    void a(VerifiedMemberResolver r) {\n"
             "        try (var b = new VerifiedCallSiteBundle(r)) {}\n"
-            "        try (var b2 = new dev.turboism.mapping.verification.VerifiedCallSiteBundle(r)) {}\n"
+            "        try (var b2 = new dev.turboism.mapping.verification.resolver.VerifiedCallSiteBundle(r)) {}\n"
             "    }\n"
             "}\n",
         )

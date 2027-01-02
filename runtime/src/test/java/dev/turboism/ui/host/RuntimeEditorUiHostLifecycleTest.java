@@ -360,7 +360,7 @@ class RuntimeEditorUiHostLifecycleTest {
         }
     }
 
-    private static dev.turboism.mapping.verification.VerifiedMemberResolver editorUiResolver(
+    private static dev.turboism.mapping.verification.resolver.VerifiedMemberResolver editorUiResolver(
             final Set<String> capabilities) {
         final java.util.Map<String, List<String>> conditions = new java.util.LinkedHashMap<>();
         for (String capability : capabilities) {
@@ -371,7 +371,7 @@ class RuntimeEditorUiHostLifecycleTest {
                 "adapter.ui.test",
                 capabilities,
                 conditions,
-                List.of(dev.turboism.mapping.verification.StaticSelector.classSelector(
+                List.of(dev.turboism.mapping.verification.contract.StaticSelector.classSelector(
                         "ui.probe", String.class.getName().replace('.', '/'))),
                 RuntimeEditorUiHostLifecycleTest.class.getClassLoader());
     }

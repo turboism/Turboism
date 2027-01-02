@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.extendedinterpolation;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
-import dev.turboism.mapping.verification.BytecodeContractTable;
+import dev.turboism.mapping.verification.contract.BytecodeContractTable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;

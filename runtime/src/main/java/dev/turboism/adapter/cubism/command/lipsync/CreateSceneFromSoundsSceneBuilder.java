@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.command.lipsync;
 
-import dev.turboism.mapping.verification.VerifiedMethodCallSite;
+import dev.turboism.mapping.verification.resolver.VerifiedMethodCallSite;
 import java.io.File;
 import java.util.List;
 

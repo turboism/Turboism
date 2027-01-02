@@ -55,7 +55,7 @@ public final class HorizontalToolbarProviderSupport {
      */
     public static HorizontalToolbarContributionProvider createVerifiedProvider(
             final EditorUiProviderAdmission admission,
-            final dev.turboism.mapping.verification.VerifiedMemberResolver resolver,
+            final dev.turboism.mapping.verification.resolver.VerifiedMemberResolver resolver,
             final dev.turboism.ui.toolbar.EditorUiPluginResourceRegistry pluginResources,
             final BiFunction<UiIconRef, Boolean, Optional<Icon>> iconResolver,
             final EditorUiActionRouter actionRouter) {

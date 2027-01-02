@@ -3,8 +3,8 @@ package dev.turboism.bootstrap.contributor.ui;
 import dev.turboism.bootstrap.installer.ui.VerifiedHostDefaultsReadyHookInstaller;
 import dev.turboism.bootstrap.policy.HookContributor;
 import dev.turboism.bootstrap.policy.HookEnvironment;
-import dev.turboism.mapping.verification.HostArtifactDigest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 import java.io.IOException;
 import java.nio.file.Path;
 
@@ -56,7 +56,7 @@ public final class HostDefaultsReadyHookContributor implements HookContributor {
         }
         final Path artifact = environment.host().orElseThrow().artifact();
         try {
-            return ReviewedHostArtifacts.cubismVersionOf(HostArtifactDigest.cached(artifact))
+            return ReviewedHostArtifacts.cubismVersionOf(HostArtifactDigestCache.cached(artifact))
                     .isPresent();
         } catch (final IOException unreadable) {
             return false;

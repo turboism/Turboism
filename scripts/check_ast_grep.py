@@ -48,7 +48,7 @@ OPTIMIZATION_ATLAS_JAVA_ROOT = (
 )
 RUNTIME_MAIN_JAVA_ROOT = "runtime/src/main/java"
 VERIFIED_CALL_SITE_BUNDLE_FACTORY_FILE = (
-    "runtime/src/main/java/dev/turboism/mapping/verification/VerifiedCallSiteBundle.java"
+    "runtime/src/main/java/dev/turboism/mapping/verification/resolver/VerifiedCallSiteBundle.java"
 )
 TIMER_RULE_IDS = frozenset(
     {

@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.editor.part;
 
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.model.PartId;
 import java.util.function.Function;
 

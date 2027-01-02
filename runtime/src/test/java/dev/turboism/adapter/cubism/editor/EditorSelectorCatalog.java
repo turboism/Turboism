@@ -22,7 +22,7 @@ import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.internal;
 import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.method;
 import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.type;
 
-import dev.turboism.mapping.verification.StaticSelector;
+import dev.turboism.mapping.verification.contract.StaticSelector;
 import java.util.ArrayList;
 import java.util.List;
 

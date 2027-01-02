@@ -272,7 +272,7 @@ def r3_check_version_branch_guard(root: Path) -> list[str]:
 r3_VERSION_CONSTANT_GATE = re.compile(r"\bCUBISM_5_[0-9A-Z_]+\b")
 r3_VERSION_CONSTANT_EXEMPT = frozenset(
     {
-        "runtime/src/main/java/dev/turboism/mapping/verification/ReviewedHostArtifacts.java",
+        "runtime/src/main/java/dev/turboism/mapping/verification/contract/ReviewedHostArtifacts.java",
     }
 )
 

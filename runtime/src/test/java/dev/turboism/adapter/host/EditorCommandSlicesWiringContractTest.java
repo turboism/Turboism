@@ -11,14 +11,14 @@ import com.fasterxml.jackson.databind.JsonNode;
 import dev.turboism.adapter.HostVerificationEvidence;
 import dev.turboism.adapter.RuntimeHostAdapters;
 import dev.turboism.adapter.cubism.command.EditorCommandAdapter;
-import dev.turboism.mapping.verification.HostArtifactDigest;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
-import dev.turboism.mapping.verification.SliceContract;
 import dev.turboism.mapping.verification.SliceDescriptor;
 import dev.turboism.mapping.verification.SliceRegistry;
-import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.SliceContract;
+import dev.turboism.mapping.verification.contract.StaticSelector;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.CubismSliceCatalog;
 import dev.turboism.runtime.json.RuntimeJson;
 import dev.turboism.sdk.cubism.command.EditorAddParameterForRotationDeformerRequest;
@@ -549,7 +549,7 @@ final class EditorCommandSlicesWiringContractTest {
                 candidate.adapterSliceId(),
                 TEST_VERSION,
                 1,
-                HostArtifactDigest.cached(fakeJar),
+                HostArtifactDigestCache.cached(fakeJar),
                 true,
                 Set.of(candidate.sliceId()),
                 Map.of());

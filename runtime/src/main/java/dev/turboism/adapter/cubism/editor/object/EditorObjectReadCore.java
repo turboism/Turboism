@@ -12,8 +12,8 @@ import dev.turboism.adapter.cubism.editor.object.read.EditorObjectReadSnapshotOp
 import dev.turboism.adapter.cubism.editor.object.read.EditorObjectReadSurface;
 import dev.turboism.adapter.cubism.editor.object.read.GeneratedEditorObjectReadSessionCallSites;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
-import dev.turboism.mapping.verification.VerifiedMethodCallSite;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMethodCallSite;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AliasId;

@@ -241,6 +241,8 @@ def render_editor_model_manifest(
     lines: list[str] = [
         "package dev.turboism.mapping.verification;",
         "",
+        "import dev.turboism.mapping.verification.contract.HostArtifactDigest;",
+        "import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;",
         "import java.util.List;",
         "import java.util.Set;",
         "",

@@ -1,5 +1,12 @@
 package dev.turboism.mapping.verification;
 
+import dev.turboism.mapping.verification.contract.BytecodeContractTable;
+import dev.turboism.mapping.verification.contract.HostBindingTable;
+import dev.turboism.mapping.verification.contract.StaticSelector;
+import dev.turboism.mapping.verification.contract.StaticVerificationRecord;
+import dev.turboism.mapping.verification.contract.StaticVerificationRecordLoader;
+import dev.turboism.mapping.verification.resolver.HostTableHandleBinder;
+import dev.turboism.mapping.verification.resolver.VerifiedSliceLoaderSupport;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -47,23 +54,24 @@ final class AsmEmissionContractScanner {
             "org/objectweb/asm/commons/GeneratorAdapter",
             "org/objectweb/asm/commons/LocalVariablesSorter");
 
-    static final String CONTRACT_TABLE_OWNER = "dev/turboism/mapping/verification/BytecodeContractTable";
+    static final String CONTRACT_TABLE_OWNER = "dev/turboism/mapping/verification/contract/BytecodeContractTable";
     static final String CONTRACT_LOAD_METHOD = "load";
     static final String CONTRACT_LOAD_DESC =
-            "(Ljava/lang/String;)Ldev/turboism/mapping/verification/BytecodeContractTable$BytecodeContract;";
+            "(Ljava/lang/String;)Ldev/turboism/mapping/verification/contract/BytecodeContractTable$BytecodeContract;";
 
-    static final String REVIEWED_SHAPE_OWNER = "dev/turboism/adapter/cubism/optimization/ReviewedMethodShape";
+    static final String REVIEWED_SHAPE_OWNER = "dev/turboism/adapter/cubism/weaving/ReviewedMethodShape";
     static final Set<String> REVIEWED_SHAPE_METHODS =
             Set.of("resolveExpected", "readObserved", "matches", "methodShapeSpecs");
 
-    private static final String TARGET_CLASS_TABLE_OWNER = "dev/turboism/adapter/cubism/optimization/TargetClassTable";
+    private static final String TARGET_CLASS_TABLE_OWNER = "dev/turboism/adapter/cubism/weaving/TargetClassTable";
     private static final String REVIEWED_RESOURCE_TABLE_OWNER =
-            "dev/turboism/mapping/verification/ReviewedResourceTable";
-    private static final String HOST_HANDLE_BINDER_OWNER = "dev/turboism/mapping/verification/HostTableHandleBinder";
+            "dev/turboism/mapping/verification/contract/ReviewedResourceTable";
+    private static final String HOST_HANDLE_BINDER_OWNER =
+            "dev/turboism/mapping/verification/resolver/HostTableHandleBinder";
     private static final String VERIFIED_MEMBER_RESOLVER_OWNER =
-            "dev/turboism/mapping/verification/VerifiedMemberResolver";
-    private static final String STATIC_SELECTOR_OWNER = "dev/turboism/mapping/verification/StaticSelector";
-    private static final String STATIC_SELECTOR_DESC = "Ldev/turboism/mapping/verification/StaticSelector;";
+            "dev/turboism/mapping/verification/resolver/VerifiedMemberResolver";
+    private static final String STATIC_SELECTOR_OWNER = "dev/turboism/mapping/verification/contract/StaticSelector";
+    private static final String STATIC_SELECTOR_DESC = "Ldev/turboism/mapping/verification/contract/StaticSelector;";
     private static final String VERIFIED_SELECTOR_DESC = "(Ljava/lang/String;)" + STATIC_SELECTOR_DESC;
     private static final String VERIFIED_SELECTOR_ALIAS_PREFIX = "cubism.";
     private static final String REQUIREMENTS_OWNER = "dev/turboism/internal/Requirements";

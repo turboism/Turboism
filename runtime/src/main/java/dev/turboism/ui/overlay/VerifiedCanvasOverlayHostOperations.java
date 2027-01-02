@@ -1,8 +1,8 @@
 package dev.turboism.ui.overlay;
 
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostTableHandleBinder;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.HostTableHandleBinder;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.plugin.Registration;

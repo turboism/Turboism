@@ -1,8 +1,8 @@
 package dev.turboism.adapter.cubism.command.export;
 
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.VerifiedAccessException;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedAccessException;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;

@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.optimization.modelopen;
 import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostTableHandleBinder;
+import dev.turboism.mapping.verification.resolver.HostTableHandleBinder;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;

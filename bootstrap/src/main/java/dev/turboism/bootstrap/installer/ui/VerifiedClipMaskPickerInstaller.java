@@ -1,9 +1,9 @@
 package dev.turboism.bootstrap.installer.ui;
 
-import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.clipmaskpicker.ClipMaskPickerBridge;
 import dev.turboism.adapter.cubism.optimization.clipmaskpicker.ClipMaskPickerTarget;
 import dev.turboism.adapter.cubism.optimization.clipmaskpicker.ClipMaskPickerTransformer;
+import dev.turboism.adapter.cubism.weaving.ReviewedHostContract;
 import dev.turboism.bootstrap.installer.VerifiedHookInstaller;
 import dev.turboism.bootstrap.weave.Admission;
 import dev.turboism.bootstrap.weave.BridgeLayer;

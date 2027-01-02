@@ -2,7 +2,7 @@ package dev.turboism.exportsettings.host;
 
 import static dev.turboism.exportsettings.host.ProtectedExportHostVocabulary.*;
 
-import dev.turboism.adapter.cubism.optimization.TargetClassTable;
+import dev.turboism.adapter.cubism.weaving.TargetClassTable;
 import dev.turboism.mapping.verification.ProtectedExportVerificationManifest;
 import java.util.LinkedHashMap;
 import java.util.Map;

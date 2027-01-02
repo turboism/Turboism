@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.editor.ow;
 
-import dev.turboism.mapping.verification.CubismVersionAdapter;
+import dev.turboism.mapping.verification.compat.CubismVersionAdapter;
 import java.util.Optional;
 import java.util.Set;
 

@@ -26,7 +26,7 @@ import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorB
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.type;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.typeNameOf;
 import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.writeEffectiveScale;
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+import static dev.turboism.mapping.verification.contract.ReviewedResourceTable.hostSymbol;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;

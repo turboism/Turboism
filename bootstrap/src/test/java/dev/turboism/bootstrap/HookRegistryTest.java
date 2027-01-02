@@ -217,15 +217,15 @@ final class HookRegistryTest {
 
         registry.enroll(contributor("HOOK_A", true), () -> {
             events.add("close:A");
-            dev.turboism.adapter.cubism.optimization.BatchRetransform.restoreOrDefer(
+            dev.turboism.adapter.cubism.weaving.BatchRetransform.restoreOrDefer(
                     instrumentation, List.of(RestoreTargetA.class, RestoreTargetB.class), null, null);
-            dev.turboism.adapter.cubism.optimization.BatchRetransform.afterRestore(() -> events.add("restored:A"));
+            dev.turboism.adapter.cubism.weaving.BatchRetransform.afterRestore(() -> events.add("restored:A"));
         });
         registry.enroll(contributor("HOOK_B", true), () -> {
             events.add("close:B");
-            dev.turboism.adapter.cubism.optimization.BatchRetransform.restoreBestEffortOrDefer(
+            dev.turboism.adapter.cubism.weaving.BatchRetransform.restoreBestEffortOrDefer(
                     instrumentation, List.of(RestoreTargetB.class, RestoreTargetC.class));
-            dev.turboism.adapter.cubism.optimization.BatchRetransform.afterRestore(() -> events.add("restored:B"));
+            dev.turboism.adapter.cubism.weaving.BatchRetransform.afterRestore(() -> events.add("restored:B"));
         });
 
         registry.closeAll(message -> {}, message -> {});
@@ -250,14 +250,14 @@ final class HookRegistryTest {
         final HookRegistry registry = new HookRegistry();
 
         registry.enroll(contributor("HOOK_A", true), () -> {
-            dev.turboism.adapter.cubism.optimization.BatchRetransform.restoreOrDefer(
+            dev.turboism.adapter.cubism.weaving.BatchRetransform.restoreOrDefer(
                     instrumentation, List.of(RestoreTargetA.class), null, null);
-            dev.turboism.adapter.cubism.optimization.BatchRetransform.afterRestore(() -> events.add("restored:A"));
+            dev.turboism.adapter.cubism.weaving.BatchRetransform.afterRestore(() -> events.add("restored:A"));
         });
         registry.enroll(contributor("HOOK_B", true), () -> {
-            dev.turboism.adapter.cubism.optimization.BatchRetransform.restoreOrDefer(
+            dev.turboism.adapter.cubism.weaving.BatchRetransform.restoreOrDefer(
                     instrumentation, List.of(RestoreTargetB.class, RestoreTargetC.class), null, null);
-            dev.turboism.adapter.cubism.optimization.BatchRetransform.afterRestore(() -> events.add("restored:B"));
+            dev.turboism.adapter.cubism.weaving.BatchRetransform.afterRestore(() -> events.add("restored:B"));
         });
 
         registry.closeAll(warnings::add, message -> {});

@@ -1,9 +1,9 @@
 package dev.turboism.bootstrap.installer.render;
 
-import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.camera.CameraMatrixCacheBridge;
 import dev.turboism.adapter.cubism.optimization.camera.CameraMatrixCacheTarget;
 import dev.turboism.adapter.cubism.optimization.camera.CameraMatrixCacheTransformer;
+import dev.turboism.adapter.cubism.weaving.ReviewedHostContract;
 import dev.turboism.bootstrap.installer.VerifiedHookInstaller;
 import dev.turboism.bootstrap.weave.Admission;
 import dev.turboism.bootstrap.weave.BridgeLayer;

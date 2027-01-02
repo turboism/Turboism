@@ -11,7 +11,7 @@ import java.util.jar.JarFile;
 
 /** Direct delegating {@link Instrumentation} wrapper avoiding reflective proxy dispatch. */
 final class ReportingInstrumentation
-        implements Instrumentation, dev.turboism.adapter.cubism.optimization.LoadedClassIndex.SnapshotAware {
+        implements Instrumentation, dev.turboism.adapter.cubism.weaving.LoadedClassIndex.SnapshotAware {
     final Instrumentation delegate;
     final HookInstrumentation.Multiplexer multiplexer;
     private final String hookId;
@@ -35,7 +35,7 @@ final class ReportingInstrumentation
     }
 
     @Override
-    public dev.turboism.adapter.cubism.optimization.LoadedClassIndex sharedLoadedClassIndex() {
+    public dev.turboism.adapter.cubism.weaving.LoadedClassIndex sharedLoadedClassIndex() {
         return loadedClasses == null ? null : loadedClasses.sharedIfActive();
     }
 

@@ -1424,7 +1424,7 @@ class VerifiedInstallTest {
                     final byte[] bytes) {
                 final byte[] out = delegate.transform(loader, name, redefined, domain, bytes);
                 if (out != null) {
-                    dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter.recordSlotKey(slotKey);
+                    dev.turboism.adapter.cubism.weaving.SlotBridgeEmitter.recordSlotKey(slotKey);
                 }
                 return out;
             }
@@ -2045,13 +2045,13 @@ class VerifiedInstallTest {
                         .checkModifiableOnRestore(false)
                         .build());
 
-        final List<dev.turboism.adapter.cubism.optimization.BatchRetransform.Participant> deferred = new ArrayList<>();
+        final List<dev.turboism.adapter.cubism.weaving.BatchRetransform.Participant> deferred = new ArrayList<>();
         final VerifiedInstall<?> handle;
-        try (AutoCloseable ignored = dev.turboism.adapter.cubism.optimization.BatchRetransform.openWeaveSink(
-                new dev.turboism.adapter.cubism.optimization.BatchRetransform.WeaveSink() {
+        try (AutoCloseable ignored = dev.turboism.adapter.cubism.weaving.BatchRetransform.openWeaveSink(
+                new dev.turboism.adapter.cubism.weaving.BatchRetransform.WeaveSink() {
                     @Override
                     public void defer(
-                            final dev.turboism.adapter.cubism.optimization.BatchRetransform.Participant participant) {
+                            final dev.turboism.adapter.cubism.weaving.BatchRetransform.Participant participant) {
                         deferred.add(participant);
                     }
 

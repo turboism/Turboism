@@ -13,7 +13,7 @@ import com.live2d.cubism.doc.model.texture.textureAtlas.CTextureAtlas;
 import com.live2d.graphics.CImageResource;
 import com.live2d.graphics.CWritableImage;
 import com.live2d.type.CAffine;
-import dev.turboism.adapter.cubism.optimization.HashMix64;
+import dev.turboism.adapter.cubism.weaving.HashMix64;
 import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBuffer;

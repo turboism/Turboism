@@ -11,9 +11,9 @@ import dev.turboism.adapter.cubism.editor.object.EditorKeyformSelectionSupport.C
 import dev.turboism.adapter.cubism.editor.object.EditorKeyformSelectionSupport.Selection;
 import dev.turboism.adapter.cubism.editor.object.EditorKeyformWriteSupport.DrawableSingleWriteSession;
 import dev.turboism.adapter.cubism.editor.object.EditorKeyformWriteSupport.DrawableSnapshotAdapter;
-import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.contract.StaticSelector;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.model.Color;
 import java.lang.reflect.Method;
 import java.util.ArrayList;

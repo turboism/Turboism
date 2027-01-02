@@ -43,18 +43,18 @@ public interface CorePublicApiProvider {
     default dev.turboism.sdk.cubism.core.CoreCapabilities capabilities() {
         final String profile = artifactProfile();
         return new dev.turboism.sdk.cubism.core.CoreCapabilities(
-                dev.turboism.mapping.verification.ReviewedResourceTable.supportedVersions(
+                dev.turboism.mapping.verification.contract.ReviewedResourceTable.supportedVersions(
                                 "host-symbols", "coreParameterRepeat.supportedSince")
                         .contains(profile),
                 true,
                 false,
-                dev.turboism.mapping.verification.ReviewedResourceTable.supportedVersions(
+                dev.turboism.mapping.verification.contract.ReviewedResourceTable.supportedVersions(
                                 "host-symbols", "coreExtendedBlendModes.supportedSince")
                         .contains(profile),
-                dev.turboism.mapping.verification.ReviewedResourceTable.supportedVersions(
+                dev.turboism.mapping.verification.contract.ReviewedResourceTable.supportedVersions(
                                 "host-symbols", "coreOffscreenRendering.supportedSince")
                         .contains(profile),
-                dev.turboism.mapping.verification.ReviewedResourceTable.supportedVersions(
+                dev.turboism.mapping.verification.contract.ReviewedResourceTable.supportedVersions(
                                 "host-symbols", "corePartialUpdate.supportedSince")
                         .contains(profile));
     }

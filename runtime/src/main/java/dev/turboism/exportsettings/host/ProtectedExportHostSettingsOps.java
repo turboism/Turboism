@@ -3,8 +3,8 @@ package dev.turboism.exportsettings.host;
 import static dev.turboism.exportsettings.host.ProtectedExportHostModelReadWriteOps.enumName;
 import static dev.turboism.exportsettings.host.ProtectedExportHostModelReadWriteOps.listOf;
 
-import dev.turboism.mapping.verification.VerifiedMemberResolver;
-import dev.turboism.mapping.verification.VerifiedMethodCallSite;
+import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.resolver.VerifiedMethodCallSite;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;

@@ -6,8 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
@@ -86,9 +87,9 @@ class PhysicsOpenArtifactTest {
         final List<Path> jars = cubismJars();
         assumeTrue(!jars.isEmpty(), "no Cubism jar available; set -D" + REF_DIR_PROPERTY);
         for (final Path jar : jars) {
-            final HostArtifactDigest digest = HostArtifactDigest.cached(jar);
+            final HostArtifactDigest digest = HostArtifactDigestCache.cached(jar);
             final Optional<String> version =
-                    dev.turboism.mapping.verification.ReviewedHostArtifacts.cubismVersionOf(digest);
+                    dev.turboism.mapping.verification.contract.ReviewedHostArtifacts.cubismVersionOf(digest);
             if (version.isEmpty()) {
                 continue;
             }

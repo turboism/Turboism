@@ -85,18 +85,18 @@ final class VerifiedEditorAuthoringTransactionHostTest {
         // Host learning (jobs ad4d4e75 + 08e1e2e2): the diagnostic must name the
         // failing selector and stay within the SDK's 128-char receipt budget —
         // the fixed sanitized message is dropped in favour of alias/kind.
-        final var access = new dev.turboism.mapping.verification.VerifiedAccessException(
+        final var access = new dev.turboism.mapping.verification.resolver.VerifiedAccessException(
                 "cubism.editor-model.model-image.create",
-                dev.turboism.mapping.verification.VerifiedAccessException.FailureKind.INVOCATION,
+                dev.turboism.mapping.verification.resolver.VerifiedAccessException.FailureKind.INVOCATION,
                 "Verified host method execution failed safely.",
                 null);
         assertEquals(
                 "authoring.callback-failed: VerifiedAccess[cubism.editor-model.model-image.create/INVOCATION]",
                 VerifiedEditorAuthoringTransactionHost.describeFailure("authoring.callback-failed", access));
         // Longest realistic alias plus the RESOLUTION kind must still fit.
-        final var longest = new dev.turboism.mapping.verification.VerifiedAccessException(
+        final var longest = new dev.turboism.mapping.verification.resolver.VerifiedAccessException(
                 "cubism.editor-model.parameter-controllable-source.all-parent-deformers",
-                dev.turboism.mapping.verification.VerifiedAccessException.FailureKind.RESOLUTION,
+                dev.turboism.mapping.verification.resolver.VerifiedAccessException.FailureKind.RESOLUTION,
                 "Verified host selector resolution failed safely.",
                 null);
         final String longForm =
@@ -157,26 +157,26 @@ final class VerifiedEditorAuthoringTransactionHostTest {
 
     private static VerifiedEditorAuthoringTransactionHost createTransactionHost(final FakeDocument document) {
         final String cap = "cubism.editor-model.write";
-        final List<dev.turboism.mapping.verification.StaticSelector> selectors = List.of(
-                dev.turboism.mapping.verification.StaticSelector.method(
+        final List<dev.turboism.mapping.verification.contract.StaticSelector> selectors = List.of(
+                dev.turboism.mapping.verification.contract.StaticSelector.method(
                         "cubism.editor-model.modeling-document.edit-mode",
                         FakeDocument.class.getName().replace('.', '/'),
                         "getEditMode",
                         "()Ljava/lang/Object;",
-                        dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC),
-                dev.turboism.mapping.verification.StaticSelector.method(
+                        dev.turboism.mapping.verification.contract.StaticSelector.ACCESS_PUBLIC),
+                dev.turboism.mapping.verification.contract.StaticSelector.method(
                         "cubism.editor-model.edit-mode.begin",
                         FakeEditMode.class.getName().replace('.', '/'),
                         "beginEdit",
                         "(Ljava/lang/String;)Ljava/lang/Object;",
-                        dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC),
-                dev.turboism.mapping.verification.StaticSelector.method(
+                        dev.turboism.mapping.verification.contract.StaticSelector.ACCESS_PUBLIC),
+                dev.turboism.mapping.verification.contract.StaticSelector.method(
                         "cubism.editor-model.edit-mode.end",
                         FakeEditMode.class.getName().replace('.', '/'),
                         "endEdit",
                         "(ZLjava/lang/Object;)Z",
-                        dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC));
-        final dev.turboism.mapping.verification.VerifiedMemberResolver resolver =
+                        dev.turboism.mapping.verification.contract.StaticSelector.ACCESS_PUBLIC));
+        final dev.turboism.mapping.verification.resolver.VerifiedMemberResolver resolver =
                 dev.turboism.mapping.verification.TestVerifiedResolvers.create(
                         "5.3.05",
                         "adapter.editor-model.readwrite",
@@ -184,7 +184,7 @@ final class VerifiedEditorAuthoringTransactionHostTest {
                         java.util.Map.of(
                                 cap,
                                 selectors.stream()
-                                        .map(dev.turboism.mapping.verification.StaticSelector::alias)
+                                        .map(dev.turboism.mapping.verification.contract.StaticSelector::alias)
                                         .toList()),
                         selectors,
                         VerifiedEditorAuthoringTransactionHostTest.class.getClassLoader());

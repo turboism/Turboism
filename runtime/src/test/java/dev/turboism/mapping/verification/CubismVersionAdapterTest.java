@@ -6,7 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.compatibility.policy.ReviewedReleaseTable;
-import dev.turboism.mapping.verification.CubismVersionAdapter.VersionFacts;
+import dev.turboism.mapping.verification.compat.CubismVersionAdapter;
+import dev.turboism.mapping.verification.compat.CubismVersionAdapter.VersionFacts;
+import dev.turboism.mapping.verification.contract.HostArtifactDigest;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 

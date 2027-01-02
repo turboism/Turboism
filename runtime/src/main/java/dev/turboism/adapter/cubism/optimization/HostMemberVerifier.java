@@ -1,8 +1,8 @@
 package dev.turboism.adapter.cubism.optimization;
 
 import dev.turboism.core.reflect.HostHandles;
-import dev.turboism.mapping.verification.ArtifactJarSession;
-import dev.turboism.mapping.verification.StaticSelectorVerifier;
+import dev.turboism.mapping.verification.jar.ArtifactJarSession;
+import dev.turboism.mapping.verification.jar.StaticSelectorVerifier;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;

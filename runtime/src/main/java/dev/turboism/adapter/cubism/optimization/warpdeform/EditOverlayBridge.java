@@ -1,6 +1,5 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform;
 
-import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.adapter.cubism.optimization.warpdeform.engine.EditModelTopologyCache;
 import dev.turboism.adapter.cubism.optimization.warpdeform.engine.EditOverlayElisionCoordinator;
 import dev.turboism.adapter.cubism.optimization.warpdeform.hostops.EditOverlayDrawHandles;
@@ -15,9 +14,10 @@ import dev.turboism.adapter.cubism.optimization.warpdeform.support.OverlayStateT
 import dev.turboism.adapter.cubism.optimization.warpdeform.support.OverlayStateTrackers.WeightMapOverlayState;
 import dev.turboism.adapter.cubism.optimization.warpdeform.support.WarpDeformBridgeLifecycle;
 import dev.turboism.adapter.cubism.optimization.warpdeform.support.WarpDeformBridgePreference;
+import dev.turboism.adapter.cubism.weaving.WeakIdentityMap;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostTableHandleBinder;
+import dev.turboism.mapping.verification.resolver.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.util.Arrays;

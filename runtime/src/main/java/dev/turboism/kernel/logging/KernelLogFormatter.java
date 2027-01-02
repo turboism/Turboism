@@ -1,6 +1,6 @@
 package dev.turboism.kernel.logging;
 
-import dev.turboism.mapping.verification.VerifiedAccessException;
+import dev.turboism.mapping.verification.resolver.VerifiedAccessException;
 import java.util.ArrayList;
 import java.util.List;
 

@@ -4,8 +4,8 @@ import dev.turboism.adapter.cubism.optimization.OptimizationDeformHostNames;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.HostTableHandleBinder;
-import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
+import dev.turboism.mapping.verification.resolver.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.nio.file.Path;
@@ -80,9 +80,9 @@ public final class NativeMeshInterpolationBridge {
         }
     }
 
-    static dev.turboism.mapping.verification.HostArtifactDigest hostArtifactDigest(final Path artifact)
+    static dev.turboism.mapping.verification.contract.HostArtifactDigest hostArtifactDigest(final Path artifact)
             throws java.io.IOException {
-        return dev.turboism.mapping.verification.HostArtifactDigest.cached(artifact);
+        return dev.turboism.mapping.verification.jar.HostArtifactDigestCache.cached(artifact);
     }
 
     static boolean isAdmittedHostArtifact(final Path artifact) {
