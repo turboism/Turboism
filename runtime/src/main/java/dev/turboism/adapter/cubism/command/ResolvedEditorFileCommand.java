@@ -77,4 +77,17 @@ public record ResolvedEditorFileCommand(
     public String commandId() {
         return command.id();
     }
+
+    boolean runsOffEdt() {
+        return switch (command) {
+            case REIMPORT_PSD,
+                    IMPORT_MOTION,
+                    IMPORT_SCENE_FROM_ANIMATION,
+                    EXPORT_MODEL_PART_PACKAGE,
+                    IMPORT_MODEL_PART_PACKAGE,
+                    EXPORT_PNG_SEQUENCE,
+                    EXPORT_EMBEDDED_MODEL -> true;
+            default -> false;
+        };
+    }
 }
