@@ -56,7 +56,11 @@ interface: swing
 ## 使用方法
 
 1. 在 Cubism Editor 中打开模型文档。
-2. 点击 **Turboism -> 形状粘贴工作台...**，或在命令面板中触发工作台与快捷捕获/粘贴操作。
+2. 点击 **Turboism -> 形状粘贴工作台...**，或在 `Turboism` 菜单与命令面板中触发以下已注册命令：
+   - `dev.turboism.plugin.shape-paste-workbench.open-workbench`：打开非模态形状粘贴工作台对话框。
+   - `dev.turboism.plugin.shape-paste-workbench.capture-selection`：将当前选中对象捕获到无头形状复制会话中。
+   - `dev.turboism.plugin.shape-paste-workbench.apply-last-preset`：将上次使用的预设应用到当前选中对象。
+   - `dev.turboism.plugin.shape-paste-workbench.apply-mirror-positions`：对当前选中对象执行水平镜像仅位置粘贴。
 3. 从当前选中对象或可搜索列表中捕获源形状快照。
 4. 选择预设或自定义 11 项属性开关、镜像选项与混合权重。
 5. 选择一个或多个目标对象，点击 **应用粘贴（单步撤销）**。
