@@ -300,7 +300,8 @@ def check_config_migration_contract():
         "CM8 v0.70.2/v1 defaults migration and launcher parity hooks exist",
         "function Invoke-OptimizationDefaultsMigration" in configure
         and OPTIMIZATION_DEFAULTS_VERSION_FIELD in configure
-        and "$script:CurrentOptimizationDefaultsVersion = 2" in launcher
+        and f"$script:CurrentOptimizationDefaultsVersion = {CURRENT_OPTIMIZATION_DEFAULTS_VERSION}"
+        in launcher
         and "$script:MesaGlThreadField" in configure
         and "$script:MesaGlThreadField" in launcher
         and "$script:CurrentOptimizationDefaultsVersion" in graal_installer

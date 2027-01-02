@@ -78,8 +78,13 @@ CURRENT_SCHEMA = 1
 OPTIMIZATION_DEFAULTS_VERSION_FIELD = "optimizationDefaultsVersion"
 UNVERSIONED_OPTIMIZATION_DEFAULTS_VERSION = 0
 V1_OPTIMIZATION_DEFAULTS_VERSION = 1
-CURRENT_OPTIMIZATION_DEFAULTS_VERSION = 2
+V2_OPTIMIZATION_DEFAULTS_VERSION = 2
+CURRENT_OPTIMIZATION_DEFAULTS_VERSION = 3
 MESA_GL_THREAD_FIELD = "mesaGlThread"
+V2_PROMOTED_DEFAULT_OFF_FIELDS = {
+    "incrementalUpdate",
+    "incrementalUpdateAffecters",
+}
 V1_FIELDS = {
     "format",
     "schemaVersion",
@@ -130,6 +135,8 @@ ROOT_OPTIMIZATION_FIELDS = {
     "animationBaking",
 }
 LEGACY_PROMOTED_DEFAULT_OFF_FIELDS = {
+    "incrementalUpdate",
+    "incrementalUpdateAffecters",
     "mesaGlThread",
     "meshInterpolation",
     "shaderUniform",
@@ -544,6 +551,15 @@ def migrate_optimization_defaults(doc):
     elif version == V1_OPTIMIZATION_DEFAULTS_VERSION:
         if launcher.get(MESA_GL_THREAD_FIELD) is False:
             launcher[MESA_GL_THREAD_FIELD] = True
+        for field in V2_PROMOTED_DEFAULT_OFF_FIELDS:
+            if launcher.get(field) is False:
+                launcher[field] = True
+        if launcher:
+            doc["launcher"] = launcher
+    elif version == V2_OPTIMIZATION_DEFAULTS_VERSION:
+        for field in V2_PROMOTED_DEFAULT_OFF_FIELDS:
+            if launcher.get(field) is False:
+                launcher[field] = True
         if launcher:
             doc["launcher"] = launcher
     elif launcher:

@@ -15,7 +15,7 @@ import java.util.Map;
 final class ConfigMergeRegressionSupport {
 
     static final String HEX64 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-    static final long CURRENT_OPTIMIZATION_DEFAULTS_VERSION = 2L;
+    static final long CURRENT_OPTIMIZATION_DEFAULTS_VERSION = 3L;
 
     private ConfigMergeRegressionSupport() {}
 
