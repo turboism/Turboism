@@ -171,6 +171,7 @@ final class SwingUndoDecoderRegistryTest {
         assertEquals("PHYSICS_SETTINGS", result.detail().targets().get(0).type());
         assertEquals(Optional.empty(), result.detail().targets().get(0).id());
         assertEquals(Optional.of("HairNew"), result.detail().targets().get(0).displayName());
+        assertEquals(Optional.of("name"), result.detail().changes().get(0).property());
         assertEquals(Optional.of("HairOld"), result.detail().changes().get(0).before());
         assertEquals(Optional.of("HairNew"), result.detail().changes().get(0).after());
 
@@ -224,6 +225,289 @@ final class SwingUndoDecoderRegistryTest {
         assertEquals(
                 Optional.of(HistoryVocabulary.encodeValueToken("PHYSICS_PRESET_SUMMARY", "2", "3", "2")),
                 presetResult.detail().changes().get(0).after());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"5.0.00", "5.0.05", "5.2.00", "5.3.05"})
+    void physicsSettingEditStructuredDiffAndPartialDegradationAcrossRotatedReleases(final String version)
+            throws Exception {
+        final DynamicClassLoader loader = new DynamicClassLoader();
+        final VerifiedMemberResolver resolver =
+                EditorSwingHistorySliceLoader.loadForVersion(version, loader).orElseThrow();
+
+        final StaticSelector settingsClassSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.PHYSICS_SETTING_EDIT_CLASS_ALIAS);
+        final StaticSelector guidFieldSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.PHYSICS_SETTING_EDIT_GUID_ALIAS);
+        final StaticSelector beforeFieldSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.PHYSICS_SETTING_EDIT_BEFORE_ALIAS);
+        final StaticSelector afterFieldSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.PHYSICS_SETTING_EDIT_AFTER_ALIAS);
+        final StaticSelector sourceSetFieldSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.PHYSICS_SETTING_EDIT_SOURCE_SET_ALIAS);
+        final StaticSelector getByGuidSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.PHYSICS_SETTINGS_SOURCE_SET_GET_BY_GUID_ALIAS);
+
+        final StaticSelector nameSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.PHYSICS_SETTING_NAME_ALIAS);
+        final StaticSelector enableSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.PHYSICS_SETTING_ENABLE_ALIAS);
+        final StaticSelector inputsSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.PHYSICS_SETTING_INPUTS_ALIAS);
+        final StaticSelector outputsSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.PHYSICS_SETTING_OUTPUTS_ALIAS);
+        final StaticSelector verticesSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.PHYSICS_SETTING_VERTICES_ALIAS);
+        final StaticSelector totalAngleSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.PHYSICS_SETTING_TOTAL_ANGLE_ALIAS);
+        final StaticSelector posMinSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.PHYSICS_SETTING_NORMALIZED_POSITION_MIN_ALIAS);
+        final StaticSelector posDefSel = resolver.verifiedSelector(
+                EditorSwingHistorySliceLoader.PHYSICS_SETTING_NORMALIZED_POSITION_DEFAULT_ALIAS);
+        final StaticSelector posMaxSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.PHYSICS_SETTING_NORMALIZED_POSITION_MAX_ALIAS);
+        final StaticSelector angMinSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.PHYSICS_SETTING_NORMALIZED_ANGLE_MIN_ALIAS);
+        final StaticSelector angDefSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.PHYSICS_SETTING_NORMALIZED_ANGLE_DEFAULT_ALIAS);
+        final StaticSelector angMaxSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.PHYSICS_SETTING_NORMALIZED_ANGLE_MAX_ALIAS);
+
+        final Class<?> cArrayListType = defineSubclassBean(loader, "com/live2d/type/CArrayList", "java/util/ArrayList");
+        final Class<?> guidType = defineToStringBean(loader, internalFromDescriptor(guidFieldSel.descriptor()), "G1");
+        final Map<String, String> settingsGetters = new java.util.LinkedHashMap<>();
+        settingsGetters.put(nameSel.memberName(), nameSel.descriptor());
+        settingsGetters.put(enableSel.memberName(), enableSel.descriptor());
+        settingsGetters.put(inputsSel.memberName(), inputsSel.descriptor());
+        settingsGetters.put(outputsSel.memberName(), outputsSel.descriptor());
+        settingsGetters.put(verticesSel.memberName(), verticesSel.descriptor());
+        settingsGetters.put(totalAngleSel.memberName(), totalAngleSel.descriptor());
+        settingsGetters.put(posMinSel.memberName(), posMinSel.descriptor());
+        settingsGetters.put(posDefSel.memberName(), posDefSel.descriptor());
+        settingsGetters.put(posMaxSel.memberName(), posMaxSel.descriptor());
+        settingsGetters.put(angMinSel.memberName(), angMinSel.descriptor());
+        settingsGetters.put(angDefSel.memberName(), angDefSel.descriptor());
+        settingsGetters.put(angMaxSel.memberName(), angMaxSel.descriptor());
+        final Class<?> settingsType =
+                defineSubclassBeanWithGetters(loader, nameSel.ownerInternalName(), "java/lang/Object", settingsGetters);
+
+        final Class<?> sourceSetType = defineSingleMethodBean(
+                loader,
+                getByGuidSel.ownerInternalName(),
+                getByGuidSel.memberName(),
+                getByGuidSel.descriptor(),
+                "liveResult");
+
+        final Class<?> editClass = defineUndoEditWithFields(
+                loader,
+                settingsClassSel.ownerInternalName(),
+                "Edit Physics Settings",
+                List.of(guidFieldSel, beforeFieldSel, afterFieldSel, sourceSetFieldSel));
+
+        @SuppressWarnings("unchecked")
+        final java.util.function.IntFunction<Object> listOfSize = count -> {
+            try {
+                final java.util.List<Object> list = (java.util.List<Object>)
+                        cArrayListType.getDeclaredConstructor().newInstance();
+                for (int i = 0; i < count; i++) {
+                    list.add("item-" + i);
+                }
+                return list;
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        };
+
+        final java.util.function.Function<Object[], Object> makeSetting = args -> {
+            try {
+                final Map<String, Object> values = new java.util.LinkedHashMap<>();
+                values.put(nameSel.memberName(), args[0]);
+                values.put(enableSel.memberName(), args[1]);
+                values.put(inputsSel.memberName(), listOfSize.apply((Integer) args[2]));
+                values.put(outputsSel.memberName(), listOfSize.apply((Integer) args[3]));
+                values.put(verticesSel.memberName(), listOfSize.apply((Integer) args[4]));
+                values.put(totalAngleSel.memberName(), args[5]);
+                values.put(posMinSel.memberName(), args[6]);
+                values.put(posDefSel.memberName(), args[7]);
+                values.put(posMaxSel.memberName(), args[8]);
+                values.put(angMinSel.memberName(), args[9]);
+                values.put(angDefSel.memberName(), args[10]);
+                values.put(angMaxSel.memberName(), args[11]);
+                return instantiateBean(settingsType, values);
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+        };
+
+        final Object guidVal = guidType.getDeclaredConstructor().newInstance();
+        final Object baseBefore =
+                makeSetting.apply(new Object[] {"Hair", true, 1, 2, 3, 15.0f, -1.0f, 0.0f, 1.0f, -10.0f, 0.0f, 10.0f});
+
+        // 1) Pure rename -> FULL with single `name` change
+        final Object renamedAfter = makeSetting.apply(
+                new Object[] {"HairFront", true, 1, 2, 3, 15.0f, -1.0f, 0.0f, 1.0f, -10.0f, 0.0f, 10.0f});
+        final Object renameEdit = editClass.getDeclaredConstructor().newInstance();
+        setField(renameEdit, guidFieldSel.memberName(), guidVal);
+        setField(renameEdit, beforeFieldSel.memberName(), baseBefore);
+        setField(renameEdit, afterFieldSel.memberName(), renamedAfter);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult renameResult = registry.decode(resolver, renameEdit);
+        assertEquals(HistoryAction.DetailLevel.FULL, renameResult.detail().detailLevel());
+        assertFalse(renameResult.lazyPostStatePending());
+        assertEquals(
+                Optional.of("HairFront"), renameResult.detail().targets().get(0).displayName());
+        assertEquals(1, renameResult.detail().changes().size());
+        assertEquals(Optional.of("name"), renameResult.detail().changes().get(0).property());
+        assertEquals(Optional.of("Hair"), renameResult.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of("HairFront"), renameResult.detail().changes().get(0).after());
+
+        // 2) Same-name non-rename edits across all 7 structured properties
+        final Object paramAfter =
+                makeSetting.apply(new Object[] {"Hair", false, 2, 1, 4, 22.5f, -2.0f, 0.5f, 2.0f, -15.0f, 0.0f, 15.0f});
+        final Object paramEdit = editClass.getDeclaredConstructor().newInstance();
+        setField(paramEdit, guidFieldSel.memberName(), guidVal);
+        setField(paramEdit, beforeFieldSel.memberName(), baseBefore);
+        setField(paramEdit, afterFieldSel.memberName(), paramAfter);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult paramResult = registry.decode(resolver, paramEdit);
+        assertEquals(HistoryAction.DetailLevel.FULL, paramResult.detail().detailLevel());
+        assertFalse(paramResult.lazyPostStatePending());
+        assertEquals(Optional.of("Hair"), paramResult.detail().targets().get(0).displayName());
+        final List<HistoryChange> paramChanges = paramResult.detail().changes();
+        assertEquals(7, paramChanges.size());
+        assertEquals(Optional.of("physicsEnabled"), paramChanges.get(0).property());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeBoolean(true)),
+                paramChanges.get(0).before());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeBoolean(false)),
+                paramChanges.get(0).after());
+        assertEquals(Optional.of("physicsInputs"), paramChanges.get(1).property());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("ITEM_COUNT", "1")),
+                paramChanges.get(1).before());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("ITEM_COUNT", "2")),
+                paramChanges.get(1).after());
+        assertEquals(Optional.of("physicsOutputs"), paramChanges.get(2).property());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("ITEM_COUNT", "2")),
+                paramChanges.get(2).before());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("ITEM_COUNT", "1")),
+                paramChanges.get(2).after());
+        assertEquals(Optional.of("physicsVertices"), paramChanges.get(3).property());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("ITEM_COUNT", "3")),
+                paramChanges.get(3).before());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("ITEM_COUNT", "4")),
+                paramChanges.get(3).after());
+        assertEquals(Optional.of("physicsTotalAngle"), paramChanges.get(4).property());
+        assertEquals(Optional.of("15.0"), paramChanges.get(4).before());
+        assertEquals(Optional.of("22.5"), paramChanges.get(4).after());
+        assertEquals(
+                Optional.of("physicsPositionNormalization"), paramChanges.get(5).property());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("PHYSICS_NORMALIZATION_RANGE", "-1.0", "0.0", "1.0")),
+                paramChanges.get(5).before());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("PHYSICS_NORMALIZATION_RANGE", "-2.0", "0.5", "2.0")),
+                paramChanges.get(5).after());
+        assertEquals(
+                Optional.of("physicsAngleNormalization"), paramChanges.get(6).property());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("PHYSICS_NORMALIZATION_RANGE", "-10.0", "0.0", "10.0")),
+                paramChanges.get(6).before());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("PHYSICS_NORMALIZATION_RANGE", "-15.0", "0.0", "15.0")),
+                paramChanges.get(6).after());
+
+        // 3) Combined rename + parameter edit -> FULL with multiple changes
+        final Object comboAfter = makeSetting.apply(
+                new Object[] {"HairBack", false, 1, 2, 3, 15.0f, -1.0f, 0.0f, 1.0f, -10.0f, 0.0f, 10.0f});
+        final Object comboEdit = editClass.getDeclaredConstructor().newInstance();
+        setField(comboEdit, guidFieldSel.memberName(), guidVal);
+        setField(comboEdit, beforeFieldSel.memberName(), baseBefore);
+        setField(comboEdit, afterFieldSel.memberName(), comboAfter);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult comboResult = registry.decode(resolver, comboEdit);
+        assertEquals(HistoryAction.DetailLevel.FULL, comboResult.detail().detailLevel());
+        assertEquals(2, comboResult.detail().changes().size());
+        assertEquals(Optional.of("name"), comboResult.detail().changes().get(0).property());
+        assertEquals(
+                Optional.of("physicsEnabled"),
+                comboResult.detail().changes().get(1).property());
+
+        // 4) Identical top-level fields (including -0.0f vs 0.0f and NaN) -> PARTIAL, no Hair -> Hair FULL
+        final Object identicalAfter = makeSetting.apply(
+                new Object[] {"Hair", true, 1, 2, 3, 15.0f, -1.0f, -0.0f, 1.0f, -10.0f, -0.0f, 10.0f});
+        final Object identicalEdit = editClass.getDeclaredConstructor().newInstance();
+        setField(identicalEdit, guidFieldSel.memberName(), guidVal);
+        setField(identicalEdit, beforeFieldSel.memberName(), baseBefore);
+        setField(identicalEdit, afterFieldSel.memberName(), identicalAfter);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult identicalResult = registry.decode(resolver, identicalEdit);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, identicalResult.detail().detailLevel());
+        assertEquals(
+                Optional.of("history.swing.physics.settings-partial"),
+                identicalResult.detail().degradationCode());
+        assertEquals(1, identicalResult.detail().changes().size());
+        assertEquals(
+                Optional.of("physicsSettings"),
+                identicalResult.detail().changes().get(0).property());
+        assertEquals(Optional.empty(), identicalResult.detail().changes().get(0).before());
+        assertEquals(Optional.empty(), identicalResult.detail().changes().get(0).after());
+        assertFalse(identicalResult.lazyPostStatePending());
+        assertEquals(
+                Optional.of("Hair"), identicalResult.detail().targets().get(0).displayName());
+
+        final Object nanBefore = makeSetting.apply(
+                new Object[] {"Hair", true, 1, 2, 3, Float.NaN, -1.0f, 0.0f, 1.0f, -10.0f, 0.0f, 10.0f});
+        final Object nanAfter = makeSetting.apply(
+                new Object[] {"Hair", true, 1, 2, 3, Float.NaN, -1.0f, 0.0f, 1.0f, -10.0f, 0.0f, 10.0f});
+        final Object nanEdit = editClass.getDeclaredConstructor().newInstance();
+        setField(nanEdit, guidFieldSel.memberName(), guidVal);
+        setField(nanEdit, beforeFieldSel.memberName(), nanBefore);
+        setField(nanEdit, afterFieldSel.memberName(), nanAfter);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult nanResult = registry.decode(resolver, nanEdit);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, nanResult.detail().detailLevel());
+        assertEquals(1, nanResult.detail().changes().size());
+        assertEquals(
+                Optional.of("physicsSettings"),
+                nanResult.detail().changes().get(0).property());
+        assertEquals(Optional.empty(), nanResult.detail().changes().get(0).before());
+        assertEquals(Optional.empty(), nanResult.detail().changes().get(0).after());
+        assertFalse(nanResult.lazyPostStatePending());
+
+        // 5) Missing afterObj: SNAPSHOT_PROJECTION -> PARTIAL with lazyPostStatePending=true;
+        //    ADD_EDIT_TIP -> resolves live post-state from sourceSet.getByGuid(guid)
+        final Object sourceSet = sourceSetType.getDeclaredConstructor().newInstance();
+        setField(sourceSet, "liveResult", paramAfter);
+        final Object lazyEdit = editClass.getDeclaredConstructor().newInstance();
+        setField(lazyEdit, guidFieldSel.memberName(), guidVal);
+        setField(lazyEdit, beforeFieldSel.memberName(), baseBefore);
+        setField(lazyEdit, sourceSetFieldSel.memberName(), sourceSet);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult snapshotLazyResult = registry.decode(
+                resolver, lazyEdit, SwingUndoDecoderRegistry.SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(
+                HistoryAction.DetailLevel.PARTIAL, snapshotLazyResult.detail().detailLevel());
+        assertEquals(
+                Optional.of("history.swing.physics.settings-partial"),
+                snapshotLazyResult.detail().degradationCode());
+        assertTrue(snapshotLazyResult.lazyPostStatePending());
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult tipLazyResult =
+                registry.decode(resolver, lazyEdit, SwingUndoDecoderRegistry.SwingUndoDecodeContext.ADD_EDIT_TIP);
+        assertEquals(HistoryAction.DetailLevel.FULL, tipLazyResult.detail().detailLevel());
+        assertFalse(tipLazyResult.lazyPostStatePending());
+        assertEquals(7, tipLazyResult.detail().changes().size());
+        assertEquals(
+                Optional.of("physicsEnabled"),
+                tipLazyResult.detail().changes().get(0).property());
     }
 
     @ParameterizedTest
@@ -5231,6 +5515,28 @@ final class SwingUndoDecoderRegistryTest {
             mv.visitMaxs(0, 0);
             mv.visitEnd();
         }
+        cw.visitEnd();
+        return loader.define(internalName.replace('/', '.'), cw.toByteArray());
+    }
+
+    private static Class<?> defineSingleMethodBean(
+            final DynamicClassLoader loader,
+            final String internalName,
+            final String methodName,
+            final String methodDescriptor,
+            final String fieldName) {
+        final String retDesc = returnDescriptor(methodDescriptor);
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", null);
+        emitDefaultCtor(cw, "java/lang/Object");
+        cw.visitField(Opcodes.ACC_PUBLIC, fieldName, retDesc, null, null).visitEnd();
+        final MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, methodName, methodDescriptor, null, null);
+        mv.visitCode();
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitFieldInsn(Opcodes.GETFIELD, internalName, fieldName, retDesc);
+        mv.visitInsn(returnOpcodeFor(retDesc));
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
         cw.visitEnd();
         return loader.define(internalName.replace('/', '.'), cw.toByteArray());
     }
