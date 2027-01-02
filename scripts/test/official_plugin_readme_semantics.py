@@ -217,6 +217,65 @@ def find_banned_polling_errors(
     return errors
 
 
+DEV_ONLY_BUNDLED_OR_MARKET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "bundled release distribution",
+        re.compile(
+            r"\b(?:ships?|shipped|bundled|distributed|included)\b[^.\n;]*"
+            r"(?:\b(?:standard\s+Turboism\s+release\s+packages?|release\s+packages?"
+            r"|bundled\s+release\s+plugin|official\s+Turboism\s+distribution"
+            r"|Turboism\s+installer(?:\s+bundle)?|installer\s+bundle)\b"
+            r"|\bwith\s+Turboism\b)",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "installer selection",
+        re.compile(r"\bselect\s+it\s+in\s+the\s+installer\b", re.IGNORECASE),
+    ),
+    (
+        "official Plugin Marketplace distribution",
+        re.compile(
+            r"(?:\b(?:available\s+(?:from|in|through|via|on)|ships?\s+(?:in|as)"
+            r"|listed\s+(?:in|on)|published\s+(?:in|on|to))\b[^.\n;]*"
+            r"\b(?:official\s+|Turboism\s+)?Plugin\s+(?:Marketplace|Market|Directory)\b"
+            r"|\b(?:official|Turboism)\s+Plugin\s+(?:Marketplace|Market|Directory)\s+entry\b)",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "preview release claim",
+        re.compile(r"\bships?\s+in\s+preview\b", re.IGNORECASE),
+    ),
+)
+LOCALIZED_DEV_ONLY_BUNDLED_OR_MARKET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "bundled release distribution",
+        re.compile(
+            r"(?:(?:随|隨)\s*Turboism\s*(?:捆绑|捆綁|内置|內置|发布|發布|分发|分發|一起|一同)"
+            r"|(?:包含|内置|內置|捆绑|捆綁)(?:在|于|於)[^\n。！？；;]*"
+            r"(?:Turboism\s*(?:安装包|安裝包|发布包|發布包|发行包|發行包)|标准\s*Turboism\s*发布包|安装包|安裝包)"
+            r"|Turboism[^\n。！？；;]*"
+            r"(?:に同梱|と同梱|へ同梱|リリースパッケージに含まれ|インストーラー(?:パッケージ|バンドル)?に含まれ)"
+            r"|Turboism[^\n.!?。；;]*"
+            r"(?:에\s*포함|과\s*함께\s*(?:배포|번들|제공)|설치\s*패키지에\s*포함|릴리스\s*패키지에\s*포함))",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "official Plugin Marketplace distribution",
+        re.compile(
+            r"(?:(?:通过|通過|在|从|從|上架|发布到|發布到|收录于|收錄於)[^\n。！？；;]*"
+            r"(?:插件市场|插件市場|插件目录|插件目錄|Plugin\s+(?:Marketplace|Market|Directory))"
+            r"|(?:プラグインマーケット|プラグインディレクトリ|Plugin\s+(?:Marketplace|Market|Directory))"
+            r"[^\n。！？；;]*(?:から(?:も)?入手|で(?:も)?(?:入手|配布|公開|利用)|に(?:公開|掲載|収録))"
+            r"|(?:플러그인\s*(?:마켓|마켓플레이스|디렉터리|디렉토리)|Plugin\s+(?:Marketplace|Market|Directory))"
+            r"[^\n.!?。；;]*(?:을\s*통해|를\s*통해|에서(?:도)?\s*(?:사용|이용|설치|다운로드|배포|제공|입수)|에\s*(?:게시|등록|출시)))",
+            re.IGNORECASE,
+        ),
+    ),
+)
+
 BUNDLED_UNBUNDLED_CLAIM_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "unbundled release claim",
@@ -294,12 +353,23 @@ def find_bundled_unbundled_contradiction_errors(
     *,
     localized: bool,
     expected_delivery: str,
+    is_bundled_in_release: bool = True,
 ) -> list[str]:
-    """Reject stale unbundled or development-only claims in bundled/store-candidate READMEs."""
-    patterns = (
+    """Reject stale unbundled or development-only claims in bundled/store-candidate READMEs.
+
+    Marketplace-only ``store-candidate`` plugins (``is_bundled_in_release=False``) are
+    permitted to state that they are not bundled in standard release packages, while still
+    rejecting ``development-only`` and unlisted-marketplace claims.
+    """
+    raw_patterns = (
         BUNDLED_UNBUNDLED_CLAIM_PATTERNS + LOCALIZED_BUNDLED_UNBUNDLED_CLAIM_PATTERNS
         if localized
         else BUNDLED_UNBUNDLED_CLAIM_PATTERNS
+    )
+    patterns = tuple(
+        (label, pattern)
+        for label, pattern in raw_patterns
+        if is_bundled_in_release or label != "unbundled release claim"
     )
     errors: list[str] = []
     for scope_label, section_prose in scopes:

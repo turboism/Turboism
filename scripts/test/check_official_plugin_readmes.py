@@ -35,7 +35,13 @@ from official_plugin_readme_semantics import (
     CLAUSE_SPLIT_RE as CLAUSE_SPLIT_RE,
 )
 from official_plugin_readme_semantics import (
+    DEV_ONLY_BUNDLED_OR_MARKET_PATTERNS as DEV_ONLY_BUNDLED_OR_MARKET_PATTERNS,
+)
+from official_plugin_readme_semantics import (
     LOCALIZED_BANNED_POLLING_PATTERNS as LOCALIZED_BANNED_POLLING_PATTERNS,
+)
+from official_plugin_readme_semantics import (
+    LOCALIZED_DEV_ONLY_BUNDLED_OR_MARKET_PATTERNS as LOCALIZED_DEV_ONLY_BUNDLED_OR_MARKET_PATTERNS,
 )
 from official_plugin_readme_semantics import (
     LOCALIZED_READONLY_PLUGIN_CLAIM_PATTERNS as LOCALIZED_READONLY_PLUGIN_CLAIM_PATTERNS,
@@ -149,64 +155,6 @@ LOCALIZED_NEGATION_RE = re.compile(
     r")"
 )
 SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+|(?<=[。！？；])\s*|\n+")
-DEV_ONLY_BUNDLED_OR_MARKET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    (
-        "bundled release distribution",
-        re.compile(
-            r"\b(?:ships?|shipped|bundled|distributed|included)\b[^.\n;]*"
-            r"(?:\b(?:standard\s+Turboism\s+release\s+packages?|release\s+packages?"
-            r"|bundled\s+release\s+plugin|official\s+Turboism\s+distribution"
-            r"|Turboism\s+installer(?:\s+bundle)?|installer\s+bundle)\b"
-            r"|\bwith\s+Turboism\b)",
-            re.IGNORECASE,
-        ),
-    ),
-    (
-        "installer selection",
-        re.compile(r"\bselect\s+it\s+in\s+the\s+installer\b", re.IGNORECASE),
-    ),
-    (
-        "official Plugin Marketplace distribution",
-        re.compile(
-            r"(?:\b(?:available\s+(?:from|in|through|via|on)|ships?\s+(?:in|as)"
-            r"|listed\s+(?:in|on)|published\s+(?:in|on|to))\b[^.\n;]*"
-            r"\b(?:official\s+|Turboism\s+)?Plugin\s+(?:Marketplace|Market|Directory)\b"
-            r"|\b(?:official|Turboism)\s+Plugin\s+(?:Marketplace|Market|Directory)\s+entry\b)",
-            re.IGNORECASE,
-        ),
-    ),
-    (
-        "preview release claim",
-        re.compile(r"\bships?\s+in\s+preview\b", re.IGNORECASE),
-    ),
-)
-LOCALIZED_DEV_ONLY_BUNDLED_OR_MARKET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    (
-        "bundled release distribution",
-        re.compile(
-            r"(?:(?:随|隨)\s*Turboism\s*(?:捆绑|捆綁|内置|內置|发布|發布|分发|分發|一起|一同)"
-            r"|(?:包含|内置|內置|捆绑|捆綁)(?:在|于|於)[^\n。！？；;]*"
-            r"(?:Turboism\s*(?:安装包|安裝包|发布包|發布包|发行包|發行包)|标准\s*Turboism\s*发布包|安装包|安裝包)"
-            r"|Turboism[^\n。！？；;]*"
-            r"(?:に同梱|と同梱|へ同梱|リリースパッケージに含まれ|インストーラー(?:パッケージ|バンドル)?に含まれ)"
-            r"|Turboism[^\n.!?。；;]*"
-            r"(?:에\s*포함|과\s*함께\s*(?:배포|번들|제공)|설치\s*패키지에\s*포함|릴리스\s*패키지에\s*포함))",
-            re.IGNORECASE,
-        ),
-    ),
-    (
-        "official Plugin Marketplace distribution",
-        re.compile(
-            r"(?:(?:通过|通過|在|从|從|上架|发布到|發布到|收录于|收錄於)[^\n。！？；;]*"
-            r"(?:插件市场|插件市場|插件目录|插件目錄|Plugin\s+(?:Marketplace|Market|Directory))"
-            r"|(?:プラグインマーケット|プラグインディレクトリ|Plugin\s+(?:Marketplace|Market|Directory))"
-            r"[^\n。！？；;]*(?:から(?:も)?入手|で(?:も)?(?:入手|配布|公開|利用)|に(?:公開|掲載|収録))"
-            r"|(?:플러그인\s*(?:마켓|마켓플레이스|디렉터리|디렉토리)|Plugin\s+(?:Marketplace|Market|Directory))"
-            r"[^\n.!?。；;]*(?:을\s*통해|를\s*통해|에서(?:도)?\s*(?:사용|이용|설치|다운로드|배포|제공|입수)|에\s*(?:게시|등록|출시)))",
-            re.IGNORECASE,
-        ),
-    ),
-)
 DEV_ONLY_CHECKED_SECTIONS = ("## Install and enable", "## Status and limitations")
 MAX_FOREIGN_SCRIPT_CHARS = 5
 MIN_LOCALIZED_BYTE_RATIO = 0.50
@@ -563,6 +511,8 @@ def validate_localized_readme(
     filename: str,
     descriptor: dict[str, object],
     expected_role: tuple[str, str, str] | None = None,
+    *,
+    is_bundled_in_release: bool | None = None,
 ) -> list[str]:
     """Optional translation: readable, titled, non-empty, script-valid, capability/changelog/version-consistent.
 
@@ -608,7 +558,15 @@ def validate_localized_readme(
             expect(metadata["status"], expected_status, "status", errors)
         if "delivery" in metadata:
             expect(metadata["delivery"], expected_delivery, "delivery", errors)
-        errors.extend(check_body_role_consistency(text, metadata, expected_role, localized=True))
+        errors.extend(
+            check_body_role_consistency(
+                text,
+                metadata,
+                expected_role,
+                localized=True,
+                is_bundled_in_release=is_bundled_in_release,
+            )
+        )
     errors.extend(check_table_version(text, descriptor["version"]))
     errors.extend(check_encoding_and_mojibake(text))
     errors.extend(check_localized_script(filename, text))
@@ -696,6 +654,7 @@ def check_body_role_consistency(
     expected_role: tuple[str, str, str],
     *,
     localized: bool = False,
+    is_bundled_in_release: bool | None = None,
 ) -> list[str]:
     """Ensure README header status badges, body status lines, and delivery prose agree with expected_role."""
     errors: list[str] = []
@@ -801,6 +760,9 @@ def check_body_role_consistency(
                 bundled_scopes,
                 localized=localized,
                 expected_delivery=expected_delivery,
+                is_bundled_in_release=(
+                    True if is_bundled_in_release is None else is_bundled_in_release
+                ),
             )
         )
     return errors
@@ -810,6 +772,8 @@ def validate_primary_readme(
     module: Path,
     descriptor: dict[str, object],
     expected_role: tuple[str, str, str],
+    *,
+    is_bundled_in_release: bool | None = None,
 ) -> list[str]:
     errors: list[str] = []
     readme = module / PRIMARY_README
@@ -851,7 +815,11 @@ def validate_primary_readme(
     actual_role = (metadata["kind"], metadata["status"], metadata["delivery"])
     if actual_role != expected_role:
         errors.append(f"kind/status/delivery={actual_role!r}; expected {expected_role!r}")
-    errors.extend(check_body_role_consistency(text, metadata, expected_role))
+    errors.extend(
+        check_body_role_consistency(
+            text, metadata, expected_role, is_bundled_in_release=is_bundled_in_release
+        )
+    )
 
     positions: list[int] = []
     for heading in PRIMARY_HEADINGS:
@@ -902,21 +870,24 @@ def validate_primary_readme(
     return errors
 
 
+def _roster_module_names(roster: Path) -> set[str]:
+    return {
+        line.strip().removeprefix(":plugins:")
+        for line in roster.read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.strip().startswith("#")
+    }
+
+
 def store_candidate_module_names() -> set[str]:
-    rosters = [RELEASE_PLUGINS]
+    names = _roster_module_names(RELEASE_PLUGINS)
     if MARKET_PLUGINS.is_file():
-        rosters.append(MARKET_PLUGINS)
-    names: set[str] = set()
-    for roster in rosters:
-        for line in roster.read_text(encoding="utf-8").splitlines():
-            project = line.strip()
-            if project and not project.startswith("#"):
-                names.add(project.removeprefix(":plugins:"))
+        names |= _roster_module_names(MARKET_PLUGINS)
     return names
 
 
 def validate_module(module: Path) -> list[tuple[str, str]]:
     descriptor = read_json(module / DESCRIPTOR)
+    release_modules = _roster_module_names(RELEASE_PLUGINS)
     store_candidates = store_candidate_module_names()
     expected_role = (
         ("core", "built-in", "bundled")
@@ -927,14 +898,19 @@ def validate_module(module: Path) -> list[tuple[str, str]]:
         if module.name == "demo"
         else ("feature", "development", "development-only")
     )
+    in_release = module.name in release_modules
     failures = [
         (PRIMARY_README, error)
-        for error in validate_primary_readme(module, descriptor, expected_role)
+        for error in validate_primary_readme(
+            module, descriptor, expected_role, is_bundled_in_release=in_release
+        )
     ]
     failures.extend(
         (filename, error)
         for filename in LOCALIZED_READMES
-        for error in validate_localized_readme(module, filename, descriptor, expected_role)
+        for error in validate_localized_readme(
+            module, filename, descriptor, expected_role, is_bundled_in_release=in_release
+        )
     )
     return failures
 

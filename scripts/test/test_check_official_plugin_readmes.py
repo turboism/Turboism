@@ -855,6 +855,47 @@ Project License.
         )
         self.assertTrue(any("contradictory" in error for error in errors), errors)
 
+        # Marketplace-only store-candidate plugins (not in release-plugins.txt) may accurately
+        # state they are not bundled in standard release packages, while still rejecting
+        # development-only and unlisted-marketplace claims.
+        market_only_install = (
+            "- This plugin is distributed exclusively via the official Turboism Plugin "
+            "Marketplace / Plugin Directory and is not bundled in standard Turboism release "
+            "packages or the installer bundle."
+        )
+        ok_market_only = self._primary_readme(
+            kind="feature",
+            status="preview",
+            delivery="store-candidate",
+            badge="> **Official Turboism plugin** · **Status: Preview**",
+            install=market_only_install,
+        )
+        with ModuleFixture(README__md=ok_market_only) as module:
+            self.assertEqual(
+                CHECK.validate_primary_readme(
+                    module, DESCRIPTOR, store_role, is_bundled_in_release=False
+                ),
+                [],
+            )
+
+        for bad_market_only_copy in (
+            "- This is a **development-only** source-repository plugin.",
+            "- This plugin is not available in the official Plugin Marketplace.",
+        ):
+            with self.subTest(bad_market_only_copy=bad_market_only_copy):
+                bad_market_only = self._primary_readme(
+                    kind="feature",
+                    status="preview",
+                    delivery="store-candidate",
+                    badge="> **Official Turboism plugin** · **Status: Preview**",
+                    limitations=bad_market_only_copy,
+                )
+                with ModuleFixture(README__md=bad_market_only) as module:
+                    errors = CHECK.validate_primary_readme(
+                        module, DESCRIPTOR, store_role, is_bundled_in_release=False
+                    )
+                self.assertTrue(any("contradictory" in error for error in errors), errors)
+
     def test_development_only_install_section_requires_source_build_or_unbundled_notice(self):
         dev_role = ("feature", "development", "development-only")
         missing_guidance = "Enable **Demo Plugin** in **Turboism -> Plugin Management**."
