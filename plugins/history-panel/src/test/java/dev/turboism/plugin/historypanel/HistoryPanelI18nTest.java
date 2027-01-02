@@ -488,6 +488,12 @@ class HistoryPanelI18nTest {
             sampleTokens.add(
                     HistoryVocabulary.encodeValueToken("SUMMARY_LIST", domainSummaryParts.subList(index, end)));
         }
+        sampleTokens.add(HistoryVocabulary.encodeValueToken(
+                "LAYER_REF_SUMMARY",
+                "0.5",
+                HistoryVocabulary.encodeBoolean(true),
+                HistoryVocabulary.encodeBoolean(false),
+                "[1.0,0.0,0.0;0.0,1.0,0.0]"));
         final List<String> bannedTokens = List.of(
                 "@hv:",
                 "reversed(",

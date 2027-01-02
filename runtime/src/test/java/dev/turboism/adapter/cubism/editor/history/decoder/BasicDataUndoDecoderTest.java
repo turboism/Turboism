@@ -66,9 +66,13 @@ class BasicDataUndoDecoderTest {
 
         final Map<String, HistoryChange> byProp = changesByProperty(detail.changes());
         assertChange(byProp, "name", "OldOutline", "Outline");
-        assertChange(byProp, "locked", "true", "false");
-        assertChange(byProp, "visible", "false", "true");
-        assertChange(byProp, "invertClippingMask", "false", "true");
+        assertChange(byProp, "locked", HistoryVocabulary.encodeBoolean(true), HistoryVocabulary.encodeBoolean(false));
+        assertChange(byProp, "visible", HistoryVocabulary.encodeBoolean(false), HistoryVocabulary.encodeBoolean(true));
+        assertChange(
+                byProp,
+                "invertClippingMask",
+                HistoryVocabulary.encodeBoolean(false),
+                HistoryVocabulary.encodeBoolean(true));
         assertChange(byProp, "brushGuid", "brush-1", "brush-2");
         assertChange(byProp, "divNum", "6", "12");
         assertChange(
@@ -81,7 +85,7 @@ class BasicDataUndoDecoderTest {
                 "lineAlgorithm",
                 HistoryVocabulary.encodeValueToken("ENUM_LINE_ALGO_LCNS"),
                 HistoryVocabulary.encodeValueToken("ENUM_LINE_ALGO_SNS"));
-        assertChange(byProp, "closed", "false", "true");
+        assertChange(byProp, "closed", HistoryVocabulary.encodeBoolean(false), HistoryVocabulary.encodeBoolean(true));
     }
 
     @Test
@@ -142,8 +146,13 @@ class BasicDataUndoDecoderTest {
         final Map<String, HistoryChange> byProp = changesByProperty(detail.changes());
         assertChange(byProp, "name", "AliasOld", "AliasA");
         assertChange(byProp, "referenceObjectGuid", "ref-guid-1", "ref-guid-2");
-        assertChange(byProp, "useOffscreen", "false", "true");
-        assertChange(byProp, "invertClippingMask", "false", "true");
+        assertChange(
+                byProp, "useOffscreen", HistoryVocabulary.encodeBoolean(false), HistoryVocabulary.encodeBoolean(true));
+        assertChange(
+                byProp,
+                "invertClippingMask",
+                HistoryVocabulary.encodeBoolean(false),
+                HistoryVocabulary.encodeBoolean(true));
         assertChange(
                 byProp,
                 "colorComposition",
@@ -193,7 +202,11 @@ class BasicDataUndoDecoderTest {
         final var r4 = decode(resolver, new SimpleEntryDouble(mesh, drawableUndo, null), "Edit Drawable", true);
         assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, r4.outcome());
         assertEquals("ART_MESH", r4.detail().orElseThrow().targets().get(0).type());
-        assertChange(changesByProperty(r4.detail().orElseThrow().changes()), "invertClippingMask", "false", "true");
+        assertChange(
+                changesByProperty(r4.detail().orElseThrow().changes()),
+                "invertClippingMask",
+                HistoryVocabulary.encodeBoolean(false),
+                HistoryVocabulary.encodeBoolean(true));
     }
 
     @Test
@@ -206,8 +219,13 @@ class BasicDataUndoDecoderTest {
         final var rMesh = decode(resolver, new SimpleEntryDouble(mesh, meshUndo, null), "Edit ArtMesh", true);
         assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, rMesh.outcome());
         final var meshProps = changesByProperty(rMesh.detail().orElseThrow().changes());
-        assertChange(meshProps, "culling", "true", "false");
-        assertChange(meshProps, "invertClippingMask", "false", "true");
+        assertChange(
+                meshProps, "culling", HistoryVocabulary.encodeBoolean(true), HistoryVocabulary.encodeBoolean(false));
+        assertChange(
+                meshProps,
+                "invertClippingMask",
+                HistoryVocabulary.encodeBoolean(false),
+                HistoryVocabulary.encodeBoolean(true));
 
         // WarpDeformerBasicData
         final WarpSourceDouble warp = new WarpSourceDouble(new HostId("Warp1"), "Head", false, true, 5, 6);
@@ -299,10 +317,23 @@ class BasicDataUndoDecoderTest {
                 "targetVersion",
                 HistoryVocabulary.encodeValueToken("ENUM_ANIM_TARGET_VER_FOR_SDK"),
                 HistoryVocabulary.encodeValueToken("ENUM_ANIM_TARGET_VER_FOR_UNITY_SDK"));
-        assertChange(basicProps, "fixAspect", "false", "true");
-        assertChange(basicProps, "exportMotionFile", "false", "true");
-        assertChange(basicProps, "lockMarker", "false", "true");
-        assertChange(basicProps, "lockOnionSkinMarker", "true", "false");
+        assertChange(
+                basicProps, "fixAspect", HistoryVocabulary.encodeBoolean(false), HistoryVocabulary.encodeBoolean(true));
+        assertChange(
+                basicProps,
+                "exportMotionFile",
+                HistoryVocabulary.encodeBoolean(false),
+                HistoryVocabulary.encodeBoolean(true));
+        assertChange(
+                basicProps,
+                "lockMarker",
+                HistoryVocabulary.encodeBoolean(false),
+                HistoryVocabulary.encodeBoolean(true));
+        assertChange(
+                basicProps,
+                "lockOnionSkinMarker",
+                HistoryVocabulary.encodeBoolean(true),
+                HistoryVocabulary.encodeBoolean(false));
         assertChange(
                 basicProps,
                 "defaultParameterCurveType",
@@ -326,7 +357,7 @@ class BasicDataUndoDecoderTest {
         assertChange(selProps, "selectEndRow", "2", "3");
         assertChange(selProps, "absoluteRangeEnd", "100", "120");
         assertChange(selProps, "selectedTrack", "track-1", "track-2");
-        assertChange(selProps, "dragOn", "false", "true");
+        assertChange(selProps, "dragOn", HistoryVocabulary.encodeBoolean(false), HistoryVocabulary.encodeBoolean(true));
         assertChange(selProps, "currentFramePos", "15", "25");
         assertChange(selProps, "previousFramePos", "10", "20");
     }
@@ -348,10 +379,13 @@ class BasicDataUndoDecoderTest {
         assertEquals(Optional.of("track-9"), trackDetail.targets().get(0).id());
         final var trackProps = changesByProperty(trackDetail.changes());
         assertChange(trackProps, "name", "OldTrack", "ModelTrack");
-        assertChange(trackProps, "visible", "false", "true");
-        assertChange(trackProps, "editable", "true", "false");
-        assertChange(trackProps, "mute", "false", "true");
-        assertChange(trackProps, "guide", "true", "false");
+        assertChange(
+                trackProps, "visible", HistoryVocabulary.encodeBoolean(false), HistoryVocabulary.encodeBoolean(true));
+        assertChange(
+                trackProps, "editable", HistoryVocabulary.encodeBoolean(true), HistoryVocabulary.encodeBoolean(false));
+        assertChange(trackProps, "mute", HistoryVocabulary.encodeBoolean(false), HistoryVocabulary.encodeBoolean(true));
+        assertChange(
+                trackProps, "guide", HistoryVocabulary.encodeBoolean(true), HistoryVocabulary.encodeBoolean(false));
         assertChange(trackProps, "start", "0", "10");
         assertChange(trackProps, "duration", "60", "120");
         assertChange(trackProps, "internalOffset", "0", "5");
@@ -537,7 +571,8 @@ class BasicDataUndoDecoderTest {
         assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, rCull.outcome());
         final var cullProps = changesByProperty(rCull.detail().orElseThrow().changes());
         assertEquals(1, cullProps.size());
-        assertChange(cullProps, "culling", "false", "true");
+        assertChange(
+                cullProps, "culling", HistoryVocabulary.encodeBoolean(false), HistoryVocabulary.encodeBoolean(true));
 
         // Unchanged topology -> NO_CHANGE
         final var rSame = decode(resolver, new SimpleEntryDouble(mesh, cullBefore, cullBefore), "NoOp Topology", false);
