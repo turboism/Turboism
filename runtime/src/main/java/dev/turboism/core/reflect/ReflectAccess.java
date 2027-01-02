@@ -166,6 +166,26 @@ public final class ReflectAccess {
     }
 
     /**
+     * Returns a fresh, uncached {@link Method} copy for {@code resolved} directly from its
+     * declaring class so callers that open accessibility on a specific call site never mutate
+     * cached {@link #declaredMethods(Class)} instances.
+     *
+     * @param resolved the previously resolved method; {@code null} yields {@code null}
+     * @return a fresh matching {@link Method} copy, or {@code null} if not found
+     */
+    public static Method freshDeclaredMethodCopy(final Method resolved) {
+        if (resolved == null) {
+            return null;
+        }
+        for (final Method candidate : resolved.getDeclaringClass().getDeclaredMethods()) {
+            if (candidate.equals(resolved) && candidate.getReturnType().equals(resolved.getReturnType())) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    /**
      * Returns all public methods on {@code type} (including inherited public methods).
      *
      * @param type the target class; {@code null} yields an empty list
