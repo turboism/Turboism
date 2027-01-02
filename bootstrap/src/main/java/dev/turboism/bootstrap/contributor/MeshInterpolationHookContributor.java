@@ -35,6 +35,11 @@ public final class MeshInterpolationHookContributor implements ReportedHookContr
     }
 
     @Override
+    public boolean hasPrecaptureTargets() {
+        return false;
+    }
+
+    @Override
     public boolean closesOnProcessExit() {
         return true;
     }

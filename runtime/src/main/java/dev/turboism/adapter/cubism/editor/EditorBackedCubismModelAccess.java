@@ -218,6 +218,7 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
                 this.objectReadAccess.bindingReads(),
                 this.authoringWriter,
                 this.objectCallSites);
+        this.aliasAccess.bindHierarchyEditAccess(this.hierarchyEditAccess);
         this.statisticsAccess = new EditorModelStatisticsAccess(resolver, this::requireCurrent, this.coreCallSites);
         this.conflictPolygonAccess =
                 new EditorHostConflictPolygonAccess(resolver, this::requireCurrent, this.objectCallSites);
@@ -375,6 +376,7 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
     public void bindEventBrokerSupplier(
             final java.util.function.Supplier<dev.turboism.core.event.RuntimeEventBroker> supplier) {
         this.eventBrokerSupplier = supplier == null ? () -> null : supplier;
+        this.objectReadAccess.bindEventBrokerSupplier(this.eventBrokerSupplier);
         this.modelTemplateBridge.bindInvalidationEventBroker(this.eventBrokerSupplier.get());
     }
 

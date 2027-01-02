@@ -10,7 +10,11 @@ import dev.turboism.sdk.cubism.psd.PsdEditFile;
 import dev.turboism.sdk.cubism.psd.PsdExportResult;
 import dev.turboism.sdk.cubism.psd.PsdFileRevision;
 import dev.turboism.sdk.cubism.psd.PsdReplaceResult;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -398,6 +402,40 @@ public interface ModelTextures {
     @CubismEditor(from = "5.0.00")
     default Optional<ArtMeshTextureInput> textureInput(final ArtMeshId target) {
         throw unavailable("ArtMesh texture input observation");
+    }
+
+    /**
+     * Observes the native texture inputs currently bound to a collection of ArtMeshes
+     * in a single synchronous snapshot.
+     *
+     * <p>Each unique target in {@code targets} is resolved against the active model generation
+     * with the same fail-closed semantics as {@link #textureInput(ArtMeshId)}: an empty
+     * {@link Optional} means the mesh genuinely carries no extension or no current input,
+     * while a missing target, duplicate target ID, unresolvable or foreign resource, or
+     * unknown input kind fails instead of reporting unbound.</p>
+     *
+     * <p>The returned map is unmodifiable and preserves the first-seen iteration order of
+     * {@code targets}. Implementations may override this method to index host collections in
+     * a single pass; the default implementation delegates to {@link #textureInput(ArtMeshId)}
+     * for each unique target.</p>
+     *
+     * @param targets the target ArtMesh identifiers to observe
+     * @return an unmodifiable ordered map from each unique target to its observed texture input
+     */
+    @CubismEditor(from = "5.0.00")
+    default Map<ArtMeshId, Optional<ArtMeshTextureInput>> textureInputs(final Collection<ArtMeshId> targets) {
+        Objects.requireNonNull(targets, "targets");
+        if (targets.isEmpty()) {
+            return Map.of();
+        }
+        final Map<ArtMeshId, Optional<ArtMeshTextureInput>> results = new LinkedHashMap<>();
+        for (final ArtMeshId target : targets) {
+            Objects.requireNonNull(target, "target");
+            if (!results.containsKey(target)) {
+                results.put(target, textureInput(target));
+            }
+        }
+        return Collections.unmodifiableMap(results);
     }
 
     /**
