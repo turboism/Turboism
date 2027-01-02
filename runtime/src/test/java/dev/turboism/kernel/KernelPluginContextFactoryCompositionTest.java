@@ -17,6 +17,7 @@ import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.failure.RuntimeFailureCollector;
 import dev.turboism.hostread.SharedAsyncHostReadLane;
 import dev.turboism.kernel.context.CorePluginContext;
+import dev.turboism.kernel.wiring.KernelPluginContextFactory;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.sdk.cubism.ArtMeshSnapshot;
@@ -154,6 +155,7 @@ class KernelPluginContextFactoryCompositionTest {
                     new RuntimeFailureCollector(),
                     FileChooserHistoryService.unavailable())) {
                 final DisposableScope scope = new DisposableScope();
+                factory.bindExportSettingsRegistrar(KernelProtectedExportFactory.exportSettingsRegistrar(() -> null));
                 try {
                     final CorePluginContext context = factory.create(
                                     descriptor(),

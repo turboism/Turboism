@@ -18,13 +18,17 @@ from ci_coverage_tests.gate_and_source_checks import (
     check_gates,
     check_manifest,
     check_plugin_registry,
+    check_shard_partition,
     check_sources,
     check_via_owners,
+    expand_gate_tasks,
     member_names,
 )
 from ci_coverage_tests.manifest_and_parser import (
     FORMAL_RELEASE_GATE,
+    ORDINARY_GATES,
     ROOT,
+    SHARD_GATES,
     aggregate_graph,
     dependency_graph,
     gate_options,
@@ -54,6 +58,9 @@ def contract(root: Path) -> None:
     check_workflow_run_expressions(root)
     manifest = load_manifest(root)
     gates = workflow_gates(root, gate_options(manifest))
+    assert gates["ci.yml"] == set(SHARD_GATES), (
+        f"CI must launch both shard aggregates: {sorted(gates['ci.yml'])}"
+    )
     check_workflow(root, gates)
     check_main_ruleset_merge_queue_contract(root)
     check_audit_rulesets_workflow_contract(root)
@@ -65,15 +72,23 @@ def contract(root: Path) -> None:
     # non-aggregate tasks, so a member's own helper chain stays visible without a manifest line.
     graph = dependency_graph(bodies) | aggregate_graph(manifest)
     check_manifest(manifest, graph)
+    check_shard_partition(root, manifest, graph)
     covered = check_gates(bodies, manifest, graph)
-    # The pull-request flow must execute the complete formal release closure between
-    # ci.yml and the merged channel workflow, and nothing outside it.
-    executed = reachable(graph, gates["ci.yml"] | gates["unified-channel-checks.yml"]) | {
-        FORMAL_RELEASE_GATE
-    }
-    release = reachable(graph, {FORMAL_RELEASE_GATE})
+    aggregates = set(manifest.aggregates)
+    ci_tasks = expand_gate_tasks(root, reachable(graph, gates["ci.yml"]) - aggregates)
+    ordinary_tasks = expand_gate_tasks(root, reachable(graph, set(ORDINARY_GATES)) - aggregates)
+    assert ci_tasks == ordinary_tasks, (
+        "CI must execute the exact devCheck plus checkCompletedCommit closure; "
+        f"missing: {sorted(ordinary_tasks - ci_tasks)}; "
+        f"unexpected: {sorted(ci_tasks - ordinary_tasks)}"
+    )
+    # CI shards and the merged channel workflow must cover the complete formal release closure.
+    executed = expand_gate_tasks(
+        root, reachable(graph, gates["ci.yml"] | gates["unified-channel-checks.yml"]) - aggregates
+    )
+    release = expand_gate_tasks(root, reachable(graph, {FORMAL_RELEASE_GATE}) - aggregates)
     assert executed == release, (
-        "PR workflows must cover the complete release closure; "
+        "CI and channel workflows must cover the complete release closure; "
         f"missing: {sorted(release - executed)}; unexpected: {sorted(executed - release)}"
     )
     check_sources(root, bodies, member_names(covered))

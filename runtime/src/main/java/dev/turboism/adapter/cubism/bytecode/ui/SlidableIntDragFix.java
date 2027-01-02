@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.bytecode.ui;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
+import dev.turboism.adapter.bytecode.RuntimeTransformerLifecycle;
 import dev.turboism.adapter.cubism.optimization.BatchRetransform;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.core.reflect.HostHandleBinder;
@@ -77,7 +78,7 @@ public final class SlidableIntDragFix implements AutoCloseable {
 
                     @Override
                     public List<Class<?>> prepareAndRegister() {
-                        instrumentation.addTransformer(transformer, true);
+                        RuntimeTransformerLifecycle.register(instrumentation, transformer, true);
                         return List.of(listenerClass);
                     }
 
@@ -92,7 +93,7 @@ public final class SlidableIntDragFix implements AutoCloseable {
 
                     @Override
                     public void weave() throws Exception {
-                        instrumentation.addTransformer(transformer, true);
+                        RuntimeTransformerLifecycle.register(instrumentation, transformer, true);
                         try {
                             instrumentation.retransformClasses(listenerClass);
                             finishAfterRetransform();
@@ -114,7 +115,7 @@ public final class SlidableIntDragFix implements AutoCloseable {
             }
             return fix;
         }
-        instrumentation.addTransformer(transformer, true);
+        RuntimeTransformerLifecycle.register(instrumentation, transformer, true);
         try {
             instrumentation.retransformClasses(listenerClass);
             if (transformer.guardSites() != EXPECTED_SITE_COUNT || transformer.repaintSites() != EXPECTED_SITE_COUNT) {

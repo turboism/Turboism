@@ -6,6 +6,7 @@ import dev.turboism.plugin.frameanimation.service.FrameAnimationImportService;
 import dev.turboism.plugin.frameanimation.service.FrameProgress;
 import dev.turboism.plugin.frameanimation.ui.FrameAnimationDialog;
 import dev.turboism.plugin.frameanimation.ui.FramePreferences;
+import dev.turboism.plugin.frameanimation.ui.ImportOutcome;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.cubism.CubismPlugin;
 import dev.turboism.sdk.cubism.model.CubismModel;
@@ -182,7 +183,7 @@ public final class FrameAnimationImportPlugin implements CubismPlugin {
         dialog.showDialog((plan, progress) -> executeImport(model, plan, progress));
     }
 
-    private void executeImport(
+    ImportOutcome executeImport(
             final CubismModel model, final FrameAnimationImportPlan plan, final FrameProgress progress) {
         try {
             final AuthoringTransactionService tx = context.cubism().authoringTransactions();
@@ -199,16 +200,22 @@ public final class FrameAnimationImportPlugin implements CubismPlugin {
                                 "status.success",
                                 res.frameCount(),
                                 res.parameterId().value()));
-            } else {
-                notify(
-                        "frameAnimation.status.failed",
-                        "ERROR",
-                        localization.format(
-                                "status.failed", result.diagnosticId().orElse("transaction aborted")));
+                return ImportOutcome.success();
             }
+            final String reason = result.diagnosticId()
+                    .filter(id -> !id.isBlank())
+                    .orElseGet(() -> localization.text("status.transactionAborted"));
+            final String failureMessage = localization.format("status.failed", reason);
+            notify("frameAnimation.status.failed", "ERROR", failureMessage);
+            return ImportOutcome.failure(failureMessage);
         } catch (Exception ex) {
             logger.error("Failed to execute frame animation import", ex);
-            notify("frameAnimation.status.failed", "ERROR", localization.format("status.failed", ex.getMessage()));
+            final String detail = ex.getMessage() != null && !ex.getMessage().isBlank()
+                    ? ex.getMessage()
+                    : ex.getClass().getSimpleName();
+            final String failureMessage = localization.format("status.failed", detail);
+            notify("frameAnimation.status.failed", "ERROR", failureMessage);
+            return ImportOutcome.failure(failureMessage);
         }
     }
 
