@@ -1,5 +1,6 @@
 package dev.turboism.bootstrap;
 
+import dev.turboism.adapter.bytecode.RuntimeTransformerLifecycle;
 import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.core.reflect.HostClassCache;
 import java.lang.instrument.ClassFileTransformer;
@@ -72,7 +73,7 @@ public final class HostClassLocator {
             }
         };
         try {
-            instrumentation.addTransformer(observer, false);
+            RuntimeTransformerLifecycle.register(instrumentation, observer, false);
         } catch (RuntimeException unsupported) {
             return findLoaded(instrumentation, hostClassName);
         }

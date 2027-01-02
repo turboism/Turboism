@@ -11,6 +11,9 @@ import dev.turboism.failure.RuntimeFailureCollector;
 import dev.turboism.internal.core.CorePluginManagement;
 import dev.turboism.internal.core.ShellHandle;
 import dev.turboism.internal.core.ShellServices;
+import dev.turboism.kernel.lifecycle.AdmittedGeneration;
+import dev.turboism.kernel.lifecycle.PluginLifecycleEvents;
+import dev.turboism.kernel.lifecycle.PluginLifecycleLane;
 import dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.runtime.RuntimeSettingsService;
@@ -229,7 +232,8 @@ class ShellGenerationContentTest {
         }
 
         private AdmittedGeneration.Admission admission() {
-            return new AdmittedGeneration.Admission(POLICY, resources.lifecycleLane(), resources.retention(), log);
+            return new AdmittedGeneration.Admission(
+                    POLICY.toBounds(), resources.lifecycleLane(), resources.retention(), log);
         }
 
         private ShellGenerationContent content(final ShellHandle shell) {

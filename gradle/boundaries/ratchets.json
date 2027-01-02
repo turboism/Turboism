@@ -59,7 +59,7 @@
     "label": "Bootstrap root package",
     "directory": "bootstrap/src/main/java/dev/turboism/bootstrap",
     "scope": "directOnly",
-    "maxFiles": 46,
+    "maxFiles": 44,
     "maxFileLines": 985,
     "fileCountGuidance": "place new installers in dev.turboism.bootstrap.installer or contributors in dev.turboism.bootstrap.contributor",
     "lineCountGuidance": "decompose collaborators instead of growing root assembly files"
@@ -96,8 +96,9 @@
     "label": "Runtime high-density package",
     "directory": "runtime/src/main/java/dev/turboism/kernel",
     "scope": "directOnly",
-    "maxFiles": 46,
-    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+    "maxFiles": 24,
+    "classifiedSubPackages": [ "context", "lifecycle", "logging", "report", "wiring" ],
+    "fileCountGuidance": "place new collaborators in a classified kernel sub-package"
   }, {
     "id": "runtimeHighDensityAdapterHost",
     "label": "Runtime high-density package",
@@ -258,8 +259,9 @@
     "label": "Runtime high-density package",
     "directory": "runtime/src/main/java/dev/turboism/kernel/context",
     "scope": "directOnly",
-    "maxFiles": 24,
-    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+    "maxFiles": 17,
+    "classifiedSubPackages": [ "capability" ],
+    "fileCountGuidance": "place new capability bundle collaborators in dev.turboism.kernel.context.capability"
   }, {
     "id": "runtimeHighDensityCubismEditorPhysics",
     "label": "Runtime high-density package",
@@ -415,12 +417,19 @@
     "maxFiles": 21,
     "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   }, {
+    "id": "runtimeHighDensityShellSettings",
+    "label": "Runtime high-density package",
+    "directory": "runtime/src/main/java/dev/turboism/shell/settings",
+    "scope": "directOnly",
+    "maxFiles": 21,
+    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+  }, {
     "id": "shellRoot",
     "label": "Shell root package",
     "directory": "runtime/src/main/java/dev/turboism/shell",
     "scope": "directOnly",
-    "maxFiles": 40,
-    "classifiedSubPackages": [ "management", "market", "service", "settings", "shared", "updates" ],
+    "maxFiles": 6,
+    "classifiedSubPackages": [ "keybindings", "management", "market", "service", "settings", "shared", "updates" ],
     "fileCountGuidance": "place new collaborators in a classified shell sub-package"
   }, {
     "id": "exportSettingsRoot",
@@ -662,13 +671,12 @@
       "legacyFileLimits": {
         "HostVerificationEvidence.java": 1022,
         "cubism/backup/AutoBackupCoordinator.java": 1171,
-        "cubism/command/VerifiedEditorCommandAdapter.java": 1009,
         "cubism/command/VerifiedEditorFileCommandOperations.java": 1047,
         "cubism/command/VerifiedMediaExportCommandExecutor.java": 1089,
         "cubism/command/VerifiedSnapshotCommandExecutor.java": 1228,
         "cubism/command/VerifiedTypedEditorCommandOperations.java": 1364,
         "cubism/customtree/CustomTreeAdapterCore.java": 1465,
-        "cubism/edit/SessionPartObjectOps.java": 1262,
+        "cubism/edit/SessionPartObjectOps.java": 1218,
         "cubism/editor/bridge/NativeParameterControllerBridge.java": 1043,
         "cubism/editor/deformer/NativeDeformPathBridge.java": 1570,
         "cubism/editor/deformer/NativeSkinningBridge.java": 1151,
@@ -692,10 +700,10 @@
         "cubism/editor/parameter/EditorParameterStructureAccess.java": 1291,
         "cubism/editor/part/EditorPartOpacityKeyframeSync.java": 1092,
         "cubism/editor/physics/NativePhysicsBakeBridge.java": 1462,
-        "cubism/editor/physics/NativePhysicsPresetStore.java": 1176,
-        "cubism/editor/physics/NativePhysicsSimulationEngine.java": 1578,
-        "cubism/editor/physics/NativePhysicsSimulatorBridge.java": 1049,
-        "cubism/editor/physics/NativePhysicsWindowController.java": 1138,
+        "cubism/editor/physics/NativePhysicsPresetStore.java": 1174,
+        "cubism/editor/physics/NativePhysicsSimulationEngine.java": 1573,
+        "cubism/editor/physics/NativePhysicsSimulatorBridge.java": 1047,
+        "cubism/editor/physics/NativePhysicsWindowController.java": 1137,
         "cubism/editor/texture/EditorTextureRegistrationBindingAccess.java": 1531,
         "cubism/editor/texture/EditorTextureReplacementDiagnostic.java": 1017,
         "cubism/editor/timeline/EditorAnimationTimelineAccess.java": 1265,
@@ -803,12 +811,7 @@
     "i18n": { },
     "ingress": { },
     "internal": { },
-    "kernel": {
-      "legacyFileLimits": {
-        "KernelRuntime.java": 1147,
-        "LocalPluginRuntime.java": 1187
-      }
-    },
+    "kernel": { },
     "keybinding": {
       "legacyFileLimits": {
         "RuntimeKeybindingService.java": 1118
@@ -839,18 +842,7 @@
     "runtime": { },
     "screenshot": { },
     "script": { },
-    "shell": {
-      "legacyFileLimits": {
-        "FrameworkUpdatesWindow.java": 1403,
-        "KeybindingsWindow.java": 1419,
-        "PluginManagementWindows.java": 1146,
-        "PluginMarketWindow.java": 1177,
-        "PluginSettingsWindow.java": 1152,
-        "ProfileTransferController.java": 1002,
-        "market/MarketDetailPresenter.java": 1238,
-        "market/MarketOperationCoordinator.java": 1015
-      }
-    },
+    "shell": { },
     "storage": { },
     "task": { },
     "ui": {
@@ -944,12 +936,36 @@
         "maxOutgoing": 0,
         "maxIncoming": 0
       },
+      "dev.turboism.kernel": {
+        "maxOutgoing": 50,
+        "maxIncoming": 0
+      },
+      "dev.turboism.kernel.context": {
+        "maxOutgoing": 25,
+        "maxIncoming": 3
+      },
+      "dev.turboism.kernel.context.capability": {
+        "maxOutgoing": 57,
+        "maxIncoming": 1
+      },
+      "dev.turboism.kernel.lifecycle": {
+        "maxOutgoing": 6,
+        "maxIncoming": 1
+      },
+      "dev.turboism.kernel.logging": {
+        "maxOutgoing": 5,
+        "maxIncoming": 3
+      },
+      "dev.turboism.kernel.wiring": {
+        "maxOutgoing": 50,
+        "maxIncoming": 1
+      },
       "dev.turboism.pluginmanagement": {
         "maxOutgoing": 19,
-        "maxIncoming": 5
+        "maxIncoming": 8
       },
       "dev.turboism.shell": {
-        "maxOutgoing": 22,
+        "maxOutgoing": 13,
         "maxIncoming": 0
       },
       "dev.turboism.ui": {
@@ -958,7 +974,7 @@
       },
       "dev.turboism.ui.panel": {
         "maxOutgoing": 18,
-        "maxIncoming": 18
+        "maxIncoming": 17
       }
     },
     ":sdk": {
