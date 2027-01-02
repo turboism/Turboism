@@ -2,9 +2,11 @@ package dev.turboism.bootstrap.installer;
 
 import dev.turboism.adapter.cubism.bytecode.ui.ParameterPointContextMenuNativeMethodTransformer;
 import dev.turboism.adapter.cubism.profile.ParameterPointContextMenuHostProfile;
-import dev.turboism.bootstrap.HookInstallSession;
+import dev.turboism.bootstrap.InstallContext;
 import dev.turboism.bootstrap.LoadedClassIndex;
 import dev.turboism.bootstrap.VerifiedHookInstallerSupport;
+import dev.turboism.bootstrap.VerifiedInstall;
+import dev.turboism.bootstrap.WeaveSpec;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.util.LinkedHashSet;
@@ -15,7 +17,9 @@ import java.util.Set;
 /** Reversible exact-version Q-menu show hooks. */
 public final class VerifiedParameterPointContextMenuHookInstaller implements AutoCloseable {
 
-    private final HookInstallSession session;
+    private final WeaveSpec<String> spec;
+    private final InstallContext context;
+    private VerifiedInstall<String> handle;
 
     /**
      * Creates a new {@code VerifiedParameterPointContextMenuHookInstaller} instance.
@@ -54,26 +58,53 @@ public final class VerifiedParameterPointContextMenuHookInstaller implements Aut
         for (final ParameterPointContextMenuHostProfile.Binding binding : verifiedBindings) {
             targetClassNames.add(VerifiedHookInstallerSupport.toBinaryName(binding.owner()));
         }
-        this.session = HookInstallSession.builder(instrumentation, loader, targetClassNames)
-                .loadedClasses(loadedClasses)
-                .transformerFactory(() -> verifiedBindings.stream()
+        this.spec = WeaveSpec.forLazyTargets(
+                "cubism.parameter-point-context-menu",
+                "parameter-point context-menu",
+                targetClassNames,
+                () -> verifiedBindings.stream()
                         .<ClassFileTransformer>map(binding -> new ParameterPointContextMenuNativeMethodTransformer(
                                 binding.owner(), binding.method(), binding.descriptor(), binding.menuGetter(), loader))
-                        .toList())
-                .restorePolicy(HookInstallSession.RestorePolicy.ALWAYS)
-                .retransformUnavailableMessage("Parameter-point context-menu retransformation is unavailable")
-                .installFailureMessage("Verified parameter-point context-menu hook installation failed")
-                .restoreFailureMessage("Verified parameter-point context-menu hook restoration failed")
-                .build();
+                        .toList(),
+                null,
+                null,
+                null,
+                WeaveSpec.Options.builder()
+                        .restorePolicy(WeaveSpec.RestorePolicy.ALWAYS)
+                        .restoreObservedTargetsOnClose(true)
+                        .lenientRemoval(true)
+                        .checkModifiableOnRestore(false)
+                        .retransformUnavailableMessage("Parameter-point context-menu retransformation is unavailable")
+                        .restoreFailureMessage("Verified parameter-point context-menu hook restoration failed")
+                        .build());
+        this.context = InstallContext.withoutArtifact(instrumentation, loader, loadedClasses);
     }
 
     /** Executes {@code install}. */
-    public void install() {
-        session.installWrapped();
+    public synchronized void install() {
+        if (handle != null) {
+            return;
+        }
+        try {
+            final var attempt = VerifiedInstall.install(spec, context);
+            if (attempt instanceof VerifiedInstall.Attempt.Installed<String> ok) {
+                handle = ok.hook();
+            }
+        } catch (Exception failure) {
+            if (failure instanceof IllegalStateException ise
+                    && "Verified parameter-point context-menu hook installation failed".equals(ise.getMessage())) {
+                throw ise;
+            }
+            throw new IllegalStateException("Verified parameter-point context-menu hook installation failed", failure);
+        }
     }
 
     @Override
-    public void close() {
-        session.close();
+    public synchronized void close() {
+        final VerifiedInstall<String> toClose = handle;
+        handle = null;
+        if (toClose != null) {
+            toClose.close();
+        }
     }
 }

@@ -59,7 +59,7 @@
     "label": "Bootstrap root package",
     "directory": "bootstrap/src/main/java/dev/turboism/bootstrap",
     "scope": "directOnly",
-    "maxFiles": 46,
+    "maxFiles": 44,
     "maxFileLines": 985,
     "fileCountGuidance": "place new installers in dev.turboism.bootstrap.installer or contributors in dev.turboism.bootstrap.contributor",
     "lineCountGuidance": "decompose collaborators instead of growing root assembly files"

@@ -64,12 +64,16 @@ public final class WeaveSource {
         return context.hostLoader();
     }
 
-    /**
-     * @return the instrumentation this attempt registers through, for a hook whose reviewed-target
+    /** @return the instrumentation this attempt registers through, for a hook whose reviewed-target
      *     expression must read the loaded bytes of a dependency class
      */
     public Instrumentation instrumentation() {
         return context.instrumentation();
+    }
+
+    /** @return the loaded-class index for this install attempt */
+    public LoadedClassIndex loadedClassIndex() {
+        return loadedIndex();
     }
 
     /**
