@@ -14442,6 +14442,16 @@
     "supportedVersions": [ ],
     "reason": "Actual active-model parameter projection through the runtime provider."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.Parameters#applyTransientValues(Ljava/util/Map;)V",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Interactive viewport transient preview SPI (non-undoable, non-dirtying, bypasses parameter lifecycle events and requires stateful pre-save/pre-close active-pose restoration); intentionally excluded from stateless MCP authoring tools, which use the undoable turboism.parameters.write set_value operation."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Parameters#copy(Ldev/turboism/sdk/cubism/id/ParameterId;)Ldev/turboism/sdk/cubism/model/Parameter;",
     "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.parameters.write",
