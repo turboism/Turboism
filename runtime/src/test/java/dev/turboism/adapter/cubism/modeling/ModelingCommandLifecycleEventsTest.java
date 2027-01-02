@@ -36,7 +36,7 @@ import org.junit.jupiter.api.Test;
 final class ModelingCommandLifecycleEventsTest {
 
     @Test
-    void allThirteenOperationsEmitFullLifecycleAndDeferredSemanticOrder() throws Exception {
+    void allFourteenOperationsEmitFullLifecycleAndDeferredSemanticOrder() throws Exception {
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
         try {
             final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
@@ -51,7 +51,7 @@ final class ModelingCommandLifecycleEventsTest {
             final ModelingCommandLifecycleEvents lifecycleEvents = new ModelingCommandLifecycleEvents();
             lifecycleEvents.attachEventBroker(broker);
 
-            assertEquals(13, ModelingCommandLifecycleEvent.Operation.values().length);
+            assertEquals(14, ModelingCommandLifecycleEvent.Operation.values().length);
 
             for (final ModelingCommandLifecycleEvent.Operation op : ModelingCommandLifecycleEvent.Operation.values()) {
                 events.clear();

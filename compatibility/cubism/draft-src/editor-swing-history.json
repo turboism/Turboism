@@ -3597,6 +3597,30 @@
         "versions": "5.0.00-",
         "template": 1
       }
+    ],
+    "cubism.editor-swing-history.movie-track.start-edit.undo": [
+      {
+        "versions": "5.0.00-",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.movie-track.duration-edit.undo": [
+      {
+        "versions": "5.0.00-",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.movie-track.bounds-edit.undo": [
+      {
+        "versions": "5.0.00-",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.movie-editor.scene-bounds-edit.undo": [
+      {
+        "versions": "5.0.00-",
+        "template": 1
+      }
     ]
   },
   "envelopes": [
