@@ -7,6 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.command.batch.BatchMediaExportCoordinator;
+import dev.turboism.adapter.cubism.command.export.AnimatedGifExportPipeline;
+import dev.turboism.adapter.cubism.command.export.Gif89aCodec;
 import dev.turboism.adapter.cubism.command.export.MediaFrameExportPipeline;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.awt.image.BufferedImage;
@@ -377,7 +380,15 @@ final class OffEdtMediaFrameExportPipelineTest {
 
     @Test
     void pipelineAndMediaExecutorContainNoTimersOrThreadSleepPollingInBytecode() throws Exception {
-        final Class<?>[] classesToInspect = {MediaFrameExportPipeline.class, VerifiedMediaExportCommandExecutor.class};
+        final Class<?>[] classesToInspect = {
+            MediaFrameExportPipeline.class,
+            AnimatedGifExportPipeline.class,
+            Gif89aCodec.class,
+            Class.forName("dev.turboism.adapter.cubism.command.export.Gif89aLzwEncoder"),
+            Class.forName("dev.turboism.adapter.cubism.command.export.AnimatedGifExportCoordinator"),
+            BatchMediaExportCoordinator.class,
+            VerifiedMediaExportCommandExecutor.class
+        };
         for (final Class<?> clazz : classesToInspect) {
             final String resource = "/" + clazz.getName().replace('.', '/') + ".class";
             final List<String> forbiddenReferences = new ArrayList<>();

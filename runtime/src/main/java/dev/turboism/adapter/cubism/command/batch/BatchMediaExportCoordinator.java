@@ -109,19 +109,57 @@ public final class BatchMediaExportCoordinator {
         void renderAndWritePng(Object renderCtx, Object frameTime, Path frameFile, int quality) throws IOException;
     }
 
-    /** Callbacks for exporting animated GIFs across multiple scenes. */
-    public interface GifBatchCallbacks extends BoundsResolver {
+    /** Single-scene animated GIF export callback. */
+    @FunctionalInterface
+    public interface SingleGifExporter {
         /**
-         * Invokes the native GIF exporter for a single scene.
+         * Exports a single scene as an animated GIF.
          *
          * @param sceneDoc host {@code CSceneDocument}
          * @param bounds resolved export bounds
          * @param outputPath validated destination GIF path
          * @param options animated GIF export options
-         * @return {@code true} if the native exporter succeeded
+         * @return {@code true} if export succeeded
          */
         boolean exportSingleGif(
                 Object sceneDoc, SceneBounds bounds, Path outputPath, EditorAnimatedGifExportOptions options);
+    }
+
+    /** Callbacks for exporting animated GIFs across multiple scenes. */
+    public interface GifBatchCallbacks extends BoundsResolver {
+        /**
+         * Exports a single scene as an animated GIF.
+         *
+         * @param sceneDoc host {@code CSceneDocument}
+         * @param bounds resolved export bounds
+         * @param outputPath validated destination GIF path
+         * @param options animated GIF export options
+         * @return {@code true} if export succeeded
+         */
+        boolean exportSingleGif(
+                Object sceneDoc, SceneBounds bounds, Path outputPath, EditorAnimatedGifExportOptions options);
+
+        /**
+         * Combines a {@link BoundsResolver} and a {@link SingleGifExporter} into a {@link GifBatchCallbacks} instance.
+         *
+         * @param resolver scene bounds resolver
+         * @param exporter single-scene animated GIF exporter
+         * @return composed batch callback adapter
+         */
+        static GifBatchCallbacks of(final BoundsResolver resolver, final SingleGifExporter exporter) {
+            return new GifBatchCallbacks() {
+                @Override
+                public SceneBounds resolveBounds(Object doc, int w, int h, double fps, int s, int e) {
+                    return resolver.resolveBounds(doc, w, h, fps, s, e);
+                }
+
+                @Override
+                public boolean exportSingleGif(
+                        Object doc, SceneBounds bounds, Path out, EditorAnimatedGifExportOptions opts) {
+                    return exporter.exportSingleGif(doc, bounds, out, opts);
+                }
+            };
+        }
     }
 
     /**
@@ -270,6 +308,9 @@ public final class BatchMediaExportCoordinator {
         final List<BatchSceneExportPlanner.PlannedScene> scenes = plan.scenes();
         final List<SceneBounds> allBounds = new ArrayList<>(scenes.size());
         for (final BatchSceneExportPlanner.PlannedScene scene : scenes) {
+            if (Thread.currentThread().isInterrupted()) {
+                return BatchSceneExportPlanner.OutcomeStatus.FAILED;
+            }
             final SceneBounds bounds = callbacks.resolveBounds(
                     scene.sceneDoc(),
                     options.width(),
@@ -288,6 +329,9 @@ public final class BatchMediaExportCoordinator {
         }
         try {
             for (int i = 0; i < scenes.size(); i++) {
+                if (Thread.currentThread().isInterrupted()) {
+                    return BatchSceneExportPlanner.OutcomeStatus.FAILED;
+                }
                 final BatchSceneExportPlanner.PlannedScene scene = scenes.get(i);
                 final SceneBounds bounds = allBounds.get(i);
                 if (!bundleWriteAdmitter.test(plan.bundleRoot(), scene.outputPath())) {

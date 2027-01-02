@@ -9,6 +9,8 @@ import dev.turboism.adapter.cubism.command.batch.BatchMediaExportCoordinator;
 import dev.turboism.adapter.cubism.command.batch.BatchSceneExportPlanner;
 import dev.turboism.adapter.cubism.command.batch.MediaExportFfmpegSupport;
 import dev.turboism.adapter.cubism.command.batch.StagedVideoScene;
+import dev.turboism.adapter.cubism.command.export.AnimatedGifExportCoordinator;
+import dev.turboism.adapter.cubism.command.export.AnimatedGifExportPipeline;
 import dev.turboism.adapter.cubism.command.export.MediaFrameExportPipeline;
 import dev.turboism.adapter.cubism.command.lipsync.VerifiedCreateSceneFromSoundsExecutor;
 import dev.turboism.sdk.cubism.command.EditorAnimatedGifExportOptions;
@@ -146,81 +148,116 @@ final class VerifiedMediaExportCommandExecutor {
     }
 
     EditorCommandResult exportSceneAsAnimatedGif(final ResolvedEditorFileCommand command) {
+        return exportSceneAsAnimatedGif(command, AnimatedGifExportPipeline::createDefault);
+    }
+
+    EditorCommandResult exportSceneAsAnimatedGif(
+            final ResolvedEditorFileCommand command, final AnimatedGifExportPipeline.Factory pipelineFactory) {
         if (!ops.admit(command)) return rejected(command);
         final EditorAnimatedGifExportOptions options = resolveOptions(
                 command, EditorAnimatedGifExportOptions.class, EditorAnimatedGifExportOptions.defaults());
         if (options == null) return rejected(command);
-        if (options.sceneScope().isMultiScene()) {
-            return exportSceneAsAnimatedGifBatch(command, options);
-        }
-        if (!ops.sceneContext.hasSceneDocumentAliases() || !hasAllGifExportAliases()) {
+        if (options.sceneScope().isMultiScene())
+            return exportSceneAsAnimatedGifBatch(command, options, pipelineFactory);
+        if (!hasAllRenderAliases(false) || mediaProfileFor(options.applyPhysicsAndMotionSync()) == null)
             return unavailable(command);
-        }
-        final MediaExportContractCatalog.MediaExportProfile mediaProfile = mediaProfile();
-        if (mediaProfile == null) return unavailable(command);
-        final MediaExportContractCatalog.GifExportContract gifContract = mediaProfile.gifExport();
-        if (options.applyPhysicsAndMotionSync() && !gifContract.hasPhysicsMotionSyncArg()) {
-            return unavailable(command);
-        }
-        final Object sceneDoc = ops.activeSceneDocument();
-        if (sceneDoc == null) return invalidState(command);
-        final SceneExportBounds bounds = resolveSceneExportBounds(
-                sceneDoc, options.width(), options.height(), options.fps(), options.startFrame(), options.endFrame());
-        if (bounds == null
-                || bounds.width() <= 0
-                || bounds.height() <= 0
-                || bounds.startFrame() < 0
-                || bounds.endFrame() < bounds.startFrame()) {
-            return invalidState(command);
-        }
-        final Path outputPath = command.file().toAbsolutePath().normalize();
-        final Path outputFileName = outputPath.getFileName();
-        if (outputFileName == null || !outputFileName.toString().endsWith(".gif") || Files.isDirectory(outputPath)) {
-            return failed(command);
-        }
-        final Path parentDir = outputPath.getParent();
-        if (parentDir == null || !Files.isDirectory(parentDir) || !Files.isWritable(parentDir)) {
-            return failed(command);
-        }
-        final Object appCtrlImpl = ops.callSites(ops.resolver)
-                .fileMediaAppCtrlInstanceStaticField()
-                .readStatic();
-        if (appCtrlImpl == null) return unavailable(command);
-        try {
-            return invokeGifExport(appCtrlImpl, gifContract, sceneDoc, toCoordinatorBounds(bounds), outputPath, options)
-                    ? executed(command)
-                    : failed(command);
-        } catch (RuntimeException failure) {
-            return failed(command);
-        }
+        return AnimatedGifExportCoordinator.exportSingle(
+                command.commandId(),
+                command.file(),
+                options,
+                pipelineFactory,
+                () -> prepareGifSessionOnEdt(command, null, null, options),
+                (ctx, ft, sf, u) -> renderAndCaptureFrameOnEdt(ctx, ft, sf, u, null),
+                ctx -> disposeRenderContextOnEdt("Cubism animated GIF render context dispose", ctx));
     }
 
     private EditorCommandResult exportSceneAsAnimatedGifBatch(
-            final ResolvedEditorFileCommand command, final EditorAnimatedGifExportOptions options) {
+            final ResolvedEditorFileCommand command,
+            final EditorAnimatedGifExportOptions options,
+            final AnimatedGifExportPipeline.Factory pipelineFactory) {
         if (!command.bundleScoped()) return rejected(command);
-        if (!VerifiedMotionCommandExecutor.hasBatchSceneExportAliases(ops) || !hasAllGifExportAliases()) {
-            return unavailable(command);
-        }
-        final MediaExportContractCatalog.MediaExportProfile mediaProfile = mediaProfile();
-        if (mediaProfile == null) return unavailable(command);
-        final MediaExportContractCatalog.GifExportContract gifContract = mediaProfile.gifExport();
-        if (options.applyPhysicsAndMotionSync() && !gifContract.hasPhysicsMotionSyncArg()) {
-            return unavailable(command);
-        }
-        final Object appCtrlImpl = ops.callSites(ops.resolver)
-                .fileMediaAppCtrlInstanceStaticField()
-                .readStatic();
-        if (appCtrlImpl == null) return unavailable(command);
-        final BatchSceneExportPlanner.PlanOutcome plan =
-                VerifiedMotionCommandExecutor.planBatchSceneExport(ops, command, options.sceneScope(), ".gif");
+        if (!VerifiedMotionCommandExecutor.hasBatchSceneExportAliases(ops)
+                || !hasAllMediaRenderAliases(false)
+                || mediaProfileFor(options.applyPhysicsAndMotionSync()) == null) return unavailable(command);
+        if (Thread.currentThread().isInterrupted()) return failed(command);
+        final java.util.function.BiPredicate<Path, Path> admitWrite =
+                (root, path) -> EditorFileUsePointGuard.admitBundleWrite(root, path, command.overwritePolicy())
+                        .allowed();
+        final BatchSceneExportPlanner.PlanOutcome plan = BatchSceneExportPlanner.resolveTargets(
+                true,
+                command.file(),
+                options.sceneScope(),
+                ".gif",
+                () -> EdtDispatch.call("Cubism animated GIF batch enumerate scenes", () -> {
+                    final Object doc = ops.activeSceneDocument();
+                    return doc == null
+                            ? List.of()
+                            : BatchSceneExportPlanner.enumerateScenes(
+                                    ops.motions.batchExportCallSites(ops.resolver),
+                                    ops.sceneContext.animationContent(doc));
+                }),
+                admitWrite);
         if (!plan.ok()) return VerifiedMotionCommandExecutor.mapPlanFailure(command, plan.status());
         final BatchSceneExportPlanner.OutcomeStatus status = BatchMediaExportCoordinator.exportAnimatedGifBatch(
                 plan,
                 options,
-                (root, path) -> EditorFileUsePointGuard.admitBundleWrite(root, path, command.overwritePolicy())
-                        .allowed(),
-                gifBatchCallbacks(appCtrlImpl, gifContract));
+                admitWrite,
+                BatchMediaExportCoordinator.GifBatchCallbacks.of(
+                        (doc, w, h, fps, s, e) -> EdtDispatch.call(
+                                "Cubism animated GIF batch resolve bounds",
+                                () -> toCoordinatorBounds(resolveSceneExportBounds(doc, w, h, fps, s, e))),
+                        (doc, b, out, opts) -> AnimatedGifExportCoordinator.exportBatchScene(
+                                out,
+                                opts,
+                                pipelineFactory,
+                                () -> prepareGifSessionOnEdt(command, doc, b, opts),
+                                (ctx, ft, sf, u) -> renderAndCaptureFrameOnEdt(ctx, ft, sf, u, null),
+                                ctx -> disposeRenderContextOnEdt("Cubism animated GIF render context dispose", ctx))));
         return VerifiedMotionCommandExecutor.mapPlanFailure(command, status);
+    }
+
+    private AnimatedGifExportCoordinator.RenderSession prepareGifSessionOnEdt(
+            final ResolvedEditorFileCommand command,
+            final Object explicitDoc,
+            final BatchMediaExportCoordinator.SceneBounds explicitBounds,
+            final EditorAnimatedGifExportOptions opts) {
+        final Object doc = explicitDoc != null ? explicitDoc : ops.activeSceneDocument();
+        if (doc == null) return AnimatedGifExportCoordinator.RenderSession.immediate(invalidState(command));
+        final SceneExportBounds bounds = explicitBounds != null
+                ? new SceneExportBounds(
+                        explicitBounds.width(),
+                        explicitBounds.height(),
+                        explicitBounds.sceneFps(),
+                        explicitBounds.outputFps(),
+                        explicitBounds.startFrame(),
+                        explicitBounds.endFrame())
+                : resolveSceneExportBounds(
+                        doc, opts.width(), opts.height(), opts.fps(), opts.startFrame(), opts.endFrame());
+        if (bounds == null) return AnimatedGifExportCoordinator.RenderSession.immediate(invalidState(command));
+        final MediaExportContractCatalog.MediaExportProfile profile = mediaProfileFor(opts.applyPhysicsAndMotionSync());
+        if (profile == null) return AnimatedGifExportCoordinator.RenderSession.immediate(unavailable(command));
+        final RenderSession s = prepareSceneRenderSessionOnEdt(
+                command,
+                doc,
+                bounds,
+                opts.transparentBackground(),
+                opts.applyPhysicsAndMotionSync(),
+                opts.supersampling(),
+                List.of(),
+                profile);
+        if (s.immediateResult() != null)
+            return AnimatedGifExportCoordinator.RenderSession.immediate(s.immediateResult());
+        return new AnimatedGifExportCoordinator.RenderSession(
+                null,
+                bounds.width(),
+                bounds.height(),
+                bounds.sceneFps(),
+                bounds.outputFps(),
+                bounds.startFrame(),
+                bounds.endFrame(),
+                s.imageUnpremultiply(),
+                s.renderCtx(),
+                s.frameTime());
     }
 
     private static final long VIDEO_ENCODE_TIMEOUT_SECONDS = 300L;
@@ -352,8 +389,6 @@ final class VerifiedMediaExportCommandExecutor {
         final SceneExportBounds bounds = resolveSceneExportBounds(
                 sceneDoc, requestedWidth, requestedHeight, requestedFps, requestedStartFrame, requestedEndFrame);
         if (bounds == null) return RenderSession.immediate(invalidState(command));
-        final Object imageUnpremultiply = readImageUnpremultiply();
-        if (imageUnpremultiply == null) return RenderSession.immediate(unavailable(command));
         final List<VideoAudioTrackSnapshot> audioTracks;
         if (includeAudio) {
             try {
@@ -365,10 +400,40 @@ final class VerifiedMediaExportCommandExecutor {
         } else {
             audioTracks = List.of();
         }
+        return prepareSceneRenderSessionOnEdt(
+                command,
+                sceneDoc,
+                bounds,
+                transparentBackground,
+                applyPhysicsAndMotionSync,
+                false,
+                audioTracks,
+                mediaProfile);
+    }
+
+    private RenderSession prepareSceneRenderSessionOnEdt(
+            final ResolvedEditorFileCommand command,
+            final Object sceneDoc,
+            final SceneExportBounds bounds,
+            final boolean transparentBackground,
+            final boolean applyPhysicsAndMotionSync,
+            final boolean supersampling,
+            final List<VideoAudioTrackSnapshot> audioTracks,
+            final MediaExportContractCatalog.MediaExportProfile mediaProfile) {
+        final Object imageUnpremultiply = readImageUnpremultiply();
+        if (imageUnpremultiply == null) return RenderSession.immediate(unavailable(command));
+        final int renderWidth;
+        final int renderHeight;
+        try {
+            renderWidth = supersampling ? Math.multiplyExact(bounds.width(), 2) : bounds.width();
+            renderHeight = supersampling ? Math.multiplyExact(bounds.height(), 2) : bounds.height();
+        } catch (ArithmeticException overflow) {
+            return RenderSession.immediate(invalidState(command));
+        }
         final Object renderCtx = createRenderContext(
                 sceneDoc,
-                bounds.width(),
-                bounds.height(),
+                renderWidth,
+                renderHeight,
                 transparentBackground,
                 applyPhysicsAndMotionSync,
                 mediaProfile.renderContext());
@@ -383,11 +448,11 @@ final class VerifiedMediaExportCommandExecutor {
         }
     }
 
-    private boolean hasAllRenderAliases(final boolean requireFps) {
+    boolean hasAllRenderAliases(final boolean requireFps) {
         return ops.sceneContext.hasSceneDocumentAliases() && hasAllMediaRenderAliases(requireFps);
     }
 
-    private boolean hasAllMediaRenderAliases(final boolean requireFps) {
+    boolean hasAllMediaRenderAliases(final boolean requireFps) {
         return (!requireFps || ops.hasAll(MOVIE_INFO_FPS))
                 && ops.hasAll(
                         SCENE_MOVIE_INFO,
@@ -405,27 +470,13 @@ final class VerifiedMediaExportCommandExecutor {
                         MEDIA_WRITABLE_IMAGE_WRITE_IMAGE);
     }
 
-    private boolean hasAllGifExportAliases() {
-        return ops.hasAll(
-                SCENE_MOVIE_INFO,
-                MOVIE_INFO_FPS,
-                MOVIE_INFO_DURATION,
-                MEDIA_APP_CTRL_INSTANCE,
-                MEDIA_SCENE_WIDTH,
-                MEDIA_SCENE_HEIGHT,
-                MEDIA_CANVAS_CREATE,
-                MEDIA_ARRAY_LIST_CREATE,
-                MEDIA_PROGRESS_MONITOR_DEFAULT,
-                MEDIA_EXPORT_GIF);
-    }
-
     private MediaExportContractCatalog.MediaExportProfile mediaProfile() {
         return MediaExportContractCatalog.instance()
                 .forVersion(ops.resolver.admittedCubismVersion())
                 .orElse(null);
     }
 
-    private MediaExportContractCatalog.MediaExportProfile mediaProfileFor(final boolean applyPhysicsAndMotionSync) {
+    MediaExportContractCatalog.MediaExportProfile mediaProfileFor(final boolean applyPhysicsAndMotionSync) {
         final MediaExportContractCatalog.MediaExportProfile profile = mediaProfile();
         return profile != null
                         && (!applyPhysicsAndMotionSync
@@ -434,8 +485,7 @@ final class VerifiedMediaExportCommandExecutor {
                 : null;
     }
 
-    private static <T> T resolveOptions(
-            final ResolvedEditorFileCommand command, final Class<T> type, final T defaults) {
+    static <T> T resolveOptions(final ResolvedEditorFileCommand command, final Class<T> type, final T defaults) {
         if (command.options().isEmpty()) return defaults;
         final Object raw = command.options().get();
         return type.isInstance(raw) ? type.cast(raw) : null;
@@ -695,61 +745,6 @@ final class VerifiedMediaExportCommandExecutor {
         }
     }
 
-    private BatchMediaExportCoordinator.GifBatchCallbacks gifBatchCallbacks(
-            final Object appCtrlImpl, final MediaExportContractCatalog.GifExportContract gifContract) {
-        return new BatchMediaExportCoordinator.GifBatchCallbacks() {
-            @Override
-            public BatchMediaExportCoordinator.SceneBounds resolveBounds(
-                    Object doc, int w, int h, double fps, int s, int e) {
-                return toCoordinatorBounds(resolveSceneExportBounds(doc, w, h, fps, s, e));
-            }
-
-            @Override
-            public boolean exportSingleGif(
-                    Object doc,
-                    BatchMediaExportCoordinator.SceneBounds b,
-                    Path out,
-                    EditorAnimatedGifExportOptions opts) {
-                return invokeGifExport(appCtrlImpl, gifContract, doc, b, out, opts);
-            }
-        };
-    }
-
-    private boolean invokeGifExport(
-            final Object appCtrlImpl,
-            final MediaExportContractCatalog.GifExportContract gifContract,
-            final Object sceneDoc,
-            final BatchMediaExportCoordinator.SceneBounds bounds,
-            final Path outputPath,
-            final EditorAnimatedGifExportOptions options) {
-        final Object pm = ops.callSites(ops.resolver)
-                .fileMediaProgressMonitorDefaultStatic()
-                .invokeStatic();
-        if (pm == null) return false;
-        final Object canvas =
-                ops.callSites(ops.resolver).newFileMediaCanvasCreate().construct(bounds.width(), bounds.height());
-        final Object list1 =
-                ops.callSites(ops.resolver).newFileMediaArrayListCreate().construct();
-        final Object list2 =
-                ops.callSites(ops.resolver).newFileMediaArrayListCreate().construct();
-        final Object[] gifArgs = gifContract.buildArguments(
-                appCtrlImpl,
-                sceneDoc,
-                bounds.startFrame(),
-                bounds.endFrame(),
-                canvas,
-                bounds.width(),
-                bounds.height(),
-                bounds.outputFps(),
-                outputPath.toFile(),
-                options,
-                pm,
-                list1,
-                list2);
-        return Boolean.TRUE.equals(
-                ops.callSites(ops.resolver).fileMediaExportGifStatic().invokeStatic(gifArgs));
-    }
-
     private BatchMediaExportCoordinator.VideoBatchCallbacks<VideoAudioTrackSnapshot> videoBatchCallbacks(
             final ResolvedEditorFileCommand command,
             final MediaExportContractCatalog.MediaExportProfile mediaProfile,
@@ -824,7 +819,7 @@ final class VerifiedMediaExportCommandExecutor {
         };
     }
 
-    private static BatchMediaExportCoordinator.SceneBounds toCoordinatorBounds(final SceneExportBounds b) {
+    static BatchMediaExportCoordinator.SceneBounds toCoordinatorBounds(final SceneExportBounds b) {
         return b == null
                 ? null
                 : new BatchMediaExportCoordinator.SceneBounds(
@@ -882,7 +877,7 @@ final class VerifiedMediaExportCommandExecutor {
         return ops.callSites(ops.resolver).newFileMediaRenderCtxCreate().construct(args);
     }
 
-    private MediaFrameExportPipeline.FrameSnapshot renderAndCaptureFrameOnEdt(
+    MediaFrameExportPipeline.FrameSnapshot renderAndCaptureFrameOnEdt(
             final Object renderCtx,
             final Object frameTime,
             final int sceneFrame,
@@ -892,6 +887,9 @@ final class VerifiedMediaExportCommandExecutor {
         final RenderedFrame rendered = renderAndUnpremultiply(renderCtx, frameTime, imageUnpremultiply);
         if (rendered.bufferedImage() instanceof BufferedImage image) {
             return MediaFrameExportPipeline.captureSnapshot(image);
+        }
+        if (fallbackFrameFile == null) {
+            throw new IllegalStateException("Rendered frame BufferedImage is unavailable for pixel snapshot");
         }
         ops.callSites(ops.resolver)
                 .fileMediaWritableImageWriteImage()
@@ -930,7 +928,7 @@ final class VerifiedMediaExportCommandExecutor {
 
     private record RenderedFrame(Object writableImage, Object bufferedImage) {}
 
-    private void disposeRenderContextOnEdt(final String label, final Object renderCtx) {
+    void disposeRenderContextOnEdt(final String label, final Object renderCtx) {
         if (renderCtx == null) return;
         EdtDispatch.call(label, () -> {
             ops.callSites(ops.resolver).fileMediaRenderCtxDispose().invoke(renderCtx);
@@ -1071,7 +1069,7 @@ final class VerifiedMediaExportCommandExecutor {
         return dot > 0 ? fileName.substring(0, dot) : fileName;
     }
 
-    private record RenderSession(
+    record RenderSession(
             EditorCommandResult immediateResult,
             SceneExportBounds bounds,
             Object imageUnpremultiply,

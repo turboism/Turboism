@@ -311,7 +311,8 @@ final class MultiSceneBatchExportTest {
             assertTrue(Files.isRegularFile(pngDir.resolve("Beta").resolve("Beta_0000.png")));
             assertTrue(Files.isRegularFile(pngDir.resolve("Beta").resolve("Beta_0001.png")));
 
-            // 2. Batch animated GIF -> <bundle>/<sceneName>.gif
+            // 2. Batch animated GIF -> <bundle>/<sceneName>.gif (short-EDT capture + off-EDT GIF89a pipeline)
+            FakeRenderContext.RECORDED.clear();
             final Path gifDir = Files.createDirectories(tempDir.resolve("gif-batch"));
             final EditorAnimatedGifExportOptions gifOpts = new EditorAnimatedGifExportOptions(
                     16,
@@ -332,7 +333,14 @@ final class MultiSceneBatchExportTest {
             assertEquals(EditorCommandResult.Status.EXECUTED, gifResult.status());
             assertTrue(Files.isRegularFile(gifDir.resolve("Beta.gif")));
             assertTrue(Files.isRegularFile(gifDir.resolve("Alpha.gif")));
-            assertEquals(2, host.gifExportCalls.get());
+            assertEquals(0, host.gifExportCalls.get(), "Blocking native GIF export must not be invoked");
+            assertEquals(2, FakeRenderContext.RECORDED.size(), "Each scene must use a short-EDT render context");
+            assertEquals(
+                    "GIF89a",
+                    new String(Files.readAllBytes(gifDir.resolve("Beta.gif")), 0, 6, StandardCharsets.US_ASCII));
+            assertEquals(
+                    "GIF89a",
+                    new String(Files.readAllBytes(gifDir.resolve("Alpha.gif")), 0, 6, StandardCharsets.US_ASCII));
 
             // 3. Batch video staging on EDT -> 2 staged scenes with independent temp dirs + target paths
             final Path videoDir = Files.createDirectories(tempDir.resolve("video-batch"));
@@ -888,6 +896,9 @@ final class MultiSceneBatchExportTest {
         final boolean showCanvasBackground;
         final boolean showWatermark;
         final boolean usedSixArgConstructor;
+        boolean disposed;
+        final java.util.concurrent.atomic.AtomicBoolean allCallsOnEdt =
+                new java.util.concurrent.atomic.AtomicBoolean(true);
 
         public FakeRenderContext(
                 final FakeSceneDoc doc,
@@ -917,10 +928,18 @@ final class MultiSceneBatchExportTest {
         }
 
         public FakeWritableImage renderFrame(final FakeFrameTime time) {
+            if (!javax.swing.SwingUtilities.isEventDispatchThread()) {
+                allCallsOnEdt.set(false);
+            }
             return new FakeWritableImage();
         }
 
-        public void dispose() {}
+        public void dispose() {
+            if (!javax.swing.SwingUtilities.isEventDispatchThread()) {
+                allCallsOnEdt.set(false);
+            }
+            disposed = true;
+        }
     }
 
     public static final class FakeCanvas {
