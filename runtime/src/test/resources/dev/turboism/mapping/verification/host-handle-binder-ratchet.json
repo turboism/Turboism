@@ -121,7 +121,7 @@
       "dev/turboism/ui/toolbar/VerifiedVerticalToolbarHostOperations": 2
     },
     "bootstrap": {
-      "dev/turboism/bootstrap/HookManifest": 2
+      "dev/turboism/bootstrap/pipeline/HookManifest": 2
     }
   }
 }
