@@ -260,7 +260,95 @@
     "allowedTargetPrefixes": [ "delivery/schedule/" ]
   } ],
   "subPackageWaivers": { },
-  "bootstrapClassifiedSubPackages": [ "carrier", "contributor", "installer", "startup", "wiring" ],
+  "bootstrapClassifiedSubPackages": [
+    "carrier",
+    "contributor",
+    "contributor/archive",
+    "contributor/atlas",
+    "contributor/export",
+    "contributor/lifecycle",
+    "contributor/mesh",
+    "contributor/modeling",
+    "contributor/physics",
+    "contributor/probe",
+    "contributor/render",
+    "contributor/ui",
+    "contributor/warp",
+    "installer",
+    "installer/archive",
+    "installer/atlas",
+    "installer/export",
+    "installer/lifecycle",
+    "installer/mesh",
+    "installer/modeling",
+    "installer/modelupdate",
+    "installer/physics",
+    "installer/probe",
+    "installer/render",
+    "installer/ui",
+    "installer/warp",
+    "pipeline",
+    "policy",
+    "startup",
+    "weave",
+    "wiring"
+  ],
+  "bootstrapSubPackageRules": [ {
+    "sourcePrefix": "carrier/",
+    "forbiddenPrefixes": [ "*" ],
+    "message": ":bootstrap carrier sub-package is a pure leaf and must not reference",
+    "allowedTargetPrefixes": [ "carrier/" ]
+  }, {
+    "sourcePrefix": "startup/",
+    "forbiddenPrefixes": [ "*" ],
+    "message": ":bootstrap startup sub-package is a pure leaf and must not reference",
+    "allowedTargetPrefixes": [ "startup/" ]
+  }, {
+    "sourcePrefix": "weave/",
+    "forbiddenPrefixes": [ "*" ],
+    "message": ":bootstrap weave sub-package is a foundational layer and must not reference",
+    "allowedTargetPrefixes": [ "weave/" ]
+  }, {
+    "sourcePrefix": "policy/",
+    "forbiddenPrefixes": [ "*" ],
+    "message": ":bootstrap policy sub-package may only depend on weave and must not reference",
+    "allowedTargetPrefixes": [ "weave/", "policy/" ]
+  }, {
+    "sourcePrefix": "pipeline/",
+    "forbiddenPrefixes": [ "*" ],
+    "message": ":bootstrap pipeline sub-package may only depend on weave and policy and must not reference",
+    "allowedTargetPrefixes": [ "weave/", "policy/", "pipeline/" ]
+  }, {
+    "sourcePrefix": "installer/",
+    "forbiddenPrefixes": [ "*" ],
+    "message": ":bootstrap installer sub-package must not reference",
+    "allowedTargetPrefixes": [ "weave/", "policy/", "carrier/", "installer/" ]
+  }, {
+    "sourcePrefix": "contributor/",
+    "forbiddenPrefixes": [ "*" ],
+    "message": ":bootstrap contributor sub-package must not reference",
+    "allowedTargetPrefixes": [ "weave/", "policy/", "installer/", "contributor/" ]
+  }, {
+    "sourcePrefix": "wiring/",
+    "forbiddenPrefixes": [ "*" ],
+    "message": ":bootstrap wiring sub-package must not reference",
+    "allowedTargetPrefixes": [ "weave/", "policy/", "installer/", "wiring/" ]
+  }, {
+    "sourcePrefix": "",
+    "excludedSourcePrefixes": [ "carrier/", "contributor/", "installer/", "pipeline/", "policy/", "startup/", "weave/", "wiring/" ],
+    "forbiddenPrefixes": [ "contributor/" ],
+    "message": ":bootstrap root must discover contributors via META-INF/turboism/hooks and must not reference"
+  }, {
+    "sourcePrefix": "",
+    "excludedSourcePrefixes": [ "carrier/", "contributor/", "installer/", "pipeline/", "policy/", "startup/", "weave/", "wiring/" ],
+    "forbiddenPrefixes": [ "installer/" ],
+    "message": ":bootstrap root must stay acyclic below installer and must not reference"
+  }, {
+    "sourcePrefix": "",
+    "excludedSourcePrefixes": [ "carrier/", "contributor/", "installer/", "pipeline/", "policy/", "startup/", "weave/", "wiring/" ],
+    "forbiddenPrefixes": [ "wiring/" ],
+    "message": ":bootstrap root must discover declarative hook wiring via ServiceLoader and must not reference"
+  } ],
   "kernelModules": [ {
     "projectPath": ":persistence-core",
     "ownerLabel": "Persistence-core",

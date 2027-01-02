@@ -8,6 +8,9 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.bootstrap.policy.HookEnvironment;
+import dev.turboism.bootstrap.policy.OptimizationPlan;
+import dev.turboism.bootstrap.weave.AgentOptions;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.config.optimization.Optimization;
 import dev.turboism.config.optimization.OptimizationCatalog;

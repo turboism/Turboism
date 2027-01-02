@@ -2,9 +2,9 @@ package dev.turboism.bootstrap.installer.modeling;
 
 import dev.turboism.adapter.cubism.modeling.ModelingSoloHookTransformer;
 import dev.turboism.adapter.cubism.modeling.NativeModelingSoloBridge;
-import dev.turboism.bootstrap.HookInstallSession;
-import dev.turboism.bootstrap.LoadedClassIndex;
-import dev.turboism.bootstrap.VerifiedHookInstallerSupport;
+import dev.turboism.bootstrap.weave.HookInstallSession;
+import dev.turboism.bootstrap.weave.LoadedClassIndex;
+import dev.turboism.bootstrap.weave.VerifiedHookInstallerSupport;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.plugin.Registration;

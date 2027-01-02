@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.bootstrap.weave.HookInstallSession;
+import dev.turboism.bootstrap.weave.LoadedClassIndex;
 import dev.turboism.test.Stubs;
 import java.io.IOException;
 import java.io.InputStream;

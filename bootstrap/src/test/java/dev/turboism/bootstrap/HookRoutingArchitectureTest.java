@@ -14,6 +14,7 @@ import dev.turboism.adapter.cubism.optimization.triangulation.TextureAtlasTriang
 import dev.turboism.adapter.cubism.optimization.triangulation.TriangulationSpatialIndexTransformer;
 import dev.turboism.adapter.cubism.partstree.PartsTreeCustomObjectHostProfile;
 import dev.turboism.adapter.cubism.partstree.PartsTreeCustomObjectTransformer;
+import dev.turboism.bootstrap.weave.HookInstrumentation;
 import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import java.io.IOException;
 import java.lang.instrument.ClassFileTransformer;
@@ -52,11 +53,12 @@ class HookRoutingArchitectureTest {
      * in {@code TriangulationDefinitionLifecycle}.
      */
     private static final Set<String> APPROVED_ADD_TRANSFORMER_FILES = Set.of(
-            "bootstrap/src/main/java/dev/turboism/bootstrap/HookInstrumentation.java",
-            "bootstrap/src/main/java/dev/turboism/bootstrap/AbstractAccelerationHookContributor.java",
-            "bootstrap/src/main/java/dev/turboism/bootstrap/HostClassLocator.java",
-            "bootstrap/src/main/java/dev/turboism/bootstrap/contributor/TextureAtlasLoadingHookContributor.java",
-            "bootstrap/src/main/java/dev/turboism/bootstrap/contributor/TriangulationSpatialIndexHookContributor.java",
+            "bootstrap/src/main/java/dev/turboism/bootstrap/weave/HookInstrumentation.java",
+            "bootstrap/src/main/java/dev/turboism/bootstrap/weave/TransformerLane.java",
+            "bootstrap/src/main/java/dev/turboism/bootstrap/policy/AbstractAccelerationHookContributor.java",
+            "bootstrap/src/main/java/dev/turboism/bootstrap/weave/HostClassLocator.java",
+            "bootstrap/src/main/java/dev/turboism/bootstrap/contributor/atlas/TextureAtlasLoadingHookContributor.java",
+            "bootstrap/src/main/java/dev/turboism/bootstrap/contributor/mesh/TriangulationSpatialIndexHookContributor.java",
             "runtime/src/main/java/dev/turboism/adapter/cubism/bytecode/ui/SlidableIntDragFix.java",
             "runtime/src/main/java/dev/turboism/adapter/cubism/customtree/CustomTreeHookInstallerSupport.java",
             "runtime/src/main/java/dev/turboism/adapter/cubism/deformer/DeformerColors.java",

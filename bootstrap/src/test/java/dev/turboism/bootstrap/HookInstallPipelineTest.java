@@ -5,6 +5,16 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.performance.PerformanceProbeStartupTimeline;
+import dev.turboism.bootstrap.pipeline.HookInstallPipeline;
+import dev.turboism.bootstrap.pipeline.HookRegistry;
+import dev.turboism.bootstrap.policy.HookContributor;
+import dev.turboism.bootstrap.policy.HookEnvironment;
+import dev.turboism.bootstrap.weave.DeferredWeave;
+import dev.turboism.bootstrap.weave.HookInstallCostProbe;
+import dev.turboism.bootstrap.weave.HookInstrumentation;
+import dev.turboism.bootstrap.weave.VerifiedHookInstallerSupport;
+import dev.turboism.bootstrap.weave.WeaveDeferral;
+import dev.turboism.bootstrap.weave.WeaveRetransform;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.util.ArrayList;

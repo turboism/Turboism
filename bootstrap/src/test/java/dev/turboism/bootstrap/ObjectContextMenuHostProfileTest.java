@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.profile.ContextMenuBindingSpec;
 import dev.turboism.adapter.cubism.profile.ObjectContextMenuHostProfile;
-import dev.turboism.bootstrap.installer.VerifiedObjectContextMenuHookInstaller;
+import dev.turboism.bootstrap.installer.ui.VerifiedObjectContextMenuHookInstaller;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;

@@ -1,8 +1,8 @@
 package dev.turboism.bootstrap.contributor.ui;
 
-import dev.turboism.bootstrap.HookContributor;
-import dev.turboism.bootstrap.HookEnvironment;
 import dev.turboism.bootstrap.installer.ui.CanvasOverlayHookInstaller;
+import dev.turboism.bootstrap.policy.HookContributor;
+import dev.turboism.bootstrap.policy.HookEnvironment;
 
 /** Declarative contributor for the host canvas overlay rendering and pointer/cancel hooks. */
 public final class CanvasOverlayHookContributor implements HookContributor {

@@ -28,18 +28,18 @@
 # only, so no entry reads a preference property of its own.
 
 [PREMAIN]
-dev.turboism.bootstrap.contributor.MeshMirrorHookContributor
-dev.turboism.bootstrap.contributor.WarpAltMirrorHookContributor
-dev.turboism.bootstrap.contributor.MeshTriangulationHashHookContributor
+dev.turboism.bootstrap.contributor.mesh.MeshMirrorHookContributor
+dev.turboism.bootstrap.contributor.warp.WarpAltMirrorHookContributor
+dev.turboism.bootstrap.contributor.mesh.MeshTriangulationHashHookContributor
 # The scoped atlas transformer checks native TriangleList bytes before the general edge weave.
-dev.turboism.bootstrap.contributor.TextureAtlasLoadingHookContributor
-dev.turboism.bootstrap.contributor.TriangulationEdgeIndexHookContributor
-dev.turboism.bootstrap.contributor.TriangulationSpatialIndexHookContributor
-dev.turboism.bootstrap.contributor.MeshEditAccelerationHookContributor
-dev.turboism.bootstrap.contributor.AtlasTileBboxHookContributor
-dev.turboism.bootstrap.contributor.AtlasCacheReuseHookContributor
-dev.turboism.bootstrap.contributor.ModelOpenAccelerationHookContributor
-dev.turboism.bootstrap.contributor.RuntimeExportAccelerationHookContributor
+dev.turboism.bootstrap.contributor.atlas.TextureAtlasLoadingHookContributor
+dev.turboism.bootstrap.contributor.mesh.TriangulationEdgeIndexHookContributor
+dev.turboism.bootstrap.contributor.mesh.TriangulationSpatialIndexHookContributor
+dev.turboism.bootstrap.contributor.mesh.MeshEditAccelerationHookContributor
+dev.turboism.bootstrap.contributor.atlas.AtlasTileBboxHookContributor
+dev.turboism.bootstrap.contributor.atlas.AtlasCacheReuseHookContributor
+dev.turboism.bootstrap.contributor.archive.ModelOpenAccelerationHookContributor
+dev.turboism.bootstrap.contributor.export.RuntimeExportAccelerationHookContributor
 # Mesh interpolation and shader uniform installed in the hand-wired agent's
 # premain window after the atlas cache-reuse transformer. Their position among
 # the premain transformers is not load-bearing: no other premain transformer
@@ -53,12 +53,12 @@ dev.turboism.bootstrap.contributor.RuntimeExportAccelerationHookContributor
 # later retransformation starts from, and the uniform-location installer admits
 # exactly the composed shape ShaderUniformTransformer.composedShape() derives
 # from the attested reference bytes before taking the seam over.
-dev.turboism.bootstrap.contributor.MeshInterpolationHookContributor
-dev.turboism.bootstrap.contributor.ShaderUniformHookContributor
+dev.turboism.bootstrap.contributor.mesh.MeshInterpolationHookContributor
+dev.turboism.bootstrap.contributor.render.ShaderUniformHookContributor
 
 [HOST_RESOLVED]
 @verified-async-readback
-dev.turboism.bootstrap.contributor.FpsHookContributor
+dev.turboism.bootstrap.contributor.probe.FpsHookContributor
 @verified-image-archive-reuse
 @verified-float-array-parse-cache
 @verified-texture-upload-preparation
@@ -156,52 +156,52 @@ dev.turboism.bootstrap.contributor.FpsHookContributor
 # Accelerate Clipping Mask object-picker tree popup layout, leaf expansion, and async thumbnail loading.
 @verified-clip-mask-picker
 # Signals early theme bootstrap as soon as Cubism's dark or light theme setup()Z succeeds.
-dev.turboism.bootstrap.contributor.HostDefaultsReadyHookContributor
+dev.turboism.bootstrap.contributor.ui.HostDefaultsReadyHookContributor
 # Preserves Turboism's external-application WebSocket callback chain across host SET_CALLBACK overwrites (5.1.00+).
-dev.turboism.bootstrap.contributor.ExternalAppCallbackHookContributor
+dev.turboism.bootstrap.contributor.lifecycle.ExternalAppCallbackHookContributor
 # Preserves Turboism's shared OWPreviewWidget camera-scale callback proxy across host setOnCameraScaleChanged rebinds (5.2.03+).
-dev.turboism.bootstrap.contributor.OwPreviewCallbackHookContributor
+dev.turboism.bootstrap.contributor.lifecycle.OwPreviewCallbackHookContributor
 # Extends project format checks for .tcmo3/.tcan3 and injects native CAFF ArchiveWriter extension persistence in UUSerialize.serializeToFile.
 dev.turboism.bootstrap.contributor.archive.DocumentArchiveHookContributor
 
 [RUNTIME_STARTED]
-dev.turboism.bootstrap.contributor.MeshToolSessionHookContributor
-dev.turboism.bootstrap.contributor.ModelingToolHookContributor
-dev.turboism.bootstrap.contributor.TemporaryDeformHookContributor
-dev.turboism.bootstrap.contributor.ParameterHookContributor
-dev.turboism.bootstrap.contributor.ProjectLifecycleHookContributor
-dev.turboism.bootstrap.contributor.FileChooserHistoryHookContributor
-dev.turboism.bootstrap.contributor.ExportSettingsHookContributor
+dev.turboism.bootstrap.contributor.mesh.MeshToolSessionHookContributor
+dev.turboism.bootstrap.contributor.modeling.ModelingToolHookContributor
+dev.turboism.bootstrap.contributor.modeling.TemporaryDeformHookContributor
+dev.turboism.bootstrap.contributor.lifecycle.ParameterHookContributor
+dev.turboism.bootstrap.contributor.lifecycle.ProjectLifecycleHookContributor
+dev.turboism.bootstrap.contributor.ui.FileChooserHistoryHookContributor
+dev.turboism.bootstrap.contributor.export.ExportSettingsHookContributor
 # Entry guard of the two native Auto Mesh Generate funnels. No other hook transforms
 # com.live2d.cubism.view.palette.tool.toolMode.meshEditor.AutoMeshUtil* , so this
 # registration order carries no constraint; it sits beside the other native dialog seam.
-dev.turboism.bootstrap.contributor.AutoMeshGuardHookContributor
-dev.turboism.bootstrap.contributor.NativeEditBeginHookContributor
-dev.turboism.bootstrap.contributor.NativeUndoManagerHookContributor
-dev.turboism.bootstrap.contributor.SwingUndoHookContributor
-dev.turboism.bootstrap.contributor.EditApiDispatchHookContributor
-dev.turboism.bootstrap.contributor.TextureAtlasDataModelHookContributor
-dev.turboism.bootstrap.contributor.TextureAtlasAutoLayoutHookContributor
-dev.turboism.bootstrap.contributor.PerformanceProbeHookContributor
-dev.turboism.bootstrap.contributor.DockTabPopupHookContributor
-dev.turboism.bootstrap.contributor.FloatingFrameDisposeHookContributor
-dev.turboism.bootstrap.contributor.FloatingTabCloseHookContributor
-dev.turboism.bootstrap.contributor.ObjectContextMenuHookContributor
-dev.turboism.bootstrap.contributor.PhysicsEditorHookContributor
+dev.turboism.bootstrap.contributor.mesh.AutoMeshGuardHookContributor
+dev.turboism.bootstrap.contributor.lifecycle.NativeEditBeginHookContributor
+dev.turboism.bootstrap.contributor.lifecycle.NativeUndoManagerHookContributor
+dev.turboism.bootstrap.contributor.lifecycle.SwingUndoHookContributor
+dev.turboism.bootstrap.contributor.lifecycle.EditApiDispatchHookContributor
+dev.turboism.bootstrap.contributor.atlas.TextureAtlasDataModelHookContributor
+dev.turboism.bootstrap.contributor.atlas.TextureAtlasAutoLayoutHookContributor
+dev.turboism.bootstrap.contributor.probe.PerformanceProbeHookContributor
+dev.turboism.bootstrap.contributor.ui.DockTabPopupHookContributor
+dev.turboism.bootstrap.contributor.ui.FloatingFrameDisposeHookContributor
+dev.turboism.bootstrap.contributor.ui.FloatingTabCloseHookContributor
+dev.turboism.bootstrap.contributor.ui.ObjectContextMenuHookContributor
+dev.turboism.bootstrap.contributor.physics.PhysicsEditorHookContributor
 # Physics Simulator open path: the preview model holder is rewritten on load, which happens after
 # this hook installs, so no other transformer and no ordering constraint is involved.
-dev.turboism.bootstrap.contributor.PhysicsOpenHookContributor
-dev.turboism.bootstrap.contributor.BoundingBoxOverlayHookContributor
+dev.turboism.bootstrap.contributor.physics.PhysicsOpenHookContributor
+dev.turboism.bootstrap.contributor.ui.BoundingBoxOverlayHookContributor
 dev.turboism.bootstrap.contributor.ui.CanvasOverlayHookContributor
-dev.turboism.bootstrap.contributor.ControlAppearanceHookContributor
+dev.turboism.bootstrap.contributor.ui.ControlAppearanceHookContributor
 # Synthetic custom objects inside the Cubism Parts tree without mutating native model sources.
-dev.turboism.bootstrap.contributor.PartsTreeCustomObjectHookContributor
+dev.turboism.bootstrap.contributor.modeling.PartsTreeCustomObjectHookContributor
 # Synthetic custom objects inside the Cubism Deformer tree with parent/child hierarchy without mutating native model sources.
-dev.turboism.bootstrap.contributor.DeformerTreeCustomObjectHookContributor
+dev.turboism.bootstrap.contributor.modeling.DeformerTreeCustomObjectHookContributor
 # Near-real-time bidirectional object Mirror Relations with unified undo and conflict blocking.
-dev.turboism.bootstrap.contributor.MirrorSyncHookContributor
-dev.turboism.bootstrap.contributor.DeformerColorHookContributor
-dev.turboism.bootstrap.contributor.SlidableIntDragHookContributor
-dev.turboism.bootstrap.contributor.ModelingGuideHookContributor
+dev.turboism.bootstrap.contributor.modeling.MirrorSyncHookContributor
+dev.turboism.bootstrap.contributor.modeling.DeformerColorHookContributor
+dev.turboism.bootstrap.contributor.ui.SlidableIntDragHookContributor
+dev.turboism.bootstrap.contributor.modeling.ModelingGuideHookContributor
 # Observes native CEViewContext_ModelingView solo state updates (5.0.00-5.3.05) and 5.3.00+ display-control toggles.
 dev.turboism.bootstrap.contributor.modeling.ModelingSoloHookContributor

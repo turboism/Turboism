@@ -3,7 +3,7 @@ package dev.turboism.bootstrap;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.bootstrap.contributor.AutoMeshGuardHookContributor;
+import dev.turboism.bootstrap.contributor.mesh.AutoMeshGuardHookContributor;
 import org.junit.jupiter.api.Test;
 
 /** Covers the auto-mesh guard admission gate in {@link AutoMeshGuardHookContributor}. */

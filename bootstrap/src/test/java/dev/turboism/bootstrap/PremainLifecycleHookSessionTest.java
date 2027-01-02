@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.startup.StartupSuppressionInstaller.AttachmentMode;
+import dev.turboism.bootstrap.weave.LoadedClassIndex;
+import dev.turboism.bootstrap.weave.PremainLifecycleHookSession;
 import dev.turboism.test.Stubs;
 import java.io.IOException;
 import java.io.InputStream;

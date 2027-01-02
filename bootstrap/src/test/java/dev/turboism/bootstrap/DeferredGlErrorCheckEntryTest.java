@@ -4,6 +4,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import dev.turboism.adapter.cubism.optimization.deferred.DeferredGlErrorCheckTransformer;
 import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationHookBridge;
+import dev.turboism.bootstrap.policy.DeclarativeHookContributor;
+import dev.turboism.bootstrap.policy.DeclarativeHooks;
+import dev.turboism.bootstrap.policy.HookEnvironment;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.lang.instrument.Instrumentation;
 import java.lang.invoke.MethodHandles;

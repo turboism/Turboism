@@ -288,6 +288,7 @@ public final class BoundaryConfigLoader {
                         "subPackageRules",
                         "subPackageWaivers",
                         "bootstrapClassifiedSubPackages",
+                        "bootstrapSubPackageRules",
                         "kernelModules"),
                 source);
         requireSchemaVersion(root, source);
@@ -325,6 +326,8 @@ public final class BoundaryConfigLoader {
                 parseSubPackageRules(requireList(root, "subPackageRules", source), source + ".subPackageRules");
         Map<String, Set<String>> subPackageWaivers =
                 parseStringToStringSetMap(requireMap(root, "subPackageWaivers", source), source + ".subPackageWaivers");
+        List<SubPackageRule> bootstrapSubPackageRules = parseSubPackageRules(
+                requireList(root, "bootstrapSubPackageRules", source), source + ".bootstrapSubPackageRules");
 
         List<KernelBytecodeScanner.Rule> kernelModules = new ArrayList<>();
         Set<String> seenKernelProjects = new LinkedHashSet<>();
@@ -379,6 +382,7 @@ public final class BoundaryConfigLoader {
                 List.copyOf(subPackageRules),
                 subPackageWaivers,
                 bootstrapClassifiedSubPackages,
+                List.copyOf(bootstrapSubPackageRules),
                 List.copyOf(kernelModules));
     }
 
@@ -620,6 +624,7 @@ public final class BoundaryConfigLoader {
      * @param subPackageRules explicit intra-runtime sub-package rules
      * @param subPackageWaivers per-file sub-package waivers (empty by design)
      * @param bootstrapClassifiedSubPackages exhaustive sub-packages under {@code dev.turboism.bootstrap}
+     * @param bootstrapSubPackageRules declarative directional layering rules for {@code :bootstrap}
      * @param kernelModules pure-kernel module source and bytecode isolation rules
      */
     public record RuntimeRulesConfig(
@@ -639,6 +644,7 @@ public final class BoundaryConfigLoader {
             List<SubPackageRule> subPackageRules,
             Map<String, Set<String>> subPackageWaivers,
             Set<String> bootstrapClassifiedSubPackages,
+            List<SubPackageRule> bootstrapSubPackageRules,
             List<KernelBytecodeScanner.Rule> kernelModules) {
 
         /**

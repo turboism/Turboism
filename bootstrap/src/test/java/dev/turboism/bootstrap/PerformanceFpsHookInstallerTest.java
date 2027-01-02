@@ -11,7 +11,7 @@ import dev.turboism.adapter.cubism.performance.PerformanceProbeMetric;
 import dev.turboism.adapter.cubism.performance.PerformanceProbeTargets;
 import dev.turboism.bootstrap.carrier.PerformanceProbeCallback;
 import dev.turboism.bootstrap.carrier.PerformanceProbeCarrier;
-import dev.turboism.bootstrap.installer.PerformanceFpsHookInstaller;
+import dev.turboism.bootstrap.installer.probe.PerformanceFpsHookInstaller;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import dev.turboism.test.Stubs;
