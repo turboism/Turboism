@@ -14,18 +14,17 @@ import dev.turboism.sdk.cubism.core.CoreVersion;
 import dev.turboism.sdk.cubism.deformbrush.DeformBrushCapabilities;
 import dev.turboism.sdk.cubism.deformbrush.DeformBrushService;
 import dev.turboism.sdk.cubism.model.CubismModel;
-import dev.turboism.sdk.cubism.model.Parameter;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.ui.ChoiceDialogRequest;
 import dev.turboism.sdk.ui.DialogRequest;
-import dev.turboism.sdk.ui.FileChooserRequest;
 import dev.turboism.sdk.ui.FormDialogField;
 import dev.turboism.sdk.ui.FormDialogRequest;
 import dev.turboism.sdk.ui.FormFieldKind;
 import dev.turboism.sdk.ui.StatusNotification;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
+import dev.turboism.sdk.ui.UiScheduler;
 import dev.turboism.sdk.ui.UserFileAccessService;
 import dev.turboism.sdk.ui.UserFileHandle;
 import dev.turboism.sdk.ui.UserFileLifetime;
@@ -33,6 +32,7 @@ import dev.turboism.sdk.ui.UserFileMode;
 import dev.turboism.sdk.ui.UserFileRequest;
 import dev.turboism.sdk.ui.UserFileRequestStatus;
 import java.text.MessageFormat;
+import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -94,9 +94,11 @@ public final class ParameterCsvService {
     static final int MAX_CSV_CHARACTERS = 1_000_000;
     static final int MAX_CSV_ROWS = 10_000;
     private static final List<String> CSV_EXTENSIONS = List.of("csv");
+    private static final Duration PREFLIGHT_UI_TIMEOUT = Duration.ofSeconds(15);
 
     private final CubismFacade cubism;
     private final UiHostCapabilityService uiHost;
+    private final UiScheduler uiScheduler;
     private final CsvContentProvider csvContentProvider;
     private final UserFileAccessService userFiles;
     private final EditorCommandService editorCommands;
@@ -210,6 +212,7 @@ public final class ParameterCsvService {
         this.cubism = Objects.requireNonNull(cubism, "cubism");
         Objects.requireNonNull(pluginContext, "pluginContext");
         this.uiHost = Objects.requireNonNull(uiHost, "uiHost");
+        this.uiScheduler = pluginContext.uiScheduler();
         this.csvContentProvider = Objects.requireNonNull(csvContentProvider, "csvContentProvider");
         this.userFiles = Objects.requireNonNull(userFiles, "userFiles");
         this.editorCommands = Objects.requireNonNull(editorCommands, "editorCommands");
@@ -608,17 +611,38 @@ public final class ParameterCsvService {
             return;
         }
 
-        final CubismModel activeModel = activeModelOrNull();
-        if (activeModel == null) {
+        final NativeParameterCsvPreflight.ImportImpactSummary summary;
+        try {
+            summary = analyzePreflightOnUiThread(parsed, replaceExisting);
+        } catch (RuntimeException preflightFailure) {
+            closeQuietly(session.handle());
+            logger.warn("Parameter CSV preflight analysis failed: " + safeMessage(preflightFailure));
+            uiHost.notifyStatus(new StatusNotification(
+                    IMPORT_FAILED,
+                    "WARNING",
+                    format("parameter.csv.import.failed", errorFormatter.formatUnexpectedError())));
+            return;
+        }
+        if (summary == null) {
             closeQuietly(session.handle());
             uiHost.notifyStatus(
                     new StatusNotification(IMPORT_UNAVAILABLE, "WARNING", text("parameter.csv.import.no-model")));
             return;
         }
 
-        final NativeParameterCsvPreflight.ImportImpactSummary summary =
-                NativeParameterCsvPreflight.analyze(activeModel, parsed, replaceExisting);
         openImportConfirmationDialog(session, summary, encoding, replaceExisting);
+    }
+
+    private NativeParameterCsvPreflight.ImportImpactSummary analyzePreflightOnUiThread(
+            final NativeParameterCsvPreflight.ParseResult parsed, final boolean replaceExisting) {
+        final Supplier<NativeParameterCsvPreflight.ImportImpactSummary> work = () -> {
+            final CubismModel activeModel = activeModelOrNull();
+            if (activeModel == null) {
+                return null;
+            }
+            return NativeParameterCsvPreflight.analyze(activeModel, parsed, replaceExisting);
+        };
+        return uiScheduler != null ? uiScheduler.callOnUiThread(work, PREFLIGHT_UI_TIMEOUT) : work.get();
     }
 
     private void promptEncodingMismatchRetry(
@@ -859,24 +883,7 @@ public final class ParameterCsvService {
      * and callers.</p>
      */
     public void exportValueCsv() {
-        final List<Parameter> parameters;
-        try {
-            parameters = cubism.model().active().parameters().all();
-        } catch (IllegalStateException | UnsupportedOperationException unavailable) {
-            lastExportCsv = "";
-            uiHost.notifyStatus(new StatusNotification(
-                    EXPORT_UNAVAILABLE, "WARNING", "No parameters are available for CSV export."));
-            return;
-        }
-        if (parameters.isEmpty()) {
-            lastExportCsv = "";
-            uiHost.notifyStatus(new StatusNotification(
-                    EXPORT_UNAVAILABLE, "WARNING", "No parameters are available for CSV export."));
-            return;
-        }
-        lastExportCsv = LegacyParameterValueCsv.toModelCsv(parameters);
-        uiHost.notifyStatus(new StatusNotification(
-                EXPORT_COMPLETED, "INFO", "Exported " + parameters.size() + " parameter(s) to CSV."));
+        lastExportCsv = LegacyParameterValueCsv.exportValueCsv(cubism, uiHost);
     }
 
     /**
@@ -885,20 +892,7 @@ public final class ParameterCsvService {
      * {@link CsvContentProvider}.
      */
     public void importValueCsv() {
-        final Optional<String> chosen = uiHost.requestFile(
-                new FileChooserRequest("parameter.csv.import.file", "Import parameter CSV", List.of("csv")));
-        if (chosen.isEmpty()) {
-            uiHost.notifyStatus(
-                    new StatusNotification(IMPORT_CANCELLED, "WARNING", "Parameter CSV import was cancelled."));
-            return;
-        }
-        final Optional<String> content = csvContentProvider.read(chosen.orElseThrow());
-        if (content.isEmpty() || content.orElseThrow().isBlank()) {
-            uiHost.notifyStatus(
-                    new StatusNotification(IMPORT_UNAVAILABLE, "WARNING", "Parameter CSV content is unavailable."));
-            return;
-        }
-        applyCsv(content.orElseThrow());
+        LegacyParameterValueCsv.importValueCsv(cubism, uiHost, csvContentProvider, logger);
     }
 
     void applyCsv(final String csvText) {
@@ -953,7 +947,7 @@ public final class ParameterCsvService {
     }
 
     static ParseResult parseCsvStrict(final String csvText) {
-        return LegacyParameterValueCsv.parseCsvStrict(csvText);
+        return ParameterValueCsvCodec.parseCsvStrict(csvText);
     }
 
     /**

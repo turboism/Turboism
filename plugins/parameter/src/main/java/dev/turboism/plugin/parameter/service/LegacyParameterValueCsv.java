@@ -8,28 +8,69 @@ import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
 import dev.turboism.sdk.plugin.PluginLogger;
+import dev.turboism.sdk.ui.FileChooserRequest;
 import dev.turboism.sdk.ui.StatusNotification;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
 import java.util.ArrayList;
-import java.util.Iterator;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.Objects;
+import java.util.Optional;
 
 /**
- * Legacy 2-column {@code id,value} parameter CSV parsing and authoring transaction application.
+ * Legacy 2-column {@code id,value} parameter CSV authoring transaction application.
  */
 final class LegacyParameterValueCsv {
 
     private LegacyParameterValueCsv() {}
+
+    static String exportValueCsv(final CubismFacade cubism, final UiHostCapabilityService uiHost) {
+        final List<Parameter> parameters;
+        try {
+            parameters = cubism.model().active().parameters().all();
+        } catch (IllegalStateException | UnsupportedOperationException unavailable) {
+            uiHost.notifyStatus(new StatusNotification(
+                    ParameterCsvService.EXPORT_UNAVAILABLE, "WARNING", "No parameters are available for CSV export."));
+            return "";
+        }
+        if (parameters.isEmpty()) {
+            uiHost.notifyStatus(new StatusNotification(
+                    ParameterCsvService.EXPORT_UNAVAILABLE, "WARNING", "No parameters are available for CSV export."));
+            return "";
+        }
+        final String csv = ParameterValueCsvCodec.toModelCsv(parameters);
+        uiHost.notifyStatus(new StatusNotification(
+                ParameterCsvService.EXPORT_COMPLETED,
+                "INFO",
+                "Exported " + parameters.size() + " parameter(s) to CSV."));
+        return csv;
+    }
+
+    static void importValueCsv(
+            final CubismFacade cubism,
+            final UiHostCapabilityService uiHost,
+            final ParameterCsvService.CsvContentProvider csvContentProvider,
+            final PluginLogger logger) {
+        final Optional<String> chosen = uiHost.requestFile(
+                new FileChooserRequest("parameter.csv.import.file", "Import parameter CSV", List.of("csv")));
+        if (chosen.isEmpty()) {
+            uiHost.notifyStatus(new StatusNotification(
+                    ParameterCsvService.IMPORT_CANCELLED, "WARNING", "Parameter CSV import was cancelled."));
+            return;
+        }
+        final Optional<String> content = csvContentProvider.read(chosen.orElseThrow());
+        if (content.isEmpty() || content.orElseThrow().isBlank()) {
+            uiHost.notifyStatus(new StatusNotification(
+                    ParameterCsvService.IMPORT_UNAVAILABLE, "WARNING", "Parameter CSV content is unavailable."));
+            return;
+        }
+        applyCsv(content.orElseThrow(), cubism, uiHost, logger);
+    }
 
     static void applyCsv(
             final String csvText,
             final CubismFacade cubism,
             final UiHostCapabilityService uiHost,
             final PluginLogger logger) {
-        final ParameterCsvService.ParseResult parsed = parseCsvStrict(csvText);
+        final ParameterCsvService.ParseResult parsed = ParameterValueCsvCodec.parseCsvStrict(csvText);
         if (!parsed.errors().isEmpty()) {
             uiHost.notifyStatus(new StatusNotification(
                     ParameterCsvService.IMPORT_FAILED,
@@ -106,86 +147,10 @@ final class LegacyParameterValueCsv {
         }
     }
 
-    static String toModelCsv(final List<Parameter> parameters) {
-        final StringBuilder builder = new StringBuilder("id,value\n");
-        for (final Parameter parameter : parameters) {
-            final String id = parameter.id().value();
-            final float value = parameter.getValue();
-            appendCsvRow(builder, id, value);
-        }
-        return builder.toString();
-    }
-
-    static ParameterCsvService.ParseResult parseCsvStrict(final String csvText) {
-        Objects.requireNonNull(csvText, "csvText");
-        final List<ParameterCsvService.CsvRow> rows = new ArrayList<>();
-        final List<String> errors = new ArrayList<>();
-        if (csvText.length() > ParameterCsvService.MAX_CSV_CHARACTERS) {
-            return new ParameterCsvService.ParseResult(
-                    List.of(),
-                    List.of("CSV exceeds maximum size of " + ParameterCsvService.MAX_CSV_CHARACTERS + " characters"));
-        }
-
-        final Map<String, Integer> firstLineById = new LinkedHashMap<>();
-        int lineNo = 0;
-        final Iterator<String> lines = csvText.lines().iterator();
-        while (lines.hasNext()) {
-            lineNo++;
-            final String line = lines.next().trim();
-            if (line.isEmpty() || line.startsWith("#")) {
-                continue;
-            }
-            final int comma = line.indexOf(',');
-            if (comma <= 0 || comma == line.length() - 1 || comma != line.lastIndexOf(',')) {
-                errors.add("line " + lineNo + ": expected exactly id,value");
-                continue;
-            }
-            final String id = line.substring(0, comma).trim();
-            final String valueText = line.substring(comma + 1).trim();
-            if (id.contains("\"") || id.isEmpty()) {
-                errors.add("line " + lineNo + ": invalid parameter id");
-                continue;
-            }
-            if ("id".equalsIgnoreCase(id) && "value".equalsIgnoreCase(valueText)) {
-                continue;
-            }
-            if (firstLineById.containsKey(id)) {
-                errors.add("line " + lineNo + ": duplicate parameter id from line " + firstLineById.get(id));
-                continue;
-            }
-            if (rows.size() >= ParameterCsvService.MAX_CSV_ROWS) {
-                errors.add("CSV exceeds maximum row count of " + ParameterCsvService.MAX_CSV_ROWS);
-                break;
-            }
-            try {
-                final float value = Float.parseFloat(valueText);
-                if (!Float.isFinite(value)) {
-                    errors.add("line " + lineNo + ": numeric value must be finite");
-                    continue;
-                }
-                rows.add(new ParameterCsvService.CsvRow(id, value));
-                firstLineById.put(id, lineNo);
-            } catch (NumberFormatException ex) {
-                errors.add("line " + lineNo + ": invalid numeric value");
-            }
-        }
-        return new ParameterCsvService.ParseResult(List.copyOf(rows), List.copyOf(errors));
-    }
-
     private static void writeAll(final List<ResolvedWrite> writes) {
         for (final ResolvedWrite write : writes) {
             write.parameter().setValue(write.value());
         }
-    }
-
-    private static void appendCsvRow(final StringBuilder builder, final String id, final double value) {
-        if (id.contains(",") || id.contains("\"") || id.contains("\n")) {
-            throw new IllegalArgumentException("parameter id must not contain comma, quote, or newline: " + id);
-        }
-        if (!Double.isFinite(value)) {
-            throw new IllegalArgumentException("parameter value must be finite: " + id);
-        }
-        builder.append(id).append(',').append(value).append('\n');
     }
 
     private record ResolvedWrite(Parameter parameter, float value) {}
