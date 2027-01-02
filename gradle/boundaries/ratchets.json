@@ -835,7 +835,7 @@
     "shell": {
       "legacyFileLimits": {
         "FrameworkUpdatesWindow.java": 1403,
-        "KeybindingsWindow.java": 1453,
+        "KeybindingsWindow.java": 1419,
         "PluginManagementWindows.java": 1146,
         "PluginMarketWindow.java": 1177,
         "PluginSettingsWindow.java": 1152,
