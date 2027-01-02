@@ -51,6 +51,7 @@ class FrameworkUpdatesWindowTest {
 
     private static final String ID = "dev.turboism.plugin.demo";
     private static final int CENTER_TOLERANCE_PX = 2;
+    private static final int X11_SETTLE_PASSES = 3;
     private static final String IDLE_TITLE = "updates.install.title";
     private static final String DOWNLOAD_TITLE = IDLE_TITLE + " updates.install.state.downloading";
     private static final PluginLocalization I18N = FakePluginContext.passThroughLocalization(Locale.ENGLISH);
@@ -989,10 +990,25 @@ class FrameworkUpdatesWindowTest {
                 // Waits for X11 window manager ConfigureNotify round-trip before snapshotting bounds.
                 await(() -> edt(() -> frame.getSize().equals(minSize)));
             }
-            java.awt.Toolkit.getDefaultToolkit().sync();
-            SwingSync.flushEdt();
-            java.awt.Toolkit.getDefaultToolkit().sync();
-            SwingSync.flushEdt();
+            // Locks WM_NORMAL_HINTS so delayed Openbox ConfigureNotify events cannot restore initial width.
+            edt(() -> {
+                frame.setResizable(false);
+                if (!frame.getSize().equals(minSize)) {
+                    frame.setSize(minSize);
+                }
+                return null;
+            });
+            for (int pass = 0; pass < X11_SETTLE_PASSES; pass++) {
+                java.awt.Toolkit.getDefaultToolkit().sync();
+                SwingSync.flushEdt();
+                if (!edt(() -> frame.getSize().equals(minSize))) {
+                    edt(() -> {
+                        frame.setSize(minSize);
+                        return null;
+                    });
+                }
+            }
+            await(() -> edt(() -> frame.getSize().equals(minSize)));
             final java.awt.Container root = edt(frame::getContentPane);
             final java.awt.Rectangle[] initialBounds = edt(() -> {
                 frame.validate();
