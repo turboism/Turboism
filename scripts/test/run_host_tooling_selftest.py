@@ -31,6 +31,7 @@ PATTERNS = (
     "test_axiomatic_design_matrix.py",
     "test_check_script_ratchets.py",
     "test_report_junit_failures.py",
+    "test_reusable_cross_repo_dispatch.py",
     *PYTHON_SDK_PATTERNS,
     "test_run_host_tooling_selftest.py",
 )
