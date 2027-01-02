@@ -383,40 +383,26 @@ final class PermissionCheckedDrawable implements dev.turboism.sdk.cubism.model.D
                 facade, delegate, coordinates, delegate.ordinaryKeyform(coordinates));
     }
 
-    private void runKeyformEdit(
-            final CubismOperation semanticOp,
-            final String targetId,
-            final KeyformEditLifecycleEvent.Operation eventOp,
-            final Optional<String> coordinateSummary,
-            final int editCount,
-            final Runnable write) {
-        final var events = facade.editorObjectLifecycle().keyformEditEvents();
-        final String entityId = delegate.id().value();
-        facade.runVetoGuardedSemanticConfirmed(
-                events,
-                semanticOp,
-                targetId,
-                () -> events.runVoidLifecycle(
-                        KeyformEditLifecycleEvent.EntityKind.ART_MESH,
-                        entityId,
-                        eventOp,
-                        coordinateSummary,
-                        editCount,
-                        write));
-    }
-
     @Override
     public void setOrdinaryKeyformPositions(
             final ArtMeshAuthoringSnapshot expected, final List<ArtMeshKeyformPositions> edits) {
         facade.requireModelWrite("artMesh.setOrdinaryKeyformPositions");
         final var input = List.copyOf(edits);
-        runKeyformEdit(
+        final var events = facade.editorObjectLifecycle().keyformEditEvents();
+        final String entityId = delegate.id().value();
+        facade.runVetoGuardedSemantic(
+                events,
                 CubismOperation.SET_DRAWABLE_KEYFORM_POSITIONS_BATCH,
-                delegate.id().value(),
-                KeyformEditLifecycleEvent.Operation.SET_POSITIONS,
-                Optional.empty(),
-                input.size(),
-                () -> delegate.setOrdinaryKeyformPositions(expected, input));
+                entityId,
+                delegate::authoringSnapshot,
+                () -> events.runVoidLifecycle(
+                        KeyformEditLifecycleEvent.EntityKind.ART_MESH,
+                        entityId,
+                        KeyformEditLifecycleEvent.Operation.SET_POSITIONS,
+                        Optional.empty(),
+                        input.size(),
+                        delegate::authoringSnapshot,
+                        () -> delegate.setOrdinaryKeyformPositions(expected, input)));
     }
 
     @Override
@@ -424,13 +410,21 @@ final class PermissionCheckedDrawable implements dev.turboism.sdk.cubism.model.D
             final ArtMeshAuthoringSnapshot expected, final List<ArtMeshKeyformDrawOrder> edits) {
         facade.requireModelWrite("artMesh.setOrdinaryKeyformDrawOrders");
         final var input = List.copyOf(edits);
-        runKeyformEdit(
+        final var events = facade.editorObjectLifecycle().keyformEditEvents();
+        final String entityId = delegate.id().value();
+        facade.runVetoGuardedSemantic(
+                events,
                 CubismOperation.SET_DRAWABLE_KEYFORM_DRAW_ORDERS_BATCH,
-                delegate.id().value(),
-                KeyformEditLifecycleEvent.Operation.SET_DRAW_ORDER,
-                Optional.empty(),
-                input.size(),
-                () -> delegate.setOrdinaryKeyformDrawOrders(expected, input));
+                entityId,
+                delegate::authoringSnapshot,
+                () -> events.runVoidLifecycle(
+                        KeyformEditLifecycleEvent.EntityKind.ART_MESH,
+                        entityId,
+                        KeyformEditLifecycleEvent.Operation.SET_DRAW_ORDER,
+                        Optional.empty(),
+                        input.size(),
+                        delegate::authoringSnapshot,
+                        () -> delegate.setOrdinaryKeyformDrawOrders(expected, input)));
     }
 
     @Override
@@ -441,13 +435,21 @@ final class PermissionCheckedDrawable implements dev.turboism.sdk.cubism.model.D
         facade.requireModelWrite("artMesh.setOrdinaryKeyforms");
         final var input = List.copyOf(positions);
         final var orders = List.copyOf(drawOrders);
-        runKeyformEdit(
+        final var events = facade.editorObjectLifecycle().keyformEditEvents();
+        final String entityId = delegate.id().value();
+        facade.runVetoGuardedSemantic(
+                events,
                 CubismOperation.SET_DRAWABLE_KEYFORMS_BATCH,
-                delegate.id().value(),
-                KeyformEditLifecycleEvent.Operation.SET_KEYFORMS,
-                Optional.empty(),
-                input.size() + orders.size(),
-                () -> delegate.setOrdinaryKeyforms(expected, input, orders));
+                entityId,
+                delegate::authoringSnapshot,
+                () -> events.runVoidLifecycle(
+                        KeyformEditLifecycleEvent.EntityKind.ART_MESH,
+                        entityId,
+                        KeyformEditLifecycleEvent.Operation.SET_KEYFORMS,
+                        Optional.empty(),
+                        input.size() + orders.size(),
+                        delegate::authoringSnapshot,
+                        () -> delegate.setOrdinaryKeyforms(expected, input, orders)));
     }
 
     @Override
@@ -455,13 +457,21 @@ final class PermissionCheckedDrawable implements dev.turboism.sdk.cubism.model.D
             final ArtMeshAuthoringSnapshot expected, final List<ArtMeshKeyformValues> edits) {
         facade.requireModelWrite("artMesh.setOrdinaryKeyformValues");
         final var input = List.copyOf(edits);
-        runKeyformEdit(
+        final var events = facade.editorObjectLifecycle().keyformEditEvents();
+        final String entityId = delegate.id().value();
+        facade.runVetoGuardedSemantic(
+                events,
                 CubismOperation.SET_DRAWABLE_KEYFORMS_BATCH,
-                delegate.id().value(),
-                KeyformEditLifecycleEvent.Operation.SET_VALUES,
-                Optional.empty(),
-                input.size(),
-                () -> delegate.setOrdinaryKeyformValues(expected, input));
+                entityId,
+                delegate::authoringSnapshot,
+                () -> events.runVoidLifecycle(
+                        KeyformEditLifecycleEvent.EntityKind.ART_MESH,
+                        entityId,
+                        KeyformEditLifecycleEvent.Operation.SET_VALUES,
+                        Optional.empty(),
+                        input.size(),
+                        delegate::authoringSnapshot,
+                        () -> delegate.setOrdinaryKeyformValues(expected, input)));
     }
 
     @Override

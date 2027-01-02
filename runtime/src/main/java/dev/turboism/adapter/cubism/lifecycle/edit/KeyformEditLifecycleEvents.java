@@ -248,4 +248,65 @@ public final class KeyformEditLifecycleEvents implements DeferredSemanticLifecyc
                 },
                 Boolean::booleanValue);
     }
+
+    /**
+     * Executes a void ordinary keyform mutation under the full {@code BeforeVeto -> Before -> On ->
+     * After} lifecycle while reporting whether {@code stateReader}'s observed state changed to the
+     * enclosing {@link DeferredSemanticLifecycleScope}.
+     *
+     * @param entityKind target entity kind
+     * @param entityId target entity ID
+     * @param operation keyform edit operation kind
+     * @param coordinateSummary optional single-keyform coordinate summary
+     * @param editCount number of targeted keyform entries
+     * @param stateReader before/after state reader used to distinguish changed vs. no-op writes
+     * @param action the mutation action to execute once admitted
+     * @param <T> state snapshot type
+     */
+    public <T> void runVoidLifecycle(
+            final KeyformEditLifecycleEvent.EntityKind entityKind,
+            final String entityId,
+            final KeyformEditLifecycleEvent.Operation operation,
+            final Optional<String> coordinateSummary,
+            final int editCount,
+            final Supplier<T> stateReader,
+            final Runnable action) {
+        Objects.requireNonNull(entityKind, "entityKind");
+        Objects.requireNonNull(entityId, "entityId");
+        Objects.requireNonNull(operation, "operation");
+        Objects.requireNonNull(coordinateSummary, "coordinateSummary");
+        Objects.requireNonNull(stateReader, "stateReader");
+        Objects.requireNonNull(action, "action");
+        if (isActiveOnCurrentThread()) {
+            DeferredSemanticLifecycleScope.enterIfPresent(
+                    () -> {
+                        final T beforeState = stateReader.get();
+                        action.run();
+                        return !Objects.equals(beforeState, stateReader.get());
+                    },
+                    Boolean::booleanValue);
+            return;
+        }
+        if (veto(entityKind, entityId, operation, coordinateSummary, editCount).isPresent()) {
+            return;
+        }
+        DeferredSemanticLifecycleScope.enterIfPresent(
+                () -> {
+                    final T beforeState = stateReader.get();
+                    before(entityKind, entityId, operation, coordinateSummary, editCount);
+                    boolean succeeded = false;
+                    try {
+                        runWithinActiveScope(() -> {
+                            action.run();
+                            return null;
+                        });
+                        on(entityKind, entityId, operation, coordinateSummary, editCount);
+                        succeeded = true;
+                        return !Objects.equals(beforeState, stateReader.get());
+                    } finally {
+                        after(entityKind, entityId, operation, coordinateSummary, editCount, succeeded);
+                    }
+                },
+                Boolean::booleanValue);
+    }
 }

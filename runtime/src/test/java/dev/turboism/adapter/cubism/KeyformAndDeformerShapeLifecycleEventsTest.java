@@ -715,6 +715,8 @@ final class KeyformAndDeformerShapeLifecycleEventsTest {
                     switch (method.getName()) {
                         case "id":
                             return id;
+                        case "authoringSnapshot":
+                            return null;
                         case "ordinaryKeyform":
                             return keyform;
                         case "setOrdinaryKeyformPositions":

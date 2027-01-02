@@ -22,6 +22,7 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
@@ -175,6 +176,25 @@ public final class SemanticOperationLifecycleCoordinator implements AutoCloseabl
             Objects.requireNonNull(invocation, "invocation").run();
             return true;
         });
+    }
+
+    /**
+     * Runs one operation whose confirmation boolean is returned by {@code invocation}, preserving
+     * {@link #runComparing} failure semantics (emitting {@code before} without {@code after} when
+     * {@code invocation} throws).
+     *
+     * @param operation the operation
+     * @param origin the origin
+     * @param subjectId the subject id
+     * @param invocation action executing the operation and returning whether state changed
+     */
+    public void runComparingDeferred(
+            final CubismOperation operation,
+            final CubismOperationOrigin origin,
+            final Optional<String> subjectId,
+            final BooleanSupplier invocation) {
+        Objects.requireNonNull(invocation, "invocation");
+        run(operation, origin, subjectId, Optional.empty(), invocation::getAsBoolean);
     }
 
     /**

@@ -125,14 +125,22 @@ public final class PermissionCheckedWrappers {
             public void setPositions(final List<dev.turboism.sdk.cubism.model.Point2> positions) {
                 facade.requireModelWrite("artMesh.keyform.setPositions");
                 final var input = List.copyOf(positions);
-                runSingleArtMeshKeyformEdit(
-                        facade,
-                        delegate,
-                        target,
-                        coordinates,
+                final var events = facade.editorObjectLifecycle().keyformEditEvents();
+                final String entityId = delegate.id().value();
+                facade.runVetoGuardedSemantic(
+                        events,
                         dev.turboism.sdk.cubism.event.CubismOperation.SET_DRAWABLE_KEYFORM_POSITIONS,
-                        dev.turboism.sdk.cubism.modeling.KeyformEditLifecycleEvent.Operation.SET_POSITIONS,
-                        () -> target.setPositions(input));
+                        entityId + ":" + target.snapshot().formGuid(),
+                        target::snapshot,
+                        () -> events.runVoidLifecycle(
+                                dev.turboism.sdk.cubism.modeling.KeyformEditLifecycleEvent.EntityKind.ART_MESH,
+                                entityId,
+                                dev.turboism.sdk.cubism.modeling.KeyformEditLifecycleEvent.Operation.SET_POSITIONS,
+                                dev.turboism.adapter.cubism.lifecycle.edit.KeyformEditLifecycleEvents
+                                        .summarizeCoordinates(coordinates),
+                                1,
+                                target::snapshot,
+                                () -> target.setPositions(input)));
             }
 
             @Override
@@ -141,14 +149,22 @@ public final class PermissionCheckedWrappers {
                 if (drawOrder < 0 || drawOrder > 1000) {
                     throw new IllegalArgumentException("keyform draw order must be between 0 and 1000");
                 }
-                runSingleArtMeshKeyformEdit(
-                        facade,
-                        delegate,
-                        target,
-                        coordinates,
+                final var events = facade.editorObjectLifecycle().keyformEditEvents();
+                final String entityId = delegate.id().value();
+                facade.runVetoGuardedSemantic(
+                        events,
                         dev.turboism.sdk.cubism.event.CubismOperation.SET_DRAWABLE_KEYFORM_DRAW_ORDER,
-                        dev.turboism.sdk.cubism.modeling.KeyformEditLifecycleEvent.Operation.SET_DRAW_ORDER,
-                        () -> target.setDrawOrder(drawOrder));
+                        entityId + ":" + target.snapshot().formGuid(),
+                        target::snapshot,
+                        () -> events.runVoidLifecycle(
+                                dev.turboism.sdk.cubism.modeling.KeyformEditLifecycleEvent.EntityKind.ART_MESH,
+                                entityId,
+                                dev.turboism.sdk.cubism.modeling.KeyformEditLifecycleEvent.Operation.SET_DRAW_ORDER,
+                                dev.turboism.adapter.cubism.lifecycle.edit.KeyformEditLifecycleEvents
+                                        .summarizeCoordinates(coordinates),
+                                1,
+                                target::snapshot,
+                                () -> target.setDrawOrder(drawOrder)));
             }
 
             @Override
@@ -157,68 +173,68 @@ public final class PermissionCheckedWrappers {
                 if (!Float.isFinite(opacity) || opacity < 0f || opacity > 1f) {
                     throw new IllegalArgumentException("ordinary opacity outside 0..1");
                 }
-                runSingleArtMeshKeyformEdit(
-                        facade,
-                        delegate,
-                        target,
-                        coordinates,
+                final var events = facade.editorObjectLifecycle().keyformEditEvents();
+                final String entityId = delegate.id().value();
+                facade.runVetoGuardedSemantic(
+                        events,
                         dev.turboism.sdk.cubism.event.CubismOperation.SET_DRAWABLE_KEYFORMS_BATCH,
-                        dev.turboism.sdk.cubism.modeling.KeyformEditLifecycleEvent.Operation.SET_OPACITY,
-                        () -> target.setOpacity(opacity));
+                        entityId + ":" + target.snapshot().formGuid(),
+                        target::snapshot,
+                        () -> events.runVoidLifecycle(
+                                dev.turboism.sdk.cubism.modeling.KeyformEditLifecycleEvent.EntityKind.ART_MESH,
+                                entityId,
+                                dev.turboism.sdk.cubism.modeling.KeyformEditLifecycleEvent.Operation.SET_OPACITY,
+                                dev.turboism.adapter.cubism.lifecycle.edit.KeyformEditLifecycleEvents
+                                        .summarizeCoordinates(coordinates),
+                                1,
+                                target::snapshot,
+                                () -> target.setOpacity(opacity)));
             }
 
             @Override
             public void setMultiplyColor(final dev.turboism.sdk.cubism.model.Color color) {
                 facade.requireModelWrite("artMesh.keyform.setMultiplyColor");
                 Objects.requireNonNull(color, "color");
-                runSingleArtMeshKeyformEdit(
-                        facade,
-                        delegate,
-                        target,
-                        coordinates,
+                final var events = facade.editorObjectLifecycle().keyformEditEvents();
+                final String entityId = delegate.id().value();
+                facade.runVetoGuardedSemantic(
+                        events,
                         dev.turboism.sdk.cubism.event.CubismOperation.SET_DRAWABLE_KEYFORMS_BATCH,
-                        dev.turboism.sdk.cubism.modeling.KeyformEditLifecycleEvent.Operation.SET_MULTIPLY_COLOR,
-                        () -> target.setMultiplyColor(color));
+                        entityId + ":" + target.snapshot().formGuid(),
+                        target::snapshot,
+                        () -> events.runVoidLifecycle(
+                                dev.turboism.sdk.cubism.modeling.KeyformEditLifecycleEvent.EntityKind.ART_MESH,
+                                entityId,
+                                dev.turboism.sdk.cubism.modeling.KeyformEditLifecycleEvent.Operation.SET_MULTIPLY_COLOR,
+                                dev.turboism.adapter.cubism.lifecycle.edit.KeyformEditLifecycleEvents
+                                        .summarizeCoordinates(coordinates),
+                                1,
+                                target::snapshot,
+                                () -> target.setMultiplyColor(color)));
             }
 
             @Override
             public void setScreenColor(final dev.turboism.sdk.cubism.model.Color color) {
                 facade.requireModelWrite("artMesh.keyform.setScreenColor");
                 Objects.requireNonNull(color, "color");
-                runSingleArtMeshKeyformEdit(
-                        facade,
-                        delegate,
-                        target,
-                        coordinates,
+                final var events = facade.editorObjectLifecycle().keyformEditEvents();
+                final String entityId = delegate.id().value();
+                facade.runVetoGuardedSemantic(
+                        events,
                         dev.turboism.sdk.cubism.event.CubismOperation.SET_DRAWABLE_KEYFORMS_BATCH,
-                        dev.turboism.sdk.cubism.modeling.KeyformEditLifecycleEvent.Operation.SET_SCREEN_COLOR,
-                        () -> target.setScreenColor(color));
+                        entityId + ":" + target.snapshot().formGuid(),
+                        target::snapshot,
+                        () -> events.runVoidLifecycle(
+                                dev.turboism.sdk.cubism.modeling.KeyformEditLifecycleEvent.EntityKind.ART_MESH,
+                                entityId,
+                                dev.turboism.sdk.cubism.modeling.KeyformEditLifecycleEvent.Operation.SET_SCREEN_COLOR,
+                                dev.turboism.adapter.cubism.lifecycle.edit.KeyformEditLifecycleEvents
+                                        .summarizeCoordinates(coordinates),
+                                1,
+                                target::snapshot,
+                                () -> target.setScreenColor(color)));
             }
         };
-    }
-
-    private static void runSingleArtMeshKeyformEdit(
-            final PermissionCheckedFacadeSupport facade,
-            final dev.turboism.sdk.cubism.model.Drawable delegate,
-            final dev.turboism.sdk.cubism.model.ArtMeshKeyform target,
-            final List<dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot.Coordinate> coordinates,
-            final dev.turboism.sdk.cubism.event.CubismOperation semanticOp,
-            final dev.turboism.sdk.cubism.modeling.KeyformEditLifecycleEvent.Operation eventOp,
-            final Runnable write) {
-        final var events = facade.editorObjectLifecycle().keyformEditEvents();
-        final String entityId = delegate.id().value();
-        facade.runVetoGuardedSemanticConfirmed(
-                events,
-                semanticOp,
-                entityId + ":" + target.snapshot().formGuid(),
-                () -> events.runVoidLifecycle(
-                        dev.turboism.sdk.cubism.modeling.KeyformEditLifecycleEvent.EntityKind.ART_MESH,
-                        entityId,
-                        eventOp,
-                        dev.turboism.adapter.cubism.lifecycle.edit.KeyformEditLifecycleEvents.summarizeCoordinates(
-                                coordinates),
-                        1,
-                        write));
     }
 
     private static PermissionChecker ownedHandleModelReadChecker(final CubismDomainPermissionSupport support) {
