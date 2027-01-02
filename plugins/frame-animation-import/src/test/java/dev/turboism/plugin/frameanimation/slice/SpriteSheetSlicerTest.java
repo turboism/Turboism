@@ -6,13 +6,17 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.plugin.frameanimation.domain.FrameItem;
+import dev.turboism.plugin.frameanimation.domain.PreparedFrame;
 import dev.turboism.plugin.frameanimation.domain.SpriteSheetConfig;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileInputStream;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CancellationException;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import javax.imageio.ImageIO;
@@ -88,6 +92,108 @@ class SpriteSheetSlicerTest {
     void rejectsInvalidConfiguration() {
         assertThrows(IllegalArgumentException.class, () -> SpriteSheetConfig.of(0, 4));
         assertThrows(IllegalArgumentException.class, () -> SpriteSheetConfig.of(2, -1));
+    }
+
+    @Test
+    void preparesRowMajorAndColumnMajorFramesInOrderWithPreEncodedPngs() throws Exception {
+        final int cellW = 24;
+        final int cellH = 18;
+        final int rows = 2;
+        final int cols = 3;
+        final int[] cellColors = {
+            0xFFFF1122, 0xFF22EE33, 0xFF3344FF, 0xFFAA55CC, 0xFF11BBAA, 0xFFEEEE11,
+        };
+        final BufferedImage sheet = new BufferedImage(cols * cellW, rows * cellH, BufferedImage.TYPE_INT_ARGB);
+        for (int r = 0; r < rows; r++) {
+            for (int c = 0; c < cols; c++) {
+                final int argb = cellColors[r * cols + c];
+                for (int y = r * cellH; y < (r + 1) * cellH; y++) {
+                    for (int x = c * cellW; x < (c + 1) * cellW; x++) {
+                        sheet.setRGB(x, y, argb);
+                    }
+                }
+            }
+        }
+
+        final List<Integer> rowMajorProgress = new ArrayList<>();
+        final List<PreparedFrame> rowMajor = SpriteSheetSlicer.prepare(
+                sheet, new SpriteSheetConfig(rows, cols, 5, false), () -> false, rowMajorProgress::add);
+        assertEquals(List.of(1, 2, 3, 4, 5), rowMajorProgress);
+        assertEquals(5, rowMajor.size());
+        final int[] expectedRowMajor = {
+            cellColors[0], cellColors[1], cellColors[2], cellColors[3], cellColors[4],
+        };
+        for (int i = 0; i < 5; i++) {
+            final PreparedFrame frame = rowMajor.get(i);
+            assertEquals("Frame_" + i, frame.name());
+            assertEquals(cellW, frame.width());
+            assertEquals(cellH, frame.height());
+            assertEquals("frame_" + i + "_Frame_" + i, frame.image().sourceDescription());
+            final BufferedImage decoded =
+                    ImageIO.read(new ByteArrayInputStream(frame.image().copyBytes()));
+            assertNotNull(decoded);
+            assertEquals(cellW, decoded.getWidth());
+            assertEquals(cellH, decoded.getHeight());
+            assertEquals(expectedRowMajor[i], decoded.getRGB(cellW / 2, cellH / 2));
+        }
+
+        final List<Integer> colMajorProgress = new ArrayList<>();
+        final List<PreparedFrame> colMajor = SpriteSheetSlicer.prepare(
+                sheet, new SpriteSheetConfig(rows, cols, 5, true), () -> false, colMajorProgress::add);
+        assertEquals(List.of(1, 2, 3, 4, 5), colMajorProgress);
+        assertEquals(5, colMajor.size());
+        final int[] expectedColMajor = {
+            cellColors[0], cellColors[3], cellColors[1], cellColors[4], cellColors[2],
+        };
+        for (int i = 0; i < 5; i++) {
+            final PreparedFrame frame = colMajor.get(i);
+            assertEquals("Frame_" + i, frame.name());
+            assertEquals("frame_" + i + "_Frame_" + i, frame.image().sourceDescription());
+            final BufferedImage decoded =
+                    ImageIO.read(new ByteArrayInputStream(frame.image().copyBytes()));
+            assertNotNull(decoded);
+            assertEquals(expectedColMajor[i], decoded.getRGB(cellW / 2, cellH / 2));
+        }
+    }
+
+    @Test
+    void prepareDownscalesOversizedFramesWhilePreservingOriginalCanvasSize() {
+        // Two 1254x1254 frames side-by-side: each cell exceeds MAX_PIXEL_COUNT (1,048,576)
+        final int cellEdge = 1254;
+        final BufferedImage sheet = new BufferedImage(cellEdge * 2, cellEdge, BufferedImage.TYPE_INT_ARGB);
+        final List<PreparedFrame> frames = SpriteSheetSlicer.prepare(sheet, SpriteSheetConfig.of(1, 2));
+
+        assertEquals(2, frames.size());
+        for (int i = 0; i < frames.size(); i++) {
+            final PreparedFrame frame = frames.get(i);
+            assertEquals("Frame_" + i, frame.name());
+            assertEquals(cellEdge, frame.width());
+            assertEquals(cellEdge, frame.height());
+            assertTrue(frame.image().width() < cellEdge);
+            assertTrue(frame.image().height() < cellEdge);
+            final long encodedPixels =
+                    (long) frame.image().width() * frame.image().height();
+            assertTrue(encodedPixels <= FrameImageProcessor.MAX_PIXEL_COUNT);
+        }
+    }
+
+    @Test
+    void prepareCancelsAndTerminatesWorkerThreads() throws InterruptedException {
+        final BufferedImage sheet = new BufferedImage(256, 256, BufferedImage.TYPE_INT_ARGB);
+        final List<Integer> progress = new ArrayList<>();
+
+        assertThrows(
+                CancellationException.class,
+                () -> SpriteSheetSlicer.prepare(
+                        sheet, SpriteSheetConfig.of(4, 4), () -> !progress.isEmpty(), progress::add));
+        assertEquals(List.of(1), progress);
+
+        for (final Thread thread : Thread.getAllStackTraces().keySet()) {
+            if ("frame-animation-sprite-sheet".equals(thread.getName())) {
+                thread.join(2000);
+                assertTrue(!thread.isAlive(), "sprite-sheet worker thread must terminate after cancellation");
+            }
+        }
     }
 
     private static File resolveAssetZip() {

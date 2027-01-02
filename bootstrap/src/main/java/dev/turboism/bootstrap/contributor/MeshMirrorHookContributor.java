@@ -11,6 +11,7 @@ import dev.turboism.core.lifecycle.CapabilityAdmission;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -50,6 +51,13 @@ public final class MeshMirrorHookContributor implements HookContributor {
         return policy != null && policy.hookEnabled(HOOK_ID);
     }
 
+    private static List<ReviewedHostContract.Candidate<MeshMirrorHostProfile>> candidates() {
+        return ReviewedHostContract.candidatesWithMethods(
+                MeshMirrorHostProfile.targetClasses(),
+                version -> MeshMirrorHostProfile.forReviewedVersion(version).orElse(null),
+                MeshMirrorHostProfile::requiredMethodsForVersion);
+    }
+
     /**
      * Resolves the reviewed mesh-mirror profile against the actual artifact: the
      * declared version+build picks its own generation's contract when reviewed,
@@ -59,13 +67,7 @@ public final class MeshMirrorHookContributor implements HookContributor {
      * @return the result
      */
     public static ReviewedHostContract.Resolution<MeshMirrorHostProfile> resolveProfile(final Path artifact) {
-        return ReviewedHostContract.resolve(
-                artifact,
-                ReviewedHostContract.candidatesWithMethods(
-                        MeshMirrorHostProfile.targetClasses(),
-                        version -> MeshMirrorHostProfile.forReviewedVersion(version)
-                                .orElse(null),
-                        MeshMirrorHostProfile::requiredMethodsForVersion));
+        return ReviewedHostContract.resolve(artifact, candidates());
     }
 
     /**
@@ -104,7 +106,8 @@ public final class MeshMirrorHookContributor implements HookContributor {
             throw new IllegalStateException("Mesh mirror hook unavailable because the host artifact was not admitted");
         }
         final Path hostArtifact = artifact.orElseThrow();
-        final ReviewedHostContract.Resolution<MeshMirrorHostProfile> resolution = resolveProfile(hostArtifact);
+        final ReviewedHostContract.Resolution<MeshMirrorHostProfile> resolution =
+                environment.resolveHostContract(hostArtifact, candidates());
         if (!(resolution instanceof ReviewedHostContract.Bound<MeshMirrorHostProfile> bound)
                 || !ReviewedHostArtifacts.admitsFullRuntime(bound.sourceVersion())) {
             throw new IllegalStateException("Mesh mirror host artifact is not runtime-admitted: "

@@ -67,18 +67,23 @@ final class DynamicCubismModelAccess
     private int inFlight;
     private dev.turboism.adapter.host.RuntimeModelAppearanceAccess appearanceAccess;
     private Registration projectFileSubscription;
+    private RuntimeEventBroker attachedEventBroker;
     private boolean closed;
 
     /**
      * Attaches to the session event broker so successful model close completions release any
-     * unbound borrowed model references synchronously.
+     * unbound borrowed model references synchronously and connected Editor-backed delegates
+     * rebind session-owned invalidation subscriptions.
      */
     void attachEventBroker(final RuntimeEventBroker broker) {
         Objects.requireNonNull(broker, "broker");
         final PluginEventOwnerKey owner = broker.pluginOwner("turboism.runtime.dynamic-model-access");
         final Registration previous;
+        final CubismModelAccess delegate;
         synchronized (callGate) {
             if (closed) return;
+            attachedEventBroker = broker;
+            delegate = current;
             previous = projectFileSubscription;
             projectFileSubscription = broker.subscribeInternal(
                     owner, ProjectFileLifecycleEvent.After.class, EventPriority.HIGHEST, this::onProjectFileAfter);
@@ -86,12 +91,16 @@ final class DynamicCubismModelAccess
         if (previous != null) {
             previous.close();
         }
+        if (delegate instanceof dev.turboism.adapter.cubism.editor.EditorBackedCubismModelAccess editorBacked) {
+            editorBacked.attachEventBroker(broker);
+        }
     }
 
     void close() {
         final Registration subscription;
         synchronized (callGate) {
             closed = true;
+            attachedEventBroker = null;
             subscription = projectFileSubscription;
             projectFileSubscription = null;
         }
@@ -633,14 +642,20 @@ final class DynamicCubismModelAccess
     void connect(final CubismModelAccess modelAccess) {
         final CubismModelAccess next = Objects.requireNonNull(modelAccess, "modelAccess");
         final boolean interrupted;
+        final RuntimeEventBroker broker;
         synchronized (callGate) {
             acceptingCalls = false;
             interrupted = awaitNoInFlight();
             current = next;
             generation++;
             acceptingCalls = true;
+            broker = closed ? null : attachedEventBroker;
         }
         restoreInterrupt(interrupted);
+        if (broker != null
+                && next instanceof dev.turboism.adapter.cubism.editor.EditorBackedCubismModelAccess editorBacked) {
+            editorBacked.attachEventBroker(broker);
+        }
     }
 
     /**

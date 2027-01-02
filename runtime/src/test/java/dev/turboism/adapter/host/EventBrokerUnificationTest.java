@@ -4,25 +4,41 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.editor.EditorBackedCubismModelAccess;
+import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridgeTest;
 import dev.turboism.adapter.cubism.guide.RuntimeModelingGuideState;
 import dev.turboism.adapter.cubism.integration.EditToggleState;
 import dev.turboism.adapter.cubism.mesh.MeshToolCoordinator;
 import dev.turboism.adapter.cubism.mesh.NativeMeshToolSessionBridge;
 import dev.turboism.adapter.cubism.modeling.ModelingToolCoordinator;
 import dev.turboism.core.event.RuntimeEventBroker;
+import dev.turboism.mapping.verification.StaticSelector;
+import dev.turboism.mapping.verification.TestVerifiedResolvers;
+import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
 import dev.turboism.sdk.cubism.guide.GuideOrientation;
 import dev.turboism.sdk.cubism.guide.ModelingGuide;
+import dev.turboism.sdk.cubism.model.ModelObjectKind;
+import dev.turboism.sdk.cubism.template.ModelTemplateService;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.EmbeddedPanelId;
 import dev.turboism.ui.panel.ChartDataRegistry;
 import dev.turboism.ui.panel.PanelCollapsibleContentCoordinator;
 import dev.turboism.ui.partstree.PartsTreeCustomObjectCoordinator;
+import java.lang.reflect.Field;
+import java.net.URLClassLoader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Verifies unified {@link RuntimeEventBroker} routing, subscriber exception isolation,
@@ -251,6 +267,108 @@ class EventBrokerUnificationTest {
             NativeMeshToolSessionBridge.unregisterEditModeChangeListener(owner1);
             NativeMeshToolSessionBridge.unregisterEditModeChangeListener(owner2);
             brokerReg.close();
+        }
+    }
+
+    @Test
+    void midSessionHostSessionCoordinatorsBrokerReplacementRebindsEditorModelTemplatePreviewInvalidation(
+            @TempDir final Path tempDir) throws Exception {
+        final Path localRoot = Files.createDirectories(tempDir.resolve("local_templates"));
+        final Path officialRoot = Files.createDirectories(tempDir.resolve("official_templates"));
+        final Path tplDir = Files.createDirectories(localRoot.resolve("tpl_1"));
+        Files.writeString(tplDir.resolve("tpl_1.cmo3"), "stub-cmo3-1", StandardCharsets.UTF_8);
+        Files.writeString(
+                tplDir.resolve("tpl_1.json"),
+                "{\"name\":\"tpl_1\",\"model\":\"tpl_1.cmo3\",\"thumbnail\":\"\",\"description\":\"desc\",\"author\":\"author\"}",
+                StandardCharsets.UTF_8);
+
+        final HostSessionCoordinators coordinators =
+                new HostSessionCoordinators(null, () -> Locale.ROOT, ignored -> {});
+        final RuntimeEventBroker brokerA = RuntimeEventBroker.synchronousOnly();
+        final RuntimeEventBroker brokerB = RuntimeEventBroker.synchronousOnly();
+        try (URLClassLoader loader = NativeModelTemplateBridgeTest.compileFakeCubism53Host(
+                tempDir.resolve("fake-53-host"), localRoot, officialRoot)) {
+            final StaticSelector dummySelector = new StaticSelector(
+                    "cubism.editor-model.template.app-controller",
+                    "cubism.editor-model.template.app-controller",
+                    StaticSelector.Kind.METHOD,
+                    "com/live2d/cubism/CEAppCtrl",
+                    "getCurrentViewContext",
+                    "()Ljava/lang/Object;",
+                    StaticSelector.ACCESS_PUBLIC,
+                    StaticSelector.ACCESS_STATIC);
+            final VerifiedMemberResolver resolver = TestVerifiedResolvers.create(
+                    "5.3.05", "editor-model", Set.of("model.templates"), List.of(dummySelector), loader);
+            final EditorBackedCubismModelAccess editorAccess =
+                    new EditorBackedCubismModelAccess(resolver, "session-broker-swap");
+            try {
+                coordinators.attachEventBroker(brokerA);
+                coordinators.dynamicModelAccess().connect(editorAccess);
+                editorAccess.bindEventBrokerSupplier(coordinators::currentEventBroker);
+
+                final Class<?> templateModelClass =
+                        Class.forName("com.live2d.cubism.doc.modeling.ui.template.FakeTemplateModel", true, loader);
+                final Field loadCountField = templateModelClass.getField("LOAD_COUNT");
+                final ModelTemplateService templates = editorAccess.modelTemplateService();
+
+                // Populate preview cache under brokerA.
+                assertTrue(templates
+                        .preview(new ModelTemplateService.PreviewRequest("local:tpl_1", List.of()))
+                        .available());
+                assertEquals(1, loadCountField.getInt(null));
+                // Cache hit under brokerA does not reload .cmo3.
+                assertTrue(templates
+                        .preview(new ModelTemplateService.PreviewRequest("local:tpl_1", List.of()))
+                        .available());
+                assertEquals(1, loadCountField.getInt(null));
+
+                // Swap session broker mid-session via HostSessionCoordinators.attachEventBroker(brokerB).
+                coordinators.attachEventBroker(brokerB);
+
+                // Previous cache entry was invalidated by broker swap, so preview() reloads once and caches under
+                // brokerB.
+                assertTrue(templates
+                        .preview(new ModelTemplateService.PreviewRequest("local:tpl_1", List.of()))
+                        .available());
+                assertEquals(2, loadCountField.getInt(null));
+
+                // Events on old brokerA must NOT invalidate the cache.
+                brokerA.publishRuntime(new ModelObjectLifecycleEvent.After(
+                        ModelObjectLifecycleEvent.Operation.RENAME,
+                        ModelObjectKind.ART_MESH,
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        true,
+                        Optional.empty()));
+                assertTrue(templates
+                        .preview(new ModelTemplateService.PreviewRequest("local:tpl_1", List.of()))
+                        .available());
+                assertEquals(
+                        2,
+                        loadCountField.getInt(null),
+                        "Old broker events must not invalidate preview cache after mid-session broker swap");
+
+                // Events on new brokerB MUST invalidate the cache so the next preview reloads .cmo3.
+                brokerB.publishRuntime(new ModelObjectLifecycleEvent.After(
+                        ModelObjectLifecycleEvent.Operation.RENAME,
+                        ModelObjectKind.ART_MESH,
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        true,
+                        Optional.empty()));
+                assertTrue(templates
+                        .preview(new ModelTemplateService.PreviewRequest("local:tpl_1", List.of()))
+                        .available());
+                assertEquals(
+                        3,
+                        loadCountField.getInt(null),
+                        "New broker events must invalidate preview cache after mid-session broker swap");
+            } finally {
+                editorAccess.close();
+                coordinators.closeAll(List.of());
+            }
         }
     }
 }

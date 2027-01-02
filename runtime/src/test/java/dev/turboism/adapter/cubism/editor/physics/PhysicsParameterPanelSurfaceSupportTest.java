@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport.PanelEventBridge;
+import dev.turboism.test.ui.SwingUiTest;
 import java.awt.Color;
 import java.io.ByteArrayOutputStream;
 import java.io.OutputStream;
@@ -33,6 +34,7 @@ import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Test;
 
+@SwingUiTest
 final class PhysicsParameterPanelSurfaceSupportTest {
 
     @Test

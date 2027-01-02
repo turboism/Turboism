@@ -2,6 +2,10 @@
 #
 # Triggers only when scripts/python_sdk_template/publish-contract.json changes
 # on main (or via manual workflow_dispatch). Never uses scheduled polling.
+#
+# Delegates credential validation, least-privilege GitHub App token minting
+# (organization variable PERMISSION_SYNC_APP_ID + secret PERMISSION_SYNC_APP_PRIVATE_KEY),
+# and strict fail-closed repository_dispatch execution to reusable-cross-repo-dispatch.yml.
 
 name: Notify Plugin Directory Publish Contract Sync
 
@@ -30,29 +34,13 @@ jobs:
   dispatch-publish-contract-sync:
     name: Dispatch publish-contract sync to turboism-plugin-directory
     if: github.repository == 'turboism/Turboism'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - name: Send repository_dispatch event to turboism-plugin-directory
-        env:
-          GH_TOKEN: ${{ secrets.PLUGIN_DIRECTORY_DISPATCH_TOKEN }}
-          UPSTREAM_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.upstream_ref || github.ref_name }}
-          UPSTREAM_SHA: ${{ github.sha }}
-          SOURCE_REPO: ${{ github.repository }}
-          TARGET_REPO: turboism/turboism-plugin-directory
-        run: |
-          set -euo pipefail
-          if [ -z "$GH_TOKEN" ]; then
-            echo "::warning::PLUGIN_DIRECTORY_DISPATCH_TOKEN is not configured; skipping repository_dispatch to ${TARGET_REPO}."
-            exit 0
-          fi
-          gh api \
-            --method POST \
-            -H "Accept: application/vnd.github+json" \
-            -H "X-GitHub-Api-Version: 2022-11-28" \
-            "repos/${TARGET_REPO}/dispatches" \
-            -f event_type="upstream-publish-contract-updated" \
-            -f "client_payload[upstream_ref]=${UPSTREAM_REF}" \
-            -f "client_payload[upstream_sha]=${UPSTREAM_SHA}" \
-            -f "client_payload[source_repo]=${SOURCE_REPO}"
-          echo "Dispatched upstream-publish-contract-updated to ${TARGET_REPO} (ref=${UPSTREAM_REF}, sha=${UPSTREAM_SHA})."
+    uses: ./.github/workflows/reusable-cross-repo-dispatch.yml
+    with:
+      target_owner: turboism
+      target_repo: turboism-plugin-directory
+      event_type: upstream-publish-contract-updated
+      source_ref: ${{ github.event_name == 'workflow_dispatch' && inputs.upstream_ref || github.ref_name }}
+      source_sha: ${{ github.sha }}
+      source_repo: ${{ github.repository }}
+      payload_ref_key: upstream_ref
+    secrets: inherit
