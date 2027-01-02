@@ -116,6 +116,8 @@ final class HostSessionCoordinators {
             new dev.turboism.adapter.cubism.modeling.ModelingToolCoordinator();
     private final dev.turboism.adapter.cubism.modeling.ModelingSoloLifecycleEvents modelingSoloLifecycleEvents =
             new dev.turboism.adapter.cubism.modeling.ModelingSoloLifecycleEvents();
+    private final dev.turboism.adapter.cubism.modeling.ModelingCommandLifecycleEvents modelingCommandLifecycleEvents =
+            new dev.turboism.adapter.cubism.modeling.ModelingCommandLifecycleEvents();
     private final dev.turboism.adapter.cubism.modeling.ModelingSoloCoordinator modelingSoloCoordinator =
             new dev.turboism.adapter.cubism.modeling.ModelingSoloCoordinator(modelingSoloLifecycleEvents);
     private final dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformCoordinator temporaryDeformCoordinator =
@@ -195,6 +197,9 @@ final class HostSessionCoordinators {
                     modelingTempSnapshotLifecycleEvents::detachEventBroker),
             new LifecyclePublisherBinding(
                     modelingSoloLifecycleEvents::attachEventBroker, modelingSoloLifecycleEvents::detachEventBroker),
+            new LifecyclePublisherBinding(
+                    modelingCommandLifecycleEvents::attachEventBroker,
+                    modelingCommandLifecycleEvents::detachEventBroker),
             new LifecyclePublisherBinding(
                     psdTextureReplaceLifecycleEvents::attachEventBroker,
                     psdTextureReplaceLifecycleEvents::detachEventBroker),
@@ -439,6 +444,10 @@ final class HostSessionCoordinators {
 
     dev.turboism.adapter.cubism.modeling.ModelingSoloLifecycleEvents modelingSoloLifecycleEvents() {
         return modelingSoloLifecycleEvents;
+    }
+
+    dev.turboism.adapter.cubism.modeling.ModelingCommandLifecycleEvents modelingCommandLifecycleEvents() {
+        return modelingCommandLifecycleEvents;
     }
 
     dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents psdTextureReplaceLifecycleEvents() {
