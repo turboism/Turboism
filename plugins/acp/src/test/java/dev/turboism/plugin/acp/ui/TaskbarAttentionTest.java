@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import dev.turboism.plugin.acp.ui.theme.TaskbarAttention;
+import dev.turboism.test.ui.SwingUiTest;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.GraphicsEnvironment;
@@ -15,6 +16,7 @@ import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 
+@SwingUiTest
 class TaskbarAttentionTest {
 
     private static final int ICON_SIZE = 32;
