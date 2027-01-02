@@ -834,16 +834,8 @@ public final class VerifiedEditorCommandAdapter
             if (operations == null) {
                 return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.commandId());
             }
-            if (command.command() == EditorFileCommand.REIMPORT_PSD
-                    || command.command() == EditorFileCommand.IMPORT_MOTION
-                    || command.command() == EditorFileCommand.EXPORT_MODEL_PART_PACKAGE
-                    || command.command() == EditorFileCommand.IMPORT_MODEL_PART_PACKAGE
-                    || command.command() == EditorFileCommand.EXPORT_PNG_SEQUENCE
-                    || command.command() == EditorFileCommand.EXPORT_EMBEDDED_MODEL
-                    || command.command() == EditorFileCommand.REPLACE_MODEL
-                    || command.command() == EditorFileCommand.REPLACE_MODEL_RESOURCE) {
-                // These commands keep I/O, prevalidation, and encoding off-EDT, bracketing only host access via
-                // EdtDispatch.
+            if (command.isOffEdtCommand()) {
+                // Keep I/O, prevalidation, and encoding off-EDT, bracketing only host access via EdtDispatch.
                 return operations.execute(command);
             }
             if (command.command() == EditorFileCommand.EXPORT_VIDEO) {

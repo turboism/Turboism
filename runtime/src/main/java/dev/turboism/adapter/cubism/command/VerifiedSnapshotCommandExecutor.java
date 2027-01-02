@@ -9,11 +9,7 @@ import dev.turboism.adapter.cubism.command.export.EmbeddedModelExportOrchestrato
 import dev.turboism.adapter.cubism.command.export.NizimaThreeBundleZipExporter;
 import dev.turboism.adapter.cubism.editor.EditorMocExportAccess;
 import dev.turboism.adapter.cubism.editor.EditorMocExportBundleLayout;
-import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
-import dev.turboism.adapter.cubism.editor.timeline.AnimationResourceVetoedException;
-import dev.turboism.adapter.cubism.editor.timeline.EditorAnimationModelReplacementService;
-import dev.turboism.adapter.cubism.editor.transaction.EditorAmbientTransactionRejection;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.core.event.LifecycleOperationVetoedException;
@@ -27,8 +23,6 @@ import dev.turboism.sdk.cubism.command.EditorCsvParameterExportOptions;
 import dev.turboism.sdk.cubism.command.EditorCsvParameterImportOptions;
 import dev.turboism.sdk.cubism.command.EditorEmbeddedModelExportOptions;
 import dev.turboism.sdk.cubism.command.EditorFileCommandOptions;
-import dev.turboism.sdk.cubism.command.EditorModelTrackSelectionOptions;
-import dev.turboism.sdk.cubism.command.EditorModelTrackTarget;
 import dev.turboism.sdk.cubism.command.EditorSceneImportOptions;
 import dev.turboism.sdk.cubism.model.CubismMocExportSettings;
 import dev.turboism.sdk.cubism.model.CubismMocExportType;
@@ -60,13 +54,10 @@ final class VerifiedSnapshotCommandExecutor {
     private static final String CSV_MODEL_IDS_OP = "cubism.file.csv-import-model-ids";
     private static final String CSV_PARAM_IDS_OP = "cubism.file.csv-import-model-ids-parameter";
     static final String EMBEDDED_MODEL_EXPORT_HOST_SNAPSHOT_LABEL = EmbeddedModelExportOrchestrator.HOST_SNAPSHOT_LABEL;
-    static final String REPLACE_MODEL_HOST_RESOLVE_LABEL = "Cubism animation replace model host lookup";
+    static final String REPLACE_MODEL_HOST_RESOLVE_LABEL =
+            VerifiedMotionCommandExecutor.REPLACE_MODEL_HOST_RESOLVE_LABEL;
     static final String REPLACE_MODEL_RESOURCE_HOST_RESOLVE_LABEL =
-            "Cubism animation replace model resource host lookup";
-
-    private record ReplaceModelHostTarget(Object sceneDoc, Object animation, Object modelTrack) {}
-
-    private record ReplaceModelResourceHostTarget(Object sceneDoc, Object animation, Object resourceRef) {}
+            VerifiedMotionCommandExecutor.REPLACE_MODEL_RESOURCE_HOST_RESOLVE_LABEL;
 
     private final VerifiedEditorFileCommandOperations ops;
     private final CsvParameterReplaceSupport csvSupport;
@@ -1128,149 +1119,6 @@ final class VerifiedSnapshotCommandExecutor {
         } catch (IllegalStateException e) {
             return e instanceof LifecycleOperationVetoedException ? rejected(command) : invalidState(command);
         } catch (IllegalArgumentException invalidFile) {
-            return failed(command);
-        }
-    }
-
-    EditorCommandResult replaceModel(final ResolvedEditorFileCommand command) {
-        if (!ops.admit(command)) return rejected(command);
-        if (!ops.sceneContext.hasSceneAnimationAliases()
-                || !ops.hasAll(
-                        ANIMATION_CURRENT_SCENE,
-                        ANIMATION_RESOURCE_MANAGER,
-                        RESOURCE_MANAGER_GET_RESOURCE_FOR,
-                        RESOURCE_MANAGER_ROOT_GROUP,
-                        RESOURCE_MANAGER_UPDATE_MAP,
-                        RESOURCE_GROUP_ADD,
-                        SCENE_ALL_TRACKS,
-                        TRACK_LIVE2D_MODEL,
-                        TRACK_RESET_MODEL,
-                        TRACK_RESOURCE_REF,
-                        RESOURCE_LINKED_MODEL,
-                        RESOURCE_LINKED_MODEL_CREATE,
-                        RESOURCE_LINKED_MODEL_RELOAD,
-                        RESOURCE_REF_RELOAD,
-                        RESOURCE_RELOAD_CONTEXT_COMPANION,
-                        RESOURCE_RELOAD_CONTEXT_CREATE)
-                || !EditorAnimationModelReplacementService.hasRequiredReplacementAliases(ops.editorModelResolver)) {
-            return unavailable(command);
-        }
-        final EditorAnimationModelReplacementService.PreparedCmo3File preparedFile;
-        try {
-            preparedFile = EditorAnimationModelReplacementService.prepareCmo3File(command.file());
-        } catch (RuntimeException invalidFile) {
-            return failed(command);
-        }
-        final EditorModelTrackTarget target =
-                command.options().orElse(null) instanceof EditorModelTrackSelectionOptions selectionOptions
-                        ? selectionOptions.targetTrack()
-                        : EditorModelTrackTarget.first();
-        try {
-            final ReplaceModelHostTarget hostTarget =
-                    EditorHostThread.dispatch(REPLACE_MODEL_HOST_RESOLVE_LABEL, () -> {
-                        final Object sceneDoc = ops.sceneContext.activeSceneDocument();
-                        final Object animation = sceneDoc == null ? null : ops.sceneContext.animation(sceneDoc);
-                        if (sceneDoc == null || animation == null) {
-                            return null;
-                        }
-                        final Object modelTrack = ops.resolveLive2DModelTrack(target);
-                        if (modelTrack == null) {
-                            return null;
-                        }
-                        return new ReplaceModelHostTarget(sceneDoc, animation, modelTrack);
-                    });
-            if (hostTarget == null) return invalidState(command);
-            try (EditorAnimationModelReplacementService service = new EditorAnimationModelReplacementService(
-                    ops.editorModelResolver,
-                    ops.authoringCoordinator(),
-                    ops.animationResourceLifecycleEventsSupplier.get())) {
-                service.replaceModelOnTrack(
-                        hostTarget.sceneDoc(), hostTarget.animation(), hostTarget.modelTrack(), preparedFile);
-                return executed(command);
-            }
-        } catch (AnimationResourceVetoedException vetoed) {
-            return rejected(command);
-        } catch (VerifiedAccessException accessFailure) {
-            return accessFailure.failureKind() == VerifiedAccessException.FailureKind.RESOLUTION
-                    ? unavailable(command)
-                    : failed(command);
-        } catch (EditorAmbientTransactionRejection rejected) {
-            return invalidState(command);
-        } catch (RuntimeException failure) {
-            return failed(command);
-        }
-    }
-
-    EditorCommandResult replaceModelResource(final ResolvedEditorFileCommand command) {
-        if (!ops.admit(command)) return rejected(command);
-        if (!ops.sceneContext.hasSceneAnimationAliases()
-                || !ops.hasAll(
-                        ANIMATION_CURRENT_SCENE,
-                        ANIMATION_RESOURCE_MANAGER,
-                        RESOURCE_MANAGER_UPDATE_MAP,
-                        SCENE_ALL_TRACKS,
-                        TRACK_LIVE2D_MODEL,
-                        TRACK_RESOURCE_REF,
-                        RESOURCE_FILE_BASE,
-                        RESOURCE_SET_SRC_FILE,
-                        RESOURCE_REF_RELOAD,
-                        RESOURCE_LINKED_MODEL_RELOAD,
-                        RESOURCE_RELOAD_CONTEXT_COMPANION,
-                        RESOURCE_RELOAD_CONTEXT_CREATE)
-                || !EditorAnimationModelReplacementService.hasRequiredRelinkAliases(ops.editorModelResolver)) {
-            return unavailable(command);
-        }
-        final EditorAnimationModelReplacementService.PreparedCmo3File preparedFile;
-        try {
-            preparedFile = EditorAnimationModelReplacementService.prepareCmo3File(command.file());
-        } catch (RuntimeException invalidFile) {
-            return failed(command);
-        }
-        final EditorModelTrackTarget target =
-                command.options().orElse(null) instanceof EditorModelTrackSelectionOptions selectionOptions
-                        ? selectionOptions.targetTrack()
-                        : EditorModelTrackTarget.first();
-        try {
-            final ReplaceModelResourceHostTarget hostTarget =
-                    EditorHostThread.dispatch(REPLACE_MODEL_RESOURCE_HOST_RESOLVE_LABEL, () -> {
-                        final Object sceneDoc = ops.sceneContext.activeSceneDocument();
-                        final Object animation = sceneDoc == null ? null : ops.sceneContext.animation(sceneDoc);
-                        if (sceneDoc == null || animation == null) {
-                            return null;
-                        }
-                        final Object modelTrack = ops.resolveLive2DModelTrack(target);
-                        if (modelTrack == null) {
-                            return null;
-                        }
-                        final Object ref = ops.callSites(ops.resolver)
-                                .fileTrackResourceRef()
-                                .invoke(modelTrack);
-                        if (ref == null
-                                || !ops.callSites(ops.resolver)
-                                        .fileResourceFileBaseClass()
-                                        .isInstance(ref)) {
-                            return null;
-                        }
-                        return new ReplaceModelResourceHostTarget(sceneDoc, animation, ref);
-                    });
-            if (hostTarget == null) return invalidState(command);
-            try (EditorAnimationModelReplacementService service = new EditorAnimationModelReplacementService(
-                    ops.editorModelResolver,
-                    ops.authoringCoordinator(),
-                    ops.animationResourceLifecycleEventsSupplier.get())) {
-                service.relinkResource(
-                        hostTarget.sceneDoc(), hostTarget.animation(), hostTarget.resourceRef(), preparedFile);
-                return executed(command);
-            }
-        } catch (AnimationResourceVetoedException vetoed) {
-            return rejected(command);
-        } catch (VerifiedAccessException accessFailure) {
-            return accessFailure.failureKind() == VerifiedAccessException.FailureKind.RESOLUTION
-                    ? unavailable(command)
-                    : failed(command);
-        } catch (EditorAmbientTransactionRejection rejected) {
-            return invalidState(command);
-        } catch (RuntimeException failure) {
             return failed(command);
         }
     }

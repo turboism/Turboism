@@ -77,4 +77,15 @@ public record ResolvedEditorFileCommand(
     public String commandId() {
         return command.id();
     }
+
+    boolean isOffEdtCommand() {
+        return command == EditorFileCommand.REIMPORT_PSD
+                || command == EditorFileCommand.IMPORT_MOTION
+                || command == EditorFileCommand.EXPORT_MODEL_PART_PACKAGE
+                || command == EditorFileCommand.IMPORT_MODEL_PART_PACKAGE
+                || command == EditorFileCommand.EXPORT_PNG_SEQUENCE
+                || command == EditorFileCommand.EXPORT_EMBEDDED_MODEL
+                || command == EditorFileCommand.REPLACE_MODEL
+                || command == EditorFileCommand.REPLACE_MODEL_RESOURCE;
+    }
 }
