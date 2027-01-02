@@ -254,7 +254,18 @@ def _resolve_java_codec_source(codec_source: str | None) -> str | None:
     """Return ``codec_source`` or fall back to reading ``MessagePackCodec.java`` from the repo."""
     if codec_source is not None:
         return codec_source
-    default_path = Path(__file__).resolve().parents[2] / PYTHON_MSGPACK_CODEC_REL
+    repo_root = next(
+        (
+            p
+            for p in Path(__file__).resolve().parents
+            if (p / "gradle/common-java.gradle.kts").is_file()
+            or ((p / "settings.gradle.kts").is_file() and (p / "scripts").is_dir())
+        ),
+        None,
+    )
+    if repo_root is None:
+        return None
+    default_path = repo_root / PYTHON_MSGPACK_CODEC_REL
     if default_path.is_file():
         return default_path.read_text(encoding="utf-8")
     return None

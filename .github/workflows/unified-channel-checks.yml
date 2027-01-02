@@ -133,7 +133,9 @@ jobs:
           git diff --check
           npx --yes wrangler@4.127.0 deploy --dry-run --config distribution/wrangler.json --outdir build/worker-dry-run
       - name: Source hygiene
-        run: python3 scripts/check_remote_hygiene.py --worktree
+        run: |
+          python3 scripts/check_remote_hygiene.py --worktree
+          python3 scripts/test/check_code_quality.py --rules script-path-depth
       - name: Check local metadata and successive channel inputs without cleaning
         # Reuses one Gradle daemon across the four fast channel-switch probes, then
         # stops it before QA environment variables are injected for the release gate.

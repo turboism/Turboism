@@ -880,3 +880,48 @@ def case_edt_affinity_guard_enforces_manifest_and_exemptions(root: Path) -> None
     stale_exempt = run(root, "edt-affinity-guard")
     assert stale_exempt.returncode == 1, f"stale exemption must fail, got:\n{stale_exempt.stdout}"
     assert "stale exemptions entry" in stale_exempt.stdout
+
+
+def case_script_path_depth_rejects_parents_indexing_and_allows_marker_lookup(root: Path) -> None:
+    """script-path-depth rejects Path(__file__).parents[N] in non-test scripts."""
+    # Marker-anchored lookup and test files under scripts/test/ must pass.
+    write(
+        root,
+        "scripts/clean_tool.py",
+        "from pathlib import Path\n"
+        "ROOT = next(\n"
+        "    p for p in Path(__file__).resolve().parents if (p / 'settings.gradle.kts').is_file()\n"
+        ")\n",
+    )
+    write(
+        root,
+        "scripts/test/test_fixture_helper.py",
+        "from pathlib import Path\nROOT = Path(__file__).resolve().parents[2]\n",
+    )
+    clean = run(root, "script-path-depth")
+    assert clean.returncode == 0, f"clean scripts must pass script-path-depth:\n{clean.stdout}"
+
+    # Direct Path(__file__).resolve().parents[1] must fail.
+    write(
+        root,
+        "scripts/release/bad_resolved.py",
+        "from pathlib import Path\nROOT = Path(__file__).resolve().parents[1]\n",
+    )
+    # Direct Path(__file__).parents[1] must fail.
+    write(
+        root,
+        "scripts/release/bad_direct.py",
+        "from pathlib import Path\nROOT = Path(__file__).parents[1]\n",
+    )
+    # Aliased Path(__file__).resolve() -> here.parents[2] must fail.
+    write(
+        root,
+        "scripts/dev/bad_alias.py",
+        "from pathlib import Path\n_here = Path(__file__).resolve()\nROOT = _here.parents[2]\n",
+    )
+    failed = run(root, "script-path-depth")
+    assert failed.returncode == 1, f"parents[N] violations must fail:\n{failed.stdout}"
+    assert "scripts/release/bad_resolved.py:2:" in failed.stdout
+    assert "scripts/release/bad_direct.py:2:" in failed.stdout
+    assert "scripts/dev/bad_alias.py:3:" in failed.stdout
+    assert "scripts/test/test_fixture_helper.py" not in failed.stdout

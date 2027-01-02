@@ -15,7 +15,8 @@ import java.util.Optional;
  * <p>The family mixes one synchronous veto scope with three observation states.
  * {@link BeforeVeto} is delivered synchronously on the calling thread inside a callback scope
  * before {@code ModelObjectService} or direct {@code CubismModel} structural write boundaries
- * perform a create, delete, rename, reparent, or delete-and-reflect-to-children mutation, so a
+ * perform a create, delete, rename, reparent, delete-and-reflect-to-children, ID update,
+ * clip-mask replacement, or draw-order shift mutation, so a
  * subscriber holding {@code turboism.cubism.model-object.intercept} may call
  * {@link BeforeVeto#cancel(String)} to refuse the operation before the model tree is mutated.
  * {@link Before} is published synchronously once the operation is admitted, while {@link On} and
@@ -74,7 +75,13 @@ public sealed interface ModelObjectLifecycleEvent extends TurboismEvent
         /** An existing model object is being reparented. */
         REPARENT,
         /** An existing deformer is being deleted while reflecting its deformation to children. */
-        DELETE_AND_REFLECT_TO_CHILDREN
+        DELETE_AND_REFLECT_TO_CHILDREN,
+        /** An existing model object's identifier is being changed. */
+        SET_ID,
+        /** ArtMesh clipping masks are being replaced. */
+        REPLACE_CLIP_MASKS,
+        /** ArtMesh draw orders are being shifted. */
+        SHIFT_DRAW_ORDERS
     }
 
     /**

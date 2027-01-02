@@ -3,7 +3,6 @@ package dev.turboism.bootstrap.contributor;
 import dev.turboism.adapter.cubism.bytecode.ui.SlidableIntDragFix;
 import dev.turboism.bootstrap.HookContributor;
 import dev.turboism.bootstrap.HookEnvironment;
-import dev.turboism.bootstrap.WeaveDeferral;
 
 /** Declarative contributor for the verified {@code CSlidableInt} drag truncation fix. */
 public final class SlidableIntDragHookContributor implements HookContributor {
@@ -17,7 +16,12 @@ public final class SlidableIntDragHookContributor implements HookContributor {
 
     @Override
     public Phase phase() {
-        return Phase.RUNTIME_STARTED;
+        return Phase.HOST_RESOLVED;
+    }
+
+    @Override
+    public boolean hasPrecaptureTargets() {
+        return false;
     }
 
     @Override
@@ -42,11 +46,14 @@ public final class SlidableIntDragHookContributor implements HookContributor {
 
     @Override
     public AutoCloseable install(final HookEnvironment environment) throws Exception {
-        final SlidableIntDragFix fix = SlidableIntDragFix.install(
+        return SlidableIntDragFix.install(
                 environment.instrumentation(), environment.host().orElseThrow().classLoader());
-        WeaveDeferral.afterWeave(() -> environment
+    }
+
+    @Override
+    public void bind(final HookEnvironment environment) {
+        environment
                 .runtime()
-                .ifPresent(runtime -> runtime.info("bootstrap", "Turboism CSlidableInt drag fix installed")));
-        return fix;
+                .ifPresent(runtime -> runtime.info("bootstrap", "Turboism CSlidableInt drag fix installed"));
     }
 }
