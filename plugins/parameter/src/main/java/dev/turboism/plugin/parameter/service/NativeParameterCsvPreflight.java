@@ -1,19 +1,28 @@
 package dev.turboism.plugin.parameter.service;
 
+import dev.turboism.sdk.cubism.command.EditorCsvEncoding;
 import dev.turboism.sdk.cubism.id.ParameterGroupId;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.Parameter;
 import dev.turboism.sdk.cubism.model.ParameterBinding;
 import dev.turboism.sdk.cubism.model.ParameterGroup;
 import dev.turboism.sdk.cubism.model.ParameterGroups;
+import java.nio.ByteBuffer;
+import java.nio.CharBuffer;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
+import java.nio.charset.CharsetDecoder;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -25,8 +34,9 @@ final class NativeParameterCsvPreflight {
 
     static final int MAX_PREVIEW_BYTES = 4 * 1024 * 1024;
     static final int MAX_ROWS = 10_000;
-    private static final int MIN_COLUMNS = 4;
-    private static final int MAX_COLUMNS = 11;
+    static final int MAX_CONFLICT_ID_SAMPLES = 5;
+    static final int MIN_COLUMNS = 4;
+    static final int MAX_COLUMNS = 11;
     private static final int PARAMETER_MIN_COLUMNS = 8;
 
     private NativeParameterCsvPreflight() {}
@@ -34,25 +44,85 @@ final class NativeParameterCsvPreflight {
     static ParseResult parse(final byte[] bytes, final Charset charset) {
         Objects.requireNonNull(bytes, "bytes");
         Objects.requireNonNull(charset, "charset");
+        return parseInternal(bytes, charset, resolveEncoding(charset), List.of());
+    }
+
+    static ParseResult parse(
+            final byte[] bytes, final EditorCsvEncoding encoding, final List<EditorCsvEncoding> supportedEncodings) {
+        Objects.requireNonNull(bytes, "bytes");
+        Objects.requireNonNull(encoding, "encoding");
+        Objects.requireNonNull(supportedEncodings, "supportedEncodings");
+        return parseInternal(bytes, encoding.charset(), encoding, supportedEncodings);
+    }
+
+    private static ParseResult parseInternal(
+            final byte[] bytes,
+            final Charset charset,
+            final EditorCsvEncoding attemptedEncoding,
+            final List<EditorCsvEncoding> supportedEncodings) {
         if (bytes.length > MAX_PREVIEW_BYTES) {
+            return new ParseResult(
+                    List.of(), List.of(), List.of(PreflightIssue.previewSizeExceeded(MAX_PREVIEW_BYTES)));
+        }
+        final String text;
+        try {
+            text = decodeStrict(bytes, charset);
+        } catch (CharacterCodingException decodeFailure) {
+            final Optional<EditorCsvEncoding> suggested =
+                    probeAlternativeEncoding(bytes, attemptedEncoding, supportedEncodings);
             return new ParseResult(
                     List.of(),
                     List.of(),
-                    List.of("CSV exceeds maximum preview size of " + MAX_PREVIEW_BYTES + " bytes"));
-        }
-        String text = new String(bytes, charset);
-        if (!text.isEmpty() && text.charAt(0) == '\uFEFF') {
-            text = text.substring(1);
+                    List.of(PreflightIssue.encodingDecodeFailed(charset.name(), attemptedEncoding, suggested)));
         }
         return parseText(text);
+    }
+
+    private static String decodeStrict(final byte[] bytes, final Charset charset) throws CharacterCodingException {
+        final CharsetDecoder decoder = charset.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT);
+        final CharBuffer decoded = decoder.decode(ByteBuffer.wrap(bytes));
+        String text = decoded.toString();
+        if (StandardCharsets.UTF_8.equals(charset) && !text.isEmpty() && text.charAt(0) == '\uFEFF') {
+            text = text.substring(1);
+        }
+        return text;
+    }
+
+    private static Optional<EditorCsvEncoding> probeAlternativeEncoding(
+            final byte[] bytes,
+            final EditorCsvEncoding attemptedEncoding,
+            final List<EditorCsvEncoding> supportedEncodings) {
+        for (final EditorCsvEncoding candidate : supportedEncodings) {
+            if (candidate == null || candidate == attemptedEncoding) {
+                continue;
+            }
+            try {
+                decodeStrict(bytes, candidate.charset());
+                return Optional.of(candidate);
+            } catch (CharacterCodingException ignored) {
+                // Continue probing remaining supported encodings.
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static EditorCsvEncoding resolveEncoding(final Charset charset) {
+        for (final EditorCsvEncoding candidate : EditorCsvEncoding.values()) {
+            if (candidate.charset().equals(charset)) {
+                return candidate;
+            }
+        }
+        return null;
     }
 
     static ParseResult parseText(final String csvText) {
         Objects.requireNonNull(csvText, "csvText");
         final List<String[]> rawRows = new ArrayList<>();
-        final List<String> errors = new ArrayList<>();
-        if (!parseRfc4180(csvText, rawRows, errors)) {
-            return new ParseResult(List.of(), List.of(), List.copyOf(errors));
+        final List<PreflightIssue> issues = new ArrayList<>();
+        if (!parseRfc4180(csvText, rawRows, issues)) {
+            return new ParseResult(List.of(), List.of(), List.copyOf(issues));
         }
 
         final List<ParsedParameterRow> parameters = new ArrayList<>();
@@ -73,16 +143,16 @@ final class NativeParameterCsvPreflight {
             }
             headerConsumed = true;
             if (row.length < MIN_COLUMNS || row.length > MAX_COLUMNS) {
-                errors.add("row " + rowIndex + ": expected between " + MIN_COLUMNS + " and " + MAX_COLUMNS
-                        + " columns, got " + row.length);
+                issues.add(PreflightIssue.invalidColumnCount(rowIndex, row.length, MIN_COLUMNS, MAX_COLUMNS));
                 continue;
             }
             final String guid = row[0].trim();
-            final String type = row[1].trim().toUpperCase(Locale.ROOT);
+            final String rawType = row[1].trim();
+            final String type = rawType.toUpperCase(Locale.ROOT);
             final String id = row[2].trim();
             final String name = row[3].trim();
             if (id.isEmpty()) {
-                errors.add("row " + rowIndex + ": parameter or group ID must not be blank");
+                issues.add(PreflightIssue.blankId(rowIndex));
                 continue;
             }
             if ("PARAMETER_GROUP".equals(type)) {
@@ -90,29 +160,29 @@ final class NativeParameterCsvPreflight {
                 groups.add(new ParsedGroupRow(guid, id, name, duplicateId));
             } else if ("PARAMETER".equals(type)) {
                 if (row.length < PARAMETER_MIN_COLUMNS) {
-                    errors.add("row " + rowIndex + ": PARAMETER row requires Min, Default, and Max columns");
+                    issues.add(PreflightIssue.missingParameterRangeColumns(rowIndex));
                     continue;
                 }
                 final Double min = parseFinite(row[5]);
                 final Double def = parseFinite(row[6]);
                 final Double max = parseFinite(row[7]);
                 if (min == null || def == null || max == null) {
-                    errors.add("row " + rowIndex + ": invalid numeric range for parameter " + id);
+                    issues.add(PreflightIssue.invalidNumericRange(rowIndex, id));
                     continue;
                 }
                 if (min > max) {
-                    errors.add("row " + rowIndex + ": Min exceeds Max for parameter " + id);
+                    issues.add(PreflightIssue.minExceedsMax(rowIndex, id));
                     continue;
                 }
                 final boolean duplicateId = !seenParamIds.add(id);
                 final String groupId = row.length > 4 ? row[4].trim() : "";
                 parameters.add(new ParsedParameterRow(guid, id, name, groupId, min, def, max, duplicateId));
             } else {
-                errors.add("row " + rowIndex + ": unsupported CSV row type '" + row[1].trim() + "'");
+                issues.add(PreflightIssue.unsupportedRowType(rowIndex, rawType));
             }
         }
 
-        return new ParseResult(List.copyOf(parameters), List.copyOf(groups), List.copyOf(errors));
+        return new ParseResult(List.copyOf(parameters), List.copyOf(groups), List.copyOf(issues));
     }
 
     static ImportImpactSummary analyze(
@@ -146,16 +216,21 @@ final class NativeParameterCsvPreflight {
             }
 
             int duplicateCsvConflicts = 0;
+            final Set<String> duplicateCsvIds = new LinkedHashSet<>();
             for (final ParsedParameterRow row : parsed.parameters()) {
                 if (row.duplicateId()) {
                     duplicateCsvConflicts++;
+                    duplicateCsvIds.add(row.id());
                 }
             }
             for (final ParsedGroupRow row : parsed.groups()) {
                 if (row.duplicateId()) {
                     duplicateCsvConflicts++;
+                    duplicateCsvIds.add(row.id());
                 }
             }
+            final List<String> duplicateSamples = boundedSamples(duplicateCsvIds);
+            final int duplicateOverflow = Math.max(0, duplicateCsvIds.size() - duplicateSamples.size());
 
             if (replaceExisting) {
                 return new ImportImpactSummary(
@@ -168,13 +243,19 @@ final class NativeParameterCsvPreflight {
                         existingParams.size(),
                         existingNonRootGroups,
                         duplicateCsvConflicts,
+                        duplicateSamples,
+                        duplicateOverflow,
+                        0,
+                        List.of(),
+                        0,
                         totalExistingBindings,
                         totalExistingBoundParams);
             }
 
             int added = 0;
             int updated = 0;
-            int conflicts = duplicateCsvConflicts;
+            int modelIdConflicts = 0;
+            final Set<String> modelConflictIds = new LinkedHashSet<>();
             int affectedBindings = 0;
             int affectedBoundParams = 0;
             final Set<String> countedBoundParamIds = new HashSet<>();
@@ -188,7 +269,8 @@ final class NativeParameterCsvPreflight {
                     updated++;
                     final String matchedId = matchedByGuid.id().value();
                     if (!matchedId.equals(row.id()) && existingById.containsKey(row.id())) {
-                        conflicts++;
+                        modelIdConflicts++;
+                        modelConflictIds.add(row.id());
                     }
                     final int bindings = bindingCountByParamId.computeIfAbsent(
                             matchedId, ignoredId -> safeBindingCount(matchedByGuid));
@@ -199,7 +281,8 @@ final class NativeParameterCsvPreflight {
                 } else {
                     final Parameter conflictingById = existingById.get(row.id());
                     if (conflictingById != null) {
-                        conflicts++;
+                        modelIdConflicts++;
+                        modelConflictIds.add(row.id());
                         final int bindings = bindingCountByParamId.computeIfAbsent(
                                 row.id(), ignoredId -> safeBindingCount(conflictingById));
                         if (bindings > 0 && countedBoundParamIds.add(row.id())) {
@@ -212,6 +295,9 @@ final class NativeParameterCsvPreflight {
                 }
             }
 
+            final List<String> modelConflictSamples = boundedSamples(modelConflictIds);
+            final int modelConflictOverflow = Math.max(0, modelConflictIds.size() - modelConflictSamples.size());
+
             return new ImportImpactSummary(
                     existingParams.size(),
                     existingNonRootGroups,
@@ -221,7 +307,12 @@ final class NativeParameterCsvPreflight {
                     updated,
                     0,
                     0,
-                    conflicts,
+                    duplicateCsvConflicts,
+                    duplicateSamples,
+                    duplicateOverflow,
+                    modelIdConflicts,
+                    modelConflictSamples,
+                    modelConflictOverflow,
                     affectedBindings,
                     affectedBoundParams);
         }
@@ -234,6 +325,20 @@ final class NativeParameterCsvPreflight {
         } catch (UnsupportedOperationException | IllegalStateException unavailable) {
             return CubismModel.ReadScope.NOOP;
         }
+    }
+
+    private static List<String> boundedSamples(final Set<String> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        final List<String> result = new ArrayList<>(Math.min(ids.size(), MAX_CONFLICT_ID_SAMPLES));
+        for (final String id : ids) {
+            if (result.size() >= MAX_CONFLICT_ID_SAMPLES) {
+                break;
+            }
+            result.add(id);
+        }
+        return List.copyOf(result);
     }
 
     static int countNonRootParameterGroups(final CubismModel model) {
@@ -299,7 +404,8 @@ final class NativeParameterCsvPreflight {
         }
     }
 
-    private static boolean parseRfc4180(final String text, final List<String[]> outRows, final List<String> errors) {
+    private static boolean parseRfc4180(
+            final String text, final List<String[]> outRows, final List<PreflightIssue> issues) {
         final List<String> currentRow = new ArrayList<>();
         final StringBuilder field = new StringBuilder();
         boolean inQuotes = false;
@@ -335,7 +441,7 @@ final class NativeParameterCsvPreflight {
                     field.setLength(0);
                     fieldHasQuote = false;
                     if (outRows.size() >= MAX_ROWS) {
-                        errors.add("CSV exceeds maximum row count of " + MAX_ROWS);
+                        issues.add(PreflightIssue.maxRowsExceeded(MAX_ROWS));
                         return false;
                     }
                     outRows.add(currentRow.toArray(String[]::new));
@@ -347,18 +453,135 @@ final class NativeParameterCsvPreflight {
         }
 
         if (inQuotes) {
-            errors.add("CSV contains an unclosed quoted field");
+            issues.add(PreflightIssue.unclosedQuotedField());
             return false;
         }
         if (!field.isEmpty() || !currentRow.isEmpty()) {
             currentRow.add(field.toString());
             if (outRows.size() >= MAX_ROWS) {
-                errors.add("CSV exceeds maximum row count of " + MAX_ROWS);
+                issues.add(PreflightIssue.maxRowsExceeded(MAX_ROWS));
                 return false;
             }
             outRows.add(currentRow.toArray(String[]::new));
         }
         return true;
+    }
+
+    enum PreflightErrorCode {
+        PREVIEW_SIZE_EXCEEDED,
+        ENCODING_DECODE_FAILED,
+        MAX_ROWS_EXCEEDED,
+        UNCLOSED_QUOTED_FIELD,
+        INVALID_COLUMN_COUNT,
+        BLANK_ID,
+        MISSING_PARAMETER_RANGE_COLUMNS,
+        INVALID_NUMERIC_RANGE,
+        MIN_EXCEEDS_MAX,
+        UNSUPPORTED_ROW_TYPE
+    }
+
+    record PreflightIssue(
+            PreflightErrorCode code,
+            int rowIndex,
+            String parameterId,
+            String detail,
+            int actualCount,
+            int minLimit,
+            int maxLimit,
+            EditorCsvEncoding attemptedEncoding,
+            Optional<EditorCsvEncoding> suggestedEncoding) {
+
+        PreflightIssue {
+            code = Objects.requireNonNull(code, "code");
+            parameterId = parameterId == null ? "" : parameterId;
+            detail = detail == null ? "" : detail;
+            suggestedEncoding = suggestedEncoding == null ? Optional.empty() : suggestedEncoding;
+        }
+
+        static PreflightIssue previewSizeExceeded(final int maxBytes) {
+            return new PreflightIssue(
+                    PreflightErrorCode.PREVIEW_SIZE_EXCEEDED, 0, "", "", 0, 0, maxBytes, null, Optional.empty());
+        }
+
+        static PreflightIssue encodingDecodeFailed(
+                final String charsetName,
+                final EditorCsvEncoding attemptedEncoding,
+                final Optional<EditorCsvEncoding> suggestedEncoding) {
+            return new PreflightIssue(
+                    PreflightErrorCode.ENCODING_DECODE_FAILED,
+                    0,
+                    "",
+                    charsetName == null ? "" : charsetName,
+                    0,
+                    0,
+                    0,
+                    attemptedEncoding,
+                    suggestedEncoding);
+        }
+
+        static PreflightIssue maxRowsExceeded(final int maxRows) {
+            return new PreflightIssue(
+                    PreflightErrorCode.MAX_ROWS_EXCEEDED, 0, "", "", 0, 0, maxRows, null, Optional.empty());
+        }
+
+        static PreflightIssue unclosedQuotedField() {
+            return new PreflightIssue(
+                    PreflightErrorCode.UNCLOSED_QUOTED_FIELD, 0, "", "", 0, 0, 0, null, Optional.empty());
+        }
+
+        static PreflightIssue invalidColumnCount(
+                final int rowIndex, final int actualColumns, final int minColumns, final int maxColumns) {
+            return new PreflightIssue(
+                    PreflightErrorCode.INVALID_COLUMN_COUNT,
+                    rowIndex,
+                    "",
+                    "",
+                    actualColumns,
+                    minColumns,
+                    maxColumns,
+                    null,
+                    Optional.empty());
+        }
+
+        static PreflightIssue blankId(final int rowIndex) {
+            return new PreflightIssue(PreflightErrorCode.BLANK_ID, rowIndex, "", "", 0, 0, 0, null, Optional.empty());
+        }
+
+        static PreflightIssue missingParameterRangeColumns(final int rowIndex) {
+            return new PreflightIssue(
+                    PreflightErrorCode.MISSING_PARAMETER_RANGE_COLUMNS,
+                    rowIndex,
+                    "",
+                    "",
+                    0,
+                    0,
+                    0,
+                    null,
+                    Optional.empty());
+        }
+
+        static PreflightIssue invalidNumericRange(final int rowIndex, final String parameterId) {
+            return new PreflightIssue(
+                    PreflightErrorCode.INVALID_NUMERIC_RANGE,
+                    rowIndex,
+                    parameterId,
+                    "",
+                    0,
+                    0,
+                    0,
+                    null,
+                    Optional.empty());
+        }
+
+        static PreflightIssue minExceedsMax(final int rowIndex, final String parameterId) {
+            return new PreflightIssue(
+                    PreflightErrorCode.MIN_EXCEEDS_MAX, rowIndex, parameterId, "", 0, 0, 0, null, Optional.empty());
+        }
+
+        static PreflightIssue unsupportedRowType(final int rowIndex, final String rowType) {
+            return new PreflightIssue(
+                    PreflightErrorCode.UNSUPPORTED_ROW_TYPE, rowIndex, "", rowType, 0, 0, 0, null, Optional.empty());
+        }
     }
 
     record ParsedParameterRow(
@@ -373,9 +596,22 @@ final class NativeParameterCsvPreflight {
 
     record ParsedGroupRow(String guid, String id, String name, boolean duplicateId) {}
 
-    record ParseResult(List<ParsedParameterRow> parameters, List<ParsedGroupRow> groups, List<String> errors) {
+    record ParseResult(List<ParsedParameterRow> parameters, List<ParsedGroupRow> groups, List<PreflightIssue> issues) {
         boolean isEmpty() {
             return parameters.isEmpty() && groups.isEmpty();
+        }
+
+        boolean hasIssues() {
+            return !issues.isEmpty();
+        }
+
+        Optional<PreflightIssue> encodingMismatchIssue() {
+            for (final PreflightIssue issue : issues) {
+                if (issue.code() == PreflightErrorCode.ENCODING_DECODE_FAILED) {
+                    return Optional.of(issue);
+                }
+            }
+            return Optional.empty();
         }
     }
 
@@ -388,7 +624,23 @@ final class NativeParameterCsvPreflight {
             int updatedParameterCount,
             int removedParameterCount,
             int removedNonRootGroupCount,
-            int conflictCount,
+            int duplicateCsvRowConflictCount,
+            List<String> duplicateCsvRowConflictIds,
+            int duplicateCsvRowConflictOverflowCount,
+            int modelIdConflictCount,
+            List<String> modelIdConflictIds,
+            int modelIdConflictOverflowCount,
             int affectedBindingCount,
-            int affectedBoundParameterCount) {}
+            int affectedBoundParameterCount) {
+
+        ImportImpactSummary {
+            duplicateCsvRowConflictIds =
+                    List.copyOf(Objects.requireNonNull(duplicateCsvRowConflictIds, "duplicateCsvRowConflictIds"));
+            modelIdConflictIds = List.copyOf(Objects.requireNonNull(modelIdConflictIds, "modelIdConflictIds"));
+        }
+
+        int conflictCount() {
+            return duplicateCsvRowConflictCount + modelIdConflictCount;
+        }
+    }
 }

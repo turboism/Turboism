@@ -12,9 +12,16 @@ import java.awt.GraphicsEnvironment;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.Window;
+import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import javax.swing.Action;
+import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JFrame;
+import javax.swing.KeyStroke;
+import javax.swing.WindowConstants;
 import org.junit.jupiter.api.Test;
 
 @SwingUiTest
@@ -197,5 +204,29 @@ final class CoreDialogsTest {
         } finally {
             disposeWindow(dialogRef.get());
         }
+    }
+
+    @Test
+    void createModalSetsDisposeOnCloseAndBindsEscapeToCancel() {
+        assumeFalse(GraphicsEnvironment.isHeadless(), "creating Swing dialogs requires an AWT display");
+        SwingSync.runOnEdt(() -> {
+            final AtomicBoolean cancelled = new AtomicBoolean(false);
+            final JDialog dialog = CoreDialogs.createModal(null, "Modal Child", () -> cancelled.set(true));
+            assertNotNull(dialog);
+            try {
+                assertTrue(dialog.isModal());
+                assertEquals(WindowConstants.DISPOSE_ON_CLOSE, dialog.getDefaultCloseOperation());
+                final Object actionKey = dialog.getRootPane()
+                        .getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
+                        .get(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0));
+                assertEquals(CoreDialogs.ESCAPE_CANCEL_ACTION_KEY, actionKey);
+                final Action escapeAction = dialog.getRootPane().getActionMap().get(actionKey);
+                assertNotNull(escapeAction);
+                escapeAction.actionPerformed(new ActionEvent(dialog, ActionEvent.ACTION_PERFORMED, "escape"));
+                assertTrue(cancelled.get(), "Escape action must invoke custom cancel handler");
+            } finally {
+                dialog.dispose();
+            }
+        });
     }
 }
