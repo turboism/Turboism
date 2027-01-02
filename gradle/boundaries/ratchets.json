@@ -740,7 +740,7 @@
         "cubism/optimization/modelopen/ImageDecodePatcher.java": 1046,
         "cubism/optimization/modelopen/StreamingXmlDeserializeBridge.java": 1142,
         "cubism/optimization/modelopen/Utf8XmlPullScanner.java": 1429,
-        "cubism/optimization/modelupdate/ModelUpdateSkipBridge.java": 1220,
+        "cubism/optimization/modelupdate/ModelUpdateSkipBridge.java": 1214,
         "cubism/optimization/modelupdate/incremental/IncrementalUpdateBridge.java": 1051,
         "cubism/optimization/physics/PhysicsMethodEmitters.java": 1482,
         "cubism/optimization/renderpass/RenderPassTraversalTransformer.java": 1419,
