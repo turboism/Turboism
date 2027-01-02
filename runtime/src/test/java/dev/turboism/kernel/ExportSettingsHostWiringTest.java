@@ -9,9 +9,9 @@ import dev.turboism.adapter.cubism.workspace.ProjectWorkspaceAdapter;
 import dev.turboism.adapter.host.HostInstanceDescriptor;
 import dev.turboism.adapter.host.HostSession;
 import dev.turboism.adapter.host.HostSessionTestSupport;
-import dev.turboism.exportsettings.ExportSettingsIdentity;
-import dev.turboism.exportsettings.HostDocumentExportSettingsIdentitySource;
-import dev.turboism.exportsettings.RuntimeExportSettingsAuthority;
+import dev.turboism.exportsettings.dialog.ExportSettingsIdentity;
+import dev.turboism.exportsettings.dialog.RuntimeExportSettingsAuthority;
+import dev.turboism.exportsettings.host.HostDocumentExportSettingsIdentitySource;
 import dev.turboism.failure.RuntimeFailureCollector;
 import dev.turboism.hostread.SharedAsyncHostReadLane;
 import dev.turboism.sdk.cubism.ArtMeshSnapshot;
@@ -150,7 +150,7 @@ class ExportSettingsHostWiringTest {
             assertEquals(HostSession.State.ACTIVE, session.refresh());
             assertEquals(
                     Optional.of(new ExportSettingsIdentity("identity-document", new ModelId("identity-model"))),
-                    identity.get());
+                    identity.activeModel(ExportSettingsIdentity::new));
 
             current.set(null);
             assertEquals(HostSession.State.SAFE_MODE, session.refresh());

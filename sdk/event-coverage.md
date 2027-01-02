@@ -245,7 +245,7 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   programmatic SDK export commands (`BeforeVeto`, `Before`, `On`, `After`);
   requires `turboism.cubism.export.observe` (`BeforeVeto` requires
   `turboism.cubism.export.intercept`).
-- `sdk.cubism.export.ImportLifecycleEvent` — unified import lifecycle
+- `sdk.cubism.modeling.ImportLifecycleEvent` — unified import lifecycle
   across all document-mutating SDK import commands (`CSV_IMPORT_MODEL_IDS`,
   `CSV_IMPORT_MODEL_IDS_PARAMETER`, `IMPORT_MODEL_PART_PACKAGE`,
   `IMPORT_SCENE_FROM_ANIMATION`, `IMPORT_MOTION`) and

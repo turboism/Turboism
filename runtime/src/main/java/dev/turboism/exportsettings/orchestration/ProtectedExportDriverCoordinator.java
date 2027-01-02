@@ -1,6 +1,7 @@
 package dev.turboism.exportsettings.orchestration;
 
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.exportsettings.watermark.OrchestrationHardeningPolicy;
 import dev.turboism.sdk.cubism.model.CubismMocExport;
 import java.io.File;
 import java.io.IOException;
