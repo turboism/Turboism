@@ -305,7 +305,7 @@ final class PaletteComponentFinder {
         }
         final List<Class<?>> chain = HostHandleBinder.hierarchy(table.getClass());
         for (int depth = 0; depth < Math.min(4, chain.size()); depth++) {
-            for (Field field : chain.get(depth).getDeclaredFields()) {
+            for (Field field : HostHandleBinder.declaredFields(chain.get(depth))) {
                 if (java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
                     continue;
                 }

@@ -32,6 +32,52 @@ final class BitMask {
         words = new long[stride * height];
     }
 
+    private BitMask(final int width, final int height, final int stride, final long[] words) {
+        this.width = width;
+        this.height = height;
+        this.stride = stride;
+        this.words = words;
+    }
+
+    /** Returns an independent copy of this mask's occupied cells. */
+    BitMask copy() {
+        return new BitMask(width, height, stride, words.clone());
+    }
+
+    /** Returns whether two positioned masks share any occupied cell in canvas coordinates. */
+    static boolean overlaps(final BitMask a, final int ax, final int ay, final BitMask b, final int bx, final int by) {
+        final int x0 = Math.max(ax, bx);
+        final int y0 = Math.max(ay, by);
+        final int x1 = Math.min(ax + a.width, bx + b.width);
+        final int y1 = Math.min(ay + a.height, by + b.height);
+        if (x0 >= x1 || y0 >= y1) return false;
+        final int len = x1 - x0;
+        final int aOff = x0 - ax;
+        final int bOff = x0 - bx;
+        for (int y = y0; y < y1; y++) {
+            final int aRow = (y - ay) * a.stride;
+            final int bRow = (y - by) * b.stride;
+            for (int bit = 0; bit < len; bit += 64) {
+                final int chunk = Math.min(64, len - bit);
+                final long mask = chunk == 64 ? -1L : (1L << chunk) - 1L;
+                final int aPos = aOff + bit;
+                final int aw = aPos >>> 6, ashift = aPos & 63;
+                long aBits = a.words[aRow + aw] >>> ashift;
+                if (ashift != 0 && aw + 1 < a.stride) {
+                    aBits |= a.words[aRow + aw + 1] << (64 - ashift);
+                }
+                final int bPos = bOff + bit;
+                final int bw = bPos >>> 6, bshift = bPos & 63;
+                long bBits = b.words[bRow + bw] >>> bshift;
+                if (bshift != 0 && bw + 1 < b.stride) {
+                    bBits |= b.words[bRow + bw + 1] << (64 - bshift);
+                }
+                if ((aBits & bBits & mask) != 0) return true;
+            }
+        }
+        return false;
+    }
+
     void span(final int y, final int from, final int to) {
         final int lo = Math.max(0, from), hi = Math.min(width - 1, to);
         if (y < 0 || y >= height || lo > hi) return;

@@ -30,8 +30,10 @@ class VerifiedModelInstanceCoalesceInstallerTest {
         final String prior = System.getProperty(ModelInstanceCoalesceBridge.ENABLE_PROPERTY);
         try {
             System.getProperties().remove(ModelInstanceCoalesceBridge.ENABLE_PROPERTY);
+            ModelInstanceCoalesceBridge.refreshPreference();
             assertTrue(ModelInstanceCoalesceBridge.enabledByPreference());
             System.getProperties().put(ModelInstanceCoalesceBridge.ENABLE_PROPERTY, "false");
+            ModelInstanceCoalesceBridge.refreshPreference();
             assertFalse(ModelInstanceCoalesceBridge.enabledByPreference());
         } finally {
             if (prior == null) {
@@ -39,6 +41,7 @@ class VerifiedModelInstanceCoalesceInstallerTest {
             } else {
                 System.getProperties().put(ModelInstanceCoalesceBridge.ENABLE_PROPERTY, prior);
             }
+            ModelInstanceCoalesceBridge.refreshPreference();
         }
     }
 }

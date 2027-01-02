@@ -9,7 +9,6 @@ import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
-import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -79,7 +78,7 @@ public final class NativeWarpAltMirrorBridge {
     private static final StackWalker STACK_WALKER = StackWalker.getInstance();
 
     private static final ReflectCaches.PerClassCache<Boolean> DEFORM_BRUSH_ACTION = ReflectCaches.perClass(type -> {
-        return Arrays.stream(type.getDeclaredFields())
+        return HostHandleBinder.declaredFields(type).stream()
                 .anyMatch(field -> !Modifier.isStatic(field.getModifiers())
                         && DEFORM_BRUSH_SETTINGS.equals(field.getType().getName()));
     });
