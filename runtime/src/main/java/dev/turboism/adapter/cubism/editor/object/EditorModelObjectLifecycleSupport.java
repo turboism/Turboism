@@ -802,7 +802,178 @@ public final class EditorModelObjectLifecycleSupport {
                 succeededPredicate);
     }
 
-    private static ModelObjectOperationException vetoed(final String operation, final String reason) {
+    /**
+     * Single target descriptor for a pre-transaction atomic batch model-object lifecycle write.
+     *
+     * @param kind affected model object kind
+     * @param target target object reference
+     * @param requestedName optional requested name or identifier summary
+     */
+    public record BatchTargetRequest(
+            ModelObjectKind kind, ModelObjectReference target, Optional<String> requestedName) {
+        /**
+         * Validates non-null components of a batch target request.
+         *
+         * @param kind affected model object kind
+         * @param target target object reference
+         * @param requestedName optional requested name or identifier summary
+         */
+        public BatchTargetRequest {
+            Objects.requireNonNull(kind, "kind");
+            Objects.requireNonNull(target, "target");
+            Objects.requireNonNull(requestedName, "requestedName");
+        }
+    }
+
+    /**
+     * Runs an identifier change operation wrapped with four-phase model-object lifecycle events.
+     *
+     * @param events lifecycle event publisher, or {@code null}
+     * @param kind model object kind
+     * @param target target object reference
+     * @param requestedId requested new identifier
+     * @param action identifier update action
+     */
+    public static void runSetId(
+            final ModelObjectLifecycleEvents events,
+            final ModelObjectKind kind,
+            final ModelObjectReference target,
+            final String requestedId,
+            final Runnable action) {
+        Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(target, "target");
+        Objects.requireNonNull(action, "action");
+        runBatchOperation(
+                events,
+                ModelObjectLifecycleEvent.Operation.SET_ID,
+                "Set model object ID",
+                List.of(new BatchTargetRequest(kind, target, nonBlankName(requestedId))),
+                action);
+    }
+
+    /**
+     * Runs a homogeneous batch rename operation with pre-transaction atomic veto checks.
+     *
+     * @param events lifecycle event publisher, or {@code null}
+     * @param requests rename target requests
+     * @param action batch rename action
+     */
+    public static void runRenameBatch(
+            final ModelObjectLifecycleEvents events, final List<BatchTargetRequest> requests, final Runnable action) {
+        runBatchOperation(events, ModelObjectLifecycleEvent.Operation.RENAME, "Rename model object", requests, action);
+    }
+
+    /**
+     * Runs a batch clip-mask replacement operation with pre-transaction atomic veto checks.
+     *
+     * @param events lifecycle event publisher, or {@code null}
+     * @param requests affected ArtMesh target requests
+     * @param action batch clip-mask replacement action
+     */
+    public static void runReplaceClipMasks(
+            final ModelObjectLifecycleEvents events, final List<BatchTargetRequest> requests, final Runnable action) {
+        runBatchOperation(
+                events,
+                ModelObjectLifecycleEvent.Operation.REPLACE_CLIP_MASKS,
+                "Replace ArtMesh clip masks",
+                requests,
+                action);
+    }
+
+    /**
+     * Runs a batch draw-order shift operation with pre-transaction atomic veto checks.
+     *
+     * @param events lifecycle event publisher, or {@code null}
+     * @param requests affected ArtMesh target requests
+     * @param action batch draw-order shift action
+     */
+    public static void runShiftDrawOrders(
+            final ModelObjectLifecycleEvents events, final List<BatchTargetRequest> requests, final Runnable action) {
+        runBatchOperation(
+                events,
+                ModelObjectLifecycleEvent.Operation.SHIFT_DRAW_ORDERS,
+                "Shift ArtMesh draw orders",
+                requests,
+                action);
+    }
+
+    private static void runBatchOperation(
+            final ModelObjectLifecycleEvents events,
+            final ModelObjectLifecycleEvent.Operation operation,
+            final String operationLabel,
+            final List<BatchTargetRequest> requests,
+            final Runnable action) {
+        Objects.requireNonNull(operation, "operation");
+        Objects.requireNonNull(operationLabel, "operationLabel");
+        Objects.requireNonNull(requests, "requests");
+        Objects.requireNonNull(action, "action");
+        if (events == null || events.isActiveOnCurrentThread() || requests.isEmpty()) {
+            dev.turboism.core.event.DeferredSemanticLifecycleScope.enterConfirmedIfPresent(action);
+            return;
+        }
+        for (final BatchTargetRequest request : requests) {
+            final Optional<String> vetoReason = events.veto(
+                    operation,
+                    request.kind(),
+                    Optional.of(request.target()),
+                    Optional.empty(),
+                    Optional.empty(),
+                    request.requestedName());
+            if (vetoReason.isPresent()) {
+                throw vetoed(operationLabel, vetoReason.orElseThrow());
+            }
+        }
+        dev.turboism.core.event.DeferredSemanticLifecycleScope.enterConfirmedIfPresent(() -> {
+            for (final BatchTargetRequest request : requests) {
+                events.before(
+                        operation,
+                        request.kind(),
+                        Optional.of(request.target()),
+                        Optional.empty(),
+                        Optional.empty(),
+                        request.requestedName());
+            }
+            boolean succeeded = false;
+            String failureSummary = null;
+            try {
+                events.runWithinActiveScope(action);
+                succeeded = true;
+                for (final BatchTargetRequest request : requests) {
+                    events.on(
+                            operation,
+                            request.kind(),
+                            Optional.of(request.target()),
+                            Optional.empty(),
+                            Optional.empty(),
+                            request.requestedName());
+                }
+            } catch (RuntimeException failure) {
+                failureSummary = failure.getMessage();
+                throw failure;
+            } finally {
+                final Optional<String> failureOpt = nonBlankName(failureSummary);
+                for (final BatchTargetRequest request : requests) {
+                    events.after(
+                            operation,
+                            request.kind(),
+                            Optional.of(request.target()),
+                            Optional.empty(),
+                            Optional.empty(),
+                            succeeded,
+                            succeeded ? request.requestedName() : failureOpt);
+                }
+            }
+        });
+    }
+
+    /**
+     * Builds a conflict {@link ModelObjectOperationException} for a vetoed lifecycle operation.
+     *
+     * @param operation human-readable operation label
+     * @param reason cancellation reason supplied by the veto subscriber
+     * @return conflict exception describing the veto
+     */
+    public static ModelObjectOperationException vetoed(final String operation, final String reason) {
         return new ModelObjectOperationException(
                 ModelObjectOperationException.Code.CONFLICT, operation + " was vetoed: " + reason);
     }

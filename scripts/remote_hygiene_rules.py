@@ -52,9 +52,26 @@ FORBIDDEN_BASENAMES = frozenset(
         "local.properties",
     }
 )
-FORBIDDEN_CUBISM_JAR_LIST = (
-    Path(__file__).resolve().parents[1] / "packaging" / "forbidden-cubism-jars.txt"
-)
+
+
+def _repo_root(anchor: Path | str = __file__) -> Path:
+    """Resolve the Turboism repository root by searching upward from ``anchor``."""
+    path = Path(anchor).resolve()
+    root = next(
+        (
+            p
+            for p in (path, *path.parents)
+            if (p / "gradle/common-java.gradle.kts").is_file()
+            or ((p / "settings.gradle.kts").is_file() and (p / "scripts").is_dir())
+        ),
+        None,
+    )
+    if root is None:
+        raise ValueError(f"no Turboism repository root above {path}")
+    return root
+
+
+FORBIDDEN_CUBISM_JAR_LIST = _repo_root() / "packaging" / "forbidden-cubism-jars.txt"
 
 
 def load_forbidden_cubism_jars(path=FORBIDDEN_CUBISM_JAR_LIST):

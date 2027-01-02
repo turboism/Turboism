@@ -3,11 +3,48 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-# Canonical repository root resolved relative to this module's location:
-# <repo_root>/scripts/turboism_dev/paths.py -> parents[2] is <repo_root>
-REPO_ROOT: Path = Path(__file__).resolve().parents[2]
-SCRIPTS_DIR: Path = REPO_ROOT / "scripts"
+if TYPE_CHECKING:
+    REPO_ROOT: Path
+    SCRIPTS_DIR: Path
+
+
+def _find_repo_root(anchor: Path | str) -> Path:
+    """Search upward from ``anchor`` for Turboism repository root markers."""
+    path = Path(anchor).resolve()
+    candidate = path if path.is_dir() else path.parent
+    for current in [candidate, *candidate.parents]:
+        if (current / "gradle/common-java.gradle.kts").is_file():
+            return current
+        if (current / "settings.gradle.kts").is_file() and (current / "scripts").is_dir():
+            return current
+    raise ValueError(f"no Turboism repository root above {path}")
+
+
+_CACHED_REPO_ROOT: Path | None = None
+
+
+def _default_repo_root() -> Path:
+    """Lazily resolve and cache the canonical repository root from this module."""
+    global _CACHED_REPO_ROOT
+    if _CACHED_REPO_ROOT is None:
+        _CACHED_REPO_ROOT = _find_repo_root(__file__)
+    return _CACHED_REPO_ROOT
+
+
+def __getattr__(name: str) -> Path:
+    """Lazily resolve module-level REPO_ROOT and SCRIPTS_DIR on first access."""
+    if name == "REPO_ROOT":
+        value = _default_repo_root()
+        globals()["REPO_ROOT"] = value
+        return value
+    if name == "SCRIPTS_DIR":
+        value = _default_repo_root() / "scripts"
+        globals()["SCRIPTS_DIR"] = value
+        return value
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 # Deterministic build products live below this untracked root. Paths are kept
 # repository-relative so every consumer can resolve them against its own tree.
@@ -31,15 +68,8 @@ def repo_root(anchor: Path | str | None = None) -> Path:
     explicit ``--root`` must use that path as-is instead of this function.
     """
     if anchor is None:
-        return REPO_ROOT
-    path = Path(anchor).resolve()
-    candidate = path if path.is_dir() else path.parent
-    for current in [candidate, *candidate.parents]:
-        if (current / "gradle/common-java.gradle.kts").is_file():
-            return current
-        if (current / "settings.gradle.kts").is_file() and (current / "scripts").is_dir():
-            return current
-    raise ValueError(f"no Turboism repository root above {path}")
+        return _default_repo_root()
+    return _find_repo_root(anchor)
 
 
 def scripts_dir(root: Path | str | None = None) -> Path:

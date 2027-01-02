@@ -192,6 +192,7 @@ public final class EditorCommandRouting {
             case OPEN,
                     REIMPORT_PSD,
                     IMPORT_MOTION,
+                    EXPORT_MOTION,
                     EXPORT_MODEL_PART_PACKAGE,
                     IMPORT_MODEL_PART_PACKAGE,
                     EXPORT_PNG_SEQUENCE,
