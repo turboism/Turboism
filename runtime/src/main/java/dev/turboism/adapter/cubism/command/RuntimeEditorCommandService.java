@@ -681,8 +681,11 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
         return EditorCommandRouting.isVetoGuardedFileCommand(command);
     }
 
-    private static boolean isVetoGuardedParameterizedCommand(final EditorParameterizedCommand command) {
-        return EditorCommandRouting.isVetoGuardedParameterizedCommand(command);
+    private static boolean isVetoGuardedParameterizedRequest(final EditorParameterizedRequest request) {
+        if (request instanceof dev.turboism.sdk.cubism.command.EditorShowViewerRequest showViewer) {
+            return showViewer.reorganizeTrackCursorSettings();
+        }
+        return EditorCommandRouting.isVetoGuardedParameterizedCommand(request.command());
     }
 
     private ExportIdentity resolveActiveIdentity() {
@@ -826,8 +829,7 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
         if (semanticOperation == null || semanticLifecycle == null) {
             return action.get();
         }
-        if (isVetoGuardedParameterizedCommand(request.command())
-                && DeferredSemanticLifecycleScope.isVetoGuarded(adapter)) {
+        if (isVetoGuardedParameterizedRequest(request) && DeferredSemanticLifecycleScope.isVetoGuarded(adapter)) {
             return runDeferredSemantic(semanticOperation, request.commandId(), action);
         }
         return semanticLifecycle.runWithOutcome(
