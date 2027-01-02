@@ -157,7 +157,7 @@ public final class WeaveSource {
         if (loadedOrNull(internalName) != null) {
             return;
         }
-        referenceBytes(internalName);
+        requireJarEntry(internalName);
     }
 
     /**
@@ -269,7 +269,35 @@ public final class WeaveSource {
         if (alreadyLoaded != null) {
             return WeaveTarget.single(alreadyLoaded, transformer, expectedMatches, matches, failure);
         }
-        referenceBytes(internalName);
+        requireJarEntry(internalName);
+        return WeaveTarget.onLoad(internalName, transformer, expectedMatches, matches, failure);
+    }
+
+    /**
+     * Builds a {@link WeaveTarget} for {@code internalName} whose JAR entry existence was already
+     * proven in the current preparation pass (for example by {@link #referenceBytes(String)}):
+     * returns an eager retransform target when already loaded, or a load-time lazy target
+     * ({@link WeaveTarget#onLoad}) without re-checking the JAR entry when unloaded.
+     *
+     * @param internalName exact JVM internal name of the target class
+     * @param transformer the transformer
+     * @param expectedMatches expected matched-site count, or {@code -1}
+     * @param matches matched-site count accessor
+     * @param failure refusal detail accessor
+     * @return eager target if already loaded, else load-time lazy target
+     * @throws Exception when attestation fails for an already-loaded class
+     */
+    public WeaveTarget targetVerifiedEntry(
+            final String internalName,
+            final ClassFileTransformer transformer,
+            final int expectedMatches,
+            final IntSupplier matches,
+            final Supplier<String> failure)
+            throws Exception {
+        final Class<?> alreadyLoaded = loadedOrNull(internalName);
+        if (alreadyLoaded != null) {
+            return WeaveTarget.single(alreadyLoaded, transformer, expectedMatches, matches, failure);
+        }
         return WeaveTarget.onLoad(internalName, transformer, expectedMatches, matches, failure);
     }
 
@@ -300,7 +328,7 @@ public final class WeaveSource {
         if (alreadyLoaded != null) {
             return WeaveTarget.single(alreadyLoaded, transformer, expectedMatches, matches, failure);
         }
-        referenceBytes(internalName, expectedArtifact);
+        requireJarEntry(internalName, expectedArtifact);
         return WeaveTarget.onLoad(internalName, transformer, expectedMatches, matches, failure);
     }
 
@@ -414,6 +442,25 @@ public final class WeaveSource {
             return stream.readAllBytes();
         } finally {
             HookInstallCostProbe.recordReferenceRead(System.nanoTime() - startedAt);
+        }
+    }
+
+    private void requireJarEntry(final String internalName) throws Exception {
+        Objects.requireNonNull(internalName, "internalName");
+        final String entryName = internalName + ".class";
+        if (!ArtifactJarSession.hasClassEntry(jar, entryName)) {
+            throw new NullPointerException("missing jar entry: " + entryName);
+        }
+    }
+
+    private void requireJarEntry(final String internalName, final Path externalArtifact) throws Exception {
+        Objects.requireNonNull(internalName, "internalName");
+        Objects.requireNonNull(externalArtifact, "externalArtifact");
+        final String entryName = internalName + ".class";
+        try (ArtifactJarSession.JarHandle handle = ArtifactJarSession.openJar(externalArtifact)) {
+            if (!ArtifactJarSession.hasClassEntry(handle.jar(), entryName)) {
+                throw new NullPointerException("missing jar entry: " + entryName);
+            }
         }
     }
 

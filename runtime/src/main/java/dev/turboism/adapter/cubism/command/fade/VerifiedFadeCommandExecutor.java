@@ -174,8 +174,8 @@ public final class VerifiedFadeCommandExecutor {
                     },
                     () -> {
                         for (FadeOptionSnapshot snap : snapshots) {
-                            sites.animationAttrSetOptionParam().invoke(snap.attr(), fadeInKey, snap.prevFadeIn());
-                            sites.animationAttrSetOptionParam().invoke(snap.attr(), fadeOutKey, snap.prevFadeOut());
+                            restoreFadeOption(snap.attr(), fadeInKey, snap.prevFadeIn());
+                            restoreFadeOption(snap.attr(), fadeOutKey, snap.prevFadeOut());
                         }
                     });
             for (FadeOptionSnapshot snap : snapshots) {
@@ -336,6 +336,15 @@ public final class VerifiedFadeCommandExecutor {
             throw new IllegalStateException("Attribute fade option readback mismatch for key " + optionKey
                     + ": expected=" + expectedMillis + " actual=" + raw);
         }
+    }
+
+    private void restoreFadeOption(final Object attr, final String optionKey, final Object previousValue) {
+        host.fadeCallSites()
+                .animationAttrSetOptionParam()
+                .invoke(
+                        attr,
+                        optionKey,
+                        previousValue != null ? previousValue : EditorFadeSettingRequest.INHERIT_MILLIS);
     }
 
     private Object resolveSingleSelectedTrack(final SceneContext scene) {
@@ -635,10 +644,10 @@ public final class VerifiedFadeCommandExecutor {
         }
         for (AttrFadeWrite write : plan.attrWrites()) {
             if (write.targetFadeIn() != null && fadeInKey != null) {
-                sites.animationAttrSetOptionParam().invoke(write.attr(), fadeInKey, write.prevFadeIn());
+                restoreFadeOption(write.attr(), fadeInKey, write.prevFadeIn());
             }
             if (write.targetFadeOut() != null && fadeOutKey != null) {
-                sites.animationAttrSetOptionParam().invoke(write.attr(), fadeOutKey, write.prevFadeOut());
+                restoreFadeOption(write.attr(), fadeOutKey, write.prevFadeOut());
             }
         }
     }

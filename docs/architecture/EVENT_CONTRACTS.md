@@ -54,11 +54,11 @@ This boundary is an exception, not a gap. Every event family that brackets a con
 | `DocumentArchiveLifecycleEvent` | `dev.turboism.sdk.cubism.archive` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
 | `BackupLifecycleEvent` | `dev.turboism.sdk.cubism.backup` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
 | `ExportLifecycleEvent` | `dev.turboism.sdk.cubism.export` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
-| `AnimationBakeLifecycleEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
+| `AnimationBakeLifecycleEvent` | `dev.turboism.sdk.cubism.animation` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
 | `AnimationParameterBookmarkLifecycleEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
 | `AnimationParameterGroupLifecycleEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
 | `AnimationResourceLifecycleEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
-| `AnimationTimelineLifecycleEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
+| `AnimationTimelineLifecycleEvent` | `dev.turboism.sdk.cubism.animation` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
 | `ArtMeshMirrorLifecycleEvent` | `dev.turboism.sdk.cubism.modeling` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
 | `AuthoringTransactionLifecycleEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
 | `CubismOperationLifecycleEvent` | `dev.turboism.sdk.cubism.event` | Synchronous observation (`publishRuntimeSync`) |
@@ -76,7 +76,7 @@ This boundary is an exception, not a gap. Every event family that brackets a con
 | `EditorStartupEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSyncRetained` for `Before`, retained `On`/`After`) |
 | `ExternalAppLinkLifecycleEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
 | `HistoryLifecycleEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
-| `ImportLifecycleEvent` | `dev.turboism.sdk.cubism.export` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
+| `ImportLifecycleEvent` | `dev.turboism.sdk.cubism.modeling` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
 | `MeshEditLifecycleEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
 | `MirrorRelationLifecycleEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
 | `ModelObjectLifecycleEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |

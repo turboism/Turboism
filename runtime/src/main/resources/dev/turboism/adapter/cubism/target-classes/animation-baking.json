@@ -1,7 +1,8 @@
 {
-  "format": "turboism.host-table/v2",
-  "schemaVersion": 2,
-  "default": [ "@cubism.appCtrlImpl.a", "@cubism.doc.animation.movie.track.CMvTrack_Group_Instance", "@cubism.view.palette.timeline.insidePanel.headerPanel.HeaderRowEditPanel", "@cubism.view.palette.timeline.insidePanel.graphEditor.GraphEditor", "@graphics3d.view.glWrapper.GLJPanelWrapper.c", "@cubism.doc.animation.movie.effect.CMvEffect_Live2DParameter", "@cubism.doc.animation.movie.track.CMvEffectManager", "@cubism.doc.model.param.CParameterSet" ],
+  "format": "turboism.host-table/v3",
+  "schemaVersion": 3,
+  "includes": [ "base-tables/cubism-timeline-classes.json" ],
+  "default": [ "@cubism.appCtrlImpl.a", "@graphics3d.view.glWrapper.GLJPanelWrapper.c", "@cubism.doc.animation.movie.effect.CMvEffect_Live2DParameter", "@cubism.doc.animation.movie.track.CMvEffectManager", "@cubism.doc.model.param.CParameterSet" ],
   "values": {
     "default": {
       "bakePhysicsMethod": "h",

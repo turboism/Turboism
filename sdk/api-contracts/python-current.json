@@ -73048,6 +73048,14 @@
                 "return_annotation": "ParameterInterpolationDiagnostics"
               }
             ],
+            "metadata": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "BlendShapeOperations.Metadata"
+              }
+            ],
             "move_key": [
               {
                 "is_async": false,
@@ -73121,6 +73129,14 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "None"
+              }
+            ],
+            "weight_limits": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[BlendShapeOperations.WeightLimit]"
               }
             ],
             "write": [
@@ -73397,6 +73413,82 @@
               "annotation": "float",
               "has_default": true,
               "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "BlendShapeOperations.KeyMetadata": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "form_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "parameter_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "value": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "BlendShapeOperations.Metadata": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "base_form_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "keys": {
+              "annotation": "list[BlendShapeOperations.KeyMetadata]",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "source_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "weight_limits": {
+              "annotation": "list[BlendShapeOperations.WeightLimit]",
+              "has_default": true,
+              "order": 3,
               "value": null
             }
           },
@@ -93845,6 +93937,9 @@
         "IssueCode": {
           "annotation": null
         },
+        "KeyMetadata": {
+          "annotation": null
+        },
         "LoopAnchor": {
           "annotation": null
         },
@@ -93861,6 +93956,9 @@
           "annotation": null
         },
         "MappingType": {
+          "annotation": null
+        },
+        "Metadata": {
           "annotation": null
         },
         "Method": {
@@ -94270,12 +94368,14 @@
         "InstanceRenderType",
         "IntSequence",
         "IssueCode",
+        "KeyMetadata",
         "LoopAnchor",
         "LoopSeamContinuity",
         "Mapping",
         "MappingDetail",
         "MappingItem",
         "MappingType",
+        "Metadata",
         "Method",
         "Mode",
         "ModelEditLevel",

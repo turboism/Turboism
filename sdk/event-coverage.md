@@ -107,7 +107,7 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   observation phases require `turboism.cubism.model.observe` and the
   synchronous `BeforeVeto` state requires
   `turboism.cubism.animation-resource.intercept`.
-- `sdk.cubism.event.AnimationTimelineLifecycleEvent` — animation timeline
+- `sdk.cubism.animation.AnimationTimelineLifecycleEvent` — animation timeline
   write operations across document, scene, track, attribute, and form-animation
   scopes (`CREATE_SCENE`, `DUPLICATE_SCENE`, `REORDER_SCENE`, `DELETE_SCENE`,
   `SET_DOCUMENT_SETTINGS`, `SEEK_PLAYHEAD`, `ACTIVATE_SCENE`, `RENAME_SCENE`,
@@ -126,7 +126,7 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   `REMOVE_FORM_KEYFRAME`, `RESET_FORM_KEYFRAME`); the observation phases
   require `turboism.cubism.model.observe` and the synchronous `BeforeVeto`
   state requires `turboism.cubism.animation-timeline.intercept`.
-- `sdk.cubism.event.AnimationBakeLifecycleEvent` — animation effect and
+- `sdk.cubism.animation.AnimationBakeLifecycleEvent` — animation effect and
   MotionSync baking (`LIP_SYNC_KEYFRAMES`, `LIP_SYNC_TO_PARAMETERS`,
   `EYE_BLINK_TO_PARAMETERS`, `MOTION_SYNC_MODEL_BAKE`,
   `MOTION_SYNC_TRACK_BAKE`, `EFFECT_PARAMETER_GROUPS_REPLACE`,
@@ -272,7 +272,7 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   programmatic SDK export commands (`BeforeVeto`, `Before`, `On`, `After`);
   requires `turboism.cubism.export.observe` (`BeforeVeto` requires
   `turboism.cubism.export.intercept`).
-- `sdk.cubism.export.ImportLifecycleEvent` — unified import lifecycle
+- `sdk.cubism.modeling.ImportLifecycleEvent` — unified import lifecycle
   across all document-mutating SDK import commands (`CSV_IMPORT_MODEL_IDS`,
   `CSV_IMPORT_MODEL_IDS_PARAMETER`, `IMPORT_MODEL_PART_PACKAGE`,
   `IMPORT_SCENE_FROM_ANIMATION`, `IMPORT_MOTION`) and
