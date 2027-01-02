@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.editor.bridge;
 import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
+import dev.turboism.sdk.cubism.event.ParameterControllerLifecycleEvent.ScopeKind;
 import dev.turboism.sdk.cubism.model.ParameterControllerMarker;
 import dev.turboism.sdk.cubism.model.ParameterControllerPoint;
 import dev.turboism.sdk.cubism.model.ParameterControllers;
@@ -14,6 +15,14 @@ import java.util.List;
  * Javadoc contract for read, bake, cache, and authoring write operations.
  */
 interface ParameterControllerBridgeOperations extends AutoCloseable {
+
+    /**
+     * Binds the session lifecycle event publisher used for {@code ParameterControllerLifecycleEvent}
+     * notifications and vetoes.
+     *
+     * @param events lifecycle event publisher
+     */
+    void bindLifecycleEvents(ParameterControllerLifecycleEvents events);
 
     /**
      * Checks whether the given native animation track supports Parameter Controllers.
@@ -327,10 +336,33 @@ interface ParameterControllerBridgeOperations extends AutoCloseable {
      * @param spec point specification
      * @return GUID of the created or updated point
      */
+    default String upsertPointForTrack(
+            EditorModelGuard modelGuard,
+            PhysicsAuthoringRuntime authoringRuntime,
+            String identity,
+            Object track,
+            Object model,
+            ParameterControllers.PointSpec spec) {
+        return upsertPointForTrack(modelGuard, authoringRuntime, identity, identity, track, model, spec);
+    }
+
+    /**
+     * Creates or updates a Parameter Controller point on a specific animation track with explicit track subject.
+     *
+     * @param modelGuard active model guard
+     * @param authoringRuntime physics authoring runtime
+     * @param identity logical model identity
+     * @param trackGuid animation track GUID subject identifier
+     * @param track host animation track
+     * @param model host model instance
+     * @param spec control-point specification
+     * @return created or updated point GUID
+     */
     String upsertPointForTrack(
             EditorModelGuard modelGuard,
             PhysicsAuthoringRuntime authoringRuntime,
             String identity,
+            String trackGuid,
             Object track,
             Object model,
             ParameterControllers.PointSpec spec);
@@ -366,10 +398,34 @@ interface ParameterControllerBridgeOperations extends AutoCloseable {
      * @param pointGuid point GUID
      * @param position target point position
      */
+    default void movePointForTrack(
+            EditorModelGuard modelGuard,
+            PhysicsAuthoringRuntime authoringRuntime,
+            String identity,
+            Object track,
+            Object model,
+            String pointGuid,
+            ParameterControllers.PointPosition position) {
+        movePointForTrack(modelGuard, authoringRuntime, identity, identity, track, model, pointGuid, position);
+    }
+
+    /**
+     * Moves an existing Parameter Controller point on a specific animation track with explicit track subject.
+     *
+     * @param modelGuard active model guard
+     * @param authoringRuntime physics authoring runtime
+     * @param identity logical model identity
+     * @param trackGuid animation track GUID subject identifier
+     * @param track host animation track
+     * @param model host model instance
+     * @param pointGuid target control-point GUID
+     * @param position target control-point position
+     */
     void movePointForTrack(
             EditorModelGuard modelGuard,
             PhysicsAuthoringRuntime authoringRuntime,
             String identity,
+            String trackGuid,
             Object track,
             Object model,
             String pointGuid,
@@ -403,10 +459,32 @@ interface ParameterControllerBridgeOperations extends AutoCloseable {
      * @param model native model object
      * @param pointGuid point GUID to remove
      */
+    default void removePointForTrack(
+            EditorModelGuard modelGuard,
+            PhysicsAuthoringRuntime authoringRuntime,
+            String identity,
+            Object track,
+            Object model,
+            String pointGuid) {
+        removePointForTrack(modelGuard, authoringRuntime, identity, identity, track, model, pointGuid);
+    }
+
+    /**
+     * Removes a Parameter Controller point on a specific animation track with explicit track subject.
+     *
+     * @param modelGuard active model guard
+     * @param authoringRuntime physics authoring runtime
+     * @param identity logical model identity
+     * @param trackGuid animation track GUID subject identifier
+     * @param track host animation track
+     * @param model host model instance
+     * @param pointGuid target control-point GUID
+     */
     void removePointForTrack(
             EditorModelGuard modelGuard,
             PhysicsAuthoringRuntime authoringRuntime,
             String identity,
+            String trackGuid,
             Object track,
             Object model,
             String pointGuid);
@@ -440,10 +518,34 @@ interface ParameterControllerBridgeOperations extends AutoCloseable {
      * @param model native model object
      * @param spec controller specification
      */
+    default void upsertControllerForTrack(
+            EditorModelGuard modelGuard,
+            PhysicsAuthoringRuntime authoringRuntime,
+            String identity,
+            Object scene,
+            Object track,
+            Object model,
+            ParameterControllers.ControllerSpec spec) {
+        upsertControllerForTrack(modelGuard, authoringRuntime, identity, identity, scene, track, model, spec);
+    }
+
+    /**
+     * Creates or updates a Parameter Controller on a specific animation track with explicit track subject.
+     *
+     * @param modelGuard active model guard
+     * @param authoringRuntime physics authoring runtime
+     * @param identity logical model identity
+     * @param trackGuid animation track GUID subject identifier
+     * @param scene host animation scene
+     * @param track host animation track
+     * @param model host model instance
+     * @param spec controller specification
+     */
     void upsertControllerForTrack(
             EditorModelGuard modelGuard,
             PhysicsAuthoringRuntime authoringRuntime,
             String identity,
+            String trackGuid,
             Object scene,
             Object track,
             Object model,
@@ -478,10 +580,34 @@ interface ParameterControllerBridgeOperations extends AutoCloseable {
      * @param model native model object
      * @param markerId marker GUID to remove
      */
+    default void removeControllerForTrack(
+            EditorModelGuard modelGuard,
+            PhysicsAuthoringRuntime authoringRuntime,
+            String identity,
+            Object scene,
+            Object track,
+            Object model,
+            String markerId) {
+        removeControllerForTrack(modelGuard, authoringRuntime, identity, identity, scene, track, model, markerId);
+    }
+
+    /**
+     * Removes a Parameter Controller on a specific animation track with explicit track subject.
+     *
+     * @param modelGuard active model guard
+     * @param authoringRuntime physics authoring runtime
+     * @param identity logical model identity
+     * @param trackGuid animation track GUID subject identifier
+     * @param scene host animation scene
+     * @param track host animation track
+     * @param model host model instance
+     * @param markerId target controller marker identifier
+     */
     void removeControllerForTrack(
             EditorModelGuard modelGuard,
             PhysicsAuthoringRuntime authoringRuntime,
             String identity,
+            String trackGuid,
             Object scene,
             Object track,
             Object model,
@@ -515,10 +641,32 @@ interface ParameterControllerBridgeOperations extends AutoCloseable {
      * @param model native model object
      * @param json serialized JSON payload
      */
+    default void importJsonForTrack(
+            EditorModelGuard modelGuard,
+            PhysicsAuthoringRuntime authoringRuntime,
+            String identity,
+            Object track,
+            Object model,
+            String json) {
+        importJsonForTrack(modelGuard, authoringRuntime, identity, identity, track, model, json);
+    }
+
+    /**
+     * Imports Parameter Controllers JSON into a specific animation track with explicit track subject.
+     *
+     * @param modelGuard active model guard
+     * @param authoringRuntime physics authoring runtime
+     * @param identity logical model identity
+     * @param trackGuid animation track GUID subject identifier
+     * @param track host animation track
+     * @param model host model instance
+     * @param json serialized {@code .paramctrl3.json} payload
+     */
     void importJsonForTrack(
             EditorModelGuard modelGuard,
             PhysicsAuthoringRuntime authoringRuntime,
             String identity,
+            String trackGuid,
             Object track,
             Object model,
             String json);
@@ -557,10 +705,46 @@ interface ParameterControllerBridgeOperations extends AutoCloseable {
      * @param endControllerGuid end controller GUID
      * @return GUID of the created line controller
      */
+    default String convertToLineControllerForTrack(
+            EditorModelGuard modelGuard,
+            PhysicsAuthoringRuntime authoringRuntime,
+            String identity,
+            Object scene,
+            Object track,
+            Object model,
+            String startControllerGuid,
+            String endControllerGuid) {
+        return convertToLineControllerForTrack(
+                modelGuard,
+                authoringRuntime,
+                identity,
+                identity,
+                scene,
+                track,
+                model,
+                startControllerGuid,
+                endControllerGuid);
+    }
+
+    /**
+     * Converts two point Parameter Controllers on a specific animation track with explicit track subject.
+     *
+     * @param modelGuard active model guard
+     * @param authoringRuntime physics authoring runtime
+     * @param identity logical model identity
+     * @param trackGuid animation track GUID subject identifier
+     * @param scene host animation scene
+     * @param track host animation track
+     * @param model host model instance
+     * @param startControllerGuid start point controller GUID
+     * @param endControllerGuid end point controller GUID
+     * @return created line controller GUID
+     */
     String convertToLineControllerForTrack(
             EditorModelGuard modelGuard,
             PhysicsAuthoringRuntime authoringRuntime,
             String identity,
+            String trackGuid,
             Object scene,
             Object track,
             Object model,
@@ -598,10 +782,36 @@ interface ParameterControllerBridgeOperations extends AutoCloseable {
      * @param lineControllerGuid line controller GUID
      * @return two-element list of created single-point controller GUIDs
      */
+    default List<String> splitLineControllerForTrack(
+            EditorModelGuard modelGuard,
+            PhysicsAuthoringRuntime authoringRuntime,
+            String identity,
+            Object scene,
+            Object track,
+            Object model,
+            String lineControllerGuid) {
+        return splitLineControllerForTrack(
+                modelGuard, authoringRuntime, identity, identity, scene, track, model, lineControllerGuid);
+    }
+
+    /**
+     * Splits a line Parameter Controller on a specific animation track with explicit track subject.
+     *
+     * @param modelGuard active model guard
+     * @param authoringRuntime physics authoring runtime
+     * @param identity logical model identity
+     * @param trackGuid animation track GUID subject identifier
+     * @param scene host animation scene
+     * @param track host animation track
+     * @param model host model instance
+     * @param lineControllerGuid target line controller GUID
+     * @return resulting point controller GUIDs
+     */
     List<String> splitLineControllerForTrack(
             EditorModelGuard modelGuard,
             PhysicsAuthoringRuntime authoringRuntime,
             String identity,
+            String trackGuid,
             Object scene,
             Object track,
             Object model,
@@ -638,10 +848,36 @@ interface ParameterControllerBridgeOperations extends AutoCloseable {
      * @param lineControllerGuid line controller GUID
      * @return GUID of the replacement reversed line controller
      */
+    default String reverseLineControllerDirectionForTrack(
+            EditorModelGuard modelGuard,
+            PhysicsAuthoringRuntime authoringRuntime,
+            String identity,
+            Object scene,
+            Object track,
+            Object model,
+            String lineControllerGuid) {
+        return reverseLineControllerDirectionForTrack(
+                modelGuard, authoringRuntime, identity, identity, scene, track, model, lineControllerGuid);
+    }
+
+    /**
+     * Reverses the direction of a line Parameter Controller on a specific animation track with explicit track subject.
+     *
+     * @param modelGuard active model guard
+     * @param authoringRuntime physics authoring runtime
+     * @param identity logical model identity
+     * @param trackGuid animation track GUID subject identifier
+     * @param scene host animation scene
+     * @param track host animation track
+     * @param model host model instance
+     * @param lineControllerGuid target line controller GUID
+     * @return updated line controller GUID
+     */
     String reverseLineControllerDirectionForTrack(
             EditorModelGuard modelGuard,
             PhysicsAuthoringRuntime authoringRuntime,
             String identity,
+            String trackGuid,
             Object scene,
             Object track,
             Object model,
@@ -675,10 +911,35 @@ interface ParameterControllerBridgeOperations extends AutoCloseable {
      * @param model native model object
      * @param order requested calculation order updates
      */
+    default void setCalculationOrderForScene(
+            EditorModelGuard modelGuard,
+            PhysicsAuthoringRuntime authoringRuntime,
+            String identity,
+            Object scene,
+            Object model,
+            List<ParameterControllers.CalculationOrderUpdate> order) {
+        setCalculationOrderForScene(
+                modelGuard, authoringRuntime, identity, ScopeKind.ANIMATION_SCENE, identity, scene, model, order);
+    }
+
+    /**
+     * Updates the Parameter Controller calculation order for a specific animation scene with explicit scope.
+     *
+     * @param modelGuard active model guard
+     * @param authoringRuntime physics authoring runtime
+     * @param identity logical model identity
+     * @param scopeKind authoring scope kind
+     * @param subjectId scoped subject identifier
+     * @param scene host animation scene
+     * @param model host model instance
+     * @param order calculation-order updates
+     */
     void setCalculationOrderForScene(
             EditorModelGuard modelGuard,
             PhysicsAuthoringRuntime authoringRuntime,
             String identity,
+            ScopeKind scopeKind,
+            String subjectId,
             Object scene,
             Object model,
             List<ParameterControllers.CalculationOrderUpdate> order);

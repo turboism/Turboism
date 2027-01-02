@@ -4,6 +4,7 @@ import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.event.ParameterControllerLifecycleEvent.ScopeKind;
 import dev.turboism.sdk.cubism.model.ParameterControllerMarker;
 import dev.turboism.sdk.cubism.model.ParameterControllerPoint;
 import dev.turboism.sdk.cubism.model.ParameterControllers.CalculationOrderEntry;
@@ -17,12 +18,12 @@ import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
-/** Native Parameter Controller authoring and query b. */
+/** Native Parameter Controller authoring and query bridge. */
 public final class NativeParameterControllerBridge implements ParameterControllerBridgeOperations {
 
     private final ParameterControllerContext context;
-    private final ParameterControllerReadSupport readSupport;
-    private final ParameterControllerWriteDispatchSupport writeDispatchSupport;
+    private final ParameterControllerReadSupport reads;
+    private final ParameterControllerWriteDispatchSupport writes;
 
     /**
      * Creates a new native parameter controller bridge bound to the given resolver.
@@ -30,16 +31,15 @@ public final class NativeParameterControllerBridge implements ParameterControlle
      */
     public NativeParameterControllerBridge(VerifiedMemberResolver resolver) {
         this.context = new ParameterControllerContext(resolver);
-        final ParameterControllerHostSupport hostSupport = new ParameterControllerHostSupport(context);
-        final ParameterControllerBakeAndCacheOps bakeAndCacheOps = new ParameterControllerBakeAndCacheOps(hostSupport);
-        this.readSupport = new ParameterControllerReadSupport(hostSupport, bakeAndCacheOps);
-        final ParameterControllerPointOps pointOps = new ParameterControllerPointOps(hostSupport);
-        final ParameterControllerLineOps lineOps = new ParameterControllerLineOps(hostSupport);
-        final ParameterControllerCrudAndOrderOps crudAndOrderOps = new ParameterControllerCrudAndOrderOps(hostSupport);
-        final ParameterControllerWriteExecutor writeExecutor =
-                new ParameterControllerWriteExecutor(hostSupport, readSupport, pointOps, lineOps, crudAndOrderOps);
-        this.writeDispatchSupport = new ParameterControllerWriteDispatchSupport(
-                hostSupport, pointOps, lineOps, crudAndOrderOps, writeExecutor);
+        final var host = new ParameterControllerHostSupport(context);
+        this.reads = new ParameterControllerReadSupport(host, new ParameterControllerBakeAndCacheOps(host));
+        this.writes =
+                new ParameterControllerWriteDispatchSupport(host, reads, new ParameterControllerAuthoringOps(host));
+    }
+
+    @Override
+    public void bindLifecycleEvents(final ParameterControllerLifecycleEvents events) {
+        writes.bindLifecycleEvents(events);
     }
 
     GeneratedParameterControllerCallSites handles() {
@@ -53,27 +53,27 @@ public final class NativeParameterControllerBridge implements ParameterControlle
 
     @Override
     public boolean isParamCtrlSupportedTrack(Object track) {
-        return readSupport.isParamCtrlSupportedTrack(track);
+        return reads.isParamCtrlSupportedTrack(track);
     }
 
     @Override
     public List<ParameterControllerMarker> listControllers(Object src) {
-        return readSupport.listControllers(src);
+        return reads.listControllers(src);
     }
 
     @Override
     public List<ParameterControllerMarker> listControllersForTrack(Object track) {
-        return readSupport.listControllersForTrack(track);
+        return reads.listControllersForTrack(track);
     }
 
     @Override
     public List<ParameterControllerPoint> listPoints(Object src) {
-        return readSupport.listPoints(src);
+        return reads.listPoints(src);
     }
 
     @Override
     public List<ParameterControllerPoint> listPointsForTrack(Object track) {
-        return readSupport.listPointsForTrack(track);
+        return reads.listPointsForTrack(track);
     }
 
     @Override
@@ -84,7 +84,7 @@ public final class NativeParameterControllerBridge implements ParameterControlle
             String id,
             Object src,
             Object model) {
-        return readSupport.bake(guard, coord, rt, id, src, model);
+        return reads.bake(guard, coord, rt, id, src, model);
     }
 
     @Override
@@ -96,7 +96,7 @@ public final class NativeParameterControllerBridge implements ParameterControlle
             Object src,
             Object model,
             Collection<String> headGuids) {
-        return readSupport.bake(guard, coord, rt, id, src, model, headGuids);
+        return reads.bake(guard, coord, rt, id, src, model, headGuids);
     }
 
     @Override
@@ -107,7 +107,7 @@ public final class NativeParameterControllerBridge implements ParameterControlle
             String id,
             Object src,
             Object model) {
-        return readSupport.previewBake(guard, coord, rt, id, src, model);
+        return reads.previewBake(guard, coord, rt, id, src, model);
     }
 
     @Override
@@ -118,7 +118,7 @@ public final class NativeParameterControllerBridge implements ParameterControlle
             String id,
             Object scene,
             Object model) {
-        return readSupport.previewBakeForScene(guard, coord, rt, id, scene, model);
+        return reads.previewBakeForScene(guard, coord, rt, id, scene, model);
     }
 
     @Override
@@ -130,7 +130,7 @@ public final class NativeParameterControllerBridge implements ParameterControlle
             Object scene,
             Object model,
             Runnable onBaked) {
-        return readSupport.previewBakeForScene(guard, coord, rt, id, scene, model, onBaked);
+        return reads.previewBakeForScene(guard, coord, rt, id, scene, model, onBaked);
     }
 
     @Override
@@ -143,81 +143,87 @@ public final class NativeParameterControllerBridge implements ParameterControlle
             Object model,
             Collection<String> headGuids,
             Runnable onBaked) {
-        return readSupport.bakeForScene(guard, coord, rt, id, scene, model, headGuids, onBaked);
+        return reads.bakeForScene(guard, coord, rt, id, scene, model, headGuids, onBaked);
     }
 
     @Override
     public boolean hasPreviewCacheForFrame(Object src, int frame) {
-        return readSupport.hasPreviewCacheForFrame(src, frame);
+        return reads.hasPreviewCacheForFrame(src, frame);
     }
 
     @Override
     public boolean hasPreviewCacheForFrameForScene(Object scene, int frame) {
-        return readSupport.hasPreviewCacheForFrameForScene(scene, frame);
+        return reads.hasPreviewCacheForFrameForScene(scene, frame);
     }
 
     @Override
     public int countPreviewCachedFrames(Object src, int start, int end) {
-        return readSupport.countPreviewCachedFrames(src, start, end);
+        return reads.countPreviewCachedFrames(src, start, end);
     }
 
     @Override
     public int countPreviewCachedFramesForScene(Object scene, int start, int end) {
-        return readSupport.countPreviewCachedFramesForScene(scene, start, end);
+        return reads.countPreviewCachedFramesForScene(scene, start, end);
     }
 
     @Override
     public boolean refreshPreviewCache(EditorModelGuard guard, final String id, final Object src, final Object model) {
-        return readSupport.refreshPreviewCache(guard, id, src, model);
+        return reads.refreshPreviewCache(guard, id, src, model);
     }
 
     @Override
     public boolean refreshPreviewCacheForScene(
             EditorModelGuard guard, final String id, final Object scene, final Object model) {
-        return readSupport.refreshPreviewCacheForScene(guard, id, scene, model);
+        return reads.refreshPreviewCacheForScene(guard, id, scene, model);
     }
 
     @Override
     public void clearPreviewCache(EditorModelGuard guard, final String id, final Object src, final Object model) {
-        readSupport.clearPreviewCache(guard, id, src, model);
+        reads.clearPreviewCache(guard, id, src, model);
     }
 
     @Override
     public void clearPreviewCacheForScene(
             EditorModelGuard guard, final String id, final Object scene, final Object model) {
-        readSupport.clearPreviewCacheForScene(guard, id, scene, model);
+        reads.clearPreviewCacheForScene(guard, id, scene, model);
     }
 
     @Override
     public String exportJson(Object src) {
-        return readSupport.exportJson(src);
+        return reads.exportJson(src);
     }
 
     @Override
     public String exportJsonForTrack(Object track) {
-        return readSupport.exportJsonForTrack(track);
+        return reads.exportJsonForTrack(track);
     }
 
     @Override
     public List<CalculationOrderEntry> calculationOrder(Object src) {
-        return readSupport.calculationOrder(src);
+        return reads.calculationOrder(src);
     }
 
     @Override
     public List<CalculationOrderEntry> calculationOrderForScene(Object scene) {
-        return readSupport.calculationOrderForScene(scene);
+        return reads.calculationOrderForScene(scene);
     }
 
     @Override
     public String upsertPoint(
             EditorModelGuard guard, PhysicsAuthoringRuntime rt, String id, Object src, Object model, PointSpec spec) {
-        return writeDispatchSupport.upsertPoint(guard, rt, id, src, model, spec);
+        return writes.upsertPoint(guard, rt, id, src, model, spec);
     }
 
     @Override
     public String upsertPointForTrack(
-            EditorModelGuard guard, PhysicsAuthoringRuntime rt, String id, Object track, Object model, PointSpec spec) {
-        return writeDispatchSupport.upsertPointForTrack(guard, rt, id, track, model, spec);
+            EditorModelGuard guard,
+            PhysicsAuthoringRuntime rt,
+            String id,
+            String trackGuid,
+            Object track,
+            Object model,
+            PointSpec spec) {
+        return writes.upsertPointForTrack(guard, rt, id, trackGuid, track, model, spec);
     }
 
     @Override
@@ -229,7 +235,7 @@ public final class NativeParameterControllerBridge implements ParameterControlle
             Object model,
             String guid,
             PointPosition pos) {
-        writeDispatchSupport.movePoint(guard, rt, id, src, model, guid, pos);
+        writes.movePoint(guard, rt, id, src, model, guid, pos);
     }
 
     @Override
@@ -237,23 +243,30 @@ public final class NativeParameterControllerBridge implements ParameterControlle
             EditorModelGuard guard,
             PhysicsAuthoringRuntime rt,
             String id,
+            String trackGuid,
             Object track,
             Object model,
             String guid,
             PointPosition pos) {
-        writeDispatchSupport.movePointForTrack(guard, rt, id, track, model, guid, pos);
+        writes.movePointForTrack(guard, rt, id, trackGuid, track, model, guid, pos);
     }
 
     @Override
     public void removePoint(
             EditorModelGuard guard, PhysicsAuthoringRuntime rt, String id, Object src, Object model, String guid) {
-        writeDispatchSupport.removePoint(guard, rt, id, src, model, guid);
+        writes.removePoint(guard, rt, id, src, model, guid);
     }
 
     @Override
     public void removePointForTrack(
-            EditorModelGuard guard, PhysicsAuthoringRuntime rt, String id, Object track, Object model, String guid) {
-        writeDispatchSupport.removePointForTrack(guard, rt, id, track, model, guid);
+            EditorModelGuard guard,
+            PhysicsAuthoringRuntime rt,
+            String id,
+            String trackGuid,
+            Object track,
+            Object model,
+            String guid) {
+        writes.removePointForTrack(guard, rt, id, trackGuid, track, model, guid);
     }
 
     @Override
@@ -264,7 +277,7 @@ public final class NativeParameterControllerBridge implements ParameterControlle
             Object src,
             Object model,
             ControllerSpec spec) {
-        writeDispatchSupport.upsertController(guard, rt, id, src, model, spec);
+        writes.upsertController(guard, rt, id, src, model, spec);
     }
 
     @Override
@@ -272,17 +285,18 @@ public final class NativeParameterControllerBridge implements ParameterControlle
             EditorModelGuard guard,
             PhysicsAuthoringRuntime rt,
             String id,
+            String trackGuid,
             Object scene,
             Object track,
             Object model,
             ControllerSpec spec) {
-        writeDispatchSupport.upsertControllerForTrack(guard, rt, id, scene, track, model, spec);
+        writes.upsertControllerForTrack(guard, rt, id, trackGuid, scene, track, model, spec);
     }
 
     @Override
     public void removeController(
             EditorModelGuard guard, PhysicsAuthoringRuntime rt, String id, Object src, Object model, String markerId) {
-        writeDispatchSupport.removeController(guard, rt, id, src, model, markerId);
+        writes.removeController(guard, rt, id, src, model, markerId);
     }
 
     @Override
@@ -290,23 +304,30 @@ public final class NativeParameterControllerBridge implements ParameterControlle
             EditorModelGuard guard,
             PhysicsAuthoringRuntime rt,
             String id,
+            String trackGuid,
             Object scene,
             Object track,
             Object model,
             String markerId) {
-        writeDispatchSupport.removeControllerForTrack(guard, rt, id, scene, track, model, markerId);
+        writes.removeControllerForTrack(guard, rt, id, trackGuid, scene, track, model, markerId);
     }
 
     @Override
     public void importJson(
             EditorModelGuard guard, PhysicsAuthoringRuntime rt, String id, Object src, Object model, String json) {
-        writeDispatchSupport.importJson(guard, rt, id, src, model, json);
+        writes.importJson(guard, rt, id, src, model, json);
     }
 
     @Override
     public void importJsonForTrack(
-            EditorModelGuard guard, PhysicsAuthoringRuntime rt, String id, Object track, Object model, String json) {
-        writeDispatchSupport.importJsonForTrack(guard, rt, id, track, model, json);
+            EditorModelGuard guard,
+            PhysicsAuthoringRuntime rt,
+            String id,
+            String trackGuid,
+            Object track,
+            Object model,
+            String json) {
+        writes.importJsonForTrack(guard, rt, id, trackGuid, track, model, json);
     }
 
     @Override
@@ -318,7 +339,7 @@ public final class NativeParameterControllerBridge implements ParameterControlle
             Object model,
             String startGuid,
             String endGuid) {
-        return writeDispatchSupport.convertToLineController(guard, rt, id, src, model, startGuid, endGuid);
+        return writes.convertToLineController(guard, rt, id, src, model, startGuid, endGuid);
     }
 
     @Override
@@ -326,19 +347,20 @@ public final class NativeParameterControllerBridge implements ParameterControlle
             EditorModelGuard guard,
             PhysicsAuthoringRuntime rt,
             String id,
+            String trackGuid,
             Object scene,
             Object track,
             Object model,
             String startGuid,
             String endGuid) {
-        return writeDispatchSupport.convertToLineControllerForTrack(
-                guard, rt, id, scene, track, model, startGuid, endGuid);
+        return writes.convertToLineControllerForTrack(
+                guard, rt, id, trackGuid, scene, track, model, startGuid, endGuid);
     }
 
     @Override
     public List<String> splitLineController(
             EditorModelGuard guard, PhysicsAuthoringRuntime rt, String id, Object src, Object model, String lineGuid) {
-        return writeDispatchSupport.splitLineController(guard, rt, id, src, model, lineGuid);
+        return writes.splitLineController(guard, rt, id, src, model, lineGuid);
     }
 
     @Override
@@ -346,17 +368,18 @@ public final class NativeParameterControllerBridge implements ParameterControlle
             EditorModelGuard guard,
             PhysicsAuthoringRuntime rt,
             String id,
+            String trackGuid,
             Object scene,
             Object track,
             Object model,
             String lineGuid) {
-        return writeDispatchSupport.splitLineControllerForTrack(guard, rt, id, scene, track, model, lineGuid);
+        return writes.splitLineControllerForTrack(guard, rt, id, trackGuid, scene, track, model, lineGuid);
     }
 
     @Override
     public String reverseLineControllerDirection(
             EditorModelGuard guard, PhysicsAuthoringRuntime rt, String id, Object src, Object model, String lineGuid) {
-        return writeDispatchSupport.reverseLineControllerDirection(guard, rt, id, src, model, lineGuid);
+        return writes.reverseLineControllerDirection(guard, rt, id, src, model, lineGuid);
     }
 
     @Override
@@ -364,12 +387,12 @@ public final class NativeParameterControllerBridge implements ParameterControlle
             EditorModelGuard guard,
             PhysicsAuthoringRuntime rt,
             String id,
+            String trackGuid,
             Object scene,
             Object track,
             Object model,
             String lineGuid) {
-        return writeDispatchSupport.reverseLineControllerDirectionForTrack(
-                guard, rt, id, scene, track, model, lineGuid);
+        return writes.reverseLineControllerDirectionForTrack(guard, rt, id, trackGuid, scene, track, model, lineGuid);
     }
 
     @Override
@@ -380,7 +403,7 @@ public final class NativeParameterControllerBridge implements ParameterControlle
             Object src,
             Object model,
             List<CalculationOrderUpdate> order) {
-        writeDispatchSupport.setCalculationOrder(guard, rt, id, src, model, order);
+        writes.setCalculationOrder(guard, rt, id, src, model, order);
     }
 
     @Override
@@ -388,10 +411,12 @@ public final class NativeParameterControllerBridge implements ParameterControlle
             EditorModelGuard guard,
             PhysicsAuthoringRuntime rt,
             String id,
+            ScopeKind scopeKind,
+            String subjectId,
             Object scene,
             Object model,
             List<CalculationOrderUpdate> order) {
-        writeDispatchSupport.setCalculationOrderForScene(guard, rt, id, scene, model, order);
+        writes.setCalculationOrderForScene(guard, rt, id, scopeKind, subjectId, scene, model, order);
     }
 
     private static <T> T withBridge(
