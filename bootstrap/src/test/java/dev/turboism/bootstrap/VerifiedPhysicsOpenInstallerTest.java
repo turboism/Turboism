@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import dev.turboism.bootstrap.installer.VerifiedPhysicsOpenInstaller;
+import dev.turboism.bootstrap.installer.physics.VerifiedPhysicsOpenInstaller;
 import dev.turboism.mapping.verification.ArtifactJarSession;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;

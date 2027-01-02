@@ -5,7 +5,13 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator;
 import dev.turboism.adapter.cubism.optimization.modelupdate.ModelUpdateSkipBridge;
-import dev.turboism.bootstrap.installer.VerifiedModelUpdateSkipInstaller;
+import dev.turboism.bootstrap.installer.modelupdate.VerifiedModelUpdateSkipInstaller;
+import dev.turboism.bootstrap.policy.DeclarativeHookContributor;
+import dev.turboism.bootstrap.policy.DeclarativeHooks;
+import dev.turboism.bootstrap.policy.HookEnvironment;
+import dev.turboism.bootstrap.policy.NativeOptimizationPolicy;
+import dev.turboism.bootstrap.weave.AgentOptions;
+import dev.turboism.bootstrap.weave.InstallContext;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import java.lang.instrument.Instrumentation;

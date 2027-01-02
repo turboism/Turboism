@@ -4,7 +4,10 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.turboism.adapter.cubism.optimization.modelupdate.incremental.IncrementalUpdateBridge;
-import dev.turboism.bootstrap.installer.VerifiedIncrementalUpdateInstaller;
+import dev.turboism.bootstrap.installer.modelupdate.VerifiedIncrementalUpdateInstaller;
+import dev.turboism.bootstrap.policy.HookEnvironment;
+import dev.turboism.bootstrap.policy.NativeOptimizationPolicy;
+import dev.turboism.bootstrap.weave.AgentOptions;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import java.nio.file.Files;
