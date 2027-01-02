@@ -1835,6 +1835,12 @@
       "eventType": "dev.turboism.sdk.cubism.event.AnimationParameterGroupLifecycleEvent$BeforeVeto",
       "permissions": [ "turboism.cubism.model.intercept" ]
     }, {
+      "eventType": "dev.turboism.sdk.cubism.event.DeformerShapeLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.model.intercept" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.KeyformEditLifecycleEvent$BeforeVeto",
+      "permissions": [ "turboism.cubism.model.intercept" ]
+    }, {
       "eventType": "dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent$BeforeVeto",
       "permissions": [ "turboism.cubism.ow-viewer.intercept" ]
     }, {
@@ -2186,6 +2192,12 @@
       "permissions": [ "turboism.cubism.model.observe" ]
     }, {
       "eventType": "dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.DeformerShapeLifecycleEvent",
+      "permissions": [ "turboism.cubism.model.observe" ]
+    }, {
+      "eventType": "dev.turboism.sdk.cubism.event.KeyformEditLifecycleEvent",
       "permissions": [ "turboism.cubism.model.observe" ]
     }, {
       "eventType": "dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent",

@@ -1,6 +1,9 @@
 package dev.turboism.adapter.cubism.permission;
 
 import dev.turboism.sdk.cubism.event.CubismOperation;
+import dev.turboism.sdk.cubism.event.DeformerShapeLifecycleEvent;
+import dev.turboism.sdk.cubism.event.KeyformEditLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -263,40 +266,86 @@ class PermissionCheckedDeformer implements dev.turboism.sdk.cubism.model.Deforme
     @Override
     public void setOriginalShapeAutoRefresh(final boolean autoRefreshAvailable) {
         facade.requireModelWrite("deformer.setOriginalShapeAutoRefresh");
-        facade.runSemanticConfirmed(
+        final var events = facade.editorObjectLifecycle().deformerShapeEvents();
+        final var deformerId = delegate.id();
+        facade.runVetoGuardedSemanticConfirmed(
+                events,
                 CubismOperation.UPDATE_DEFORMER_PROPERTIES,
-                delegate.id().value(),
-                () -> delegate.setOriginalShapeAutoRefresh(autoRefreshAvailable));
+                deformerId.value(),
+                () -> events.runVoidLifecycle(
+                        deformerId,
+                        DeformerShapeLifecycleEvent.Operation.SET_ORIGINAL_SHAPE_AUTO_REFRESH,
+                        Optional.empty(),
+                        Optional.of(autoRefreshAvailable),
+                        () -> delegate.setOriginalShapeAutoRefresh(autoRefreshAvailable)));
     }
 
     @Override
     public void lockOriginalShapeAutoRefresh() {
         facade.requireModelWrite("deformer.lockOriginalShapeAutoRefresh");
-        facade.runSemanticConfirmed(
+        final var events = facade.editorObjectLifecycle().deformerShapeEvents();
+        final var deformerId = delegate.id();
+        facade.runVetoGuardedSemanticConfirmed(
+                events,
                 CubismOperation.UPDATE_DEFORMER_PROPERTIES,
-                delegate.id().value(),
-                delegate::lockOriginalShapeAutoRefresh);
+                deformerId.value(),
+                () -> events.runVoidLifecycle(
+                        deformerId,
+                        DeformerShapeLifecycleEvent.Operation.LOCK_ORIGINAL_SHAPE_AUTO_REFRESH,
+                        Optional.empty(),
+                        Optional.empty(),
+                        delegate::lockOriginalShapeAutoRefresh));
     }
 
     @Override
     public void restoreOriginalShape() {
         facade.requireModelWrite("deformer.restoreOriginalShape");
-        facade.runSemanticConfirmed(
-                CubismOperation.UPDATE_DEFORMER_PROPERTIES, delegate.id().value(), delegate::restoreOriginalShape);
+        final var events = facade.editorObjectLifecycle().deformerShapeEvents();
+        final var deformerId = delegate.id();
+        facade.runVetoGuardedSemanticConfirmed(
+                events,
+                CubismOperation.UPDATE_DEFORMER_PROPERTIES,
+                deformerId.value(),
+                () -> events.runVoidLifecycle(
+                        deformerId,
+                        DeformerShapeLifecycleEvent.Operation.RESTORE_ORIGINAL_SHAPE,
+                        Optional.empty(),
+                        Optional.empty(),
+                        delegate::restoreOriginalShape));
     }
 
     @Override
     public void updateOriginalShape() {
         facade.requireModelWrite("deformer.updateOriginalShape");
-        facade.runSemanticConfirmed(
-                CubismOperation.UPDATE_DEFORMER_PROPERTIES, delegate.id().value(), delegate::updateOriginalShape);
+        final var events = facade.editorObjectLifecycle().deformerShapeEvents();
+        final var deformerId = delegate.id();
+        facade.runVetoGuardedSemanticConfirmed(
+                events,
+                CubismOperation.UPDATE_DEFORMER_PROPERTIES,
+                deformerId.value(),
+                () -> events.runVoidLifecycle(
+                        deformerId,
+                        DeformerShapeLifecycleEvent.Operation.UPDATE_ORIGINAL_SHAPE,
+                        Optional.empty(),
+                        Optional.empty(),
+                        delegate::updateOriginalShape));
     }
 
     @Override
     public void deleteOriginalShape() {
         facade.requireModelWrite("deformer.deleteOriginalShape");
-        facade.runSemanticConfirmed(
-                CubismOperation.UPDATE_DEFORMER_PROPERTIES, delegate.id().value(), delegate::deleteOriginalShape);
+        final var events = facade.editorObjectLifecycle().deformerShapeEvents();
+        final var deformerId = delegate.id();
+        facade.runVetoGuardedSemanticConfirmed(
+                events,
+                CubismOperation.UPDATE_DEFORMER_PROPERTIES,
+                deformerId.value(),
+                () -> events.runVoidLifecycle(
+                        deformerId,
+                        DeformerShapeLifecycleEvent.Operation.DELETE_ORIGINAL_SHAPE,
+                        Optional.empty(),
+                        Optional.empty(),
+                        delegate::deleteOriginalShape));
     }
 
     @Override
@@ -363,8 +412,18 @@ final class PermissionCheckedWarpDeformer extends PermissionCheckedDeformer
     @Override
     public void replaceBezierGrid(BezierGrid grid) {
         facade.requireModelWrite(BEZIER_WRITE);
-        facade.runSemanticConfirmed(
-                CubismOperation.REPLACE_WARP_DEFORMER_GRID, warp.id().value(), () -> warp.replaceBezierGrid(grid));
+        final var events = facade.editorObjectLifecycle().deformerShapeEvents();
+        final var deformerId = warp.id();
+        facade.runVetoGuardedSemanticConfirmed(
+                events,
+                CubismOperation.REPLACE_WARP_DEFORMER_GRID,
+                deformerId.value(),
+                () -> events.runVoidLifecycle(
+                        deformerId,
+                        DeformerShapeLifecycleEvent.Operation.REPLACE_BEZIER_GRID,
+                        grid == null ? Optional.empty() : Optional.of(grid.level()),
+                        Optional.empty(),
+                        () -> warp.replaceBezierGrid(grid)));
     }
 
     @Override
@@ -391,11 +450,13 @@ final class PermissionCheckedWarpDeformer extends PermissionCheckedDeformer
             final List<dev.turboism.sdk.cubism.model.Point2> canvasControlPoints) {
         facade.requireModelWrite("warpDeformer.setCurrentKeyformCanvasPositions");
         final var input = List.copyOf(canvasControlPoints);
-        facade.runSemantic(
+        final var coordinator = facade.editorObjectLifecycle().deformer();
+        facade.runVetoGuardedSemanticConfirmed(
+                coordinator,
                 CubismOperation.SET_WARP_KEYFORM_POSITIONS_BATCH,
                 warp.id().value(),
-                warp::evaluationSnapshot,
-                () -> warp.setCurrentKeyformCanvasPositions(expected, input));
+                () -> coordinator.setCurrentKeyformCanvasPositions(
+                        warp, input, effective -> warp.setCurrentKeyformCanvasPositions(expected, effective)));
     }
 
     @Override
@@ -404,11 +465,19 @@ final class PermissionCheckedWarpDeformer extends PermissionCheckedDeformer
             final List<dev.turboism.sdk.cubism.model.WarpKeyformPositions> edits) {
         facade.requireModelWrite("warpDeformer.setOrdinaryKeyformPositions");
         final var input = List.copyOf(edits);
-        facade.runSemantic(
+        final var events = facade.editorObjectLifecycle().keyformEditEvents();
+        final String entityId = warp.id().value();
+        facade.runVetoGuardedSemanticConfirmed(
+                events,
                 CubismOperation.SET_WARP_KEYFORM_POSITIONS_BATCH,
-                warp.id().value(),
-                warp::authoringSnapshot,
-                () -> warp.setOrdinaryKeyformPositions(expected, input));
+                entityId,
+                () -> events.runVoidLifecycle(
+                        KeyformEditLifecycleEvent.EntityKind.WARP_DEFORMER,
+                        entityId,
+                        KeyformEditLifecycleEvent.Operation.SET_POSITIONS,
+                        Optional.empty(),
+                        input.size(),
+                        () -> warp.setOrdinaryKeyformPositions(expected, input)));
     }
 
     @Override
@@ -417,11 +486,19 @@ final class PermissionCheckedWarpDeformer extends PermissionCheckedDeformer
             final List<dev.turboism.sdk.cubism.model.WarpKeyformPositions> edits) {
         facade.requireModelWrite("warpDeformer.setOrdinaryKeyformCanvasPositions");
         final var input = List.copyOf(edits);
-        facade.runSemantic(
+        final var events = facade.editorObjectLifecycle().keyformEditEvents();
+        final String entityId = warp.id().value();
+        facade.runVetoGuardedSemanticConfirmed(
+                events,
                 CubismOperation.SET_WARP_KEYFORM_POSITIONS_BATCH,
-                warp.id().value(),
-                warp::authoringSnapshot,
-                () -> warp.setOrdinaryKeyformCanvasPositions(expected, input));
+                entityId,
+                () -> events.runVoidLifecycle(
+                        KeyformEditLifecycleEvent.EntityKind.WARP_DEFORMER,
+                        entityId,
+                        KeyformEditLifecycleEvent.Operation.SET_CANVAS_POSITIONS,
+                        Optional.empty(),
+                        input.size(),
+                        () -> warp.setOrdinaryKeyformCanvasPositions(expected, input)));
     }
 
     @Override
@@ -430,11 +507,19 @@ final class PermissionCheckedWarpDeformer extends PermissionCheckedDeformer
             final List<dev.turboism.sdk.cubism.model.WarpKeyformValues> edits) {
         facade.requireModelWrite("warpDeformer.setOrdinaryKeyformValues");
         final var input = List.copyOf(edits);
-        facade.runSemantic(
+        final var events = facade.editorObjectLifecycle().keyformEditEvents();
+        final String entityId = warp.id().value();
+        facade.runVetoGuardedSemanticConfirmed(
+                events,
                 CubismOperation.SET_WARP_KEYFORM_POSITIONS_BATCH,
-                warp.id().value(),
-                warp::authoringSnapshot,
-                () -> warp.setOrdinaryKeyformValues(expected, input));
+                entityId,
+                () -> events.runVoidLifecycle(
+                        KeyformEditLifecycleEvent.EntityKind.WARP_DEFORMER,
+                        entityId,
+                        KeyformEditLifecycleEvent.Operation.SET_VALUES,
+                        Optional.empty(),
+                        input.size(),
+                        () -> warp.setOrdinaryKeyformValues(expected, input)));
     }
 
     @Override
@@ -491,15 +576,35 @@ final class PermissionCheckedWarpDeformer extends PermissionCheckedDeformer
     @Override
     public void smartExpand() {
         facade.requireModelWrite("warpDeformer.smartExpand");
-        facade.runSemanticConfirmed(
-                CubismOperation.REPLACE_WARP_DEFORMER_GRID, warp.id().value(), warp::smartExpand);
+        final var events = facade.editorObjectLifecycle().deformerShapeEvents();
+        final var deformerId = warp.id();
+        facade.runVetoGuardedSemanticConfirmed(
+                events,
+                CubismOperation.REPLACE_WARP_DEFORMER_GRID,
+                deformerId.value(),
+                () -> events.runVoidLifecycle(
+                        deformerId,
+                        DeformerShapeLifecycleEvent.Operation.SMART_EXPAND,
+                        Optional.empty(),
+                        Optional.empty(),
+                        warp::smartExpand));
     }
 
     @Override
     public void reshape(final int editLevel) {
         facade.requireModelWrite("warpDeformer.reshape");
-        facade.runSemanticConfirmed(
-                CubismOperation.REPLACE_WARP_DEFORMER_GRID, warp.id().value(), () -> warp.reshape(editLevel));
+        final var events = facade.editorObjectLifecycle().deformerShapeEvents();
+        final var deformerId = warp.id();
+        facade.runVetoGuardedSemanticConfirmed(
+                events,
+                CubismOperation.REPLACE_WARP_DEFORMER_GRID,
+                deformerId.value(),
+                () -> events.runVoidLifecycle(
+                        deformerId,
+                        DeformerShapeLifecycleEvent.Operation.RESHAPE,
+                        Optional.of(editLevel),
+                        Optional.empty(),
+                        () -> warp.reshape(editLevel)));
     }
 
     @Override
@@ -595,11 +700,19 @@ final class PermissionCheckedRotationDeformer extends PermissionCheckedDeformer
             final List<dev.turboism.sdk.cubism.model.RotationKeyformForm> edits) {
         facade.requireModelWrite("rotationDeformer.setOrdinaryKeyformForms");
         final var input = List.copyOf(edits);
-        facade.runSemantic(
+        final var events = facade.editorObjectLifecycle().keyformEditEvents();
+        final String entityId = rotation.id().value();
+        facade.runVetoGuardedSemanticConfirmed(
+                events,
                 CubismOperation.SET_ROTATION_KEYFORM_FORMS_BATCH,
-                rotation.id().value(),
-                rotation::authoringSnapshot,
-                () -> rotation.setOrdinaryKeyformForms(expected, input));
+                entityId,
+                () -> events.runVoidLifecycle(
+                        KeyformEditLifecycleEvent.EntityKind.ROTATION_DEFORMER,
+                        entityId,
+                        KeyformEditLifecycleEvent.Operation.SET_FORMS,
+                        Optional.empty(),
+                        input.size(),
+                        () -> rotation.setOrdinaryKeyformForms(expected, input)));
     }
 
     @Override
@@ -608,11 +721,19 @@ final class PermissionCheckedRotationDeformer extends PermissionCheckedDeformer
             final List<dev.turboism.sdk.cubism.model.RotationKeyformValues> edits) {
         facade.requireModelWrite("rotationDeformer.setOrdinaryKeyformValues");
         final var input = List.copyOf(edits);
-        facade.runSemantic(
+        final var events = facade.editorObjectLifecycle().keyformEditEvents();
+        final String entityId = rotation.id().value();
+        facade.runVetoGuardedSemanticConfirmed(
+                events,
                 CubismOperation.SET_ROTATION_KEYFORM_FORMS_BATCH,
-                rotation.id().value(),
-                rotation::authoringSnapshot,
-                () -> rotation.setOrdinaryKeyformValues(expected, input));
+                entityId,
+                () -> events.runVoidLifecycle(
+                        KeyformEditLifecycleEvent.EntityKind.ROTATION_DEFORMER,
+                        entityId,
+                        KeyformEditLifecycleEvent.Operation.SET_VALUES,
+                        Optional.empty(),
+                        input.size(),
+                        () -> rotation.setOrdinaryKeyformValues(expected, input)));
     }
 
     @Override
@@ -637,9 +758,20 @@ final class PermissionCheckedRotationDeformer extends PermissionCheckedDeformer
             final dev.turboism.sdk.cubism.id.ParameterId parameterId,
             final float maxAngle) {
         facade.requireModelWrite("rotationDeformer.addRotationParameter");
-        return facade.runSemanticWithOutcome(
+        final var events = facade.editorObjectLifecycle().parameterStructureEvents();
+        final String deformerId = rotation.id().value();
+        final List<dev.turboism.sdk.cubism.id.ParameterId> ids = parameterId == null ? List.of() : List.of(parameterId);
+        return facade.runVetoGuardedSemantic(
+                events,
                 CubismOperation.MANAGE_DEFORMERS,
-                rotation.id().value(),
-                () -> rotation.addRotationParameter(parameterName, parameterId, maxAngle));
+                deformerId,
+                () -> events.runVetoedLifecycle(
+                        ParameterStructureLifecycleEvent.Operation.ADD_ROTATION_PARAMETER,
+                        deformerId,
+                        ids,
+                        Optional.empty(),
+                        Optional.ofNullable(parameterName),
+                        "addRotationParameter",
+                        () -> rotation.addRotationParameter(parameterName, parameterId, maxAngle)));
     }
 }

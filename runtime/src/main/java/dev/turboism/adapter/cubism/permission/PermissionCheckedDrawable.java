@@ -1,6 +1,8 @@
 package dev.turboism.adapter.cubism.permission;
 
+import dev.turboism.adapter.cubism.lifecycle.KeyformEditLifecycleEvents;
 import dev.turboism.sdk.cubism.event.CubismOperation;
+import dev.turboism.sdk.cubism.event.KeyformEditLifecycleEvent;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -398,11 +400,19 @@ final class PermissionCheckedDrawable implements dev.turboism.sdk.cubism.model.D
             public void setPositions(final List<dev.turboism.sdk.cubism.model.Point2> positions) {
                 facade.requireModelWrite("artMesh.keyform.setPositions");
                 final var input = List.copyOf(positions);
-                facade.runSemantic(
+                final var events = facade.editorObjectLifecycle().keyformEditEvents();
+                final String entityId = delegate.id().value();
+                facade.runVetoGuardedSemanticConfirmed(
+                        events,
                         CubismOperation.SET_DRAWABLE_KEYFORM_POSITIONS,
-                        delegate.id().value() + ":" + target.snapshot().formGuid(),
-                        target::snapshot,
-                        () -> target.setPositions(input));
+                        entityId + ":" + target.snapshot().formGuid(),
+                        () -> events.runVoidLifecycle(
+                                KeyformEditLifecycleEvent.EntityKind.ART_MESH,
+                                entityId,
+                                KeyformEditLifecycleEvent.Operation.SET_POSITIONS,
+                                KeyformEditLifecycleEvents.summarizeCoordinates(coordinates),
+                                1,
+                                () -> target.setPositions(input)));
             }
 
             @Override
@@ -411,11 +421,19 @@ final class PermissionCheckedDrawable implements dev.turboism.sdk.cubism.model.D
                 if (drawOrder < 0 || drawOrder > 1000) {
                     throw new IllegalArgumentException("keyform draw order must be between 0 and 1000");
                 }
-                facade.runSemantic(
+                final var events = facade.editorObjectLifecycle().keyformEditEvents();
+                final String entityId = delegate.id().value();
+                facade.runVetoGuardedSemanticConfirmed(
+                        events,
                         CubismOperation.SET_DRAWABLE_KEYFORM_DRAW_ORDER,
-                        delegate.id().value() + ":" + target.snapshot().formGuid(),
-                        target::snapshot,
-                        () -> target.setDrawOrder(drawOrder));
+                        entityId + ":" + target.snapshot().formGuid(),
+                        () -> events.runVoidLifecycle(
+                                KeyformEditLifecycleEvent.EntityKind.ART_MESH,
+                                entityId,
+                                KeyformEditLifecycleEvent.Operation.SET_DRAW_ORDER,
+                                KeyformEditLifecycleEvents.summarizeCoordinates(coordinates),
+                                1,
+                                () -> target.setDrawOrder(drawOrder)));
             }
 
             @Override
@@ -424,33 +442,57 @@ final class PermissionCheckedDrawable implements dev.turboism.sdk.cubism.model.D
                 if (!Float.isFinite(opacity) || opacity < 0f || opacity > 1f) {
                     throw new IllegalArgumentException("ordinary opacity outside 0..1");
                 }
-                facade.runSemantic(
+                final var events = facade.editorObjectLifecycle().keyformEditEvents();
+                final String entityId = delegate.id().value();
+                facade.runVetoGuardedSemanticConfirmed(
+                        events,
                         CubismOperation.SET_DRAWABLE_KEYFORMS_BATCH,
-                        delegate.id().value() + ":" + target.snapshot().formGuid(),
-                        target::snapshot,
-                        () -> target.setOpacity(opacity));
+                        entityId + ":" + target.snapshot().formGuid(),
+                        () -> events.runVoidLifecycle(
+                                KeyformEditLifecycleEvent.EntityKind.ART_MESH,
+                                entityId,
+                                KeyformEditLifecycleEvent.Operation.SET_OPACITY,
+                                KeyformEditLifecycleEvents.summarizeCoordinates(coordinates),
+                                1,
+                                () -> target.setOpacity(opacity)));
             }
 
             @Override
             public void setMultiplyColor(final dev.turboism.sdk.cubism.model.Color color) {
                 facade.requireModelWrite("artMesh.keyform.setMultiplyColor");
                 Objects.requireNonNull(color, "color");
-                facade.runSemantic(
+                final var events = facade.editorObjectLifecycle().keyformEditEvents();
+                final String entityId = delegate.id().value();
+                facade.runVetoGuardedSemanticConfirmed(
+                        events,
                         CubismOperation.SET_DRAWABLE_KEYFORMS_BATCH,
-                        delegate.id().value() + ":" + target.snapshot().formGuid(),
-                        target::snapshot,
-                        () -> target.setMultiplyColor(color));
+                        entityId + ":" + target.snapshot().formGuid(),
+                        () -> events.runVoidLifecycle(
+                                KeyformEditLifecycleEvent.EntityKind.ART_MESH,
+                                entityId,
+                                KeyformEditLifecycleEvent.Operation.SET_MULTIPLY_COLOR,
+                                KeyformEditLifecycleEvents.summarizeCoordinates(coordinates),
+                                1,
+                                () -> target.setMultiplyColor(color)));
             }
 
             @Override
             public void setScreenColor(final dev.turboism.sdk.cubism.model.Color color) {
                 facade.requireModelWrite("artMesh.keyform.setScreenColor");
                 Objects.requireNonNull(color, "color");
-                facade.runSemantic(
+                final var events = facade.editorObjectLifecycle().keyformEditEvents();
+                final String entityId = delegate.id().value();
+                facade.runVetoGuardedSemanticConfirmed(
+                        events,
                         CubismOperation.SET_DRAWABLE_KEYFORMS_BATCH,
-                        delegate.id().value() + ":" + target.snapshot().formGuid(),
-                        target::snapshot,
-                        () -> target.setScreenColor(color));
+                        entityId + ":" + target.snapshot().formGuid(),
+                        () -> events.runVoidLifecycle(
+                                KeyformEditLifecycleEvent.EntityKind.ART_MESH,
+                                entityId,
+                                KeyformEditLifecycleEvent.Operation.SET_SCREEN_COLOR,
+                                KeyformEditLifecycleEvents.summarizeCoordinates(coordinates),
+                                1,
+                                () -> target.setScreenColor(color)));
             }
         };
     }
@@ -461,11 +503,19 @@ final class PermissionCheckedDrawable implements dev.turboism.sdk.cubism.model.D
             final List<dev.turboism.sdk.cubism.model.ArtMeshKeyformPositions> edits) {
         facade.requireModelWrite("artMesh.setOrdinaryKeyformPositions");
         final var input = List.copyOf(edits);
-        facade.runSemantic(
+        final var events = facade.editorObjectLifecycle().keyformEditEvents();
+        final String entityId = delegate.id().value();
+        facade.runVetoGuardedSemanticConfirmed(
+                events,
                 CubismOperation.SET_DRAWABLE_KEYFORM_POSITIONS_BATCH,
-                delegate.id().value(),
-                delegate::authoringSnapshot,
-                () -> delegate.setOrdinaryKeyformPositions(expected, input));
+                entityId,
+                () -> events.runVoidLifecycle(
+                        KeyformEditLifecycleEvent.EntityKind.ART_MESH,
+                        entityId,
+                        KeyformEditLifecycleEvent.Operation.SET_POSITIONS,
+                        Optional.empty(),
+                        input.size(),
+                        () -> delegate.setOrdinaryKeyformPositions(expected, input)));
     }
 
     @Override
@@ -474,11 +524,19 @@ final class PermissionCheckedDrawable implements dev.turboism.sdk.cubism.model.D
             final List<dev.turboism.sdk.cubism.model.ArtMeshKeyformDrawOrder> edits) {
         facade.requireModelWrite("artMesh.setOrdinaryKeyformDrawOrders");
         final var input = List.copyOf(edits);
-        facade.runSemantic(
+        final var events = facade.editorObjectLifecycle().keyformEditEvents();
+        final String entityId = delegate.id().value();
+        facade.runVetoGuardedSemanticConfirmed(
+                events,
                 CubismOperation.SET_DRAWABLE_KEYFORM_DRAW_ORDERS_BATCH,
-                delegate.id().value(),
-                delegate::authoringSnapshot,
-                () -> delegate.setOrdinaryKeyformDrawOrders(expected, input));
+                entityId,
+                () -> events.runVoidLifecycle(
+                        KeyformEditLifecycleEvent.EntityKind.ART_MESH,
+                        entityId,
+                        KeyformEditLifecycleEvent.Operation.SET_DRAW_ORDER,
+                        Optional.empty(),
+                        input.size(),
+                        () -> delegate.setOrdinaryKeyformDrawOrders(expected, input)));
     }
 
     @Override
@@ -489,11 +547,19 @@ final class PermissionCheckedDrawable implements dev.turboism.sdk.cubism.model.D
         facade.requireModelWrite("artMesh.setOrdinaryKeyforms");
         final var input = List.copyOf(positions);
         final var orders = List.copyOf(drawOrders);
-        facade.runSemantic(
+        final var events = facade.editorObjectLifecycle().keyformEditEvents();
+        final String entityId = delegate.id().value();
+        facade.runVetoGuardedSemanticConfirmed(
+                events,
                 CubismOperation.SET_DRAWABLE_KEYFORMS_BATCH,
-                delegate.id().value(),
-                delegate::authoringSnapshot,
-                () -> delegate.setOrdinaryKeyforms(expected, input, orders));
+                entityId,
+                () -> events.runVoidLifecycle(
+                        KeyformEditLifecycleEvent.EntityKind.ART_MESH,
+                        entityId,
+                        KeyformEditLifecycleEvent.Operation.SET_KEYFORMS,
+                        Optional.empty(),
+                        input.size() + orders.size(),
+                        () -> delegate.setOrdinaryKeyforms(expected, input, orders)));
     }
 
     @Override
@@ -502,11 +568,19 @@ final class PermissionCheckedDrawable implements dev.turboism.sdk.cubism.model.D
             final List<dev.turboism.sdk.cubism.model.ArtMeshKeyformValues> edits) {
         facade.requireModelWrite("artMesh.setOrdinaryKeyformValues");
         final var input = List.copyOf(edits);
-        facade.runSemantic(
+        final var events = facade.editorObjectLifecycle().keyformEditEvents();
+        final String entityId = delegate.id().value();
+        facade.runVetoGuardedSemanticConfirmed(
+                events,
                 CubismOperation.SET_DRAWABLE_KEYFORMS_BATCH,
-                delegate.id().value(),
-                delegate::authoringSnapshot,
-                () -> delegate.setOrdinaryKeyformValues(expected, input));
+                entityId,
+                () -> events.runVoidLifecycle(
+                        KeyformEditLifecycleEvent.EntityKind.ART_MESH,
+                        entityId,
+                        KeyformEditLifecycleEvent.Operation.SET_VALUES,
+                        Optional.empty(),
+                        input.size(),
+                        () -> delegate.setOrdinaryKeyformValues(expected, input)));
     }
 
     @Override

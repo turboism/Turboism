@@ -1058,6 +1058,54 @@
     "method": "event",
     "readOnly": true
   }, {
+    "owner": "dev/turboism/sdk/cubism/event/DeformerShapeLifecycleEvent",
+    "method": "autoRefreshAvailable",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/DeformerShapeLifecycleEvent",
+    "method": "deformerId",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/DeformerShapeLifecycleEvent",
+    "method": "editLevel",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/DeformerShapeLifecycleEvent",
+    "method": "operation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/DeformerShapeLifecycleEvent$BeforeVeto",
+    "method": "autoRefreshAvailable",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/DeformerShapeLifecycleEvent$BeforeVeto",
+    "method": "cancellationReason",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/DeformerShapeLifecycleEvent$BeforeVeto",
+    "method": "deformerId",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/DeformerShapeLifecycleEvent$BeforeVeto",
+    "method": "editLevel",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/DeformerShapeLifecycleEvent$BeforeVeto",
+    "method": "isCancelled",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/DeformerShapeLifecycleEvent$BeforeVeto",
+    "method": "openCallback",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/DeformerShapeLifecycleEvent$BeforeVeto",
+    "method": "operation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/DeformerShapeLifecycleEvent$BeforeVeto$Callback",
+    "method": "event",
+    "readOnly": true
+  }, {
     "owner": "dev/turboism/sdk/cubism/event/DeformerVisibilityEvent",
     "method": "deformer",
     "readOnly": true
@@ -1371,6 +1419,62 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/event/HistoryLifecycleEvent$BeforeVeto$Callback",
+    "method": "event",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/KeyformEditLifecycleEvent",
+    "method": "coordinateSummary",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/KeyformEditLifecycleEvent",
+    "method": "editCount",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/KeyformEditLifecycleEvent",
+    "method": "entityId",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/KeyformEditLifecycleEvent",
+    "method": "entityKind",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/KeyformEditLifecycleEvent",
+    "method": "operation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/KeyformEditLifecycleEvent$BeforeVeto",
+    "method": "cancellationReason",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/KeyformEditLifecycleEvent$BeforeVeto",
+    "method": "coordinateSummary",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/KeyformEditLifecycleEvent$BeforeVeto",
+    "method": "editCount",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/KeyformEditLifecycleEvent$BeforeVeto",
+    "method": "entityId",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/KeyformEditLifecycleEvent$BeforeVeto",
+    "method": "entityKind",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/KeyformEditLifecycleEvent$BeforeVeto",
+    "method": "isCancelled",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/KeyformEditLifecycleEvent$BeforeVeto",
+    "method": "openCallback",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/KeyformEditLifecycleEvent$BeforeVeto",
+    "method": "operation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/KeyformEditLifecycleEvent$BeforeVeto$Callback",
     "method": "event",
     "readOnly": true
   }, {

@@ -17,6 +17,7 @@ import dev.turboism.sdk.cubism.event.CubismActivityChangedEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
 import dev.turboism.sdk.cubism.event.DeformerLockEvent;
 import dev.turboism.sdk.cubism.event.DeformerOpacityEvent;
+import dev.turboism.sdk.cubism.event.DeformerShapeLifecycleEvent;
 import dev.turboism.sdk.cubism.event.DeformerVisibilityEvent;
 import dev.turboism.sdk.cubism.event.DrawableGeometryEvent;
 import dev.turboism.sdk.cubism.event.DrawableLockEvent;
@@ -29,6 +30,7 @@ import dev.turboism.sdk.cubism.event.EditorStartupEvent;
 import dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
+import dev.turboism.sdk.cubism.event.KeyformEditLifecycleEvent;
 import dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent;
 import dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
@@ -137,6 +139,8 @@ public final class RuntimeEventContractCatalog {
             AnimationParameterGroupLifecycleEvent.class,
             ShapeCopyPasteLifecycleEvent.class,
             ParameterStructureLifecycleEvent.class,
+            DeformerShapeLifecycleEvent.class,
+            KeyformEditLifecycleEvent.class,
             OwViewerLifecycleEvent.class,
             DocumentArchiveLifecycleEvent.class,
             WorkspaceLifecycleEvent.class,
@@ -209,6 +213,8 @@ public final class RuntimeEventContractCatalog {
             AnimationParameterGroupLifecycleEvent.class,
             ShapeCopyPasteLifecycleEvent.class,
             ParameterStructureLifecycleEvent.class,
+            DeformerShapeLifecycleEvent.class,
+            KeyformEditLifecycleEvent.class,
             OwViewerLifecycleEvent.class,
             CubismActivityChangedEvent.class,
             ProjectWorkTimeChangedEvent.class,

@@ -22,6 +22,7 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
     public static final String NAME_OPERATION_ID = "cubism.model.part.set-name";
 
     private final LifecycleRegistrationSupport<PluginHooks> registrations;
+    private final KeyformEditLifecycleEvents keyformEditEvents = new KeyformEditLifecycleEvents();
     private final LifecycleReentrancyGuard opacityGuard =
             new LifecycleReentrancyGuard("Recursive Cubism Part opacity lifecycle is not allowed.");
     private final LifecycleReentrancyGuard nameGuard =
@@ -55,6 +56,12 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
      */
     public void attachEventBroker(final RuntimeEventBroker broker) {
         registrations.attachEventBroker(broker);
+        keyformEditEvents.attachEventBroker(broker);
+    }
+
+    /** @return the publisher for Part ordinary keyform edit lifecycle events. */
+    public KeyformEditLifecycleEvents keyformEditEvents() {
+        return keyformEditEvents;
     }
 
     /** {@return whether any legacy plugin hooks are currently registered} */

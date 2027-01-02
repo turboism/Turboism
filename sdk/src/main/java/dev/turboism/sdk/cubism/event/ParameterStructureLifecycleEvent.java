@@ -98,7 +98,9 @@ public sealed interface ParameterStructureLifecycleEvent extends TurboismEvent
         /** Renaming an existing parameter group (folder). */
         RENAME_GROUP,
         /** Moving a parameter into a target parameter group or index. */
-        MOVE_PARAMETER
+        MOVE_PARAMETER,
+        /** Adding a new rotation parameter bound to a Rotation Deformer. */
+        ADD_ROTATION_PARAMETER
     }
 
     /**

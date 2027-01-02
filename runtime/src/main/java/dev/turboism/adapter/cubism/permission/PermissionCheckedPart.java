@@ -1,6 +1,8 @@
 package dev.turboism.adapter.cubism.permission;
 
+import dev.turboism.adapter.cubism.lifecycle.KeyformEditLifecycleEvents;
 import dev.turboism.sdk.cubism.event.CubismOperation;
+import dev.turboism.sdk.cubism.event.KeyformEditLifecycleEvent;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -391,43 +393,75 @@ final class PermissionCheckedPart implements dev.turboism.sdk.cubism.model.Part 
             @Override
             public void setOpacity(final float opacity) {
                 facade.requireModelWrite("part.ordinaryKeyform.setOpacity");
-                facade.runSemantic(
+                final var events = facade.partLifecycle().keyformEditEvents();
+                final String entityId = delegate.id().value();
+                facade.runVetoGuardedSemanticConfirmed(
+                        events,
                         CubismOperation.UPDATE_PART_COMPOSITING,
-                        delegate.id().value(),
-                        delegate::authoringSnapshot,
-                        () -> target.setOpacity(opacity));
+                        entityId,
+                        () -> events.runVoidLifecycle(
+                                KeyformEditLifecycleEvent.EntityKind.PART,
+                                entityId,
+                                KeyformEditLifecycleEvent.Operation.SET_OPACITY,
+                                KeyformEditLifecycleEvents.summarizeCoordinates(coordinates),
+                                1,
+                                () -> target.setOpacity(opacity)));
             }
 
             @Override
             public void setDrawOrder(final int drawOrder) {
                 facade.requireModelWrite("part.ordinaryKeyform.setDrawOrder");
-                facade.runSemantic(
+                final var events = facade.partLifecycle().keyformEditEvents();
+                final String entityId = delegate.id().value();
+                facade.runVetoGuardedSemanticConfirmed(
+                        events,
                         CubismOperation.UPDATE_PART_COMPOSITING,
-                        delegate.id().value(),
-                        delegate::authoringSnapshot,
-                        () -> target.setDrawOrder(drawOrder));
+                        entityId,
+                        () -> events.runVoidLifecycle(
+                                KeyformEditLifecycleEvent.EntityKind.PART,
+                                entityId,
+                                KeyformEditLifecycleEvent.Operation.SET_DRAW_ORDER,
+                                KeyformEditLifecycleEvents.summarizeCoordinates(coordinates),
+                                1,
+                                () -> target.setDrawOrder(drawOrder)));
             }
 
             @Override
             public void setMultiplyColor(final dev.turboism.sdk.cubism.model.Color color) {
                 facade.requireModelWrite("part.ordinaryKeyform.setMultiplyColor");
                 final dev.turboism.sdk.cubism.model.Color checked = Objects.requireNonNull(color, "color");
-                facade.runSemantic(
+                final var events = facade.partLifecycle().keyformEditEvents();
+                final String entityId = delegate.id().value();
+                facade.runVetoGuardedSemanticConfirmed(
+                        events,
                         CubismOperation.UPDATE_PART_COMPOSITING,
-                        delegate.id().value(),
-                        delegate::authoringSnapshot,
-                        () -> target.setMultiplyColor(checked));
+                        entityId,
+                        () -> events.runVoidLifecycle(
+                                KeyformEditLifecycleEvent.EntityKind.PART,
+                                entityId,
+                                KeyformEditLifecycleEvent.Operation.SET_MULTIPLY_COLOR,
+                                KeyformEditLifecycleEvents.summarizeCoordinates(coordinates),
+                                1,
+                                () -> target.setMultiplyColor(checked)));
             }
 
             @Override
             public void setScreenColor(final dev.turboism.sdk.cubism.model.Color color) {
                 facade.requireModelWrite("part.ordinaryKeyform.setScreenColor");
                 final dev.turboism.sdk.cubism.model.Color checked = Objects.requireNonNull(color, "color");
-                facade.runSemantic(
+                final var events = facade.partLifecycle().keyformEditEvents();
+                final String entityId = delegate.id().value();
+                facade.runVetoGuardedSemanticConfirmed(
+                        events,
                         CubismOperation.UPDATE_PART_COMPOSITING,
-                        delegate.id().value(),
-                        delegate::authoringSnapshot,
-                        () -> target.setScreenColor(checked));
+                        entityId,
+                        () -> events.runVoidLifecycle(
+                                KeyformEditLifecycleEvent.EntityKind.PART,
+                                entityId,
+                                KeyformEditLifecycleEvent.Operation.SET_SCREEN_COLOR,
+                                KeyformEditLifecycleEvents.summarizeCoordinates(coordinates),
+                                1,
+                                () -> target.setScreenColor(checked)));
             }
         };
     }
@@ -438,10 +472,18 @@ final class PermissionCheckedPart implements dev.turboism.sdk.cubism.model.Part 
             final List<dev.turboism.sdk.cubism.model.PartKeyformValues> edits) {
         facade.requireModelWrite("part.setOrdinaryKeyformValues");
         final var input = List.copyOf(edits);
-        facade.runSemantic(
+        final var events = facade.partLifecycle().keyformEditEvents();
+        final String entityId = delegate.id().value();
+        facade.runVetoGuardedSemanticConfirmed(
+                events,
                 CubismOperation.UPDATE_PART_COMPOSITING,
-                delegate.id().value(),
-                delegate::authoringSnapshot,
-                () -> delegate.setOrdinaryKeyformValues(expected, input));
+                entityId,
+                () -> events.runVoidLifecycle(
+                        KeyformEditLifecycleEvent.EntityKind.PART,
+                        entityId,
+                        KeyformEditLifecycleEvent.Operation.SET_VALUES,
+                        Optional.empty(),
+                        input.size(),
+                        () -> delegate.setOrdinaryKeyformValues(expected, input)));
     }
 }
