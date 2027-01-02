@@ -185,6 +185,9 @@ public abstract class CheckModuleBoundariesTask extends AbstractBoundaryCheckTas
         PermissionConvergenceRatchetEvaluator.evaluate(
                         rootPath, ratchetsConfig.permissionConvergence(), enforceExactEntries)
                 .forEach(state::reject);
+        InheritanceDepthRatchetEvaluator.evaluateAll(
+                        rootPath, ratchetsConfig.inheritanceDepthRatchets(), enforceExactEntries)
+                .forEach(state::reject);
         Path runtimeDevDir = new File(rootDir, "runtime/src/main/java/dev/turboism").toPath();
         SourceRatchetEvaluator.evaluateRuntimeTopPackageRatchets(
                         runtimeDevDir, defaultMaxFileLines, ratchetsConfig.runtimeTopPackages(), enforceExactEntries)

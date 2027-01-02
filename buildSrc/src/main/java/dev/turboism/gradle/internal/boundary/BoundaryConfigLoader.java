@@ -8,6 +8,7 @@ import static dev.turboism.gradle.internal.boundary.BoundaryJsonSchema.parseNest
 import static dev.turboism.gradle.internal.boundary.BoundaryJsonSchema.parsePackageCycleBaselines;
 import static dev.turboism.gradle.internal.boundary.BoundaryJsonSchema.parsePackageEdgeRatchets;
 import static dev.turboism.gradle.internal.boundary.BoundaryJsonSchema.parsePluginLineRatchetMap;
+import static dev.turboism.gradle.internal.boundary.BoundaryJsonSchema.parsePositiveIntMap;
 import static dev.turboism.gradle.internal.boundary.BoundaryJsonSchema.parseScope;
 import static dev.turboism.gradle.internal.boundary.BoundaryJsonSchema.parseStringToStringSetMap;
 import static dev.turboism.gradle.internal.boundary.BoundaryJsonSchema.parseSubPackageRules;
@@ -83,6 +84,7 @@ public final class BoundaryConfigLoader {
                 "packageCycleBaselines",
                 "packageEdgeRatchets",
                 "permissionConvergence",
+                "inheritanceDepthRatchets",
                 "deployablePlugins",
                 "sharedPluginLibraries");
         for (String key : requiredKeys) {
@@ -245,6 +247,57 @@ public final class BoundaryConfigLoader {
                     requireNonNegativeInt(pc, "maxExplicitDomainBranches", pcSource));
         }
 
+        List<InheritanceDepthRatchetEvaluator.InheritanceDepthRatchet> inheritanceDepthRatchets = new ArrayList<>();
+        if (root.containsKey("inheritanceDepthRatchets")) {
+            Set<String> seenInheritanceIds = new LinkedHashSet<>();
+            List<Object> rawInheritanceRatchets = requireList(root, "inheritanceDepthRatchets", source);
+            for (int index = 0; index < rawInheritanceRatchets.size(); index++) {
+                String entrySource = source + ".inheritanceDepthRatchets[" + index + "]";
+                Map<String, Object> entry = requireObject(rawInheritanceRatchets.get(index), entrySource);
+                requireAllowedKeys(
+                        entry,
+                        Set.of(
+                                "id",
+                                "label",
+                                "directory",
+                                "maxDepth",
+                                "allowedPolymorphicRoots",
+                                "legacyMaxDepthByLeaf",
+                                "guidance"),
+                        entrySource);
+                String id = requireNonBlankString(entry, "id", entrySource);
+                if (!seenInheritanceIds.add(id)) {
+                    throw new GradleException(entrySource + ": duplicate inheritanceDepthRatchet id '" + id + "'");
+                }
+                String label = requireNonBlankString(entry, "label", entrySource);
+                String directory = requireNonBlankString(entry, "directory", entrySource);
+                int maxDepth = requirePositiveInt(entry, "maxDepth", entrySource);
+                Set<String> allowedPolymorphicRoots = entry.containsKey("allowedPolymorphicRoots")
+                        ? requireUniqueStringSet(entry, "allowedPolymorphicRoots", entrySource)
+                        : Set.of();
+                Map<String, Integer> legacyMaxDepthByLeaf = entry.containsKey("legacyMaxDepthByLeaf")
+                        ? parsePositiveIntMap(
+                                requireMap(entry, "legacyMaxDepthByLeaf", entrySource),
+                                entrySource + ".legacyMaxDepthByLeaf")
+                        : Map.of();
+                for (Map.Entry<String, Integer> legacy : legacyMaxDepthByLeaf.entrySet()) {
+                    if (legacy.getValue() <= maxDepth) {
+                        throw new GradleException(entrySource
+                                + ".legacyMaxDepthByLeaf."
+                                + legacy.getKey()
+                                + ": legacy depth "
+                                + legacy.getValue()
+                                + " must exceed maxDepth ("
+                                + maxDepth
+                                + ")");
+                    }
+                }
+                String guidance = requireNonBlankString(entry, "guidance", entrySource);
+                inheritanceDepthRatchets.add(new InheritanceDepthRatchetEvaluator.InheritanceDepthRatchet(
+                        id, label, directory, maxDepth, allowedPolymorphicRoots, legacyMaxDepthByLeaf, guidance));
+            }
+        }
+
         return new RatchetsConfig(
                 SUPPORTED_SCHEMA_VERSION,
                 defaultMaxFileLines,
@@ -255,7 +308,8 @@ public final class BoundaryConfigLoader {
                 Collections.unmodifiableMap(packageEdgeRatchets),
                 Collections.unmodifiableMap(deployablePlugins),
                 Collections.unmodifiableMap(sharedPluginLibraries),
-                permissionConvergence);
+                permissionConvergence,
+                List.copyOf(inheritanceDepthRatchets));
     }
 
     /**
@@ -527,6 +581,7 @@ public final class BoundaryConfigLoader {
      * @param deployablePlugins per-file line ratchets per deployable plugin project path
      * @param sharedPluginLibraries per-file line ratchets per shared plugin library project path
      * @param permissionConvergence optional architectural convergence ratchet for the permission subsystem
+     * @param inheritanceDepthRatchets optional implementation inheritance-depth ratchets
      */
     public record RatchetsConfig(
             int schemaVersion,
@@ -538,10 +593,70 @@ public final class BoundaryConfigLoader {
             Map<String, Map<String, PackageCouplingRatchetChecker.PackageEdgeLimit>> packageEdgeRatchets,
             Map<String, SourceRatchetEvaluator.PluginLineRatchet> deployablePlugins,
             Map<String, SourceRatchetEvaluator.PluginLineRatchet> sharedPluginLibraries,
-            PermissionConvergenceRatchetEvaluator.PermissionConvergenceRatchet permissionConvergence) {
+            PermissionConvergenceRatchetEvaluator.PermissionConvergenceRatchet permissionConvergence,
+            List<InheritanceDepthRatchetEvaluator.InheritanceDepthRatchet> inheritanceDepthRatchets) {
 
         /**
-         * Convenience constructor without {@code permissionConvergence}.
+         * Compact constructor normalizing {@code inheritanceDepthRatchets} to an immutable list.
+         *
+         * @param schemaVersion configuration schema version
+         * @param defaultMaxFileLines default single-file line ceiling
+         * @param directoryRatchets explicit directory-level ratchets
+         * @param runtimeTopPackages line-count ratchets per {@code :runtime} top-level package
+         * @param moduleRatchets line-count ratchets per production module
+         * @param packageCycleBaselines strongly connected component baselines per core module
+         * @param packageEdgeRatchets per-package cross-package edge-count ratchets
+         * @param deployablePlugins per-file line ratchets per deployable plugin
+         * @param sharedPluginLibraries per-file line ratchets per shared plugin library
+         * @param permissionConvergence optional architectural convergence ratchet for the permission subsystem
+         * @param inheritanceDepthRatchets optional implementation inheritance-depth ratchets
+         */
+        public RatchetsConfig {
+            inheritanceDepthRatchets =
+                    inheritanceDepthRatchets == null ? List.of() : List.copyOf(inheritanceDepthRatchets);
+        }
+
+        /**
+         * Convenience constructor without {@code inheritanceDepthRatchets}.
+         *
+         * @param schemaVersion configuration schema version
+         * @param defaultMaxFileLines default single-file line ceiling
+         * @param directoryRatchets explicit directory-level ratchets
+         * @param runtimeTopPackages line-count ratchets per {@code :runtime} top-level package
+         * @param moduleRatchets line-count ratchets per production module
+         * @param packageCycleBaselines strongly connected component baselines per core module
+         * @param packageEdgeRatchets per-package cross-package edge-count ratchets
+         * @param deployablePlugins per-file line ratchets per deployable plugin
+         * @param sharedPluginLibraries per-file line ratchets per shared plugin library
+         * @param permissionConvergence optional architectural convergence ratchet for the permission subsystem
+         */
+        public RatchetsConfig(
+                int schemaVersion,
+                int defaultMaxFileLines,
+                List<SourceRatchetEvaluator.DirectoryRatchet> directoryRatchets,
+                Map<String, SourceRatchetEvaluator.LineRatchet> runtimeTopPackages,
+                Map<String, SourceRatchetEvaluator.LineRatchet> moduleRatchets,
+                Map<String, List<List<String>>> packageCycleBaselines,
+                Map<String, Map<String, PackageCouplingRatchetChecker.PackageEdgeLimit>> packageEdgeRatchets,
+                Map<String, SourceRatchetEvaluator.PluginLineRatchet> deployablePlugins,
+                Map<String, SourceRatchetEvaluator.PluginLineRatchet> sharedPluginLibraries,
+                PermissionConvergenceRatchetEvaluator.PermissionConvergenceRatchet permissionConvergence) {
+            this(
+                    schemaVersion,
+                    defaultMaxFileLines,
+                    directoryRatchets,
+                    runtimeTopPackages,
+                    moduleRatchets,
+                    packageCycleBaselines,
+                    packageEdgeRatchets,
+                    deployablePlugins,
+                    sharedPluginLibraries,
+                    permissionConvergence,
+                    List.of());
+        }
+
+        /**
+         * Convenience constructor without {@code permissionConvergence} and {@code inheritanceDepthRatchets}.
          *
          * @param schemaVersion configuration schema version
          * @param defaultMaxFileLines default single-file line ceiling
@@ -573,7 +688,8 @@ public final class BoundaryConfigLoader {
                     packageEdgeRatchets,
                     deployablePlugins,
                     sharedPluginLibraries,
-                    null);
+                    null,
+                    List.of());
         }
     }
 
