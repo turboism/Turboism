@@ -305,6 +305,8 @@ class ModelTextureAtlasCallsiteRegressionTest {
         boolean appendFails = false;
         AtlasPageAppendPlan lastAppendedPlan;
         int appendTextureAtlasPagesCalls = 0;
+        int textureInputCalls = 0;
+        int textureInputsCalls = 0;
         int transactionCount = 0;
         boolean transactionRolledBack = false;
 
@@ -494,7 +496,18 @@ class ModelTextureAtlasCallsiteRegressionTest {
 
             @Override
             public Optional<ArtMeshTextureInput> textureInput(ArtMeshId target) {
+                textureInputCalls++;
                 return Optional.ofNullable(meshInputs.get(target));
+            }
+
+            @Override
+            public Map<ArtMeshId, Optional<ArtMeshTextureInput>> textureInputs(Collection<ArtMeshId> targets) {
+                textureInputsCalls++;
+                var result = new LinkedHashMap<ArtMeshId, Optional<ArtMeshTextureInput>>();
+                for (var target : targets) {
+                    result.putIfAbsent(target, Optional.ofNullable(meshInputs.get(target)));
+                }
+                return Collections.unmodifiableMap(result);
             }
         };
 
@@ -1157,5 +1170,47 @@ class ModelTextureAtlasCallsiteRegressionTest {
                 w.meshInputs.get(meshSmall).kind());
         assertEquals(
                 Optional.of(page1Id), w.meshInputs.get(meshSmall).textureAtlasId(), "Small mesh must bind to page 1");
+    }
+
+    @Test
+    void applyUsesBatchTextureInputsOnceForMultiMeshVerification() {
+        var items = List.of(
+                new dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutItem("source-a", 128, 128),
+                new dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutItem("source-b", 128, 128),
+                new dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutItem("source-c", 128, 128));
+        var plan = ModelTextureAtlasPlanner.plan(items, ModelTextureAtlasPlanner.Options.DEFAULT);
+        var w = new TestWorld();
+        var meshA = new ArtMeshId("mesh-a");
+        var meshB = new ArtMeshId("mesh-b");
+        var meshC = new ArtMeshId("mesh-c");
+        w.drawables.addAll(List.of(meshA, meshB, meshC));
+
+        var bindA = new ModelImageBinding(
+                "scope", w.modelId, 1L, new RawImageId("raw-a"), new ModelImageId("img-a"), Optional.of(meshA));
+        var bindB = new ModelImageBinding(
+                "scope", w.modelId, 1L, new RawImageId("raw-b"), new ModelImageId("img-b"), Optional.of(meshB));
+        var bindC = new ModelImageBinding(
+                "scope", w.modelId, 1L, new RawImageId("raw-c"), new ModelImageId("img-c"), Optional.of(meshC));
+        for (var entry : Map.of(meshA, bindA, meshB, bindB, meshC, bindC).entrySet()) {
+            w.meshInputs.put(
+                    entry.getKey(),
+                    new ArtMeshTextureInput(
+                            entry.getKey(),
+                            w.modelId,
+                            1L,
+                            ArtMeshTextureInput.Kind.MODEL_IMAGE,
+                            Optional.of(entry.getValue().modelImageId()),
+                            Optional.empty()));
+        }
+
+        ModelTextureAtlasAuthoring.apply(
+                w.model,
+                w.drawables,
+                Map.of("source-a", bindA, "source-b", bindB, "source-c", bindC),
+                Map.of(meshA, bindA, meshB, bindB, meshC, bindC),
+                plan);
+
+        assertEquals(1, w.textureInputsCalls, "post-append verification must use a single batch textureInputs call");
+        assertEquals(0, w.textureInputCalls, "post-append verification must not loop per-mesh textureInput");
     }
 }

@@ -14,7 +14,6 @@ import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.model.Alias;
 import dev.turboism.sdk.cubism.model.AliasAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.AliasAuthoringSnapshot.Coordinate;
-import dev.turboism.sdk.cubism.model.AliasAuthoringSnapshot.Form;
 import dev.turboism.sdk.cubism.model.AliasAuthoringSnapshot.MorphKey;
 import dev.turboism.sdk.cubism.model.AliasId;
 import dev.turboism.sdk.cubism.model.AliasKeyform;
@@ -31,8 +30,6 @@ import dev.turboism.sdk.cubism.model.ParameterBindingTarget;
 import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.PartId;
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -87,6 +84,8 @@ abstract class EditorAliasProjectionSupport {
     EditorObjectBindingReadAccess bindingReads;
 
     EditorAuthoringWriter authoringWriter;
+
+    EditorObjectHierarchyEditAccess hierarchyEditAccess;
 
     volatile ModelObjectLifecycleEvents modelObjectLifecycleEvents;
 
@@ -276,6 +275,13 @@ abstract class EditorAliasProjectionSupport {
                                 parent == null ? null : EditorNativeSources.nativeSourceOf(parent, "Part parent");
                         final Object oldParent = findParentPartSource(source, cur.source());
                         if (oldParent == newParent) {
+                            return null;
+                        }
+                        if (newParent != null
+                                && hierarchyEditAccess != null
+                                && hierarchyEditAccess.relationCaptureAvailable()) {
+                            hierarchyEditAccess.setParent(
+                                    identity, source, model, cur.source(), newParent, false, index, "Alias");
                             return null;
                         }
                         writeAlias(
@@ -737,101 +743,35 @@ abstract class EditorAliasProjectionSupport {
                         before.morphKeys().stream().map(MorphKey::formGuid).collect(Collectors.toSet());
                 final List<AxisView> axisViews = EditorAliasAccess.toAxisViews(before.axes());
                 final List<CellView> cellViews = EditorAliasAccess.toCellViews(before.cells());
-                final var seen = new HashSet<String>();
-                final var planned = new ArrayList<PlannedAliasEdit>(input.size());
-                final var nextByGuid = new HashMap<String, Form>();
-                for (final AliasKeyformValues edit : input) {
-                    final Selection sel = EditorKeyformSelectionSupport.select(
-                            axisViews,
-                            cellViews,
-                            morphFormGuids,
-                            EditorAliasAccess.toCoordinateViews(edit.coordinates()),
-                            "Alias",
-                            true);
-                    if (!sel.formGuid().equals(edit.formGuid())) {
-                        throw new IllegalArgumentException("edit formGuid does not match grid cell form");
-                    }
-                    if (!seen.add(sel.formGuid())) {
-                        throw new IllegalArgumentException("duplicate keyform target in batch: " + sel.formGuid());
-                    }
-                    EditorKeyformSelectionSupport.requireNotDefaultForm(
-                            defaultGuid, sel.formGuid(), ALIAS_DEFAULT_EDIT_DENIED);
-                    final Object nativeForm = formByGuid(cur.source(), sel.formGuid());
-                    final Form oldForm = EditorAliasAccess.findForm(before, sel.formGuid());
-                    final Form nextForm = new Form(
-                            sel.formGuid(),
-                            edit.opacity().orElse(oldForm.opacity()),
-                            edit.drawOrder().isPresent() ? edit.drawOrder() : oldForm.drawOrder(),
-                            edit.multiplyColor().isPresent() ? edit.multiplyColor() : oldForm.multiplyColor(),
-                            edit.screenColor().isPresent() ? edit.screenColor() : oldForm.screenColor());
-                    if (!nextForm.equals(oldForm)) {
-                        planned.add(new PlannedAliasEdit(nativeForm, oldForm, edit));
-                        nextByGuid.put(sel.formGuid(), nextForm);
-                    }
-                }
-                if (planned.isEmpty()) {
+                final EditorKeyformSelectionSupport.AliasBatchPlan plan = EditorKeyformSelectionSupport.planAliasBatch(
+                        before,
+                        input,
+                        defaultGuid,
+                        morphFormGuids,
+                        axisViews,
+                        cellViews,
+                        ALIAS_DEFAULT_EDIT_DENIED,
+                        formGuid -> formByGuid(cur.source(), formGuid));
+                if (plan.isEmpty()) {
                     return null;
                 }
-                final AliasAuthoringSnapshot nextSnap = new AliasAuthoringSnapshot(
-                        before.aliasId(),
-                        before.sourceGuid(),
-                        before.referenceObjectGuid(),
-                        before.useOffscreen(),
-                        before.axes(),
-                        before.cells(),
-                        before.forms().stream()
-                                .map(f -> nextByGuid.getOrDefault(f.formGuid(), f))
-                                .toList(),
-                        before.morphKeys());
                 writeAlias(
                         source,
                         cur,
                         "Turboism: Set Alias Keyform Values Batch",
-                        () -> {
-                            for (final PlannedAliasEdit item : planned) {
-                                item.edit()
-                                        .opacity()
-                                        .ifPresent(v -> handles()
-                                                .aliasFormSetOpacity()
-                                                .invoke(item.nativeForm(), Float.valueOf(v)));
-                                item.edit()
-                                        .drawOrder()
-                                        .ifPresent(v -> handles()
-                                                .aliasFormSetDrawOrder()
-                                                .invoke(item.nativeForm(), Integer.valueOf(v)));
-                                item.edit()
-                                        .multiplyColor()
-                                        .ifPresent(c -> applyColor(
-                                                "cubism.editor-model.alias-form.multiply-color", item.nativeForm(), c));
-                                item.edit()
-                                        .screenColor()
-                                        .ifPresent(c -> applyColor(
-                                                "cubism.editor-model.alias-form.screen-color", item.nativeForm(), c));
-                            }
-                        },
-                        () -> readSnapshot(cur.id(), cur.source()).equals(nextSnap),
-                        () -> {
-                            for (final PlannedAliasEdit item : planned) {
-                                handles()
-                                        .aliasFormSetOpacity()
-                                        .invoke(
-                                                item.nativeForm(),
-                                                Float.valueOf(item.before().opacity()));
-                                item.before()
-                                        .drawOrder()
-                                        .ifPresent(v -> handles()
-                                                .aliasFormSetDrawOrder()
-                                                .invoke(item.nativeForm(), Integer.valueOf(v)));
-                                item.before()
-                                        .multiplyColor()
-                                        .ifPresent(c -> applyColor(
-                                                "cubism.editor-model.alias-form.multiply-color", item.nativeForm(), c));
-                                item.before()
-                                        .screenColor()
-                                        .ifPresent(c -> applyColor(
-                                                "cubism.editor-model.alias-form.screen-color", item.nativeForm(), c));
-                            }
-                        },
+                        () -> EditorKeyformSelectionSupport.applyAliasBatch(
+                                plan.edits(),
+                                (form, v) -> handles().aliasFormSetOpacity().invoke(form, v),
+                                (form, v) -> handles().aliasFormSetDrawOrder().invoke(form, v),
+                                (form, c) -> applyColor("cubism.editor-model.alias-form.multiply-color", form, c),
+                                (form, c) -> applyColor("cubism.editor-model.alias-form.screen-color", form, c)),
+                        () -> readSnapshot(cur.id(), cur.source()).equals(plan.nextSnapshot()),
+                        () -> EditorKeyformSelectionSupport.restoreAliasBatch(
+                                plan.edits(),
+                                (form, v) -> handles().aliasFormSetOpacity().invoke(form, v),
+                                (form, v) -> handles().aliasFormSetDrawOrder().invoke(form, v),
+                                (form, c) -> applyColor("cubism.editor-model.alias-form.multiply-color", form, c),
+                                (form, c) -> applyColor("cubism.editor-model.alias-form.screen-color", form, c)),
                         () -> readSnapshot(cur.id(), cur.source()).equals(before));
                 return null;
             });
@@ -885,8 +825,6 @@ abstract class EditorAliasProjectionSupport {
     }
 
     public record AliasBinding(AliasId id, int index, Object source, Object instance) {}
-
-    record PlannedAliasEdit(Object nativeForm, Form before, AliasKeyformValues edit) {}
 
     String guid(final Object value) {
         return text(invoke("cubism.editor-model.guid.value", value), "GUID");

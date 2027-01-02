@@ -38,6 +38,9 @@ import java.util.Set;
  */
 public final class NativeHistoryOperations {
 
+    private static final String BOOL_TRUE_TOKEN = HistoryVocabulary.encodeBoolean(true);
+    private static final String BOOL_FALSE_TOKEN = HistoryVocabulary.encodeBoolean(false);
+
     private NativeHistoryOperations() {}
 
     /**
@@ -463,10 +466,10 @@ public final class NativeHistoryOperations {
             return null;
         }
         final String value = raw.orElseThrow();
-        if ("true".equals(value)) {
+        if (BOOL_TRUE_TOKEN.equals(value) || "true".equals(value)) {
             return Boolean.TRUE;
         }
-        if ("false".equals(value)) {
+        if (BOOL_FALSE_TOKEN.equals(value) || "false".equals(value)) {
             return Boolean.FALSE;
         }
         return null;

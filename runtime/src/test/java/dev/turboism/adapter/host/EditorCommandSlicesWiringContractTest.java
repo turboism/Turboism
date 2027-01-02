@@ -163,7 +163,11 @@ final class EditorCommandSlicesWiringContractTest {
                             "cubism.editor-command.modeling.mesh-generator.set-min-margin",
                             "cubism.editor-command.modeling.mesh-generator.set-density-scale",
                             "cubism.editor-command.modeling.mesh-generator.set-min-bounds-pt",
-                            "cubism.editor-command.modeling.mesh-generator.set-threshold-alpha")) {
+                            "cubism.editor-command.modeling.mesh-generator.set-threshold-alpha",
+                            "cubism.editor-command.modeling.extended-interp.extension.class",
+                            "cubism.editor-command.modeling.controllable-handler.undo-add-remove-extension.ctor",
+                            "cubism.editor-command.modeling.undoable.add-listener",
+                            "cubism.editor-command.modeling.undo-listener.class")) {
                         assertTrue(
                                 recordText.contains("\"" + alias + "\""),
                                 "Materialized " + candidate.recordFileName() + " must contain alias " + alias);

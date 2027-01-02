@@ -122,6 +122,36 @@ class ManifestValidationTest(unittest.TestCase):
 
         self.assertEqual(load_script().DEFAULT_REPO_ROOT, default_root)
 
+    def test_default_repo_root_survives_moving_module_to_deeper_subdirectory(self):
+        import importlib.util
+
+        release_dir = str(REPO_ROOT / "scripts/release")
+        added_path = release_dir not in sys.path
+        if added_path:
+            sys.path.insert(0, release_dir)
+        src = REPO_ROOT / "scripts/release/turboism_release/market_release_manifest.py"
+        try:
+            with tempfile.TemporaryDirectory() as directory:
+                fake_root = Path(directory).resolve()
+                (fake_root / "settings.gradle.kts").write_text("", encoding="utf-8")
+                moved = (
+                    fake_root
+                    / "scripts/release/turboism_release/nested/deeper/market_release_manifest.py"
+                )
+                moved.parent.mkdir(parents=True, exist_ok=True)
+                moved.write_text(src.read_text(encoding="utf-8"), encoding="utf-8")
+
+                spec = importlib.util.spec_from_file_location(
+                    "moved_market_release_manifest", moved
+                )
+                self.assertIsNotNone(spec)
+                module = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(module)
+                self.assertEqual(module.DEFAULT_REPO_ROOT.resolve(), fake_root)
+        finally:
+            if added_path and release_dir in sys.path:
+                sys.path.remove(release_dir)
+
     def test_plan_uses_default_repo_root_without_override(self):
         manifest = REPO_ROOT / "packaging/market-plugins.json"
         entries = json.loads(manifest.read_text(encoding="utf-8"))["plugins"]
