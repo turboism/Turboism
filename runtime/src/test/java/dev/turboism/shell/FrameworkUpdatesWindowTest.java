@@ -1083,21 +1083,29 @@ class FrameworkUpdatesWindowTest {
                 }
                 return null;
             });
+            // setResizable(false) mutates _MOTIF_WM_HINTS/WM_NORMAL_HINTS asynchronously in Openbox;
+            // wait for a WM round-trip so any resulting ConfigureNotify arrives before snapshotting bounds.
+            SwingSync.awaitWindowManagerRoundTrip();
             for (int pass = 0; pass < X11_SETTLE_PASSES; pass++) {
                 java.awt.Toolkit.getDefaultToolkit().sync();
                 SwingSync.flushEdt();
-                edt(() -> {
+                final boolean corrected = edt(() -> {
                     if (!isAtMinimumOrInsetSize(frame.getSize(), minSize, frame.getInsets())) {
                         frame.setSize(minSize);
+                        return true;
                     }
-                    return null;
+                    return false;
                 });
+                if (corrected) {
+                    SwingSync.awaitWindowManagerRoundTrip();
+                }
             }
             java.awt.Toolkit.getDefaultToolkit().sync();
             SwingSync.flushEdt();
             final java.awt.Container root = edt(frame::getContentPane);
             final AtomicInteger initialRootWidth = new AtomicInteger();
             final AtomicInteger initialHorizontalInsets = new AtomicInteger();
+            final int preLockHorizontalInsets = initialInsets.left + initialInsets.right;
             final java.awt.Rectangle[] initialBounds = edt(() -> {
                 root.invalidate();
                 frame.validate();
@@ -1105,7 +1113,7 @@ class FrameworkUpdatesWindowTest {
                 root.validate();
                 final java.awt.Insets insets = frame.getInsets();
                 initialRootWidth.set(root.getWidth());
-                initialHorizontalInsets.set(insets.left + insets.right);
+                initialHorizontalInsets.set(Math.max(preLockHorizontalInsets, insets.left + insets.right));
                 return new java.awt.Rectangle[] {
                     SwingUtilities.convertRectangle(
                             f.window.channelSelector().getParent(),
