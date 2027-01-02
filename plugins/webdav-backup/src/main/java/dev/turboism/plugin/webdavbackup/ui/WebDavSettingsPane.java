@@ -4,6 +4,7 @@ import dev.turboism.plugin.webdavbackup.application.WebDavConfigSchema;
 import dev.turboism.plugin.webdavbackup.application.WebDavConfigWriter;
 import dev.turboism.plugin.webdavbackup.webdav.WebDavConfig;
 import dev.turboism.sdk.i18n.PluginLocalization;
+import dev.turboism.sdk.plugin.Registration;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Dimension;
@@ -16,6 +17,7 @@ import java.net.URI;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -67,6 +69,8 @@ final class WebDavSettingsPane {
             new JComboBox<>(WebDavConfig.RemoteTrigger.values());
     private final JTextField timeoutField = new JTextField();
     private final JButton testConnectionButton = new JButton();
+    private final JButton cancelTestButton = new JButton();
+    private final Component cancelTestGap = Box.createHorizontalStrut(8);
     private final JProgressBar testSpinner = new JProgressBar();
     private final JLabel statusIcon = new JLabel();
     private final JTextArea statusBannerText = new JTextArea();
@@ -82,6 +86,8 @@ final class WebDavSettingsPane {
     private boolean updatingForm;
     private boolean saveInFlight;
     private boolean testInFlight;
+    private long testGeneration;
+    private Registration activeTestRegistration;
     private WebDavConfig lastLoadedConfig;
 
     WebDavSettingsPane(
@@ -109,6 +115,62 @@ final class WebDavSettingsPane {
 
     String statusBannerTextForTests() {
         return statusBanner.isVisible() ? statusBannerText.getText() : "";
+    }
+
+    boolean isSaveInFlight() {
+        return saveInFlight;
+    }
+
+    boolean isDirty() {
+        if (lastLoadedConfig == null) {
+            return false;
+        }
+        if (enableSyncCheck.isSelected() != lastLoadedConfig.enabled()) {
+            return true;
+        }
+        if (!Objects.equals(strippedText(serverUrlField), lastLoadedConfig.url().toString())) {
+            return true;
+        }
+        final String loadedUsername = lastLoadedConfig.username() == null ? "" : lastLoadedConfig.username();
+        if (!Objects.equals(strippedText(usernameField), loadedUsername)) {
+            return true;
+        }
+        if (!remotePathMatches(strippedText(remotePathField), lastLoadedConfig.remotePath())) {
+            return true;
+        }
+        if (verifyTlsCheck.isSelected() != lastLoadedConfig.verifyTls()) {
+            return true;
+        }
+        final WebDavConfig.RemoteTrigger selectedTrigger =
+                triggerCombo.getSelectedItem() instanceof WebDavConfig.RemoteTrigger t
+                        ? t
+                        : WebDavConfig.RemoteTrigger.SAVE_TRIGGERED;
+        if (selectedTrigger != lastLoadedConfig.remoteTrigger()) {
+            return true;
+        }
+        if (!Objects.equals(strippedText(timeoutField), Integer.toString(lastLoadedConfig.timeoutSeconds()))) {
+            return true;
+        }
+        if (passwordCleared && hasStoredPassword) {
+            return true;
+        }
+        if (passwordModified) {
+            final char[] chars = passwordField.getPassword();
+            try {
+                if (chars.length > 0) {
+                    return true;
+                }
+            } finally {
+                Arrays.fill(chars, '\0');
+            }
+        }
+        return false;
+    }
+
+    void discardChanges() {
+        if (lastLoadedConfig != null) {
+            applyLoadedConfig(lastLoadedConfig);
+        }
     }
 
     void applyLoadedConfig(final WebDavConfig config) {
@@ -159,6 +221,7 @@ final class WebDavSettingsPane {
         triggerCombo.setForeground(palette.textPrimary());
         WebDavBackupTheme.styleTextField(timeoutField, palette);
         WebDavBackupTheme.styleSecondaryButton(testConnectionButton, palette);
+        WebDavBackupTheme.styleSecondaryButton(cancelTestButton, palette);
         statusBannerText.setForeground(palette.textPrimary());
         WebDavBackupTheme.stylePrimaryButton(saveSettingsButton, palette);
         if (activeBannerKind != WebDavBackupTheme.BannerKind.NONE) {
@@ -277,6 +340,13 @@ final class WebDavSettingsPane {
         WebDavBackupTheme.styleSecondaryButton(testConnectionButton, palette);
         testConnectionButton.addActionListener(ignored -> onTestConnection());
 
+        cancelTestButton.setName("webdav.cancelTest");
+        cancelTestButton.setText(localization.text("window.button.cancel-test", "Cancel"));
+        WebDavBackupTheme.styleSecondaryButton(cancelTestButton, palette);
+        cancelTestButton.setVisible(false);
+        cancelTestButton.addActionListener(ignored -> cancelConnectionTest(true));
+        cancelTestGap.setVisible(false);
+
         testSpinner.setName("webdav.testSpinner");
         testSpinner.setIndeterminate(true);
         testSpinner.setPreferredSize(new Dimension(96, 14));
@@ -371,6 +441,8 @@ final class WebDavSettingsPane {
         registerSurface(testRow, palette);
         testRow.setAlignmentX(Component.LEFT_ALIGNMENT);
         testRow.add(testConnectionButton);
+        testRow.add(cancelTestGap);
+        testRow.add(cancelTestButton);
         testRow.add(Box.createHorizontalStrut(10));
         testRow.add(testSpinner);
         topContent.add(testRow);
@@ -450,13 +522,19 @@ final class WebDavSettingsPane {
             return;
         }
         loadGeneration.incrementAndGet();
-        passwordModified = true;
         final char[] chars = passwordField.getPassword();
         try {
-            passwordCleared = chars.length == 0;
+            if (chars.length > 0) {
+                passwordModified = true;
+                passwordCleared = false;
+            } else {
+                passwordModified = false;
+                passwordCleared = false;
+            }
         } finally {
             Arrays.fill(chars, '\0');
         }
+        updatePasswordHint();
     }
 
     private void onClearPassword() {
@@ -464,10 +542,13 @@ final class WebDavSettingsPane {
         updatingForm = true;
         try {
             passwordField.setText("");
-            passwordCleared = true;
-            passwordModified = true;
-            loadedPassword = "";
-            hasStoredPassword = false;
+            if (hasStoredPassword) {
+                passwordCleared = true;
+                passwordModified = true;
+            } else {
+                passwordCleared = false;
+                passwordModified = false;
+            }
             updatePasswordHint();
         } finally {
             updatingForm = false;
@@ -475,16 +556,26 @@ final class WebDavSettingsPane {
     }
 
     private void updatePasswordHint() {
-        passwordHintLabel.setText(
-                hasStoredPassword
-                        ? localization.text(
-                                "window.password.stored-hint",
-                                "A password is saved. Leave this field empty to keep it, or type a new password to replace it.")
-                        : "");
-        passwordHintLabel.setVisible(hasStoredPassword);
+        if (passwordCleared && hasStoredPassword) {
+            passwordHintLabel.setText(localization.text(
+                    "window.password.pending-clear-hint", "Saved password will be cleared when you save settings."));
+            passwordHintLabel.setVisible(true);
+        } else if (hasStoredPassword) {
+            passwordHintLabel.setText(localization.text(
+                    "window.password.stored-hint",
+                    "A password is saved. Leave this field empty to keep it, or type a new password to replace it."));
+            passwordHintLabel.setVisible(true);
+        } else {
+            passwordHintLabel.setText("");
+            passwordHintLabel.setVisible(false);
+        }
     }
 
     private void onSaveSettings() {
+        saveSettingsAndThen(null);
+    }
+
+    void saveSettingsAndThen(final Runnable onSaved) {
         if (saveInFlight || disposedSupplier.getAsBoolean()) {
             return;
         }
@@ -544,6 +635,23 @@ final class WebDavSettingsPane {
                                 loadedPassword = newPassword;
                                 hasStoredPassword = !newPassword.isEmpty();
                             }
+                            final int retryMax = lastLoadedConfig != null
+                                    ? lastLoadedConfig.retryMax()
+                                    : WebDavConfigSchema.DEFAULT_RETRY_MAX;
+                            final long retryDelay = lastLoadedConfig != null
+                                    ? lastLoadedConfig.retryBaseDelayMs()
+                                    : WebDavConfigSchema.DEFAULT_RETRY_BASE_DELAY_MS;
+                            lastLoadedConfig = new WebDavConfig(
+                                    validated.enabled,
+                                    URI.create(validated.url),
+                                    validated.username,
+                                    loadedPassword,
+                                    validated.remotePath,
+                                    validated.verifyTls,
+                                    retryMax,
+                                    retryDelay,
+                                    validated.timeoutSeconds,
+                                    validated.trigger);
                             passwordModified = false;
                             passwordCleared = false;
                             updatingForm = true;
@@ -554,6 +662,9 @@ final class WebDavSettingsPane {
                                 updatingForm = false;
                             }
                             showSuccessBanner(localization.text("window.status.saved", "WebDAV settings saved."));
+                            if (onSaved != null) {
+                                onSaved.run();
+                            }
                         } else {
                             showErrorBanner(localization.text(
                                     "window.status.save-failed", "Could not save WebDAV settings. Please try again."));
@@ -567,6 +678,30 @@ final class WebDavSettingsPane {
         }
     }
 
+    void cancelConnectionTest(final boolean showCancelledBanner) {
+        if (!testInFlight) {
+            return;
+        }
+        testGeneration++;
+        testInFlight = false;
+        final Registration handle = activeTestRegistration;
+        activeTestRegistration = null;
+        testConnectionButton.setEnabled(true);
+        cancelTestButton.setVisible(false);
+        cancelTestGap.setVisible(false);
+        testSpinner.setVisible(false);
+        if (showCancelledBanner && !disposedSupplier.getAsBoolean()) {
+            showInfoBanner(localization.text("window.status.test-cancelled", "Connection test cancelled."));
+        }
+        if (handle != null) {
+            try {
+                handle.close();
+            } catch (RuntimeException ignored) {
+                // Best-effort cancellation cleanup.
+            }
+        }
+    }
+
     private void onTestConnection() {
         if (testInFlight || disposedSupplier.getAsBoolean()) {
             return;
@@ -576,20 +711,27 @@ final class WebDavSettingsPane {
             return;
         }
 
+        final long generation = ++testGeneration;
         testInFlight = true;
         testConnectionButton.setEnabled(false);
+        cancelTestGap.setVisible(true);
+        cancelTestButton.setVisible(true);
+        cancelTestButton.setEnabled(true);
         testSpinner.setVisible(true);
         showInfoBanner(localization.text("window.status.testing", "Testing connection..."));
 
         try {
-            actions.testConnection(
+            final Registration handle = actions.testConnectionCancelable(
                     candidate,
                     result -> edtRunner.accept(() -> {
-                        if (disposedSupplier.getAsBoolean()) {
+                        if (disposedSupplier.getAsBoolean() || testGeneration != generation) {
                             return;
                         }
                         testInFlight = false;
+                        activeTestRegistration = null;
                         testConnectionButton.setEnabled(true);
+                        cancelTestButton.setVisible(false);
+                        cancelTestGap.setVisible(false);
                         testSpinner.setVisible(false);
                         if (result != null && result.success()) {
                             showSuccessBanner(result.message());
@@ -602,13 +744,35 @@ final class WebDavSettingsPane {
                                             : result.message());
                         }
                     }));
+            if (testInFlight && testGeneration == generation) {
+                activeTestRegistration = handle;
+            }
         } catch (RuntimeException failure) {
+            testGeneration++;
             testInFlight = false;
+            activeTestRegistration = null;
             testConnectionButton.setEnabled(true);
+            cancelTestButton.setVisible(false);
+            cancelTestGap.setVisible(false);
             testSpinner.setVisible(false);
             showErrorBanner(
                     localization.text("error.generic", "Operation failed. Check your WebDAV settings and try again."));
         }
+    }
+
+    private static String strippedText(final JTextField field) {
+        final String text = field.getText();
+        return text == null ? "" : text.strip();
+    }
+
+    private static boolean remotePathMatches(final String candidateRaw, final String loadedNormalized) {
+        if (Objects.equals(candidateRaw, loadedNormalized)) {
+            return true;
+        }
+        if (WebDavConfigWriter.isSupportedRemotePath(candidateRaw)) {
+            return Objects.equals(WebDavConfig.normalizePath(candidateRaw), loadedNormalized);
+        }
+        return false;
     }
 
     private String resolveEffectivePassword() {

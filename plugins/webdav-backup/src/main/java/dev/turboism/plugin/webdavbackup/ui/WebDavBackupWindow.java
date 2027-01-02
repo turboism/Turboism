@@ -1,5 +1,6 @@
 package dev.turboism.plugin.webdavbackup.ui;
 
+import dev.turboism.plugin.swingutils.SwingDialogShortcuts;
 import dev.turboism.plugin.webdavbackup.application.WebDavConfigWriter;
 import dev.turboism.plugin.webdavbackup.application.WebDavSyncHistory;
 import dev.turboism.plugin.webdavbackup.webdav.RemoteBackupEntry;
@@ -16,6 +17,8 @@ import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -23,6 +26,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import javax.swing.BorderFactory;
 import javax.swing.JDialog;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JTabbedPane;
 import javax.swing.SwingConstants;
@@ -175,6 +179,20 @@ public final class WebDavBackupWindow {
         void testConnection(WebDavConfig candidate, Consumer<ProbeResult> onResult);
 
         /**
+         * Tests connectivity against the given candidate configuration asynchronously and returns a
+         * {@link Registration} handle that cancels the in-flight probe when closed.
+         *
+         * @param candidate the candidate configuration
+         * @param onResult callback receiving the probe result
+         * @return cancellation handle for the in-flight probe
+         */
+        default Registration testConnectionCancelable(
+                final WebDavConfig candidate, final Consumer<ProbeResult> onResult) {
+            testConnection(candidate, onResult);
+            return () -> {};
+        }
+
+        /**
          * Retries uploading the failed sync event identified by {@code eventId}.
          *
          * @param eventId the event id
@@ -235,6 +253,29 @@ public final class WebDavBackupWindow {
             TurboismThemeTokens.BannerColors successBanner,
             TurboismThemeTokens.BannerColors errorBanner) {}
 
+    /** User decision returned from the unsaved-changes close confirmation dialog. */
+    enum UnsavedDecision {
+        SAVE_AND_CLOSE,
+        DISCARD,
+        KEEP_EDITING
+    }
+
+    /** Package-private test seam for intercepting unsaved-changes close confirmation dialogs. */
+    @FunctionalInterface
+    interface UnsavedPrompter {
+        UnsavedDecision prompt(
+                JDialog owner,
+                String title,
+                String message,
+                String saveAndCloseLabel,
+                String discardLabel,
+                String keepEditingLabel);
+    }
+
+    static final String ESCAPE_ACTION_KEY = "turboism.webdav.close-guard.escape";
+    private static final int OPTION_SAVE_AND_CLOSE = 0;
+    private static final int OPTION_DISCARD = 1;
+
     private final PluginLocalization localization;
     private final WebDavSyncHistory history;
     private final HostActions actions;
@@ -242,10 +283,12 @@ public final class WebDavBackupWindow {
     private final JDialog dialog;
     private final Registration historyRegistration;
     private final AtomicBoolean disposed = new AtomicBoolean();
+    private final AtomicBoolean closingPromptOpen = new AtomicBoolean();
     private final AtomicLong loadGeneration = new AtomicLong();
     private final WebDavSettingsPane settingsPane;
     private final WebDavActivityPane activityPane;
     private final WebDavRemoteBackupsPane remoteBackupsPane;
+    private volatile UnsavedPrompter unsavedPrompter;
     private JPanel rootPanel;
     private JPanel rightColumnPanel;
     private JPanel verticalDivider;
@@ -274,7 +317,7 @@ public final class WebDavBackupWindow {
             throw new IllegalStateException("Swing is unavailable in a headless JVM");
         }
         this.dialog.setName("turboism-webdav.backup-window");
-        this.dialog.setDefaultCloseOperation(WindowConstants.HIDE_ON_CLOSE);
+        this.dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
         this.dialog.setMinimumSize(new Dimension(860, 480));
         this.dialog.setPreferredSize(new Dimension(920, 520));
         this.dialog.setResizable(true);
@@ -291,19 +334,27 @@ public final class WebDavBackupWindow {
                 () -> activePalette);
 
         buildLayout();
+        installCloseGuard();
         applyTheme();
         this.historyRegistration = history.addListener(this::scheduleHistoryRefresh);
         refreshActivityList();
     }
 
-    /** Brings the dialog to the foreground and refreshes its state. */
+    /** Brings the dialog to the foreground and refreshes its state without overwriting unsaved edits. */
     public void showAndFront() {
         if (disposed.get()) {
             return;
         }
         applyTheme();
-        reloadFromHost();
         refreshActivityList();
+        if (dialog.isVisible()) {
+            dialog.toFront();
+            dialog.requestFocus();
+            return;
+        }
+        if (!settingsPane.isDirty()) {
+            reloadFromHost();
+        }
         dialog.setVisible(true);
         dialog.toFront();
         dialog.requestFocus();
@@ -366,9 +417,20 @@ public final class WebDavBackupWindow {
             return;
         }
         loadGeneration.incrementAndGet();
+        settingsPane.cancelConnectionTest(false);
         historyRegistration.close();
         dialog.setVisible(false);
         dialog.dispose();
+    }
+
+    /** Package-private test seam for configuring an unsaved-changes close confirmation prompter. */
+    void setUnsavedPrompterForTests(final UnsavedPrompter prompter) {
+        this.unsavedPrompter = prompter;
+    }
+
+    /** Package-private accessor exposing whether the settings form currently has unsaved edits. */
+    boolean isDirtyForTests() {
+        return settingsPane.isDirty();
     }
 
     /**
@@ -448,6 +510,84 @@ public final class WebDavBackupWindow {
         dialog.setContentPane(rootPanel);
         dialog.pack();
         dialog.setLocationByPlatform(true);
+    }
+
+    private void installCloseGuard() {
+        dialog.addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosing(final WindowEvent event) {
+                attemptClose();
+            }
+        });
+        if (dialog.getRootPane() != null) {
+            SwingDialogShortcuts.installEscapeToDispose(dialog, ESCAPE_ACTION_KEY, this::attemptClose);
+        }
+    }
+
+    private void attemptClose() {
+        if (disposed.get() || !dialog.isDisplayable() || settingsPane.isSaveInFlight()) {
+            return;
+        }
+        if (!closingPromptOpen.compareAndSet(false, true)) {
+            return;
+        }
+        try {
+            if (!settingsPane.isDirty()) {
+                settingsPane.cancelConnectionTest(false);
+                dialog.setVisible(false);
+                return;
+            }
+            final UnsavedDecision decision = promptUnsavedChanges();
+            switch (decision) {
+                case SAVE_AND_CLOSE ->
+                    settingsPane.saveSettingsAndThen(() -> {
+                        if (!disposed.get()) {
+                            settingsPane.cancelConnectionTest(false);
+                            dialog.setVisible(false);
+                        }
+                    });
+                case DISCARD -> {
+                    settingsPane.cancelConnectionTest(false);
+                    settingsPane.discardChanges();
+                    dialog.setVisible(false);
+                }
+                case KEEP_EDITING -> {
+                    // Keep the dialog open with unsaved edits intact.
+                }
+            }
+        } finally {
+            closingPromptOpen.set(false);
+        }
+    }
+
+    private UnsavedDecision promptUnsavedChanges() {
+        final String title = localization.text("window.unsaved.confirm.title", "Unsaved Changes");
+        final String message = localization.text(
+                "window.unsaved.confirm.message", "You have unsaved changes. Save them before closing?");
+        final String saveAndClose = localization.text("window.unsaved.confirm.save-and-close", "Save and Close");
+        final String discard = localization.text("window.unsaved.confirm.discard", "Discard Changes");
+        final String keepEditing = localization.text("window.unsaved.confirm.keep-editing", "Keep Editing");
+        final UnsavedPrompter prompter = unsavedPrompter;
+        if (prompter != null) {
+            final UnsavedDecision decision =
+                    prompter.prompt(dialog, title, message, saveAndClose, discard, keepEditing);
+            return decision != null ? decision : UnsavedDecision.KEEP_EDITING;
+        }
+        final Object[] options = {saveAndClose, discard, keepEditing};
+        final int choice = JOptionPane.showOptionDialog(
+                dialog,
+                message,
+                title,
+                JOptionPane.YES_NO_CANCEL_OPTION,
+                JOptionPane.WARNING_MESSAGE,
+                null,
+                options,
+                keepEditing);
+        return switch (choice) {
+            case OPTION_SAVE_AND_CLOSE -> UnsavedDecision.SAVE_AND_CLOSE;
+            case OPTION_DISCARD -> UnsavedDecision.DISCARD;
+            default -> UnsavedDecision.KEEP_EDITING;
+        };
     }
 
     private JPanel buildRightColumn() {

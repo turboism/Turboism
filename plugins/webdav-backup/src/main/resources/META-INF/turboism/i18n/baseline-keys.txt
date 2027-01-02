@@ -51,6 +51,7 @@ window.activity.empty
 window.activity.empty-count
 window.activity.uploaded
 window.activity.uploaded-size
+window.button.cancel-test
 window.button.clear
 window.button.open-restored-folder
 window.button.refresh
@@ -59,6 +60,7 @@ window.button.retry
 window.button.retry-failed
 window.button.save-settings
 window.button.test-connection
+window.password.pending-clear-hint
 window.password.stored-hint
 window.remote.count
 window.remote.empty
@@ -84,5 +86,11 @@ window.status.restored-in-dir
 window.status.restoring
 window.status.save-failed
 window.status.saved
+window.status.test-cancelled
 window.status.testing
 window.title
+window.unsaved.confirm.discard
+window.unsaved.confirm.keep-editing
+window.unsaved.confirm.message
+window.unsaved.confirm.save-and-close
+window.unsaved.confirm.title
