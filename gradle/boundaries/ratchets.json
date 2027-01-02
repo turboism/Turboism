@@ -726,7 +726,7 @@
         "cubism/optimization/memory/GlDeleteQueue.java": 1336,
         "cubism/optimization/memory/MemoryLeakMitigationTransformer.java": 1336,
         "cubism/optimization/meshedit/EditableMeshRenderOptimizer.java": 1403,
-        "cubism/optimization/meshedit/PointInTriangleAccelerator.java": 1405,
+        "cubism/optimization/meshedit/PointInTriangleAccelerator.java": 1394,
         "cubism/optimization/meshedit/SubdivisionUtilsAccelerator.java": 1039,
         "cubism/optimization/modelopen/DirectTextureUploadBridge.java": 1395,
         "cubism/optimization/modelopen/ImageDecodeBridge.java": 1262,
