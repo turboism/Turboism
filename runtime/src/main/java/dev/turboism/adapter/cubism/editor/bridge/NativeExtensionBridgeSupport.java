@@ -2,7 +2,10 @@ package dev.turboism.adapter.cubism.editor.bridge;
 
 import static dev.turboism.adapter.cubism.editor.bridge.NativeExtensionBridgeSelectors.ALIAS_UNDO_LISTENER_CLASS;
 
+import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
+import dev.turboism.mapping.verification.VerifiedClassCheck;
+import dev.turboism.mapping.verification.VerifiedConstructorCallSite;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
@@ -10,6 +13,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.function.Function;
 
 /**
  * Shared package-private helpers for native Cubism extension bridges ({@link NativeAutoYureBridge},
@@ -20,6 +24,13 @@ import java.util.NoSuchElementException;
 final class NativeExtensionBridgeSupport {
 
     private NativeExtensionBridgeSupport() {}
+
+    static void requireAuthoringRuntime(
+            final PhysicsAuthoringRuntime authoringRuntime, final String unavailableMessage) {
+        if (authoringRuntime == null) {
+            throw new UnsupportedOperationException(unavailableMessage);
+        }
+    }
 
     static <T> T withHandles(
             final VerifiedMemberResolver resolver,
@@ -73,6 +84,65 @@ final class NativeExtensionBridgeSupport {
         });
         NativeExtensionBridgeSupport.withHandles(
                 resolver, h -> h.undoAddListener().invoke(undo, listener));
+    }
+
+    static Object admitExtensionApplyUndo(
+            final VerifiedMemberResolver resolver,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final Object edit,
+            final String transactionLabel,
+            final Object modelSource,
+            final Object targetSource,
+            final ExtensionMatch existing,
+            final String handlerUnavailableMessage,
+            final Function<GeneratedEditorBridgeExtensionsCallSites, VerifiedConstructorCallSite> extensionConstructor,
+            final Function<GeneratedEditorBridgeExtensionsCallSites, VerifiedClassCheck> extensionClass,
+            final String invalidExtensionMessage) {
+        admitKeyformUndo(resolver, edit, transactionLabel, targetSource, handlerUnavailableMessage);
+        final Runnable refresh = () -> refreshModel(resolver, modelSource);
+        if (existing == null) {
+            final Object created =
+                    withHandles(resolver, h -> extensionConstructor.apply(h).construct(targetSource));
+            if (!withHandles(resolver, h -> extensionClass.apply(h).isInstance(created))) {
+                throw new IllegalStateException(invalidExtensionMessage);
+            }
+            admitExtensionUndo(resolver, edit, transactionLabel, targetSource, created, -1, true, refresh);
+            return created;
+        }
+        authoringRuntime.admitSimpleUndo(edit, transactionLabel, existing.extension(), refresh);
+        return null;
+    }
+
+    static void attachExtensionIfCreated(
+            final VerifiedMemberResolver resolver, final Object targetSource, final Object createdExtension) {
+        if (createdExtension != null) {
+            withHandles(
+                    resolver, h -> h.parameterControllableSourceAddExtension().invoke(targetSource, createdExtension));
+        }
+    }
+
+    static void admitExtensionRemovalUndo(
+            final VerifiedMemberResolver resolver,
+            final Object edit,
+            final String transactionLabel,
+            final Object modelSource,
+            final Object targetSource,
+            final ExtensionMatch existing) {
+        admitExtensionUndo(
+                resolver,
+                edit,
+                transactionLabel,
+                targetSource,
+                existing.extension(),
+                existing.index(),
+                false,
+                () -> refreshModel(resolver, modelSource));
+    }
+
+    static void detachExtension(
+            final VerifiedMemberResolver resolver, final Object targetSource, final Object extension) {
+        withHandles(
+                resolver, h -> h.parameterControllableSourceRemoveExtension().invoke(targetSource, extension));
     }
 
     static ExtensionMatch findExtension(
