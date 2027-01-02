@@ -21,6 +21,11 @@ on:
         required: false
         type: string
         default: "main"
+      verify_connectivity:
+        description: "Verify end-to-end target repository connectivity and fail if credentials are missing"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -42,4 +47,5 @@ jobs:
       source_sha: ${{ github.sha }}
       source_repo: ${{ github.repository }}
       payload_ref_key: upstream_ref
+      verify_connectivity: ${{ github.event_name == 'workflow_dispatch' && inputs.verify_connectivity || false }}
     secrets: inherit

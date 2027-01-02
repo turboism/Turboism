@@ -595,8 +595,11 @@ final class PermissionCheckedEntityHooks {
         final String eventSubject = checked.pointGuid() != null
                 ? checked.pointGuid()
                 : checked.kind().name();
-        return facade.runSemanticWithOutcome(
-                CubismOperation.MANAGE_PARAMETER_CONTROLLERS, eventSubject, () -> delegate.upsertPoint(checked));
+        return facade.runVetoGuardedSemantic(
+                delegate,
+                CubismOperation.MANAGE_PARAMETER_CONTROLLERS,
+                eventSubject,
+                () -> delegate.upsertPoint(checked));
     }
 
     static void upsertController(
@@ -607,8 +610,11 @@ final class PermissionCheckedEntityHooks {
         facade.requireModelWrite("model.parameterControllers.upsertController");
         final ParameterControllers.ControllerSpec checked = Objects.requireNonNull(spec, "spec");
         final String eventSubject = checked.controllerGuid() != null ? checked.controllerGuid() : checked.name();
-        facade.runSemanticConfirmed(
-                CubismOperation.MANAGE_PARAMETER_CONTROLLERS, eventSubject, () -> delegate.upsertController(checked));
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
+                CubismOperation.MANAGE_PARAMETER_CONTROLLERS,
+                eventSubject,
+                () -> delegate.upsertController(checked));
     }
 
     static void setShortName(

@@ -85,13 +85,13 @@ dev.turboism.sdk.cubism.event.MirrorRelationLifecycleEvent
 dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent
 dev.turboism.sdk.cubism.modeling.ModelingGuideLifecycleEvent
 dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent
+dev.turboism.sdk.cubism.event.ParameterControllerLifecycleEvent
 dev.turboism.sdk.cubism.event.PartOpacityEvent
 dev.turboism.sdk.cubism.event.PhysicsBakeLifecycleEvent
 dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent
 dev.turboism.sdk.cubism.event.PsdTextureReplaceLifecycleEvent
 dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent
 dev.turboism.sdk.cubism.event.RotationDeformerFormEvent
-dev.turboism.sdk.cubism.event.ShapeCopyPasteLifecycleEvent
 dev.turboism.sdk.cubism.event.TemporaryDeformLifecycleEvent
 dev.turboism.sdk.cubism.event.WarpDeformerGridEvent
 dev.turboism.sdk.cubism.modeling.ImportLifecycleEvent

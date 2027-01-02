@@ -166,6 +166,98 @@ final class UvAlphaCoverageEvaluatorTest {
         assertEquals(0L, metrics.pixelCellsTested());
     }
 
+    @Test
+    void analyzeBatchPrefetchesTextureInputsOnceForMultipleMeshes() {
+        final ArtMeshId m1 = new ArtMeshId("mesh-1");
+        final ArtMeshId m2 = new ArtMeshId("mesh-2");
+        final ArtMeshGeometry fullQuad = quad(0f, 0f, 1f, 1f);
+        final TexturePixels opaqueTex = solidArgb(16, 16, 0xFFFFFFFF);
+        final java.util.concurrent.atomic.AtomicInteger batchCalls = new java.util.concurrent.atomic.AtomicInteger();
+        final java.util.concurrent.atomic.AtomicInteger singleCalls = new java.util.concurrent.atomic.AtomicInteger();
+
+        final Map<ArtMeshId, MeshFixture> meshes = Map.of(
+                m1, new MeshFixture(fullQuad, Optional.of(opaqueTex)),
+                m2, new MeshFixture(fullQuad, Optional.of(opaqueTex)));
+        final ModelTextures textures = (ModelTextures) Proxy.newProxyInstance(
+                ModelTextures.class.getClassLoader(), new Class<?>[] {ModelTextures.class}, (proxy, method, args) -> {
+                    if ("textureInputs".equals(method.getName()) && args != null && args.length == 1) {
+                        batchCalls.incrementAndGet();
+                        @SuppressWarnings("unchecked")
+                        final java.util.Collection<ArtMeshId> ids = (java.util.Collection<ArtMeshId>) args[0];
+                        final java.util.Map<ArtMeshId, Optional<ArtMeshTextureInput>> result =
+                                new java.util.LinkedHashMap<>();
+                        for (final ArtMeshId id : ids) {
+                            result.put(
+                                    id,
+                                    Optional.of(new ArtMeshTextureInput(
+                                            id,
+                                            new ModelId("model"),
+                                            1,
+                                            ArtMeshTextureInput.Kind.MODEL_IMAGE,
+                                            Optional.of(new ModelImageId("img-" + id.value())),
+                                            Optional.empty())));
+                        }
+                        return result;
+                    }
+                    if ("textureInput".equals(method.getName())) {
+                        singleCalls.incrementAndGet();
+                        throw new AssertionError("per-mesh textureInput should not be called when batch succeeds");
+                    }
+                    throw new UnsupportedOperationException(method.getName());
+                });
+        final CubismModel model = stubModelWithTextures(meshes, textures);
+
+        final UvAlphaCoverageEvaluator.BatchReport report =
+                UvAlphaCoverageEvaluator.analyzeBatch(model, List.of(m1, m2));
+
+        assertEquals(UvAlphaCoverageEvaluator.Status.ANALYZED, report.status());
+        assertEquals(2, report.analyzedMeshes());
+        assertEquals(1, batchCalls.get(), "batch textureInputs must be invoked once for all meshes");
+        assertEquals(0, singleCalls.get(), "single-mesh textureInput must not be invoked when batch succeeds");
+    }
+
+    @Test
+    void analyzeBatchFallsBackToPerMeshTextureInputWhenBatchThrows() {
+        final ArtMeshId m1 = new ArtMeshId("mesh-1");
+        final ArtMeshId m2 = new ArtMeshId("mesh-2");
+        final ArtMeshGeometry fullQuad = quad(0f, 0f, 1f, 1f);
+        final TexturePixels opaqueTex = solidArgb(16, 16, 0xFFFFFFFF);
+        final java.util.concurrent.atomic.AtomicInteger batchCalls = new java.util.concurrent.atomic.AtomicInteger();
+        final java.util.concurrent.atomic.AtomicInteger singleCalls = new java.util.concurrent.atomic.AtomicInteger();
+
+        final Map<ArtMeshId, MeshFixture> meshes = Map.of(
+                m1, new MeshFixture(fullQuad, Optional.of(opaqueTex)),
+                m2, new MeshFixture(fullQuad, Optional.of(opaqueTex)));
+        final ModelTextures textures = (ModelTextures) Proxy.newProxyInstance(
+                ModelTextures.class.getClassLoader(), new Class<?>[] {ModelTextures.class}, (proxy, method, args) -> {
+                    if ("textureInputs".equals(method.getName())) {
+                        batchCalls.incrementAndGet();
+                        throw new IllegalStateException("batch unavailable");
+                    }
+                    if ("textureInput".equals(method.getName()) && args != null && args.length == 1) {
+                        singleCalls.incrementAndGet();
+                        final ArtMeshId id = (ArtMeshId) args[0];
+                        return Optional.of(new ArtMeshTextureInput(
+                                id,
+                                new ModelId("model"),
+                                1,
+                                ArtMeshTextureInput.Kind.MODEL_IMAGE,
+                                Optional.of(new ModelImageId("img-" + id.value())),
+                                Optional.empty()));
+                    }
+                    throw new UnsupportedOperationException(method.getName());
+                });
+        final CubismModel model = stubModelWithTextures(meshes, textures);
+
+        final UvAlphaCoverageEvaluator.BatchReport report =
+                UvAlphaCoverageEvaluator.analyzeBatch(model, List.of(m1, m2));
+
+        assertEquals(UvAlphaCoverageEvaluator.Status.ANALYZED, report.status());
+        assertEquals(2, report.analyzedMeshes());
+        assertEquals(1, batchCalls.get());
+        assertEquals(2, singleCalls.get(), "should fall back to per-mesh textureInput on batch failure");
+    }
+
     private record MeshFixture(ArtMeshGeometry geometry, Optional<TexturePixels> pixels) {}
 
     private static void fillRect(
@@ -211,6 +303,11 @@ final class UvAlphaCoverageEvaluatorTest {
                     throw new UnsupportedOperationException(method.getName());
                 });
 
+        return stubModelWithTextures(meshes, textures);
+    }
+
+    private static CubismModel stubModelWithTextures(
+            final Map<ArtMeshId, MeshFixture> meshes, final ModelTextures textures) {
         final Drawables drawables = (Drawables) Proxy.newProxyInstance(
                 Drawables.class.getClassLoader(), new Class<?>[] {Drawables.class}, (proxy, method, args) -> {
                     if ("find".equals(method.getName()) && args != null && args.length == 1) {

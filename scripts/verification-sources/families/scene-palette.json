@@ -1,7 +1,10 @@
 {
   "format": "turboism.verification-source-family/v1",
   "family": "scene-palette",
-  "records": [ "cubism-5.0.00-scene-palette.json", "cubism-5.0.01-scene-palette.json", "cubism-5.0.02-scene-palette.json", "cubism-5.0.03-scene-palette.json", "cubism-5.0.04-scene-palette.json", "cubism-5.0.05-scene-palette.json", "cubism-5.0.06-scene-palette.json", "cubism-5.1.00-scene-palette.json", "cubism-5.1.01-scene-palette.json", "cubism-5.1.02-scene-palette.json", "cubism-5.1.03-scene-palette.json", "cubism-5.2.00-scene-palette.json", "cubism-5.2.01-scene-palette.json", "cubism-5.2.02-scene-palette.json", "cubism-5.2.03-scene-palette.json", "cubism-5.3.00-scene-palette.json", "cubism-5.3.01-scene-palette.json", "cubism-5.3.02-scene-palette.json", "cubism-5.3.03-scene-palette.json", "cubism-5.3.04-scene-palette.json", "cubism-5.3.05-scene-palette.json" ],
+  "recordSpecs": [ {
+    "slug": "scene-palette",
+    "versions": "5.0.00-"
+  } ],
   "files": [ ],
   "coverage": false,
   "packs": [ ],
