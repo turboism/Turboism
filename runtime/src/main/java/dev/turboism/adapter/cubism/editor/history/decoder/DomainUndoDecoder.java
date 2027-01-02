@@ -8,9 +8,7 @@ import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
 import dev.turboism.sdk.cubism.history.HistoryVocabulary;
-import java.lang.reflect.Array;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -324,7 +322,7 @@ final class DomainUndoDecoder {
                 } catch (RuntimeException unavailable) {
                     continue;
                 }
-                final String formatted = formatSafeValue(raw);
+                final String formatted = SemanticHistoryValueCodec.formatSafeValue(raw, true);
                 if (formatted == null) {
                     continue;
                 }
@@ -334,7 +332,7 @@ final class DomainUndoDecoder {
                     continue;
                 }
                 parts.add(part);
-                final String candidate = encodeSummaryParts(parts);
+                final String candidate = SemanticHistoryValueCodec.encodeSummaryParts(parts);
                 if (candidate.length() > NativeHistoryDecodeContext.MAX_STRING_LENGTH) {
                     parts.remove(parts.size() - 1);
                     if (encoded != null) {
@@ -374,48 +372,7 @@ final class DomainUndoDecoder {
         return best;
     }
 
-    private static String encodeSummaryParts(final List<String> parts) {
-        if (parts.size() == 1) {
-            return parts.get(0);
-        }
-        return HistoryVocabulary.encodeValueToken("SUMMARY_LIST", parts);
-    }
-
     private record ListElementProjection(HistoryTarget target, Optional<String> summary) {}
-
-    private static String formatSafeValue(final Object raw) {
-        if (raw == null) {
-            return null;
-        }
-        if (raw instanceof String text) {
-            final String trimmed = text.trim();
-            return trimmed.length() <= NativeHistoryDecodeContext.MAX_STRING_LENGTH
-                    ? trimmed
-                    : trimmed.substring(0, NativeHistoryDecodeContext.MAX_STRING_LENGTH);
-        }
-        if (raw instanceof Boolean bool) {
-            return HistoryVocabulary.encodeBoolean(bool);
-        }
-        if (raw instanceof Integer || raw instanceof Long || raw instanceof Short || raw instanceof Byte) {
-            return Long.toString(((Number) raw).longValue());
-        }
-        if (raw instanceof Float number) {
-            return Float.isFinite(number) ? Float.toString(number) : null;
-        }
-        if (raw instanceof Double number) {
-            return Double.isFinite(number) ? Double.toString(number) : null;
-        }
-        if (raw instanceof Collection<?> collection) {
-            return HistoryVocabulary.encodeValueToken("ITEM_COUNT", Integer.toString(collection.size()));
-        }
-        if (raw instanceof Map<?, ?> map) {
-            return HistoryVocabulary.encodeValueToken("ENTRY_COUNT", Integer.toString(map.size()));
-        }
-        if (raw.getClass().isArray()) {
-            return HistoryVocabulary.encodeValueToken("ITEM_COUNT", Integer.toString(Array.getLength(raw)));
-        }
-        return null;
-    }
 
     private static NativeHistoryDecodeResult decodedObjectSet(
             final String label,

@@ -91,7 +91,8 @@ final class GenericUndoableDecoder implements NativeHistoryDecoder {
             if (depth > 0) {
                 return NativeHistoryDecodeResult.noChange(DIAGNOSTIC_CUSTOM_EMPTY_UNDO);
             }
-            final String customId = ModelTargetProjection.semanticString(safeInvoke(resolver, CUSTOM_EMPTY_ID, entry));
+            final String customId = ModelTargetProjection.semanticString(
+                    HistoryDecoderRuntime.safeInvoke(resolver, CUSTOM_EMPTY_ID, entry));
             final Optional<String> id = customId.isEmpty() ? Optional.empty() : Optional.of(customId);
             return decodeGeneric(
                     resolver,
@@ -114,7 +115,7 @@ final class GenericUndoableDecoder implements NativeHistoryDecoder {
 
     private NativeHistoryDecodeResult decodeLambda(
             final VerifiedMemberResolver resolver, final Object entry, final String boundedLabel) {
-        final Object targetData = safeInvoke(resolver, LAMBDA_TARGET_DATA, entry);
+        final Object targetData = HistoryDecoderRuntime.safeInvoke(resolver, LAMBDA_TARGET_DATA, entry);
         // Stage 1: declarative domain targetData projection (AUTO_YURE + 6 texture/PSD wrappers).
         if (targetData != null) {
             try {
@@ -138,8 +139,8 @@ final class GenericUndoableDecoder implements NativeHistoryDecoder {
         // Stage 2: passive read-only closure metadata classification (zero closure invocation).
         if (NativeHistoryDecoderRegistry.authorized(
                 resolver, EditorHistorySemanticSelectorContract.LAMBDA_UNDO_CLOSURE_ALIASES)) {
-            final Object redoFunc = safeInvoke(resolver, LAMBDA_REDO_FUNC, entry);
-            final Object undoFunc = safeInvoke(resolver, LAMBDA_UNDO_FUNC, entry);
+            final Object redoFunc = HistoryDecoderRuntime.safeInvoke(resolver, LAMBDA_REDO_FUNC, entry);
+            final Object undoFunc = HistoryDecoderRuntime.safeInvoke(resolver, LAMBDA_UNDO_FUNC, entry);
             final Optional<NativeHistoryClosureRuleCatalog.ClosureClassification> classified = closureRules.classify(
                     NativeHistoryClosureRuleCatalog.EntryKind.LAMBDA_UNDO, resolver, redoFunc, undoFunc);
             if (classified.isPresent()) {
@@ -164,8 +165,8 @@ final class GenericUndoableDecoder implements NativeHistoryDecoder {
             final VerifiedMemberResolver resolver, final Object entry, final String boundedLabel) {
         if (NativeHistoryDecoderRegistry.authorized(
                 resolver, EditorHistorySemanticSelectorContract.LOCAL_SIMPLE_UNDO_CLOSURE_ALIASES)) {
-            final Object onRedo = safeInvoke(resolver, LOCAL_SIMPLE_ON_REDO, entry);
-            final Object onUndo = safeInvoke(resolver, LOCAL_SIMPLE_ON_UNDO, entry);
+            final Object onRedo = HistoryDecoderRuntime.safeInvoke(resolver, LOCAL_SIMPLE_ON_REDO, entry);
+            final Object onUndo = HistoryDecoderRuntime.safeInvoke(resolver, LOCAL_SIMPLE_ON_UNDO, entry);
             final Optional<NativeHistoryClosureRuleCatalog.ClosureClassification> classified = closureRules.classify(
                     NativeHistoryClosureRuleCatalog.EntryKind.LOCAL_SIMPLE_UNDO, resolver, onRedo, onUndo);
             if (classified.isPresent()) {
@@ -293,7 +294,7 @@ final class GenericUndoableDecoder implements NativeHistoryDecoder {
                 resolver, EditorHistorySemanticSelectorContract.SELECTION_REQUIRED_ALIASES)) {
             return Optional.empty();
         }
-        final Object raw = safeInvoke(resolver, alias, entry);
+        final Object raw = HistoryDecoderRuntime.safeInvoke(resolver, alias, entry);
         return raw instanceof List<?> list ? Optional.of(list) : Optional.empty();
     }
 
@@ -323,15 +324,6 @@ final class GenericUndoableDecoder implements NativeHistoryDecoder {
             return Optional.of(Integer.toString(selection.orElseThrow().size()));
         } catch (RuntimeException unavailable) {
             return Optional.empty();
-        }
-    }
-
-    private static Object safeInvoke(final VerifiedMemberResolver resolver, final String alias, final Object receiver) {
-        try {
-            return HistoryDecoderRuntime.withHandles(
-                    resolver, handles -> handles.catalogMethod(alias).invoke(receiver));
-        } catch (RuntimeException unavailable) {
-            return null;
         }
     }
 }

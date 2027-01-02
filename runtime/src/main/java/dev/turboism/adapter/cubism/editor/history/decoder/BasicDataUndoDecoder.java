@@ -569,8 +569,12 @@ final class BasicDataUndoDecoder {
         if (formAnimationSet == null) {
             return HistoryVocabulary.encodeValueToken("FORM_ANIMATION_ALL_FRAMES", "0", "0", "0", "0");
         }
-        final FormScopeSummary global = summarizeFormScope(resolver, handles, formAnimationSet, Boolean.FALSE);
-        final FormScopeSummary local = summarizeFormScope(resolver, handles, formAnimationSet, Boolean.TRUE);
+        final HistoryDecoderRuntime.FormScopeSummary global = Objects.requireNonNullElse(
+                HistoryDecoderRuntime.summarizeFormScope(resolver, handles, formAnimationSet, Boolean.FALSE),
+                HistoryDecoderRuntime.FormScopeSummary.EMPTY);
+        final HistoryDecoderRuntime.FormScopeSummary local = Objects.requireNonNullElse(
+                HistoryDecoderRuntime.summarizeFormScope(resolver, handles, formAnimationSet, Boolean.TRUE),
+                HistoryDecoderRuntime.FormScopeSummary.EMPTY);
         return HistoryVocabulary.encodeValueToken(
                 "FORM_ANIMATION_ALL_FRAMES",
                 Integer.toString(global.targets()),
@@ -614,39 +618,6 @@ final class BasicDataUndoDecoder {
             case "targetVersion" -> HistoryEnumValueEncoder.Domain.ANIM_TARGET_VERSION;
             default -> null;
         };
-    }
-
-    private static FormScopeSummary summarizeFormScope(
-            final VerifiedMemberResolver resolver,
-            final HistoryDecoderRuntime handles,
-            final Object formAnimationSet,
-            final Boolean isLocal) {
-        final Object rawMap = handles.basicData().formAnimationSetFormMap().invoke(formAnimationSet, isLocal);
-        if (!(rawMap instanceof Map<?, ?> formMap)) {
-            return new FormScopeSummary(0, 0, false);
-        }
-        int targets = 0;
-        int keyframes = 0;
-        boolean truncated = false;
-        for (final Object value : formMap.values()) {
-            if (targets >= NativeHistoryDecodeContext.MAX_NODES) {
-                truncated = true;
-                break;
-            }
-            targets++;
-            if (value instanceof Map<?, ?> nestedMap) {
-                keyframes += nestedMap.size();
-            } else if (value instanceof Collection<?> nestedCollection) {
-                keyframes += nestedCollection.size();
-            } else if (value != null && resolver.hasAlias(FORM_KEY_FORMS_KEYFRAMES)) {
-                final Object rawList =
-                        handles.basicData().formKeyFormsKeyframes().invoke(value);
-                if (rawList instanceof Collection<?> keyformList) {
-                    keyframes += keyformList.size();
-                }
-            }
-        }
-        return new FormScopeSummary(formMap.size(), keyframes, truncated);
     }
 
     private static boolean hasPair(
@@ -1383,8 +1354,6 @@ final class BasicDataUndoDecoder {
                 Object beforeRaw,
                 Object afterRaw);
     }
-
-    private record FormScopeSummary(int targets, int keyframes, boolean truncated) {}
 
     @FunctionalInterface
     private interface PayloadDecoder {

@@ -8,11 +8,8 @@ import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
 import dev.turboism.sdk.cubism.history.HistoryVocabulary;
-import java.lang.reflect.Array;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -160,7 +157,7 @@ final class MeshEditorUndoDecoder {
                 appendPresence(parts, "MESH_WEIGHT_INFO", invokeQuiet(handles, STROKE_DATA_WEIGHT_INFO, snapshot));
             }
         }
-        return parts.isEmpty() ? Optional.empty() : Optional.of(encodeSummaryParts(parts));
+        return parts.isEmpty() ? Optional.empty() : Optional.of(SemanticHistoryValueCodec.encodeSummaryParts(parts));
     }
 
     private static Object invokeQuiet(final HistoryDecoderRuntime handles, final String alias, final Object target) {
@@ -179,7 +176,7 @@ final class MeshEditorUndoDecoder {
     }
 
     private static void appendSafe(final List<String> parts, final String valueToken, final Object raw) {
-        final String formatted = formatSafe(raw);
+        final String formatted = SemanticHistoryValueCodec.formatSafeValue(raw, false);
         if (formatted != null) {
             appendField(parts, valueToken, formatted);
         }
@@ -188,43 +185,9 @@ final class MeshEditorUndoDecoder {
     private static void appendField(final List<String> parts, final String valueToken, final String value) {
         final String part = HistoryVocabulary.encodeValueToken(valueToken, value);
         parts.add(part);
-        if (encodeSummaryParts(parts).length() > NativeHistoryDecodeContext.MAX_STRING_LENGTH) {
+        if (SemanticHistoryValueCodec.encodeSummaryParts(parts).length()
+                > NativeHistoryDecodeContext.MAX_STRING_LENGTH) {
             parts.remove(parts.size() - 1);
         }
-    }
-
-    private static String encodeSummaryParts(final List<String> parts) {
-        if (parts.size() == 1) {
-            return parts.get(0);
-        }
-        return HistoryVocabulary.encodeValueToken("SUMMARY_LIST", parts);
-    }
-
-    private static String formatSafe(final Object raw) {
-        if (raw == null) {
-            return null;
-        }
-        if (raw instanceof Boolean bool) {
-            return HistoryVocabulary.encodeBoolean(bool);
-        }
-        if (raw instanceof Integer || raw instanceof Long || raw instanceof Short || raw instanceof Byte) {
-            return Long.toString(((Number) raw).longValue());
-        }
-        if (raw instanceof Float number) {
-            return Float.isFinite(number) ? Float.toString(number) : null;
-        }
-        if (raw instanceof Double number) {
-            return Double.isFinite(number) ? Double.toString(number) : null;
-        }
-        if (raw instanceof Collection<?> collection) {
-            return HistoryVocabulary.encodeValueToken("ITEM_COUNT", Integer.toString(collection.size()));
-        }
-        if (raw instanceof Map<?, ?> map) {
-            return HistoryVocabulary.encodeValueToken("ENTRY_COUNT", Integer.toString(map.size()));
-        }
-        if (raw.getClass().isArray()) {
-            return HistoryVocabulary.encodeValueToken("ITEM_COUNT", Integer.toString(Array.getLength(raw)));
-        }
-        return null;
     }
 }
