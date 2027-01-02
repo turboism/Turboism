@@ -286,6 +286,10 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
 - `sdk.action.ActionInvocationEvent` — action invocation lifecycle.
 - `sdk.config.PluginConfigChangedEvent` — plugin configuration writes; the
   `Before` state is a synchronous veto scope, `On`/`After` are observations.
+- `sdk.ui.surface.HostInputActivityEvent` — asynchronous host interactive input
+  activity transitions (`active=true` while any mouse button or key is held in
+  the host Editor, `active=false` once all held inputs are released or window
+  focus is lost); requires `turboism.ui.viewport.read`.
 - `sdk.ui.surface.HostPanelSurfaceEvent` — retained host panel surface lifecycle
   observations; requires `turboism.cubism.model.observe`.
 - `sdk.ui.table.HostTableEvent` — retained host table lifecycle observations;

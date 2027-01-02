@@ -260,6 +260,6 @@ public final class ParameterLockStorage {
      * @return lowercase hex digest
      */
     public static String sha256Hex(final String text) {
-        return dev.turboism.plugin.digest.PluginSha256.hex(text.strip());
+        return dev.turboism.core.io.Sha256.hex(text.strip());
     }
 }

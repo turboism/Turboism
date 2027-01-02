@@ -10,7 +10,7 @@ final class EditorPartReadHelpers {
     private EditorPartReadHelpers() {}
 
     static String readPartGuid(final VerifiedMemberResolver resolver, final Object partSource) {
-        return EditorPartOpacityKeyframeSync.withPartCallSites(resolver, sites -> {
+        return EditorPartOpacityContext.withPartCallSites(resolver, sites -> {
             final Object rawGuid = sites.artMeshSourceGuid().invoke(partSource);
             if (rawGuid == null) {
                 throw new IllegalStateException("Part source returned null GUID.");
@@ -25,17 +25,17 @@ final class EditorPartReadHelpers {
 
     static String resolveMixedChildId(
             final VerifiedMemberResolver resolver, final Object child, final Function<Object, PartId> partIdReader) {
-        if (EditorPartOpacityKeyframeSync.withPartCallSites(
+        if (EditorPartOpacityContext.withPartCallSites(
                 resolver, sites -> sites.partSourceClass().isInstance(child))) {
             return partIdReader.apply(child).value();
         }
         try {
-            final Object idObject = EditorPartOpacityKeyframeSync.withPartCallSites(
+            final Object idObject = EditorPartOpacityContext.withPartCallSites(
                     resolver, sites -> sites.parameterControllableSourceId().invoke(child));
             if (idObject == null) {
                 return null;
             }
-            final Object value = EditorPartOpacityKeyframeSync.withPartCallSites(
+            final Object value = EditorPartOpacityContext.withPartCallSites(
                     resolver, sites -> sites.idValue().invoke(idObject));
             return value instanceof String id && !id.isBlank() ? id : null;
         } catch (final RuntimeException ignored) {

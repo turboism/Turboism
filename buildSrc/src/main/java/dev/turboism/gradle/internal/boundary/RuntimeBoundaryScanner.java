@@ -172,50 +172,71 @@ public final class RuntimeBoundaryScanner {
     }
 
     /**
-     * Verifies {@code :bootstrap} sub-package classification and strict directional layering between
-     * {@code carrier}, {@code startup}, {@code contributor}, {@code installer}, {@code wiring}, and
-     * root classes.
+     * Verifies {@code :bootstrap} sub-package classification (including nested domain sub-packages)
+     * and declarative directional layering rules loaded from {@code gradle/boundaries/runtime-rules.json}.
      *
      * @param rootDir repository root directory
-     * @param bootstrapClassifiedSubPackages exhaustive classified {@code :bootstrap} sub-packages
+     * @param bootstrapClassifiedSubPackages exhaustive classified {@code :bootstrap} sub-packages (slash-delimited)
+     * @param bootstrapSubPackageRules declarative {@code :bootstrap} sub-package direction rules
      * @return violation messages
      */
     public static List<String> checkBootstrapSubPackageBoundaries(
-            Path rootDir, Set<String> bootstrapClassifiedSubPackages) {
+            Path rootDir,
+            Set<String> bootstrapClassifiedSubPackages,
+            List<BoundaryConfigLoader.SubPackageRule> bootstrapSubPackageRules) {
         Path bootstrapRoot = rootDir.resolve("bootstrap/src/main/java/dev/turboism/bootstrap");
         if (!Files.isDirectory(bootstrapRoot)) {
             return List.of();
         }
         List<String> violations = new ArrayList<>();
-        for (String pkg : listImmediateSubdirs(bootstrapRoot)) {
+        Set<String> discoveredSubPackages = new TreeSet<>();
+        try (Stream<Path> stream = Files.walk(bootstrapRoot)) {
+            List<Path> dirs = stream.filter(Files::isDirectory)
+                    .filter(dir -> !dir.equals(bootstrapRoot))
+                    .toList();
+            for (Path dir : dirs) {
+                if (hasJavaFilesOrNoSubdirs(dir)) {
+                    discoveredSubPackages.add(toUnixPath(bootstrapRoot.relativize(dir)));
+                }
+            }
+        } catch (IOException exception) {
+            throw new UncheckedIOException("Failed to walk :bootstrap sub-packages under " + bootstrapRoot, exception);
+        }
+        for (String pkg : discoveredSubPackages) {
             if (!bootstrapClassifiedSubPackages.contains(pkg)) {
                 violations.add("Unclassified :bootstrap sub-package dev.turboism.bootstrap."
-                        + pkg
+                        + pkg.replace('/', '.')
                         + ": classify it in gradle/boundaries/runtime-rules.json");
             }
+        }
+        List<SubPackageRuleEvaluator.CompiledRule> compiledRules = new ArrayList<>(bootstrapSubPackageRules.size());
+        for (BoundaryConfigLoader.SubPackageRule rule : bootstrapSubPackageRules) {
+            compiledRules.add(SubPackageRuleEvaluator.CompiledRule.from(rule));
         }
         List<Path> javaFiles = listJavaFilesSorted(bootstrapRoot);
         for (Path file : javaFiles) {
             String rel = toUnixPath(bootstrapRoot.relativize(file));
-            int slash = rel.indexOf('/');
-            String ownerSubPkg = slash >= 0 ? rel.substring(0, slash) : null;
+            List<SubPackageRuleEvaluator.CompiledRule> applicable = applicableBootstrapRules(rel, compiledRules);
+            if (applicable.isEmpty()) {
+                continue;
+            }
             List<String> lines = readAllLines(file);
             List<JavaSourceScan.QualifiedReference> references = JavaSourceScan.bootstrapPackageReferences(
                     new JavaSourceScan.SourceFile("bootstrap/src/main/java/dev/turboism/bootstrap/" + rel, lines));
             for (JavaSourceScan.QualifiedReference reference : references) {
                 String referenced = reference.target().substring("dev.turboism.bootstrap.".length());
-                int dot = referenced.indexOf('.');
-                String candidate = dot >= 0 ? referenced.substring(0, dot) : null;
-                String targetSubPkg =
-                        candidate != null && bootstrapClassifiedSubPackages.contains(candidate) ? candidate : null;
-                String violation = bootstrapReferenceViolation(ownerSubPkg, targetSubPkg, referenced);
-                if (violation != null) {
-                    violations.add("bootstrap/src/main/java/dev/turboism/bootstrap/"
-                            + rel
-                            + ":"
-                            + reference.lineNumber()
-                            + ": "
-                            + violation);
+                for (SubPackageRuleEvaluator.CompiledRule rule : applicable) {
+                    if (matchesBootstrapForbidden(rule, referenced) && !isAllowedBootstrapTarget(rule, referenced)) {
+                        violations.add("bootstrap/src/main/java/dev/turboism/bootstrap/"
+                                + rel
+                                + ":"
+                                + reference.lineNumber()
+                                + ": "
+                                + rule.message()
+                                + " dev.turboism.bootstrap."
+                                + referenced);
+                        break;
+                    }
                 }
             }
         }
@@ -373,53 +394,44 @@ public final class RuntimeBoundaryScanner {
         return violations;
     }
 
-    private static String bootstrapReferenceViolation(String ownerSubPkg, String targetSubPkg, String referenced) {
-        if ("carrier".equals(ownerSubPkg)) {
-            return !"carrier".equals(targetSubPkg)
-                    ? ":bootstrap carrier sub-package is a pure leaf and must not reference dev.turboism.bootstrap."
-                            + referenced
-                    : null;
-        }
-        if ("startup".equals(ownerSubPkg)) {
-            return !"startup".equals(targetSubPkg)
-                    ? ":bootstrap startup sub-package is a pure leaf and must not reference dev.turboism.bootstrap."
-                            + referenced
-                    : null;
-        }
-        if ("contributor".equals(ownerSubPkg)) {
-            return ("startup".equals(targetSubPkg) || "carrier".equals(targetSubPkg) || "wiring".equals(targetSubPkg))
-                    ? ":bootstrap contributor sub-package must not reference dev.turboism.bootstrap." + referenced
-                    : null;
-        }
-        if ("installer".equals(ownerSubPkg)) {
-            return ("contributor".equals(targetSubPkg)
-                            || "startup".equals(targetSubPkg)
-                            || "wiring".equals(targetSubPkg))
-                    ? ":bootstrap installer sub-package must not reference dev.turboism.bootstrap." + referenced
-                    : null;
-        }
-        if ("wiring".equals(ownerSubPkg)) {
-            return ("contributor".equals(targetSubPkg)
-                            || "startup".equals(targetSubPkg)
-                            || "carrier".equals(targetSubPkg))
-                    ? ":bootstrap wiring sub-package must not reference dev.turboism.bootstrap." + referenced
-                    : null;
-        }
-        if (ownerSubPkg == null) {
-            if ("contributor".equals(targetSubPkg)) {
-                return ":bootstrap root must discover contributors via META-INF/turboism/hooks and must not reference dev.turboism.bootstrap."
-                        + referenced;
+    private static List<SubPackageRuleEvaluator.CompiledRule> applicableBootstrapRules(
+            String relative, List<SubPackageRuleEvaluator.CompiledRule> rules) {
+        List<SubPackageRuleEvaluator.CompiledRule> applicable = new ArrayList<>();
+        for (SubPackageRuleEvaluator.CompiledRule rule : rules) {
+            if (!relative.startsWith(rule.sourcePrefix())) {
+                continue;
             }
-            if ("installer".equals(targetSubPkg)) {
-                return ":bootstrap root must stay acyclic below installer and must not reference dev.turboism.bootstrap."
-                        + referenced;
+            boolean excluded = false;
+            for (String excludedPrefix : rule.excludedSourcePrefixes()) {
+                if (relative.startsWith(excludedPrefix)) {
+                    excluded = true;
+                    break;
+                }
             }
-            if ("wiring".equals(targetSubPkg)) {
-                return ":bootstrap root must discover declarative hook wiring via ServiceLoader and must not reference dev.turboism.bootstrap."
-                        + referenced;
+            if (!excluded) {
+                applicable.add(rule);
             }
         }
-        return null;
+        return applicable;
+    }
+
+    private static boolean matchesBootstrapForbidden(SubPackageRuleEvaluator.CompiledRule rule, String referenced) {
+        for (Map.Entry<String, String> entry : rule.forbiddenPrefixes().entrySet()) {
+            String slash = entry.getKey();
+            if ("*".equals(slash) || referenced.startsWith(entry.getValue())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isAllowedBootstrapTarget(SubPackageRuleEvaluator.CompiledRule rule, String referenced) {
+        for (String allowed : rule.allowedTargetDotted()) {
+            if (referenced.startsWith(allowed)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean hasJavaFilesOrNoSubdirs(Path dir) throws IOException {

@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.bytecode.automesh.AutoMeshFunnelTransformer;
 import dev.turboism.automesh.host.AutoMeshHostProfile;
-import dev.turboism.bootstrap.installer.VerifiedAutoMeshHookInstaller;
+import dev.turboism.bootstrap.installer.mesh.VerifiedAutoMeshHookInstaller;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.test.Stubs;

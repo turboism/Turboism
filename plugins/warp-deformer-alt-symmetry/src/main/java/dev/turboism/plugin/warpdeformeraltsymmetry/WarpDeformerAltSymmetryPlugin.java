@@ -8,14 +8,11 @@ import dev.turboism.sdk.cubism.model.WarpGrid;
 import dev.turboism.sdk.cubism.warp.WarpAltMirrorParticipation;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
+import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.plugin.TurboismPlugin;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
 import dev.turboism.sdk.ui.resource.UiRasterImage;
 import dev.turboism.sdk.ui.viewcontext.ViewContextMenuRegistry;
-import java.awt.AWTEvent;
-import java.awt.Toolkit;
-import java.awt.event.AWTEventListener;
-import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
@@ -32,7 +29,7 @@ public final class WarpDeformerAltSymmetryPlugin implements TurboismPlugin {
 
     private PluginContext context;
     private PluginLogger logger;
-    private AWTEventListener listener;
+    private Registration fallbackRegistration;
     private int armedAxis;
     private dev.turboism.sdk.ui.CanvasHintHandle armedHint;
 
@@ -49,22 +46,21 @@ public final class WarpDeformerAltSymmetryPlugin implements TurboismPlugin {
     public void init(final PluginContext pluginContext) {
         this.context = pluginContext;
         this.logger = pluginContext.logger();
-        this.listener = this::onAwtEvent;
     }
 
     @Override
     public void enable() {
         // The canvas strip button is the only mirror-mode toggle.
         try {
-            context.disposableScope()
-                    .register(context.services()
-                            .require(WarpAltMirrorParticipation.class)
-                            .participate());
+            final WarpAltMirrorParticipation participation =
+                    context.services().require(WarpAltMirrorParticipation.class);
+            context.disposableScope().register(participation.participate());
+            fallbackRegistration = participation.subscribeFallbackGestures(this::onFallbackGesture);
+            context.disposableScope().register(fallbackRegistration);
         } catch (RuntimeException unsupported) {
             logger.warn("warpAltMirrorParticipation unavailable: "
                     + unsupported.getClass().getSimpleName());
         }
-        Toolkit.getDefaultToolkit().addAWTEventListener(listener, AWTEvent.MOUSE_EVENT_MASK);
         contributeStripButton();
         logger.info("Axis-symmetry installed; use the canvas strip button to change mode");
     }
@@ -175,7 +171,16 @@ public final class WarpDeformerAltSymmetryPlugin implements TurboismPlugin {
 
     @Override
     public void disable() {
-        Toolkit.getDefaultToolkit().removeAWTEventListener(listener);
+        final Registration fallback = fallbackRegistration;
+        fallbackRegistration = null;
+        if (fallback != null) {
+            try {
+                fallback.close();
+            } catch (RuntimeException failure) {
+                logger.warn("fallback registration close failed: "
+                        + failure.getClass().getSimpleName());
+            }
+        }
         armed = null;
         applyArmedAxis(0);
         showArmedHint(0);
@@ -187,15 +192,12 @@ public final class WarpDeformerAltSymmetryPlugin implements TurboismPlugin {
         disable();
     }
 
-    private void onAwtEvent(final AWTEvent event) {
-        if (!(event instanceof final MouseEvent mouseEvent)) {
-            return;
-        }
+    private void onFallbackGesture(final WarpAltMirrorParticipation.FallbackGestureEvent event) {
         try {
-            if (mouseEvent.getID() == MouseEvent.MOUSE_PRESSED) {
-                onPress(mouseEvent);
-            } else if (mouseEvent.getID() == MouseEvent.MOUSE_RELEASED) {
-                onRelease(mouseEvent);
+            if (event.phase() == WarpAltMirrorParticipation.FallbackGesturePhase.PRESSED) {
+                onFallbackPress(event.axis());
+            } else if (event.phase() == WarpAltMirrorParticipation.FallbackGesturePhase.RELEASED) {
+                onFallbackRelease();
             }
         } catch (RuntimeException failure) {
             armed = null;
@@ -204,28 +206,19 @@ public final class WarpDeformerAltSymmetryPlugin implements TurboismPlugin {
         }
     }
 
-    private void onPress(final MouseEvent event) {
-        final boolean alt = (event.getModifiersEx() & MouseEvent.ALT_DOWN_MASK) != 0;
-        final boolean shift = (event.getModifiersEx() & MouseEvent.SHIFT_DOWN_MASK) != 0;
-        if (event.getButton() != MouseEvent.BUTTON1 || !alt) {
-            return;
-        }
+    private void onFallbackPress(final int axisCode) {
         if (nativeMirrorActive()) {
-            logger.info("WARP_ALT_FB press alt=" + alt + " shift=" + shift + " -> deferred to native hook");
+            logger.info("WARP_ALT_FB press axis=" + axisCode + " -> deferred to native hook");
             return; // the reviewed native drag-tick hook owns the mirroring.
         }
-        logger.info("WARP_ALT_FB press alt=" + alt + " shift=" + shift + " -> fallback armed (native inactive)");
-        final AltAxisMirrorPlanner.Axis axis = (event.getModifiersEx() & MouseEvent.SHIFT_DOWN_MASK) != 0
-                ? AltAxisMirrorPlanner.Axis.HORIZONTAL
-                : AltAxisMirrorPlanner.Axis.VERTICAL;
+        logger.info("WARP_ALT_FB press axis=" + axisCode + " -> fallback armed (native inactive)");
+        final AltAxisMirrorPlanner.Axis axis =
+                axisCode == 2 ? AltAxisMirrorPlanner.Axis.HORIZONTAL : AltAxisMirrorPlanner.Axis.VERTICAL;
         final List<GridSnapshot> snapshots = snapshotWarps();
         armed = snapshots.isEmpty() ? null : new ArmedGesture(axis, snapshots);
     }
 
-    private void onRelease(final MouseEvent event) {
-        if (event.getButton() != MouseEvent.BUTTON1) {
-            return;
-        }
+    private void onFallbackRelease() {
         final ArmedGesture gesture = armed;
         armed = null;
         if (gesture == null) {
@@ -281,6 +274,9 @@ public final class WarpDeformerAltSymmetryPlugin implements TurboismPlugin {
                 if (after.rows() != snapshot.rows()
                         || after.columns() != snapshot.columns()
                         || after.controlPoints().size() != snapshot.points().size()) {
+                    continue;
+                }
+                if (after.controlPoints().equals(snapshot.points())) {
                     continue;
                 }
                 final Map<Integer, Point2> assignments = AltAxisMirrorPlanner.planMirror(

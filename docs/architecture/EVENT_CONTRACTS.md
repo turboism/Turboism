@@ -110,7 +110,7 @@ This boundary is an exception, not a gap. Every event family that brackets a con
 
 Single-point events report immutable facts, telemetry samples, state snapshots, or value/input payloads. They intentionally do **not** declare artificial `Before` / `On` / `After` wrappers.
 
-#### EventBus-Deliverable Single-Point Events (`implements TurboismEvent`, 19 types)
+#### EventBus-Deliverable Single-Point Events (`implements TurboismEvent`, 20 types)
 
 - **State / Snapshot / Domain Facts**:
   - `BackupCompletedEvent` (`dev.turboism.sdk.cubism.backup`)
@@ -124,6 +124,7 @@ Single-point events report immutable facts, telemetry samples, state snapshots, 
   - `RecentPreviewCapturedEvent` (`dev.turboism.sdk.cubism.recentpreview`)
   - `RecentPreviewDeletedEvent` (`dev.turboism.sdk.cubism.recentpreview`)
   - `ProjectWorkTimeChangedEvent` (`dev.turboism.sdk.cubism.worktime`)
+  - `HostInputActivityEvent` (`dev.turboism.sdk.ui.surface`) — asynchronous host interactive input activity transitions (`active=true` while mouse/key input is held, `active=false` on release or focus loss)
   - `HostPanelSurfaceEvent` (`dev.turboism.sdk.ui.surface`) — retained on `EventBus` alongside `PhysicsEditorCoordinator.subscribeSurfaces`
   - `HostTableEvent` (`dev.turboism.sdk.ui.table`) — retained on `EventBus` alongside `PhysicsEditorCoordinator.subscribeTables`
   - `SceneTableHeaderClickEvent` (`dev.turboism.sdk.ui.table`)

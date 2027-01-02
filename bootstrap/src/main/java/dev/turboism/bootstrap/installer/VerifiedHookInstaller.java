@@ -1,12 +1,12 @@
 package dev.turboism.bootstrap.installer;
 
-import dev.turboism.bootstrap.Admission;
-import dev.turboism.bootstrap.HookContributor;
-import dev.turboism.bootstrap.HookEnvironment;
-import dev.turboism.bootstrap.InstallContext;
-import dev.turboism.bootstrap.NativeOptimizationHookContributor;
-import dev.turboism.bootstrap.VerifiedInstall;
-import dev.turboism.bootstrap.WeaveSpec;
+import dev.turboism.bootstrap.policy.HookContributor;
+import dev.turboism.bootstrap.policy.HookEnvironment;
+import dev.turboism.bootstrap.policy.NativeOptimizationHookContributor;
+import dev.turboism.bootstrap.weave.Admission;
+import dev.turboism.bootstrap.weave.InstallContext;
+import dev.turboism.bootstrap.weave.VerifiedInstall;
+import dev.turboism.bootstrap.weave.WeaveSpec;
 
 /**
  * A verified installer that a {@code DeclarativeHooks.DeclarativeHook} entry names directly, so a hook family needs

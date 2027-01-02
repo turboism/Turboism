@@ -4,7 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.bootstrap.HookContributor;
+import dev.turboism.bootstrap.contributor.mesh.TriangulationEdgeIndexHookContributor;
+import dev.turboism.bootstrap.policy.HookContributor;
 import dev.turboism.config.RuntimeStartupConfig;
 import java.nio.file.Path;
 import java.util.Set;
