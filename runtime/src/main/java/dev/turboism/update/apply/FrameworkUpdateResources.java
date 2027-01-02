@@ -1,4 +1,4 @@
-package dev.turboism.update;
+package dev.turboism.update.apply;
 
 import dev.turboism.core.archive.ArchivePathPolicy;
 import dev.turboism.core.archive.ArchivePaths;
@@ -10,7 +10,7 @@ import java.nio.file.LinkOption;
 import java.util.List;
 
 /** Release activation and keys must come from the defining runtime JAR, not unrelated classpath resources. */
-final class FrameworkUpdateResources {
+public final class FrameworkUpdateResources {
     private static final long MAX_RUNTIME_ARTIFACT_BYTES = 128L * 1024 * 1024;
     private static final long MAX_RUNTIME_EXPANDED_BYTES = 512L * 1024 * 1024;
     private static final int MAX_RUNTIME_ENTRIES = 65_534;
@@ -47,19 +47,31 @@ final class FrameworkUpdateResources {
 
     private FrameworkUpdateResources() {}
 
-    static byte[] read(final String resource, final int limit) throws IOException {
+    /**
+     * Reads a bounded bundled resource from the defining runtime JAR.
+     *
+     * @param resource resource path starting with {@code /META-INF/turboism/}
+     * @param limit maximum allowed resource size in bytes
+     * @return resource bytes, or {@code null} when running from unpacked class directories or absent
+     * @throws IOException if the resource path, archive structure, or size is invalid
+     */
+    public static byte[] read(final String resource, final int limit) throws IOException {
         if (!resource.startsWith("/META-INF/turboism/") || resource.contains("..") || limit <= 0) {
             throw new IOException("Invalid bundled update resource");
         }
         final var artifact = FrameworkRuntimeArtifact.resolve();
         // Development class directories have no deployed activation policy. Tests exercise explicit parsers.
-        if (artifact == null || !Files.isRegularFile(artifact, LinkOption.NOFOLLOW_LINKS)) return null;
+        if (artifact == null || !Files.isRegularFile(artifact, LinkOption.NOFOLLOW_LINKS)) {
+            return null;
+        }
         if (Files.size(artifact) > MAX_RUNTIME_ARTIFACT_BYTES) {
             throw new IOException("Runtime artifact exceeds resource limit");
         }
         try (StrictZipArchive jar = StrictZipArchive.open(artifact, ARTIFACT_LIMITS, ARTIFACT_POLICY)) {
             final StrictZipArchive.Entry entry = jar.entry(resource.substring(1));
-            if (entry == null) return null;
+            if (entry == null) {
+                return null;
+            }
             if (entry.directory() || entry.expanded() > limit) {
                 throw new IOException("Invalid bundled update resource size");
             }
