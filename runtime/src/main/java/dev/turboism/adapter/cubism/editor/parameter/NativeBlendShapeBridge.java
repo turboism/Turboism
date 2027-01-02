@@ -74,7 +74,40 @@ final class NativeBlendShapeBridge extends BlendShapeProjectionSupport
                 binding,
                 sharedCallSites,
                 "unknown",
-                BlendShapeLifecycleEvents.disabled());
+                BlendShapeLifecycleEvents.disabled(),
+                null);
+    }
+
+    NativeBlendShapeBridge(
+            VerifiedMemberResolver resolver,
+            ParameterBindingTarget target,
+            ParameterId parameterId,
+            Object source,
+            Object parameter,
+            Object modelSource,
+            Object model,
+            Runnable current,
+            EditorAuthoringWriter writer,
+            EditorAuthoringTransactionCoordinator coordinator,
+            Supplier<EditorAuthoringTransactionCoordinator.Binding> binding,
+            GeneratedEditorParameterCallSites sharedCallSites,
+            Supplier<EditorObjectReadCore.ReadSnapshotState> readSnapshot) {
+        this(
+                resolver,
+                target,
+                parameterId,
+                source,
+                parameter,
+                modelSource,
+                model,
+                current,
+                writer,
+                coordinator,
+                binding,
+                sharedCallSites,
+                "unknown",
+                BlendShapeLifecycleEvents.disabled(),
+                readSnapshot);
     }
 
     NativeBlendShapeBridge(
@@ -91,7 +124,8 @@ final class NativeBlendShapeBridge extends BlendShapeProjectionSupport
             Supplier<EditorAuthoringTransactionCoordinator.Binding> binding,
             GeneratedEditorParameterCallSites sharedCallSites,
             String modelIdentity,
-            BlendShapeLifecycleEvents blendShapeLifecycleEvents) {
+            BlendShapeLifecycleEvents blendShapeLifecycleEvents,
+            Supplier<EditorObjectReadCore.ReadSnapshotState> readSnapshot) {
         this.resolver = resolver;
         this.paramCallSites = sharedCallSites;
         this.target = target;
@@ -107,11 +141,27 @@ final class NativeBlendShapeBridge extends BlendShapeProjectionSupport
         this.modelIdentity = modelIdentity != null && !modelIdentity.isBlank() ? modelIdentity : "unknown";
         this.blendShapeLifecycleEvents =
                 blendShapeLifecycleEvents != null ? blendShapeLifecycleEvents : BlendShapeLifecycleEvents.disabled();
+        this.readSnapshot = readSnapshot;
     }
 
     @Override
     public Snapshot snapshot() {
         return EditorHostThread.dispatch(LABEL, this::read);
+    }
+
+    @Override
+    public Metadata metadata() {
+        return EditorHostThread.dispatch(LABEL, this::readPublicMetadata);
+    }
+
+    @Override
+    public List<WeightLimit> weightLimits() {
+        return EditorHostThread.dispatch(LABEL, () -> {
+            current.run();
+            EditorMorphGridSupport.requireArtMeshMorphAuthorized(resolver);
+            Object set = call(TARGET_SET, source);
+            return List.copyOf(readWeightLimits(set, parameterIndex()));
+        });
     }
 
     @Override
@@ -251,13 +301,21 @@ final class NativeBlendShapeBridge extends BlendShapeProjectionSupport
                         k.parameterGuid(), k.value(), state.formsByGuid().get(k.formGuid())))
                 .toList();
         Form base = state.formsByGuid().get(state.baseFormGuid());
-        var limits = readWeightLimits(state.targetSet(), new ParameterIndex());
+        var limits = readWeightLimits(state.targetSet(), parameterIndex());
         return new Snapshot(sourceGuid(), base, keys, limits);
+    }
+
+    private Metadata readPublicMetadata() {
+        MetadataSnapshot snap = readMetadata(parameterIndex(), true).snapshot();
+        var keys = snap.keys().stream()
+                .map(k -> new KeyMetadata(k.parameterGuid(), k.value(), k.formGuid()))
+                .toList();
+        return new Metadata(snap.sourceGuid(), snap.baseFormGuid(), keys, snap.weightLimits());
     }
 
     @Override
     MetadataRead readMetadata() {
-        return readMetadata(new ParameterIndex(), true);
+        return readMetadata(parameterIndex(), true);
     }
 
     @Override
@@ -286,7 +344,7 @@ final class NativeBlendShapeBridge extends BlendShapeProjectionSupport
             if (nativeGuid.equals(invoke(constraint, MORPH_GUID_GETTER))) {
                 Object guid = invoke(constraint, CONSTRAINT_GUID_GETTER);
                 limits.add(new WeightLimit(
-                        parameterIndex.id(guid),
+                        parameterIndex.id(this, guid),
                         number(invoke(constraint, CONSTRAINT_KEY_GETTER)),
                         number(invoke(constraint, WEIGHT_GETTER))));
             }
@@ -753,7 +811,7 @@ final class NativeBlendShapeBridge extends BlendShapeProjectionSupport
     public Map<ParameterId, Float> editBaseParameters(float key) {
         return dispatchForTargetKey(key, false, ctx -> {
             Object baseMap = currentEditBaseMap(ctx, ctx.beforeRead().nativeTargetSet());
-            return readEditBaseParametersOrEmpty(baseMap, new ParameterIndex());
+            return readEditBaseParametersOrEmpty(baseMap, parameterIndex());
         });
     }
 

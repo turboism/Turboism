@@ -1,6 +1,7 @@
 package dev.turboism.mapping.verification;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -11,6 +12,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.LongAdder;
 import java.util.jar.JarFile;
 
 /** Verifies class/member signatures from JAR metadata without loading host classes. */
@@ -44,6 +46,10 @@ public final class StaticSelectorVerifier {
     private static final int BYTES_THREE = 3;
     private static final int BYTES_FOUR = 4;
     private static final int BYTES_EIGHT = 8;
+
+    /** Diagnostic counter tracking {@link #parseClass(byte[])} invocations for unit tests. */
+    private static final LongAdder PARSE_COUNT = new LongAdder();
+
     private static final int ASCII_SIGN_MASK = 0x80;
     private static final int UTF8_TWO_BYTE_LEAD_MASK = 0xE0;
     private static final int UTF8_TWO_BYTE_LEAD = 0xC0;
@@ -416,16 +422,34 @@ public final class StaticSelectorVerifier {
         if (existing != null) {
             return existing;
         }
-        final byte[] classBytes = ArtifactJarSession.readClassBytesReadOnly(jar, ownerInternalName + ".class");
-        if (classBytes == null) {
-            throw new MissingClassException();
+        try {
+            final ClassMetadata resolved = cache.computeIfAbsent(ownerInternalName, key -> {
+                try {
+                    final byte[] classBytes = ArtifactJarSession.readClassBytesReadOnly(jar, key + ".class");
+                    if (classBytes == null) {
+                        return null;
+                    }
+                    final ClassMetadata parsed = parseClass(classBytes);
+                    if (!key.equals(parsed.internalName())) {
+                        throw new IOException("Class entry name does not match class metadata owner");
+                    }
+                    return parsed;
+                } catch (IOException ioe) {
+                    throw new UncheckedIOException(ioe);
+                }
+            });
+            if (resolved == null) {
+                throw new MissingClassException();
+            }
+            return resolved;
+        } catch (UncheckedIOException wrapped) {
+            throw wrapped.getCause();
         }
-        final ClassMetadata parsed = parseClass(classBytes);
-        if (!ownerInternalName.equals(parsed.internalName())) {
-            throw new IOException("Class entry name does not match class metadata owner");
-        }
-        cache.put(ownerInternalName, parsed);
-        return parsed;
+    }
+
+    /** Returns the cumulative number of classfile header parses performed (test seam). */
+    static long parseCountForTests() {
+        return PARSE_COUNT.sum();
     }
 
     /**
@@ -446,6 +470,7 @@ public final class StaticSelectorVerifier {
      * constant-pool UTF-8 strings referenced by class and member declarations.
      */
     private static ClassMetadata parseClass(final byte[] bytes) throws IOException {
+        PARSE_COUNT.increment();
         final ByteCursor cursor = new ByteCursor(bytes);
         if (cursor.readInt() != CLASS_MAGIC) {
             throw new IOException("Invalid class magic");

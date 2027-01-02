@@ -59,7 +59,7 @@ class HostSessionCoordinatorsLifecycleEventsTest {
             final HostSessionCoordinators coordinators =
                     new HostSessionCoordinators(null, () -> Locale.ROOT, ignored -> {});
             final List<PublisherProbe> probes = probesFor(coordinators);
-            assertEquals(22, probes.size(), "Expected all 22 lifecycle event publishers to be covered");
+            assertEquals(23, probes.size(), "Expected all 23 lifecycle event publishers to be covered");
 
             final RuntimeEventBroker brokerA = new RuntimeEventBroker(scheduler, 128, ignored -> {}, ignored -> {});
             final RuntimeEventBroker brokerB = new RuntimeEventBroker(scheduler, 128, ignored -> {}, ignored -> {});
@@ -965,6 +965,38 @@ class HostSessionCoordinatorsLifecycleEventsTest {
                                                 new dev.turboism.sdk.cubism.id.ArtMeshId("ArtMeshFace")),
                                         new ParameterId("ParamSmile"),
                                         Optional.of(1.0F),
+                                        true)),
+                new PublisherProbe(
+                        "modelingCommand",
+                        coordinators.modelingCommandLifecycleEvents()::attachEventBroker,
+                        dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent.BeforeVeto.class,
+                        dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent.Before.class,
+                        dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent.On.class,
+                        dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent.After.class,
+                        () -> coordinators
+                                .modelingCommandLifecycleEvents()
+                                .veto(
+                                        dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent.Operation
+                                                .MODEL_SETTING,
+                                        Optional.of("1024x1024")),
+                        () -> coordinators
+                                .modelingCommandLifecycleEvents()
+                                .before(
+                                        dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent.Operation
+                                                .MODEL_SETTING,
+                                        Optional.of("1024x1024")),
+                        () -> coordinators
+                                .modelingCommandLifecycleEvents()
+                                .on(
+                                        dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent.Operation
+                                                .MODEL_SETTING,
+                                        Optional.of("1024x1024")),
+                        () -> coordinators
+                                .modelingCommandLifecycleEvents()
+                                .after(
+                                        dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent.Operation
+                                                .MODEL_SETTING,
+                                        Optional.of("1024x1024"),
                                         true)));
     }
 

@@ -11,6 +11,7 @@ import dev.turboism.sdk.ui.HostViewAnchors;
 import dev.turboism.sdk.ui.HostViewPanel;
 import dev.turboism.sdk.ui.HostViewPanelHandle;
 import dev.turboism.sdk.ui.PanelView;
+import dev.turboism.test.ui.SwingUiTest;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.GraphicsEnvironment;
@@ -24,6 +25,7 @@ import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
+@SwingUiTest
 class RuntimeHostViewPanelRegistryTest {
 
     private static final String ANCHOR = HostViewAnchors.TEXTURE_ATLAS_EDITOR;

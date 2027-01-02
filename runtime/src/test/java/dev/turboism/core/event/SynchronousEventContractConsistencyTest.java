@@ -44,7 +44,9 @@ import dev.turboism.sdk.ui.table.HostTableEvent;
 import java.lang.reflect.Modifier;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -148,6 +150,7 @@ final class SynchronousEventContractConsistencyTest {
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.modeling.DeformPathLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.modeling.ModelExtensionLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.modeling.BlendShapeLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.cubism.archive.DocumentArchiveLifecycleEvent.BeforeVeto.class);
         expectedInterceptEvents.add(dev.turboism.sdk.ui.workspace.event.WorkspaceLifecycleEvent.BeforeVeto.class);
 
@@ -186,6 +189,7 @@ final class SynchronousEventContractConsistencyTest {
                 dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent.Before.class,
                 ModelUpdateEvent.Before.class,
+                dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.modeling.ModelingGuideLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent.Before.class,
                 dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotLifecycleEvent.Before.class,
@@ -382,6 +386,9 @@ final class SynchronousEventContractConsistencyTest {
                 coverageText.contains("`ModelingSoloLifecycleEvent.BeforeVeto`"),
                 "sdk/event-coverage.md must document ModelingSoloLifecycleEvent.BeforeVeto as cancellable");
         assertTrue(
+                coverageText.contains("`ModelingCommandLifecycleEvent.BeforeVeto`"),
+                "sdk/event-coverage.md must document ModelingCommandLifecycleEvent.BeforeVeto as cancellable");
+        assertTrue(
                 coverageText.contains("`DocumentArchiveLifecycleEvent.BeforeVeto`"),
                 "sdk/event-coverage.md must document DocumentArchiveLifecycleEvent.BeforeVeto as cancellable");
         assertTrue(
@@ -396,16 +403,48 @@ final class SynchronousEventContractConsistencyTest {
         assertTrue(
                 coverageText.contains("`BAKE_PARAMETER_CONTROLLERS`"),
                 "sdk/event-coverage.md must document BAKE_PARAMETER_CONTROLLERS wrapper coverage");
+        final Map<String, String> expectedPackagesBySimpleName = new LinkedHashMap<>();
         for (final Class<? extends EventBus.TurboismEvent> family :
                 RuntimeEventContractCatalog.runtimeOwnedFamilies()) {
             if (family.getEnclosingClass() != null) {
                 continue;
             }
             final String familySimpleName = family.getSimpleName();
+            final String previousPackage =
+                    expectedPackagesBySimpleName.putIfAbsent(familySimpleName, family.getPackageName());
+            assertTrue(
+                    previousPackage == null || previousPackage.equals(family.getPackageName()),
+                    () -> "Duplicate runtime-owned event family simple name with conflicting packages: "
+                            + familySimpleName);
             assertTrue(
                     coverageText.contains(familySimpleName),
                     () -> "sdk/event-coverage.md must document runtime-owned event family " + familySimpleName);
         }
+
+        final Pattern coveragePackagePattern =
+                Pattern.compile("`(sdk(?:\\.[a-z0-9_]+)+)\\.([A-Z][A-Za-z0-9_]*Event)(?:\\.[A-Za-z0-9_]+)?`");
+        final Matcher coveragePackageMatcher = coveragePackagePattern.matcher(coverageText);
+        int checkedCoveragePackageRefs = 0;
+        while (coveragePackageMatcher.find()) {
+            final String documentedPackage = "dev.turboism." + coveragePackageMatcher.group(1);
+            final String eventSimpleName = coveragePackageMatcher.group(2);
+            final String expectedPackage = expectedPackagesBySimpleName.get(eventSimpleName);
+            if (expectedPackage != null) {
+                checkedCoveragePackageRefs++;
+                assertEquals(
+                        expectedPackage,
+                        documentedPackage,
+                        () -> "sdk/event-coverage.md documents wrong package for "
+                                + eventSimpleName
+                                + ": expected "
+                                + expectedPackage
+                                + " but found "
+                                + documentedPackage);
+            }
+        }
+        assertTrue(
+                checkedCoveragePackageRefs > 0,
+                "sdk/event-coverage.md package validation must match explicit sdk.<pkg>.<Event> references");
 
         final Path contractsDoc = locateDoc("docs/architecture/EVENT_CONTRACTS.md");
         final String contractsText = Files.readString(contractsDoc);
@@ -459,6 +498,64 @@ final class SynchronousEventContractConsistencyTest {
                             + " must document BeforeVeto as SYNCHRONOUS_INTERCEPT: "
                             + tableRow);
         }
+
+        final Pattern tier1RowPattern = Pattern.compile(
+                "^\\|\\s*`([A-Z][A-Za-z0-9_]*Event)`\\s*\\|\\s*`([a-z0-9_.]+)`\\s*\\|", Pattern.MULTILINE);
+        final Matcher tier1RowMatcher = tier1RowPattern.matcher(contractsText);
+        int checkedTier1PackageRows = 0;
+        while (tier1RowMatcher.find()) {
+            final String eventSimpleName = tier1RowMatcher.group(1);
+            final String documentedPackage = tier1RowMatcher.group(2);
+            final String expectedPackage = expectedPackagesBySimpleName.get(eventSimpleName);
+            if (expectedPackage != null) {
+                checkedTier1PackageRows++;
+                assertEquals(
+                        expectedPackage,
+                        documentedPackage,
+                        () -> "docs/architecture/EVENT_CONTRACTS.md Tier 1 table documents wrong package for "
+                                + eventSimpleName
+                                + ": expected "
+                                + expectedPackage
+                                + " but found "
+                                + documentedPackage);
+            }
+        }
+        assertTrue(
+                checkedTier1PackageRows > 0,
+                "docs/architecture/EVENT_CONTRACTS.md Tier 1 package validation must match table rows");
+
+        final Pattern tier2EntryPattern =
+                Pattern.compile("^[ ]*-\\s*`([A-Z][A-Za-z0-9_]*Event)`\\s*\\(`([a-z0-9_.]+)`\\)", Pattern.MULTILINE);
+        final Matcher tier2EntryMatcher = tier2EntryPattern.matcher(contractsText);
+        int checkedTier2PackageEntries = 0;
+        while (tier2EntryMatcher.find()) {
+            final String eventSimpleName = tier2EntryMatcher.group(1);
+            final String documentedPackage = tier2EntryMatcher.group(2);
+            final String expectedPackage = expectedPackagesBySimpleName.get(eventSimpleName);
+            if (expectedPackage != null) {
+                checkedTier2PackageEntries++;
+                assertEquals(
+                        expectedPackage,
+                        documentedPackage,
+                        () -> "docs/architecture/EVENT_CONTRACTS.md Tier 2 list documents wrong package for "
+                                + eventSimpleName
+                                + ": expected "
+                                + expectedPackage
+                                + " but found "
+                                + documentedPackage);
+            } else {
+                final String fqcn = documentedPackage + "." + eventSimpleName;
+                try {
+                    Class.forName(fqcn, false, SynchronousEventContractConsistencyTest.class.getClassLoader());
+                } catch (final ClassNotFoundException e) {
+                    throw new AssertionError(
+                            "docs/architecture/EVENT_CONTRACTS.md Tier 2 list documents unresolvable class " + fqcn, e);
+                }
+            }
+        }
+        assertTrue(
+                checkedTier2PackageEntries > 0,
+                "docs/architecture/EVENT_CONTRACTS.md Tier 2 package validation must match list entries");
 
         final Pattern tier2HeadingPattern = Pattern.compile(
                 "^#### EventBus-Deliverable Single-Point Events \\(`implements TurboismEvent`, (\\d+) types\\)$",

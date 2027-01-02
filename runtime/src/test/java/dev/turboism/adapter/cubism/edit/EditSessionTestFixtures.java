@@ -305,6 +305,7 @@ final class EditSessionTestFixtures {
 
     static final class PartSource extends HostSource {
         final List<Object> children = new ArrayList<>();
+        int defaultOrder;
 
         PartSource(final String id, final String guid) {
             super(id, guid);
@@ -780,7 +781,27 @@ final class EditSessionTestFixtures {
                 return null;
             });
             on("cubism.editor-model.part-form.set-opacity", (t, a) -> {
-                ((PartForm) t).opacity = ((Number) a[0]).doubleValue();
+                ((PartForm) t).opacity = ((Number) a[0]).floatValue();
+                return null;
+            });
+            on("cubism.editor-model.drawable-form.set-draw-order", (t, a) -> {
+                ((DrawableForm) t).drawOrder = ((Number) a[0]).intValue();
+                return null;
+            });
+            on("cubism.editor-model.drawable-form.set-opacity", (t, a) -> {
+                ((DrawableForm) t).opacity = ((Number) a[0]).floatValue();
+                return null;
+            });
+            on("cubism.editor-model.deformer-form.set-opacity", (t, a) -> {
+                ((DeformerForm) t).opacity = ((Number) a[0]).floatValue();
+                return null;
+            });
+            on("cubism.editor-model.rotation-form.set-angle", (t, a) -> {
+                ((RotForm) t).angle = ((Number) a[0]).floatValue();
+                return null;
+            });
+            on("cubism.editor-model.rotation-form.set-scale", (t, a) -> {
+                ((RotForm) t).scale = ((Number) a[0]).floatValue();
                 return null;
             });
             on("cubism.editor-model.part-source.set-enable-draw-order-group", (t, a) -> {
@@ -1138,7 +1159,10 @@ final class EditSessionTestFixtures {
             on("cubism.editor-model.part-source.set-id", (t, a) -> null);
             on("cubism.editor-model.part-source.set-guid", (t, a) -> null);
             on("cubism.editor-model.part-source.set-local-name", (t, a) -> null);
-            on("cubism.editor-model.part-source.set-default-order", (t, a) -> null);
+            on("cubism.editor-model.part-source.set-default-order", (t, a) -> {
+                ((PartSource) t).defaultOrder = ((Number) a[0]).intValue();
+                return null;
+            });
             on("cubism.editor-model.parameter-group.children", (t, a) -> ((Group) t).children);
             on("cubism.editor-model.parameter-group.id", (t, a) -> ((Group) t).id);
             on("cubism.editor-model.parameter-group.guid", (t, a) -> ((Group) t).guid);

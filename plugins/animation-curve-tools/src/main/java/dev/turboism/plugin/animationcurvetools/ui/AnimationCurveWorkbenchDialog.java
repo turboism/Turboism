@@ -2,6 +2,7 @@ package dev.turboism.plugin.animationcurvetools.ui;
 
 import dev.turboism.plugin.animationcurvetools.domain.FavoriteEasingPresetStore;
 import dev.turboism.plugin.swingutils.SwingDialogShortcuts;
+import dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService;
 import dev.turboism.sdk.cubism.model.AnimationScene;
 import dev.turboism.sdk.ui.window.TurboismThemeTokens;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
@@ -26,8 +27,8 @@ import javax.swing.JTabbedPane;
 
 /**
  * Purely event-driven, non-modal Swing workbench dialog for animation curve easing presets,
- * handle tidying, frame-step baking, curve-preserving cross-track paste, and multi-track selection
- * retiming.
+ * handle tidying, frame-step baking, curve-preserving cross-track paste, multi-track selection
+ * retiming, LipSync/EyeBlink effect baking, and parameter bookmark management.
  */
 public final class AnimationCurveWorkbenchDialog extends JDialog {
 
@@ -37,6 +38,10 @@ public final class AnimationCurveWorkbenchDialog extends JDialog {
     public static final int TAB_CURVE_PASTE = 1;
     /** Tab index for Multi-Track Selection Retime. */
     public static final int TAB_SELECTION_RETIME = 2;
+    /** Tab index for Effect Bake (LipSync &amp; EyeBlink). */
+    public static final int TAB_EFFECT_BAKE = 3;
+    /** Tab index for Parameter Bookmarks. */
+    public static final int TAB_PARAMETER_BOOKMARKS = 4;
 
     private static final long serialVersionUID = 1L;
     private static final String ESCAPE_ACTION_KEY = "closeAnimationCurveWorkbenchDialog";
@@ -50,13 +55,16 @@ public final class AnimationCurveWorkbenchDialog extends JDialog {
     private final transient EasingRefinementPanel easingPanel;
     private final transient CurvePastePanel pastePanel;
     private final transient SelectionRetimePanel retimePanel;
+    private final transient EffectBakePanel effectBakePanel;
+    private final transient ParameterBookmarkPanel parameterBookmarkPanel;
 
     private transient AnimationScene scene;
     private transient boolean stale;
     private transient boolean sceneUnavailable;
 
     /**
-     * Creates the non-modal Animation Curve &amp; Retime Workbench dialog.
+     * Creates the non-modal Animation Curve &amp; Retime Workbench dialog without a parameter
+     * bookmark service resolver (bookmarks tab degrades to read-only unavailable state).
      *
      * @param owner optional owner frame
      * @param scene initial bound animation scene
@@ -71,6 +79,28 @@ public final class AnimationCurveWorkbenchDialog extends JDialog {
             final Function<String, String> text,
             final FavoriteEasingPresetStore favoriteStore,
             final Supplier<Optional<AnimationScene>> sceneResolver,
+            final Runnable onClosed) {
+        this(owner, scene, text, favoriteStore, sceneResolver, Optional::empty, onClosed);
+    }
+
+    /**
+     * Creates the non-modal Animation Curve &amp; Retime Workbench dialog.
+     *
+     * @param owner optional owner frame
+     * @param scene initial bound animation scene
+     * @param text localization function
+     * @param favoriteStore favorite easing preset store
+     * @param sceneResolver supplier resolving the latest active {@link AnimationScene} on refresh
+     * @param bookmarkServiceResolver supplier resolving {@link AnimationParameterBookmarkService}
+     * @param onClosed callback invoked when this dialog closes
+     */
+    public AnimationCurveWorkbenchDialog(
+            final Frame owner,
+            final AnimationScene scene,
+            final Function<String, String> text,
+            final FavoriteEasingPresetStore favoriteStore,
+            final Supplier<Optional<AnimationScene>> sceneResolver,
+            final Supplier<Optional<AnimationParameterBookmarkService>> bookmarkServiceResolver,
             final Runnable onClosed) {
         super(owner, text.apply("workbench.dialog.title"), false);
         this.scene = Objects.requireNonNull(scene, "scene");
@@ -95,13 +125,16 @@ public final class AnimationCurveWorkbenchDialog extends JDialog {
         this.easingPanel = new EasingRefinementPanel(scene, text, favoriteStore, refreshAfterMutation);
         this.pastePanel = new CurvePastePanel(scene, text, refreshAfterMutation);
         this.retimePanel = new SelectionRetimePanel(scene, text, refreshAfterMutation);
+        this.effectBakePanel = new EffectBakePanel(scene, text, refreshAfterMutation);
+        this.parameterBookmarkPanel =
+                new ParameterBookmarkPanel(scene, text, bookmarkServiceResolver, refreshAfterMutation);
 
         buildLayout();
         updateSceneHeader();
         bindEscapeKey();
         pack();
-        setMinimumSize(new Dimension(880, 620));
-        setSize(new Dimension(960, 680));
+        setMinimumSize(new Dimension(920, 640));
+        setSize(new Dimension(1020, 700));
         setLocationRelativeTo(owner);
     }
 
@@ -117,7 +150,8 @@ public final class AnimationCurveWorkbenchDialog extends JDialog {
     /**
      * Selects the active workbench tab.
      *
-     * @param tabIndex one of {@link #TAB_EASING_REFINEMENT}, {@link #TAB_CURVE_PASTE}, or {@link #TAB_SELECTION_RETIME}
+     * @param tabIndex one of {@link #TAB_EASING_REFINEMENT}, {@link #TAB_CURVE_PASTE},
+     *     {@link #TAB_SELECTION_RETIME}, {@link #TAB_EFFECT_BAKE}, or {@link #TAB_PARAMETER_BOOKMARKS}
      */
     public void selectTab(final int tabIndex) {
         if (tabIndex >= 0 && tabIndex < tabbedPane.getTabCount()) {
@@ -162,6 +196,24 @@ public final class AnimationCurveWorkbenchDialog extends JDialog {
     }
 
     /**
+     * Returns the Effect Bake (LipSync &amp; EyeBlink) panel.
+     *
+     * @return effect bake panel
+     */
+    public EffectBakePanel effectBakePanel() {
+        return effectBakePanel;
+    }
+
+    /**
+     * Returns the Parameter Bookmarks panel.
+     *
+     * @return parameter bookmark panel
+     */
+    public ParameterBookmarkPanel parameterBookmarkPanel() {
+        return parameterBookmarkPanel;
+    }
+
+    /**
      * Marks the displayed timeline snapshot as stale after an external history, document, or
      * resource lifecycle event.
      */
@@ -191,6 +243,8 @@ public final class AnimationCurveWorkbenchDialog extends JDialog {
         easingPanel.setSceneAvailable(false);
         pastePanel.setSceneAvailable(false);
         retimePanel.setSceneAvailable(false);
+        effectBakePanel.setSceneAvailable(false);
+        parameterBookmarkPanel.setSceneAvailable(false);
     }
 
     /**
@@ -203,7 +257,7 @@ public final class AnimationCurveWorkbenchDialog extends JDialog {
     }
 
     /**
-     * Rebinds the workbench to {@code newScene}, refreshing all three tabs and clearing the stale
+     * Rebinds the workbench to {@code newScene}, refreshing all five tabs and clearing the stale
      * indicator.
      *
      * @param newScene active animation scene
@@ -219,9 +273,13 @@ public final class AnimationCurveWorkbenchDialog extends JDialog {
         easingPanel.setSceneAvailable(true);
         pastePanel.setSceneAvailable(true);
         retimePanel.setSceneAvailable(true);
+        effectBakePanel.setSceneAvailable(true);
+        parameterBookmarkPanel.setSceneAvailable(true);
         easingPanel.rebindScene(newScene, differentScene);
         pastePanel.rebindScene(newScene, differentScene);
         retimePanel.rebindScene(newScene, differentScene);
+        effectBakePanel.rebindScene(newScene, differentScene);
+        parameterBookmarkPanel.rebindScene(newScene, differentScene);
     }
 
     /**
@@ -271,6 +329,8 @@ public final class AnimationCurveWorkbenchDialog extends JDialog {
         tabbedPane.addTab(text.apply("workbench.tab.easing"), easingPanel);
         tabbedPane.addTab(text.apply("workbench.tab.paste"), pastePanel);
         tabbedPane.addTab(text.apply("workbench.tab.retime"), retimePanel);
+        tabbedPane.addTab(text.apply("workbench.tab.effectBake"), effectBakePanel);
+        tabbedPane.addTab(text.apply("workbench.tab.bookmarks"), parameterBookmarkPanel);
 
         root.add(headerBar, BorderLayout.NORTH);
         root.add(tabbedPane, BorderLayout.CENTER);

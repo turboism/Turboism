@@ -57,6 +57,7 @@ final class McpPluginDevelopmentGuideTest {
             "DeformPathLifecycleEvent.BeforeVeto",
             "ModelExtensionLifecycleEvent.BeforeVeto",
             "BlendShapeLifecycleEvent.BeforeVeto",
+            "ModelingCommandLifecycleEvent.BeforeVeto",
             "ActionInvocationEvent.BeforeVeto",
             "WorkspaceLifecycleEvent.BeforeVeto");
 

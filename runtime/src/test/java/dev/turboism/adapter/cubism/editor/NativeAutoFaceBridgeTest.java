@@ -11,6 +11,7 @@ import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecodeRes
 import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecoderRegistry;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
+import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.mapping.verification.StaticSelector;
@@ -241,76 +242,88 @@ final class NativeAutoFaceBridgeTest {
     }
 
     @Test
-    void generateDeformersAdmitsNativeUndoAndFailsClosedWhenUndoRejected() throws Exception {
-        final FakeHostUndoState acceptState = new FakeHostUndoState(true);
-        final VerifiedMemberResolver acceptingResolver = buildAutoFaceUndoResolver(acceptState);
-        final FakeEditObject acceptEdit = new FakeEditObject(acceptState);
-        final FakeModelDoc acceptDoc = new FakeModelDoc(acceptEdit);
-        final FakeModelSource acceptSource = new FakeModelSource();
-        final FakeModel acceptModel = new FakeModel();
-        final PhysicsAuthoringRuntime acceptRuntime = new PhysicsAuthoringRuntime(
+    void generateDeformersAppliesAllSlotsInOrderIntoOuterEditAndAttachesUndoListener() {
+        final FakeHostUndoState state = new FakeHostUndoState(true);
+        final VerifiedMemberResolver resolver = buildAutoFaceUndoResolver(state, true);
+        final FakeEditObject edit = new FakeEditObject(state);
+        final FakeModelDoc doc = new FakeModelDoc(edit);
+        final FakeModelSource source = new FakeModelSource();
+        final FakeModel model = new FakeModel();
+        final PhysicsAuthoringRuntime runtime = new PhysicsAuthoringRuntime(
                 write -> {
                     final var contribution = write.contribution(() -> false);
-                    final Object edit = acceptDoc.editBegin(contribution.standaloneLabel());
+                    state.lastRefreshRequirements = contribution.refreshRequirements();
+                    final Object activeEdit = doc.editBegin(contribution.standaloneLabel());
                     try {
-                        contribution.undoAdmission().admit(edit, contribution.standaloneLabel());
+                        contribution.undoAdmission().admit(activeEdit, contribution.standaloneLabel());
                         contribution.mutation().run();
                         assertTrue(contribution.applied().getAsBoolean());
                         contribution.afterCommit().run();
                     } finally {
-                        acceptDoc.editEnd(edit);
+                        doc.editEnd(activeEdit);
                     }
                 },
-                acceptingResolver,
+                resolver,
                 (subject, label) -> {});
 
         NativeAutoFaceBridge.generateDeformers(
-                acceptingResolver,
+                resolver,
                 (id, m) -> {},
-                acceptRuntime,
+                runtime,
                 "model-1",
-                acceptSource,
-                acceptModel,
+                source,
+                model,
                 new AutoFaceDeformerRequest(Map.of(AutoFacePartSlot.FACE, new PartId("PartFace"))));
 
-        assertEquals(1, acceptState.undoAddCount, "generateDeformers must admit SimpleUndo into edit object");
-        assertEquals(1, acceptState.listenerCount, "generateDeformers must register undo replay listener");
-        assertEquals(1, acceptState.generateDeformersCount, "native deformer generator must run once");
-        assertEquals(1, acceptState.editEndCount, "edit envelope must close cleanly");
+        assertEquals(List.of(FakeSlot.values()), state.appliedSlots, "must invoke apply-slot for every slot in order");
+        assertEquals(FakeSlot.values().length, state.applySlotEditObjects.size());
+        assertTrue(
+                state.applySlotEditObjects.stream().allMatch(e -> e == edit),
+                "every slot application must target the outer coordinator edit object");
+        assertEquals(1, state.editBeginCount, "must open exactly one outer edit without nested beginEdit");
+        assertEquals(1, state.editEndCount, "must close exactly one outer edit without nested endEdit");
+        assertEquals(1, state.functionListenerCount, "must attach autoface undo function listener to outer edit");
+        assertEquals(1, edit.functionListeners.size());
+        assertTrue(
+                edit.functionListeners.get(0) instanceof FakeDeformerUndoListener,
+                "registered function listener must be the native deformer undo listener");
+        assertEquals(1, source.updateInstancesCount, "must refresh model instances after applying slots");
+        assertEquals(1, state.generateDeformersCount, "only assigned slots should create deformers");
+        assertEquals(1, state.postCommitCallbackCount, "5.2.03+ post-commit callback must run in afterCommit");
+        assertTrue(
+                state.lastRefreshRequirements.containsAll(Set.of(
+                        EditorRefreshRequirement.MODEL_INSTANCES,
+                        EditorRefreshRequirement.DEFORMER_PALETTE,
+                        EditorRefreshRequirement.PART_PALETTE,
+                        EditorRefreshRequirement.CANVAS,
+                        EditorRefreshRequirement.MARK_DIRTY)),
+                "refresh requirements must include DEFORMER_PALETTE and PART_PALETTE");
+    }
 
-        // Now verify fail-closed when host Undo admission rejects the undo (returns false)
-        final FakeHostUndoState rejectState = new FakeHostUndoState(false);
-        final VerifiedMemberResolver rejectingResolver = buildAutoFaceUndoResolver(rejectState);
-        final FakeEditObject rejectEdit = new FakeEditObject(rejectState);
-        final FakeModelDoc rejectDoc = new FakeModelDoc(rejectEdit);
-        final FakeModelSource rejectSource = new FakeModelSource();
-        final FakeModel rejectModel = new FakeModel();
-        final PhysicsAuthoringRuntime rejectRuntime = new PhysicsAuthoringRuntime(
-                write -> {
-                    final var contribution = write.contribution(() -> false);
-                    final Object edit = rejectDoc.editBegin(contribution.standaloneLabel());
-                    try {
-                        contribution.undoAdmission().admit(edit, contribution.standaloneLabel());
-                        contribution.mutation().run();
-                    } finally {
-                        rejectDoc.editEnd(edit);
-                    }
-                },
-                rejectingResolver,
-                (subject, label) -> {});
+    @Test
+    void generateDeformersSkipsPostCommitCallbackWhenOptionalSelectorsAbsent() {
+        final FakeHostUndoState state = new FakeHostUndoState(true);
+        final VerifiedMemberResolver resolver = buildAutoFaceUndoResolver(state, false);
+        final FakeEditObject edit = new FakeEditObject(state);
+        final FakeModelDoc doc = new FakeModelDoc(edit);
+        final FakeModelSource source = new FakeModelSource();
+        final FakeModel model = new FakeModel();
+        final PhysicsAuthoringRuntime runtime = immediateRuntime(doc, resolver);
 
-        assertThrows(
-                IllegalStateException.class,
-                () -> NativeAutoFaceBridge.generateDeformers(
-                        rejectingResolver,
-                        (id, m) -> {},
-                        rejectRuntime,
-                        "model-1",
-                        rejectSource,
-                        rejectModel,
-                        new AutoFaceDeformerRequest(Map.of(AutoFacePartSlot.FACE, new PartId("PartFace")))));
-        assertEquals(1, rejectState.undoAddCount, "undo admission must be attempted");
-        assertEquals(0, rejectState.listenerCount, "listener must not register when undo admission fails");
+        NativeAutoFaceBridge.generateDeformers(
+                resolver,
+                (id, m) -> {},
+                runtime,
+                "model-1",
+                source,
+                model,
+                new AutoFaceDeformerRequest(Map.of(AutoFacePartSlot.FACE, new PartId("PartFace"))));
+
+        assertEquals(List.of(FakeSlot.values()), state.appliedSlots);
+        assertEquals(1, state.functionListenerCount);
+        assertEquals(0, state.postCommitCallbackCount, "5.0.00-5.2.02 must skip optional post-commit callback");
+        assertEquals(1, state.editBeginCount);
+        assertEquals(1, state.editEndCount);
     }
 
     @Test
@@ -707,18 +720,24 @@ final class NativeAutoFaceBridgeTest {
     }
 
     private static VerifiedMemberResolver buildAutoFaceUndoResolver(final FakeHostUndoState state) {
+        return buildAutoFaceUndoResolver(state, true);
+    }
+
+    private static VerifiedMemberResolver buildAutoFaceUndoResolver(
+            final FakeHostUndoState state, final boolean includePostCommitCallback) {
         final String cap = "cubism.editor-model.auto-face.write";
         final String histCap = "cubism.editor-history.semantic-read";
         final FakeEditObject edit = new FakeEditObject(state);
         final FakeModelDoc doc = new FakeModelDoc(edit);
         FakeAppController.activeInstance = new FakeAppController(doc);
         FakeDeformerCreator.activeState = state;
+        FakeDeformerPostCommitCallback.activeState = state;
         FakeMotionGenerator.activeState = state;
         FakeSliderFactory.activeState = state;
         FakeEvaluatorFactory.activeState = state;
         FakeMotionGenerator.resetStaticMaps();
 
-        final List<StaticSelector> writeMembers = List.of(
+        final List<StaticSelector> writeMembers = new ArrayList<>(List.of(
                 StaticSelector.staticMethod(
                         "cubism.editor-model.app-controller.instance",
                         EditorTestFixtures.internal(FakeAppController.class),
@@ -794,13 +813,33 @@ final class NativeAutoFaceBridgeTest {
                         "()" + EditorTestFixtures.type(FakeSlidableInt.class)),
                 EditorTestFixtures.method(
                         "cubism.editor-model.slidable-int.set-value", FakeSlidableInt.class, "setValue", "(I)V"),
+                StaticSelector.staticMethod(
+                        "cubism.editor-model.auto-face-deformer-slot.values",
+                        EditorTestFixtures.internal(FakeSlot.class),
+                        "values",
+                        "()[" + EditorTestFixtures.type(FakeSlot.class),
+                        StaticSelector.ACCESS_PUBLIC),
                 StaticSelector.constructor(
                         "cubism.editor-model.auto-face-deformer-creator.create",
                         EditorTestFixtures.internal(FakeDeformerCreator.class),
                         "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/util/Map;Ljava/util/Map;)V",
                         StaticSelector.ACCESS_PUBLIC),
+                StaticSelector.method(
+                        "cubism.editor-model.auto-face-deformer-creator.apply-slot",
+                        EditorTestFixtures.internal(FakeDeformerCreator.class),
+                        "applySlot",
+                        "(" + EditorTestFixtures.type(FakeSlot.class) + "Ljava/lang/Object;)V",
+                        StaticSelector.ACCESS_PRIVATE),
+                StaticSelector.constructor(
+                        "cubism.editor-model.auto-face-deformer-undo-listener.create",
+                        EditorTestFixtures.internal(FakeDeformerUndoListener.class),
+                        "(" + EditorTestFixtures.type(FakeDeformerCreator.class) + ")V",
+                        0),
                 EditorTestFixtures.method(
-                        "cubism.editor-model.auto-face-deformer-creator.run", FakeDeformerCreator.class, "run", "()V"),
+                        "cubism.editor-model.undo.add-function-listener",
+                        FakeEditObject.class,
+                        "addFunctionListener",
+                        "(Ljava/lang/Object;)Ljava/lang/Object;"),
                 StaticSelector.constructor(
                         "cubism.editor-model.simple-undo.create",
                         EditorTestFixtures.internal(FakeSimpleUndo.class),
@@ -1015,7 +1054,21 @@ final class NativeAutoFaceBridgeTest {
                         "cubism.editor-model.auto-face-slider-undo.create",
                         EditorTestFixtures.internal(FakeAutoFaceDeformerSliderUndo.class),
                         "(" + EditorTestFixtures.type(FakeMotionSlider.class) + ")V",
-                        StaticSelector.ACCESS_PUBLIC));
+                        StaticSelector.ACCESS_PUBLIC)));
+
+        if (includePostCommitCallback) {
+            writeMembers.add(StaticSelector.field(
+                    "cubism.editor-model.auto-face-deformer-post-commit.callback",
+                    EditorTestFixtures.internal(FakeDeformerPostCommitCallback.class),
+                    "INSTANCE",
+                    EditorTestFixtures.type(FakeDeformerPostCommitCallback.class),
+                    StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC));
+            writeMembers.add(EditorTestFixtures.method(
+                    "cubism.editor-model.auto-face-deformer-post-commit.invoke",
+                    FakeDeformerPostCommitCallback.class,
+                    "invoke",
+                    "(Ljava/lang/Object;)Ljava/lang/Object;"));
+        }
 
         final List<StaticSelector> histMembers = List.of(
                 StaticSelector.classSelector(
@@ -1051,11 +1104,17 @@ final class NativeAutoFaceBridgeTest {
         boolean dropDeformerCreation;
         int undoAddCount;
         int listenerCount;
+        int functionListenerCount;
+        int postCommitCallbackCount;
         int generateDeformersCount;
+        int editBeginCount;
         int editEndCount;
         int evaluatorFactoryCreateCount;
         int motionApplyCount;
         Map<?, ?> lastDivisionsMap = Map.of();
+        Set<EditorRefreshRequirement> lastRefreshRequirements = Set.of();
+        final List<FakeSlot> appliedSlots = new ArrayList<>();
+        final List<Object> applySlotEditObjects = new ArrayList<>();
         final List<FakeAutoFaceDeformerSliderUndo> admittedSliderUndos = new ArrayList<>();
 
         FakeHostUndoState(final boolean acceptUndo) {
@@ -1103,6 +1162,7 @@ final class NativeAutoFaceBridgeTest {
         }
 
         public Object editBegin(final String label) {
+            edit.state.editBeginCount++;
             return edit;
         }
 
@@ -1138,6 +1198,8 @@ final class NativeAutoFaceBridgeTest {
     }
 
     public static final class FakeEditObject extends FakeSimpleUndo {
+        final List<Object> functionListeners = new ArrayList<>();
+
         public FakeEditObject(final FakeHostUndoState state) {
             super(state);
         }
@@ -1149,9 +1211,17 @@ final class NativeAutoFaceBridgeTest {
             }
             return state.acceptUndo;
         }
+
+        public Object addFunctionListener(final Object listener) {
+            functionListeners.add(listener);
+            state.functionListenerCount++;
+            return new Object();
+        }
     }
 
     public static final class FakeModelSource {
+        int updateInstancesCount;
+
         public List<FakePart> getParts() {
             return List.of(
                     new FakePart("PartFace"),
@@ -1160,7 +1230,9 @@ final class NativeAutoFaceBridgeTest {
                     new FakePart("PartEyeBallL"));
         }
 
-        public void updateInstances() {}
+        public void updateInstances() {
+            updateInstancesCount++;
+        }
     }
 
     public static final class FakeId {
@@ -1375,6 +1447,7 @@ final class NativeAutoFaceBridgeTest {
     public static final class FakeDeformerCreator {
         static FakeHostUndoState activeState;
         private final Object model;
+        private final Map<?, ?> parts;
         private final Map<?, ?> divisions;
 
         public FakeDeformerCreator(
@@ -1384,18 +1457,44 @@ final class NativeAutoFaceBridgeTest {
                 final Map<?, ?> parts,
                 final Map<?, ?> divisions) {
             this.model = model;
+            this.parts = new LinkedHashMap<>(parts);
             this.divisions = new LinkedHashMap<>(divisions);
         }
 
-        public void run() {
+        @SuppressWarnings("unused")
+        private void applySlot(final FakeSlot slot, final Object edit) {
             if (activeState != null) {
-                activeState.generateDeformersCount++;
+                activeState.appliedSlots.add(slot);
+                activeState.applySlotEditObjects.add(edit);
                 activeState.lastDivisionsMap = divisions;
-                if (!activeState.dropDeformerCreation && model instanceof FakeModel fakeModel) {
-                    fakeModel.deformers.add(
-                            new FakeDeformer("auto-face-deformer-" + activeState.generateDeformersCount));
+                if (parts.containsKey(slot)) {
+                    activeState.generateDeformersCount++;
+                    if (!activeState.dropDeformerCreation && model instanceof FakeModel fakeModel) {
+                        fakeModel.deformers.add(new FakeDeformer(
+                                "auto-face-deformer-" + slot.name() + "-" + activeState.generateDeformersCount));
+                    }
                 }
             }
+        }
+    }
+
+    public static final class FakeDeformerUndoListener {
+        final FakeDeformerCreator creator;
+
+        FakeDeformerUndoListener(final FakeDeformerCreator creator) {
+            this.creator = creator;
+        }
+    }
+
+    public static final class FakeDeformerPostCommitCallback {
+        public static final FakeDeformerPostCommitCallback INSTANCE = new FakeDeformerPostCommitCallback();
+        static FakeHostUndoState activeState;
+
+        public Object invoke(final Object ignored) {
+            if (activeState != null) {
+                activeState.postCommitCallbackCount++;
+            }
+            return null;
         }
     }
 

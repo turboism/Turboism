@@ -288,6 +288,8 @@ abstract class BlendShapeHostSupport {
 
     BlendShapeLifecycleEvents blendShapeLifecycleEvents = BlendShapeLifecycleEvents.disabled();
 
+    Supplier<EditorObjectReadCore.ReadSnapshotState> readSnapshot;
+
     final void runBlendShapeLifecycle(
             final BlendShapeLifecycleEvent.Operation operation, final Optional<Float> key, final Runnable action) {
         blendShapeLifecycleEvents.runVetoedVoidLifecycle(operation, modelIdentity, target, parameterId, key, action);

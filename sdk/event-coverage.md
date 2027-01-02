@@ -169,6 +169,16 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   temporary snapshot writes (`SAVE`, `SHOW`, `TOGGLE`, `HIDE`); the observation
   phases require `turboism.cubism.model.observe` and the synchronous
   `BeforeVeto` state requires `turboism.cubism.temp-snapshot.intercept`.
+- `sdk.cubism.modeling.ModelingCommandLifecycleEvent` — programmatic whole-model
+  transforms (`MODEL_SETTING`, `RESIZE_MODEL_DOCUMENT`, `MODELING_REFLECTION`),
+  batch keyform commands (`AUTO_BLEND_4_CORNER`, `EDIT_EXTENSION_INTERPOLATION`,
+  `INVERSION_OF_MOVEMENT`, `EDIT_REVERSE_ALL_KEYS`, `EDIT_MULTIKEY`,
+  `EDIT_MULTIKEY_FOR_ARTPATH`), and parameter/viewer configuration writes
+  (`SHOW_MORPH_TARGET_CONSTRAINT_EDIT_DIALOG`, `DISPLAY_MULTI_PASTE_SHAPE_DIALOG`,
+  `OPEN_PARAMETER_BOOKMARK_SETTING`, `REORGANIZE_VIEWER_TRACK_CURSOR_SETTINGS`);
+  the observation phases require `turboism.cubism.model.observe` and the
+  synchronous `BeforeVeto` state requires
+  `turboism.cubism.modeling-command.intercept`.
 - `sdk.cubism.modeling.ModelingSoloLifecycleEvent` — programmatic modeling-view
   solo mode writes (`UPDATE`, `SET_ACTIVE`, `SET_TARGET_OBJECTS`,
   `SET_MASK_COLOR`, `SET_APPLY_OPACITY`, `SET_APPLY_COLOR`); the observation
@@ -176,20 +186,20 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   `BeforeVeto` state requires `turboism.cubism.modeling-solo.intercept`. Native
   Cubism menu/shortcut solo changes remain post-hoc observations via
   `ModelingSoloStateChangedEvent`.
-- `sdk.cubism.event.DeformPathLifecycleEvent` — deform-path control-point writes
+- `sdk.cubism.modeling.DeformPathLifecycleEvent` — deform-path control-point writes
   (`UPDATE_POINTS`, `UPDATE_TARGET_POINTS`) on `DeformPathService`; creation and
   removal (`create`, `createTarget`, `remove`, `removeTarget`) remain covered by
   `ModelObjectLifecycleEvent`. The observation phases require
   `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state requires
   `turboism.cubism.deform-path.intercept`.
-- `sdk.cubism.event.ModelExtensionLifecycleEvent` — model-extension writes across
+- `sdk.cubism.modeling.ModelExtensionLifecycleEvent` — model-extension writes across
   `AutoYure` (`APPLY_AUTO_YURE_BINDING`, `REMOVE_AUTO_YURE_BINDING`), `Rotate3D`
   (`APPLY_ROTATE3D_BINDING`, `REMOVE_ROTATE3D_BINDING`), and `AutoFace`
   (`GENERATE_AUTO_FACE_DEFORMERS`, `GENERATE_AUTO_FACE_MOTION`,
   `ADJUST_AUTO_FACE_MOTION_SLIDERS`); the observation phases require
   `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state requires
   `turboism.cubism.model-extension.intercept`.
-- `sdk.cubism.event.BlendShapeLifecycleEvent` — blend-shape binding, keyform,
+- `sdk.cubism.modeling.BlendShapeLifecycleEvent` — blend-shape binding, keyform,
   property, edit-base, weight-limit, and extended-interpolation writes (`BIND`,
   `UNBIND`, `DELETE_KEY`, `MOVE_KEY`, `WRITE_GEOMETRY`, `WRITE_OPACITY`,
   `WRITE_DRAW_ORDER`, `WRITE_MULTIPLY_COLOR`, `WRITE_SCREEN_COLOR`,
@@ -258,7 +268,7 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   programmatic SDK export commands (`BeforeVeto`, `Before`, `On`, `After`);
   requires `turboism.cubism.export.observe` (`BeforeVeto` requires
   `turboism.cubism.export.intercept`).
-- `sdk.cubism.export.ImportLifecycleEvent` — unified import lifecycle
+- `sdk.cubism.modeling.ImportLifecycleEvent` — unified import lifecycle
   across all document-mutating SDK import commands (`CSV_IMPORT_MODEL_IDS`,
   `CSV_IMPORT_MODEL_IDS_PARAMETER`, `IMPORT_MODEL_PART_PACKAGE`,
   `IMPORT_SCENE_FROM_ANIMATION`, `IMPORT_MOTION`) and
@@ -333,7 +343,8 @@ synchronous subtypes.
   `ModelingGuideLifecycleEvent.BeforeVeto`,
   `ArtMeshMirrorLifecycleEvent.BeforeVeto`,
   `ModelingTempSnapshotLifecycleEvent.BeforeVeto`,
-  `ModelingSoloLifecycleEvent.BeforeVeto`, and
+  `ModelingSoloLifecycleEvent.BeforeVeto`,
+  `ModelingCommandLifecycleEvent.BeforeVeto`, and
   `WorkspaceLifecycleEvent.BeforeVeto`) implement `CancellableEvent`. Each
   subscriber receives a callback-scoped event synchronously on the calling
   thread (blocking for both Java and Python plugins). Receiving the thirteen
@@ -361,6 +372,7 @@ synchronous subtypes.
   `MeshEditLifecycleEvent.Before`, `MirrorRelationLifecycleEvent.Before`,
   `ModelObjectLifecycleEvent.Before`,
   `ModelTemplateLifecycleEvent.Before`, `ModelUpdateEvent.Before`,
+  `ModelingCommandLifecycleEvent.Before`,
   `ModelingGuideLifecycleEvent.Before`,
   `ModelingSoloLifecycleEvent.Before`,
   `ModelingTempSnapshotLifecycleEvent.Before`,
@@ -450,7 +462,14 @@ synchronous subtypes.
   `TOGGLE`, and `HIDE`;
   `ModelingSoloLifecycleEvent.BeforeVeto` covers `UPDATE`, `SET_ACTIVE`,
   `SET_TARGET_OBJECTS`, `SET_MASK_COLOR`, `SET_APPLY_OPACITY`, and
-  `SET_APPLY_COLOR`; and
+  `SET_APPLY_COLOR`;
+  `ModelingCommandLifecycleEvent.BeforeVeto` covers `MODEL_SETTING`,
+  `RESIZE_MODEL_DOCUMENT`, `MODELING_REFLECTION`, `AUTO_BLEND_4_CORNER`,
+  `EDIT_EXTENSION_INTERPOLATION`, `INVERSION_OF_MOVEMENT`,
+  `EDIT_REVERSE_ALL_KEYS`, `EDIT_MULTIKEY`, `EDIT_MULTIKEY_FOR_ARTPATH`,
+  `SHOW_MORPH_TARGET_CONSTRAINT_EDIT_DIALOG`, `DISPLAY_MULTI_PASTE_SHAPE_DIALOG`,
+  `OPEN_PARAMETER_BOOKMARK_SETTING`, and
+  `REORGANIZE_VIEWER_TRACK_CURSOR_SETTINGS`; and
   `WorkspaceLifecycleEvent.BeforeVeto` covers `SWITCH`, `UPDATE_DEFAULT`, and
   `RESET_DEFAULT` via `WorkspaceService`.
   Each requires its own interception permission
@@ -476,6 +495,7 @@ synchronous subtypes.
   `turboism.cubism.art-mesh-mirror.intercept`,
   `turboism.cubism.temp-snapshot.intercept`,
   `turboism.cubism.modeling-solo.intercept`,
+  `turboism.cubism.modeling-command.intercept`,
   `turboism.ui.workspace.intercept`) and is never delivered to a
   subscriber that only holds the matching observe permission. The retained reason is the first one
   supplied; later calls are ignored and remaining subscribers are

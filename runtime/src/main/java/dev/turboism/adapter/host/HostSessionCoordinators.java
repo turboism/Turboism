@@ -128,6 +128,8 @@ final class HostSessionCoordinators {
             new dev.turboism.adapter.cubism.modeling.ModelingToolCoordinator();
     private final dev.turboism.adapter.cubism.modeling.ModelingSoloLifecycleEvents modelingSoloLifecycleEvents =
             new dev.turboism.adapter.cubism.modeling.ModelingSoloLifecycleEvents();
+    private final dev.turboism.adapter.cubism.modeling.ModelingCommandLifecycleEvents modelingCommandLifecycleEvents =
+            new dev.turboism.adapter.cubism.modeling.ModelingCommandLifecycleEvents();
     private final dev.turboism.adapter.cubism.modeling.ModelingSoloCoordinator modelingSoloCoordinator =
             new dev.turboism.adapter.cubism.modeling.ModelingSoloCoordinator(modelingSoloLifecycleEvents);
     private final dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformCoordinator temporaryDeformCoordinator =
@@ -170,58 +172,43 @@ final class HostSessionCoordinators {
     private final ModelExtensionLifecycleEvents modelExtensionLifecycleEvents = new ModelExtensionLifecycleEvents();
     private final BlendShapeLifecycleEvents blendShapeLifecycleEvents = new BlendShapeLifecycleEvents();
     private final List<LifecyclePublisherBinding> lifecycleEventPublishers = List.of(
-            new LifecyclePublisherBinding(
-                    editSessionLifecycleEvents::attachEventBroker, editSessionLifecycleEvents::detachEventBroker),
-            new LifecyclePublisherBinding(
-                    modelObjectLifecycleEvents::attachEventBroker, modelObjectLifecycleEvents::detachEventBroker),
-            new LifecyclePublisherBinding(
+            pub(editSessionLifecycleEvents::attachEventBroker, editSessionLifecycleEvents::detachEventBroker),
+            pub(modelObjectLifecycleEvents::attachEventBroker, modelObjectLifecycleEvents::detachEventBroker),
+            pub(
                     authoringTransactionLifecycleEvents::attachEventBroker,
                     authoringTransactionLifecycleEvents::detachEventBroker),
-            new LifecyclePublisherBinding(
-                    physicsSettingsLifecycleEvents::attachEventBroker,
-                    physicsSettingsLifecycleEvents::detachEventBroker),
-            new LifecyclePublisherBinding(
-                    physicsBakeLifecycleEvents::attachEventBroker, physicsBakeLifecycleEvents::detachEventBroker),
-            new LifecyclePublisherBinding(
-                    modelTemplateLifecycleEvents::attachEventBroker, modelTemplateLifecycleEvents::detachEventBroker),
-            new LifecyclePublisherBinding(
-                    meshEditLifecycleEvents::attachEventBroker, meshEditLifecycleEvents::detachEventBroker),
-            new LifecyclePublisherBinding(
-                    mirrorRelationLifecycleEvents::attachEventBroker, mirrorRelationLifecycleEvents::detachEventBroker),
-            new LifecyclePublisherBinding(
-                    deformBrushLifecycleEvents::attachEventBroker, deformBrushLifecycleEvents::detachEventBroker),
-            new LifecyclePublisherBinding(
-                    modelingGuideLifecycleEvents::attachEventBroker, modelingGuideLifecycleEvents::detachEventBroker),
-            new LifecyclePublisherBinding(
-                    artMeshMirrorLifecycleEvents::attachEventBroker, artMeshMirrorLifecycleEvents::detachEventBroker),
-            new LifecyclePublisherBinding(
+            pub(physicsSettingsLifecycleEvents::attachEventBroker, physicsSettingsLifecycleEvents::detachEventBroker),
+            pub(physicsBakeLifecycleEvents::attachEventBroker, physicsBakeLifecycleEvents::detachEventBroker),
+            pub(modelTemplateLifecycleEvents::attachEventBroker, modelTemplateLifecycleEvents::detachEventBroker),
+            pub(meshEditLifecycleEvents::attachEventBroker, meshEditLifecycleEvents::detachEventBroker),
+            pub(mirrorRelationLifecycleEvents::attachEventBroker, mirrorRelationLifecycleEvents::detachEventBroker),
+            pub(deformBrushLifecycleEvents::attachEventBroker, deformBrushLifecycleEvents::detachEventBroker),
+            pub(modelingGuideLifecycleEvents::attachEventBroker, modelingGuideLifecycleEvents::detachEventBroker),
+            pub(artMeshMirrorLifecycleEvents::attachEventBroker, artMeshMirrorLifecycleEvents::detachEventBroker),
+            pub(
                     modelingTempSnapshotLifecycleEvents::attachEventBroker,
                     modelingTempSnapshotLifecycleEvents::detachEventBroker),
-            new LifecyclePublisherBinding(
-                    modelingSoloLifecycleEvents::attachEventBroker, modelingSoloLifecycleEvents::detachEventBroker),
-            new LifecyclePublisherBinding(
+            pub(modelingSoloLifecycleEvents::attachEventBroker, modelingSoloLifecycleEvents::detachEventBroker),
+            pub(modelingCommandLifecycleEvents::attachEventBroker, modelingCommandLifecycleEvents::detachEventBroker),
+            pub(
                     psdTextureReplaceLifecycleEvents::attachEventBroker,
                     psdTextureReplaceLifecycleEvents::detachEventBroker),
-            new LifecyclePublisherBinding(
+            pub(
                     animationResourceLifecycleEvents::attachEventBroker,
                     animationResourceLifecycleEvents::detachEventBroker),
-            new LifecyclePublisherBinding(
+            pub(
                     animationParameterBookmarkLifecycleEvents::attachEventBroker,
                     animationParameterBookmarkLifecycleEvents::detachEventBroker),
-            new LifecyclePublisherBinding(
+            pub(
                     animationParameterGroupLifecycleEvents::attachEventBroker,
                     animationParameterGroupLifecycleEvents::detachEventBroker),
-            new LifecyclePublisherBinding(
-                    shapeCopyPasteLifecycleEvents::attachEventBroker, shapeCopyPasteLifecycleEvents::detachEventBroker),
-            new LifecyclePublisherBinding(
+            pub(shapeCopyPasteLifecycleEvents::attachEventBroker, shapeCopyPasteLifecycleEvents::detachEventBroker),
+            pub(
                     parameterStructureLifecycleEvents::attachEventBroker,
                     parameterStructureLifecycleEvents::detachEventBroker),
-            new LifecyclePublisherBinding(
-                    deformPathLifecycleEvents::attachEventBroker, deformPathLifecycleEvents::detachEventBroker),
-            new LifecyclePublisherBinding(
-                    modelExtensionLifecycleEvents::attachEventBroker, modelExtensionLifecycleEvents::detachEventBroker),
-            new LifecyclePublisherBinding(
-                    blendShapeLifecycleEvents::attachEventBroker, blendShapeLifecycleEvents::detachEventBroker));
+            pub(deformPathLifecycleEvents::attachEventBroker, deformPathLifecycleEvents::detachEventBroker),
+            pub(modelExtensionLifecycleEvents::attachEventBroker, modelExtensionLifecycleEvents::detachEventBroker),
+            pub(blendShapeLifecycleEvents::attachEventBroker, blendShapeLifecycleEvents::detachEventBroker));
     private final RuntimeEditorUiHostLifecycle editorUiLifecycle = new RuntimeEditorUiHostLifecycle();
     private final EditorUiContributionAuthority editorUiContributions =
             new EditorUiContributionAuthority(editorUiLifecycle);
@@ -449,6 +436,10 @@ final class HostSessionCoordinators {
 
     dev.turboism.adapter.cubism.modeling.ModelingSoloLifecycleEvents modelingSoloLifecycleEvents() {
         return modelingSoloLifecycleEvents;
+    }
+
+    dev.turboism.adapter.cubism.modeling.ModelingCommandLifecycleEvents modelingCommandLifecycleEvents() {
+        return modelingCommandLifecycleEvents;
     }
 
     dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents psdTextureReplaceLifecycleEvents() {
@@ -927,6 +918,10 @@ final class HostSessionCoordinators {
         for (Registration registration : toClose) {
             registration.close();
         }
+    }
+
+    private static LifecyclePublisherBinding pub(final Consumer<RuntimeEventBroker> attach, final Runnable detach) {
+        return new LifecyclePublisherBinding(attach, detach);
     }
 
     private record LifecyclePublisherBinding(Consumer<RuntimeEventBroker> attach, Runnable detach) {}

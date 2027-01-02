@@ -427,9 +427,16 @@
     "label": "ExportSettings root package",
     "directory": "runtime/src/main/java/dev/turboism/exportsettings",
     "scope": "directOnly",
-    "maxFiles": 40,
+    "maxFiles": 1,
     "classifiedSubPackages": [ "dialog", "host", "moc3", "orchestration", "watermark" ],
     "fileCountGuidance": "place new collaborators in a classified exportsettings sub-package"
+  }, {
+    "id": "exportSettingsOrchestration",
+    "label": "ExportSettings orchestration package",
+    "directory": "runtime/src/main/java/dev/turboism/exportsettings/orchestration",
+    "scope": "directOnly",
+    "maxFiles": 33,
+    "fileCountGuidance": "keep exportsettings.orchestration collaborators focused and avoid unbounded flat growth"
   }, {
     "id": "pluginManagementRoot",
     "label": "PluginManagement root package",
@@ -499,7 +506,7 @@
     "label": "Plugin high-density package",
     "directory": "plugins/model-import-3d/src/main/java/dev/turboism/plugin/modelimport3d/planner",
     "scope": "directOnly",
-    "maxFiles": 32,
+    "maxFiles": 28,
     "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   }, {
     "id": "pluginHighDensityTurboMeshDomainRegions",
@@ -655,19 +662,19 @@
       "legacyFileLimits": {
         "HostVerificationEvidence.java": 1022,
         "cubism/backup/AutoBackupCoordinator.java": 1171,
-        "cubism/command/VerifiedEditorCommandAdapter.java": 1027,
+        "cubism/command/VerifiedEditorCommandAdapter.java": 1011,
         "cubism/command/VerifiedEditorFileCommandOperations.java": 1053,
         "cubism/command/VerifiedMediaExportCommandExecutor.java": 1110,
         "cubism/command/VerifiedSnapshotCommandExecutor.java": 1241,
-        "cubism/command/VerifiedTypedEditorCommandOperations.java": 1367,
+        "cubism/command/VerifiedTypedEditorCommandOperations.java": 1364,
         "cubism/customtree/CustomTreeAdapterCore.java": 1465,
-        "cubism/edit/SessionPartObjectOps.java": 1269,
+        "cubism/edit/SessionPartObjectOps.java": 1262,
         "cubism/editor/bridge/NativeParameterControllerBridge.java": 1043,
         "cubism/editor/deformer/NativeDeformPathBridge.java": 1547,
         "cubism/editor/deformer/NativeSkinningBridge.java": 1151,
-        "cubism/editor/history/EditorHistorySnapshotProvider.java": 1461,
+        "cubism/editor/history/EditorHistorySnapshotProvider.java": 1459,
         "cubism/editor/history/NativeEditIngressSession.java": 1028,
-        "cubism/editor/history/decoder/BasicDataUndoDecoder.java": 1401,
+        "cubism/editor/history/decoder/BasicDataUndoDecoder.java": 1370,
         "cubism/editor/history/decoder/ListUndoDecoder.java": 1499,
         "cubism/editor/history/decoder/basicdata/BasicDataFieldCatalog.java": 1260,
         "cubism/editor/model/NativeModelTemplateBridge.java": 1436,
@@ -687,7 +694,7 @@
         "cubism/editor/physics/NativePhysicsBakeBridge.java": 1462,
         "cubism/editor/physics/NativePhysicsPresetStore.java": 1176,
         "cubism/editor/physics/NativePhysicsSimulationEngine.java": 1578,
-        "cubism/editor/physics/NativePhysicsSimulatorBridge.java": 1057,
+        "cubism/editor/physics/NativePhysicsSimulatorBridge.java": 1049,
         "cubism/editor/physics/NativePhysicsWindowController.java": 1138,
         "cubism/editor/texture/EditorTextureRegistrationBindingAccess.java": 1564,
         "cubism/editor/texture/EditorTextureReplacementDiagnostic.java": 1017,
@@ -721,28 +728,28 @@
         "cubism/optimization/export/FastPngExporter.java": 1025,
         "cubism/optimization/export/MocBuilderPatcher.java": 1106,
         "cubism/optimization/export/MotionExportPatcher.java": 1219,
-        "cubism/optimization/geometry/MatrixScratchBridge.java": 1230,
+        "cubism/optimization/geometry/MatrixScratchBridge.java": 1197,
         "cubism/optimization/interpolation/NativeMeshInterpolationBridge.java": 1058,
         "cubism/optimization/memory/GlDeleteQueue.java": 1336,
         "cubism/optimization/memory/MemoryLeakMitigationTransformer.java": 1336,
         "cubism/optimization/meshedit/EditableMeshRenderOptimizer.java": 1403,
-        "cubism/optimization/meshedit/PointInTriangleAccelerator.java": 1410,
+        "cubism/optimization/meshedit/PointInTriangleAccelerator.java": 1405,
         "cubism/optimization/meshedit/SubdivisionUtilsAccelerator.java": 1039,
         "cubism/optimization/modelopen/DirectTextureUploadBridge.java": 1395,
         "cubism/optimization/modelopen/ImageDecodeBridge.java": 1262,
         "cubism/optimization/modelopen/ImageDecodePatcher.java": 1046,
-        "cubism/optimization/modelopen/StreamingXmlDeserializeBridge.java": 1143,
+        "cubism/optimization/modelopen/StreamingXmlDeserializeBridge.java": 1142,
         "cubism/optimization/modelopen/Utf8XmlPullScanner.java": 1429,
         "cubism/optimization/modelupdate/ModelUpdateSkipBridge.java": 1220,
         "cubism/optimization/modelupdate/incremental/IncrementalUpdateBridge.java": 1051,
-        "cubism/optimization/physics/PhysicsMethodEmitters.java": 1484,
+        "cubism/optimization/physics/PhysicsMethodEmitters.java": 1482,
         "cubism/optimization/renderpass/RenderPassTraversalTransformer.java": 1419,
         "cubism/optimization/shader/NativeShaderUniformBridge.java": 1322,
         "cubism/optimization/shader/ShaderUniformTransformer.java": 1369,
         "cubism/optimization/triangulation/TriangulationSpatialIndex.java": 1365,
         "cubism/optimization/triangulation/TriangulationSpatialIndexTransformer.java": 1568,
         "cubism/optimization/warpdeform/EditModelTopologyCache.java": 1478,
-        "cubism/optimization/warpdeform/EditOverlayBridge.java": 1355,
+        "cubism/optimization/warpdeform/EditOverlayBridge.java": 1353,
         "cubism/optimization/warpdeform/EditOverlayElisionCoordinator.java": 1488,
         "cubism/optimization/warpdeform/EditSubtreeBridge.java": 1153,
         "cubism/optimization/warpdeform/EditSubtreeCompiledAccessors.java": 1441,
@@ -757,7 +764,7 @@
         "cubism/temporarydeform/NativeTemporaryDeformHandlerAdapter.java": 1160,
         "cubism/textureatlas/RuntimeTextureAtlasEditorSession.java": 1140,
         "cubism/textureatlas/VerifiedTextureAtlasLayoutProviderEngine.java": 1075,
-        "cubism/warpalt/NativeArtMeshSymmetryBridge.java": 1394,
+        "cubism/warpalt/NativeArtMeshSymmetryBridge.java": 1374,
         "cubism/warpalt/NativeWarpAltMirrorBridge.java": 1411,
         "cubism/workspace/PreviewCaptureHostOperations.java": 1231,
         "host/VerifiedHostAdapterConnector.java": 1478
@@ -783,16 +790,7 @@
     "delivery": { },
     "diagnostics": { },
     "distribution": { },
-    "exportsettings": {
-      "legacyFileLimits": {
-        "ProtectedExportHardener.java": 1156,
-        "ProtectedExportOrchestrator.java": 1399,
-        "ProtectedExportStaging.java": 1632,
-        "RuntimeExportSettingsAuthority.java": 1159,
-        "VerifiedProtectedExportHostOperations.java": 1179,
-        "orchestration/ProtectedExportHostPort.java": 1034
-      }
-    },
+    "exportsettings": { },
     "failure": { },
     "filechooser": { },
     "graal": {
@@ -819,7 +817,7 @@
     "mapping": {
       "legacyFileLimits": {
         "verification/BytecodeContractTable.java": 1807,
-        "verification/ReviewedResourceTable.java": 1157,
+        "verification/ReviewedResourceTable.java": 1075,
         "verification/VerifiedMemberResolver.java": 1434
       }
     },
@@ -843,7 +841,7 @@
     "script": { },
     "shell": {
       "legacyFileLimits": {
-        "FrameworkUpdatesWindow.java": 1454,
+        "FrameworkUpdatesWindow.java": 1403,
         "KeybindingsWindow.java": 1453,
         "PluginManagementWindows.java": 1146,
         "PluginMarketWindow.java": 1177,
@@ -943,8 +941,8 @@
         "maxIncoming": 6
       },
       "dev.turboism.exportsettings": {
-        "maxOutgoing": 19,
-        "maxIncoming": 1
+        "maxOutgoing": 0,
+        "maxIncoming": 0
       },
       "dev.turboism.pluginmanagement": {
         "maxOutgoing": 19,
