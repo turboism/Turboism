@@ -30,6 +30,7 @@ import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol
 
 import com.fasterxml.jackson.databind.JsonNode;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.physics.simulator.PhysicsSimulatorWindowSupport;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.core.io.TempFiles;
 import dev.turboism.core.reflect.HostHandleBinder;
@@ -172,28 +173,37 @@ final class NativePhysicsSimulationEngine {
     /** Sweeps deterministic input excitations and reports the peak response of every output. */
     static PhysicsSimulatorService.SimulationResult simulate(final PhysicsSimulatorService.SimulationRequest request) {
         Objects.requireNonNull(request, "request");
-        return EditorHostThread.dispatch(OPERATION_SIMULATE, () -> {
-            final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
-            return runSweeps(context, request, true);
-        });
+        return runSimulation(
+                OPERATION_SIMULATE,
+                request.applyToLiveOutputs(),
+                PhysicsSettingsLifecycleEvent.Operation.SIMULATE,
+                context -> runSweeps(context, request, true),
+                result -> result != null && result.available());
     }
 
     /** Runs a deterministic 60Hz transient or hold-and-release physics audit on the active model. */
     static PhysicsSimulatorService.TransientSimulationResult simulateTransient(
             final PhysicsSimulatorService.TransientSimulationRequest request) {
         Objects.requireNonNull(request, "request");
-        if (!request.applyToLiveOutputs()) {
-            return EditorHostThread.dispatch(OPERATION_SIMULATE_TRANSIENT, () -> {
-                final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
-                return runTransientAudit(context, request, NativePhysicsSimulationEngine::checkThreadNotInterrupted);
-            });
-        }
-        return PhysicsSettingsWriteCoordinator.executeOnCurrentSpec(
+        return runSimulation(
                 OPERATION_SIMULATE_TRANSIENT,
+                request.applyToLiveOutputs(),
                 PhysicsSettingsLifecycleEvent.Operation.SIMULATE_TRANSIENT,
                 context ->
                         runTransientAudit(context, request, NativePhysicsSimulationEngine::checkThreadNotInterrupted),
                 result -> result != null && result.available());
+    }
+
+    private static <T> T runSimulation(
+            final String opName,
+            final boolean applyToLiveOutputs,
+            final PhysicsSettingsLifecycleEvent.Operation operation,
+            final java.util.function.Function<NativePhysicsSimulatorBridge.HostContext, T> runner,
+            final java.util.function.Predicate<T> reached) {
+        if (!applyToLiveOutputs) {
+            return EditorHostThread.dispatch(opName, () -> runner.apply(NativePhysicsSimulatorBridge.hostContext()));
+        }
+        return PhysicsSettingsWriteCoordinator.executeOnCurrentSpec(opName, operation, runner, reached);
     }
 
     /** Asynchronously runs a cooperative, EDT-sliced 60Hz transient or release-response audit. */
@@ -1209,26 +1219,11 @@ final class NativePhysicsSimulationEngine {
     }
 
     private static List<String> strings(final Object value) {
-        if (!(value instanceof List<?> list)) {
-            return List.of();
-        }
-        final List<String> result = new ArrayList<>(list.size());
-        for (final Object item : list) {
-            result.add(item == null ? "" : item.toString());
-        }
-        return result;
+        return PhysicsSimulatorWindowSupport.strings(value);
     }
 
     private static Map<String, List<String>> warningMap(final Object value) {
-        if (!(value instanceof Map<?, ?> map)) {
-            return Map.of();
-        }
-        final Map<String, List<String>> result = new LinkedHashMap<>();
-        for (final Map.Entry<?, ?> entry : map.entrySet()) {
-            final String key = String.valueOf(entry.getKey());
-            result.put(key, strings(entry.getValue()));
-        }
-        return result;
+        return PhysicsSimulatorWindowSupport.warningMap(value);
     }
 
     static String parameterIdOf(final Object rawGuid, final Object parameter) {
@@ -1332,7 +1327,7 @@ final class NativePhysicsSimulationEngine {
                 null
             };
             for (final Method candidate : MethodHandleCache.overloads(owner, EVALUATOR_STEP, EVALUATOR_STEP_ARITY)) {
-                if (NativePhysicsSimulatorBridge.isAssignable(candidate.getParameterTypes(), prototypeArgs)) {
+                if (NativePhysicsInvokeMethodCache.isAssignable(candidate.getParameterTypes(), prototypeArgs)) {
                     return HostHandleBinder.open(candidate);
                 }
             }

@@ -222,9 +222,7 @@ val generatePythonSdkBindings by
             rootProject.file("scripts/generate_python_sdk.py"),
             fileTree(rootProject.file("scripts/python_sdk_gen")) { include("**/*.py") },
             rootProject.file("scripts/python-sdk-read-only-manifest.json"),
-            rootProject.file("scripts/python-sdk-static-permission-manifest.json"),
-            rootProject.file("scripts/python-sdk-thread-affinity-manifest.json"),
-            file("src/main/resources/dev/turboism/permissions/sdk-permission-policy.json"),
+            project.file("src/main/resources/dev/turboism/permissions/sdk-permission-policy.json"),
             fileTree(rootProject.file("scripts/sdk-api")) { include("*.py") },
             javadocExtractorSource,
             fileTree(sdkSourceDir) { include("**/*.java") },
@@ -253,15 +251,14 @@ val generatePythonSdkBindings by
         val packageDir = generatedPythonSdkPackageDir
         val pypiDistDir = generatedPythonSdkPypiDistDir
         val javadocCatalogFile = generatedPythonSdkJavadocCatalogFile
-        val resourceRoot = generatedPythonSdkResourceRoot
         val javadocJavaHome = pythonSdkJavadocJavaHome
         val generatorScript = rootProject.file("scripts/generate_python_sdk.py").absolutePath
+        val permissionPolicy =
+            project
+                .file("src/main/resources/dev/turboism/permissions/sdk-permission-policy.json")
+                .absolutePath
         val readOnlyManifest =
             rootProject.file("scripts/python-sdk-read-only-manifest.json").absolutePath
-        val threadAffinityManifest =
-            rootProject.file("scripts/python-sdk-thread-affinity-manifest.json").absolutePath
-        val staticPermissionManifest =
-            rootProject.file("scripts/python-sdk-static-permission-manifest.json").absolutePath
         doFirst {
             javaFile.get().asFile.parentFile.mkdirs()
             packageDir.get().asFile.mkdirs()
@@ -275,18 +272,10 @@ val generatePythonSdkBindings by
                 sdkClasses.get().singleFile.absolutePath,
                 "--sdk-source-dir",
                 sdkSourceDir.absolutePath,
+                "--permission-policy",
+                permissionPolicy,
                 "--read-only-manifest",
                 readOnlyManifest,
-                "--thread-affinity-manifest",
-                threadAffinityManifest,
-                "--static-permission-manifest",
-                staticPermissionManifest,
-                "--static-permission-manifest-output",
-                resourceRoot
-                    .get()
-                    .file("dev/turboism/script/gateway/python-sdk-static-permission-manifest.json")
-                    .asFile
-                    .absolutePath,
                 "--javadoc-catalog-output",
                 javadocCatalogFile.get().asFile.absolutePath,
                 "--java-output",
@@ -401,12 +390,55 @@ val generateCallSiteBundles by
         }
     }
 
+val generatedPermissionWrappersRoot =
+    layout.buildDirectory.dir("generated/sources/permission-wrappers/java/main")
+
+val generatePermissionWrappers by
+    tasks.registering(Exec::class) {
+        group = "build"
+        description =
+            "Generates zero-reflection Cubism entity PermissionChecked* wrappers from sdk-permission-policy.json and compiled :sdk bytecode."
+        val sdkClasses =
+            project(":sdk").extensions.getByType<SourceSetContainer>().named("main").map {
+                it.output.classesDirs
+            }
+        val policyFile =
+            project.file("src/main/resources/dev/turboism/permissions/sdk-permission-policy.json")
+        dependsOn(":sdk:classes")
+        inputs.files(
+            rootProject.file("scripts/generate_permission_wrappers.py"),
+            fileTree(rootProject.file("scripts/sdk-api")) { include("*.py") },
+            policyFile,
+            sdkClasses,
+        )
+        outputs.dir(generatedPermissionWrappersRoot)
+        outputs.cacheIf { true }
+        val outDir = generatedPermissionWrappersRoot
+        val generatorScript =
+            rootProject.file("scripts/generate_permission_wrappers.py").absolutePath
+        val policyFilePath = policyFile.absolutePath
+        doFirst {
+            outDir.get().asFile.mkdirs()
+            commandLine(
+                "python3",
+                generatorScript,
+                "--sdk-classes",
+                sdkClasses.get().singleFile.absolutePath,
+                "--policy",
+                policyFilePath,
+                "--out-dir",
+                outDir.get().asFile.absolutePath,
+            )
+        }
+    }
+
 sourceSets.named("main") {
     java.srcDir(generatedCoreCatalogRoot)
     java.srcDir(generatedVerificationRoot)
     java.srcDir(generatedPythonSdkJavaRoot)
     java.srcDir(generatedHostTableBindingsRoot)
     java.srcDir(generatedCallSiteBundlesRoot)
+    java.srcDir(generatedPermissionWrappersRoot)
     resources.srcDir(generatedPythonSdkResourceRoot)
 }
 
@@ -502,6 +534,7 @@ tasks.named<JavaCompile>("compileJava") {
         generatePythonSdkBindings,
         generateHostTableBindings,
         generateCallSiteBundles,
+        generatePermissionWrappers,
     )
 }
 
@@ -1220,6 +1253,8 @@ dependencies {
     // reviewed-release predicate, @CubismEditor rules and selector admission. The
     // runtime keeps host artifacts, verified-member resolution and host probes.
     implementation(project(":compatibility-policy"))
+    // Pure-JDK durable file I/O, path confinement, hashing, and strict archive primitives.
+    implementation(project(":core-io"))
     // Internal management contracts shared with the framework shell.
     // The runtime never depends on :plugins:* modules.
     implementation(project(":core-contract"))

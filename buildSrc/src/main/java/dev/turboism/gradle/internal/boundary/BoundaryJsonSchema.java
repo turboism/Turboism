@@ -87,6 +87,17 @@ final class BoundaryJsonSchema {
         return value;
     }
 
+    static int requireNonNegativeInt(Map<String, Object> obj, String key, String source) {
+        if (!obj.containsKey(key) || obj.get(key) == null) {
+            throw new GradleException(source + "." + key + ": missing required non-negative integer");
+        }
+        Object value = obj.get(key);
+        if (!(value instanceof Long number) || number < 0 || number > Integer.MAX_VALUE) {
+            throw new GradleException(source + "." + key + ": expected non-negative integer, got " + value);
+        }
+        return number.intValue();
+    }
+
     static Integer optionalPositiveInt(Map<String, Object> obj, String key, String source) {
         if (!obj.containsKey(key) || obj.get(key) == null) {
             return null;

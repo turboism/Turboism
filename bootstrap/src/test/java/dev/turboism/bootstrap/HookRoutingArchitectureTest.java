@@ -14,6 +14,7 @@ import dev.turboism.adapter.cubism.optimization.triangulation.TextureAtlasTriang
 import dev.turboism.adapter.cubism.optimization.triangulation.TriangulationSpatialIndexTransformer;
 import dev.turboism.adapter.cubism.partstree.PartsTreeCustomObjectHostProfile;
 import dev.turboism.adapter.cubism.partstree.PartsTreeCustomObjectTransformer;
+import dev.turboism.bootstrap.weave.HookInstrumentation;
 import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import java.io.IOException;
 import java.lang.instrument.ClassFileTransformer;
@@ -42,36 +43,24 @@ import org.junit.jupiter.api.Test;
 class HookRoutingArchitectureTest {
 
     private static final Pattern ADD_TRANSFORMER_CALL = Pattern.compile("\\.addTransformer\\(");
+    private static final Pattern ADD_TARGETED_TRANSFORMER_CALL =
+            Pattern.compile("HookInstrumentation\\.addTargetedTransformer\\(");
     private static final Pattern DIRECT_RETRANSFORM_CALL = Pattern.compile("\\.retransformClasses\\(");
     private static final Pattern CAPTURE_FRESH_CALL = Pattern.compile("LoadedClassIndex\\.captureFresh\\(");
+    private static final Pattern BARE_CLASS_FILE_TRANSFORMER_IMPL =
+            Pattern.compile("\\bimplements\\b[^{]*\\bClassFileTransformer\\b");
 
     /**
      * Approved files that call {@code Instrumentation.addTransformer(...)} directly because the
-     * passed transformer implements {@link TargetedClassFileTransformer}, is the multiplexer itself
-     * in {@link HookInstrumentation}, or is the static {@code Instrumentation} delegating wrapper
-     * in {@code TriangulationDefinitionLifecycle}.
+     * file is the multiplexer itself in {@link HookInstrumentation}, the single `:runtime`
+     * registration chokepoint in {@code RuntimeTransformerLifecycle}, or the static
+     * {@code Instrumentation} delegating wrapper in {@code TriangulationDefinitionLifecycle}.
      */
     private static final Set<String> APPROVED_ADD_TRANSFORMER_FILES = Set.of(
-            "bootstrap/src/main/java/dev/turboism/bootstrap/HookInstrumentation.java",
-            "bootstrap/src/main/java/dev/turboism/bootstrap/AbstractAccelerationHookContributor.java",
-            "bootstrap/src/main/java/dev/turboism/bootstrap/HostClassLocator.java",
-            "bootstrap/src/main/java/dev/turboism/bootstrap/contributor/TextureAtlasLoadingHookContributor.java",
-            "bootstrap/src/main/java/dev/turboism/bootstrap/contributor/TriangulationSpatialIndexHookContributor.java",
-            "runtime/src/main/java/dev/turboism/adapter/cubism/bytecode/ui/SlidableIntDragFix.java",
-            "runtime/src/main/java/dev/turboism/adapter/cubism/customtree/CustomTreeHookInstallerSupport.java",
-            "runtime/src/main/java/dev/turboism/adapter/cubism/deformer/DeformerColors.java",
-            "runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/HistoryHookLifecycle.java",
-            "runtime/src/main/java/dev/turboism/adapter/cubism/integration/VerifiedEditApiDispatchInstaller.java",
-            "runtime/src/main/java/dev/turboism/adapter/cubism/integration/VerifiedEditToggleHookInstaller.java",
-            "runtime/src/main/java/dev/turboism/adapter/cubism/mirror/MirrorSyncHookInstaller.java",
-            "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/PremainTransformerInstaller.java",
-            "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/interpolation/VerifiedMeshInterpolationInstaller.java",
-            "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/shader/VerifiedShaderUniformInstaller.java",
-            "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/startup/StartupSuppressionInstaller.java",
-            "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/triangulation/TriangulationDefinitionLifecycle.java",
-            "runtime/src/main/java/dev/turboism/adapter/cubism/textureatlas/VerifiedTextureAtlasAutoLayoutHookInstaller.java",
-            "runtime/src/main/java/dev/turboism/adapter/cubism/textureatlas/VerifiedTextureAtlasDataModelHookInstaller.java",
-            "runtime/src/main/java/dev/turboism/adapter/jdk/PipeImplLoopbackInstaller.java");
+            "bootstrap/src/main/java/dev/turboism/bootstrap/weave/HookInstrumentation.java",
+            "bootstrap/src/main/java/dev/turboism/bootstrap/weave/TransformerLane.java",
+            "runtime/src/main/java/dev/turboism/adapter/bytecode/RuntimeTransformerLifecycle.java",
+            "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/triangulation/TriangulationDefinitionLifecycle.java");
 
     @Test
     void allPremainAndPrefixTransformersRegisterZeroWildcards() {
@@ -211,6 +200,67 @@ class HookRoutingArchitectureTest {
                 "Bootstrap installers must route retransformation and loaded-class discovery through VerifiedInstall "
                         + "or VerifiedHookInstallerSupport instead of calling Instrumentation.retransformClasses(...) "
                         + "or LoadedClassIndex.captureFresh(...) directly.");
+    }
+
+    @Test
+    void sourceGuardRequiresAllBootstrapInstallersToUseVerifiedInstall() throws IOException {
+        final Path repoRoot = repoRoot();
+        final Path installerRoot = repoRoot.resolve("bootstrap/src/main/java/dev/turboism/bootstrap/installer");
+        assertTrue(Files.isDirectory(installerRoot), "missing installer directory: " + installerRoot);
+        final List<String> violations = new ArrayList<>();
+        try (Stream<Path> walk = Files.walk(installerRoot)) {
+            final List<Path> installerFiles = walk.filter(
+                            p -> p.getFileName().toString().endsWith("Installer.java"))
+                    .sorted()
+                    .toList();
+            assertFalse(installerFiles.isEmpty(), "expected *Installer.java files under " + installerRoot);
+            for (final Path file : installerFiles) {
+                final String relative = repoRoot.relativize(file).toString().replace('\\', '/');
+                final String content = Files.readString(file);
+                if (!content.contains("VerifiedInstall")) {
+                    violations.add(relative + " does not use VerifiedInstall");
+                }
+                if (ADD_TARGETED_TRANSFORMER_CALL.matcher(content).find()) {
+                    violations.add(relative + " calls HookInstrumentation.addTargetedTransformer(...) directly");
+                }
+                if (ADD_TRANSFORMER_CALL.matcher(content).find()) {
+                    violations.add(relative + " calls .addTransformer(...) directly");
+                }
+            }
+        }
+        assertEquals(
+                List.of(),
+                violations,
+                "Every *Installer.java under bootstrap/src/main/java/dev/turboism/bootstrap/installer/ must route "
+                        + "through VerifiedInstall rather than registering transformers directly.");
+    }
+
+    @Test
+    void sourceGuardRequiresAllNonOptimizationRuntimeTransformersToBeTargeted() throws IOException {
+        final Path repoRoot = repoRoot();
+        final Path cubismRoot = repoRoot.resolve("runtime/src/main/java/dev/turboism/adapter/cubism");
+        assertTrue(Files.isDirectory(cubismRoot), "missing runtime cubism directory: " + cubismRoot);
+        final List<String> violations = new ArrayList<>();
+        try (Stream<Path> walk = Files.walk(cubismRoot)) {
+            final List<Path> javaFiles =
+                    walk.filter(p -> p.toString().endsWith(".java")).sorted().toList();
+            for (final Path file : javaFiles) {
+                final String relative = repoRoot.relativize(file).toString().replace('\\', '/');
+                if (relative.contains("/adapter/cubism/optimization/")) {
+                    continue;
+                }
+                final String content = Files.readString(file);
+                if (BARE_CLASS_FILE_TRANSFORMER_IMPL.matcher(content).find()) {
+                    violations.add(
+                            relative + " implements ClassFileTransformer instead of TargetedClassFileTransformer");
+                }
+            }
+        }
+        assertEquals(
+                List.of(),
+                violations,
+                "Every non-optimization ClassFileTransformer under runtime/src/main/java/dev/turboism/adapter/cubism/ "
+                        + "must implement TargetedClassFileTransformer.");
     }
 
     @Test

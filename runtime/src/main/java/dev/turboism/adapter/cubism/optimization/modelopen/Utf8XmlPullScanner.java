@@ -80,11 +80,8 @@ final class Utf8XmlPullScanner {
     private static final byte BYTE_CR = '\r';
     private static final byte BYTE_LF = '\n';
     private static final byte BYTE_PLUS = '+';
-    private static final byte BYTE_DOT = '.';
     private static final byte BYTE_ZERO = '0';
     private static final byte BYTE_NINE = '9';
-    private static final byte BYTE_EXP_LOWER = 'e';
-    private static final byte BYTE_EXP_UPPER = 'E';
 
     private static final int COMMENT_PREFIX_LEN = 4;
     private static final int COMMENT_SUFFIX_LEN = 3;
@@ -97,9 +94,6 @@ final class Utf8XmlPullScanner {
 
     private static final int RADIX_TEN = 10;
     private static final int RADIX_HEX = 16;
-    private static final int MAX_EXACT_DOUBLE_DIGITS = 15;
-    private static final int MAX_EXACT_POW10 = 22;
-    private static final int MAX_EXPLICIT_EXP_GUARD = MAX_EXACT_POW10 * RADIX_TEN;
     private static final int MAX_SAFE_FAST_INT_DIGITS = 9;
     private static final float[] EMPTY_FLOATS = new float[0];
     private static final int[] EMPTY_INTS = new int[0];
@@ -357,168 +351,20 @@ final class Utf8XmlPullScanner {
         final int startPos = pos;
         final byte[] buf = this.data;
         final int len = this.length;
-        int p = startPos;
         if (count == 0) {
-            if (p + 1 < len && buf[p] == BYTE_LT && buf[p + 1] == BYTE_SLASH) {
-                pos = p;
+            if (startPos + 1 < len && buf[startPos] == BYTE_LT && buf[startPos + 1] == BYTE_SLASH) {
                 readEndTag();
                 return EMPTY_FLOATS;
             }
             return FloatArrayDeserializerBridge.parseFloatArray(count, readElementText(), false);
         }
 
-        final float[] result = new float[count];
-        for (int index = 0; index < count; index++) {
-            if (p >= len) {
-                pos = startPos;
-                return FloatArrayDeserializerBridge.parseFloatArray(count, readElementText(), false);
-            }
-            final int tokenStart = p;
-            boolean negative = false;
-            final byte signByte = buf[p];
-            if (signByte == BYTE_DASH) {
-                negative = true;
-                p++;
-            } else if (signByte == BYTE_PLUS) {
-                p++;
-            }
-
-            long mantissa = 0L;
-            int sigDigits = 0;
-            int fracDigits = 0;
-            boolean seenDigit = false;
-            boolean tokenFallback = false;
-
-            while (p < len) {
-                final byte ch = buf[p];
-                if (ch >= BYTE_ZERO && ch <= BYTE_NINE) {
-                    seenDigit = true;
-                    final int digit = ch - BYTE_ZERO;
-                    if (mantissa != 0L || digit != 0) {
-                        sigDigits++;
-                        if (sigDigits > MAX_EXACT_DOUBLE_DIGITS) {
-                            tokenFallback = true;
-                            break;
-                        }
-                        mantissa = mantissa * RADIX_TEN + digit;
-                    }
-                    p++;
-                } else {
-                    break;
-                }
-            }
-
-            if (!tokenFallback && p < len && buf[p] == BYTE_DOT) {
-                p++;
-                final int fracStart = p;
-                while (p < len) {
-                    final byte ch = buf[p];
-                    if (ch >= BYTE_ZERO && ch <= BYTE_NINE) {
-                        seenDigit = true;
-                        final int digit = ch - BYTE_ZERO;
-                        if (mantissa != 0L || digit != 0) {
-                            sigDigits++;
-                            if (sigDigits > MAX_EXACT_DOUBLE_DIGITS) {
-                                tokenFallback = true;
-                                break;
-                            }
-                            mantissa = mantissa * RADIX_TEN + digit;
-                        }
-                        p++;
-                    } else {
-                        break;
-                    }
-                }
-                fracDigits = p - fracStart;
-            }
-
-            int explicitExp = 0;
-            if (!tokenFallback && seenDigit && p < len) {
-                final byte expMarker = buf[p];
-                if (expMarker == BYTE_EXP_LOWER || expMarker == BYTE_EXP_UPPER) {
-                    p++;
-                    if (p >= len) {
-                        tokenFallback = true;
-                    } else {
-                        boolean expNeg = false;
-                        final byte expSign = buf[p];
-                        if (expSign == BYTE_DASH) {
-                            expNeg = true;
-                            p++;
-                        } else if (expSign == BYTE_PLUS) {
-                            p++;
-                        }
-                        final int expDigitStart = p;
-                        while (p < len) {
-                            final byte ec = buf[p];
-                            if (ec >= BYTE_ZERO && ec <= BYTE_NINE) {
-                                if (explicitExp > MAX_EXPLICIT_EXP_GUARD) {
-                                    tokenFallback = true;
-                                    break;
-                                }
-                                explicitExp = explicitExp * RADIX_TEN + (ec - BYTE_ZERO);
-                                p++;
-                            } else {
-                                break;
-                            }
-                        }
-                        if (p == expDigitStart) {
-                            tokenFallback = true;
-                        } else if (expNeg) {
-                            explicitExp = -explicitExp;
-                        }
-                    }
-                }
-            }
-
-            final byte delim;
-            if (!tokenFallback && seenDigit && p < len && ((delim = buf[p]) == BYTE_SPACE || delim == BYTE_LT)) {
-                if (delim == BYTE_LT && (p + 1 >= len || buf[p + 1] != BYTE_SLASH)) {
-                    pos = startPos;
-                    return FloatArrayDeserializerBridge.parseFloatArray(count, readElementText(), false);
-                }
-                final float fastValue = tryConvertExactFloat(negative, mantissa, explicitExp - fracDigits);
-                result[index] = Float.isNaN(fastValue) ? parseFloatFallback(tokenStart, p) : fastValue;
-            } else {
-                // Delegate individual edge tokens without aborting the single pass unless markup,
-                // entities, CRLF, or non-ASCII bytes require full XML text normalization.
-                while (p < len) {
-                    final byte b = buf[p];
-                    if (b == BYTE_SPACE || b == BYTE_LT) {
-                        break;
-                    }
-                    if (b == BYTE_AMP || b == BYTE_CR || (b & BYTE_MASK) > ASCII_MAX) {
-                        pos = startPos;
-                        return FloatArrayDeserializerBridge.parseFloatArray(count, readElementText(), false);
-                    }
-                    p++;
-                }
-                if (p >= len || (buf[p] == BYTE_LT && (p + 1 >= len || buf[p + 1] != BYTE_SLASH))) {
-                    pos = startPos;
-                    return FloatArrayDeserializerBridge.parseFloatArray(count, readElementText(), false);
-                }
-                result[index] = parseFloatBytes(tokenStart, p);
-            }
-
-            if (index + 1 < count) {
-                if (buf[p] == BYTE_SPACE) {
-                    p++;
-                } else {
-                    throw new StreamingAbortException("Float array token underflow");
-                }
-            }
-        }
-
-        if (buf[p] == BYTE_LT) {
-            pos = p;
-            readEndTag();
-            return result;
-        }
-        final int textEnd = findSimpleTextEnd(p);
+        final int textEnd = findSimpleTextEnd(startPos);
         if (textEnd < 0) {
-            pos = startPos;
             return FloatArrayDeserializerBridge.parseFloatArray(count, readElementText(), false);
         }
+        final float[] result = new float[count];
+        parseFloatArraySlice(buf, startPos, textEnd, result);
         pos = textEnd;
         readEndTag();
         return result;
@@ -1304,18 +1150,6 @@ final class Utf8XmlPullScanner {
             scan++;
         }
         return -1;
-    }
-
-    private static float tryConvertExactFloat(final boolean negative, final long mantissa, final int exp10) {
-        return Utf8XmlNumericSupport.tryConvertExactFloat(negative, mantissa, exp10);
-    }
-
-    private float parseFloatBytes(final int start, final int end) {
-        return Utf8XmlNumericSupport.parseFloatBytes(data, start, end);
-    }
-
-    private float parseFloatFallback(final int start, final int end) {
-        return Utf8XmlNumericSupport.parseFloatFallback(data, start, end);
     }
 
     private int parseIntBytes(final int start, final int end) {

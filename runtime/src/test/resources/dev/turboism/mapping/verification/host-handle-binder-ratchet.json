@@ -40,9 +40,10 @@
       "dev/turboism/adapter/cubism/editor/physics/NativePhysicsSimulationEngine": 2,
       "dev/turboism/adapter/cubism/editor/physics/NativePhysicsSimulatorBridge": 15,
       "dev/turboism/adapter/cubism/editor/physics/NativePhysicsTransientSupport": 2,
-      "dev/turboism/adapter/cubism/editor/physics/NativePhysicsWindowController": 9,
+      "dev/turboism/adapter/cubism/editor/physics/NativePhysicsWindowController": 8,
       "dev/turboism/adapter/cubism/editor/physics/NativeRandomPoseBridge": 8,
       "dev/turboism/adapter/cubism/editor/physics/NativeSceneBlendingBridge": 13,
+      "dev/turboism/adapter/cubism/editor/physics/simulator/PhysicsSimulatorWindowSupport": 1,
       "dev/turboism/adapter/cubism/editor/texture/EditorTextureAtlasAppendAccess": 6,
       "dev/turboism/adapter/cubism/editor/texture/EditorTextureLibraryAccess": 1,
       "dev/turboism/adapter/cubism/editor/timeline/AnimationParameterBookmarkHostReflection": 2,
@@ -121,7 +122,7 @@
       "dev/turboism/ui/toolbar/VerifiedVerticalToolbarHostOperations": 2
     },
     "bootstrap": {
-      "dev/turboism/bootstrap/HookManifest": 2
+      "dev/turboism/bootstrap/pipeline/HookManifest": 2
     }
   }
 }

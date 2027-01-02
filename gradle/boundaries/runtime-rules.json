@@ -100,16 +100,19 @@
     "editor/history/snapshot": [ ],
     "editor/host": [ ],
     "editor/model": [ "editor/transaction" ],
-    "editor/object": [ "core", "editor/bridge", "editor/history", "editor/history/decoder", "editor/host", "editor/object/callsites", "editor/object/composition", "editor/transaction", "mesh", "model", "optimization" ],
+    "editor/object": [ "core", "editor/bridge", "editor/history", "editor/history/decoder", "editor/host", "editor/object/callsites", "editor/object/composition", "editor/object/read", "editor/transaction", "mesh", "model", "optimization" ],
     "editor/object/callsites": [ ],
     "editor/object/composition": [ ],
+    "editor/object/read": [ "core", "editor/object/composition", "editor/transaction" ],
     "editor/object/rename": [ "editor/host", "editor/object", "editor/transaction" ],
     "editor/object/selection": [ "editor/host", "model" ],
-    "editor/ow": [ "editor/host", "editor/physics", "editor/transaction", "optimization/baking" ],
+    "editor/ow": [ "editor/host", "editor/ow/texture", "editor/physics", "editor/transaction", "optimization/baking" ],
+    "editor/ow/texture": [ ],
     "editor/parameter": [ "editor/host", "editor/object", "editor/transaction" ],
     "editor/part": [ "editor/host", "editor/object", "editor/object/composition", "editor/transaction", "model" ],
-    "editor/physics": [ "editor/host", "editor/physics/bake", "editor/transaction", "optimization/baking" ],
+    "editor/physics": [ "editor/host", "editor/physics/bake", "editor/physics/simulator", "editor/transaction", "optimization/baking" ],
     "editor/physics/bake": [ ],
+    "editor/physics/simulator": [ ],
     "editor/texture": [ "editor/history", "editor/host", "editor/object", "editor/texture/input", "editor/transaction", "optimization/modelopen", "textureatlas" ],
     "editor/texture/input": [ "editor/host" ],
     "editor/timeline": [ "editor/bridge", "editor/host", "editor/ow", "editor/physics", "editor/timeline/attribute", "editor/timeline/bake", "editor/timeline/form", "editor/timeline/loopassist", "editor/timeline/shift", "editor/transaction", "optimization/baking", "permission" ],
@@ -317,10 +320,95 @@
     "forbiddenPrefixes": [ "delivery/" ],
     "message": "delivery.schedule must stay a pure leaf without importing other delivery sub-packages",
     "allowedTargetPrefixes": [ "delivery/schedule/" ]
+  }, {
+    "sourcePrefix": "adapter/cubism/optimization/warpdeform/support/",
+    "forbiddenPrefixes": [ "adapter/cubism/optimization/warpdeform/" ],
+    "message": "warpdeform.support must stay a pure leaf without importing other warpdeform packages",
+    "allowedTargetPrefixes": [ "adapter/cubism/optimization/warpdeform/support/" ]
+  }, {
+    "sourcePrefix": "adapter/cubism/optimization/warpdeform/hostops/",
+    "forbiddenPrefixes": [ "adapter/cubism/optimization/warpdeform/" ],
+    "message": "warpdeform.hostops may only depend on warpdeform.support within warpdeform",
+    "allowedTargetPrefixes": [ "adapter/cubism/optimization/warpdeform/support/", "adapter/cubism/optimization/warpdeform/hostops/" ]
+  }, {
+    "sourcePrefix": "adapter/cubism/optimization/warpdeform/engine/",
+    "forbiddenPrefixes": [ "adapter/cubism/optimization/warpdeform/" ],
+    "message": "warpdeform.engine may only depend on warpdeform.support and warpdeform.hostops within warpdeform",
+    "allowedTargetPrefixes": [ "adapter/cubism/optimization/warpdeform/support/", "adapter/cubism/optimization/warpdeform/hostops/", "adapter/cubism/optimization/warpdeform/engine/" ]
+  }, {
+    "sourcePrefix": "adapter/cubism/optimization/warpdeform/weave/",
+    "forbiddenPrefixes": [ "adapter/cubism/optimization/warpdeform/" ],
+    "message": "warpdeform.weave may only depend on warpdeform.support within warpdeform",
+    "allowedTargetPrefixes": [ "adapter/cubism/optimization/warpdeform/support/", "adapter/cubism/optimization/warpdeform/weave/" ]
   } ],
   "subPackageWaivers": { },
-  "bootstrapClassifiedSubPackages": [ "carrier", "contributor", "installer", "startup", "wiring" ],
+  "bootstrapClassifiedSubPackages": [ "carrier", "contributor", "contributor/archive", "contributor/atlas", "contributor/export", "contributor/lifecycle", "contributor/mesh", "contributor/modeling", "contributor/physics", "contributor/probe", "contributor/render", "contributor/ui", "contributor/warp", "installer", "installer/archive", "installer/atlas", "installer/export", "installer/lifecycle", "installer/mesh", "installer/modeling", "installer/modelupdate", "installer/physics", "installer/probe", "installer/render", "installer/ui", "installer/warp", "pipeline", "policy", "startup", "weave", "wiring" ],
+  "bootstrapSubPackageRules": [ {
+    "sourcePrefix": "carrier/",
+    "forbiddenPrefixes": [ "*" ],
+    "message": ":bootstrap carrier sub-package is a pure leaf and must not reference",
+    "allowedTargetPrefixes": [ "carrier/" ]
+  }, {
+    "sourcePrefix": "startup/",
+    "forbiddenPrefixes": [ "*" ],
+    "message": ":bootstrap startup sub-package is a pure leaf and must not reference",
+    "allowedTargetPrefixes": [ "startup/" ]
+  }, {
+    "sourcePrefix": "weave/",
+    "forbiddenPrefixes": [ "*" ],
+    "message": ":bootstrap weave sub-package is a foundational layer and must not reference",
+    "allowedTargetPrefixes": [ "weave/" ]
+  }, {
+    "sourcePrefix": "policy/",
+    "forbiddenPrefixes": [ "*" ],
+    "message": ":bootstrap policy sub-package may only depend on weave and must not reference",
+    "allowedTargetPrefixes": [ "weave/", "policy/" ]
+  }, {
+    "sourcePrefix": "pipeline/",
+    "forbiddenPrefixes": [ "*" ],
+    "message": ":bootstrap pipeline sub-package may only depend on weave and policy and must not reference",
+    "allowedTargetPrefixes": [ "weave/", "policy/", "pipeline/" ]
+  }, {
+    "sourcePrefix": "installer/",
+    "forbiddenPrefixes": [ "*" ],
+    "message": ":bootstrap installer sub-package must not reference",
+    "allowedTargetPrefixes": [ "weave/", "policy/", "carrier/", "installer/" ]
+  }, {
+    "sourcePrefix": "contributor/",
+    "forbiddenPrefixes": [ "*" ],
+    "message": ":bootstrap contributor sub-package must not reference",
+    "allowedTargetPrefixes": [ "weave/", "policy/", "installer/", "contributor/" ]
+  }, {
+    "sourcePrefix": "wiring/",
+    "forbiddenPrefixes": [ "*" ],
+    "message": ":bootstrap wiring sub-package must not reference",
+    "allowedTargetPrefixes": [ "weave/", "policy/", "installer/", "wiring/" ]
+  }, {
+    "sourcePrefix": "",
+    "excludedSourcePrefixes": [ "carrier/", "contributor/", "installer/", "pipeline/", "policy/", "startup/", "weave/", "wiring/" ],
+    "forbiddenPrefixes": [ "contributor/" ],
+    "message": ":bootstrap root must discover contributors via META-INF/turboism/hooks and must not reference"
+  }, {
+    "sourcePrefix": "",
+    "excludedSourcePrefixes": [ "carrier/", "contributor/", "installer/", "pipeline/", "policy/", "startup/", "weave/", "wiring/" ],
+    "forbiddenPrefixes": [ "installer/" ],
+    "message": ":bootstrap root must stay acyclic below installer and must not reference"
+  }, {
+    "sourcePrefix": "",
+    "excludedSourcePrefixes": [ "carrier/", "contributor/", "installer/", "pipeline/", "policy/", "startup/", "weave/", "wiring/" ],
+    "forbiddenPrefixes": [ "wiring/" ],
+    "message": ":bootstrap root must discover declarative hook wiring via ServiceLoader and must not reference"
+  } ],
   "kernelModules": [ {
+    "projectPath": ":core-io",
+    "ownerLabel": "Core-io",
+    "sourceDir": "core/io/src/main/java",
+    "importRejectionDescription": "the pure-JDK I/O kernel",
+    "allowedImportPrefixes": [ "dev.turboism.core.archive.", "dev.turboism.core.io.", "java.io.", "java.nio.", "java.security.", "java.text.Normalizer", "java.util." ],
+    "forbiddenBinaryPrefixes": [ "com/fasterxml/", "com/live2d/", "java/awt/", "java/lang/ClassLoader", "java/lang/reflect/", "java/net/", "javax/", "org/objectweb/asm/" ],
+    "allowedDevTurboismRoots": [ "core" ],
+    "allowedBinaryPrefixMembers": { }
+  }, {
     "projectPath": ":persistence-core",
     "ownerLabel": "Persistence-core",
     "sourceDir": "core/persistence/src/main/java",

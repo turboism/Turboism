@@ -1,0 +1,8 @@
+id: plugin-no-awt-event-listener
+valid:
+  - 'class Plugin { void enable(UiHostCapabilityService host) { host.onUiHostReady(this::sync); } }'
+  - 'class Plugin { void enable(Toolkit toolkit) { toolkit.beep(); } }'
+invalid:
+  - 'class Plugin { void enable(AWTEventListener l) { Toolkit.getDefaultToolkit().addAWTEventListener(l, AWTEvent.MOUSE_EVENT_MASK); } }'
+  - 'class Plugin { void enable(AWTEventListener l) { java.awt.Toolkit.getDefaultToolkit().addAWTEventListener(l, 1L); } }'
+  - 'class Plugin { void enable(Toolkit tk, AWTEventListener l) { tk.addAWTEventListener(l, AWTEvent.KEY_EVENT_MASK); } }'

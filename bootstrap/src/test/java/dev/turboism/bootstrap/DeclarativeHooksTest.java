@@ -20,6 +20,12 @@ import dev.turboism.adapter.cubism.optimization.physicsviewer.PhysicsViewerBridg
 import dev.turboism.adapter.cubism.optimization.stateelision.RedundantStateElisionTransformer;
 import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUploadElisionTransformer;
 import dev.turboism.adapter.cubism.performance.ClipMaskProbeMethodTransformer;
+import dev.turboism.bootstrap.policy.DeclarativeHookContributor;
+import dev.turboism.bootstrap.policy.DeclarativeHooks;
+import dev.turboism.bootstrap.policy.HookContributor;
+import dev.turboism.bootstrap.policy.HookEnvironment;
+import dev.turboism.bootstrap.policy.NativeOptimizationPolicy;
+import dev.turboism.bootstrap.weave.AgentOptions;
 import dev.turboism.config.NativeOptimizationDiagnostics;
 import dev.turboism.config.optimization.Optimization;
 import dev.turboism.config.optimization.OptimizationCatalog;

@@ -2,9 +2,11 @@ package dev.turboism.bootstrap.installer.modeling;
 
 import dev.turboism.adapter.cubism.modeling.ModelingSoloHookTransformer;
 import dev.turboism.adapter.cubism.modeling.NativeModelingSoloBridge;
-import dev.turboism.bootstrap.HookInstallSession;
-import dev.turboism.bootstrap.LoadedClassIndex;
-import dev.turboism.bootstrap.VerifiedHookInstallerSupport;
+import dev.turboism.bootstrap.weave.InstallContext;
+import dev.turboism.bootstrap.weave.LoadedClassIndex;
+import dev.turboism.bootstrap.weave.VerifiedHookInstallerSupport;
+import dev.turboism.bootstrap.weave.VerifiedInstall;
+import dev.turboism.bootstrap.weave.WeaveSpec;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.plugin.Registration;
@@ -25,7 +27,9 @@ public final class VerifiedModelingSoloHookInstaller implements AutoCloseable {
     private static final String SET_APPLY_OPACITY_ALIAS = "cubism.modeling-solo.modeling-view.set-enable-apply-opacity";
     private static final String SET_APPLY_COLOR_ALIAS = "cubism.modeling-solo.modeling-view.set-enable-apply-color";
 
-    private final HookInstallSession session;
+    private final WeaveSpec<String> spec;
+    private final InstallContext context;
+    private VerifiedInstall<String> handle;
     private final String targetBinaryClassName;
 
     /**
@@ -75,20 +79,28 @@ public final class VerifiedModelingSoloHookInstaller implements AutoCloseable {
         this.targetBinaryClassName = VerifiedHookInstallerSupport.toBinaryName(transformer.targetClassName());
         final AtomicReference<Registration> bridgeRegistration = new AtomicReference<>();
 
-        this.session = HookInstallSession.builder(instrumentation, hostClassLoader, List.of(targetBinaryClassName))
-                .loadedClasses(loadedClasses)
-                .transformer(transformer)
-                .bridge(() -> bridgeRegistration.set(NativeModelingSoloBridge.install(handler)), () -> {
+        this.spec = WeaveSpec.forLazyTargets(
+                "cubism.modeling-solo",
+                "Modeling solo",
+                List.of(targetBinaryClassName),
+                () -> List.of(transformer),
+                () -> bridgeRegistration.set(NativeModelingSoloBridge.install(handler)),
+                () -> {
                     final Registration reg = bridgeRegistration.getAndSet(null);
                     if (reg != null) {
                         reg.close();
                     }
-                })
-                .restorePolicy(HookInstallSession.RestorePolicy.ALWAYS)
-                .retransformUnavailableMessage("Modeling solo retransformation is unavailable")
-                .installFailureMessage("Modeling solo hook installation failed")
-                .restoreFailureMessage("Modeling solo hook restoration failed")
-                .build();
+                },
+                null,
+                WeaveSpec.Options.builder()
+                        .restorePolicy(WeaveSpec.RestorePolicy.ALWAYS)
+                        .restoreObservedTargetsOnClose(true)
+                        .lenientRemoval(true)
+                        .checkModifiableOnRestore(false)
+                        .retransformUnavailableMessage("Modeling solo retransformation is unavailable")
+                        .restoreFailureMessage("Modeling solo hook restoration failed")
+                        .build());
+        this.context = InstallContext.withoutArtifact(instrumentation, hostClassLoader, loadedClasses);
     }
 
     /**
@@ -101,12 +113,30 @@ public final class VerifiedModelingSoloHookInstaller implements AutoCloseable {
     }
 
     /** Installs the bridge, registers the transformer, and retransforms loaded targets. */
-    public void install() {
-        session.installWrapped();
+    public synchronized void install() {
+        if (handle != null) {
+            return;
+        }
+        try {
+            final var attempt = VerifiedInstall.install(spec, context);
+            if (attempt instanceof VerifiedInstall.Attempt.Installed<String> ok) {
+                handle = ok.hook();
+            }
+        } catch (Exception failure) {
+            if (failure instanceof IllegalStateException ise
+                    && "Modeling solo hook installation failed".equals(ise.getMessage())) {
+                throw ise;
+            }
+            throw new IllegalStateException("Modeling solo hook installation failed", failure);
+        }
     }
 
     @Override
-    public void close() {
-        session.close();
+    public synchronized void close() {
+        final VerifiedInstall<String> toClose = handle;
+        handle = null;
+        if (toClose != null) {
+            toClose.close();
+        }
     }
 }

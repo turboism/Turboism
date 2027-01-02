@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.adapter.cubism.performance.PerformanceProbeTargets;
-import dev.turboism.bootstrap.installer.VerifiedPerformanceProbeInstaller;
+import dev.turboism.bootstrap.installer.probe.VerifiedPerformanceProbeInstaller;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.util.List;

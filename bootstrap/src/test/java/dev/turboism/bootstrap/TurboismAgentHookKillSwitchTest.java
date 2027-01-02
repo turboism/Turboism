@@ -5,6 +5,13 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
+import dev.turboism.bootstrap.pipeline.HookInstallPipeline;
+import dev.turboism.bootstrap.pipeline.HookManifest;
+import dev.turboism.bootstrap.pipeline.HookRegistry;
+import dev.turboism.bootstrap.policy.HookContributor;
+import dev.turboism.bootstrap.policy.HookEnvironment;
+import dev.turboism.bootstrap.policy.NativeOptimizationPolicy;
+import dev.turboism.bootstrap.weave.WeaveRetransform;
 import dev.turboism.config.RuntimeStartupConfig;
 import java.util.List;
 import java.util.Set;

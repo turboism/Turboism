@@ -473,6 +473,16 @@
       "alias": "cubism.editor-model.parameter-controllable-source.remove-extension",
       "optional": true
     },
+    "parameterGuidCompanion": {
+      "kind": "staticField",
+      "alias": "cubism.editor-model.parameter-guid.companion",
+      "optional": true
+    },
+    "parameterGuidNotInitialized": {
+      "kind": "method",
+      "alias": "cubism.editor-model.parameter-guid.not-initialized",
+      "optional": true
+    },
     "parameterId": {
       "kind": "method",
       "alias": "cubism.editor-model.parameter.id",

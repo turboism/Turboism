@@ -5,11 +5,9 @@ import dev.turboism.adapter.cubism.lifecycle.ParameterLifecycleCoordinator;
 import dev.turboism.adapter.cubism.lifecycle.PartLifecycleCoordinator;
 import dev.turboism.psd.RuntimePsdExportService;
 import dev.turboism.psd.RuntimePsdReplaceService;
-import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.model.PartPackageService;
 import dev.turboism.sdk.cubism.modeling.EntityRenderingPropertyLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelSettingsLifecycleEvent;
-import java.util.function.Supplier;
 
 /**
  * Internal runtime bridge composing {@link CubismDomainPermissionSupport},
@@ -102,84 +100,6 @@ public interface PermissionCheckedFacadeSupport extends CubismDomainPermissionSu
             return;
         }
         lifecycle.entityRenderingProperties().run(entityKind, operation, targetId, writeAction);
-    }
-
-    /**
-     * Runs a confirmed drawable rendering-property write through both
-     * {@link EntityRenderingPropertyLifecycleEvent} and {@link CubismOperation} lifecycles.
-     *
-     * @param operation property write operation
-     * @param semanticOperation semantic operation id
-     * @param targetId target drawable identifier
-     * @param writeAction underlying write action
-     */
-    default void runDrawableConfirmedPropertyWrite(
-            final EntityRenderingPropertyLifecycleEvent.Operation operation,
-            final CubismOperation semanticOperation,
-            final String targetId,
-            final Runnable writeAction) {
-        runEntityRenderingPropertyWrite(
-                EntityRenderingPropertyLifecycleEvent.EntityKind.DRAWABLE,
-                operation,
-                targetId,
-                () -> runSemanticConfirmed(semanticOperation, targetId, writeAction));
-    }
-
-    /**
-     * Runs a state-compared drawable rendering-property write through both
-     * {@link EntityRenderingPropertyLifecycleEvent} and {@link CubismOperation} lifecycles.
-     *
-     * @param operation property write operation
-     * @param semanticOperation semantic Cubism operation
-     * @param targetId target drawable identifier
-     * @param stateReader snapshot reader used to detect changes
-     * @param writeAction underlying write action
-     */
-    default void runDrawableSemanticPropertyWrite(
-            final EntityRenderingPropertyLifecycleEvent.Operation operation,
-            final CubismOperation semanticOperation,
-            final String targetId,
-            final Supplier<?> stateReader,
-            final Runnable writeAction) {
-        runEntityRenderingPropertyWrite(
-                EntityRenderingPropertyLifecycleEvent.EntityKind.DRAWABLE,
-                operation,
-                targetId,
-                () -> runSemantic(semanticOperation, targetId, stateReader, writeAction));
-    }
-
-    /**
-     * Creates a scoped drawable property writer for the given semantic operation and target id.
-     *
-     * @param semanticOperation semantic Cubism operation
-     * @param targetId target drawable identifier
-     * @return scoped drawable property writer
-     */
-    default DrawablePropertyWriter drawablePropertyWriter(
-            final CubismOperation semanticOperation, final String targetId) {
-        return new DrawablePropertyWriter(this, semanticOperation, targetId);
-    }
-
-    /**
-     * Scoped helper for dispatching drawable property writes through both
-     * {@link EntityRenderingPropertyLifecycleEvent} and {@link CubismOperation} lifecycles.
-     *
-     * @param facade backing facade support
-     * @param semanticOperation semantic Cubism operation
-     * @param targetId target drawable identifier
-     */
-    record DrawablePropertyWriter(
-            PermissionCheckedFacadeSupport facade, CubismOperation semanticOperation, String targetId) {
-        void confirmed(final EntityRenderingPropertyLifecycleEvent.Operation operation, final Runnable writeAction) {
-            facade.runDrawableConfirmedPropertyWrite(operation, semanticOperation, targetId, writeAction);
-        }
-
-        void semantic(
-                final EntityRenderingPropertyLifecycleEvent.Operation operation,
-                final Supplier<?> stateReader,
-                final Runnable writeAction) {
-            facade.runDrawableSemanticPropertyWrite(operation, semanticOperation, targetId, stateReader, writeAction);
-        }
     }
 
     /**

@@ -7,7 +7,10 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator;
 import dev.turboism.adapter.cubism.optimization.warpdeform.WarpDeformEditBridge;
-import dev.turboism.bootstrap.installer.VerifiedWarpDeformEditAccelerationInstaller;
+import dev.turboism.bootstrap.installer.warp.VerifiedWarpDeformEditAccelerationInstaller;
+import dev.turboism.bootstrap.policy.HookEnvironment;
+import dev.turboism.bootstrap.weave.AgentOptions;
+import dev.turboism.bootstrap.weave.InstallContext;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import java.lang.instrument.Instrumentation;

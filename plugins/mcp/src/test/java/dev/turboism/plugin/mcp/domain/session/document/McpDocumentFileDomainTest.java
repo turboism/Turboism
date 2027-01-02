@@ -1019,6 +1019,80 @@ class McpDocumentFileDomainTest {
     }
 
     @Test
+    void exportModelAsPngAndPsdUseDirectAffinityAndBracketOnlyStateChecksOnUiThread() {
+        for (var entry : List.of(
+                Map.entry(McpDocumentFileDomain.EXPORT_MODEL_AS_PNG, EditorParameterizedCommand.EXPORT_MODEL_AS_PNG),
+                Map.entry(McpDocumentFileDomain.EXPORT_MODEL_AS_PSD, EditorParameterizedCommand.EXPORT_MODEL_AS_PSD))) {
+            String toolName = entry.getKey();
+            EditorParameterizedCommand command = entry.getValue();
+            String ext = command == EditorParameterizedCommand.EXPORT_MODEL_AS_PNG ? "png" : "psd";
+
+            var f = new Fixture();
+            f.commandId = command.id();
+            f.expectedOverwritePolicy = EditorOverwritePolicy.REPLACE_EXISTING;
+
+            var onUiThread = new java.util.concurrent.atomic.AtomicBoolean(false);
+            var stateReadsOnUi = new ArrayList<Boolean>();
+            var isAvailableOnUi = new java.util.concurrent.atomic.AtomicReference<Boolean>();
+            var executeOnUi = new java.util.concurrent.atomic.AtomicReference<Boolean>();
+            var uiRuns = new java.util.concurrent.atomic.AtomicInteger();
+
+            var trackingExecution = new McpExecutionBridge(new UiScheduler() {
+                @Override
+                public Registration runOnUiThread(Runnable work) {
+                    uiRuns.incrementAndGet();
+                    boolean prev = onUiThread.getAndSet(true);
+                    try {
+                        work.run();
+                    } finally {
+                        onUiThread.set(prev);
+                    }
+                    return () -> {};
+                }
+
+                @Override
+                public Registration runOnUiThreadLater(Runnable work, Duration delay) {
+                    throw new AssertionError();
+                }
+            });
+
+            f.onAvailable = () -> isAvailableOnUi.set(onUiThread.get());
+            f.onNative = () -> executeOnUi.set(onUiThread.get());
+
+            var trackingDomain = new McpDocumentFileDomain(
+                    f.commands,
+                    f.grants.domain,
+                    trackingExecution,
+                    () -> {
+                        stateReadsOnUi.add(onUiThread.get());
+                        return f.state;
+                    },
+                    f.documents);
+            var trackingTools = trackingDomain.tools();
+            assertEquals(
+                    McpExecutionAffinity.DIRECT,
+                    trackingTools.registration(toolName).affinity(),
+                    toolName + " must declare DIRECT affinity");
+
+            var args = new LinkedHashMap<>(f.request("off-ui-" + ext, f.grant(UserFileMode.WRITE, List.of(ext))));
+            args.put("overwritePolicy", "REPLACE_EXISTING");
+            args.put("widthPixels", 512);
+            args.put("heightPixels", 512);
+            @SuppressWarnings("unchecked")
+            var out = (Map<String, Object>)
+                    McpRequestRegistry.inSession(f.session, () -> trackingTools.call(toolName, args))
+                            .get("structuredContent");
+
+            assertEquals("EXECUTED", out.get("outcome"), out.toString());
+            assertEquals(1, f.saves);
+            assertEquals(Boolean.TRUE, isAvailableOnUi.get(), "availability check must run on UI thread");
+            assertEquals(Boolean.FALSE, executeOnUi.get(), "commands.execute(request) must run off UI thread");
+            assertEquals(List.of(Boolean.TRUE, Boolean.TRUE, Boolean.TRUE), stateReadsOnUi);
+            assertEquals(3, uiRuns.get(), "expected 3 short UI hops (pre-check, pre-commit check, post readback)");
+        }
+    }
+
+    @Test
     void importSceneFromAnimationSchemaAndOptionsForwardCleanlyToSdk() {
         var def = McpDocumentFileSchemas.definition(McpDocumentFileDomain.IMPORT_SCENE_FROM_ANIMATION);
         String description = String.valueOf(def.get("description"));
@@ -1046,6 +1120,11 @@ class McpDocumentFileDomainTest {
                         f.snapshotId()));
         assertEquals("EXECUTED", defaultOut.get("outcome"), defaultOut.toString());
         assertEquals(Optional.empty(), f.lastRequest.options());
+        assertEquals(
+                McpExecutionAffinity.DIRECT,
+                f.tools
+                        .registration(McpDocumentFileDomain.IMPORT_SCENE_FROM_ANIMATION)
+                        .affinity());
 
         // Explicit options call forwards EditorSceneImportOptions
         var optionsOut = f.call(
@@ -1101,6 +1180,76 @@ class McpDocumentFileDomainTest {
                                 "sceneGuids",
                                 List.of("guid-1", "guid-1"))));
         assertEquals(savesBefore, f.saves);
+    }
+
+    @Test
+    void importSceneFromAnimationRunsCommandOffUiThreadWithUiAdmissionAndReadback() {
+        var f = new Fixture();
+        f.command = EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION;
+        f.commandId = EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION.id();
+
+        var onUiThread = new java.util.concurrent.atomic.AtomicBoolean(false);
+        var stateReadsOnUi = new java.util.ArrayList<Boolean>();
+        var isAvailableOnUi = new java.util.concurrent.atomic.AtomicReference<Boolean>();
+        var executeOnUi = new java.util.concurrent.atomic.AtomicReference<Boolean>();
+        var uiRuns = new java.util.concurrent.atomic.AtomicInteger();
+
+        var trackingExecution = new McpExecutionBridge(new UiScheduler() {
+            @Override
+            public Registration runOnUiThread(Runnable work) {
+                uiRuns.incrementAndGet();
+                boolean prev = onUiThread.getAndSet(true);
+                try {
+                    work.run();
+                } finally {
+                    onUiThread.set(prev);
+                }
+                return () -> {};
+            }
+
+            @Override
+            public Registration runOnUiThreadLater(Runnable work, Duration delay) {
+                throw new AssertionError();
+            }
+        });
+
+        f.onAvailable = () -> isAvailableOnUi.set(onUiThread.get());
+        f.onNative = () -> executeOnUi.set(onUiThread.get());
+
+        var trackingDomain = new McpDocumentFileDomain(
+                f.commands,
+                f.grants.domain,
+                trackingExecution,
+                () -> {
+                    stateReadsOnUi.add(onUiThread.get());
+                    return f.state;
+                },
+                f.documents);
+        var trackingTools = trackingDomain.tools();
+        assertEquals(
+                McpExecutionAffinity.DIRECT,
+                trackingTools
+                        .registration(McpDocumentFileDomain.IMPORT_SCENE_FROM_ANIMATION)
+                        .affinity());
+
+        var args = Map.<String, Object>of(
+                "operationId",
+                "import-scene-off-ui",
+                "grantId",
+                f.grant(UserFileMode.READ, List.of("can3")),
+                "documentSnapshotId",
+                f.snapshotId());
+        @SuppressWarnings("unchecked")
+        var out = (Map<String, Object>) McpRequestRegistry.inSession(
+                        f.session, () -> trackingTools.call(McpDocumentFileDomain.IMPORT_SCENE_FROM_ANIMATION, args))
+                .get("structuredContent");
+
+        assertEquals("EXECUTED", out.get("outcome"), out.toString());
+        assertEquals(1, f.saves);
+        assertEquals(Boolean.TRUE, isAvailableOnUi.get(), "availability check must run on UI thread");
+        assertEquals(Boolean.FALSE, executeOnUi.get(), "commands.execute(request) must run off UI thread");
+        assertEquals(List.of(Boolean.TRUE), stateReadsOnUi, "post-execute state readback must run on UI thread");
+        assertEquals(3, uiRuns.get(), "expected exactly 3 short UI-thread hops (pre-check, re-check, readback)");
     }
 
     @Test

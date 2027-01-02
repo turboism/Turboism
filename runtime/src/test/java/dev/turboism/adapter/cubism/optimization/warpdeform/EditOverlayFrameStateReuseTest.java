@@ -4,6 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.optimization.warpdeform.engine.EditModelTopologyCache;
+import dev.turboism.adapter.cubism.optimization.warpdeform.engine.EditOverlayElisionCoordinator;
+import dev.turboism.adapter.cubism.optimization.warpdeform.hostops.EditSubtreeHandles;
+import dev.turboism.adapter.cubism.optimization.warpdeform.hostops.HostLazyValue;
+import dev.turboism.adapter.cubism.optimization.warpdeform.hostops.HostOps;
 import dev.turboism.core.reflect.HostHandles;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -470,11 +475,11 @@ final class EditOverlayFrameStateReuseTest {
             setField(h, "legacyOverlayModel", legacyOverlayModel);
 
             setField(h, "getAppSetting", MethodHandles.constant(Object.class, appSetting));
-            final EditSubtreeHandles.LazyValue resolvedWarpO = EditSubtreeHandles.LazyValue.missing();
+            final HostLazyValue resolvedWarpO = HostLazyValue.missing();
             setField(resolvedWarpO, "value", warpO);
             setField(resolvedWarpO, "resolved", true);
             setField(h, "warpOInstance", resolvedWarpO);
-            setField(h, "utilBInstance", EditSubtreeHandles.LazyValue.missing());
+            setField(h, "utilBInstance", HostLazyValue.missing());
             setField(h, "rotModeBoneField", HostHandles.field(StubRotModeFields.class, "BONE"));
             setField(h, "rotModeAutoField", HostHandles.field(StubRotModeFields.class, "AUTO"));
             StubRotModeFields.BONE = rotModeBone;
@@ -567,16 +572,15 @@ final class EditOverlayFrameStateReuseTest {
                             "warpDrawUpdate",
                             MethodType.methodType(void.class, Object.class, Object.class, boolean.class)));
 
-            final EditSubtreeCompiledAccessors.HostOps hostOps =
-                    (EditSubtreeCompiledAccessors.HostOps) Proxy.newProxyInstance(
-                            EditSubtreeCompiledAccessors.HostOps.class.getClassLoader(),
-                            new Class<?>[] {EditSubtreeCompiledAccessors.HostOps.class},
-                            (proxy, method, args) -> switch (method.getName()) {
-                                case "modelGetParameterSet" -> paramSet;
-                                case "modelGetLastUpdatedTime" -> modelLastUpdatedTime;
-                                case "paramSetGetUpdateVersion" -> paramSetVersion;
-                                default -> null;
-                            });
+            final HostOps hostOps = (HostOps) Proxy.newProxyInstance(
+                    HostOps.class.getClassLoader(),
+                    new Class<?>[] {HostOps.class},
+                    (proxy, method, args) -> switch (method.getName()) {
+                        case "modelGetParameterSet" -> paramSet;
+                        case "modelGetLastUpdatedTime" -> modelLastUpdatedTime;
+                        case "paramSetGetUpdateVersion" -> paramSetVersion;
+                        default -> null;
+                    });
             setField(h, "acc", hostOps);
 
             return h;
