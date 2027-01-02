@@ -1148,6 +1148,14 @@ final class PaletteFlyoutHostTest {
 
         Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "requires Swing windowing");
         final JFrame[] ownerHolder = new JFrame[1];
+        final VerticalToolbarFlyout.SharedHost[] hostHolder = new VerticalToolbarFlyout.SharedHost[1];
+        final JButton[] anchorHolder = new JButton[1];
+        final JPanel[] headerHolder = new JPanel[1];
+        final Object[] firstTokenHolder = new Object[1];
+        final JDialog[] firstDialogHolder = new JDialog[1];
+        final java.awt.Rectangle[] expectedMovedBoundsHolder = new java.awt.Rectangle[1];
+        final Object[] reopenedTokenHolder = new Object[1];
+        final JDialog[] reopenedDialogHolder = new JDialog[1];
         try {
             SwingUtilities.invokeAndWait(() -> {
                 final JFrame owner = new JFrame("Bounds Test Owner");
@@ -1155,92 +1163,109 @@ final class PaletteFlyoutHostTest {
                 owner.setSize(400, 300);
                 final JButton anchor = new JButton("Deformer");
                 anchor.setName("palette.deformer");
+                anchorHolder[0] = anchor;
                 owner.getContentPane().add(anchor);
                 owner.setVisible(true);
 
                 final VerticalToolbarFlyout.SharedHost host = new VerticalToolbarFlyout.SharedHost(store);
-                try {
-                    final JPanel content = new JPanel(new BorderLayout());
-                    final JPanel header = new JPanel();
-                    header.putClientProperty(VerticalToolbarFlyout.FLYOUT_HEADER_PROPERTY, Boolean.TRUE);
-                    content.add(header, BorderLayout.NORTH);
+                hostHolder[0] = host;
+                final JPanel content = new JPanel(new BorderLayout());
+                final JPanel header = new JPanel();
+                header.putClientProperty(VerticalToolbarFlyout.FLYOUT_HEADER_PROPERTY, Boolean.TRUE);
+                content.add(header, BorderLayout.NORTH);
+                headerHolder[0] = header;
 
-                    // Opening reads previously persisted bounds before displaying the dialog.
-                    final Object firstToken = host.show(
-                            new FlyoutAnchor(anchor, true),
-                            "Deformer",
-                            content,
-                            VerticalToolbarFlyout.PALETTE_SIZE,
-                            null);
-                    final JDialog firstDialog = host.dialogForTest(firstToken);
-                    assertNotNull(firstDialog);
-                    assertEquals(410, firstDialog.getWidth());
-                    assertEquals(520, firstDialog.getHeight());
+                // Opening reads previously persisted bounds before displaying the dialog.
+                final Object firstToken = host.show(
+                        new FlyoutAnchor(anchor, true), "Deformer", content, VerticalToolbarFlyout.PALETTE_SIZE, null);
+                firstTokenHolder[0] = firstToken;
+                final JDialog firstDialog = host.dialogForTest(firstToken);
+                assertNotNull(firstDialog);
+                firstDialogHolder[0] = firstDialog;
+            });
 
-                    // Simulate dragging the header and releasing to persist the new location.
-                    final int dragDeltaX = 40;
-                    final int dragDeltaY = 30;
-                    final java.awt.Rectangle beforeDrag = firstDialog.getBounds();
-                    final java.awt.Rectangle expectedMovedBounds = new java.awt.Rectangle(
-                            beforeDrag.x + dragDeltaX, beforeDrag.y + dragDeltaY, beforeDrag.width, beforeDrag.height);
-                    final java.awt.Point headerOnScreen = header.getLocationOnScreen();
-                    final long now = System.currentTimeMillis();
-                    header.dispatchEvent(new java.awt.event.MouseEvent(
-                            header,
-                            java.awt.event.MouseEvent.MOUSE_PRESSED,
-                            now,
-                            0,
-                            10,
-                            10,
-                            headerOnScreen.x + 10,
-                            headerOnScreen.y + 10,
-                            1,
-                            false,
-                            java.awt.event.MouseEvent.BUTTON1));
-                    header.dispatchEvent(new java.awt.event.MouseEvent(
-                            header,
-                            java.awt.event.MouseEvent.MOUSE_DRAGGED,
-                            now + 10,
-                            0,
-                            10 + dragDeltaX,
-                            10 + dragDeltaY,
-                            headerOnScreen.x + 10 + dragDeltaX,
-                            headerOnScreen.y + 10 + dragDeltaY,
-                            0,
-                            false,
-                            java.awt.event.MouseEvent.BUTTON1));
-                    header.dispatchEvent(new java.awt.event.MouseEvent(
-                            header,
-                            java.awt.event.MouseEvent.MOUSE_RELEASED,
-                            now + 20,
-                            0,
-                            10 + dragDeltaX,
-                            10 + dragDeltaY,
-                            headerOnScreen.x + 10 + dragDeltaX,
-                            headerOnScreen.y + 10 + dragDeltaY,
-                            1,
-                            false,
-                            java.awt.event.MouseEvent.BUTTON1));
+            awaitDialogGeometrySettled(firstDialogHolder[0]);
 
-                    assertEquals(java.util.Optional.of(expectedMovedBounds), store.read("palette.deformer"));
+            SwingUtilities.invokeAndWait(() -> {
+                final VerticalToolbarFlyout.SharedHost host = hostHolder[0];
+                final JButton anchor = anchorHolder[0];
+                final JPanel header = headerHolder[0];
+                final JDialog firstDialog = firstDialogHolder[0];
+                assertEquals(410, firstDialog.getWidth());
+                assertEquals(520, firstDialog.getHeight());
 
-                    // Closing and reopening restores the newly persisted bounds.
-                    host.close(firstToken);
-                    final Object reopenedToken = host.show(
-                            new FlyoutAnchor(anchor, true),
-                            "Deformer",
-                            new JPanel(),
-                            VerticalToolbarFlyout.PALETTE_SIZE,
-                            null);
-                    final JDialog reopenedDialog = host.dialogForTest(reopenedToken);
-                    assertNotNull(reopenedDialog);
-                    assertEquals(expectedMovedBounds, reopenedDialog.getBounds());
-                    host.close(reopenedToken);
-                } finally {
-                    host.dispose();
-                }
+                // Simulate dragging the header and releasing to persist the new location.
+                final int dragDeltaX = 40;
+                final int dragDeltaY = 30;
+                final java.awt.Rectangle beforeDrag = firstDialog.getBounds();
+                final java.awt.Rectangle expectedMovedBounds = new java.awt.Rectangle(
+                        beforeDrag.x + dragDeltaX, beforeDrag.y + dragDeltaY, beforeDrag.width, beforeDrag.height);
+                expectedMovedBoundsHolder[0] = expectedMovedBounds;
+                final java.awt.Point headerOnScreen = header.getLocationOnScreen();
+                final long now = System.currentTimeMillis();
+                header.dispatchEvent(new java.awt.event.MouseEvent(
+                        header,
+                        java.awt.event.MouseEvent.MOUSE_PRESSED,
+                        now,
+                        0,
+                        10,
+                        10,
+                        headerOnScreen.x + 10,
+                        headerOnScreen.y + 10,
+                        1,
+                        false,
+                        java.awt.event.MouseEvent.BUTTON1));
+                header.dispatchEvent(new java.awt.event.MouseEvent(
+                        header,
+                        java.awt.event.MouseEvent.MOUSE_DRAGGED,
+                        now + 10,
+                        0,
+                        10 + dragDeltaX,
+                        10 + dragDeltaY,
+                        headerOnScreen.x + 10 + dragDeltaX,
+                        headerOnScreen.y + 10 + dragDeltaY,
+                        0,
+                        false,
+                        java.awt.event.MouseEvent.BUTTON1));
+                header.dispatchEvent(new java.awt.event.MouseEvent(
+                        header,
+                        java.awt.event.MouseEvent.MOUSE_RELEASED,
+                        now + 20,
+                        0,
+                        10 + dragDeltaX,
+                        10 + dragDeltaY,
+                        headerOnScreen.x + 10 + dragDeltaX,
+                        headerOnScreen.y + 10 + dragDeltaY,
+                        1,
+                        false,
+                        java.awt.event.MouseEvent.BUTTON1));
+
+                assertEquals(java.util.Optional.of(expectedMovedBounds), store.read("palette.deformer"));
+
+                // Closing and reopening restores the newly persisted bounds.
+                host.close(firstTokenHolder[0]);
+                final Object reopenedToken = host.show(
+                        new FlyoutAnchor(anchor, true),
+                        "Deformer",
+                        new JPanel(),
+                        VerticalToolbarFlyout.PALETTE_SIZE,
+                        null);
+                reopenedTokenHolder[0] = reopenedToken;
+                final JDialog reopenedDialog = host.dialogForTest(reopenedToken);
+                assertNotNull(reopenedDialog);
+                reopenedDialogHolder[0] = reopenedDialog;
+            });
+
+            awaitDialogGeometrySettled(reopenedDialogHolder[0]);
+
+            SwingUtilities.invokeAndWait(() -> {
+                assertEquals(expectedMovedBoundsHolder[0], reopenedDialogHolder[0].getBounds());
+                hostHolder[0].close(reopenedTokenHolder[0]);
             });
         } finally {
+            if (hostHolder[0] != null) {
+                SwingUtilities.invokeAndWait(() -> hostHolder[0].dispose());
+            }
             if (ownerHolder[0] != null) {
                 SwingUtilities.invokeAndWait(() -> ownerHolder[0].dispose());
             }
