@@ -193,7 +193,7 @@ final class AcpConnectionCoordinator {
             final AgentProtocol protocol = AgentProtocol.forExecutable(profile, executable);
             argv.add(executable.toString());
             if (protocol == AgentProtocol.ACP) {
-                argv.addAll(profile.argumentsFor(executable));
+                argv.addAll(AgentAvailability.resolvedArguments(profile, executable));
                 if ("deepseek".equals(profile.id())) {
                     DeepSeekPatchOverlay.prepareOverlay(
                                     controller.context.paths().stateDir())
@@ -203,8 +203,9 @@ final class AcpConnectionCoordinator {
                             });
                 }
             }
+            final Map<String, String> launchEnvironment = profile.resolveEnvironment(System.getenv(), proxyEnvironment);
             return new AgentLaunchSpec(
-                    List.copyOf(argv), controller.context.paths().stateDir(), proxyEnvironment, protocol);
+                    List.copyOf(argv), controller.context.paths().stateDir(), launchEnvironment, protocol);
         }
         return new AgentLaunchSpec(
                 List.copyOf(argv), controller.context.paths().stateDir(), proxyEnvironment, AgentProtocol.ACP);
