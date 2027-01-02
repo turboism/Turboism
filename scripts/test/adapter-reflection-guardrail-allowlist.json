@@ -111,11 +111,6 @@
       "maxOccurrences": 1,
       "rationale": "Frozen legacy plural reflection query baseline (getMethods/getFields/getConstructors); migrate to HostHandleBinder and remove."
     },
-    "runtime/src/main/java/dev/turboism/kernel/PluginParentBoundary.java": {
-      "category": "architecture-boundary",
-      "maxOccurrences": 1,
-      "rationale": "Plugin classloader isolation boundary that must extend ClassLoader to enforce parent-delegation namespace filtering between plugins and runtime internals."
-    },
     "runtime/src/main/java/dev/turboism/kernel/context/CubismEditorAvailabilityResolver.java": {
       "category": "legacy-plural-reflection-ratchet",
       "maxOccurrences": 1,
@@ -130,6 +125,11 @@
       "category": "legacy-plural-reflection-ratchet",
       "maxOccurrences": 1,
       "rationale": "Frozen legacy plural reflection query baseline (getMethods/getFields/getConstructors); migrate to HostHandleBinder and remove."
+    },
+    "runtime/src/main/java/dev/turboism/kernel/lifecycle/PluginParentBoundary.java": {
+      "category": "architecture-boundary",
+      "maxOccurrences": 1,
+      "rationale": "Plugin classloader isolation boundary that must extend ClassLoader to enforce parent-delegation namespace filtering between plugins and runtime internals."
     },
     "runtime/src/main/java/dev/turboism/keybinding/KeyStrokeCodec.java": {
       "category": "legacy-plural-reflection-ratchet",

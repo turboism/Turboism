@@ -101,7 +101,7 @@
       "max_matches": 2,
       "rationale": "Bounded worker idle wait and deadline-bounded drain() wait on admissionLock."
     },
-    "runtime/src/main/java/dev/turboism/kernel/RetainedPluginGenerations.java": {
+    "runtime/src/main/java/dev/turboism/kernel/lifecycle/RetainedPluginGenerations.java": {
       "category": "timeout-boundary",
       "max_matches": 1,
       "rationale": "Single-shot deadline wait for retry backoff (nextAttemptNanos) after a failed or rejected reclaim attempt; idle and async readiness waits use un-timed monitor.wait()."
