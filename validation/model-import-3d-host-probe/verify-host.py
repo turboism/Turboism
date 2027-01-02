@@ -929,7 +929,7 @@ def verify_build(run):
             "T008 class missing",
         )
         require(
-            runtime.read("dev/turboism/kernel/ValidationFileGrants.class"),
+            runtime.read("dev/turboism/kernel/wiring/ValidationFileGrants.class"),
             "T014 grant seam class missing from the bundled runtime",
         )
         if stage:

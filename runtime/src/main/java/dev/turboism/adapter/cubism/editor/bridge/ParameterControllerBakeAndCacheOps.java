@@ -22,9 +22,17 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 /** Permanent bake and non-destructive {@code PreviewSceneCache} operations for {@link NativeParameterControllerBridge}. */
 final class ParameterControllerBakeAndCacheOps {
+
+    /** Maximum frames refreshed per EDT batch when invoked from a background thread. */
+    static final int PREVIEW_CACHE_BATCH_MAX_FRAMES = 16;
+
+    /** Soft per-batch EDT execution time budget when invoked from a background thread (always advances >= 1 frame). */
+    static final long PREVIEW_CACHE_BATCH_TIME_BUDGET_NANOS = TimeUnit.MILLISECONDS.toNanos(50L);
 
     private final ParameterControllerHostSupport support;
 
@@ -317,12 +325,12 @@ final class ParameterControllerBakeAndCacheOps {
         support.requireParameterControllerWriteAuthorization(
                 resolver,
                 "Parameter Controllers preview cache refresh requires Cubism Editor 5.2+ verified selectors.");
-        return EditorHostThread.dispatch(PREVIEW_CACHE_REFRESH_LABEL, () -> {
-            modelGuard.requireCurrent(identity, model);
-            final ParameterControllerHostSupport.SceneAndTrack st =
-                    support.requireModelSceneAndTrack(resolver, modelSource);
-            return refreshPreviewCacheOnEdt(resolver, modelGuard, identity, st.scene(), model);
-        });
+        return executeRefreshPreviewCache(
+                resolver,
+                modelGuard,
+                identity,
+                () -> support.requireModelSceneAndTrack(resolver, modelSource).scene(),
+                model);
     }
 
     boolean readRefreshPreviewCacheForScene(
@@ -335,13 +343,49 @@ final class ParameterControllerBakeAndCacheOps {
         support.requireParameterControllerWriteAuthorization(
                 resolver,
                 "Parameter Controllers preview cache refresh requires Cubism Editor 5.2+ verified selectors.");
-        return EditorHostThread.dispatch(PREVIEW_CACHE_REFRESH_LABEL, () -> {
-            modelGuard.requireCurrent(identity, model);
-            return refreshPreviewCacheOnEdt(resolver, modelGuard, identity, scene, model);
-        });
+        return executeRefreshPreviewCache(resolver, modelGuard, identity, () -> scene, model);
     }
 
-    private boolean refreshPreviewCacheOnEdt(
+    private boolean executeRefreshPreviewCache(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final String identity,
+            final Supplier<Object> sceneOnEdt,
+            final Object model) {
+        if (EditorHostThread.isCurrent()) {
+            return EditorHostThread.dispatch(PREVIEW_CACHE_REFRESH_LABEL, () -> {
+                modelGuard.requireCurrent(identity, model);
+                final PreviewCacheRefreshPlan plan =
+                        preparePreviewCacheRefreshOnEdt(resolver, modelGuard, identity, sceneOnEdt.get(), model);
+                if (plan == null) {
+                    return true;
+                }
+                refreshPreviewCacheAllFramesOnEdt(modelGuard, identity, model, plan);
+                return true;
+            });
+        }
+        final PreviewCacheRefreshPlan plan = EditorHostThread.dispatch(PREVIEW_CACHE_REFRESH_LABEL, () -> {
+            modelGuard.requireCurrent(identity, model);
+            return preparePreviewCacheRefreshOnEdt(resolver, modelGuard, identity, sceneOnEdt.get(), model);
+        });
+        if (plan == null) {
+            return true;
+        }
+        long nextFrame = plan.workspaceStart();
+        while (nextFrame <= plan.workspaceEnd()) {
+            if (Thread.interrupted()) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+            final long batchStartFrame = nextFrame;
+            nextFrame = EditorHostThread.dispatch(
+                    PREVIEW_CACHE_REFRESH_LABEL,
+                    () -> refreshPreviewCacheBatchOnEdt(modelGuard, identity, model, plan, batchStartFrame));
+        }
+        return true;
+    }
+
+    private PreviewCacheRefreshPlan preparePreviewCacheRefreshOnEdt(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
             final String identity,
@@ -369,7 +413,7 @@ final class ParameterControllerBakeAndCacheOps {
         final Object movieInfo = support.handles().sceneSourceMovieInfo().invoke(scene);
         if (movieInfo == null) {
             modelGuard.requireCurrent(identity, model);
-            return true;
+            return null;
         }
         final Object rawStart = support.handles().movieInfoWorkspaceStart().invoke(movieInfo);
         final Object rawEnd = support.handles().movieInfoWorkspaceEnd().invoke(movieInfo);
@@ -380,7 +424,7 @@ final class ParameterControllerBakeAndCacheOps {
         final int workspaceEnd = endNumber.intValue();
         if (workspaceEnd < workspaceStart) {
             modelGuard.requireCurrent(identity, model);
-            return true;
+            return null;
         }
         final long totalFrames = (long) workspaceEnd - (long) workspaceStart + 1L;
         final Object intRange = createIntRange(resolver, bakeUtils, workspaceStart, workspaceEnd);
@@ -392,15 +436,66 @@ final class ParameterControllerBakeAndCacheOps {
         }
         if (totalFrames - cachedNumber.intValue() <= 0L) {
             modelGuard.requireCurrent(identity, model);
-            return true;
+            return null;
         }
-        for (long frame = workspaceStart; frame <= workspaceEnd; frame++) {
-            support.handles().paramCtrlBakeUtilsRefreshPreviewCacheFrame().invoke(bakeUtils, sceneInstance, (int)
-                    frame);
-        }
-        modelGuard.requireCurrent(identity, model);
-        return true;
+        return new PreviewCacheRefreshPlan(scene, bakeUtils, sceneInstance, workspaceStart, workspaceEnd);
     }
+
+    private void refreshPreviewCacheAllFramesOnEdt(
+            final EditorModelGuard modelGuard,
+            final String identity,
+            final Object model,
+            final PreviewCacheRefreshPlan plan) {
+        final AnimationBakingBridge.SessionToken sessionToken =
+                AnimationBakingBridge.enterBakeSession(plan.scene(), AnimationBakingBridge.BakeKind.SCENE_BAKE);
+        try {
+            for (long frame = plan.workspaceStart(); frame <= plan.workspaceEnd(); frame++) {
+                support.handles()
+                        .paramCtrlBakeUtilsRefreshPreviewCacheFrame()
+                        .invoke(plan.bakeUtils(), plan.sceneInstance(), (int) frame);
+            }
+            modelGuard.requireCurrent(identity, model);
+        } finally {
+            AnimationBakingBridge.exitBakeSession(sessionToken);
+        }
+    }
+
+    private long refreshPreviewCacheBatchOnEdt(
+            final EditorModelGuard modelGuard,
+            final String identity,
+            final Object model,
+            final PreviewCacheRefreshPlan plan,
+            final long batchStartFrame) {
+        modelGuard.requireCurrent(identity, model);
+        final AnimationBakingBridge.SessionToken sessionToken =
+                AnimationBakingBridge.enterBakeSession(plan.scene(), AnimationBakingBridge.BakeKind.SCENE_BAKE);
+        long nextFrame = batchStartFrame;
+        try {
+            final long batchStartNanos = System.nanoTime();
+            int processedInBatch = 0;
+            while (nextFrame <= plan.workspaceEnd()) {
+                support.handles()
+                        .paramCtrlBakeUtilsRefreshPreviewCacheFrame()
+                        .invoke(plan.bakeUtils(), plan.sceneInstance(), (int) nextFrame);
+                nextFrame++;
+                processedInBatch++;
+                if (processedInBatch >= PREVIEW_CACHE_BATCH_MAX_FRAMES) {
+                    break;
+                }
+                if (PREVIEW_CACHE_BATCH_TIME_BUDGET_NANOS > 0L
+                        && (System.nanoTime() - batchStartNanos) >= PREVIEW_CACHE_BATCH_TIME_BUDGET_NANOS) {
+                    break;
+                }
+            }
+            modelGuard.requireCurrent(identity, model);
+        } finally {
+            AnimationBakingBridge.exitBakeSession(sessionToken);
+        }
+        return nextFrame;
+    }
+
+    private record PreviewCacheRefreshPlan(
+            Object scene, Object bakeUtils, Object sceneInstance, int workspaceStart, int workspaceEnd) {}
 
     void readClearPreviewCache(
             final VerifiedMemberResolver resolver,

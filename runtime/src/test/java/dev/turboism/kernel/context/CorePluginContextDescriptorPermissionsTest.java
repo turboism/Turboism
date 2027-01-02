@@ -136,7 +136,7 @@ class CorePluginContextDescriptorPermissionsTest {
                 safe.clipMaskRead(),
                 safe.statusToolbar(),
                 safe.uiSurface());
-        final DefaultCubismServicesFactory factory =
+        final CubismServicesFactory factory =
                 DefaultCubismServicesFactoryTestSupport.withModelAccess(adapters, fixedModelAccess());
         final List<String> permissions =
                 List.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ, PermissionIds.TURBOISM_UI_APPEARANCE_MODIFY);
