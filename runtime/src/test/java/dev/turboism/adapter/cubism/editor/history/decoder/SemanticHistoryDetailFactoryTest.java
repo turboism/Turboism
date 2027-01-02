@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.cubism.history.HistoryAction;
@@ -9,7 +10,9 @@ import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryParameterCoordinate;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -116,6 +119,44 @@ class SemanticHistoryDetailFactoryTest {
         assertTrue(SemanticHistoryValueCodec.color("java.awt.Color[r=102,g=204,b=255]")
                 .isEmpty());
         assertEquals("#66ccff", SemanticHistoryValueCodec.rgb(102, 204, 255));
+    }
+
+    @Test
+    void formatSafeValueRespectsAllowStringAndBoundedTypes() {
+        assertNull(SemanticHistoryValueCodec.formatSafeValue(null, true));
+        assertNull(SemanticHistoryValueCodec.formatSafeValue(null, false));
+        assertEquals("hello", SemanticHistoryValueCodec.formatSafeValue("  hello  ", true));
+        assertNull(SemanticHistoryValueCodec.formatSafeValue("  hello  ", false));
+
+        final String oversized = "x".repeat(NativeHistoryDecodeContext.MAX_STRING_LENGTH + 25);
+        final String truncated = SemanticHistoryValueCodec.formatSafeValue(" " + oversized + " ", true);
+        assertEquals(NativeHistoryDecodeContext.MAX_STRING_LENGTH, truncated.length());
+
+        assertEquals(HistoryVocabulary.encodeBoolean(true), SemanticHistoryValueCodec.formatSafeValue(true, false));
+        assertEquals("42", SemanticHistoryValueCodec.formatSafeValue((short) 42, false));
+        assertEquals("1.5", SemanticHistoryValueCodec.formatSafeValue(1.5F, false));
+        assertNull(SemanticHistoryValueCodec.formatSafeValue(Float.NaN, true));
+        assertNull(SemanticHistoryValueCodec.formatSafeValue(Double.POSITIVE_INFINITY, true));
+        assertEquals(
+                HistoryVocabulary.encodeValueToken("ITEM_COUNT", "2"),
+                SemanticHistoryValueCodec.formatSafeValue(List.of("a", "b"), false));
+        assertEquals(
+                HistoryVocabulary.encodeValueToken("ENTRY_COUNT", "1"),
+                SemanticHistoryValueCodec.formatSafeValue(Map.of("k", "v"), false));
+        assertEquals(
+                HistoryVocabulary.encodeValueToken("ITEM_COUNT", "3"),
+                SemanticHistoryValueCodec.formatSafeValue(new int[] {1, 2, 3}, false));
+        assertNull(SemanticHistoryValueCodec.formatSafeValue(new Object(), true));
+    }
+
+    @Test
+    void encodeSummaryPartsReturnsSinglePartUnwrappedAndMultipleAsSummaryList() {
+        final String single = HistoryVocabulary.encodeValueToken("ITEM_COUNT", "1");
+        final String second = HistoryVocabulary.encodeValueToken("ENTRY_COUNT", "2");
+        assertEquals(single, SemanticHistoryValueCodec.encodeSummaryParts(List.of(single)));
+        assertEquals(
+                HistoryVocabulary.encodeValueToken("SUMMARY_LIST", List.of(single, second)),
+                SemanticHistoryValueCodec.encodeSummaryParts(List.of(single, second)));
     }
 
     private static HistoryTarget artMesh() {

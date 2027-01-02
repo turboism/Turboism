@@ -8,28 +8,21 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
-import org.gradle.api.DefaultTask;
 import org.gradle.api.GradleException;
 import org.gradle.api.file.ConfigurableFileCollection;
 import org.gradle.api.file.RegularFileProperty;
-import org.gradle.api.logging.Logger;
 import org.gradle.api.provider.ListProperty;
 import org.gradle.api.provider.MapProperty;
-import org.gradle.api.provider.Property;
-import org.gradle.api.provider.SetProperty;
 import org.gradle.api.tasks.CacheableTask;
 import org.gradle.api.tasks.Input;
 import org.gradle.api.tasks.InputFile;
 import org.gradle.api.tasks.InputFiles;
-import org.gradle.api.tasks.OutputFile;
 import org.gradle.api.tasks.PathSensitive;
 import org.gradle.api.tasks.PathSensitivity;
 import org.gradle.api.tasks.TaskAction;
@@ -39,31 +32,10 @@ import org.gradle.api.tasks.TaskAction;
  * dependency directions, host-internal import boundaries, source ratchets, and kernel bytecode.
  */
 @CacheableTask
-public abstract class CheckModuleBoundariesTask extends DefaultTask {
+public abstract class CheckModuleBoundariesTask extends AbstractBoundaryCheckTask {
 
-    /**
-     * Root repository directory path.
-     *
-     * @return root repository directory path
-     */
-    @Input
-    public abstract Property<String> getRootDirPath();
-
-    /**
-     * Root project name (used to distinguish full repo builds from synthetic fixtures).
-     *
-     * @return root project name (used to distinguish full repo builds from synthetic fixtures)
-     */
-    @Input
-    public abstract Property<String> getRootProjectName();
-
-    /**
-     * Known project paths across {@code allprojects} for boundary config validation.
-     *
-     * @return known project paths across {@code allprojects} for boundary config validation
-     */
-    @Input
-    public abstract SetProperty<String> getKnownBoundaryProjects();
+    /** Creates a module boundary check task instance. */
+    public CheckModuleBoundariesTask() {}
 
     /**
      * Serializable subproject dependency and source-directory snapshots.
@@ -80,15 +52,6 @@ public abstract class CheckModuleBoundariesTask extends DefaultTask {
      */
     @Input
     public abstract MapProperty<String, String> getKernelClassesDirPaths();
-
-    /**
-     * Boundary convention script input file.
-     *
-     * @return boundary convention script input file
-     */
-    @InputFile
-    @PathSensitive(PathSensitivity.RELATIVE)
-    public abstract RegularFileProperty getBoundaryScriptFile();
 
     /**
      * Ratchets JSON config file.
@@ -109,24 +72,6 @@ public abstract class CheckModuleBoundariesTask extends DefaultTask {
     public abstract RegularFileProperty getRuntimeRulesConfigFile();
 
     /**
-     * Plugin boundary rules JSON config file.
-     *
-     * @return plugin boundary rules JSON config file
-     */
-    @InputFile
-    @PathSensitive(PathSensitivity.RELATIVE)
-    public abstract RegularFileProperty getPluginRulesConfigFile();
-
-    /**
-     * Settings script defining the module topology.
-     *
-     * @return settings script defining the module topology
-     */
-    @InputFile
-    @PathSensitive(PathSensitivity.RELATIVE)
-    public abstract RegularFileProperty getSettingsFile();
-
-    /**
      * Compiled class files for kernel modules.
      *
      * @return compiled class files for kernel modules
@@ -144,62 +89,25 @@ public abstract class CheckModuleBoundariesTask extends DefaultTask {
     @PathSensitive(PathSensitivity.RELATIVE)
     public abstract ConfigurableFileCollection getScannedSourceFiles();
 
-    /**
-     * Persistent verification stamp written only after all checks pass.
-     *
-     * @return persistent verification stamp written only after all checks pass
-     */
-    @OutputFile
-    public abstract RegularFileProperty getStampFile();
-
-    private static final class BoundaryState {
-        private final Logger logger;
-        private boolean failed;
-        private final SubPackageRuleEvaluator.WaiverTracker waivers = new SubPackageRuleEvaluator.WaiverTracker();
-        private final Map<String, Set<String>> scannedFilesByFamily = new HashMap<>();
-
-        private BoundaryState(Logger logger) {
-            this.logger = logger;
-        }
-
-        void reject(String message) {
-            logger.error(message);
-            failed = true;
-        }
-
-        boolean claimFile(String ruleFamily, File file) {
-            try {
-                return scannedFilesByFamily
-                        .computeIfAbsent(ruleFamily, k -> new HashSet<>())
-                        .add(file.getCanonicalPath());
-            } catch (IOException failure) {
-                throw new UncheckedIOException(failure);
-            }
-        }
-    }
-
     /** Executes all module boundary checks and writes the success stamp only on full pass. */
     @TaskAction
     public void verify() {
-        File rootDir = new File(getRootDirPath().get());
-        Path rootPath = rootDir.toPath();
-        boolean enforceExactEntries =
-                "turboism-root".equals(getRootProjectName().get());
-        Set<String> knownProjects =
-                enforceExactEntries ? getKnownBoundaryProjects().get() : Set.of();
+        BoundaryRootContext context = resolveRootContext();
+        File rootDir = context.rootDir();
+        Path rootPath = context.rootPath();
+        boolean enforceExactEntries = context.enforceExactEntries();
 
         BoundaryConfigLoader.RatchetsConfig ratchetsConfig = BoundaryConfigLoader.loadRatchets(
-                getRatchetsConfigFile().get().getAsFile().toPath(), knownProjects);
+                getRatchetsConfigFile().get().getAsFile().toPath(), context.knownProjects());
         BoundaryConfigLoader.RuntimeRulesConfig runtimeRulesConfig = BoundaryConfigLoader.loadRuntimeRules(
-                getRuntimeRulesConfigFile().get().getAsFile().toPath(), knownProjects);
-        BoundaryConfigLoader.PluginRulesConfig pluginRulesConfig = BoundaryConfigLoader.loadPluginRules(
-                getPluginRulesConfigFile().get().getAsFile().toPath(), knownProjects);
+                getRuntimeRulesConfigFile().get().getAsFile().toPath(), context.knownProjects());
+        BoundaryConfigLoader.PluginRulesConfig pluginRulesConfig = loadPluginRules(context);
 
         List<SubPackageRuleEvaluator.CompiledRule> runtimeSubPackageRules =
                 SubPackageRuleEvaluator.buildRuntimeSubPackageRules(runtimeRulesConfig);
         Map<String, Set<String>> pluginExternalComponents = pluginRulesConfig.externalComponents();
 
-        BoundaryState state = new BoundaryState(getLogger());
+        BoundaryCheckState state = new BoundaryCheckState(getLogger());
         List<BoundaryModelSnapshots.ProjectBoundarySnapshot> snapshots =
                 getSubprojectSnapshots().get();
 
@@ -237,7 +145,7 @@ public abstract class CheckModuleBoundariesTask extends DefaultTask {
                         rootPath, runtimeRulesConfig.bootstrapClassifiedSubPackages())
                 .forEach(state::reject);
         SubPackageRuleEvaluator.checkRuntimeSubPackageWaivers(
-                        runtimeRulesConfig.subPackageWaivers(), state.waivers, enforceExactEntries)
+                        runtimeRulesConfig.subPackageWaivers(), state.waivers(), enforceExactEntries)
                 .forEach(state::reject);
         RuntimeBoundaryScanner.checkOpaqueUserFileRuntime(rootPath).forEach(state::reject);
         RuntimeBoundaryScanner.checkOpaqueUserFileSdk(rootPath).forEach(state::reject);
@@ -255,7 +163,7 @@ public abstract class CheckModuleBoundariesTask extends DefaultTask {
                     .forEach(state::reject);
         }
 
-        if (state.failed) {
+        if (state.hasFailed()) {
             throw new GradleException("Module boundary checks failed.");
         }
         getLogger().lifecycle("Module boundary checks passed.");
@@ -267,7 +175,7 @@ public abstract class CheckModuleBoundariesTask extends DefaultTask {
             boolean enforceExactEntries,
             List<BoundaryModelSnapshots.ProjectBoundarySnapshot> snapshots,
             BoundaryConfigLoader.RatchetsConfig ratchetsConfig,
-            BoundaryState state) {
+            BoundaryCheckState state) {
         Path rootPath = rootDir.toPath();
         int defaultMaxFileLines = ratchetsConfig.defaultMaxFileLines();
         for (SourceRatchetEvaluator.DirectoryRatchet spec : ratchetsConfig.directoryRatchets()) {
@@ -326,7 +234,7 @@ public abstract class CheckModuleBoundariesTask extends DefaultTask {
     private static void checkProjectDependencies(
             BoundaryModelSnapshots.ProjectBoundarySnapshot sub,
             Map<String, Set<String>> pluginExternalComponents,
-            BoundaryState state) {
+            BoundaryCheckState state) {
         if (!sub.hasCompileClasspath()) {
             return;
         }
@@ -395,14 +303,14 @@ public abstract class CheckModuleBoundariesTask extends DefaultTask {
     }
 
     private static void checkRuntimePluginDependencies(
-            BoundaryModelSnapshots.ProjectBoundarySnapshot sub, BoundaryState state) {
+            BoundaryModelSnapshots.ProjectBoundarySnapshot sub, BoundaryCheckState state) {
         for (BoundaryModelSnapshots.DeclaredDependencyEntry dep : sub.productionDependencies()) {
             if (dep.isProjectDependency() && dep.targetProjectPath().startsWith(":plugins:")) {
                 state.reject("Runtime may not depend on plugin component " + dep.targetProjectPath() + " from "
                         + dep.configurationName());
             }
         }
-        if (state.failed) {
+        if (state.hasFailed()) {
             return;
         }
         if (!sub.compileResolutionError().isEmpty()) {
@@ -421,7 +329,7 @@ public abstract class CheckModuleBoundariesTask extends DefaultTask {
             Set<String> allowedProjectPaths,
             String ownerLabel,
             Map<String, Set<String>> pluginExternalComponents,
-            BoundaryState state) {
+            BoundaryCheckState state) {
         Set<String> admittedExternals = pluginExternalComponents.getOrDefault(sub.projectPath(), Set.of());
         for (BoundaryModelSnapshots.DeclaredDependencyEntry dep : sub.productionDependencies()) {
             if (dep.isProjectDependency()) {
@@ -451,9 +359,9 @@ public abstract class CheckModuleBoundariesTask extends DefaultTask {
             BoundaryModelSnapshots.ProjectBoundarySnapshot sub,
             Set<String> allowedProjectPaths,
             Map<String, Set<String>> pluginExternalComponents,
-            BoundaryState state,
+            BoundaryCheckState state,
             boolean allowSharedPluginLibraries) {
-        if (state.failed) {
+        if (state.hasFailed()) {
             return;
         }
         if (!sub.compileResolutionError().isEmpty()) {
@@ -480,7 +388,8 @@ public abstract class CheckModuleBoundariesTask extends DefaultTask {
         }
     }
 
-    private static void checkAsmDependencies(BoundaryModelSnapshots.ProjectBoundarySnapshot sub, BoundaryState state) {
+    private static void checkAsmDependencies(
+            BoundaryModelSnapshots.ProjectBoundarySnapshot sub, BoundaryCheckState state) {
         for (BoundaryModelSnapshots.DeclaredDependencyEntry dep : sub.asmDependencies()) {
             boolean admitted = ":runtime".equals(sub.projectPath())
                     && "implementation".equals(dep.configurationName())
@@ -499,7 +408,7 @@ public abstract class CheckModuleBoundariesTask extends DefaultTask {
             BoundaryModelSnapshots.ProjectBoundarySnapshot sub,
             BoundaryConfigLoader.RuntimeRulesConfig runtimeRulesConfig,
             List<SubPackageRuleEvaluator.CompiledRule> runtimeSubPackageRules,
-            BoundaryState state) {
+            BoundaryCheckState state) {
         List<File> dirs = new ArrayList<>();
         for (String path : sub.mainJavaSrcDirPaths()) {
             dirs.add(new File(path));
@@ -543,7 +452,7 @@ public abstract class CheckModuleBoundariesTask extends DefaultTask {
             File file,
             BoundaryConfigLoader.RuntimeRulesConfig runtimeRulesConfig,
             List<SubPackageRuleEvaluator.CompiledRule> runtimeSubPackageRules,
-            BoundaryState state) {
+            BoundaryCheckState state) {
         boolean runUniversal = state.claimFile("universal", file);
         boolean runCommonPool = (":runtime".equals(projectPath) || projectPath.startsWith(":plugins:"))
                 && state.claimFile("common-pool-async", file);
@@ -601,7 +510,7 @@ public abstract class CheckModuleBoundariesTask extends DefaultTask {
             String relative = runtimeSourceRelativePath(rootDir, file);
             if (!relative.isEmpty()) {
                 SubPackageRuleEvaluator.checkRuntimePackageBoundaries(
-                                relative, source, runtimeRulesConfig, runtimeSubPackageRules, state.waivers)
+                                relative, source, runtimeRulesConfig, runtimeSubPackageRules, state.waivers())
                         .forEach(state::reject);
             }
         }

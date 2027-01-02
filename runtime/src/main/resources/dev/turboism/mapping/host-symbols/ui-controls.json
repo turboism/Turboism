@@ -1,0 +1,36 @@
+{
+  "format": "turboism.host-table/v2",
+  "schemaVersion": 2,
+  "default": [ "@ui.control.CSlidableInt.b", "@ui.control.a.a.b", "@ui.control.a.a.mouseAdapter", "@ui.control.a.a.mouseMotionListener", "@ui.event.h", "@ui.event.l", "@ui.menu.k", "@ui.swingImpl.m" ],
+  "overrides": {
+    "5.0.00..5.0.04": [ "@ui.control.CSlidableInt.b", "@ui.control.a.a.b", "@ui.control.a.a.mouseMotionListener", "@ui.control.a.a.h", "@ui.event.h", "@ui.event.l", "@ui.menu.k", "@ui.swingImpl.m" ]
+  },
+  "values": {
+    "default": {
+      "aGButtonEntity.getRectOnComponent": "getRectOnComponent",
+      "aGButtonEntity.setButtonEnabled": "setButtonEnabled",
+      "aGButtonEntity.setButtonSelected": "setButtonSelected",
+      "cComboBox2.suppressFiringSelectionEventField": "suppressFiringSelectionEvent",
+      "cFont.getJFont": "getJFont",
+      "cFrame.getJWindow": "getJWindow",
+      "cInspector_Enum.comboBoxField": "comboBox",
+      "cLabel.getJLabel": "getJLabel",
+      "cWidget.getJComponent": "getJComponent",
+      "cpmPalette.getPanel": "getPanel",
+      "exemptSceneControllerContentMethod": "e",
+      "exemptSceneControllerTableDataField": "h",
+      "exemptSceneListenerPaletteField": "a",
+      "finalizeFoldingBody.finalize": "a",
+      "iCInspector.updateInspector": "updateInspector",
+      "labelColor.labelType": "labelType",
+      "listenerCandidates": "@binary:ui.control.a.a.h.2",
+      "listenerCandidates2": "@binary:ui.control.a.a.g",
+      "nativeIconCatalog.supportedSince": "5.2.00",
+      "objectContextMenuHostProfile.menu": "@ui.menu.k",
+      "paramRowPane.getOnPopupEvent": "getOnPopupEvent",
+      "reverseResolvePalette.palette": "a",
+      "slidableIntInnerClass": "@binary:ui.control.CSlidableInt.b",
+      "toggleIconButton.setOnAction": "setOnAction"
+    }
+  }
+}
