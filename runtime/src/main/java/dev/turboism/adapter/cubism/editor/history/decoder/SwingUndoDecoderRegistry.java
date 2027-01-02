@@ -8,6 +8,7 @@ import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecode
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.sanitize;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.summary;
 
+import dev.turboism.adapter.cubism.editor.history.decoder.swing.SwingUndoWriteFootprintScanner;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
 import dev.turboism.mapping.verification.StaticSelector;
@@ -172,15 +173,7 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
         void extract(VerifiedMemberResolver resolver, Object edit, LiveTargetCollector collector);
     }
 
-    interface LiveTargetCollector {
-        void recordIdentity(Object target);
-
-        void recordComposite(Object owner, Object subKey);
-
-        void recordTableCell(Object table, int row, int col);
-
-        void recordValue(String namespace, Object key);
-    }
+    interface LiveTargetCollector extends SwingUndoWriteFootprintScanner.TargetCollector {}
 
     interface Tier2RouteRegistrar {
         void register(String classAlias, Set<String> requiredAliases, Tier2Handler handler);
@@ -815,354 +808,100 @@ public final class SwingUndoDecoderRegistry implements AutoCloseable {
             final DecodeBudget budget,
             final int depth) {
         budget.markWriteScanCompleted();
-        final WriteFootprintScan scan = new WriteFootprintScan(resolver, budget, parentEdit);
-        scan.scanChildren(childEdits, depth);
-        if (!scan.complete()) {
+        final SwingUndoWriteFootprintScanner.ScanResult result = SwingUndoWriteFootprintScanner.scan(
+                parentEdit,
+                childEdits,
+                depth,
+                MAX_DEPTH,
+                MAX_CHILDREN,
+                MAX_NODES,
+                budget.copyVisited(),
+                budget.nodeCount(),
+                (node, collector) -> inspectWriteFootprintNode(resolver, node, collector));
+        if (result.withholdAll()) {
             budget.withholdAllLivePostState();
             return;
         }
-        for (final Object selfWithheld : scan.selfWithheldEntries()) {
-            budget.withholdLivePostState(selfWithheld);
-        }
-        for (final WriteFootprintScan.Writer writer : scan.writers()) {
-            final Integer visitOrdinal = scan.writerVisitOrdinal(writer.edit());
-            final boolean laterUnknownNode = scan.hasUnknownNodeAfter(visitOrdinal);
-            final boolean sameTargetConflict = scan.lastWriter(writer.target()) != writer.edit();
-            final boolean crossLevelConflict = scan.hasLaterCrossLevelWriter(writer.target(), visitOrdinal);
-            if (laterUnknownNode || sameTargetConflict || crossLevelConflict) {
-                budget.withholdLivePostState(writer.edit());
-            }
+        for (final Object withheld : result.withheldEdits()) {
+            budget.withholdLivePostState(withheld);
         }
     }
 
-    private final class WriteFootprintScan {
-        private final VerifiedMemberResolver resolver;
-        private final Set<Object> visited;
-        private final Map<LiveTargetKey, Object> lastWriters = new HashMap<>();
-        private final IdentityHashMap<Object, Integer> maxIdentityWriterOrdinal = new IdentityHashMap<>();
-        private final IdentityHashMap<Object, Integer> maxCompositeWriterOrdinalByOwner = new IdentityHashMap<>();
-        private final List<Writer> writers = new ArrayList<>();
-        private final List<Object> selfWithheldEntries = new ArrayList<>();
-        private final IdentityHashMap<Object, Integer> writerVisitOrdinals = new IdentityHashMap<>();
-        private int maxUnknownVisitOrdinal = -1;
-        private int visits;
-        private int nodes;
-        private boolean complete = true;
-
-        private WriteFootprintScan(
-                final VerifiedMemberResolver resolver, final DecodeBudget budget, final Object rootEdit) {
-            this.resolver = resolver;
-            this.visited = budget.copyVisited();
-            this.visited.add(rootEdit);
-            this.nodes = budget.nodeCount();
-        }
-
-        private void scanChildren(final List<?> children, final int parentDepth) {
-            final int total = children.size();
-            final int limit = Math.min(total, MAX_CHILDREN);
-            if (total > limit) {
-                complete = false;
+    private SwingUndoWriteFootprintScanner.NodeStep inspectWriteFootprintNode(
+            final VerifiedMemberResolver resolver,
+            final Object edit,
+            final SwingUndoWriteFootprintScanner.TargetCollector collector) {
+        if (isExactInstance(resolver, EditorSwingHistorySliceLoader.COMPOUND_EDIT_CLASS_ALIAS, edit)) {
+            final Optional<Object> rawList =
+                    readField(resolver, EditorSwingHistorySliceLoader.COMPOUND_EDIT_EDITS_FIELD_ALIAS, edit);
+            if (rawList.isPresent() && rawList.orElseThrow() instanceof List<?> childEdits) {
+                return new SwingUndoWriteFootprintScanner.NodeStep.Children(childEdits);
             }
-            for (int index = 0; index < limit; index++) {
-                final Object child = children.get(index);
-                if (child == null) {
-                    complete = false;
-                    continue;
+            return SwingUndoWriteFootprintScanner.NodeStep.Leaf.UNKNOWN;
+        }
+        if (isExactInstance(resolver, EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS, edit)) {
+            if (authorized(
+                    resolver,
+                    Set.of(
+                            EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS,
+                            EditorSwingHistorySliceLoader.MANAGER_EDITS_ALIAS))) {
+                final Optional<Object> rawList =
+                        invoke(resolver, EditorSwingHistorySliceLoader.MANAGER_EDITS_ALIAS, edit);
+                if (rawList.isPresent() && rawList.orElseThrow() instanceof List<?> childEdits) {
+                    return new SwingUndoWriteFootprintScanner.NodeStep.Children(childEdits);
                 }
-                scanNode(child, parentDepth + 1);
             }
+            return SwingUndoWriteFootprintScanner.NodeStep.Leaf.UNKNOWN;
         }
-
-        private void scanNode(final Object edit, final int depth) {
-            if (!enter(edit, depth)) {
-                return;
-            }
-            final int visitOrdinal = visits++;
-
-            try {
-                if (isExactInstance(resolver, EditorSwingHistorySliceLoader.COMPOUND_EDIT_CLASS_ALIAS, edit)) {
-                    final Optional<Object> rawList =
-                            readField(resolver, EditorSwingHistorySliceLoader.COMPOUND_EDIT_EDITS_FIELD_ALIAS, edit);
-                    if (rawList.isPresent() && rawList.orElseThrow() instanceof List<?> childEdits) {
-                        scanChildren(childEdits, depth);
-                        return;
-                    }
-                    recordUnknown(visitOrdinal);
-                    return;
-                }
-
-                if (isExactInstance(resolver, EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS, edit)) {
-                    if (authorized(
-                            resolver,
-                            Set.of(
-                                    EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS,
-                                    EditorSwingHistorySliceLoader.MANAGER_EDITS_ALIAS))) {
-                        final Optional<Object> rawList =
-                                invoke(resolver, EditorSwingHistorySliceLoader.MANAGER_EDITS_ALIAS, edit);
-                        if (rawList.isPresent() && rawList.orElseThrow() instanceof List<?> childEdits) {
-                            scanChildren(childEdits, depth);
-                            return;
-                        }
-                    }
-                    recordUnknown(visitOrdinal);
-                    return;
-                }
-
-                if (isExactInstance(resolver, EditorSwingHistorySliceLoader.NATIVE_BRIDGE_CLASS_ALIAS, edit)) {
-                    recordUnknown(visitOrdinal);
-                    return;
-                }
-
-                final Optional<List<?>> tableBatchEdits = uiCore.readTableBatchEdits(resolver, edit);
-                if (tableBatchEdits.isPresent()) {
-                    scanChildren(tableBatchEdits.orElseThrow(), depth);
-                    return;
-                }
-
-                final Optional<Object> legacyDelegate = legacyUi.readDelegate(resolver, edit);
-                if (legacyDelegate.isPresent()) {
-                    scanNode(legacyDelegate.orElseThrow(), depth + 1);
-                    return;
-                }
-
-                final Tier2Route route = tier2RouteFor(resolver, edit);
-                if (route == null) {
-                    recordUnknown(visitOrdinal);
-                    return;
-                }
-                if (!route.contextual()) {
-                    return;
-                }
-
-                writerVisitOrdinals.put(edit, visitOrdinal);
-                final LiveTargetExtractor extractor = route.targetExtractor();
-                if (extractor == null) {
-                    selfWithheldEntries.add(edit);
-                    recordUnknown(visitOrdinal);
-                    return;
-                }
-                final EntryTargetCollector collector = new EntryTargetCollector(edit, visitOrdinal);
-                extractor.extract(resolver, edit, collector);
-                if (!collector.recordedAny()) {
-                    selfWithheldEntries.add(edit);
-                    recordUnknown(visitOrdinal);
-                }
-            } catch (Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                complete = false;
-            }
+        if (isExactInstance(resolver, EditorSwingHistorySliceLoader.NATIVE_BRIDGE_CLASS_ALIAS, edit)) {
+            return SwingUndoWriteFootprintScanner.NodeStep.Leaf.UNKNOWN;
         }
-
-        private boolean enter(final Object node, final int depth) {
-            if (node == null || depth > MAX_DEPTH || nodes >= MAX_NODES || !visited.add(node)) {
-                complete = false;
-                return false;
-            }
-            nodes++;
-            return true;
+        final Optional<List<?>> tableBatchEdits = uiCore.readTableBatchEdits(resolver, edit);
+        if (tableBatchEdits.isPresent()) {
+            return new SwingUndoWriteFootprintScanner.NodeStep.Children(tableBatchEdits.orElseThrow());
         }
-
-        private void recordUnknown(final int visitOrdinal) {
-            maxUnknownVisitOrdinal = Math.max(maxUnknownVisitOrdinal, visitOrdinal);
+        final Optional<Object> legacyDelegate = legacyUi.readDelegate(resolver, edit);
+        if (legacyDelegate.isPresent()) {
+            return new SwingUndoWriteFootprintScanner.NodeStep.Delegate(legacyDelegate.orElseThrow());
         }
-
-        private void recordTarget(final Object edit, final int visitOrdinal, final LiveTargetKey key) {
-            writers.add(new Writer(edit, key));
-            lastWriters.put(key, edit);
-            if (key instanceof IdentityKey identityKey) {
-                maxIdentityWriterOrdinal.merge(identityKey.target(), visitOrdinal, Math::max);
-            } else if (key instanceof CompositeKey compositeKey) {
-                maxCompositeWriterOrdinalByOwner.merge(compositeKey.owner(), visitOrdinal, Math::max);
-            }
+        final Tier2Route route = tier2RouteFor(resolver, edit);
+        if (route == null) {
+            return SwingUndoWriteFootprintScanner.NodeStep.Leaf.UNKNOWN;
         }
-
-        private boolean complete() {
-            return complete;
+        if (!route.contextual()) {
+            return SwingUndoWriteFootprintScanner.NodeStep.Leaf.NON_CONTEXTUAL;
         }
-
-        private List<Writer> writers() {
-            return writers;
+        final LiveTargetExtractor extractor = route.targetExtractor();
+        if (extractor == null) {
+            return SwingUndoWriteFootprintScanner.NodeStep.Leaf.CONTEXTUAL_UNRESOLVABLE;
         }
+        extractor.extract(resolver, edit, adaptTargetCollector(collector));
+        return SwingUndoWriteFootprintScanner.NodeStep.Leaf.CONTEXTUAL_EXTRACTED;
+    }
 
-        private List<Object> selfWithheldEntries() {
-            return selfWithheldEntries;
-        }
-
-        private Integer writerVisitOrdinal(final Object edit) {
-            return writerVisitOrdinals.get(edit);
-        }
-
-        private boolean hasUnknownNodeAfter(final Integer ordinal) {
-            return ordinal != null && maxUnknownVisitOrdinal > ordinal;
-        }
-
-        private Object lastWriter(final LiveTargetKey key) {
-            return lastWriters.get(key);
-        }
-
-        private boolean hasLaterCrossLevelWriter(final LiveTargetKey key, final Integer ordinal) {
-            if (ordinal == null) {
-                return false;
-            }
-            if (key instanceof CompositeKey compositeKey) {
-                final Integer laterWholeOwner = maxIdentityWriterOrdinal.get(compositeKey.owner());
-                return laterWholeOwner != null && laterWholeOwner > ordinal;
-            }
-            if (key instanceof IdentityKey identityKey) {
-                final Integer laterSubEntry = maxCompositeWriterOrdinalByOwner.get(identityKey.target());
-                return laterSubEntry != null && laterSubEntry > ordinal;
-            }
-            return false;
-        }
-
-        private final class EntryTargetCollector implements LiveTargetCollector {
-            private final Object edit;
-            private final int visitOrdinal;
-            private boolean recordedAny;
-
-            private EntryTargetCollector(final Object edit, final int visitOrdinal) {
-                this.edit = edit;
-                this.visitOrdinal = visitOrdinal;
-            }
-
+    private static LiveTargetCollector adaptTargetCollector(
+            final SwingUndoWriteFootprintScanner.TargetCollector delegate) {
+        return new LiveTargetCollector() {
             @Override
             public void recordIdentity(final Object target) {
-                if (target != null) {
-                    recordTarget(edit, visitOrdinal, new IdentityKey(target));
-                    recordedAny = true;
-                }
+                delegate.recordIdentity(target);
             }
 
             @Override
             public void recordComposite(final Object owner, final Object subKey) {
-                if (owner != null && subKey != null) {
-                    recordTarget(edit, visitOrdinal, new CompositeKey(owner, subKey));
-                    recordedAny = true;
-                }
+                delegate.recordComposite(owner, subKey);
             }
 
             @Override
             public void recordTableCell(final Object table, final int row, final int col) {
-                if (table != null) {
-                    recordTarget(edit, visitOrdinal, new TableCellKey(table, row, col));
-                    recordedAny = true;
-                }
+                delegate.recordTableCell(table, row, col);
             }
 
             @Override
             public void recordValue(final String namespace, final Object key) {
-                if (namespace != null && key != null) {
-                    recordTarget(edit, visitOrdinal, new ValueKey(namespace, key));
-                    recordedAny = true;
-                }
+                delegate.recordValue(namespace, key);
             }
-
-            private boolean recordedAny() {
-                return recordedAny;
-            }
-        }
-
-        private record Writer(Object edit, LiveTargetKey target) {}
-    }
-
-    private sealed interface LiveTargetKey permits IdentityKey, CompositeKey, TableCellKey, ValueKey {}
-
-    private static final class IdentityKey implements LiveTargetKey {
-        private final Object target;
-
-        private IdentityKey(final Object target) {
-            this.target = target;
-        }
-
-        private Object target() {
-            return target;
-        }
-
-        @Override
-        public boolean equals(final Object other) {
-            return this == other || (other instanceof IdentityKey that && this.target == that.target);
-        }
-
-        @Override
-        public int hashCode() {
-            return System.identityHashCode(target);
-        }
-    }
-
-    private static final class CompositeKey implements LiveTargetKey {
-        private final Object owner;
-        private final Object subKey;
-
-        private CompositeKey(final Object owner, final Object subKey) {
-            this.owner = owner;
-            this.subKey = subKey;
-        }
-
-        private Object owner() {
-            return owner;
-        }
-
-        @Override
-        public boolean equals(final Object other) {
-            return this == other
-                    || (other instanceof CompositeKey that
-                            && this.owner == that.owner
-                            && Objects.equals(this.subKey, that.subKey));
-        }
-
-        @Override
-        public int hashCode() {
-            return 31 * System.identityHashCode(owner) + Objects.hashCode(subKey);
-        }
-    }
-
-    private static final class TableCellKey implements LiveTargetKey {
-        private final Object table;
-        private final int row;
-        private final int col;
-
-        private TableCellKey(final Object table, final int row, final int col) {
-            this.table = table;
-            this.row = row;
-            this.col = col;
-        }
-
-        @Override
-        public boolean equals(final Object other) {
-            return this == other
-                    || (other instanceof TableCellKey that
-                            && this.table == that.table
-                            && this.row == that.row
-                            && this.col == that.col);
-        }
-
-        @Override
-        public int hashCode() {
-            return 31 * (31 * System.identityHashCode(table) + row) + col;
-        }
-    }
-
-    private static final class ValueKey implements LiveTargetKey {
-        private final String namespace;
-        private final Object key;
-
-        private ValueKey(final String namespace, final Object key) {
-            this.namespace = namespace;
-            this.key = key;
-        }
-
-        @Override
-        public boolean equals(final Object other) {
-            return this == other
-                    || (other instanceof ValueKey that
-                            && this.namespace.equals(that.namespace)
-                            && Objects.equals(this.key, that.key));
-        }
-
-        @Override
-        public int hashCode() {
-            return 31 * namespace.hashCode() + Objects.hashCode(key);
-        }
+        };
     }
 
     private static final class DecodeBudget {
