@@ -768,7 +768,7 @@
         "cubism/optimization/warpdeform/WarpDeformMath.java": 1296,
         "cubism/optimization/warpgrid/WarpGridInterpolationBridge.java": 1200,
         "cubism/optimization/warpgrid/WarpGridInterpolationTransformer.java": 1390,
-        "cubism/physics/PhysicsEditorCoordinator.java": 1497,
+        "cubism/physics/PhysicsEditorCoordinator.java": 1491,
         "cubism/temporarydeform/NativeTemporaryDeformHandlerAdapter.java": 1160,
         "cubism/textureatlas/RuntimeTextureAtlasEditorSession.java": 1140,
         "cubism/textureatlas/VerifiedTextureAtlasLayoutProviderEngine.java": 1075,
