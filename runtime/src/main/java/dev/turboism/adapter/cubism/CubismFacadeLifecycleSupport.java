@@ -126,6 +126,32 @@ final class CubismFacadeLifecycleSupport {
         return runSemanticWithOutcome(facade, operation, subjectId, invocation, confirmedPredicate);
     }
 
+    static <T> void runVetoGuardedSemantic(
+            final CubismFacadeImpl facade,
+            final Object delegate,
+            final CubismOperation operation,
+            final String subjectId,
+            final Supplier<T> state,
+            final Runnable invocation) {
+        if (DeferredSemanticLifecycleScope.isVetoGuarded(delegate)) {
+            DeferredSemanticLifecycleScope.withDeferredSemantic(
+                    action -> facade.editorObjectLifecycle
+                            .semantic()
+                            .runWithOutcome(
+                                    operation,
+                                    CubismOperationOrigin.TURBOISM_API,
+                                    optionalSubjectId(subjectId),
+                                    action::getAsBoolean,
+                                    Boolean::booleanValue),
+                    () -> {
+                        invocation.run();
+                        return Boolean.TRUE;
+                    });
+            return;
+        }
+        runSemantic(facade, operation, subjectId, state, invocation);
+    }
+
     static void runVetoGuardedSemanticConfirmed(
             final CubismFacadeImpl facade,
             final Object delegate,

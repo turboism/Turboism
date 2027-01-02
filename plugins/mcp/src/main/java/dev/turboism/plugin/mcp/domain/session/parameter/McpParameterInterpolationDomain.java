@@ -114,13 +114,16 @@ public final class McpParameterInterpolationDomain {
             final var current = McpAuthoringBatchSupport.requireAuthoringScope(context, args);
             final List<ParameterBindingTarget> targets = McpDomainSupport.resolveReadTargets(args, MAX_READ_TARGETS);
             final Optional<Set<String>> parameterFilter = resolveParameterFilter(args);
-            final List<Parameter> matchingParams = current.model().parameters().all().stream()
-                    .filter(p ->
-                            parameterFilter.isEmpty() || parameterFilter.get().contains(p.id().value()))
-                    .toList();
-            final List<Map<String, Object>> objects = new ArrayList<>(targets.size());
-            for (ParameterBindingTarget target : targets) {
-                objects.add(observeObject(current.model(), target, matchingParams));
+            final List<Map<String, Object>> objects;
+            try (CubismModel.ReadScope ignored = openReadScope(current.model())) {
+                final List<Parameter> matchingParams = current.model().parameters().all().stream()
+                        .filter(p -> parameterFilter.isEmpty()
+                                || parameterFilter.get().contains(p.id().value()))
+                        .toList();
+                objects = new ArrayList<>(targets.size());
+                for (ParameterBindingTarget target : targets) {
+                    objects.add(observeObject(current.model(), target, matchingParams));
+                }
             }
             final LinkedHashMap<String, Object> result = new LinkedHashMap<>();
             result.put("ok", true);
@@ -205,6 +208,13 @@ public final class McpParameterInterpolationDomain {
                 // BlendShape snapshot may be unavailable on targets or mocks without morph support.
             }
         }
+        final Map<ParameterId, ParameterBinding> ordinaryBindingsByParamId = new LinkedHashMap<>();
+        final boolean hasOrdinaryParams = params.stream().anyMatch(p -> p.type() != ParameterType.BLEND_SHAPE);
+        if (hasOrdinaryParams) {
+            for (ParameterBinding binding : McpParameterSupport.targetBindings(model, target)) {
+                ordinaryBindingsByParamId.putIfAbsent(binding.parameterId(), binding);
+            }
+        }
         final List<Map<String, Object>> rows = new ArrayList<>();
         for (Parameter param : params) {
             if (param.type() == ParameterType.BLEND_SHAPE) {
@@ -218,18 +228,25 @@ public final class McpParameterInterpolationDomain {
                 rows.add(toParameterRow(param, nonzeroKeys + 1, diagnostics));
                 continue;
             }
-            final Optional<ParameterBinding> binding = param.getParameterBindings().stream()
-                    .filter(candidate -> candidate.target().equals(target))
-                    .findFirst();
-            if (binding.isEmpty()) continue;
+            final ParameterBinding binding = ordinaryBindingsByParamId.get(param.id());
+            if (binding == null) continue;
             final ParameterInterpolationDiagnostics diagnostics = readOrdinaryDiagnostics(model, param.id(), target);
-            rows.add(toParameterRow(param, binding.get().points().size(), diagnostics));
+            rows.add(toParameterRow(param, binding.points().size(), diagnostics));
         }
         final LinkedHashMap<String, Object> objectRow = new LinkedHashMap<>();
         objectRow.put("kind", McpDomainSupport.kindName(target.type()));
         objectRow.put("objectId", target.id());
         objectRow.put("parameters", List.copyOf(rows));
         return objectRow;
+    }
+
+    private static CubismModel.ReadScope openReadScope(final CubismModel model) {
+        try {
+            final CubismModel.ReadScope scope = model.openReadScope();
+            return scope != null ? scope : CubismModel.ReadScope.NOOP;
+        } catch (UnsupportedOperationException unavailable) {
+            return CubismModel.ReadScope.NOOP;
+        }
     }
 
     private static Map<String, Object> toParameterRow(

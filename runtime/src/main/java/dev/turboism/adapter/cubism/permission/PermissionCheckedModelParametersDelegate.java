@@ -544,7 +544,12 @@ final class PermissionCheckedModelParametersDelegate {
             private void write(
                     final CubismOperation semanticOperation, final String operation, final Runnable mutation) {
                 facade.requireModelWrite(operation);
-                facade.runVetoGuardedSemanticConfirmed(operations, semanticOperation, parameterId.value(), mutation);
+                facade.runVetoGuardedSemantic(
+                        operations,
+                        semanticOperation,
+                        parameterId.value(),
+                        () -> bindingSnapshot(parameterId),
+                        mutation);
             }
 
             @Override
@@ -552,10 +557,11 @@ final class PermissionCheckedModelParametersDelegate {
                     final dev.turboism.sdk.cubism.model.ParameterBindingTarget target,
                     final List<dev.turboism.sdk.cubism.model.ParameterBindingPoint> points) {
                 facade.requireModelWrite(BIND_PARAMETER);
-                facade.runVetoGuardedSemanticConfirmed(
+                facade.runVetoGuardedSemantic(
                         operations,
                         CubismOperation.BIND_PARAMETER,
                         parameterId.value(),
+                        () -> bindingSnapshot(parameterId, target),
                         () -> operations.bind(target, points));
             }
 
@@ -634,40 +640,44 @@ final class PermissionCheckedModelParametersDelegate {
             @Override
             public void invert(final List<dev.turboism.sdk.cubism.model.ParameterBindingTarget> targets) {
                 facade.requireModelWrite("model.parameterBindingBatch.invert");
-                facade.runVetoGuardedSemanticConfirmed(
+                facade.runVetoGuardedSemantic(
                         operations,
                         CubismOperation.INVERT_PARAMETER_BINDINGS,
                         ownerModel.id().value(),
+                        () -> targetsBindingSnapshot(targets),
                         () -> operations.invert(targets));
             }
 
             @Override
             public void transfer(final dev.turboism.sdk.cubism.model.ParameterBindingTransferPlan plan) {
                 facade.requireModelWrite("model.parameterBindingBatch.transfer");
-                facade.runVetoGuardedSemanticConfirmed(
+                facade.runVetoGuardedSemantic(
                         operations,
                         CubismOperation.TRANSFER_PARAMETER_BINDINGS,
                         ownerModel.id().value(),
+                        () -> targetsBindingSnapshot(plan == null ? List.of() : plan.targets()),
                         () -> operations.transfer(plan));
             }
 
             @Override
             public void transferClamped(final dev.turboism.sdk.cubism.model.ParameterBindingTransferPlan plan) {
                 facade.requireModelWrite("model.parameterBindingBatch.transferClamped");
-                facade.runVetoGuardedSemanticConfirmed(
+                facade.runVetoGuardedSemantic(
                         operations,
                         CubismOperation.TRANSFER_PARAMETER_BINDINGS,
                         ownerModel.id().value(),
+                        () -> targetsBindingSnapshot(plan == null ? List.of() : plan.targets()),
                         () -> operations.transferClamped(plan));
             }
 
             @Override
             public void transferMorphClamped(final dev.turboism.sdk.cubism.model.ParameterBindingTransferPlan plan) {
                 facade.requireModelWrite("model.parameterBindingBatch.transferMorphClamped");
-                facade.runVetoGuardedSemanticConfirmed(
+                facade.runVetoGuardedSemantic(
                         operations,
                         CubismOperation.TRANSFER_PARAMETER_BINDINGS,
                         ownerModel.id().value(),
+                        () -> targetsBindingSnapshot(plan == null ? List.of() : plan.targets()),
                         () -> operations.transferMorphClamped(plan));
             }
         };
@@ -676,41 +686,8 @@ final class PermissionCheckedModelParametersDelegate {
     private List<dev.turboism.sdk.cubism.model.ParameterBinding> bindingSnapshot(
             final dev.turboism.sdk.cubism.id.ParameterId parameterId,
             final dev.turboism.sdk.cubism.model.ParameterBindingTarget target) {
-        if (facade.inSourceBatch()
-                && target.type() == dev.turboism.sdk.cubism.model.ParameterBindingTargetType.ART_MESH) {
-            return delegate
-                    .drawables()
-                    .find(new dev.turboism.sdk.cubism.id.ArtMeshId(target.id()))
-                    .getParameterBindings()
-                    .stream()
-                    .filter(binding -> parameterId.equals(binding.parameterId()))
-                    .toList();
-        }
-        if (facade.inSourceBatch()
-                && target.type() == dev.turboism.sdk.cubism.model.ParameterBindingTargetType.ART_PATH) {
-            return delegate
-                    .artPaths()
-                    .find(new dev.turboism.sdk.cubism.id.ArtPathId(target.id()))
-                    .getParameterBindings()
-                    .stream()
-                    .filter(binding -> parameterId.equals(binding.parameterId()))
-                    .toList();
-        }
-        if (facade.inSourceBatch() && target.type() == dev.turboism.sdk.cubism.model.ParameterBindingTargetType.PART) {
-            return delegate
-                    .parts()
-                    .find(new dev.turboism.sdk.cubism.model.PartId(target.id()))
-                    .getParameterBindings()
-                    .stream()
-                    .filter(binding -> parameterId.equals(binding.parameterId()))
-                    .toList();
-        }
-        if (facade.inSourceBatch() && target.type() == dev.turboism.sdk.cubism.model.ParameterBindingTargetType.ALIAS) {
-            return delegate
-                    .aliases()
-                    .find(new dev.turboism.sdk.cubism.model.AliasId(target.id()))
-                    .getParameterBindings()
-                    .stream()
+        if (facade.inSourceBatch() && target != null) {
+            return targetBindings(target).stream()
                     .filter(binding -> parameterId.equals(binding.parameterId()))
                     .toList();
         }
@@ -722,9 +699,59 @@ final class PermissionCheckedModelParametersDelegate {
         return List.copyOf(delegate.parameters().find(parameterId).getParameterBindings());
     }
 
-    private List<dev.turboism.sdk.cubism.model.ParameterBinding> allBindingSnapshot() {
-        return delegate.parameters().all().stream()
-                .flatMap(parameter -> parameter.getParameterBindings().stream())
+    private List<dev.turboism.sdk.cubism.model.ParameterBinding> targetsBindingSnapshot(
+            final List<dev.turboism.sdk.cubism.model.ParameterBindingTarget> targets) {
+        if (targets == null || targets.isEmpty()) {
+            return List.of();
+        }
+        final java.util.Set<dev.turboism.sdk.cubism.model.ParameterBindingTarget> uniqueTargets =
+                new java.util.LinkedHashSet<>();
+        for (final dev.turboism.sdk.cubism.model.ParameterBindingTarget target : targets) {
+            if (target != null) {
+                uniqueTargets.add(target);
+            }
+        }
+        if (uniqueTargets.isEmpty()) {
+            return List.of();
+        }
+        final java.util.List<dev.turboism.sdk.cubism.model.ParameterBinding> snapshot = new java.util.ArrayList<>();
+        for (final dev.turboism.sdk.cubism.model.ParameterBindingTarget target : uniqueTargets) {
+            snapshot.addAll(targetBindings(target));
+        }
+        return List.copyOf(snapshot);
+    }
+
+    private List<dev.turboism.sdk.cubism.model.ParameterBinding> targetBindings(
+            final dev.turboism.sdk.cubism.model.ParameterBindingTarget target) {
+        final List<dev.turboism.sdk.cubism.model.ParameterBinding> bindings =
+                switch (target.type()) {
+                    case ART_MESH ->
+                        delegate.drawables()
+                                .find(new dev.turboism.sdk.cubism.id.ArtMeshId(target.id()))
+                                .getParameterBindings();
+                    case ART_PATH ->
+                        delegate.artPaths()
+                                .find(new dev.turboism.sdk.cubism.id.ArtPathId(target.id()))
+                                .getParameterBindings();
+                    case WARP_DEFORMER, ROTATION_DEFORMER ->
+                        delegate.deformers()
+                                .find(new dev.turboism.sdk.cubism.id.DeformerId(target.id()))
+                                .getParameterBindings();
+                    case GLUE ->
+                        delegate.glues()
+                                .find(new dev.turboism.sdk.cubism.model.GlueId(target.id()))
+                                .getParameterBindings();
+                    case PART ->
+                        delegate.parts()
+                                .find(new dev.turboism.sdk.cubism.model.PartId(target.id()))
+                                .getParameterBindings();
+                    case ALIAS ->
+                        delegate.aliases()
+                                .find(new dev.turboism.sdk.cubism.model.AliasId(target.id()))
+                                .getParameterBindings();
+                };
+        return bindings.stream()
+                .filter(binding -> target.equals(binding.target()))
                 .toList();
     }
 }

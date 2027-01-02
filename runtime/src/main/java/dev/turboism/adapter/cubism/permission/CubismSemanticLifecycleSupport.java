@@ -118,6 +118,22 @@ public interface CubismSemanticLifecycleSupport {
             Predicate<T> confirmedPredicate);
 
     /**
+     * Runs a state-comparing void semantic operation deferring lifecycle emission until a
+     * {@code VetoGuarded} delegate admits past {@code BeforeVeto}, falling back to
+     * {@link #runSemantic(CubismOperation, String, Supplier, Runnable)} for non-veto-guarded
+     * delegates.
+     *
+     * @param delegate target delegate checked via {@code DeferredSemanticLifecycleScope.isVetoGuarded}
+     * @param operation semantic operation kind
+     * @param subjectId subject identifier
+     * @param state before/after state reader used when {@code delegate} is not {@code VetoGuarded}
+     * @param invocation mutating invocation
+     * @param <T> state snapshot type
+     */
+    <T> void runVetoGuardedSemantic(
+            Object delegate, CubismOperation operation, String subjectId, Supplier<T> state, Runnable invocation);
+
+    /**
      * Runs a void semantic operation deferring lifecycle emission until a {@code VetoGuarded}
      * delegate admits past {@code BeforeVeto}, falling back to eager semantic wrapping for
      * non-veto-guarded delegates.
