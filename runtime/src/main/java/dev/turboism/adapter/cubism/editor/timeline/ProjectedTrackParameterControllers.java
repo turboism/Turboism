@@ -2,8 +2,11 @@ package dev.turboism.adapter.cubism.editor.timeline;
 
 import dev.turboism.adapter.cubism.editor.bridge.NativeParameterControllerBridge;
 import dev.turboism.adapter.cubism.editor.bridge.ParameterControllerBakeBridge;
+import dev.turboism.adapter.cubism.editor.bridge.ParameterControllerLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
+import dev.turboism.sdk.cubism.event.ParameterControllerLifecycleEvent;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationParamCtrlGroupsEffect;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
@@ -40,7 +43,12 @@ final class ProjectedTrackParameterControllers {
                 return Optional.empty();
             }
             return Optional.of(new ScopedParameterControllers(
-                    track.core, track.fileContent, track.sceneSource, track.trackSource));
+                    track.core,
+                    ParameterControllerLifecycleEvents.forTimelineAccess(track.projector),
+                    track.guid,
+                    track.fileContent,
+                    track.sceneSource,
+                    track.trackSource));
         });
     }
 
@@ -242,18 +250,34 @@ final class ProjectedTrackParameterControllers {
         return List.of();
     }
 
-    private static final class ScopedParameterControllers implements ParameterControllers {
+    private static NativeParameterControllerBridge bridgeFor(
+            final EditorTimelineAccessCore core, final ParameterControllerLifecycleEvents lifecycleEvents) {
+        final NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(core.resolver);
+        if (lifecycleEvents != null) {
+            bridge.bindLifecycleEvents(lifecycleEvents);
+        }
+        return bridge;
+    }
+
+    private static final class ScopedParameterControllers
+            implements ParameterControllers, DeferredSemanticLifecycleScope.VetoGuarded {
         private final EditorTimelineAccessCore core;
+        private final ParameterControllerLifecycleEvents lifecycleEvents;
+        private final String trackGuid;
         private final Object fileContent;
         private final Object sceneSource;
         private final Object trackSource;
 
         ScopedParameterControllers(
                 final EditorTimelineAccessCore core,
+                final ParameterControllerLifecycleEvents lifecycleEvents,
+                final String trackGuid,
                 final Object fileContent,
                 final Object sceneSource,
                 final Object trackSource) {
             this.core = core;
+            this.lifecycleEvents = lifecycleEvents;
+            this.trackGuid = trackGuid;
             this.fileContent = fileContent;
             this.sceneSource = sceneSource;
             this.trackSource = trackSource;
@@ -288,57 +312,67 @@ final class ProjectedTrackParameterControllers {
         @Override
         public String upsertPoint(final PointSpec spec) {
             core.requireParameterControllerWriteAuthorization();
-            return NativeParameterControllerBridge.upsertPointForTrack(
-                    core.resolver, sceneGuard(), sceneRuntime(), core.identity(), trackSource, core.model(), spec);
+            try (NativeParameterControllerBridge bridge = bridgeFor(core, lifecycleEvents)) {
+                return bridge.upsertPointForTrack(
+                        sceneGuard(), sceneRuntime(), core.identity(), trackGuid, trackSource, core.model(), spec);
+            }
         }
 
         @Override
         public void movePoint(final String pointGuid, final PointPosition position) {
             core.requireParameterControllerWriteAuthorization();
-            NativeParameterControllerBridge.movePointForTrack(
-                    core.resolver,
-                    sceneGuard(),
-                    sceneRuntime(),
-                    core.identity(),
-                    trackSource,
-                    core.model(),
-                    pointGuid,
-                    position);
+            try (NativeParameterControllerBridge bridge = bridgeFor(core, lifecycleEvents)) {
+                bridge.movePointForTrack(
+                        sceneGuard(),
+                        sceneRuntime(),
+                        core.identity(),
+                        trackGuid,
+                        trackSource,
+                        core.model(),
+                        pointGuid,
+                        position);
+            }
         }
 
         @Override
         public void removePoint(final String pointGuid) {
             core.requireParameterControllerWriteAuthorization();
-            NativeParameterControllerBridge.removePointForTrack(
-                    core.resolver, sceneGuard(), sceneRuntime(), core.identity(), trackSource, core.model(), pointGuid);
+            try (NativeParameterControllerBridge bridge = bridgeFor(core, lifecycleEvents)) {
+                bridge.removePointForTrack(
+                        sceneGuard(), sceneRuntime(), core.identity(), trackGuid, trackSource, core.model(), pointGuid);
+            }
         }
 
         @Override
         public void upsertController(final ControllerSpec spec) {
             core.requireParameterControllerWriteAuthorization();
-            NativeParameterControllerBridge.upsertControllerForTrack(
-                    core.resolver,
-                    sceneGuard(),
-                    sceneRuntime(),
-                    core.identity(),
-                    sceneSource,
-                    trackSource,
-                    core.model(),
-                    spec);
+            try (NativeParameterControllerBridge bridge = bridgeFor(core, lifecycleEvents)) {
+                bridge.upsertControllerForTrack(
+                        sceneGuard(),
+                        sceneRuntime(),
+                        core.identity(),
+                        trackGuid,
+                        sceneSource,
+                        trackSource,
+                        core.model(),
+                        spec);
+            }
         }
 
         @Override
         public void removeController(final String controllerGuid) {
             core.requireParameterControllerWriteAuthorization();
-            NativeParameterControllerBridge.removeControllerForTrack(
-                    core.resolver,
-                    sceneGuard(),
-                    sceneRuntime(),
-                    core.identity(),
-                    sceneSource,
-                    trackSource,
-                    core.model(),
-                    controllerGuid);
+            try (NativeParameterControllerBridge bridge = bridgeFor(core, lifecycleEvents)) {
+                bridge.removeControllerForTrack(
+                        sceneGuard(),
+                        sceneRuntime(),
+                        core.identity(),
+                        trackGuid,
+                        sceneSource,
+                        trackSource,
+                        core.model(),
+                        controllerGuid);
+            }
         }
 
         @Override
@@ -353,51 +387,59 @@ final class ProjectedTrackParameterControllers {
         @Override
         public void importJson(final String json) {
             core.requireParameterControllerWriteAuthorization();
-            NativeParameterControllerBridge.importJsonForTrack(
-                    core.resolver, sceneGuard(), sceneRuntime(), core.identity(), trackSource, core.model(), json);
+            try (NativeParameterControllerBridge bridge = bridgeFor(core, lifecycleEvents)) {
+                bridge.importJsonForTrack(
+                        sceneGuard(), sceneRuntime(), core.identity(), trackGuid, trackSource, core.model(), json);
+            }
         }
 
         @Override
         public String convertToLineController(final String startControllerGuid, final String endControllerGuid) {
             core.requireParameterControllerWriteAuthorization();
-            return NativeParameterControllerBridge.convertToLineControllerForTrack(
-                    core.resolver,
-                    sceneGuard(),
-                    sceneRuntime(),
-                    core.identity(),
-                    sceneSource,
-                    trackSource,
-                    core.model(),
-                    startControllerGuid,
-                    endControllerGuid);
+            try (NativeParameterControllerBridge bridge = bridgeFor(core, lifecycleEvents)) {
+                return bridge.convertToLineControllerForTrack(
+                        sceneGuard(),
+                        sceneRuntime(),
+                        core.identity(),
+                        trackGuid,
+                        sceneSource,
+                        trackSource,
+                        core.model(),
+                        startControllerGuid,
+                        endControllerGuid);
+            }
         }
 
         @Override
         public List<String> splitLineController(final String lineControllerGuid) {
             core.requireParameterControllerWriteAuthorization();
-            return NativeParameterControllerBridge.splitLineControllerForTrack(
-                    core.resolver,
-                    sceneGuard(),
-                    sceneRuntime(),
-                    core.identity(),
-                    sceneSource,
-                    trackSource,
-                    core.model(),
-                    lineControllerGuid);
+            try (NativeParameterControllerBridge bridge = bridgeFor(core, lifecycleEvents)) {
+                return bridge.splitLineControllerForTrack(
+                        sceneGuard(),
+                        sceneRuntime(),
+                        core.identity(),
+                        trackGuid,
+                        sceneSource,
+                        trackSource,
+                        core.model(),
+                        lineControllerGuid);
+            }
         }
 
         @Override
         public String reverseLineControllerDirection(final String lineControllerGuid) {
             core.requireParameterControllerWriteAuthorization();
-            return NativeParameterControllerBridge.reverseLineControllerDirectionForTrack(
-                    core.resolver,
-                    sceneGuard(),
-                    sceneRuntime(),
-                    core.identity(),
-                    sceneSource,
-                    trackSource,
-                    core.model(),
-                    lineControllerGuid);
+            try (NativeParameterControllerBridge bridge = bridgeFor(core, lifecycleEvents)) {
+                return bridge.reverseLineControllerDirectionForTrack(
+                        sceneGuard(),
+                        sceneRuntime(),
+                        core.identity(),
+                        trackGuid,
+                        sceneSource,
+                        trackSource,
+                        core.model(),
+                        lineControllerGuid);
+            }
         }
 
         @Override
@@ -412,8 +454,17 @@ final class ProjectedTrackParameterControllers {
         @Override
         public void setCalculationOrder(final List<CalculationOrderUpdate> order) {
             core.requireParameterControllerWriteAuthorization();
-            NativeParameterControllerBridge.setCalculationOrderForScene(
-                    core.resolver, sceneGuard(), sceneRuntime(), core.identity(), sceneSource, core.model(), order);
+            try (NativeParameterControllerBridge bridge = bridgeFor(core, lifecycleEvents)) {
+                bridge.setCalculationOrderForScene(
+                        sceneGuard(),
+                        sceneRuntime(),
+                        core.identity(),
+                        ParameterControllerLifecycleEvent.ScopeKind.ANIMATION_TRACK,
+                        trackGuid,
+                        sceneSource,
+                        core.model(),
+                        order);
+            }
         }
 
         @Override
@@ -537,14 +588,18 @@ final class ProjectedTrackParameterControllers {
         Objects.requireNonNull(order, "order");
         final EditorTimelineAccessCore core = scene.core;
         core.requireParameterControllerWriteAuthorization();
-        NativeParameterControllerBridge.setCalculationOrderForScene(
-                core.resolver,
-                core.sceneDocumentGuard(scene.fileContent, scene.sceneSource),
-                core.sceneParameterControllerRuntime(scene.fileContent, scene.sceneSource),
-                core.identity(),
-                scene.sceneSource,
-                core.model(),
-                order);
+        try (NativeParameterControllerBridge bridge =
+                bridgeFor(core, ParameterControllerLifecycleEvents.forTimelineAccess(scene.projector))) {
+            bridge.setCalculationOrderForScene(
+                    core.sceneDocumentGuard(scene.fileContent, scene.sceneSource),
+                    core.sceneParameterControllerRuntime(scene.fileContent, scene.sceneSource),
+                    core.identity(),
+                    ParameterControllerLifecycleEvent.ScopeKind.ANIMATION_SCENE,
+                    scene.guid,
+                    scene.sceneSource,
+                    core.model(),
+                    order);
+        }
     }
 
     static ParameterControllers.PreviewBakeResult bakeSceneParameterControllers(

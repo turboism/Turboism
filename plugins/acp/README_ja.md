@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.acp
-version: 0.68.41
+version: 0.68.42
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Agent 会話ウィンドウと Agent 設定ウィンドウを開き、ユーザ�
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.68.41` |
+| バージョン | `0.68.42` |
 | プラグイン ID | `dev.turboism.plugin.acp` |
 | カテゴリ | `integration` |
 | タグ | automation, acp, agent |
@@ -164,6 +164,10 @@ Agent 設定では **ツール呼び出しにカードを使用** が既定で�
 - **セッションを読み込めない**：保存された永続セッションが古い可能性があります。プラグインは自動で新規セッションへフォールバックします。
 
 ## 変更履歴
+
+### 0.68.42
+
+- 組み込み ACP エージェント定義を `agent-profiles.json` に外出しし、プロファイル別環境変数の伝播とフォールバック引数プローブ（Gemini CLI の `--acp` と `--experimental-acp` フォールバックを含む）を追加、国内外 31 種の ACP エージェントと同梱モノクロアイコンに対応しました。
 
 ### 0.68.41
 
