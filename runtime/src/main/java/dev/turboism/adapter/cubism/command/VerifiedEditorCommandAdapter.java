@@ -836,6 +836,7 @@ public final class VerifiedEditorCommandAdapter
             }
             if (command.command() == EditorFileCommand.REIMPORT_PSD
                     || command.command() == EditorFileCommand.IMPORT_MOTION
+                    || command.command() == EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION
                     || command.command() == EditorFileCommand.EXPORT_MODEL_PART_PACKAGE
                     || command.command() == EditorFileCommand.IMPORT_MODEL_PART_PACKAGE
                     || command.command() == EditorFileCommand.EXPORT_PNG_SEQUENCE
