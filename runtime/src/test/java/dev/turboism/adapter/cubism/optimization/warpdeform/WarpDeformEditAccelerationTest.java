@@ -23,6 +23,12 @@ import dev.turboism.adapter.cubism.optimization.modelupdate.ModelUpdateSkipTrans
 import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUploadElisionBridge;
 import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUploadElisionTarget;
 import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUploadElisionTransformer;
+import dev.turboism.adapter.cubism.optimization.warpdeform.engine.EditOverlayElisionCoordinator;
+import dev.turboism.adapter.cubism.optimization.warpdeform.hostops.EditOverlayDrawHandles;
+import dev.turboism.adapter.cubism.optimization.warpdeform.hostops.KeyformOps;
+import dev.turboism.adapter.cubism.optimization.warpdeform.hostops.OverlayOps;
+import dev.turboism.adapter.cubism.optimization.warpdeform.support.SubtreeParallelExecutor;
+import dev.turboism.adapter.cubism.optimization.warpdeform.support.WarpDeformMath;
 import dev.turboism.adapter.cubism.optimization.warpgrid.WarpGridInterpolationBridge;
 import dev.turboism.adapter.cubism.optimization.warpgrid.WarpGridInterpolationTarget;
 import dev.turboism.adapter.cubism.optimization.warpgrid.WarpGridInterpolationTransformer;
@@ -203,7 +209,7 @@ class WarpDeformEditAccelerationTest {
         final List<Float> keys = List.of(-1.0f, 0.0f, 1.0f);
         final List<Object> keyforms = List.of("KF_NEG1", keyformAtZero, keyformAtOne);
         final float[] currentParam = {0.0f};
-        final EditSubtreeCompiledAccessors.KeyformOps stubOps = new EditSubtreeCompiledAccessors.KeyformOps() {
+        final KeyformOps stubOps = new KeyformOps() {
             @Override
             public List<?> gridGetKeyformBindings(final Object grid) {
                 return grid == gridSource ? List.of(binding) : null;
@@ -380,7 +386,7 @@ class WarpDeformEditAccelerationTest {
                 0,
                 entityEnabled);
         final HostHandles.HostField lineNormalField = HostHandles.field(StubDraw.class, "eWarpGridLineNormal");
-        final EditOverlayBridge.DrawHandles drawHandles = new EditOverlayBridge.DrawHandles(
+        final EditOverlayDrawHandles drawHandles = new EditOverlayDrawHandles(
                 Object.class,
                 Object.class,
                 new Object(),
@@ -433,7 +439,7 @@ class WarpDeformEditAccelerationTest {
                 lineNormalField,
                 null,
                 null);
-        final EditSubtreeCompiledAccessors.OverlayOps unusedOverlayOps = new EditSubtreeCompiledAccessors.OverlayOps() {
+        final OverlayOps unusedOverlayOps = new OverlayOps() {
             @Override
             public Object entityGetTransform(final Object entity) {
                 return null;

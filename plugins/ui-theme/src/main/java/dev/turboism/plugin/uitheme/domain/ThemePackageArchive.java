@@ -1,6 +1,10 @@
 package dev.turboism.plugin.uitheme.domain;
 
-import java.io.ByteArrayInputStream;
+import dev.turboism.core.archive.ArchivePathPolicy;
+import dev.turboism.core.archive.ArchivePaths;
+import dev.turboism.core.archive.ArchiveStructureException;
+import dev.turboism.core.archive.DeterministicZipWriter;
+import dev.turboism.core.archive.StrictZipArchive;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -9,9 +13,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
-import java.util.zip.ZipOutputStream;
 
 /** Deterministic bounded ZIP transport for one theme package. */
 public final class ThemePackageArchive {
@@ -21,6 +22,34 @@ public final class ThemePackageArchive {
 
     private static final int MAX_ENTRIES = 5;
     private static final int MAX_ENTRY_BYTES = 524_288;
+
+    private static final StrictZipArchive.Limits ARCHIVE_LIMITS = new StrictZipArchive.Limits(
+            MAX_ARCHIVE_BYTES,
+            MAX_ENTRY_BYTES,
+            (long) MAX_ENTRIES * MAX_ENTRY_BYTES,
+            MAX_ENTRIES,
+            Double.POSITIVE_INFINITY);
+
+    private static final ArchivePathPolicy ARCHIVE_PATH_POLICY = new ArchivePathPolicy() {
+        @Override
+        public void validateEntry(final String name, final boolean directory) throws ArchiveStructureException {
+            if (directory) {
+                throw new ArchiveStructureException(
+                        "ARCHIVE_ENTRY_LIMIT", "Directory entries are not permitted in theme archives", name);
+            }
+            if (!ArchivePaths.relativePath(name)) {
+                throw new ArchiveStructureException("PACKAGE_INVALID", "Invalid theme archive entry path", name);
+            }
+        }
+
+        @Override
+        public void validateCollisions(final List<String> names) throws ArchiveStructureException {
+            final String collision = ArchivePaths.pathCollision(names);
+            if (collision != null) {
+                throw new ArchiveStructureException("PACKAGE_INVALID", "Duplicate theme archive entry path", collision);
+            }
+        }
+    };
 
     private ThemePackageArchive() {}
 
@@ -41,17 +70,14 @@ public final class ThemePackageArchive {
         Objects.requireNonNull(theme, "theme");
         try {
             final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-            try (ZipOutputStream output = new ZipOutputStream(bytes)) {
+            try (DeterministicZipWriter output = new DeterministicZipWriter(bytes)) {
                 final List<Map.Entry<String, byte[]>> entries =
                         new ArrayList<>(ThemePackageCodec.encodeZip(theme).entrySet());
                 entries.sort(Map.Entry.comparingByKey());
                 for (Map.Entry<String, byte[]> entry : entries) {
-                    final ZipEntry zip = new ZipEntry(entry.getKey());
-                    zip.setTime(0L);
-                    output.putNextEntry(zip);
-                    output.write(entry.getValue());
-                    output.closeEntry();
+                    output.writeDeflated(entry.getKey(), entry.getValue());
                 }
+                output.finish();
             }
             final byte[] encoded = bytes.toByteArray();
             if (encoded.length > MAX_ARCHIVE_BYTES) {
@@ -85,20 +111,24 @@ public final class ThemePackageArchive {
             return DecodeResult.invalid("ARCHIVE_TOO_LARGE");
         }
         final List<ThemePackageEntry> entries = new ArrayList<>();
-        try (ZipInputStream input = new ZipInputStream(new ByteArrayInputStream(archive))) {
-            ZipEntry entry;
-            while ((entry = input.getNextEntry()) != null) {
-                if (entry.isDirectory() || entries.size() == MAX_ENTRIES) {
+        try (StrictZipArchive zip = StrictZipArchive.open(archive, ARCHIVE_LIMITS, ARCHIVE_PATH_POLICY)) {
+            for (StrictZipArchive.Entry entry : zip.entries()) {
+                if (entry.directory() || entries.size() == MAX_ENTRIES) {
                     return DecodeResult.invalid("ARCHIVE_ENTRY_LIMIT");
                 }
-                final byte[] content = input.readNBytes(MAX_ENTRY_BYTES + 1);
-                if (content.length > MAX_ENTRY_BYTES) {
-                    return DecodeResult.invalid("ARCHIVE_ENTRY_TOO_LARGE");
-                }
-                entries.add(new ThemePackageEntry(entry.getName(), content));
-                input.closeEntry();
+                final byte[] content = zip.readBytes(entry, MAX_ENTRY_BYTES);
+                entries.add(new ThemePackageEntry(entry.name(), content));
             }
-        } catch (IOException exception) {
+        } catch (ArchiveStructureException exception) {
+            final String issueCode =
+                    switch (exception.code()) {
+                        case "ARCHIVE_ENTRY_LIMIT" -> "ARCHIVE_ENTRY_LIMIT";
+                        case "ARCHIVE_ENTRY_TOO_LARGE", "ARCHIVE_TOTAL_TOO_LARGE" -> "ARCHIVE_ENTRY_TOO_LARGE";
+                        case "PACKAGE_INVALID" -> "PACKAGE_INVALID";
+                        default -> "ARCHIVE_INVALID";
+                    };
+            return DecodeResult.invalid(issueCode);
+        } catch (Exception exception) {
             return DecodeResult.invalid("ARCHIVE_INVALID");
         }
         entries.sort(Comparator.comparing(ThemePackageEntry::name));

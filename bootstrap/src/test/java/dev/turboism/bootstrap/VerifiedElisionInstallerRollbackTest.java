@@ -10,10 +10,10 @@ import dev.turboism.adapter.cubism.optimization.stateelision.RedundantStateElisi
 import dev.turboism.adapter.cubism.optimization.stateelision.RedundantStateElisionTransformer;
 import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUploadElisionTarget;
 import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUploadElisionTransformer;
-import dev.turboism.bootstrap.installer.VerifiedCanvasCompositeElisionInstaller;
-import dev.turboism.bootstrap.installer.VerifiedInputPathElisionInstaller;
-import dev.turboism.bootstrap.installer.VerifiedRedundantStateElisionInstaller;
-import dev.turboism.bootstrap.installer.VerifiedSkippedFrameUploadElisionInstaller;
+import dev.turboism.bootstrap.installer.render.VerifiedCanvasCompositeElisionInstaller;
+import dev.turboism.bootstrap.installer.render.VerifiedRedundantStateElisionInstaller;
+import dev.turboism.bootstrap.installer.render.VerifiedSkippedFrameUploadElisionInstaller;
+import dev.turboism.bootstrap.installer.ui.VerifiedInputPathElisionInstaller;
 import dev.turboism.mapping.verification.HostAppLibArtifactTest;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;

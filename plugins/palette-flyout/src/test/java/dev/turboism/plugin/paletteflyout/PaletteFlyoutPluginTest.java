@@ -142,6 +142,84 @@ final class PaletteFlyoutPluginTest {
     }
 
     @Test
+    void mountsAutomaticallyWhenOnUiHostReadyFiresAndClosesRegistrationOnDisable() {
+        final AtomicBoolean ready = new AtomicBoolean();
+        final AtomicInteger mounts = new AtomicInteger();
+        final AtomicBoolean readyRegistrationClosed = new AtomicBoolean();
+        final AtomicReference<Runnable> onReadyCallback = new AtomicReference<>();
+        final UiHostCapabilityService host = (UiHostCapabilityService) Proxy.newProxyInstance(
+                UiHostCapabilityService.class.getClassLoader(),
+                new Class<?>[] {UiHostCapabilityService.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "listPaletteTabs" ->
+                        List.of(new PaletteTabInfo("native.deformer", "Deformer", false, PaletteTabInfo.Kind.DEFORMER));
+                    case "onUiHostReady" -> {
+                        onReadyCallback.set((Runnable) args[0]);
+                        yield (Registration) () -> readyRegistrationClosed.set(true);
+                    }
+                    case "contributeVerticalToolbar" -> {
+                        if (!ready.get()) {
+                            throw new IllegalStateException("Canvas unavailable");
+                        }
+                        mounts.incrementAndGet();
+                        yield (Registration) () -> {};
+                    }
+                    default -> null;
+                });
+        final PaletteFlyoutPlugin plugin = new PaletteFlyoutPlugin();
+        plugin.init(stubContext(host, new LinkedHashMap<>()));
+        plugin.enable();
+        assertNotNull(onReadyCallback.get(), "enable() must subscribe to uiHost.onUiHostReady");
+        assertEquals(0, mounts.get(), "must not mount before host is ready");
+
+        ready.set(true);
+        onReadyCallback.get().run();
+        assertEquals(1, mounts.get(), "onUiHostReady callback must trigger syncTabs and mount toolbar");
+
+        plugin.disable();
+        assertTrue(readyRegistrationClosed.get(), "disable() must close the onUiHostReady registration");
+    }
+
+    @Test
+    void mountsFlyoutWhenCanvasAppearsAfterPanelAndMenuAlreadyReady() {
+        final AtomicBoolean canvasPresent = new AtomicBoolean(false);
+        final AtomicInteger mounts = new AtomicInteger();
+        final AtomicReference<Runnable> onReadyCallback = new AtomicReference<>();
+        final UiHostCapabilityService host = (UiHostCapabilityService) Proxy.newProxyInstance(
+                UiHostCapabilityService.class.getClassLoader(),
+                new Class<?>[] {UiHostCapabilityService.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "listPaletteTabs" ->
+                        List.of(new PaletteTabInfo("native.deformer", "Deformer", false, PaletteTabInfo.Kind.DEFORMER));
+                    case "onUiHostReady" -> {
+                        final Runnable listener = (Runnable) args[0];
+                        onReadyCallback.set(listener);
+                        // Simulate PANEL+MENU already ready before canvas exists: fires immediately on subscribe.
+                        listener.run();
+                        yield (Registration) () -> {};
+                    }
+                    case "contributeVerticalToolbar" -> {
+                        if (!canvasPresent.get()) {
+                            throw new IllegalStateException("Canvas unavailable");
+                        }
+                        mounts.incrementAndGet();
+                        yield (Registration) () -> {};
+                    }
+                    default -> null;
+                });
+        final PaletteFlyoutPlugin plugin = new PaletteFlyoutPlugin();
+        plugin.init(stubContext(host, new LinkedHashMap<>()));
+        plugin.enable();
+        assertEquals(0, mounts.get(), "initial mount on PANEL+MENU ready fails while canvas is absent");
+
+        // Canvas materializes later and shared readiness observer re-notifies onUiHostReady.
+        canvasPresent.set(true);
+        onReadyCallback.get().run();
+        assertEquals(1, mounts.get(), "flyout must mount once late canvas triggers onUiHostReady");
+        plugin.disable();
+    }
+
+    @Test
     void pluginContributesButtonsTogglesConcurrentFlyoutsAndCleansUpOnDisable() {
         final List<PaletteTabInfo> tabs = List.of(
                 new PaletteTabInfo("native.deformer", "Deformer", false, PaletteTabInfo.Kind.DEFORMER),

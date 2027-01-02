@@ -450,9 +450,73 @@ final class ParameterControllerHostAndReadSupportTest {
         assertEquals(List.of(0, 1), guardDepths);
     }
 
-    private static final class TestSupport extends ParameterControllerReadSupport {
+    private static final class TestSupport {
+        private final ParameterControllerHostSupport hostSupport;
+        private final ParameterControllerReadSupport readSupport;
+
         TestSupport(final VerifiedMemberResolver resolver) {
-            super(resolver);
+            this.hostSupport = new ParameterControllerHostSupport(new ParameterControllerContext(resolver));
+            this.readSupport = new ParameterControllerReadSupport(
+                    hostSupport, new ParameterControllerBakeAndCacheOps(hostSupport));
+        }
+
+        List<Object> collectParamCtrlTracksInScene(
+                final VerifiedMemberResolver resolver, final Object scene, final Object currentTrack) {
+            return hostSupport.collectParamCtrlTracksInScene(resolver, scene, currentTrack);
+        }
+
+        ParameterControllers.PreviewBakeResult previewBakeForScene(
+                final dev.turboism.adapter.cubism.editor.host.EditorModelGuard modelGuard,
+                final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator
+                        authoringCoordinator,
+                final PhysicsAuthoringRuntime authoringRuntime,
+                final String identity,
+                final Object scene,
+                final Object model,
+                final Runnable afterBakeSucceeded) {
+            return readSupport.previewBakeForScene(
+                    modelGuard, authoringCoordinator, authoringRuntime, identity, scene, model, afterBakeSucceeded);
+        }
+
+        ParameterControllers.PreviewBakeResult bakeForScene(
+                final dev.turboism.adapter.cubism.editor.host.EditorModelGuard modelGuard,
+                final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator
+                        authoringCoordinator,
+                final PhysicsAuthoringRuntime authoringRuntime,
+                final String identity,
+                final Object scene,
+                final Object model,
+                final java.util.Collection<String> headControllerGuids,
+                final Runnable afterBakeSucceeded) {
+            return readSupport.bakeForScene(
+                    modelGuard,
+                    authoringCoordinator,
+                    authoringRuntime,
+                    identity,
+                    scene,
+                    model,
+                    headControllerGuids,
+                    afterBakeSucceeded);
+        }
+
+        boolean hasPreviewCacheForFrameForScene(final Object scene, final int frame) {
+            return readSupport.hasPreviewCacheForFrameForScene(scene, frame);
+        }
+
+        boolean refreshPreviewCacheForScene(
+                final dev.turboism.adapter.cubism.editor.host.EditorModelGuard modelGuard,
+                final String identity,
+                final Object scene,
+                final Object model) {
+            return readSupport.refreshPreviewCacheForScene(modelGuard, identity, scene, model);
+        }
+
+        void clearPreviewCacheForScene(
+                final dev.turboism.adapter.cubism.editor.host.EditorModelGuard modelGuard,
+                final String identity,
+                final Object scene,
+                final Object model) {
+            readSupport.clearPreviewCacheForScene(modelGuard, identity, scene, model);
         }
     }
 

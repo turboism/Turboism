@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "entries": [ {
-    "file": "bootstrap/src/main/java/dev/turboism/bootstrap/installer/VerifiedPerformanceProbeInstaller.java",
+    "file": "bootstrap/src/main/java/dev/turboism/bootstrap/installer/probe/VerifiedPerformanceProbeInstaller.java",
     "rule": "no-self-rescheduling-timer",
     "count": 2,
     "rationale": "user-enabled performance probe capture start delay and stop deadline"
   }, {
-    "file": "bootstrap/src/main/java/dev/turboism/bootstrap/installer/VerifiedPerformanceProbeInstaller.java",
+    "file": "bootstrap/src/main/java/dev/turboism/bootstrap/installer/probe/VerifiedPerformanceProbeInstaller.java",
     "rule": "no-sleep-polling-loop",
     "count": 1,
     "rationale": "deadline-bounded probe target admission wait"

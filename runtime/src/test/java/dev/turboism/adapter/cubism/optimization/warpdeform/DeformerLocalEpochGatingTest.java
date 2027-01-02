@@ -7,6 +7,11 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.optimization.warpdeform.engine.EditModelTopologyCache;
+import dev.turboism.adapter.cubism.optimization.warpdeform.engine.EditSubtreeCoordinator;
+import dev.turboism.adapter.cubism.optimization.warpdeform.hostops.HostOps;
+import dev.turboism.adapter.cubism.optimization.warpdeform.support.SubtreeParallelExecutor;
+import dev.turboism.adapter.cubism.optimization.warpdeform.weave.EditSubtreeEpochAndKeyformWeavers;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -159,10 +164,10 @@ final class DeformerLocalEpochGatingTest {
             final Map<String, MethodAdapterFactory> acFormAdapters = new LinkedHashMap<>();
             acFormAdapters.put(
                     WarpDeformEditTarget.SET_UPDATED_METHOD + WarpDeformEditTarget.SET_UPDATED_DESCRIPTOR,
-                    (mv, v) -> new EditSubtreeMethodWeavers.AcFormMutationAdapter(mv, v, false));
+                    (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.AcFormMutationAdapter(mv, v, false));
             acFormAdapters.put(
                     WarpDeformEditTarget.REINIT_METHOD + "()V",
-                    (mv, v) -> new EditSubtreeMethodWeavers.AcFormMutationAdapter(mv, v, true));
+                    (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.AcFormMutationAdapter(mv, v, true));
             wovenClasses.put(WarpDeformEditTarget.ACFORM_OWNER, weave(emitAcFormStub(), acFormAdapters));
 
             // 2. ACParameterControllable (recover -> unguarded by fastMeshTransformThread)
@@ -175,7 +180,7 @@ final class DeformerLocalEpochGatingTest {
                                     List.of(new MethodSpec(WarpDeformEditTarget.RECOVER_METHOD, "()V"))),
                             Map.of(
                                     "recover()V",
-                                    (mv, v) -> new EditSubtreeMethodWeavers.LocalDeformerEpochEntryAdapter(
+                                    (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.LocalDeformerEpochEntryAdapter(
                                             mv, v, false))));
 
             // 3. ACDeformer (setDirtyDeformedForm, setCopiedUpdateVersion -> guarded)
@@ -191,10 +196,11 @@ final class DeformerLocalEpochGatingTest {
                                                     WarpDeformEditTarget.SET_COPIED_UPDATE_VERSION_METHOD, "(I)V"))),
                             Map.of(
                                     "setDirtyDeformedForm(Z)V",
-                                    (mv, v) -> new EditSubtreeMethodWeavers.LocalDeformerEpochEntryAdapter(mv, v, true),
+                                    (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.LocalDeformerEpochEntryAdapter(
+                                            mv, v, true),
                                     "setCopiedUpdateVersion(I)V",
-                                    (mv, v) ->
-                                            new EditSubtreeMethodWeavers.LocalDeformerEpochEntryAdapter(mv, v, true))));
+                                    (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.LocalDeformerEpochEntryAdapter(
+                                            mv, v, true))));
 
             // 4. CWarpDeformer & CRotationDeformer (setAnimatedForm/setLocalAnimatedForm unguarded;
             //    setInterpolatedForm/setDeformedForm guarded)
@@ -203,16 +209,16 @@ final class DeformerLocalEpochGatingTest {
                 final Map<String, MethodAdapterFactory> adapters = new LinkedHashMap<>();
                 adapters.put(
                         "setAnimatedForm(Ljava/lang/Object;)V",
-                        (mv, v) -> new EditSubtreeMethodWeavers.LocalDeformerEpochEntryAdapter(mv, v, false));
+                        (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.LocalDeformerEpochEntryAdapter(mv, v, false));
                 adapters.put(
                         "setLocalAnimatedForm(Ljava/lang/Object;)V",
-                        (mv, v) -> new EditSubtreeMethodWeavers.LocalDeformerEpochEntryAdapter(mv, v, false));
+                        (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.LocalDeformerEpochEntryAdapter(mv, v, false));
                 adapters.put(
                         "setInterpolatedForm(Ljava/lang/Object;)V",
-                        (mv, v) -> new EditSubtreeMethodWeavers.LocalDeformerEpochEntryAdapter(mv, v, true));
+                        (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.LocalDeformerEpochEntryAdapter(mv, v, true));
                 adapters.put(
                         "setDeformedForm(Ljava/lang/Object;)V",
-                        (mv, v) -> new EditSubtreeMethodWeavers.LocalDeformerEpochEntryAdapter(mv, v, true));
+                        (mv, v) -> new EditSubtreeEpochAndKeyformWeavers.LocalDeformerEpochEntryAdapter(mv, v, true));
                 wovenClasses.put(
                         defOwner,
                         weave(
@@ -417,7 +423,7 @@ final class DeformerLocalEpochGatingTest {
         }
 
         final AtomicInteger hostOpsCalls = new AtomicInteger();
-        final EditSubtreeCompiledAccessors.HostOps acc = createStubHostOps(hostOpsCalls);
+        final HostOps acc = createStubHostOps(hostOpsCalls);
 
         final AtomicLong localDeformerEpoch = new AtomicLong(42L);
         final AtomicBoolean hooksReady = new AtomicBoolean(true);
@@ -599,11 +605,9 @@ final class DeformerLocalEpochGatingTest {
         assertEquals(1L, throwingCoordinator.deformerFullScanFallbacks.sum());
     }
 
-    private static EditSubtreeCompiledAccessors.HostOps createStubHostOps(final AtomicInteger callCounter) {
-        return (EditSubtreeCompiledAccessors.HostOps) Proxy.newProxyInstance(
-                EditSubtreeCompiledAccessors.HostOps.class.getClassLoader(),
-                new Class<?>[] {EditSubtreeCompiledAccessors.HostOps.class},
-                (proxy, method, args) -> {
+    private static HostOps createStubHostOps(final AtomicInteger callCounter) {
+        return (HostOps) Proxy.newProxyInstance(
+                HostOps.class.getClassLoader(), new Class<?>[] {HostOps.class}, (proxy, method, args) -> {
                     callCounter.incrementAndGet();
                     return switch (method.getName()) {
                         case "deformerGetAnimatedForm" -> ((StubDeformer) args[0]).animatedForm;

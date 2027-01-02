@@ -61,6 +61,7 @@ import dev.turboism.sdk.cubism.modeling.DeformBrushLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.DeformerShapeLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ImportLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.KeyformEditLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.ModelImageLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingCommandLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingGuideLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent;
@@ -76,6 +77,7 @@ import dev.turboism.sdk.event.TurboismEvent;
 import dev.turboism.sdk.performance.PerformanceSampleEvent;
 import dev.turboism.sdk.runtime.CubismLogBatchEvent;
 import dev.turboism.sdk.runtime.PluginLifecycleEvent;
+import dev.turboism.sdk.ui.surface.HostInputActivityEvent;
 import dev.turboism.sdk.ui.surface.HostPanelSurfaceEvent;
 import dev.turboism.sdk.ui.table.HostTableEvent;
 import dev.turboism.sdk.ui.table.SceneTableHeaderClickEvent;
@@ -136,6 +138,7 @@ public final class RuntimeEventContractCatalog {
             ModelingSoloLifecycleEvent.class,
             ModelingCommandLifecycleEvent.class,
             PsdTextureReplaceLifecycleEvent.class,
+            ModelImageLifecycleEvent.class,
             HistoryLifecycleEvent.class,
             EditorClipboardLifecycleEvent.class,
             TextureAtlasLifecycleEvent.class,
@@ -215,6 +218,7 @@ public final class RuntimeEventContractCatalog {
             MeshEditLifecycleEvent.class,
             MirrorRelationLifecycleEvent.class,
             PsdTextureReplaceLifecycleEvent.class,
+            ModelImageLifecycleEvent.class,
             AnimationResourceLifecycleEvent.class,
             AnimationParameterBookmarkLifecycleEvent.class,
             AnimationParameterGroupLifecycleEvent.class,
@@ -225,6 +229,7 @@ public final class RuntimeEventContractCatalog {
             KeyformEditLifecycleEvent.class,
             OwViewerLifecycleEvent.class,
             CubismActivityChangedEvent.class,
+            HostInputActivityEvent.class,
             ProjectWorkTimeChangedEvent.class,
             EditorStartupEvent.class,
             EditorExitEvent.class,
