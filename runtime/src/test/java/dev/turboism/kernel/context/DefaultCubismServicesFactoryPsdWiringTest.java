@@ -49,7 +49,7 @@ class DefaultCubismServicesFactoryPsdWiringTest {
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 4);
         try {
             final RuntimePluginTaskScheduler pluginTasks = new RuntimePluginTaskScheduler(PLUGIN_ID, scheduler, scope);
-            final DefaultCubismServicesFactory factory = DefaultCubismServicesFactoryTestSupport.withModelAccess(
+            final CubismServicesFactory factory = DefaultCubismServicesFactoryTestSupport.withModelAccess(
                     RuntimeHostAdapters.safeMode(), () -> model(textures));
             final CorePluginContext.Dependencies dependencies = dependencies(scope, scheduler);
 
@@ -81,7 +81,7 @@ class DefaultCubismServicesFactoryPsdWiringTest {
         final DisposableScope scope = new DisposableScope();
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 4);
         try {
-            final DefaultCubismServicesFactory factory = DefaultCubismServicesFactoryTestSupport.withModelAccess(
+            final CubismServicesFactory factory = DefaultCubismServicesFactoryTestSupport.withModelAccess(
                     RuntimeHostAdapters.safeMode(), () -> model(textures));
             final CorePluginContext.Dependencies dependencies = dependencies(scope, scheduler);
 
@@ -232,7 +232,7 @@ class DefaultCubismServicesFactoryPsdWiringTest {
                 new java.util.concurrent.atomic.AtomicBoolean(true);
         try {
             final RuntimePluginTaskScheduler pluginTasks = new RuntimePluginTaskScheduler(PLUGIN_ID, scheduler, scope);
-            final DefaultCubismServicesFactory factory = DefaultCubismServicesFactoryTestSupport.withModelAccess(
+            final CubismServicesFactory factory = DefaultCubismServicesFactoryTestSupport.withModelAccess(
                     RuntimeHostAdapters.safeMode(), () -> model(textures));
             final CorePluginContext.Dependencies dependencies = dependencies(scope, scheduler);
 
@@ -297,7 +297,7 @@ class DefaultCubismServicesFactoryPsdWiringTest {
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 4);
         try {
             final RuntimePluginTaskScheduler pluginTasks = new RuntimePluginTaskScheduler(PLUGIN_ID, scheduler, scope);
-            final DefaultCubismServicesFactory factory = DefaultCubismServicesFactoryTestSupport.withModelAccess(
+            final CubismServicesFactory factory = DefaultCubismServicesFactoryTestSupport.withModelAccess(
                     RuntimeHostAdapters.safeMode(), () -> model(textures));
             final CorePluginContext.Dependencies dependencies = dependencies(scope, scheduler);
 
