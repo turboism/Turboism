@@ -330,7 +330,7 @@ final class CubismFacadePhysicsAndSkinningDelegate {
                 if (!facade.source.isHostPresent()) return unavailable.createPreset(request);
                 return CubismFacadeAdapters.runSemanticWithOutcome(
                         facade,
-                        CubismOperation.EXECUTE_EDITOR_COMMAND,
+                        CubismOperation.UPDATE_PHYSICS_SETTINGS,
                         PHYSICS_PRESET_CREATE,
                         () -> live.createPreset(request),
                         Objects::nonNull);
@@ -342,7 +342,7 @@ final class CubismFacadePhysicsAndSkinningDelegate {
                 if (!facade.source.isHostPresent()) return unavailable.updatePreset(request);
                 return CubismFacadeAdapters.runSemanticWithOutcome(
                         facade,
-                        CubismOperation.EXECUTE_EDITOR_COMMAND,
+                        CubismOperation.UPDATE_PHYSICS_SETTINGS,
                         PHYSICS_PRESET_UPDATE,
                         () -> live.updatePreset(request),
                         Objects::nonNull);
@@ -357,7 +357,7 @@ final class CubismFacadePhysicsAndSkinningDelegate {
                 if (!facade.source.isHostPresent()) return unavailable.renamePreset(kind, currentName, newName);
                 return CubismFacadeAdapters.runSemanticWithOutcome(
                         facade,
-                        CubismOperation.EXECUTE_EDITOR_COMMAND,
+                        CubismOperation.UPDATE_PHYSICS_SETTINGS,
                         PHYSICS_PRESET_RENAME,
                         () -> live.renamePreset(kind, currentName, newName),
                         Objects::nonNull);
@@ -370,7 +370,7 @@ final class CubismFacadePhysicsAndSkinningDelegate {
                 if (!facade.source.isHostPresent()) return unavailable.deletePreset(kind, name);
                 return CubismFacadeAdapters.runSemanticWithOutcome(
                         facade,
-                        CubismOperation.EXECUTE_EDITOR_COMMAND,
+                        CubismOperation.UPDATE_PHYSICS_SETTINGS,
                         PHYSICS_PRESET_DELETE,
                         () -> live.deletePreset(kind, name),
                         Boolean::booleanValue);
@@ -382,7 +382,7 @@ final class CubismFacadePhysicsAndSkinningDelegate {
                 if (!facade.source.isHostPresent()) return unavailable.importPresetsXml(xmlBytes);
                 return CubismFacadeAdapters.runSemanticWithOutcome(
                         facade,
-                        CubismOperation.EXECUTE_EDITOR_COMMAND,
+                        CubismOperation.UPDATE_PHYSICS_SETTINGS,
                         PHYSICS_PRESET_IMPORT,
                         () -> live.importPresetsXml(xmlBytes),
                         Objects::nonNull);
@@ -408,7 +408,7 @@ final class CubismFacadePhysicsAndSkinningDelegate {
                 if (!facade.source.isHostPresent()) return unavailable.resetPresets(kind);
                 return CubismFacadeAdapters.runSemanticWithOutcome(
                         facade,
-                        CubismOperation.EXECUTE_EDITOR_COMMAND,
+                        CubismOperation.UPDATE_PHYSICS_SETTINGS,
                         PHYSICS_PRESET_RESET,
                         () -> live.resetPresets(kind),
                         Objects::nonNull);

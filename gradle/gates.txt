@@ -92,6 +92,7 @@ member devCheck checkStructuredChangelog
 member devCheck :runtime:checkHeadlessRuntimeClasspath
 member devCheck :runtime:admissionPreflightTest
 member devCheck :runtime:admissionUnitTests
+member devCheck :runtime:swingUiTest
 member devCheck :runtime:updateUiRegressionTest
 member devCheck :core-io:test
 member devCheck :persistence-core:test

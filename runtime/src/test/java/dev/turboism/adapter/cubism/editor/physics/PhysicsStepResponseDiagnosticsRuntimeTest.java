@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService;
 import dev.turboism.sdk.ui.surface.HostPanelItem;
+import dev.turboism.test.ui.SwingUiTest;
 import java.awt.Graphics2D;
 import java.awt.Toolkit;
 import java.awt.event.AWTEventListener;
@@ -22,6 +23,7 @@ import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 
+@SwingUiTest
 final class PhysicsStepResponseDiagnosticsRuntimeTest {
 
     @Test

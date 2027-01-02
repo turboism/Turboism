@@ -55,6 +55,7 @@ def self_test_affected_selector_part1():
     assert not {PR_FAST_GATE, "checkPluginBoundaries"} & test_only
     runtime_prod = pr_tasks(["runtime/src/main/java/Example.java"])
     assert {
+        ":runtime:swingUiTest",
         ":runtime:test",
         ":runtime:spotlessCheck",
         ":bootstrap:test",
@@ -64,9 +65,15 @@ def self_test_affected_selector_part1():
     } <= runtime_prod
     assert PR_FAST_GATE not in runtime_prod
     runtime_test = pr_tasks(["runtime/src/test/java/ExampleTest.java"])
-    assert {":runtime:test", ":runtime:spotlessCheck", "checkDuplicateJavaImports"} <= runtime_test
+    assert {
+        ":runtime:swingUiTest",
+        ":runtime:test",
+        ":runtime:spotlessCheck",
+        "checkDuplicateJavaImports",
+    } <= runtime_test
     assert not {PR_FAST_GATE, ":bootstrap:test", ":testing:integration-tests:test"} & runtime_test
     assert {
+        ":runtime:swingUiTest",
         ":runtime:test",
         "checkPythonSdkApiCurrent",
         "checkPythonSdkSelfTest",
@@ -133,6 +140,7 @@ def self_test_affected_selector_part1():
     ]
     assert select(["runtime/src/main/java/App.java"]) == [
         ":bootstrap:test",
+        ":runtime:swingUiTest",
         ":runtime:test",
         ":testing:integration-tests:test",
     ]
@@ -140,6 +148,7 @@ def self_test_affected_selector_part1():
         ":bootstrap:test",
         ":plugins:demo:javadoc",
         ":plugins:demo:test",
+        ":runtime:swingUiTest",
         ":runtime:test",
         ":testing:integration-tests:test",
     ]
@@ -253,6 +262,7 @@ def self_test_affected_selector_part1():
     assert {
         ":testing:test-support:test",
         ":bootstrap:test",
+        ":runtime:swingUiTest",
         ":runtime:test",
         ":testing:integration-tests:test",
         ":plugins:demo:javadoc",
@@ -320,6 +330,7 @@ def self_test_affected_selector_part1():
         ]
     ) == [
         ":bootstrap:test",
+        ":runtime:swingUiTest",
         ":runtime:test",
         ":testing:integration-tests:test",
         "checkPreviewBundleLayout",
@@ -443,6 +454,7 @@ def self_test_affected_selector_part1():
     # :runtime:pythonRuntimeTests) plus Python SDK unit tests and API snapshot verification.
     runtime_with_python_sdk = [
         ":bootstrap:test",
+        ":runtime:swingUiTest",
         ":runtime:test",
         ":testing:integration-tests:test",
         "checkPythonSdkApiCurrent",
@@ -467,6 +479,7 @@ def self_test_affected_selector_part1():
         ["runtime/src/main/java/App.java", "scripts/python_sdk_template/_runtime.py"]
     ) == [
         ":bootstrap:test",
+        ":runtime:swingUiTest",
         ":runtime:test",
         ":testing:integration-tests:test",
         "checkHostToolingSelfTest",
