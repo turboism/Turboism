@@ -1,10 +1,16 @@
-# Read-only drift audit for the turboism/Turboism protect-main Repository Ruleset.
+# Read-only drift audit for turboism/Turboism and downstream Repository Rulesets.
 #
-# Validates tooling/rulesets/main-ruleset.json and runs unit tests on every
-# trigger. On refs/heads/main (schedule, workflow_dispatch, push), performs a
-# read-only GitHub REST API comparison against live protect-main (ID 26441981)
-# using the standard GITHUB_TOKEN (contents: read). Never runs --mode apply and
-# never uses standing admin credentials.
+# Validates tooling/rulesets/main-ruleset.json and
+# tooling/rulesets/downstream-rulesets.json and runs unit tests on every
+# trigger. On refs/heads/main (schedule, workflow_dispatch, push), performs
+# read-only GitHub REST API comparisons against live rulesets using the
+# standard GITHUB_TOKEN (contents: read):
+# - audit-main-ruleset: strict audit of turboism/Turboism protect-main (ID 26441981)
+# - audit-downstream-web-repos: strict audit of turboism-www and turboism-docs
+# - audit-downstream-pending-repos: observational audit of turboism-plugin-directory
+#   and private exception turboism/cubism-host-artifacts
+#
+# Never runs --mode apply and never uses standing admin credentials.
 
 name: Audit repository rulesets
 
@@ -18,11 +24,13 @@ on:
     paths:
       - 'tooling/rulesets/**'
       - 'scripts/sync_downstream_rulesets.py'
+      - 'scripts/ruleset_reporting.py'
       - '.github/workflows/audit-rulesets.yml'
   pull_request:
     paths:
       - 'tooling/rulesets/**'
       - 'scripts/sync_downstream_rulesets.py'
+      - 'scripts/ruleset_reporting.py'
       - '.github/workflows/audit-rulesets.yml'
 
 permissions:
@@ -47,6 +55,9 @@ jobs:
       - name: Validate declarative main ruleset config offline
         run: python3 scripts/sync_downstream_rulesets.py --main --validate-config
 
+      - name: Validate declarative downstream rulesets config offline
+        run: python3 scripts/sync_downstream_rulesets.py --validate-config
+
       - name: Run ruleset sync and audit unit tests
         run: python3 scripts/test/test_sync_downstream_rulesets.py
 
@@ -59,6 +70,15 @@ jobs:
             python3 scripts/sync_downstream_rulesets.py --main --print-remediation-summary --github-step-summary
           fi
 
+      - name: Write admin sync reminder when downstream-rulesets.json changes
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -n "$PR_BASE_SHA" ] && git diff --name-only "$PR_BASE_SHA"...HEAD -- tooling/rulesets/downstream-rulesets.json | grep -q .; then
+            python3 scripts/sync_downstream_rulesets.py --print-remediation-summary --github-step-summary
+          fi
+
       - name: Audit live protect-main ruleset (read-only)
         if: >-
           github.repository == 'turboism/Turboism' &&
@@ -69,3 +89,46 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 scripts/sync_downstream_rulesets.py --main --mode audit --github-step-summary
+
+  audit-downstream-web-repos:
+    name: Audit downstream web rulesets
+    if: >-
+      github.repository == 'turboism/Turboism' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'schedule' ||
+       github.event_name == 'workflow_dispatch' ||
+       github.event_name == 'push')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+        with:
+          persist-credentials: false
+
+      - name: Audit live downstream web rulesets (read-only)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/sync_downstream_rulesets.py --mode audit --repo turboism/turboism-www --repo turboism/turboism-docs --github-step-summary
+
+  audit-downstream-pending-repos:
+    name: Observe pending downstream rulesets
+    if: >-
+      github.repository == 'turboism/Turboism' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'schedule' ||
+       github.event_name == 'workflow_dispatch' ||
+       github.event_name == 'push')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+        with:
+          persist-credentials: false
+
+      - name: Observe pending downstream and exception repositories (read-only)
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/sync_downstream_rulesets.py --mode audit --repo turboism/turboism-plugin-directory --repo turboism/cubism-host-artifacts --github-step-summary

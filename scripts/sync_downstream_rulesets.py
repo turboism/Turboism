@@ -39,6 +39,15 @@ import urllib.request
 from pathlib import Path
 from typing import Any, TypeGuard
 
+from ruleset_reporting import (
+    extract_required_status_checks as _extract_required_status_checks,
+)
+from ruleset_reporting import (
+    format_human_report,
+    render_exception_summary,
+    render_remediation_summary,
+)
+
 DEFAULT_CONFIG_PATH = (
     Path(__file__).resolve().parents[1] / "tooling" / "rulesets" / "downstream-rulesets.json"
 )
@@ -492,14 +501,6 @@ def _has_merge_queue_rule(desired: dict[str, Any]) -> bool:
     )
 
 
-def _extract_required_status_checks(desired: dict[str, Any]) -> list[dict[str, Any]]:
-    for rule in desired.get("rules") or []:
-        if isinstance(rule, dict) and rule.get("type") == "required_status_checks":
-            checks = (rule.get("parameters") or {}).get("required_status_checks") or []
-            return [c for c in checks if isinstance(c, dict) and c.get("context")]
-    return []
-
-
 def verify_branch_required_checks_green(
     client: GitHubApiClient, repo: str, branch: str, desired: dict[str, Any]
 ) -> None:
@@ -683,133 +684,6 @@ def evaluate_exception_repo(
     }
 
 
-def format_human_report(mode: str, results: list[dict[str, Any]], *, is_main: bool = False) -> str:
-    """Render a concise human-readable audit or apply summary."""
-    lines = [f"downstream-rulesets ({mode}):"]
-    for item in results:
-        repo = item["repository"]
-        status = item["status"]
-        if item["category"] == "managed":
-            rs_id = item.get("ruleset_id")
-            suffix = f" (ruleset_id={rs_id})" if rs_id is not None else ""
-            lines.append(f"  [{status}] {repo}{suffix}")
-            for diff in item.get("diffs") or []:
-                lines.append(f"    - {diff}")
-            direct_workflows = item.get("direct_main_push_workflows") or []
-            if direct_workflows:
-                lines.append(
-                    "    ! note: direct-to-main workflows present: " + ", ".join(direct_workflows)
-                )
-        else:
-            lines.append(f"  [{status}] {repo} (reason={item['reason']})")
-            if item.get("summary"):
-                lines.append(f"    - {item['summary']}")
-            if item.get("ready_to_onboard"):
-                lines.append(
-                    "    ! Rulesets API returned HTTP 200; plan appears upgraded and ready "
-                    "to move into managed_repositories."
-                )
-            lines.append("    - Alternative local governance:")
-            for step in item.get("alternative_governance") or []:
-                lines.append(f"      * {step}")
-            lines.append("    - Upgrade & onboarding steps:")
-            for step in item.get("upgrade_onboarding_steps") or []:
-                lines.append(f"      * {step}")
-    if mode == "apply" and any(
-        item["category"] == "managed" and item["status"] in ("CREATED", "UPDATED")
-        for item in results
-    ):
-        main_flag = "--main " if is_main else ""
-        lines.append(
-            f"  Next step: verify sync with "
-            f"`python3 scripts/sync_downstream_rulesets.py {main_flag}--mode audit`"
-        )
-    return "\n".join(lines)
-
-
-def render_remediation_summary(
-    config: dict[str, Any],
-    *,
-    is_main: bool,
-    drifted_results: list[dict[str, Any]] | None = None,
-) -> str:
-    """Render Markdown remediation summary for GITHUB_STEP_SUMMARY."""
-    baseline = config.get("baseline") or {}
-    ruleset_name = baseline.get("ruleset_name", "protect-main")
-    config_rel = (
-        "tooling/rulesets/main-ruleset.json"
-        if is_main
-        else "tooling/rulesets/downstream-rulesets.json"
-    )
-    managed = config.get("managed_repositories") or []
-    if not managed:
-        return (
-            f"## Repository Ruleset Remediation Summary (`{ruleset_name}`)\n\n"
-            f"No managed repositories are configured in `{config_rel}`; nothing to reconcile.\n"
-        )
-    primary_entry = managed[0]
-    primary_repo = primary_entry["repository"]
-    ruleset_id = primary_entry.get("expected_ruleset_id") or baseline.get("source_ruleset_id")
-    required_checks = [
-        f"`{c['context']}`" for c in _extract_required_status_checks(baseline) if c.get("context")
-    ]
-    checks_text = " and ".join(required_checks) if required_checks else "all required status checks"
-    main_flag = "--main " if is_main else ""
-    id_label = f" (ID `{ruleset_id}`)" if ruleset_id is not None else ""
-    sync_label = (
-        f"[IN_SYNC] {primary_repo} (ruleset_id={ruleset_id})"
-        if ruleset_id is not None
-        else f"[IN_SYNC] {primary_repo}"
-    )
-
-    lines: list[str] = []
-    if drifted_results is not None:
-        lines.append(f"## Repository Ruleset Drift Detected (`{ruleset_name}`)")
-        lines.append("")
-        lines.append(
-            f"Live ruleset configuration drifted from declarative baseline `{config_rel}`:"
-        )
-        lines.append("")
-        for item in drifted_results:
-            rs_id = item.get("ruleset_id")
-            suffix = f" (ruleset_id=`{rs_id}`)" if rs_id is not None else ""
-            lines.append(f"- **`{item['repository']}`**{suffix}")
-            for diff in item.get("diffs") or []:
-                lines.append(f"  - `{diff}`")
-    else:
-        lines.append(f"## Manual Admin Sync Reminder (`{config_rel}` modified)")
-        lines.append("")
-        lines.append(
-            f"This pull request modifies `{config_rel}`. Because CI enforces a "
-            "zero-standing-admin-credentials policy and runs read-only audits only, "
-            f"a repository administrator must reconcile live `{ruleset_name}`{id_label} "
-            "after this PR merges."
-        )
-
-    lines.extend(
-        [
-            "",
-            "### Admin Reconciliation Checklist (`docs/architecture/ARCHITECTURE_GOVERNANCE.md`)",
-            "",
-            f"1. Confirm `main` is green ({checks_text}) before enabling or updating "
-            "`merge_queue`, so queued PRs are not evicted due to a pre-existing failure on `main`.",
-            f"2. Run `python3 scripts/sync_downstream_rulesets.py {main_flag}--mode audit` "
-            f"locally to inspect the reported diff against `{config_rel}`.",
-            f"3. Reconcile `{ruleset_name}`{id_label} idempotently with an explicit temporary "
-            "repository-admin token:",
-            "   ```sh",
-            f'   GITHUB_TOKEN="<admin-token>" python3 scripts/sync_downstream_rulesets.py '
-            f"{main_flag}--mode apply",
-            "   ```",
-            f"4. Re-run `python3 scripts/sync_downstream_rulesets.py {main_flag}--mode audit` "
-            "(and optionally trigger `.github/workflows/audit-rulesets.yml` via "
-            f"`workflow_dispatch`) to verify `{sync_label}` with exit code `0`.",
-            "",
-        ]
-    )
-    return "\n".join(lines)
-
-
 def append_github_step_summary(markdown: str) -> bool:
     """Append Markdown content to GITHUB_STEP_SUMMARY when running in GitHub Actions."""
     summary_path = (os.environ.get("GITHUB_STEP_SUMMARY") or "").strip()
@@ -982,12 +856,19 @@ def run(argv: list[str] | None = None) -> int:
             for item in results
             if item["category"] == "managed" and item["status"] != "IN_SYNC"
         ]
-        if args.mode == "audit" and drifted:
+        exceptions = [item for item in results if item["category"] == "exception"]
+        if args.mode == "audit":
             if args.github_step_summary:
-                append_github_step_summary(
-                    render_remediation_summary(config, is_main=args.main, drifted_results=drifted)
-                )
-            return 1
+                if drifted:
+                    append_github_step_summary(
+                        render_remediation_summary(
+                            config, is_main=args.main, drifted_results=drifted
+                        )
+                    )
+                if exceptions:
+                    append_github_step_summary(render_exception_summary(exceptions))
+            if drifted:
+                return 1
         return 0
     except RulesetSyncError as exc:
         print(f"downstream-rulesets: error: {redact(str(exc))}", file=sys.stderr)

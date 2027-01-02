@@ -64,8 +64,8 @@
     "repository": "turboism/turboism-plugin-directory",
     "visibility": "public",
     "default_branch": "main",
-    "direct_main_push_workflows": [ ".github/workflows/publish-plugin-directory-v2.yml", ".github/workflows/migrate-combined-release.yml" ],
-    "notes": "Verified .github/workflows/commit-hygiene.yml and .github/workflows/ci.yml trigger unconditionally on pull_request with no top-level path filters. Note: publish-plugin-directory-v2.yml and migrate-combined-release.yml push directly to refs/heads/main via GITHUB_TOKEN; migrate them to PRs or authorize a minimal dedicated publishing GitHub App in bypass_actors before relying on automated catalog pushes under active pull_request enforcement."
+    "direct_main_push_workflows": [ ".github/workflows/publish-plugin-directory-v2.yml" ],
+    "notes": "Verified .github/workflows/commit-hygiene.yml and .github/workflows/ci.yml trigger unconditionally on pull_request with no top-level path filters. Note: publish-plugin-directory-v2.yml pushes directly to refs/heads/main via GITHUB_TOKEN; migrate it to PRs or authorize a minimal dedicated publishing GitHub App in bypass_actors before relying on automated catalog pushes under active pull_request enforcement."
   } ],
   "exceptions": [ {
     "repository": "turboism/cubism-host-artifacts",

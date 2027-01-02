@@ -1,4 +1,4 @@
-"""Workflow, release-gate, channel-topology, and ruleset checks."""
+"""Workflow, release-gate, and channel-topology checks."""
 
 from __future__ import annotations
 
