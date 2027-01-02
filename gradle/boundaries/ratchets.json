@@ -451,6 +451,13 @@
     "maxFiles": 21,
     "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
   }, {
+    "id": "sdkHighDensityCubismModeling",
+    "label": "SDK high-density package",
+    "directory": "sdk/src/main/java/dev/turboism/sdk/cubism/modeling",
+    "scope": "directOnly",
+    "maxFiles": 20,
+    "fileCountGuidance": "introduce a cohesive child sub-package instead of growing a high-density flat package"
+  }, {
     "id": "runtimeHighDensityShellSettings",
     "label": "Runtime high-density package",
     "directory": "runtime/src/main/java/dev/turboism/shell/settings",
