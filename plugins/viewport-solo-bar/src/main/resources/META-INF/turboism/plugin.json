@@ -37,7 +37,11 @@
   }, {
     "id": "turboism.cubism.model.write",
     "scope": "application",
-    "reason": "Update modeling-view solo activation, target object set, mask color, and display controls."
+    "reason": "Update modeling-view solo activation, target object set, mask color, display controls, and transient rest-pose preview values."
+  }, {
+    "id": "turboism.cubism.model.observe",
+    "scope": "application",
+    "reason": "Observe parameter value changes, parameter structure mutations, and pre-save/close model file events during rest-pose preview."
   }, {
     "id": "turboism.cubism.selection.observe",
     "scope": "application",
