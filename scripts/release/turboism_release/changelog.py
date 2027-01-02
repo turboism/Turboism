@@ -682,3 +682,15 @@ def check_sync(repo_root: Path) -> bool:
     committed = load_changelog(target)
     rebuilt = parse_markdown_changelogs(repo_root)
     return committed == rebuilt
+
+
+def check_delivery_consistency(
+    repo_root: Path, document: dict[str, Any] | None = None
+) -> list[str]:
+    """Validates >= 0.70.20 / Unreleased changelog entries and doc counts against packaging rosters."""
+    from . import delivery_consistency
+
+    loaded = (
+        document if document is not None else load_changelog(repo_root / STRUCTURED_CHANGELOG_PATH)
+    )
+    return delivery_consistency.validate_delivery_consistency(repo_root, loaded)

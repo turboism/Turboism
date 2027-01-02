@@ -219,10 +219,22 @@ public final class ExtendedInterpolationParallelBridge {
             final List<WorkerHandle> submitted,
             final CountDownLatch workersFinished) {
         abortBatch(aborted, nextIndex, total);
+        // Cancel queued workers first so interrupting an in-flight worker cannot free a pool thread
+        // to dequeue and normally complete a queued future before its cancel() call executes.
         for (final WorkerHandle handle : submitted) {
-            handle.future().cancel(true);
-            if (handle.state().compareAndSet(WORKER_PENDING, WORKER_CANCELLED)) {
-                workersFinished.countDown();
+            if (handle.state().get() == WORKER_PENDING) {
+                handle.future().cancel(false);
+                if (handle.state().compareAndSet(WORKER_PENDING, WORKER_CANCELLED)) {
+                    workersFinished.countDown();
+                }
+            }
+        }
+        for (final WorkerHandle handle : submitted) {
+            if (handle.state().get() != WORKER_CANCELLED) {
+                handle.future().cancel(true);
+                if (handle.state().compareAndSet(WORKER_PENDING, WORKER_CANCELLED)) {
+                    workersFinished.countDown();
+                }
             }
         }
         awaitUninterruptibly(workersFinished);

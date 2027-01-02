@@ -590,16 +590,30 @@ class PrimaryReadmeTest(unittest.TestCase):
         status: str = "development",
         delivery: str = "development-only",
         badge: str = "> **Official Turboism plugin** · **Status: Development**",
-        install: str = (
-            "This is a **development-only** source-repository plugin. It is not currently "
-            "distributed in standard Turboism release packages or the official Plugin Marketplace. "
-            "Enable **Demo Plugin** in **Turboism -> Plugin Management**."
-        ),
-        limitations: str = (
-            "This is a **development-only** source module and is not currently distributed in "
-            "standard Turboism release packages or the official Plugin Marketplace."
-        ),
+        install: str | None = None,
+        limitations: str | None = None,
     ) -> str:
+        if install is None:
+            if delivery == "development-only":
+                install = (
+                    "This is a **development-only** source-repository plugin. It is not currently "
+                    "distributed in standard Turboism release packages or the official Plugin "
+                    "Marketplace. Build and load it from this repository's development runtime, "
+                    "then enable **Demo Plugin** in **Turboism -> Plugin Management**."
+                )
+            else:
+                install = (
+                    "This plugin is bundled with the Turboism installer and published through "
+                    "**Plugin Market**. Enable **Demo Plugin** in **Plugin Management**."
+                )
+        if limitations is None:
+            if delivery == "development-only":
+                limitations = (
+                    "This is a **development-only** source module and is not currently distributed "
+                    "in standard Turboism release packages or the official Plugin Marketplace."
+                )
+            else:
+                limitations = "Requires an active Cubism model."
         return f"""---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.demo
@@ -798,6 +812,112 @@ Project License.
         with ModuleFixture(README__md=bad_bundled) as module:
             errors = CHECK.validate_primary_readme(module, DESCRIPTOR, bundled_role)
         self.assertTrue(any("conflicts with front matter" in error for error in errors), errors)
+
+    def test_bundled_and_store_candidate_reject_stale_unbundled_and_dev_only_copy(self):
+        for role, status, delivery, badge in (
+            (
+                ("core", "built-in", "bundled"),
+                "built-in",
+                "bundled",
+                "> **Official Turboism plugin** · **Status: Built-in**",
+            ),
+            (
+                ("feature", "preview", "store-candidate"),
+                "preview",
+                "store-candidate",
+                "> **Official Turboism plugin** · **Status: Preview**",
+            ),
+        ):
+            for bad_limitations in (
+                "- This module is not included in the official release bundle. Build it with `./gradlew :plugins:demo:jar` for development validation.",
+                "- This is a **development-only** source-repository plugin and is not currently distributed in standard Turboism release packages.",
+            ):
+                with self.subTest(delivery=delivery, bad_limitations=bad_limitations):
+                    readme = self._primary_readme(
+                        kind=role[0],
+                        status=status,
+                        delivery=delivery,
+                        badge=badge,
+                        limitations=bad_limitations,
+                    )
+                    with ModuleFixture(README__md=readme) as module:
+                        errors = CHECK.validate_primary_readme(module, DESCRIPTOR, role)
+                    self.assertTrue(
+                        any("contradictory" in error for error in errors),
+                        errors,
+                    )
+
+        # Localized bundled/store-candidate README must also reject stale unbundled claims.
+        store_role = ("feature", "preview", "store-candidate")
+        bad_zh = (
+            "# 示例插件\n\n"
+            "> **Turboism 官方插件** · **状态：预览版**\n\n"
+            "## 状态与限制\n\n"
+            "- 本模块未包含在官方发布包中，请从源码构建。\n\n"
+            "## 更新日志\n\n### 0.68.2\n\n- 初始版本。\n"
+        )
+        errors = CHECK.check_body_role_consistency(
+            bad_zh, {"status": "preview"}, store_role, localized=True
+        )
+        self.assertTrue(any("contradictory" in error for error in errors), errors)
+
+        # Marketplace-only store-candidate plugins (not in release-plugins.txt) may accurately
+        # state they are not bundled in standard release packages, while still rejecting
+        # development-only and unlisted-marketplace claims.
+        market_only_install = (
+            "- This plugin is distributed exclusively via the official Turboism Plugin "
+            "Marketplace / Plugin Directory and is not bundled in standard Turboism release "
+            "packages or the installer bundle."
+        )
+        ok_market_only = self._primary_readme(
+            kind="feature",
+            status="preview",
+            delivery="store-candidate",
+            badge="> **Official Turboism plugin** · **Status: Preview**",
+            install=market_only_install,
+        )
+        with ModuleFixture(README__md=ok_market_only) as module:
+            self.assertEqual(
+                CHECK.validate_primary_readme(
+                    module, DESCRIPTOR, store_role, is_bundled_in_release=False
+                ),
+                [],
+            )
+
+        for bad_market_only_copy in (
+            "- This is a **development-only** source-repository plugin.",
+            "- This plugin is not available in the official Plugin Marketplace.",
+        ):
+            with self.subTest(bad_market_only_copy=bad_market_only_copy):
+                bad_market_only = self._primary_readme(
+                    kind="feature",
+                    status="preview",
+                    delivery="store-candidate",
+                    badge="> **Official Turboism plugin** · **Status: Preview**",
+                    limitations=bad_market_only_copy,
+                )
+                with ModuleFixture(README__md=bad_market_only) as module:
+                    errors = CHECK.validate_primary_readme(
+                        module, DESCRIPTOR, store_role, is_bundled_in_release=False
+                    )
+                self.assertTrue(any("contradictory" in error for error in errors), errors)
+
+    def test_development_only_install_section_requires_source_build_or_unbundled_notice(self):
+        dev_role = ("feature", "development", "development-only")
+        missing_guidance = "Enable **Demo Plugin** in **Turboism -> Plugin Management**."
+        with ModuleFixture(README__md=self._primary_readme(install=missing_guidance)) as module:
+            errors = CHECK.validate_primary_readme(module, DESCRIPTOR, dev_role)
+        self.assertTrue(
+            any("## Install and enable must explicitly state" in error for error in errors),
+            errors,
+        )
+
+        valid_source_build = (
+            "Build and load this plugin from this repository's development runtime, "
+            "then enable **Demo Plugin** in **Turboism -> Plugin Management**."
+        )
+        with ModuleFixture(README__md=self._primary_readme(install=valid_source_build)) as module:
+            self.assertEqual(CHECK.validate_primary_readme(module, DESCRIPTOR, dev_role), [])
 
     def test_primary_readme_rejects_missing_and_ghost_permissions(self):
         expected_role = ("feature", "development", "development-only")

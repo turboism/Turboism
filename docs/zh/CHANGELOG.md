@@ -12,11 +12,11 @@ Turboism 的所有重要变更都记录在本文件中。
 
 ### 新增
 
-- 新增官方内置插件：**虚拟骨骼变形器（Virtual Bone Deformer）**（支持 Spine 2D FK/IK、4 自由度物理、LBS/DQS 烘焙、画布空间批量曲面关键帧写入与隔离导出）、**旋转链 IK/FK（Rotation Chain IK/FK）**、**建模辅助线（Modeling Guide）** 与 **参数锁（Parameter Lock）**，并将 **Turbo Mesh** 正式上架插件市场。
+- 新增官方内置插件：**建模辅助线（Modeling Guide）** 与 **参数锁（Parameter Lock）**，并将 **Turbo Mesh** 正式上架插件市场；新增仅源码开发态（`development-only`）插件：**虚拟骨骼变形器（Virtual Bone Deformer）**（支持 Spine 2D FK/IK、4 自由度物理、LBS/DQS 烘焙、画布空间批量曲面关键帧写入与隔离导出）与 **旋转链 IK/FK（Rotation Chain IK/FK）**。
 - 新增宿主画布覆盖层渲染与指针/取消分发桥接、原生 CAFF 文档归档扩展 API 与生命周期钩子、`ModelSelectionService`（支持全部对象类型、多选与清空选择）、单 ArtMesh 纹素密度指标与独立**纹理图集统计**窗口，以及绑定图像替换与 PSD 重载 UV Alpha 覆盖诊断。
 - 扩展 SDK、时间轴与 MCP 能力：新增二维点关键帧空间拐角、纯选区变速与贝塞尔段偏移粘贴、无缝循环闭合与 `exactLoop` 导出、`AnimationParameterGroup` 投影与无损 `attrFrameStep`、跨版本 MOC3 能力矩阵与保真度损失报告、跨 ArtMesh 蒙皮与 Glue 权重迁移、保留绑定的局部网格拓扑编辑、60 Hz 物理/VTS 面捕审计、无光栅区间扫描（`turboism.validation.interval_scan`）、事件驱动草稿会话、SSE 流与离线静态 MCP 帮助目录。
 - 将参数控制器（Parameter Controller）的永久时间轴烘焙与非破坏性 `PreviewSceneCache` 预览缓存彻底分离：`bake()` 与 `bakeParameterControllers()` 以可选的 `headControllerGuids` 计算组过滤执行显式永久烘焙，`refreshPreviewCache()`、`hasPreviewCacheForFrame()`、`countPreviewCachedFrames()` 与 `clearPreviewCache()` 在不改动永久关键帧的前提下检查与管理预览状态，并提供对应的 MCP 工具 `bake`、`refresh_preview_cache`、`clear_preview_cache` 以及 `preview_cache_frame`/`preview_cache_range` 读取查询。
-- 新增官方插件**模型模板工作台（Model Template Workbench）**（事件驱动的模板浏览与管理、试运行 ArtMesh 映射检查与合并配置）与**视口单显栏（Viewport Solo Bar）**（建模画布上方的单显切换栏，实时显示目标计数并提供变暗/隐藏预设）；AutoFace 支持按部件的变形器分割与 7 区域动作滑杆；口型（LipSync）与眨眼（EyeBlink）特效可烘焙为可编辑参数曲线；新增与 `AnimationTrack.setStartFrame` 对齐的原生整轨平移 API；新增 11 列参数 CSV 导出与预检导入，支持 `replaceExisting` 导入与 `emptyGuid` 模板导出（Cubism 5.0.00–5.3.05）；实现无头选择性与镜像形状粘贴选项描述符（Cubism 5.2+）。
+- 新增仅源码开发态（`development-only`）插件：**模型模板工作台（Model Template Workbench）**（事件驱动的模板浏览与管理、试运行 ArtMesh 映射检查与合并配置）、**视口单显栏（Viewport Solo Bar）**（建模画布上方的单显切换栏，实时显示目标计数并提供变暗/隐藏预设）与 **蒙皮权重工具（Skinning Weight Tools）**（跨 ArtMesh 的 Glue 蒙皮权重迁移、试运行未匹配顶点画布预览与权重清理预设）；AutoFace 支持按部件的变形器分割与 7 区域动作滑杆；口型（LipSync）与眨眼（EyeBlink）特效可烘焙为可编辑参数曲线；新增与 `AnimationTrack.setStartFrame` 对齐的原生整轨平移 API；新增 11 列参数 CSV 导出与预检导入，支持 `replaceExisting` 导入与 `emptyGuid` 模板导出（Cubism 5.0.00–5.3.05）；实现无头选择性与镜像形状粘贴选项描述符（Cubism 5.2+）。
 - 新增启动器**安全模式**（崩溃恢复与批量禁用插件）、无损**受限模式**、`turboism://` URI 深链拉起、便携配置导出/导入、插件市场回滚/批量更新/变更日志预览、WebDAV 远程快照浏览器、**ACP** 会话搜索/重命名/置顶/Markdown 导出、**设置**默认值契约与跨页签搜索、**快捷键**按键搜索与 JSON 方案，以及**命令面板** `@` 实体提示与快捷键同步。
 - 新增对称四阶段 `ImportLifecycleEvent`（`BeforeVeto`、`Before`、`On`、`After`）与纯事件驱动的导入生命周期协调器，覆盖全部会修改文档的导入命令（CSV 模型与参数导入、模型部件包导入、从动画导入场景、动作导入以及 `PartPackageService.importParts`），使导入与 `ExportLifecycleEvent` 对齐，并为插件新增 `turboism.cubism.import.observe`/`intercept` 权限。
 - 支持从多条音轨烘焙口型关键帧并拟合贝塞尔曲线。新增阶跃响应图，方便查看物理效果。
