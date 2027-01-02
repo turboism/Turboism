@@ -14,6 +14,7 @@ import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -85,8 +86,12 @@ class NativeSelectionProjectionTest {
                 .orElseThrow();
         assertEquals(1, objectDetail.changes().size());
         assertEquals(Optional.of("selection"), objectDetail.changes().get(0).property());
-        assertEquals(Optional.of("false"), objectDetail.changes().get(0).before());
-        assertEquals(Optional.of("true"), objectDetail.changes().get(0).after());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeBoolean(false)),
+                objectDetail.changes().get(0).before());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeBoolean(true)),
+                objectDetail.changes().get(0).after());
         final NativeHistoryOperations.Resolution objectResolution = NativeHistoryOperations.resolve(objectDetail);
         assertEquals(CubismOperation.CHANGE_SELECTION, objectResolution.operation());
         assertEquals(Optional.of("ArtMesh1"), objectResolution.subjectId());

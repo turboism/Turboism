@@ -41,6 +41,7 @@ from check_code_quality_tests.edt_and_timers_cases import (
     case_no_timers_python_rejects_forbidden_primitives_and_polling_loops,
     case_no_timers_rejects_forbidden_primitives,
     case_python_runtime_docstrings,
+    case_script_path_depth_rejects_parents_indexing_and_allows_marker_lookup,
     case_scripts_templates_javadoc_zero_ceiling,
     case_validation_catalog_passes_and_fails_closed_on_parity_drift,
 )
@@ -263,6 +264,7 @@ CASES = (
     case_core_reflect_public_signatures_synced_with_guardrail,
     case_validation_catalog_passes_and_fails_closed_on_parity_drift,
     case_edt_affinity_guard_enforces_manifest_and_exemptions,
+    case_script_path_depth_rejects_parents_indexing_and_allows_marker_lookup,
     case_shared_utils_rejects_unexempted_duplication,
     case_shared_utils_allowlist_and_stale_entry_rejection,
     case_python_docstrings_covers_turboism_dev_and_sdk_api,

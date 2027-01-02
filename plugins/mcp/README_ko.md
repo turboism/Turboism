@@ -640,9 +640,13 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 
 ## 변경 이력
 
+### 0.68.63
+
+- `DeformPathLifecycleEvent`, `ModelExtensionLifecycleEvent`, 및 `BlendShapeLifecycleEvent` 수명 주기 이벤트 패밀리와 인터셉트 권한(정규 `PermissionIds` 97개)에 맞춰 번들 플러그인 개발 가이드, MCP 도움말 카탈로그 및 SDK 커버리지 대장을 업데이트했습니다.
+
 ### 0.68.62
 
-- `DeformPathLifecycleEvent`, `ModelExtensionLifecycleEvent`, 및 `BlendShapeLifecycleEvent` 수명 주기 이벤트 패밀리와 인터셉트 권한(정규 `PermissionIds` 96개)에 맞춰 번들 플러그인 개발 가이드, MCP 도움말 카탈로그 및 SDK 커버리지 대장을 업데이트했습니다.
+- MCP 연결 창의 클라이언트 설정 프리셋을 11종으로 확장(WorkBuddy / CodeBuddy, Cursor, VS Code / Copilot, OpenCode, Gemini CLI, TRAE / Qoder / Cline / Kiro 추가)하고 클라이언트 선택 UI를 탭에서 클라이언트별 안내 문구가 포함된 콤보 박스로 업그레이드했습니다.
 
 ### 0.68.61
 

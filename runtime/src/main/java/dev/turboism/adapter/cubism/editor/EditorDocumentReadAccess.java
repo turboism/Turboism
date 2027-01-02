@@ -1,11 +1,11 @@
 package dev.turboism.adapter.cubism.editor;
 
-import dev.turboism.adapter.cubism.editor.bridge.ModelExtensionLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.bridge.NativeAutoFaceBridge;
 import dev.turboism.adapter.cubism.editor.bridge.NativeAutoYureBridge;
 import dev.turboism.adapter.cubism.editor.bridge.NativeParameterControllerBridge;
 import dev.turboism.adapter.cubism.editor.bridge.NativeRotate3DBridge;
 import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
+import dev.turboism.adapter.cubism.editor.model.ModelExtensionLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.object.*;
 import dev.turboism.adapter.cubism.editor.physics.NativePhysicsBridge;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
@@ -165,6 +165,14 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
     private interface VetoGuardedRotate3D extends Rotate3D, DeferredSemanticLifecycleScope.VetoGuarded {}
 
     private interface VetoGuardedAutoFace extends AutoFace, DeferredSemanticLifecycleScope.VetoGuarded {}
+
+    void bindParameterControllerLifecycleEvents(
+            final dev.turboism.adapter.cubism.editor.bridge.ParameterControllerLifecycleEvents events) {
+        final dev.turboism.adapter.cubism.editor.bridge.ParameterControllerLifecycleEvents nonNull =
+                Objects.requireNonNull(events, "events");
+        this.parameterControllerLifecycleEvents = nonNull;
+        this.parameterControllerBridge.bindLifecycleEvents(nonNull);
+    }
 
     PhysicsSettings physicsSettings(final String identity, final Object source, final Object model) {
         requireAuthorization(
@@ -403,7 +411,7 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
 
     ParameterControllers parameterControllers(final String identity, final Object source, final Object model) {
         readParameterControllers(identity, source, model);
-        return new ParameterControllers() {
+        return new VetoGuardedParameterControllers() {
             @Override
             public List<ParameterControllerMarker> controllers() {
                 return readParameterControllers(identity, source, model);
@@ -749,16 +757,18 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
                 EditorAnimationTimelineReadSelectorContract.CAPABILITY_ID,
                 EditorAnimationTimelineReadSelectorContract.REQUIRED_ALIASES);
         final EditorAnimationTimelineAccess timelineAccess = timelineAuthorized
-                ? new EditorAnimationTimelineAccess(
-                        resolver,
-                        modelGuard,
-                        identity,
-                        model,
-                        authoringCoordinator,
-                        physicsAuthoringRuntime,
-                        animationResourceLifecycleEvents,
-                        animationParameterGroupLifecycleEvents,
-                        this::timelineHandles)
+                ? dev.turboism.adapter.cubism.editor.bridge.ParameterControllerLifecycleEvents.bindTimelineAccess(
+                        new EditorAnimationTimelineAccess(
+                                resolver,
+                                modelGuard,
+                                identity,
+                                model,
+                                authoringCoordinator,
+                                physicsAuthoringRuntime,
+                                animationResourceLifecycleEvents,
+                                animationParameterGroupLifecycleEvents,
+                                this::timelineHandles),
+                        parameterControllerLifecycleEvents)
                 : null;
         final List<AnimationDocument> documents = new ArrayList<>();
         for (Object content : list(coreHandles().projectChildren().invoke(project), "Editor project entries")) {
@@ -977,4 +987,7 @@ final class EditorDocumentReadAccess extends EditorDocumentReadSupport implement
 
     private interface VetoGuardedAnimationDocument
             extends AnimationDocument, dev.turboism.core.event.DeferredSemanticLifecycleScope.ConditionalVetoGuarded {}
+
+    private interface VetoGuardedParameterControllers
+            extends ParameterControllers, dev.turboism.core.event.DeferredSemanticLifecycleScope.VetoGuarded {}
 }

@@ -1,4 +1,4 @@
-package dev.turboism.adapter.cubism.editor.bridge;
+package dev.turboism.adapter.cubism.editor.model;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;

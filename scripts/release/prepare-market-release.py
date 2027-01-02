@@ -55,7 +55,13 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-_SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
+_SCRIPTS_PATH = next(
+    (p for p in Path(__file__).resolve().parents if (p / "turboism_dev").is_dir()),
+    None,
+)
+if _SCRIPTS_PATH is None:
+    raise ValueError(f"no scripts/turboism_dev directory above {Path(__file__).resolve()}")
+_SCRIPTS_DIR = str(_SCRIPTS_PATH)
 _RELEASE_DIR = str(Path(__file__).resolve().parent)
 for _import_dir in (_SCRIPTS_DIR, _RELEASE_DIR):
     if _import_dir not in sys.path:

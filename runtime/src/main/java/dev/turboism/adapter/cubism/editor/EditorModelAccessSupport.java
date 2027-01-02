@@ -2,12 +2,12 @@ package dev.turboism.adapter.cubism.editor;
 
 import dev.turboism.adapter.cubism.edit.RuntimeEditSessionManager;
 import dev.turboism.adapter.cubism.edit.VerifiedEditorEditSessionHost;
-import dev.turboism.adapter.cubism.editor.bridge.ModelExtensionLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.bridge.NativeEffectParameterGroupsBridge;
 import dev.turboism.adapter.cubism.editor.deformer.DeformPathLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.deformer.NativeDeformPathBridge;
 import dev.turboism.adapter.cubism.editor.deformer.NativeSkinningBridge;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.model.ModelExtensionLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
 import dev.turboism.adapter.cubism.editor.object.*;
 import dev.turboism.adapter.cubism.editor.ow.NativeMotionSyncBridge;
@@ -203,7 +203,19 @@ abstract class EditorModelAccessSupport {
      * @param events the lifecycle event publisher owned by the host session
      */
     public void bindParameterStructureLifecycleEvents(final ParameterStructureLifecycleEvents events) {
-        this.parameterStructureAccess.bindLifecycleEvents(events);
+        final ParameterStructureLifecycleEvents checked = Objects.requireNonNull(events, "events");
+        this.parameterStructureAccess.bindLifecycleEvents(checked);
+        this.objectReadAccess.bindParameterStructureLifecycleEvents(checked);
+    }
+
+    /**
+     * Binds the session lifecycle event publisher for Parameter Controller authoring operations.
+     *
+     * @param events the lifecycle event publisher owned by the host session
+     */
+    public void bindParameterControllerLifecycleEvents(
+            final dev.turboism.adapter.cubism.editor.bridge.ParameterControllerLifecycleEvents events) {
+        this.documentReadAccess.bindParameterControllerLifecycleEvents(events);
     }
 
     /**

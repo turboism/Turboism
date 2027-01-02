@@ -138,12 +138,59 @@ final class SwingLegacyUiUndoDecoder {
     void registerExactRoutes(
             final VerifiedMemberResolver resolver, final SwingUndoDecoderRegistry.Tier2RouteRegistrar registrar) {
         for (final LegacyEditDescriptor descriptor : descriptorIndex(resolver).values()) {
-            if (!descriptor.slots().isEmpty()) {
+            if (descriptor.slots().isEmpty()) {
+                continue;
+            }
+            if (LAZY_REF_SLUGS.contains(descriptor.slug())) {
                 registrar.registerContextual(
                         descriptor.classAlias(),
                         descriptor.requiredAliases(),
-                        (r, edit, label, context) ->
-                                Optional.of(decodeDescriptor(r, edit, label, context, descriptor)));
+                        (r, edit, label, context) -> Optional.of(decodeDescriptor(r, edit, label, context, descriptor)),
+                        (r, edit, collector) -> extractLazyTarget(r, edit, descriptor, collector));
+            } else {
+                registrar.register(
+                        descriptor.classAlias(),
+                        descriptor.requiredAliases(),
+                        (r, edit, label) -> Optional.of(
+                                decodeDescriptor(r, edit, label, SwingUndoDecodeContext.SNAPSHOT_PROJECTION, descriptor)
+                                        .detail()));
+            }
+        }
+    }
+
+    private static void extractLazyTarget(
+            final VerifiedMemberResolver resolver,
+            final Object edit,
+            final LegacyEditDescriptor descriptor,
+            final SwingUndoDecoderRegistry.LiveTargetCollector collector) {
+        final String slug = descriptor.slug();
+        if (SLUG_TEXTURE_IMAGE_EDIT.equals(slug)) {
+            Object textureEditor = null;
+            Object rawIndex = null;
+            for (final LegacySlot slot : descriptor.slots()) {
+                if (slot.order() == 6) {
+                    textureEditor = readField(resolver, slot.alias(), edit).orElse(null);
+                } else if (slot.order() == 5) {
+                    rawIndex = readField(resolver, slot.alias(), edit).orElse(null);
+                }
+            }
+            if (textureEditor != null && rawIndex instanceof Integer pageIndex && pageIndex >= 0) {
+                collector.recordComposite(textureEditor, pageIndex);
+            }
+            return;
+        }
+        for (final LegacySlot slot : descriptor.slots()) {
+            if (slot.role() != SlotRole.TARGET) {
+                continue;
+            }
+            final Optional<Object> rawTarget = readField(resolver, slot.alias(), edit);
+            if (rawTarget.isPresent()) {
+                if (SLUG_COLOR_PARAM_EDIT.equals(slug)) {
+                    collector.recordValue(SLUG_COLOR_PARAM_EDIT, rawTarget.orElseThrow());
+                } else {
+                    collector.recordIdentity(rawTarget.orElseThrow());
+                }
+                return;
             }
         }
     }

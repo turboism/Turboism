@@ -1,4 +1,4 @@
-package dev.turboism.adapter.cubism.editor.bridge;
+package dev.turboism.adapter.cubism.editor.model;
 
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.event.LifecycleOperationVetoedException;
