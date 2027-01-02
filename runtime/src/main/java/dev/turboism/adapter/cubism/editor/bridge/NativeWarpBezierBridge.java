@@ -43,12 +43,12 @@ public final class NativeWarpBezierBridge {
 
     private NativeWarpBezierBridge() {}
 
-    private static final String SET_COLUMNS = "setBezierCol";
-    private static final String SET_ROWS = "setBezierRow";
+    private static final String SET_COLUMNS = hostSymbol("cWarpDeformerBezierExtension.setBezierCol");
+    private static final String SET_ROWS = hostSymbol("cWarpDeformerBezierExtension.setBezierRow");
     private static final String INVALID_EXTENSION = "Cannot identify a unique native Bezier edit level";
 
-    private static final String GET_EDIT_TYPE = "getCurrentWarpEditType";
-    private static final String SET_EDIT_TYPE = "setCurrentWarpEditType";
+    private static final String GET_EDIT_TYPE = hostSymbol("warpDeformerSetting.getCurrentWarpEditType");
+    private static final String SET_EDIT_TYPE = hostSymbol("warpDeformerSetting.setCurrentWarpEditType");
     private static final String UNAVAILABLE = "Cubism cannot access the global Warp edit type";
 
     /**
