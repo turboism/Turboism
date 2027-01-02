@@ -112,6 +112,15 @@ public final class BatchMediaExportCoordinator {
     /** Single-scene animated GIF export callback. */
     @FunctionalInterface
     public interface SingleGifExporter {
+        /**
+         * Exports a single scene as an animated GIF.
+         *
+         * @param sceneDoc host {@code CSceneDocument}
+         * @param bounds resolved export bounds
+         * @param outputPath validated destination GIF path
+         * @param options animated GIF export options
+         * @return {@code true} if export succeeded
+         */
         boolean exportSingleGif(
                 Object sceneDoc, SceneBounds bounds, Path outputPath, EditorAnimatedGifExportOptions options);
     }
@@ -130,6 +139,13 @@ public final class BatchMediaExportCoordinator {
         boolean exportSingleGif(
                 Object sceneDoc, SceneBounds bounds, Path outputPath, EditorAnimatedGifExportOptions options);
 
+        /**
+         * Combines a {@link BoundsResolver} and a {@link SingleGifExporter} into a {@link GifBatchCallbacks} instance.
+         *
+         * @param resolver scene bounds resolver
+         * @param exporter single-scene animated GIF exporter
+         * @return composed batch callback adapter
+         */
         static GifBatchCallbacks of(final BoundsResolver resolver, final SingleGifExporter exporter) {
             return new GifBatchCallbacks() {
                 @Override
