@@ -81,18 +81,7 @@ public final class ModelTemplateWorkbenchPlugin implements TurboismPlugin {
         if (event == null || !event.succeeded()) {
             return;
         }
-        final boolean catalogMutated =
-                switch (event.operation()) {
-                    case CREATE, IMPORT, DELETE -> true;
-                    case APPLY, APPLY_FILE -> false;
-                };
-        dispatchToActiveDialog(dialog -> {
-            if (catalogMutated) {
-                dialog.refreshCatalog();
-            } else {
-                dialog.markPreviewStale();
-            }
-        });
+        dispatchToActiveDialog(dialog -> dialog.onModelTemplateLifecycleAfter(event.operation(), event.templateId()));
     }
 
     /**

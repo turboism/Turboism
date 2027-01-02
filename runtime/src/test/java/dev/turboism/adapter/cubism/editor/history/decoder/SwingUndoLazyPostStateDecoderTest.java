@@ -585,7 +585,7 @@ final class SwingUndoLazyPostStateDecoderTest {
         assertEquals(
                 Optional.of("CoreAfter"), corePostUndo.detail().changes().get(0).after());
 
-        // 3) SwingLegacyUiUndoDecoder: jp/live2d/cubism/f/B calls getPaint()
+        // 3) SwingLegacyUiUndoDecoder: jp/live2d/cubism/f/B calls getPaint() and getStrokeColor()
         final StaticSelector fillClassSel = resolver.verifiedSelector(
                 "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-b.class");
         final StaticSelector fillTargetSel = resolver.verifiedSelector(
@@ -594,8 +594,50 @@ final class SwingUndoLazyPostStateDecoderTest {
                 "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-b.slot-1.before");
         final StaticSelector fillAfterSel = resolver.verifiedSelector(
                 "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-b.slot-2.after");
+        final StaticSelector strokeBeforeSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-b.slot-3.before");
+        final StaticSelector strokeAfterSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-b.slot-4.after");
         final StaticSelector getPaintSel =
                 resolver.verifiedSelector(EditorSwingHistorySliceLoader.LEGACY_UI_POINT_SHAPE_FILL_GET_PAINT_ALIAS);
+        final StaticSelector getStrokeColorSel = resolver.verifiedSelector(
+                EditorSwingHistorySliceLoader.LEGACY_UI_POINT_SHAPE_FILL_GET_STROKE_COLOR_ALIAS);
+        final StaticSelector iColorGetColorSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.i-color.get-color");
+        final StaticSelector redSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.red");
+        final StaticSelector greenSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.green");
+        final StaticSelector blueSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.blue");
+        final StaticSelector alphaSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.alpha");
+
+        defineBeanWithFields(loader, "jp/noids/framework/range/b", List.of());
+        final Class<?> colorType = defineBeanWithMethods(
+                loader,
+                redSel.ownerInternalName(),
+                Map.of(
+                        redSel.memberName(), redSel.descriptor(),
+                        greenSel.memberName(), greenSel.descriptor(),
+                        blueSel.memberName(), blueSel.descriptor(),
+                        alphaSel.memberName(), alphaSel.descriptor()));
+        final Class<?> iColorType = defineBeanWithMethods(
+                loader,
+                iColorGetColorSel.ownerInternalName(),
+                Map.of(iColorGetColorSel.memberName(), iColorGetColorSel.descriptor()));
+
+        final Object strokeLdBefore = colorType.getDeclaredConstructor().newInstance();
+        setField(strokeLdBefore, redSel.memberName() + "_val", 0.25f);
+        setField(strokeLdBefore, greenSel.memberName() + "_val", 0.5f);
+        setField(strokeLdBefore, blueSel.memberName() + "_val", 0.75f);
+        setField(strokeLdBefore, alphaSel.memberName() + "_val", 1.0f);
+        final Object strokeColorBefore = iColorType.getDeclaredConstructor().newInstance();
+        setField(strokeColorBefore, iColorGetColorSel.memberName() + "_val", strokeLdBefore);
+
+        final Object strokeLdAfter = colorType.getDeclaredConstructor().newInstance();
+        setField(strokeLdAfter, redSel.memberName() + "_val", 0.0f);
+        setField(strokeLdAfter, greenSel.memberName() + "_val", 0.0f);
+        setField(strokeLdAfter, blueSel.memberName() + "_val", 0.0f);
+        setField(strokeLdAfter, alphaSel.memberName() + "_val", 0.5f);
+        final Object strokeColorAfter = iColorType.getDeclaredConstructor().newInstance();
+        setField(strokeColorAfter, iColorGetColorSel.memberName() + "_val", strokeLdAfter);
 
         final Class<?> paintType = defineCharSequenceBean(
                 loader,
@@ -606,41 +648,60 @@ final class SwingUndoLazyPostStateDecoderTest {
         final Object bluePaint = paintType.getConstructor(String.class).newInstance("Paint_Blue");
 
         final Class<?> fillTargetType = defineBeanWithMethods(
-                loader, getPaintSel.ownerInternalName(), Map.of(getPaintSel.memberName(), getPaintSel.descriptor()));
+                loader,
+                getPaintSel.ownerInternalName(),
+                Map.of(
+                        getPaintSel.memberName(), getPaintSel.descriptor(),
+                        getStrokeColorSel.memberName(), getStrokeColorSel.descriptor()));
         final Object fillTarget = fillTargetType.getDeclaredConstructor().newInstance();
         setField(fillTarget, getPaintSel.memberName() + "_val", bluePaint);
+        setField(fillTarget, getStrokeColorSel.memberName() + "_val", strokeColorAfter);
 
         final Class<?> fillEditClass = defineUndoEditWithFields(
                 loader,
                 fillClassSel.ownerInternalName(),
                 "Fill Paint",
-                List.of(fillTargetSel, fillBeforeSel, fillAfterSel));
+                List.of(fillTargetSel, fillBeforeSel, fillAfterSel, strokeBeforeSel, strokeAfterSel));
         final Object fillEdit = fillEditClass.getDeclaredConstructor().newInstance();
         setField(fillEdit, fillTargetSel.memberName(), fillTarget);
         setField(fillEdit, fillBeforeSel.memberName(), redPaint);
+        setField(fillEdit, strokeBeforeSel.memberName(), strokeColorBefore);
+
+        final String expectedFillBefore =
+                HistoryVocabulary.encodeValueToken("SUMMARY_LIST", "Paint_Red", "rgba(0.25,0.5,0.75,1.0)");
+        final String expectedFillAfter =
+                HistoryVocabulary.encodeValueToken("SUMMARY_LIST", "Paint_Blue", "rgba(0.0,0.0,0.0,0.5)");
 
         final SwingUndoDecoderRegistry.SwingDecodeResult fillTip =
                 registry.decode(resolver, fillEdit, SwingUndoDecodeContext.ADD_EDIT_TIP);
         assertEquals(HistoryAction.DetailLevel.FULL, fillTip.detail().detailLevel());
-        assertTrue(fillTip.detail().changes().get(0).after().isPresent());
+        assertEquals(
+                Optional.of(expectedFillBefore),
+                fillTip.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of(expectedFillAfter),
+                fillTip.detail().changes().get(0).after());
 
         final SwingUndoDecoderRegistry.SwingDecodeResult fillSnap =
                 registry.decode(resolver, fillEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
         assertEquals(HistoryAction.DetailLevel.PARTIAL, fillSnap.detail().detailLevel());
         assertTrue(fillSnap.lazyPostStatePending());
         assertEquals(
-                Optional.of("Paint_Red"), fillSnap.detail().changes().get(0).before());
+                Optional.of(expectedFillBefore),
+                fillSnap.detail().changes().get(0).before());
         assertTrue(fillSnap.detail().changes().get(0).after().isEmpty());
 
         setField(fillEdit, fillBeforeSel.memberName(), null);
+        setField(fillEdit, strokeBeforeSel.memberName(), null);
         setField(fillEdit, fillAfterSel.memberName(), bluePaint);
+        setField(fillEdit, strokeAfterSel.memberName(), strokeColorAfter);
         final SwingUndoDecoderRegistry.SwingDecodeResult fillAfterOnly =
                 registry.decode(resolver, fillEdit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
         assertEquals(HistoryAction.DetailLevel.PARTIAL, fillAfterOnly.detail().detailLevel());
         assertTrue(fillAfterOnly.lazyPostStatePending());
         assertTrue(fillAfterOnly.detail().changes().get(0).before().isEmpty());
         assertEquals(
-                Optional.of("Paint_Blue"),
+                Optional.of(expectedFillAfter),
                 fillAfterOnly.detail().changes().get(0).after());
         assertEquals(
                 Optional.of(SwingLegacyUiUndoDecoder.DIAGNOSTIC_OPAQUE_VALUE),
@@ -826,10 +887,6 @@ final class SwingUndoLazyPostStateDecoderTest {
         final StaticSelector colorTargetSel = resolver.verifiedSelector(
                 "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-a-u-c.slot-2.target");
         final StaticSelector idValueSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.id.value");
-        final StaticSelector redSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.red");
-        final StaticSelector greenSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.green");
-        final StaticSelector blueSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.blue");
-        final StaticSelector alphaSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.alpha");
 
         defineBeanWithFields(loader, idValueSel.ownerInternalName(), List.of(idValueSel));
         final Class<?> paramIdClass = defineSubclassBean(
@@ -842,14 +899,6 @@ final class SwingUndoLazyPostStateDecoderTest {
         final Field paramIdField = paramIdClass.getSuperclass().getField(idValueSel.memberName());
         paramIdField.set(paramId, "ParamColor1");
 
-        final Class<?> colorType = defineBeanWithMethods(
-                loader,
-                redSel.ownerInternalName(),
-                Map.of(
-                        redSel.memberName(), redSel.descriptor(),
-                        greenSel.memberName(), greenSel.descriptor(),
-                        blueSel.memberName(), blueSel.descriptor(),
-                        alphaSel.memberName(), alphaSel.descriptor()));
         final Object beforeColor = colorType.getDeclaredConstructor().newInstance();
         setField(beforeColor, redSel.memberName() + "_val", 1.0f);
         setField(beforeColor, greenSel.memberName() + "_val", 0.0f);
@@ -1398,6 +1447,177 @@ final class SwingUndoLazyPostStateDecoderTest {
                 morphTip.detail().changes().get(0).after());
     }
 
+    @Test
+    void movieAttrEditResolvesLazyPostStateWithMvAttrSummaries() throws Exception {
+        final DynamicClassLoader loader = new DynamicClassLoader();
+        final VerifiedMemberResolver resolver =
+                EditorSwingHistorySliceLoader.loadForVersion(VERSION, loader).orElseThrow();
+
+        final StaticSelector editClassSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_ATTR_EDIT_CLASS_ALIAS);
+        final StaticSelector targetSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_ATTR_EDIT_TARGET_ALIAS);
+        final StaticSelector beforeSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_ATTR_EDIT_BEFORE_ALIAS);
+        final StaticSelector afterSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_ATTR_EDIT_AFTER_ALIAS);
+        final StaticSelector idValueSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.SUMMARY_ID_VALUE_ALIAS);
+        final StaticSelector attrIdSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr.id");
+        final StaticSelector attrNameSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr.name");
+        final StaticSelector attrKeysSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr.key-frames");
+        final StaticSelector fMinSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr-f.cur-min");
+        final StaticSelector fMaxSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr-f.cur-max");
+        final StaticSelector fKeysSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr-f.key-frames");
+
+        final Class<?> baseIdType = defineBeanWithFields(loader, idValueSel.ownerInternalName(), List.of(idValueSel));
+        final String attrIdInternal = attrIdSel
+                .descriptor()
+                .substring(
+                        attrIdSel.descriptor().indexOf(')') + 2,
+                        attrIdSel.descriptor().length() - 1);
+        final Class<?> attrIdType =
+                defineSubclassBean(loader, attrIdInternal, baseIdType.getName().replace('.', '/'));
+
+        defineBeanWithMethods(
+                loader,
+                attrIdSel.ownerInternalName(),
+                Map.of(
+                        attrIdSel.memberName(),
+                        attrIdSel.descriptor(),
+                        attrNameSel.memberName(),
+                        attrNameSel.descriptor(),
+                        attrKeysSel.memberName(),
+                        attrKeysSel.descriptor()));
+
+        final Class<?> mvAttrFType = defineSubclassBeanWithMethods(
+                loader,
+                fMinSel.ownerInternalName(),
+                attrIdSel.ownerInternalName(),
+                Map.of(
+                        fMinSel.memberName(),
+                        fMinSel.descriptor(),
+                        fMaxSel.memberName(),
+                        fMaxSel.descriptor(),
+                        fKeysSel.memberName(),
+                        fKeysSel.descriptor()));
+
+        final Class<?> editClass = defineUndoEditWithFields(
+                loader, editClassSel.ownerInternalName(), "Edit Attr", List.of(targetSel, beforeSel, afterSel));
+
+        final Object beforeAttr = mvAttrFType.getDeclaredConstructor().newInstance();
+        setField(beforeAttr, attrIdSel.memberName() + "_val", newHostId(attrIdType, idValueSel.memberName(), "Attr_1"));
+        setField(beforeAttr, attrNameSel.memberName() + "_val", "Opacity");
+        setField(beforeAttr, fMinSel.memberName() + "_val", 0.0d);
+        setField(beforeAttr, fMaxSel.memberName() + "_val", 0.5d);
+        setField(beforeAttr, fKeysSel.memberName() + "_val", new int[] {0, 15});
+
+        final Object liveAttr = mvAttrFType.getDeclaredConstructor().newInstance();
+        setField(liveAttr, attrIdSel.memberName() + "_val", newHostId(attrIdType, idValueSel.memberName(), "Attr_1"));
+        setField(liveAttr, attrNameSel.memberName() + "_val", "Opacity");
+        setField(liveAttr, fMinSel.memberName() + "_val", 0.5d);
+        setField(liveAttr, fMaxSel.memberName() + "_val", 1.0d);
+        setField(liveAttr, fKeysSel.memberName() + "_val", new int[] {0, 15, 30});
+
+        final Object edit = editClass.getDeclaredConstructor().newInstance();
+        setField(edit, targetSel.memberName(), liveAttr);
+        setField(edit, beforeSel.memberName(), beforeAttr);
+        // after field remains null until first undo()
+
+        // 1) ADD_EDIT_TIP resolves live targetObj -> FULL with distinct summaries and preserved attrTarget
+        final SwingUndoDecoderRegistry.SwingDecodeResult tipResult =
+                registry.decode(resolver, edit, SwingUndoDecodeContext.ADD_EDIT_TIP);
+        assertTrue(tipResult.tier2());
+        assertEquals(HistoryAction.DetailLevel.FULL, tipResult.detail().detailLevel());
+        assertFalse(tipResult.lazyPostStatePending());
+        assertEquals(Optional.empty(), tipResult.detail().degradationCode());
+        assertEquals("MOVIE_ATTR", tipResult.detail().targets().get(0).type());
+        assertEquals(Optional.of("Attr_1"), tipResult.detail().targets().get(0).id());
+        assertEquals(Optional.of("Opacity"), tipResult.detail().targets().get(0).displayName());
+        assertEquals(
+                Optional.of("0.0..0.5 [2]"), tipResult.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of("0.5..1.0 [3]"), tipResult.detail().changes().get(0).after());
+
+        // 2) SNAPSHOT_PROJECTION pre-undo -> PARTIAL, lazyPostStatePending=true, after empty
+        final SwingUndoDecoderRegistry.SwingDecodeResult preUndoSnapshot =
+                registry.decode(resolver, edit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertTrue(preUndoSnapshot.tier2());
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, preUndoSnapshot.detail().detailLevel());
+        assertTrue(preUndoSnapshot.lazyPostStatePending());
+        assertEquals(
+                Optional.of("history.swing.movie.attr-partial"),
+                preUndoSnapshot.detail().degradationCode());
+        assertEquals(
+                Optional.of("Attr_1"), preUndoSnapshot.detail().targets().get(0).id());
+        assertEquals(
+                Optional.of("Opacity"),
+                preUndoSnapshot.detail().targets().get(0).displayName());
+        assertEquals(
+                Optional.of("0.0..0.5 [2]"),
+                preUndoSnapshot.detail().changes().get(0).before());
+        assertEquals(Optional.empty(), preUndoSnapshot.detail().changes().get(0).after());
+
+        // 3) Post-undo populates afterObj -> FULL in SNAPSHOT_PROJECTION
+        setField(edit, afterSel.memberName(), liveAttr);
+        ((UndoableEdit) edit).undo();
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult postUndoSnapshot =
+                registry.decode(resolver, edit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertTrue(postUndoSnapshot.tier2());
+        assertEquals(HistoryAction.DetailLevel.FULL, postUndoSnapshot.detail().detailLevel());
+        assertFalse(postUndoSnapshot.lazyPostStatePending());
+        assertEquals(Optional.empty(), postUndoSnapshot.detail().degradationCode());
+        assertEquals(
+                Optional.of("0.5..1.0 [3]"),
+                postUndoSnapshot.detail().changes().get(0).after());
+    }
+
+    private static Class<?> defineSubclassBeanWithMethods(
+            final DynamicClassLoader loader,
+            final String internalName,
+            final String superInternalName,
+            final Map<String, String> methods) {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, superInternalName, null);
+        for (final Map.Entry<String, String> entry : methods.entrySet()) {
+            final String methodName = entry.getKey();
+            final String desc = entry.getValue();
+            final String retDesc = desc.substring(desc.indexOf(')') + 1);
+            cw.visitField(Opcodes.ACC_PUBLIC, methodName + "_val", retDesc, null, null)
+                    .visitEnd();
+            final MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, methodName, desc, null, null);
+            mv.visitCode();
+            mv.visitVarInsn(Opcodes.ALOAD, 0);
+            mv.visitFieldInsn(Opcodes.GETFIELD, internalName, methodName + "_val", retDesc);
+            if ("I".equals(retDesc) || "Z".equals(retDesc)) {
+                mv.visitInsn(Opcodes.IRETURN);
+            } else if ("F".equals(retDesc)) {
+                mv.visitInsn(Opcodes.FRETURN);
+            } else if ("D".equals(retDesc)) {
+                mv.visitInsn(Opcodes.DRETURN);
+            } else {
+                mv.visitInsn(Opcodes.ARETURN);
+            }
+            mv.visitMaxs(0, 0);
+            mv.visitEnd();
+        }
+        final MethodVisitor ctor = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        ctor.visitCode();
+        ctor.visitVarInsn(Opcodes.ALOAD, 0);
+        ctor.visitMethodInsn(Opcodes.INVOKESPECIAL, superInternalName, "<init>", "()V", false);
+        ctor.visitInsn(Opcodes.RETURN);
+        ctor.visitMaxs(0, 0);
+        ctor.visitEnd();
+        cw.visitEnd();
+        return loader.define(internalName.replace('/', '.'), cw.toByteArray());
+    }
+
     private static Object newHostId(final Class<?> idType, final String fieldName, final String value)
             throws Exception {
         final Object instance = idType.getDeclaredConstructor().newInstance();
@@ -1635,6 +1855,131 @@ final class SwingUndoLazyPostStateDecoderTest {
 
         cw.visitEnd();
         return loader.define(internalName.replace('/', '.'), cw.toByteArray());
+    }
+
+    @Test
+    void pointShapeFillDualSlotLiveReadbackHandlesStrokeOnlyChangesAndFailClosedDegradation() throws Exception {
+        final DynamicClassLoader loader = new DynamicClassLoader();
+        final VerifiedMemberResolver resolver =
+                EditorSwingHistorySliceLoader.loadForVersion("5.3.05", loader).orElseThrow();
+        final SwingUndoDecoderRegistry registry = new SwingUndoDecoderRegistry();
+
+        final StaticSelector fillClassSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-b.class");
+        final StaticSelector fillTargetSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-b.slot-0.target");
+        final StaticSelector fillBeforeSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-b.slot-1.before");
+        final StaticSelector fillAfterSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-b.slot-2.after");
+        final StaticSelector strokeBeforeSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-b.slot-3.before");
+        final StaticSelector strokeAfterSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-b.slot-4.after");
+        final StaticSelector getPaintSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.LEGACY_UI_POINT_SHAPE_FILL_GET_PAINT_ALIAS);
+        final StaticSelector getStrokeColorSel = resolver.verifiedSelector(
+                EditorSwingHistorySliceLoader.LEGACY_UI_POINT_SHAPE_FILL_GET_STROKE_COLOR_ALIAS);
+        final StaticSelector iColorGetColorSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.i-color.get-color");
+        final StaticSelector redSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.red");
+        final StaticSelector greenSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.green");
+        final StaticSelector blueSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.blue");
+        final StaticSelector alphaSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.alpha");
+
+        defineBeanWithFields(loader, "jp/noids/framework/range/b", List.of());
+        final Class<?> colorType = defineBeanWithMethods(
+                loader,
+                redSel.ownerInternalName(),
+                Map.of(
+                        redSel.memberName(), redSel.descriptor(),
+                        greenSel.memberName(), greenSel.descriptor(),
+                        blueSel.memberName(), blueSel.descriptor(),
+                        alphaSel.memberName(), alphaSel.descriptor()));
+        final Class<?> iColorType = defineBeanWithMethods(
+                loader,
+                iColorGetColorSel.ownerInternalName(),
+                Map.of(iColorGetColorSel.memberName(), iColorGetColorSel.descriptor()));
+
+        final Object strokeLdBefore = colorType.getDeclaredConstructor().newInstance();
+        setField(strokeLdBefore, redSel.memberName() + "_val", 1.0f);
+        setField(strokeLdBefore, greenSel.memberName() + "_val", 0.0f);
+        setField(strokeLdBefore, blueSel.memberName() + "_val", 0.0f);
+        setField(strokeLdBefore, alphaSel.memberName() + "_val", 1.0f);
+        final Object strokeBefore = iColorType.getDeclaredConstructor().newInstance();
+        setField(strokeBefore, iColorGetColorSel.memberName() + "_val", strokeLdBefore);
+
+        final Object strokeLdAfter = colorType.getDeclaredConstructor().newInstance();
+        setField(strokeLdAfter, redSel.memberName() + "_val", 0.0f);
+        setField(strokeLdAfter, greenSel.memberName() + "_val", 1.0f);
+        setField(strokeLdAfter, blueSel.memberName() + "_val", 0.0f);
+        setField(strokeLdAfter, alphaSel.memberName() + "_val", 1.0f);
+        final Object strokeAfter = iColorType.getDeclaredConstructor().newInstance();
+        setField(strokeAfter, iColorGetColorSel.memberName() + "_val", strokeLdAfter);
+
+        final Object unsummarizableStroke = iColorType.getDeclaredConstructor().newInstance();
+        setField(unsummarizableStroke, iColorGetColorSel.memberName() + "_val", null);
+
+        final Class<?> paintType = defineCharSequenceBean(
+                loader,
+                fillBeforeSel
+                        .descriptor()
+                        .substring(1, fillBeforeSel.descriptor().length() - 1));
+        final Object samePaint = paintType.getConstructor(String.class).newInstance("Paint_Same");
+
+        final Class<?> fillTargetType = defineBeanWithMethods(
+                loader,
+                getPaintSel.ownerInternalName(),
+                Map.of(
+                        getPaintSel.memberName(), getPaintSel.descriptor(),
+                        getStrokeColorSel.memberName(), getStrokeColorSel.descriptor()));
+        final Object fillTarget = fillTargetType.getDeclaredConstructor().newInstance();
+        setField(fillTarget, getPaintSel.memberName() + "_val", samePaint);
+        setField(fillTarget, getStrokeColorSel.memberName() + "_val", strokeAfter);
+
+        final Class<?> fillEditClass = defineUndoEditWithFields(
+                loader,
+                fillClassSel.ownerInternalName(),
+                "Stroke Color Only",
+                List.of(fillTargetSel, fillBeforeSel, fillAfterSel, strokeBeforeSel, strokeAfterSel));
+        final Object fillEdit = fillEditClass.getDeclaredConstructor().newInstance();
+        setField(fillEdit, fillTargetSel.memberName(), fillTarget);
+        setField(fillEdit, fillBeforeSel.memberName(), samePaint);
+        setField(fillEdit, strokeBeforeSel.memberName(), strokeBefore);
+
+        // 1) Stroke-color-only edit at ADD_EDIT_TIP preserves full [paint, strokeColor] diff
+        final SwingUndoDecoderRegistry.SwingDecodeResult strokeOnlyTip =
+                registry.decode(resolver, fillEdit, SwingUndoDecodeContext.ADD_EDIT_TIP);
+        assertEquals(HistoryAction.DetailLevel.FULL, strokeOnlyTip.detail().detailLevel());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("SUMMARY_LIST", "Paint_Same", "rgba(1.0,0.0,0.0,1.0)")),
+                strokeOnlyTip.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("SUMMARY_LIST", "Paint_Same", "rgba(0.0,1.0,0.0,1.0)")),
+                strokeOnlyTip.detail().changes().get(0).after());
+        assertTrue(strokeOnlyTip.detail().degradationCode().isEmpty());
+
+        // 2) Unsummarizable live stroke color (IColor.getColor(null) == null) degrades fail-closed to PARTIAL
+        setField(fillTarget, getStrokeColorSel.memberName() + "_val", unsummarizableStroke);
+        final SwingUndoDecoderRegistry.SwingDecodeResult opaqueStrokeTip =
+                registry.decode(resolver, fillEdit, SwingUndoDecodeContext.ADD_EDIT_TIP);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, opaqueStrokeTip.detail().detailLevel());
+        assertTrue(opaqueStrokeTip.lazyPostStatePending());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("SUMMARY_LIST", "Paint_Same", "rgba(1.0,0.0,0.0,1.0)")),
+                opaqueStrokeTip.detail().changes().get(0).before());
+        assertTrue(opaqueStrokeTip.detail().changes().get(0).after().isEmpty());
+        assertEquals(
+                Optional.of(SwingLegacyUiUndoDecoder.DIAGNOSTIC_OPAQUE_VALUE),
+                opaqueStrokeTip.detail().degradationCode());
+
+        // 3) Null live stroke color (getStrokeColor() == null) degrades fail-closed to PARTIAL
+        setField(fillTarget, getStrokeColorSel.memberName() + "_val", null);
+        final SwingUndoDecoderRegistry.SwingDecodeResult nullStrokeTip =
+                registry.decode(resolver, fillEdit, SwingUndoDecodeContext.ADD_EDIT_TIP);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, nullStrokeTip.detail().detailLevel());
+        assertTrue(nullStrokeTip.lazyPostStatePending());
+        assertTrue(nullStrokeTip.detail().changes().get(0).after().isEmpty());
     }
 
     private static Class<?> defineColorSubclass(final DynamicClassLoader loader, final String internalName) {

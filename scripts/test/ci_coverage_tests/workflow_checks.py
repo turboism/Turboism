@@ -1,4 +1,4 @@
-"""Workflow, release-gate, channel-topology, and ruleset checks."""
+"""Workflow, release-gate, and channel-topology checks."""
 
 from __future__ import annotations
 
@@ -638,11 +638,10 @@ def check_host_table_jar_verification_gate(
     for token in (
         "github.repository == 'turboism/Turboism'",
         "github.event_name == 'push'",
-        "github.event_name == 'merge_group'",
     ):
         assert token in ci_if, f"ci.yml {name} condition lost {token}"
-    assert "pull_request" not in ci_if, (
-        "ci.yml host-table-jar-verification must stay off pull requests to preserve runner capacity"
+    assert "pull_request" not in ci_if and "merge_group" not in ci_if, (
+        "ci.yml host-table-jar-verification must stay off pull requests and merge_group to preserve tw-ci capacity"
     )
     assert ci_job.get("uses") == reusable_ref and ci_job.get("secrets") == "inherit"
     ci_with = ci_job.get("with") or {}

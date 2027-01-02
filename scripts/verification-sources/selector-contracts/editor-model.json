@@ -886,7 +886,7 @@
       "type": "Set<String>",
       "visibility": "private",
       "javadoc": "Members that attach the new deformer under a part or another deformer, covering both {@code DeformerAttachMode} values.",
-      "values": [ "cubism.editor-model.part-source.handler", "cubism.editor-model.part-handler.class", "cubism.editor-model.part-handler.add-part-child", "cubism.editor-model.part-source.add-child", "cubism.editor-model.part-source.class", "cubism.editor-model.part-source.id", "cubism.editor-model.part-id.value", "cubism.editor-model.model-source.parts", "cubism.editor-model.model.parts", "cubism.editor-model.part.class", "cubism.editor-model.part.source", "cubism.editor-model.parameter-controllable-handler.change-target-deformer", "cubism.editor-model.parameter-controllable-handler.change-target-deformer-guid", "cubism.editor-model.parameter-controllable-source.set-target-deformer-guid", "cubism.editor-model.parameter-controllable-source.target-deformer-source", "cubism.editor-model.parameter-controllable-source.handler", "cubism.editor-model.parameter-controllable-handler.class", "cubism.editor-model.parameter-controllable-handler.create-undo-for-all-edit", "cubism.editor-model.model-source.all-deformers", "cubism.editor-model.model.all-deformers", "cubism.editor-model.deformer.source" ]
+      "values": [ "cubism.editor-model.part-source.handler", "cubism.editor-model.part-handler.class", "cubism.editor-model.part-handler.add-part-child", "cubism.editor-model.part-source.add-child", "cubism.editor-model.part-source.class", "cubism.editor-model.part-source.id", "cubism.editor-model.part-source.parent", "cubism.editor-model.part-source.children", "cubism.editor-model.part-id.value", "cubism.editor-model.model-source.root-part", "cubism.editor-model.model-source.parts", "cubism.editor-model.model.parts", "cubism.editor-model.part.class", "cubism.editor-model.part.source", "cubism.editor-model.parameter-controllable-handler.change-target-deformer", "cubism.editor-model.parameter-controllable-handler.change-target-deformer-guid", "cubism.editor-model.parameter-controllable-source.set-target-deformer-guid", "cubism.editor-model.parameter-controllable-source.target-deformer-source", "cubism.editor-model.parameter-controllable-source.handler", "cubism.editor-model.parameter-controllable-handler.class", "cubism.editor-model.parameter-controllable-handler.create-undo-for-all-edit", "cubism.editor-model.model-source.all-deformers", "cubism.editor-model.model.all-deformers", "cubism.editor-model.deformer.source" ]
     }, {
       "name": "DEFORMER_EDIT_BASE_ALIASES",
       "type": "Set<String>",
@@ -918,7 +918,7 @@
     }, {
       "name": "ADD_WARP_DEFORMER_REQUIRED_ALIASES",
       "type": "Set<String>",
-      "javadoc": "{@code AddWarpDeformer}: warp-source creation plus attachment and lattice setup. The {@code BezierDiv}, {@code ConsiderChildKeyforms}, and {@code SnapCenter} fields have no verified member and stay rejected until host validation lands.",
+      "javadoc": "{@code AddWarpDeformer}: warp-source creation plus attachment, default Level-2/Level-3 Bezier extensions, optional {@code BezierDiv} overrides, and target-bounds lattice setup. The {@code ConsiderChildKeyforms} and {@code SnapCenter} fields have no verified member and stay rejected until host validation lands.",
       "union": [ {
         "ref": "EditorEditSessionSelectorContract.EDIT_SESSION_WRITE_ENVELOPE_ALIASES"
       }, {
@@ -926,7 +926,7 @@
       }, {
         "ref": "DEFORMER_ATTACH_ALIASES"
       }, {
-        "values": [ "cubism.editor-model.warp-source.create", "cubism.editor-model.warp-source.class", "cubism.editor-model.warp-source.keyforms", "cubism.editor-model.warp.class", "cubism.editor-model.warp-form.create", "cubism.editor-model.warp-form.set-positions", "cubism.editor-model.warp-source.set-col", "cubism.editor-model.warp-source.set-row", "cubism.editor-model.warp-source.set-quad-transform", "cubism.editor-model.parameter-controllable-source.extensions", "cubism.editor-model.warp-bezier-extension.class", "cubism.editor-model.warp-bezier-extension.edit-level", "cubism.editor-model.warp-bezier-extension.set-bezier-col", "cubism.editor-model.warp-bezier-extension.set-bezier-row", "cubism.editor-model.parameter-controllable-source.id" ]
+        "values": [ "cubism.editor-model.warp-source.create", "cubism.editor-model.warp-source.class", "cubism.editor-model.warp-source.keyforms", "cubism.editor-model.warp.class", "cubism.editor-model.warp-form.create", "cubism.editor-model.warp-form.positions", "cubism.editor-model.warp-form.set-positions", "cubism.editor-model.warp-source.set-col", "cubism.editor-model.warp-source.set-row", "cubism.editor-model.warp-source.set-quad-transform", "cubism.editor-model.parameter-controllable-source.add-extension", "cubism.editor-model.parameter-controllable-source.extensions", "cubism.editor-model.warp-bezier-extension.class", "cubism.editor-model.warp-bezier-extension.create", "cubism.editor-model.warp-bezier-extension.edit-level", "cubism.editor-model.warp-bezier-extension.set-bezier-col", "cubism.editor-model.warp-bezier-extension.set-bezier-row", "cubism.editor-model.art-mesh-source.class", "cubism.editor-model.art-mesh-source.positions", "cubism.editor-model.model.all-art-meshes", "cubism.editor-model.art-mesh.source", "cubism.editor-model.art-mesh.current-keyform", "cubism.editor-model.art-mesh-form.positions", "cubism.editor-model.deformer.current-keyform", "cubism.editor-model.rotation-source.class", "cubism.editor-model.rotation-form.origin-x", "cubism.editor-model.rotation-form.origin-y", "cubism.editor-model.parameter-controllable-source.id" ]
       } ]
     }, {
       "name": "EDIT_ROTATION_DEFORMER_REQUIRED_ALIASES",
@@ -4449,6 +4449,25 @@
       "type": "Set<String>",
       "javadoc": "Narrow exact-host candidate contract for creating one empty root Parameter folder.",
       "values": [ "cubism.editor-model.app-controller.instance", "cubism.editor-model.app-controller.current-document", "cubism.editor-model.app-controller.complete-pack", "cubism.editor-model.modeling-document.model-source", "cubism.editor-model.modeling-document.edit-mode", "cubism.editor-model.modeling-document.mark-dirty", "cubism.editor-model.edit-mode.begin", "cubism.editor-model.edit-mode.end", "cubism.editor-model.undo.add", "cubism.editor-model.undo.add-listener", "cubism.editor-model.undo-listener.class", "cubism.editor-model.model-source.update-instances", "cubism.editor-model.complete-pack.update-parameter", "cubism.editor-model.complete-pack.repaint-canvas", "cubism.editor-model.model-source.handler", "cubism.editor-model.model-source.root-parameter-group", "cubism.editor-model.model-handler.class", "cubism.editor-model.model-handler.create-free-id-default", "cubism.editor-model.parameter-group.class", "cubism.editor-model.parameter-group.create", "cubism.editor-model.parameter-group-guid.create", "cubism.editor-model.parameter-group-id.create", "cubism.editor-model.parameter-group.handler", "cubism.editor-model.parameter-group.set-folder-opened", "cubism.editor-model.parameter-group.children", "cubism.editor-model.parameter-group-handler.class", "cubism.editor-model.parameter-group-handler.add-group-child", "cubism.editor-model.id.value" ]
+    } ]
+  }, {
+    "className": "EditorParameterTransientPreviewSelectorContract",
+    "javadoc": "Exact feature-owned selector contract for undo-free, non-dirtying batch transient parameter evaluation and viewport repaint.",
+    "constants": [ {
+      "name": "ADAPTER_SLICE_ID",
+      "type": "String",
+      "javadoc": "Adapter slice identifier for this verification contract.",
+      "value": "adapter.editor-model.readwrite"
+    }, {
+      "name": "CAPABILITY_ID",
+      "type": "String",
+      "javadoc": "Capability identifier governed by this verification contract.",
+      "value": "cubism.editor-model.write"
+    }, {
+      "name": "REQUIRED_ALIASES",
+      "type": "Set<String>",
+      "javadoc": "Selector aliases required by this verification contract.",
+      "values": [ "cubism.editor-model.app-controller.instance", "cubism.editor-model.app-controller.current-document", "cubism.editor-model.app-controller.complete-pack", "cubism.editor-model.app-controller.main-frame", "cubism.editor-model.modeling-document.class", "cubism.editor-model.modeling-document.model-source", "cubism.editor-model.model-source.class", "cubism.editor-model.model-source.current-instance", "cubism.editor-model.model-source.guid", "cubism.editor-model.model-source.update-instances", "cubism.editor-model.guid.class", "cubism.editor-model.guid.value", "cubism.editor-model.model.class", "cubism.editor-model.model.parameter-set", "cubism.editor-model.parameter-set.class", "cubism.editor-model.parameter-set.parameters", "cubism.editor-model.parameter.class", "cubism.editor-model.parameter.id", "cubism.editor-model.parameter.value", "cubism.editor-model.parameter.source", "cubism.editor-model.parameter-source.class", "cubism.editor-model.parameter-source.minimum", "cubism.editor-model.parameter-source.maximum", "cubism.editor-model.id.class", "cubism.editor-model.id.value", "cubism.editor-model.main-frame.parameter-palette", "cubism.editor-model.parameter-palette.view", "cubism.editor-model.parameter-palette-view.operation", "cubism.editor-model.parameter-operation.set-value", "cubism.editor-model.complete-pack.update-parameter", "cubism.editor-model.complete-pack.repaint-canvas" ]
     } ]
   }, {
     "className": "EditorParameterValueWriteSelectorContract",

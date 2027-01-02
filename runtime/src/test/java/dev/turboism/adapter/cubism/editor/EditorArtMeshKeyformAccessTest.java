@@ -477,6 +477,35 @@ public class EditorArtMeshKeyformAccessTest {
         assertEquals(999, fixture.source.positions[0]);
     }
 
+    @Test
+    void batchKeyformWritesEmitRegisteredVocabularyProperties() {
+        final var fixture = new Fixture();
+        final var vocabulary = dev.turboism.sdk.cubism.history.HistoryVocabulary.standard();
+        final var before = fixture.read();
+        fixture.writeBatch(
+                before,
+                List.of(new dev.turboism.sdk.cubism.model.ArtMeshKeyformPositions(tuple(1, 1), "f8", POSITIONS)));
+        assertEquals(List.of("keyformPositionsBatch"), fixture.properties);
+        assertTrue(vocabulary.properties().containsKey("keyformPositionsBatch"));
+
+        final var afterPositions = fixture.read();
+        EditorArtMeshKeyformAccess.writeOrders(
+                fixture.resolver,
+                ID,
+                () -> fixture.currentSource,
+                fixture.currentModelSource,
+                afterPositions,
+                List.of(new dev.turboism.sdk.cubism.model.ArtMeshKeyformDrawOrder(tuple(1, 1), "f8", 650)),
+                fixture.requireTransaction,
+                (form, property, label, mutation, applied, compensation, restored) -> {
+                    fixture.writes.incrementAndGet();
+                    fixture.properties.add(property);
+                    mutation.run();
+                });
+        assertEquals(List.of("keyformPositionsBatch", "keyformDrawOrdersBatch"), fixture.properties);
+        assertTrue(vocabulary.properties().containsKey("keyformDrawOrdersBatch"));
+    }
+
     private static List<Coordinate> tuple(final float x, final float y) {
         return List.of(new Coordinate("x", x), new Coordinate("y", y));
     }

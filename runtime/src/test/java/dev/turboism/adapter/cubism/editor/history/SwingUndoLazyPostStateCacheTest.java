@@ -2,19 +2,26 @@ package dev.turboism.adapter.cubism.editor.history;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.editor.EditorTestFixtures;
+import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecoderRegistry;
 import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderRegistry;
 import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderRegistry.SwingUndoDecodeContext;
+import dev.turboism.adapter.cubism.editor.history.decoder.TestKotlinMutableProperty;
 import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
 import dev.turboism.mapping.verification.StaticSelector;
+import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEditContext;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryGroup;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
+import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
 import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.lang.reflect.Field;
@@ -23,10 +30,13 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import javax.swing.undo.AbstractUndoableEdit;
 import javax.swing.undo.CompoundEdit;
+import javax.swing.undo.UndoManager;
 import javax.swing.undo.UndoableEdit;
+import kotlin.reflect.KMutableProperty1;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -1527,6 +1537,116 @@ final class SwingUndoLazyPostStateCacheTest {
                 grownStored.detail().group().orElseThrow().children().get(0).detailLevel());
     }
 
+    @Test
+    void swingSnapshotInvalidatesCachedPartialOnUndoTransitionAndUpgradesToFullWithoutStackPointerChange()
+            throws Exception {
+        final DynamicClassLoader loader = new DynamicClassLoader();
+        final VerifiedMemberResolver resolver =
+                EditorSwingHistorySliceLoader.loadForVersion(VERSION, loader).orElseThrow();
+        final SwingUndoDecoderRegistry registry = new SwingUndoDecoderRegistry();
+
+        final StaticSelector colorClassSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-a-u-c.class");
+        final StaticSelector colorAfterSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-a-u-c.slot-0.after");
+        final StaticSelector colorBeforeSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-a-u-c.slot-1.before");
+        final StaticSelector colorTargetSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-a-u-c.slot-2.target");
+        final StaticSelector idValueSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.id.value");
+        final StaticSelector redSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.red");
+        final StaticSelector greenSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.green");
+        final StaticSelector blueSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.blue");
+        final StaticSelector alphaSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.alpha");
+
+        defineBeanWithFields(loader, idValueSel.ownerInternalName(), List.of(idValueSel));
+        final Class<?> paramIdClass = defineSubclassBean(
+                loader,
+                colorTargetSel
+                        .descriptor()
+                        .substring(1, colorTargetSel.descriptor().length() - 1),
+                idValueSel.ownerInternalName());
+        final Object paramId = paramIdClass.getDeclaredConstructor().newInstance();
+        paramIdClass.getSuperclass().getField(idValueSel.memberName()).set(paramId, "ParamEpochUpgrade");
+
+        final Class<?> colorType = defineBeanWithMethods(
+                loader,
+                redSel.ownerInternalName(),
+                Map.of(
+                        redSel.memberName(), redSel.descriptor(),
+                        greenSel.memberName(), greenSel.descriptor(),
+                        blueSel.memberName(), blueSel.descriptor(),
+                        alphaSel.memberName(), alphaSel.descriptor()));
+        final Object beforeColor = colorType.getDeclaredConstructor().newInstance();
+        setField(beforeColor, redSel.memberName() + "_val", 1.0f);
+        setField(beforeColor, greenSel.memberName() + "_val", 0.25f);
+        setField(beforeColor, blueSel.memberName() + "_val", 0.0f);
+        setField(beforeColor, alphaSel.memberName() + "_val", 1.0f);
+        final Object afterColor = colorType.getDeclaredConstructor().newInstance();
+        setField(afterColor, redSel.memberName() + "_val", 0.0f);
+        setField(afterColor, greenSel.memberName() + "_val", 0.5f);
+        setField(afterColor, blueSel.memberName() + "_val", 1.0f);
+        setField(afterColor, alphaSel.memberName() + "_val", 1.0f);
+
+        final Class<?> colorEditClass = defineUndoEditWithFields(
+                loader,
+                colorClassSel.ownerInternalName(),
+                "Legacy Color Edit",
+                List.of(colorAfterSel, colorBeforeSel, colorTargetSel));
+
+        final Object edit = colorEditClass.getDeclaredConstructor().newInstance();
+        final UndoableEdit undoable = (UndoableEdit) edit;
+        setField(edit, colorTargetSel.memberName(), paramId);
+        setField(edit, colorBeforeSel.memberName(), beforeColor);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult beforeOnly =
+                registry.decode(resolver, edit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, beforeOnly.detail().detailLevel());
+        assertTrue(beforeOnly.lazyPostStatePending());
+        EditorHistoryMetadataRegistry.registerObservedSwing(edit, beforeOnly);
+
+        final UndoManager manager = new UndoManager();
+        manager.addEdit(undoable);
+
+        final EditorHistorySnapshotProvider provider = new EditorHistorySnapshotProvider(Optional::empty, () -> 51L);
+        provider.recordShadowSwingAddEdit(manager, undoable);
+
+        final HistorySnapshot initial = provider.swingSnapshot(manager, resolver);
+        assertEquals(HistorySnapshot.Availability.AVAILABLE, initial.availability());
+        assertEquals(1L, provider.swingProjectCount());
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, initial.entries().get(0).detailLevel());
+
+        // Stable metadataEpoch hits clean cache
+        final HistorySnapshot cachedHit = provider.swingSnapshot(manager, resolver);
+        assertSame(initial, cachedHit);
+        assertEquals(1L, provider.swingProjectCount());
+
+        // Populate lazy after-state and bump metadataEpoch via recordSwingUndoTransition() without moving stack cursor
+        setField(edit, colorBeforeSel.memberName(), null);
+        setField(edit, colorAfterSel.memberName(), afterColor);
+        EditorHistoryMetadataRegistry.recordSwingUndoTransition();
+
+        final HistorySnapshot upgraded = provider.swingSnapshot(manager, resolver);
+        assertEquals(2L, provider.swingProjectCount());
+        assertEquals(initial.revision() + 1, upgraded.revision());
+        assertEquals(HistoryAction.DetailLevel.FULL, upgraded.entries().get(0).detailLevel());
+        assertEquals(
+                Optional.of("rgba(1.0,0.25,0.0,1.0)"),
+                upgraded.entries().get(0).detail().changes().get(0).before());
+        assertEquals(
+                Optional.of("rgba(0.0,0.5,1.0,1.0)"),
+                upgraded.entries().get(0).detail().changes().get(0).after());
+
+        // Next read re-syncs metadataEpoch bumped by cacheSwingDecode during upgrade without advancing revision,
+        // and the following read hits the clean cache in O(1)
+        final HistorySnapshot synced = provider.swingSnapshot(manager, resolver);
+        assertSame(upgraded, synced);
+        final long countAfterSync = provider.swingProjectCount();
+        final HistorySnapshot cleanHitAfterUpgrade = provider.swingSnapshot(manager, resolver);
+        assertSame(upgraded, cleanHitAfterUpgrade);
+        assertEquals(countAfterSync, provider.swingProjectCount());
+    }
+
     private static HistoryEntryDetail hoistedSingleChildDetail(final HistoryEntryDetail child) {
         final HistoryGroup group = new HistoryGroup(Optional.empty(), 1, List.of(child), false);
         return new HistoryEntryDetail(
@@ -1561,5 +1681,438 @@ final class SwingUndoLazyPostStateCacheTest {
                 List.of(),
                 Optional.empty(),
                 Optional.of(degradationCode));
+    }
+
+    @Test
+    void swingObservedUsableInvalidatesWhenDetailContainsPendingPostStateEvenIfFlagFalse() {
+        final AbstractUndoableEdit leafEdit = new AbstractUndoableEdit();
+        final HistoryEntryDetail pendingLeaf = partialDetail("history.detail.post-state-unavailable");
+        // Construct with 5-arg constructor (lazyPostStatePending == false) to test the fallback check
+        final SwingUndoDecoderRegistry.SwingDecodeResult cachedLeaf =
+                new SwingUndoDecoderRegistry.SwingDecodeResult("SWING.BRIDGE", true, "SWING.BRIDGE", pendingLeaf, true);
+        assertFalse(cachedLeaf.lazyPostStatePending());
+
+        EditorHistoryMetadataRegistry.cacheSwingDecode(leafEdit, cachedLeaf);
+        assertTrue(
+                EditorHistorySnapshotSupport.swingObservedUsable(null, leafEdit, cachedLeaf, false, false),
+                "pending detail should stay usable before undo/redo transition");
+        assertFalse(
+                EditorHistorySnapshotSupport.swingObservedUsable(null, leafEdit, cachedLeaf, false, true),
+                "pending detail must invalidate after undo generation bump even when lazyPostStatePending is false");
+
+        // Capability flip without generation bump must also invalidate
+        leafEdit.undo();
+        assertFalse(
+                EditorHistorySnapshotSupport.swingObservedUsable(null, leafEdit, cachedLeaf, false, false),
+                "pending detail must invalidate when UndoableEdit capabilities flip");
+
+        // Nested HistoryGroup containing a pending leaf must also trigger fallback invalidation
+        final AbstractUndoableEdit groupedEdit = new AbstractUndoableEdit();
+        final HistoryEntryDetail nestedPendingGroup =
+                compoundDetail(List.of(pendingLeaf), false, "history.swing.compound-partial");
+        final SwingUndoDecoderRegistry.SwingDecodeResult cachedGroup = new SwingUndoDecoderRegistry.SwingDecodeResult(
+                "SWING.COMPOUND", true, "SWING.COMPOUND", nestedPendingGroup, true);
+        assertFalse(cachedGroup.lazyPostStatePending());
+        EditorHistoryMetadataRegistry.cacheSwingDecode(groupedEdit, cachedGroup);
+        assertTrue(EditorHistorySnapshotSupport.swingObservedUsable(null, groupedEdit, cachedGroup, true, false));
+        assertFalse(EditorHistorySnapshotSupport.swingObservedUsable(null, groupedEdit, cachedGroup, true, true));
+    }
+
+    @Test
+    void nativeBridgeLazyPostStateRefreshesAfterUndoAndUpgradesToFull() throws Exception {
+        final VerifiedMemberResolver swingResolver = TestVerifiedResolvers.create(
+                VERSION,
+                EditorSwingHistorySliceLoader.ADAPTER_SLICE_ID,
+                Set.of(EditorSwingHistorySliceLoader.CAPABILITY_SWING_SEMANTIC_READ),
+                Map.of(EditorSwingHistorySliceLoader.CAPABILITY_SWING_SEMANTIC_READ, List.of()),
+                List.of(
+                        StaticSelector.classSelector(
+                                EditorSwingHistorySliceLoader.NATIVE_BRIDGE_CLASS_ALIAS,
+                                EditorTestFixtures.internal(BridgeWrapperEdit.class)),
+                        StaticSelector.field(
+                                EditorSwingHistorySliceLoader.NATIVE_BRIDGE_WRAPPED_FIELD_ALIAS,
+                                EditorTestFixtures.internal(BridgeWrapperEdit.class),
+                                "a",
+                                "L" + EditorTestFixtures.internal(BridgeAcUndoable.class) + ";",
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.classSelector(
+                                EditorSwingHistorySliceLoader.COMPOUND_EDIT_CLASS_ALIAS,
+                                EditorTestFixtures.internal(BridgeCompoundEdit.class)),
+                        StaticSelector.field(
+                                EditorSwingHistorySliceLoader.COMPOUND_EDIT_EDITS_FIELD_ALIAS,
+                                EditorTestFixtures.internal(BridgeCompoundEdit.class),
+                                "children",
+                                "Ljava/util/List;",
+                                StaticSelector.ACCESS_PUBLIC)),
+                SwingUndoLazyPostStateCacheTest.class.getClassLoader());
+
+        final VerifiedMemberResolver nativeResolver = TestVerifiedResolvers.create(
+                VERSION,
+                EditorHistorySemanticSelectorContract.ADAPTER_SLICE_ID,
+                Set.of(EditorHistorySemanticSelectorContract.CAPABILITY_ID),
+                Map.of(EditorHistorySemanticSelectorContract.CAPABILITY_ID, List.of()),
+                List.of(
+                        StaticSelector.classSelector(
+                                "cubism.editor-history.semantic.property.class",
+                                EditorTestFixtures.internal(BridgePropertyUndo.class)),
+                        EditorTestFixtures.method(
+                                "cubism.editor-history.semantic.property.name",
+                                BridgePropertyUndo.class,
+                                "getName",
+                                "()Ljava/lang/String;"),
+                        EditorTestFixtures.method(
+                                "cubism.editor-history.semantic.property.object",
+                                BridgePropertyUndo.class,
+                                "getObj",
+                                "()Ljava/lang/Object;"),
+                        EditorTestFixtures.method(
+                                "cubism.editor-history.semantic.property.property",
+                                BridgePropertyUndo.class,
+                                "getProperty",
+                                "()Lkotlin/reflect/KMutableProperty1;"),
+                        EditorTestFixtures.method(
+                                "cubism.editor-history.semantic.property.can-redo",
+                                BridgePropertyUndo.class,
+                                "getCanRedo",
+                                "()Z"),
+                        EditorTestFixtures.method(
+                                "cubism.editor-history.semantic.property.previous",
+                                BridgePropertyUndo.class,
+                                "getPrevValue",
+                                "()Ljava/lang/Object;"),
+                        EditorTestFixtures.method(
+                                "cubism.editor-history.semantic.property.post",
+                                BridgePropertyUndo.class,
+                                "getPostValue",
+                                "()Ljava/lang/Object;"),
+                        StaticSelector.classSelector(
+                                "cubism.editor-model.parameter-source.class",
+                                EditorTestFixtures.internal(BridgeParamSource.class)),
+                        EditorTestFixtures.method(
+                                "cubism.editor-model.parameter-source.id",
+                                BridgeParamSource.class,
+                                "getId",
+                                EditorTestFixtures.desc(BridgeHostId.class)),
+                        EditorTestFixtures.method(
+                                "cubism.editor-model.parameter-source.name",
+                                BridgeParamSource.class,
+                                "getName",
+                                "()Ljava/lang/String;"),
+                        EditorTestFixtures.method(
+                                "cubism.editor-model.id.value",
+                                BridgeHostId.class,
+                                "getValue",
+                                "()Ljava/lang/String;")),
+                SwingUndoLazyPostStateCacheTest.class.getClassLoader());
+
+        try (NativeHistoryDecoderRegistry nativeDecoders = new NativeHistoryDecoderRegistry();
+                SwingUndoDecoderRegistry swingDecoders =
+                        new SwingUndoDecoderRegistry(nativeDecoders, () -> Optional.of(nativeResolver))) {
+            final BridgeParamSource param = new BridgeParamSource(new BridgeHostId("ParamEyeL"), "AfterName");
+            final KMutableProperty1<BridgeParamSource, String> nameProp =
+                    new TestKotlinMutableProperty<>("name", BridgeParamSource::getName);
+            final BridgePropertyUndo nativeUndo = new BridgePropertyUndo("Rename", param, nameProp, "BeforeName");
+            final BridgeWrapperEdit bridgeEdit = new BridgeWrapperEdit(nativeUndo);
+            final AtomicLong decodeCount = new AtomicLong();
+
+            // 1) Initial SNAPSHOT_PROJECTION caches PARTIAL(post-state-unavailable, lazyPostStatePending=true)
+            final SwingUndoDecoderRegistry.SwingDecodeResult first = EditorHistorySnapshotSupport.resolveSwingDecode(
+                    swingResolver,
+                    swingDecoders,
+                    decodeCount,
+                    bridgeEdit,
+                    EditorHistoryMetadataRegistry.metadata(bridgeEdit),
+                    false);
+            assertEquals(1L, decodeCount.get());
+            assertEquals(HistoryAction.DetailLevel.PARTIAL, first.detail().detailLevel());
+            assertEquals(
+                    Optional.of("history.detail.post-state-unavailable"),
+                    first.detail().degradationCode());
+            assertTrue(first.lazyPostStatePending());
+
+            // 2) Repeated projection before undo reuses cache without re-decoding
+            final SwingUndoDecoderRegistry.SwingDecodeResult cached = EditorHistorySnapshotSupport.resolveSwingDecode(
+                    swingResolver,
+                    swingDecoders,
+                    decodeCount,
+                    bridgeEdit,
+                    EditorHistoryMetadataRegistry.metadata(bridgeEdit),
+                    false);
+            assertEquals(1L, decodeCount.get());
+            assertEquals(first, cached);
+
+            // 3) Host undo() populates postValue, flips canUndo/canRedo, and bumps SWING_UNDO_GENERATION
+            bridgeEdit.undo();
+            EditorHistoryMetadataRegistry.recordSwingUndoTransition();
+            final SwingUndoDecoderRegistry.SwingDecodeResult upgraded = EditorHistorySnapshotSupport.resolveSwingDecode(
+                    swingResolver,
+                    swingDecoders,
+                    decodeCount,
+                    bridgeEdit,
+                    EditorHistoryMetadataRegistry.metadata(bridgeEdit),
+                    false);
+            assertEquals(2L, decodeCount.get());
+            assertEquals(HistoryAction.DetailLevel.FULL, upgraded.detail().detailLevel());
+            assertFalse(upgraded.lazyPostStatePending());
+            assertTrue(upgraded.detail().degradationCode().isEmpty());
+            assertEquals(
+                    Optional.of("BeforeName"),
+                    upgraded.detail().changes().get(0).before());
+            assertEquals(
+                    Optional.of("AfterName"), upgraded.detail().changes().get(0).after());
+
+            // 4) Subsequent redo() preserves cached FULL without downgrading
+            bridgeEdit.redo();
+            EditorHistoryMetadataRegistry.recordSwingUndoTransition();
+            final SwingUndoDecoderRegistry.SwingDecodeResult afterRedo =
+                    EditorHistorySnapshotSupport.resolveSwingDecode(
+                            swingResolver,
+                            swingDecoders,
+                            decodeCount,
+                            bridgeEdit,
+                            EditorHistoryMetadataRegistry.metadata(bridgeEdit),
+                            false);
+            assertEquals(2L, decodeCount.get());
+            assertEquals(HistoryAction.DetailLevel.FULL, afterRedo.detail().detailLevel());
+            assertFalse(afterRedo.lazyPostStatePending());
+
+            // 5) CompoundEdit wrapping a bridged lazy edit also invalidates and upgrades to FULL after undo()
+            final BridgeParamSource compoundParam =
+                    new BridgeParamSource(new BridgeHostId("ParamEyeR"), "CompoundAfter");
+            final BridgePropertyUndo compoundNative =
+                    new BridgePropertyUndo("RenameCompound", compoundParam, nameProp, "CompoundBefore");
+            final BridgeWrapperEdit compoundBridge = new BridgeWrapperEdit(compoundNative);
+            final BridgeCompoundEdit compoundEdit = new BridgeCompoundEdit(List.of(compoundBridge));
+
+            final SwingUndoDecoderRegistry.SwingDecodeResult compoundFirst =
+                    EditorHistorySnapshotSupport.resolveSwingDecode(
+                            swingResolver,
+                            swingDecoders,
+                            decodeCount,
+                            compoundEdit,
+                            EditorHistoryMetadataRegistry.metadata(compoundEdit),
+                            false);
+            assertEquals(
+                    HistoryAction.DetailLevel.PARTIAL, compoundFirst.detail().detailLevel());
+            assertTrue(compoundFirst.lazyPostStatePending());
+
+            compoundEdit.undo();
+            EditorHistoryMetadataRegistry.recordSwingUndoTransition();
+            final SwingUndoDecoderRegistry.SwingDecodeResult compoundUpgraded =
+                    EditorHistorySnapshotSupport.resolveSwingDecode(
+                            swingResolver,
+                            swingDecoders,
+                            decodeCount,
+                            compoundEdit,
+                            EditorHistoryMetadataRegistry.metadata(compoundEdit),
+                            false);
+            assertEquals(
+                    HistoryAction.DetailLevel.FULL, compoundUpgraded.detail().detailLevel());
+            assertFalse(compoundUpgraded.lazyPostStatePending());
+            assertEquals(
+                    Optional.of("CompoundBefore"),
+                    compoundUpgraded.detail().changes().get(0).before());
+            assertEquals(
+                    Optional.of("CompoundAfter"),
+                    compoundUpgraded.detail().changes().get(0).after());
+
+            // 6) Complementary single-sided PARTIAL bridge results merge to FULL via mergeComplementaryPartial
+            final AbstractUndoableEdit complementaryBridge = new AbstractUndoableEdit();
+            final HistoryTarget paramTarget =
+                    new HistoryTarget("PARAMETER", Optional.of("ParamMouth"), Optional.of("Mouth"));
+            final SwingUndoDecoderRegistry.SwingDecodeResult beforeOnly =
+                    new SwingUndoDecoderRegistry.SwingDecodeResult(
+                            "SWING.BRIDGE",
+                            true,
+                            "SWING.BRIDGE",
+                            partialSetDetail(
+                                    paramTarget,
+                                    "name",
+                                    Optional.of("OldMouth"),
+                                    Optional.empty(),
+                                    "history.detail.post-state-unavailable"),
+                            true,
+                            true);
+            final SwingUndoDecoderRegistry.SwingDecodeResult afterOnly = new SwingUndoDecoderRegistry.SwingDecodeResult(
+                    "SWING.BRIDGE",
+                    true,
+                    "SWING.BRIDGE",
+                    partialSetDetail(
+                            paramTarget,
+                            "name",
+                            Optional.empty(),
+                            Optional.of("NewMouth"),
+                            "history.detail.post-state-unavailable"),
+                    true,
+                    true);
+            EditorHistoryMetadataRegistry.cacheSwingDecode(complementaryBridge, beforeOnly);
+            complementaryBridge.undo();
+            EditorHistoryMetadataRegistry.recordSwingUndoTransition();
+            EditorHistoryMetadataRegistry.cacheSwingDecode(complementaryBridge, afterOnly);
+            final SwingUndoDecoderRegistry.SwingDecodeResult merged = EditorHistoryMetadataRegistry.observedSwing(
+                            complementaryBridge)
+                    .orElseThrow();
+            assertEquals(HistoryAction.DetailLevel.FULL, merged.detail().detailLevel());
+            assertFalse(merged.lazyPostStatePending());
+            assertTrue(merged.detail().degradationCode().isEmpty());
+            assertEquals(
+                    Optional.of("OldMouth"), merged.detail().changes().get(0).before());
+            assertEquals(
+                    Optional.of("NewMouth"), merged.detail().changes().get(0).after());
+        }
+    }
+
+    public static final class BridgeHostId {
+        private final String value;
+
+        BridgeHostId(final String value) {
+            this.value = value;
+        }
+
+        public String getValue() {
+            return value;
+        }
+    }
+
+    public static final class BridgeParamSource {
+        private final BridgeHostId id;
+        private String name;
+
+        BridgeParamSource(final BridgeHostId id, final String name) {
+            this.id = id;
+            this.name = name;
+        }
+
+        public BridgeHostId getId() {
+            return id;
+        }
+
+        public String getName() {
+            return name;
+        }
+    }
+
+    public abstract static class BridgeAcUndoable {
+        private final String name;
+
+        BridgeAcUndoable(final String name) {
+            this.name = name;
+        }
+
+        public String getName() {
+            return name;
+        }
+
+        abstract void performUndo();
+
+        abstract void performRedo();
+
+        abstract boolean canUndoNative();
+
+        abstract boolean canRedoNative();
+    }
+
+    public static final class BridgePropertyUndo extends BridgeAcUndoable {
+        private final BridgeParamSource obj;
+        private final KMutableProperty1<BridgeParamSource, String> property;
+        private final String prevValue;
+        private String postValue;
+        private boolean canRedo;
+
+        BridgePropertyUndo(
+                final String name,
+                final BridgeParamSource obj,
+                final KMutableProperty1<BridgeParamSource, String> property,
+                final String prevValue) {
+            super(name);
+            this.obj = obj;
+            this.property = property;
+            this.prevValue = prevValue;
+            this.postValue = prevValue;
+            this.canRedo = false;
+        }
+
+        public Object getObj() {
+            return obj;
+        }
+
+        public KMutableProperty1<?, ?> getProperty() {
+            return property;
+        }
+
+        public boolean getCanRedo() {
+            return canRedo;
+        }
+
+        public Object getPrevValue() {
+            return prevValue;
+        }
+
+        public Object getPostValue() {
+            return postValue;
+        }
+
+        @Override
+        void performUndo() {
+            this.postValue = obj.getName();
+            this.canRedo = true;
+        }
+
+        @Override
+        void performRedo() {
+            this.canRedo = false;
+        }
+
+        @Override
+        boolean canUndoNative() {
+            return !canRedo;
+        }
+
+        @Override
+        boolean canRedoNative() {
+            return canRedo;
+        }
+    }
+
+    public static final class BridgeWrapperEdit extends AbstractUndoableEdit {
+        public final BridgeAcUndoable a;
+
+        BridgeWrapperEdit(final BridgeAcUndoable wrapped) {
+            this.a = wrapped;
+        }
+
+        @Override
+        public void undo() {
+            super.undo();
+            a.performUndo();
+        }
+
+        @Override
+        public void redo() {
+            super.redo();
+            a.performRedo();
+        }
+
+        @Override
+        public boolean canUndo() {
+            return a.canUndoNative();
+        }
+
+        @Override
+        public boolean canRedo() {
+            return a.canRedoNative();
+        }
+    }
+
+    public static final class BridgeCompoundEdit extends CompoundEdit {
+        public final List<UndoableEdit> children;
+
+        BridgeCompoundEdit(final List<UndoableEdit> children) {
+            this.children = children;
+            for (final UndoableEdit child : children) {
+                addEdit(child);
+            }
+            end();
+        }
     }
 }

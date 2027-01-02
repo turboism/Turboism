@@ -84,9 +84,12 @@
     "fallbackId": "editor-object",
     "property": "labelColor",
     "operation": "EXECUTE_EDITOR_COMMAND",
+    "captureField": "a",
+    "captureFieldDescriptor": "Lcom/live2d/cubism/doc/model/ACParameterControllableHandler;",
+    "allowedTargetTypes": [ "ART_MESH", "ART_PATH", "ALIAS", "PART", "GLUE", "WARP_DEFORMER", "ROTATION_DEFORMER" ],
     "variants": [ {
       "versions": "5.0.00-5.3.05",
-      "closureClasses": [ "com.live2d.cubism.doc.model.k", "com.live2d.cubism.doc.model.l" ]
+      "closureClasses": [ "com.live2d.cubism.doc.model.l" ]
     } ]
   }, {
     "id": "lambda.auto-yure-save-local-config",

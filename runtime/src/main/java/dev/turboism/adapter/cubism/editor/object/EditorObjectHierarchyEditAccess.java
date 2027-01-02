@@ -227,8 +227,7 @@ public final class EditorObjectHierarchyEditAccess extends EditorObjectCreationS
                 "part",
                 "cubism.editor-model.model-source.parts",
                 "Create Part " + name,
-                "PART",
-                "part");
+                "PART");
         return new CreatedSource(id, created);
     }
 
@@ -332,8 +331,7 @@ public final class EditorObjectHierarchyEditAccess extends EditorObjectCreationS
                 "glue",
                 "cubism.editor-model.model-source.all-glues",
                 "Create Glue " + name,
-                "GLUE",
-                "glue");
+                "GLUE");
         return new CreatedSource(id, created);
     }
 

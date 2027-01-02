@@ -26,6 +26,7 @@ import java.awt.event.ActionListener;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.DefaultCellEditor;
@@ -130,6 +131,8 @@ final class ModelTemplateWorkbenchDialogGuardrailsTest {
         final ModelTemplateWorkbenchDialog dialog = dialogRef.get();
         assertNotNull(dialog);
         try {
+            awaitWorkbenchIdle(dialog);
+            final AtomicInteger previewsBeforeRef = new AtomicInteger();
             SwingUtilities.invokeAndWait(() -> {
                 // Default replaceAuto is enabled.
                 assertTrue(dialog.mappingPreviewPanel().isReplaceAutoMappings());
@@ -168,11 +171,15 @@ final class ModelTemplateWorkbenchDialogGuardrailsTest {
                 assertTrue(dialog.mappingPreviewPanel().isStale());
 
                 // Stale preview: REPREVIEW refreshes preview without applying.
-                final int previewsBefore = templateService.previewCount.get();
+                previewsBeforeRef.set(templateService.previewCount.get());
                 dialog.setStaleApplyPromptForTest(() -> StaleApplyDecision.REPREVIEW);
                 assertTrue(dialog.triggerApply().isEmpty());
                 assertEquals(1, templateService.applyCount.get());
-                assertEquals(previewsBefore + 1, templateService.previewCount.get());
+            });
+
+            awaitWorkbenchIdle(dialog);
+            SwingUtilities.invokeAndWait(() -> {
+                assertEquals(previewsBeforeRef.get() + 1, templateService.previewCount.get());
                 assertFalse(dialog.mappingPreviewPanel().isStale());
 
                 // Stale preview: APPLY_ANYWAY proceeds with apply.
@@ -208,6 +215,8 @@ final class ModelTemplateWorkbenchDialogGuardrailsTest {
         final ModelTemplateWorkbenchDialog dialog = dialogRef.get();
         assertNotNull(dialog);
         try {
+            awaitWorkbenchIdle(dialog);
+            final AtomicInteger previewsBeforeRefreshRef = new AtomicInteger();
             SwingUtilities.invokeAndWait(() -> {
                 assertEquals(
                         "local-1",
@@ -220,9 +229,13 @@ final class ModelTemplateWorkbenchDialogGuardrailsTest {
                 // Same-template refreshCatalog() preserves edits and marks stale instead of wiping.
                 templateService.entries.add(
                         new TemplateEntry("local-2", "Added Template", Scope.LOCAL, "Ext", "New", false, 0));
-                final int previewsBeforeRefresh = templateService.previewCount.get();
+                previewsBeforeRefreshRef.set(templateService.previewCount.get());
                 dialog.refreshCatalog();
-                assertEquals(previewsBeforeRefresh, templateService.previewCount.get());
+            });
+
+            awaitWorkbenchIdle(dialog);
+            SwingUtilities.invokeAndWait(() -> {
+                assertEquals(previewsBeforeRefreshRef.get(), templateService.previewCount.get());
                 assertTrue(dialog.mappingPreviewPanel().isStale());
                 assertEquals(
                         List.of(
@@ -241,7 +254,7 @@ final class ModelTemplateWorkbenchDialogGuardrailsTest {
                 });
                 dialog.triggerManualRefreshPreviewForTest();
                 assertEquals(1, discardPrompts.get());
-                assertEquals(previewsBeforeRefresh, templateService.previewCount.get());
+                assertEquals(previewsBeforeRefreshRef.get(), templateService.previewCount.get());
                 assertTrue(dialog.mappingPreviewPanel().hasUnappliedManualEdits());
 
                 // Switching template prompts; canceling restores previous selection and preserves edits.
@@ -255,6 +268,10 @@ final class ModelTemplateWorkbenchDialogGuardrailsTest {
                 // Confirming discard allows switching template and loads fresh preview.
                 dialog.setDiscardManualEditsPromptForTest(() -> true);
                 dialog.catalogPanel().selectTemplateById("official-1");
+            });
+
+            awaitWorkbenchIdle(dialog);
+            SwingUtilities.invokeAndWait(() -> {
                 assertEquals(
                         "official-1",
                         dialog.catalogPanel().selectedTemplate().orElseThrow().id());
@@ -263,6 +280,20 @@ final class ModelTemplateWorkbenchDialogGuardrailsTest {
             });
         } finally {
             SwingUtilities.invokeAndWait(dialog::dispose);
+        }
+    }
+
+    private static void awaitWorkbenchIdle(final ModelTemplateWorkbenchDialog dialog) throws Exception {
+        for (int pass = 0; pass < 12; pass++) {
+            dialog.drainWorkerForTest().get(5, TimeUnit.SECONDS);
+            SwingUtilities.invokeAndWait(() -> {});
+            if (!dialog.hasPendingAsyncWorkForTest()) {
+                dialog.drainWorkerForTest().get(5, TimeUnit.SECONDS);
+                SwingUtilities.invokeAndWait(() -> {});
+                if (!dialog.hasPendingAsyncWorkForTest()) {
+                    return;
+                }
+            }
         }
     }
 

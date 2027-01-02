@@ -392,6 +392,16 @@ class HistoryPanelI18nTest {
                 HistoryVocabulary.encodeBoolean(false),
                 HistoryVocabulary.encodeValueToken("PRESENT"),
                 HistoryVocabulary.encodeValueToken("UNKNOWN"),
+                HistoryVocabulary.encodeValueToken("UNSET"),
+                HistoryVocabulary.encodeValueToken("TEXTURE_INPUT_NONE"),
+                HistoryVocabulary.encodeValueToken("TEXTURE_INPUT_MODEL_IMAGE"),
+                HistoryVocabulary.encodeValueToken("TEXTURE_INPUT_MODEL_IMAGE_ID", "img-1"),
+                HistoryVocabulary.encodeValueToken("TEXTURE_INPUT_ATLAS_ID", "atlas-1"),
+                HistoryVocabulary.encodeValueToken("PARAMETER_KEYS_SUMMARY", "64", "-30.0", "30.0"),
+                HistoryVocabulary.encodeValueToken(
+                        "PARAMETER_BINDING_KEYS",
+                        "ParamAngleX",
+                        HistoryVocabulary.encodeValueToken("PARAMETER_KEYS_SUMMARY", "64", "-30.0", "30.0")),
                 HistoryVocabulary.encodeValueToken("IMAGE_SIZE", "128", "64"),
                 HistoryVocabulary.encodeValueToken("ITEM_COUNT", "3"),
                 HistoryVocabulary.encodeValueToken("ENTRY_COUNT", "5"),
@@ -535,6 +545,133 @@ class HistoryPanelI18nTest {
                         expectedDomain.contains("history."),
                         "locale " + id + " leaked key for domain " + domainEntry.domain());
             }
+        }
+    }
+
+    @Test
+    void authoringAdapterHistoryEntriesRenderLocalizedWithoutFallbackInEveryLocale() throws IOException {
+        final HistoryEditContext objectContext =
+                new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of());
+        final HistoryEntryDetail warpCreate = new HistoryEntryDetail(
+                "Create Warp Deformer HeadWarp",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.turboism("runtime.editor-model", "cubism.warp-deformer.create"),
+                List.of(new HistoryTarget("WARP_DEFORMER", Optional.of("WarpA"), Optional.of("HeadWarp"))),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.ADD,
+                        Optional.of(0),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of("WarpA"),
+                        objectContext)),
+                Optional.empty(),
+                Optional.empty());
+        final HistoryEntryDetail rotationCreate = new HistoryEntryDetail(
+                "Create Rotation Deformer NeckRot",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.turboism("runtime.editor-model", "cubism.rotation-deformer.create"),
+                List.of(new HistoryTarget("ROTATION_DEFORMER", Optional.of("RotA"), Optional.of("NeckRot"))),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.ADD,
+                        Optional.of(0),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of("RotA"),
+                        objectContext)),
+                Optional.empty(),
+                Optional.empty());
+        final HistoryEntryDetail paramBinding = new HistoryEntryDetail(
+                "Bind parameter",
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.turboism("runtime.editor-model", "cubism.parameter.binding.bind"),
+                List.of(new HistoryTarget("ART_MESH", Optional.of("MeshA"), Optional.empty())),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of("parameterBinding"),
+                        Optional.of(HistoryVocabulary.encodeValueToken("PARAMETER_BINDING_KEYS", "ParamAngleX", "[]")),
+                        Optional.of(HistoryVocabulary.encodeValueToken(
+                                "PARAMETER_BINDING_KEYS",
+                                "ParamAngleX",
+                                HistoryVocabulary.encodeValueToken("PARAMETER_KEYS_SUMMARY", "64", "-30.0", "30.0"))),
+                        objectContext)),
+                Optional.empty(),
+                Optional.of("history.detail.binding-forms-unrecorded"));
+        final HistoryEntryDetail textureRebind = new HistoryEntryDetail(
+                "Rebind texture input",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.turboism("runtime.editor-model", "cubism.texture.rebind"),
+                List.of(new HistoryTarget("ART_MESH", Optional.of("MeshA"), Optional.of("FaceMesh"))),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of("textureInput"),
+                        Optional.of(HistoryVocabulary.encodeValueToken("TEXTURE_INPUT_MODEL_IMAGE_ID", "img-1")),
+                        Optional.of(HistoryVocabulary.encodeValueToken("TEXTURE_INPUT_ATLAS_ID", "atlas-2")),
+                        objectContext)),
+                Optional.empty(),
+                Optional.empty());
+        final HistoryEntryDetail glueUnsetName = new HistoryEntryDetail(
+                "Set Glue Name",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.turboism("runtime.editor-model", "cubism.glue.name.set"),
+                List.of(new HistoryTarget("GLUE", Optional.of("GlueA"), Optional.of("GlueA"))),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of("name"),
+                        Optional.of(HistoryVocabulary.encodeValueToken("UNSET")),
+                        Optional.of("SeamA"),
+                        objectContext)),
+                Optional.empty(),
+                Optional.empty());
+
+        for (final String id : CATALOGS.keySet()) {
+            final Properties catalog = readCatalog(id);
+            final Locale locale = "messages".equals(id) ? Locale.ENGLISH : Locale.forLanguageTag(id.replace('_', '-'));
+            final PluginLocalization localization = new CatalogLocalization(locale, catalog);
+            final HistoryPanelService service = new HistoryPanelService(
+                    new EmptyHistory(), new NoopUiHost(), new NoopScheduler(), new NoopLogger(), localization);
+
+            final String genericEdit = catalog.getProperty("history.entry.fallback.edit");
+            final String genericPartial = catalog.getProperty("history.entry.fallback.partial");
+
+            final String warpRendered = service.entryActionLabel(entryOf(warpCreate));
+            assertTrue(warpRendered.contains(catalog.getProperty("history.icon.warp-deformer")), warpRendered);
+            assertTrue(warpRendered.contains("HeadWarp"), warpRendered);
+            assertTrue(warpRendered.contains(catalog.getProperty("history.entry.action.add")), warpRendered);
+            assertFalse(warpRendered.contains(genericEdit), warpRendered);
+
+            final String rotRendered = service.entryActionLabel(entryOf(rotationCreate));
+            assertTrue(rotRendered.contains(catalog.getProperty("history.icon.rotation-deformer")), rotRendered);
+            assertTrue(rotRendered.contains("NeckRot"), rotRendered);
+            assertTrue(rotRendered.contains(catalog.getProperty("history.entry.action.add")), rotRendered);
+            assertFalse(rotRendered.contains(genericEdit), rotRendered);
+
+            final String bindingRendered = service.entryActionLabel(entryOf(paramBinding));
+            assertTrue(
+                    bindingRendered.contains(catalog.getProperty("history.property.parameter-binding")),
+                    bindingRendered);
+            assertTrue(bindingRendered.contains("ParamAngleX"), bindingRendered);
+            assertTrue(bindingRendered.contains("64"), bindingRendered);
+            assertFalse(bindingRendered.contains("@hv:"), bindingRendered);
+            assertFalse(bindingRendered.contains(genericPartial), bindingRendered);
+            assertFalse(bindingRendered.contains("keys; first="), bindingRendered);
+
+            final String textureRendered = service.entryActionLabel(entryOf(textureRebind));
+            assertTrue(
+                    textureRendered.contains(catalog.getProperty("history.property.texture-input")), textureRendered);
+            assertTrue(textureRendered.contains("img-1"), textureRendered);
+            assertTrue(textureRendered.contains("atlas-2"), textureRendered);
+            assertFalse(textureRendered.contains("@hv:"), textureRendered);
+            assertFalse(textureRendered.contains("model-image:"), textureRendered);
+            assertFalse(textureRendered.contains("texture-atlas:"), textureRendered);
+
+            final String glueRendered = service.entryActionLabel(entryOf(glueUnsetName));
+            assertTrue(glueRendered.contains(catalog.getProperty("history.value.unset")), glueRendered);
+            assertTrue(glueRendered.contains("SeamA"), glueRendered);
+            assertFalse(glueRendered.contains("<unset>"), glueRendered);
+            assertFalse(glueRendered.contains("@hv:"), glueRendered);
         }
     }
 

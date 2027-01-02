@@ -146,6 +146,15 @@ final class EditorTextureRebindTest {
                     rebound.inputs().get(0).resolutionState());
             assertEquals(1, ext.updateUvsCalls);
             assertSame(EditorTextureRegistrationFixture.TextureState.TEXTURE_ATLAS, f.meshSource.textureState());
+            final var atlasChange = f.recordedHistoryDetails
+                    .get(f.recordedHistoryDetails.size() - 1)
+                    .changes()
+                    .get(0);
+            assertEquals(
+                    Optional.of("@hv:TEXTURE_INPUT_MODEL_IMAGE_ID("
+                            + first.modelImageId().value() + ")"),
+                    atlasChange.before());
+            assertEquals(Optional.of("@hv:TEXTURE_INPUT_ATLAS_ID(atlas-01)"), atlasChange.after());
             final float[] atlasUvs = f.meshSource.uvs().clone();
             assertArrayEquals(new float[] {0.25f, 0.25f, 0.75f, 0.25f, 0.75f, 0.75f, 0.25f, 0.75f}, atlasUvs);
 

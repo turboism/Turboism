@@ -1891,7 +1891,58 @@ class SemanticHistoryContractParityTest {
                     vocabulary.property(rule.property()).isPresent(),
                     "Closure rule property missing from HistoryVocabulary: " + rule.id() + " -> " + rule.property());
             assertMapped(rule.targetType(), rule.property(), HistoryChange.Operation.SET, rule.operation());
+            for (final String allowedType : rule.allowedTargetTypes()) {
+                assertTrue(
+                        vocabulary.target(allowedType).isPresent(),
+                        "Closure rule allowedTargetType missing from HistoryVocabulary: "
+                                + rule.id()
+                                + " -> "
+                                + allowedType);
+                final HistoryEntryDetail allowedDetail = new HistoryEntryDetail(
+                        "Edit",
+                        HistoryAction.DetailLevel.PARTIAL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(new HistoryTarget(allowedType, Optional.of("id-1"), Optional.of("Name"))),
+                        List.of(new HistoryChange(
+                                HistoryChange.Operation.SET,
+                                Optional.of(0),
+                                Optional.of(rule.property()),
+                                Optional.empty(),
+                                Optional.empty(),
+                                new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()))),
+                        Optional.empty(),
+                        Optional.of(GenericUndoableDecoder.DIAGNOSTIC_LAMBDA_UNDO_CLASSIFIED));
+                final NativeHistoryOperations.Resolution resolved = NativeHistoryOperations.resolve(allowedDetail);
+                assertNotEquals(
+                        CubismOperation.EXECUTE_EDITOR_COMMAND,
+                        resolved.operation(),
+                        "Allowed closure target "
+                                + allowedType
+                                + "."
+                                + rule.property()
+                                + " must map to a concrete semantic operation");
+                assertEquals(
+                        Optional.of("id-1"),
+                        resolved.subjectId(),
+                        "Allowed closure target " + allowedType + "." + rule.property() + " must preserve subjectId");
+            }
         }
+    }
+
+    @Test
+    void allSevenControllableLabelColorTargetsResolveToConcreteUpdatePropertiesOperations() {
+        assertMapped("ART_MESH", "labelColor", HistoryChange.Operation.SET, CubismOperation.UPDATE_DRAWABLE_PROPERTIES);
+        assertMapped("ART_PATH", "labelColor", HistoryChange.Operation.SET, CubismOperation.UPDATE_DRAWABLE_PROPERTIES);
+        assertMapped("ALIAS", "labelColor", HistoryChange.Operation.SET, CubismOperation.UPDATE_ALIAS_PROPERTIES);
+        assertMapped("PART", "labelColor", HistoryChange.Operation.SET, CubismOperation.UPDATE_PART_PROPERTIES);
+        assertMapped("GLUE", "labelColor", HistoryChange.Operation.SET, CubismOperation.UPDATE_GLUE_PROPERTIES);
+        assertMapped(
+                "WARP_DEFORMER", "labelColor", HistoryChange.Operation.SET, CubismOperation.UPDATE_DEFORMER_PROPERTIES);
+        assertMapped(
+                "ROTATION_DEFORMER",
+                "labelColor",
+                HistoryChange.Operation.SET,
+                CubismOperation.UPDATE_DEFORMER_PROPERTIES);
     }
 
     @Test
