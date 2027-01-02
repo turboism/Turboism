@@ -1,11 +1,16 @@
 package dev.turboism.test.ui;
 
+import java.awt.AWTEvent;
 import java.awt.Component;
+import java.awt.Container;
 import java.awt.Frame;
 import java.awt.GraphicsEnvironment;
+import java.awt.Insets;
 import java.awt.KeyboardFocusManager;
+import java.awt.Point;
 import java.awt.Toolkit;
 import java.awt.Window;
+import java.awt.event.AWTEventListener;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.awt.event.ComponentListener;
@@ -23,6 +28,8 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import javax.swing.JDialog;
+import javax.swing.RootPaneContainer;
 import javax.swing.SwingUtilities;
 
 /**
@@ -40,6 +47,8 @@ public final class SwingSync {
     private static final String ICONIFICATION_WAIT = "awaitIconification";
     private static final String ICONIFICATION_FAILURE = "Missing frame iconification transition to ";
     private static final int SINGLE_TRANSITION = 1;
+    private static final int WM_BARRIER_WIDTH = 100;
+    private static final int WM_BARRIER_HEIGHT = 50;
 
     private SwingSync() {}
 
@@ -327,6 +336,199 @@ public final class SwingSync {
             awaitLatch(latch, DEFAULT_TIMEOUT, ICONIFICATION_FAILURE + expectedState);
         } finally {
             runOnEdt(() -> frame.removeWindowStateListener(listener));
+        }
+    }
+
+    /**
+     * Forces a FIFO round-trip through the window manager (for example Openbox) using {@link
+     * #DEFAULT_TIMEOUT} so any prior asynchronous X11 {@code ConfigureRequest} / {@code
+     * ConfigureNotify} transitions on other windows have settled before the next mutation or
+     * geometry assertion runs.
+     */
+    public static void awaitWindowManagerRoundTrip() {
+        awaitWindowManagerRoundTrip(DEFAULT_TIMEOUT);
+    }
+
+    /**
+     * Forces a FIFO round-trip through the window manager (for example Openbox) by activating and
+     * disposing a transient ownerless dialog so any prior asynchronous X11 {@code ConfigureRequest}
+     * / {@code ConfigureNotify} transitions on other windows have settled.
+     *
+     * @param timeout maximum duration to wait for the barrier dialog to activate and close
+     */
+    public static void awaitWindowManagerRoundTrip(final Duration timeout) {
+        Objects.requireNonNull(timeout, "timeout");
+        assertNotOnEdt("awaitWindowManagerRoundTrip");
+        if (GraphicsEnvironment.isHeadless()) {
+            flushEdt();
+            return;
+        }
+        final JDialog barrier = callOnEdt(() -> {
+            final JDialog dialog = new JDialog((Frame) null, "wm-sync-barrier", false);
+            dialog.setBounds(0, 0, WM_BARRIER_WIDTH, WM_BARRIER_HEIGHT);
+            dialog.setVisible(true);
+            return dialog;
+        });
+        try {
+            awaitWindowActivated(barrier, timeout);
+            flushEdt();
+        } finally {
+            runOnEdt(barrier::dispose);
+            awaitWindowClosed(barrier, timeout);
+            flushEdt();
+        }
+    }
+
+    /**
+     * Waits until {@code window} is opened, showing, activated (when focusable), and synchronized
+     * through the window manager.
+     *
+     * @param window top-level window expected to be ready
+     * @param timeout maximum duration to wait for each synchronization stage
+     */
+    public static void awaitWindowReady(final Window window, final Duration timeout) {
+        Objects.requireNonNull(window, "window");
+        Objects.requireNonNull(timeout, "timeout");
+        assertNotOnEdt("awaitWindowReady");
+        awaitWindowOpened(window, timeout);
+        awaitShowing(window, timeout);
+        if (!GraphicsEnvironment.isHeadless() && callOnEdt(window::getFocusableWindowState)) {
+            awaitWindowActivated(window, timeout);
+        }
+        flushEdt();
+        awaitWindowManagerRoundTrip(timeout);
+    }
+
+    /**
+     * Waits for an initial paint event on {@code paintTarget} (or {@code window} when {@code
+     * paintTarget} is {@code null}) using {@link AWTEvent#PAINT_EVENT_MASK}, then performs a window
+     * manager round-trip barrier and EDT flush so asynchronous X11 {@code Expose} / {@code
+     * ConfigureNotify} events have settled before idle-repaint or pixel assertions run.
+     *
+     * @param window top-level window hosting the painted component
+     * @param paintTarget target component whose paint event is awaited, or {@code null} to match
+     *     {@code window}
+     * @param timeout maximum duration to wait for initial paint and WM settling
+     */
+    public static void awaitInitialPaintSettled(
+            final Window window, final Component paintTarget, final Duration timeout) {
+        Objects.requireNonNull(window, "window");
+        Objects.requireNonNull(timeout, "timeout");
+        assertNotOnEdt("awaitInitialPaintSettled");
+
+        final Component target = paintTarget != null ? paintTarget : window;
+        awaitShowing(target, timeout);
+        if (GraphicsEnvironment.isHeadless()) {
+            flushEdt();
+            return;
+        }
+        if (target instanceof javax.swing.JComponent) {
+            runOnEdt(() -> {
+                target.repaint();
+                javax.swing.RepaintManager.currentManager((javax.swing.JComponent) target)
+                        .paintDirtyRegions();
+            });
+            syncIfDisplayable();
+        } else {
+            final CountDownLatch painted = new CountDownLatch(SINGLE_TRANSITION);
+            final AWTEventListener listener = event -> {
+                final Object source = event.getSource();
+                if (source == target || source == window) {
+                    painted.countDown();
+                }
+            };
+            final Toolkit toolkit = Toolkit.getDefaultToolkit();
+            toolkit.addAWTEventListener(listener, AWTEvent.PAINT_EVENT_MASK);
+            try {
+                runOnEdt(() -> {
+                    target.repaint();
+                    window.repaint();
+                });
+                syncIfDisplayable();
+                awaitLatch(painted, timeout, "Initial paint did not arrive for " + describe(target));
+            } finally {
+                toolkit.removeAWTEventListener(listener);
+            }
+        }
+        awaitWindowManagerRoundTrip(timeout);
+        flushEdt();
+    }
+
+    /**
+     * Returns the screen location of {@code window}'s client content area, accounting for native
+     * window-manager decorations ({@link Window#getInsets()}).
+     *
+     * @param window showing top-level window
+     * @return screen-space top-left point of the window's content area
+     */
+    public static Point contentLocationOnScreen(final Window window) {
+        Objects.requireNonNull(window, "window");
+        return callOnEdt(() -> {
+            if (window instanceof RootPaneContainer rootPaneContainer) {
+                final Container contentPane = rootPaneContainer.getContentPane();
+                if (contentPane != null && contentPane.isShowing()) {
+                    return contentPane.getLocationOnScreen();
+                }
+            }
+            final Point location = window.getLocationOnScreen();
+            final Insets insets = window.getInsets();
+            return new Point(location.x + insets.left, location.y + insets.top);
+        });
+    }
+
+    /**
+     * Returns whether {@code actual} matches {@code expected} either exactly or after an X11
+     * window-manager reparenting inset shift ({@code dx = ±insets.left, dy = ±insets.top}, such as
+     * Openbox's 1px border and 20px title bar).
+     *
+     * @param expected expected top-left location
+     * @param actual observed top-left location
+     * @param insets window decoration insets reported by {@link Window#getInsets()}
+     * @return {@code true} if {@code actual} is equivalent to {@code expected} under {@code insets}
+     */
+    public static boolean isEquivalentWindowLocation(final Point expected, final Point actual, final Insets insets) {
+        Objects.requireNonNull(expected, "expected");
+        Objects.requireNonNull(actual, "actual");
+        if (expected.equals(actual)) {
+            return true;
+        }
+        if (insets == null || (insets.left == 0 && insets.top == 0)) {
+            return false;
+        }
+        final int dx = actual.x - expected.x;
+        final int dy = actual.y - expected.y;
+        return (dx == -insets.left && dy == -insets.top) || (dx == insets.left && dy == insets.top);
+    }
+
+    /**
+     * Asserts that {@code window.getLocation()} matches {@code expected}, allowing an exact
+     * window-manager decoration-inset reparenting shift ({@link Window#getInsets()}) on decorated
+     * X11 windows such as Openbox.
+     *
+     * @param expected expected window location
+     * @param window window whose current location is verified
+     * @param message diagnostic failure context
+     */
+    public static void assertWindowLocationEquals(final Point expected, final Window window, final String message) {
+        Objects.requireNonNull(expected, "expected");
+        Objects.requireNonNull(window, "window");
+        final Point actual = callOnEdt(window::getLocation);
+        final Insets insets = callOnEdt(window::getInsets);
+        if (!isEquivalentWindowLocation(expected, actual, insets)) {
+            final int dx = actual.x - expected.x;
+            final int dy = actual.y - expected.y;
+            throw new AssertionError((message != null ? message + ": " : "")
+                    + "expected "
+                    + expected
+                    + " (or inset-adjusted with "
+                    + insets
+                    + ") but was "
+                    + actual
+                    + " (dx="
+                    + dx
+                    + ", dy="
+                    + dy
+                    + ")");
         }
     }
 

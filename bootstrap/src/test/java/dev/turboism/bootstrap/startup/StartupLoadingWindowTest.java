@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
+import dev.turboism.test.ui.SwingSync;
+import dev.turboism.test.ui.SwingUiTest;
 import java.awt.AWTEvent;
 import java.awt.Canvas;
 import java.awt.Color;
@@ -18,21 +20,26 @@ import java.awt.Rectangle;
 import java.awt.Toolkit;
 import java.awt.Window;
 import java.awt.event.AWTEventListener;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
 import java.awt.event.WindowEvent;
 import java.awt.image.BufferedImage;
+import java.beans.PropertyChangeListener;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
+import javax.accessibility.AccessibleContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /** Run under a desktop or xvfb-run to exercise real AWT dispatch and disposal. */
+@SwingUiTest
 class StartupLoadingWindowTest {
     private static final int INITIAL_PLACEMENT_MINIMUM_WIDTH = 1;
 
@@ -93,10 +100,9 @@ class StartupLoadingWindowTest {
             final AtomicReference<Canvas> found = new AtomicReference<>();
             EventQueue.invokeAndWait(() -> found.set((Canvas) window.getComponents()[0]));
             final Canvas canvas = found.get();
-            // Let initial open and X11 Expose paints settle before counting idle paints.
-            awaitInitialPaintsSettled(canvas);
-            final int idlePaints = countPaints(canvas, 300L);
-            assertEquals(0, idlePaints, "Idle startup window must not schedule background timer repaints");
+            // Let initial open paint and WM configure settle before asserting zero idle repaints.
+            SwingSync.awaitInitialPaintSettled(window, canvas, SwingSync.DEFAULT_TIMEOUT);
+            assertNoIdlePaints(canvas, 300L, "Idle startup window must not schedule background timer repaints");
 
             final CountDownLatch phasePaint = new CountDownLatch(1);
             final AWTEventListener listener = event -> {
@@ -177,7 +183,8 @@ class StartupLoadingWindowTest {
                     StartupLoadingWindow.Phase.PLUGINS,
                     StartupLoadingWindow.Phase.INTERFACE)) {
                 loading.phase(phase);
-                Thread.sleep(120L);
+                SwingSync.flushEdt();
+                SwingSync.awaitWindowManagerRoundTrip();
                 final AtomicReference<Dimension> current = new AtomicReference<>();
                 EventQueue.invokeAndWait(() -> current.set(window.getSize()));
                 assertEquals(initial.get(), current.get(), "Progress phases must not resize the loading window");
@@ -201,7 +208,8 @@ class StartupLoadingWindowTest {
                     StartupLoadingWindow.Phase.PLUGINS,
                     StartupLoadingWindow.Phase.INTERFACE)) {
                 loading.phase(phase);
-                Thread.sleep(120L);
+                SwingSync.flushEdt();
+                SwingSync.awaitWindowManagerRoundTrip();
                 final AtomicReference<Dimension> current = new AtomicReference<>();
                 EventQueue.invokeAndWait(() -> current.set(window.getSize()));
                 assertEquals(initial.get(), current.get(), "A short motto must not resize the window later");
@@ -214,13 +222,14 @@ class StartupLoadingWindowTest {
     void koreanMottoRendersAndKeepsWindowSizeStableAcrossPhases() throws Exception {
         try (StartupLoadingWindow loading = StartupLoadingWindow.openWithMotto("직면하라, 그리고 창조하라.")) {
             final Dialog window = awaitWindow();
-            Thread.sleep(200L);
             final AtomicReference<Dimension> initial = new AtomicReference<>();
             final AtomicReference<Canvas> found = new AtomicReference<>();
             EventQueue.invokeAndWait(() -> {
                 initial.set(window.getSize());
                 found.set((Canvas) window.getComponents()[0]);
             });
+            SwingSync.awaitInitialPaintSettled(window, found.get(), SwingSync.DEFAULT_TIMEOUT);
+            EventQueue.invokeAndWait(() -> initial.set(window.getSize()));
             final BufferedImage rendered = paint(found.get());
             final int progressTop = StartupLoadingWindow.progressStripTop(rendered.getHeight());
             int subtitlePixels = 0;
@@ -237,7 +246,8 @@ class StartupLoadingWindowTest {
                     StartupLoadingWindow.Phase.PLUGINS,
                     StartupLoadingWindow.Phase.INTERFACE)) {
                 loading.phase(phase);
-                Thread.sleep(120L);
+                SwingSync.flushEdt();
+                SwingSync.awaitWindowManagerRoundTrip();
                 final AtomicReference<Dimension> current = new AtomicReference<>();
                 EventQueue.invokeAndWait(() -> current.set(window.getSize()));
                 assertEquals(initial.get(), current.get(), "Phase switches must not resize a Korean motto window");
@@ -270,9 +280,8 @@ class StartupLoadingWindowTest {
             final AtomicReference<Canvas> found = new AtomicReference<>();
             EventQueue.invokeAndWait(() -> found.set((Canvas) window.getComponents()[0]));
             final Canvas canvas = found.get();
-            awaitInitialPaintsSettled(canvas);
-            final int idlePaints = countPaints(canvas, 300L);
-            assertEquals(0, idlePaints, "The startup window must not repaint periodically while idle");
+            SwingSync.awaitInitialPaintSettled(window, canvas, SwingSync.DEFAULT_TIMEOUT);
+            assertNoIdlePaints(canvas, 300L, "The startup window must not repaint periodically while idle");
 
             final BufferedImage first = paint(canvas);
             loading.phase(StartupLoadingWindow.Phase.INTERFACE);
@@ -310,9 +319,9 @@ class StartupLoadingWindowTest {
         final BufferedImage stableImage;
         try (StartupLoadingWindow stable = StartupLoadingWindow.openWith("For you, a bouquet", "0.70.14", "stable")) {
             final Dialog window = awaitWindow();
-            Thread.sleep(250L);
             final AtomicReference<Canvas> found = new AtomicReference<>();
             EventQueue.invokeAndWait(() -> found.set((Canvas) window.getComponents()[0]));
+            SwingSync.awaitInitialPaintSettled(window, found.get(), SwingSync.DEFAULT_TIMEOUT);
             stableImage = paint(found.get());
         }
         assertNoWindow();
@@ -321,9 +330,9 @@ class StartupLoadingWindowTest {
         try (StartupLoadingWindow beta =
                 StartupLoadingWindow.openWith("For you, a bouquet", "0.70.14-beta.1", "beta")) {
             final Dialog window = awaitWindow();
-            Thread.sleep(250L);
             final AtomicReference<Canvas> found = new AtomicReference<>();
             EventQueue.invokeAndWait(() -> found.set((Canvas) window.getComponents()[0]));
+            SwingSync.awaitInitialPaintSettled(window, found.get(), SwingSync.DEFAULT_TIMEOUT);
             betaImage = paint(found.get());
         }
         assertNoWindow();
@@ -363,9 +372,9 @@ class StartupLoadingWindowTest {
         final BufferedImage stableImage;
         try (StartupLoadingWindow stable = StartupLoadingWindow.openWith("For you, a bouquet", "0.70.16", "stable")) {
             final Dialog window = awaitWindow();
-            Thread.sleep(250L);
             final AtomicReference<Canvas> found = new AtomicReference<>();
             EventQueue.invokeAndWait(() -> found.set((Canvas) window.getComponents()[0]));
+            SwingSync.awaitInitialPaintSettled(window, found.get(), SwingSync.DEFAULT_TIMEOUT);
             stableImage = paint(found.get());
         }
         assertNoWindow();
@@ -373,9 +382,9 @@ class StartupLoadingWindowTest {
         final BufferedImage localImage;
         try (StartupLoadingWindow local = StartupLoadingWindow.openWith("For you, a bouquet", "0.70.16", "local")) {
             final Dialog window = awaitWindow();
-            Thread.sleep(250L);
             final AtomicReference<Canvas> found = new AtomicReference<>();
             EventQueue.invokeAndWait(() -> found.set((Canvas) window.getComponents()[0]));
+            SwingSync.awaitInitialPaintSettled(window, found.get(), SwingSync.DEFAULT_TIMEOUT);
             localImage = paint(found.get());
         }
         assertNoWindow();
@@ -395,10 +404,10 @@ class StartupLoadingWindowTest {
     void hiDpiTargetPaintsAtFullDeviceResolution() throws Exception {
         try (StartupLoadingWindow loading = StartupLoadingWindow.open()) {
             final Dialog window = awaitWindow();
-            Thread.sleep(300L);
             final AtomicReference<Canvas> found = new AtomicReference<>();
             EventQueue.invokeAndWait(() -> found.set((Canvas) window.getComponents()[0]));
             final Canvas canvas = found.get();
+            SwingSync.awaitInitialPaintSettled(window, canvas, SwingSync.DEFAULT_TIMEOUT);
             final int scale = 2;
             final AtomicReference<BufferedImage> rendered = new AtomicReference<>();
             EventQueue.invokeAndWait(() -> {
@@ -528,96 +537,126 @@ class StartupLoadingWindowTest {
         return rendered.get();
     }
 
-    /**
-     * Waits until the initial open/Expose paint burst for {@code canvas} has gone quiet so that
-     * delayed X11/Xvfb Expose events under CPU contention do not leak into {@link #countPaints}.
-     */
-    private static void awaitInitialPaintsSettled(final Canvas canvas) throws Exception {
-        final long quietNanos = TimeUnit.MILLISECONDS.toNanos(200L);
-        final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3L);
-        final AtomicLong lastPaintNanos = new AtomicLong(System.nanoTime());
+    private static void assertNoIdlePaints(final Canvas canvas, final long millis, final String message)
+            throws Exception {
+        final CountDownLatch unexpectedPaint = new CountDownLatch(1);
         final AWTEventListener listener = event -> {
-            if (event.getSource() == canvas) lastPaintNanos.set(System.nanoTime());
-        };
-        Toolkit.getDefaultToolkit().addAWTEventListener(listener, AWTEvent.PAINT_EVENT_MASK);
-        try {
-            EventQueue.invokeAndWait(() -> Toolkit.getDefaultToolkit().sync());
-            while (System.nanoTime() < deadline) {
-                final long last = lastPaintNanos.get();
-                if (System.nanoTime() - last >= quietNanos) {
-                    EventQueue.invokeAndWait(() -> Toolkit.getDefaultToolkit().sync());
-                    if (lastPaintNanos.get() == last) return;
-                }
-                Thread.sleep(25L);
+            if (event.getSource() == canvas) {
+                unexpectedPaint.countDown();
             }
-        } finally {
-            Toolkit.getDefaultToolkit().removeAWTEventListener(listener);
-        }
-    }
-
-    private static int countPaints(final Canvas canvas, final long millis) throws Exception {
-        final AtomicInteger paints = new AtomicInteger();
-        final AWTEventListener listener = event -> {
-            if (event.getSource() == canvas) paints.incrementAndGet();
         };
         Toolkit.getDefaultToolkit().addAWTEventListener(listener, AWTEvent.PAINT_EVENT_MASK);
         try {
-            Thread.sleep(millis);
+            assertFalse(unexpectedPaint.await(millis, TimeUnit.MILLISECONDS), message);
         } finally {
             Toolkit.getDefaultToolkit().removeAWTEventListener(listener);
         }
-        return paints.get();
     }
 
     private static Dialog awaitWindow() throws Exception {
-        final AtomicReference<Dialog> found = new AtomicReference<>();
-        final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-        while (found.get() == null && System.nanoTime() < deadline) {
+        final CompletableFuture<Dialog> found = new CompletableFuture<>();
+        final AWTEventListener listener = event -> {
+            if (event.getSource() instanceof Dialog dialog
+                    && "turboism-startup-loading".equals(dialog.getName())
+                    && dialog.isShowing()) {
+                found.complete(dialog);
+            }
+        };
+        Toolkit.getDefaultToolkit()
+                .addAWTEventListener(listener, AWTEvent.WINDOW_EVENT_MASK | AWTEvent.COMPONENT_EVENT_MASK);
+        try {
             EventQueue.invokeAndWait(() -> Arrays.stream(Window.getWindows())
                     .filter(window -> window.isShowing() && "turboism-startup-loading".equals(window.getName()))
                     .findFirst()
-                    .ifPresent(window -> found.set((Dialog) window)));
-            if (found.get() == null) Thread.sleep(20);
+                    .ifPresent(window -> found.complete((Dialog) window)));
+            final Dialog dialog = found.get(5, TimeUnit.SECONDS);
+            SwingSync.awaitShowing(dialog, SwingSync.DEFAULT_TIMEOUT);
+            SwingSync.flushEdt();
+            return dialog;
+        } catch (TimeoutException timeout) {
+            return fail("Loading window did not appear");
+        } finally {
+            Toolkit.getDefaultToolkit().removeAWTEventListener(listener);
         }
-        assertTrue(found.get() != null, "Loading window did not appear");
-        return found.get();
     }
 
     private static void awaitDescription(final Dialog window, final String expected) throws Exception {
-        final AtomicReference<String> description = new AtomicReference<>("");
-        final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-        while (System.nanoTime() < deadline) {
-            EventQueue.invokeAndWait(
-                    () -> description.set(window.getAccessibleContext().getAccessibleDescription()));
-            final String value = description.get();
-            if (value != null && value.contains(expected)) return;
-            Thread.sleep(20);
+        final CompletableFuture<Void> matched = new CompletableFuture<>();
+        final AtomicReference<String> lastObserved = new AtomicReference<>("");
+        final AccessibleContext accessible = SwingSync.callOnEdt(window::getAccessibleContext);
+        final PropertyChangeListener listener = event -> {
+            if (AccessibleContext.ACCESSIBLE_DESCRIPTION_PROPERTY.equals(event.getPropertyName())) {
+                final String value =
+                        event.getNewValue() == null ? null : event.getNewValue().toString();
+                lastObserved.set(value);
+                if (value != null && value.contains(expected)) {
+                    matched.complete(null);
+                }
+            }
+        };
+        EventQueue.invokeAndWait(() -> {
+            accessible.addPropertyChangeListener(listener);
+            final String value = accessible.getAccessibleDescription();
+            lastObserved.set(value);
+            if (value != null && value.contains(expected)) {
+                matched.complete(null);
+            }
+        });
+        try {
+            matched.get(5, TimeUnit.SECONDS);
+        } catch (TimeoutException timeout) {
+            fail("Expected the startup phase text to contain \"" + expected + "\", saw " + lastObserved.get());
+        } finally {
+            EventQueue.invokeAndWait(() -> accessible.removePropertyChangeListener(listener));
         }
-        assertTrue(
-                description.get() != null && description.get().contains(expected),
-                "Expected the startup phase text to contain \"" + expected + "\", saw " + description.get());
     }
 
     /**
      * Captures a settled window placement because the window server can apply size and position separately.
      */
     private static Rectangle awaitCentered(final Dialog window, final int minimumWidth) throws Exception {
-        final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        final CompletableFuture<Rectangle> centered = new CompletableFuture<>();
         final AtomicReference<String> observed = new AtomicReference<>("");
-        while (System.nanoTime() < deadline) {
-            final AtomicReference<Rectangle> bounds = new AtomicReference<>();
-            final AtomicReference<Rectangle> screen = new AtomicReference<>();
-            EventQueue.invokeAndWait(() -> {
-                bounds.set(window.getBounds());
-                screen.set(window.getGraphicsConfiguration().getBounds());
-            });
-            final double expectedCenterX = screen.get().getCenterX();
-            if (bounds.get().width >= minimumWidth && Math.abs(bounds.get().getCenterX() - expectedCenterX) <= 1.0)
-                return bounds.get();
-            observed.set(bounds.get() + " on a screen of " + screen.get());
-            Thread.sleep(20);
+        final Runnable checkBounds = () -> {
+            final Rectangle bounds = window.getBounds();
+            final Rectangle screen = window.getGraphicsConfiguration().getBounds();
+            observed.set(bounds + " on a screen of " + screen);
+            if (bounds.width >= minimumWidth && Math.abs(bounds.getCenterX() - screen.getCenterX()) <= 1.0) {
+                centered.complete(bounds);
+            }
+        };
+        final ComponentAdapter listener = new ComponentAdapter() {
+            @Override
+            public void componentMoved(final ComponentEvent event) {
+                checkBounds.run();
+            }
+
+            @Override
+            public void componentResized(final ComponentEvent event) {
+                checkBounds.run();
+            }
+
+            @Override
+            public void componentShown(final ComponentEvent event) {
+                checkBounds.run();
+            }
+        };
+        EventQueue.invokeAndWait(() -> {
+            window.addComponentListener(listener);
+            checkBounds.run();
+        });
+        try {
+            if (!centered.isDone()) {
+                SwingSync.awaitWindowManagerRoundTrip();
+                EventQueue.invokeAndWait(checkBounds);
+            }
+            return centered.get(5, TimeUnit.SECONDS);
+        } catch (TimeoutException timeout) {
+            return fail(
+                    "The loading window never centered at width " + minimumWidth + " or greater: " + observed.get());
+        } finally {
+            EventQueue.invokeAndWait(() -> window.removeComponentListener(listener));
         }
-        return fail("The loading window never centered at width " + minimumWidth + " or greater: " + observed.get());
     }
 
     private static void assertNoWindow() throws Exception {

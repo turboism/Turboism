@@ -25,8 +25,10 @@ import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JProgressBar;
 import javax.swing.SwingUtilities;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+@Tag("swing-ui")
 class TurboismProgressDialogTest {
     private static final int EDITOR_WIDTH = 800;
     private static final int EDITOR_HEIGHT = 600;
