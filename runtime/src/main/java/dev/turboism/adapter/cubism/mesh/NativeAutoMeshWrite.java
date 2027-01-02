@@ -198,7 +198,7 @@ final class NativeAutoMeshWrite {
             } catch (ClassNotFoundException absent) {
                 continue;
             }
-            for (final Method candidate : owner.getDeclaredMethods()) {
+            for (final Method candidate : HostHandleBinder.declaredMethods(owner)) {
                 final Class<?>[] parameters = candidate.getParameterTypes();
                 if (Modifier.isStatic(candidate.getModifiers())
                         && candidate.getReturnType() == void.class
@@ -412,8 +412,8 @@ final class NativeAutoMeshWrite {
                 HostHandleBinder.invokeMethod(direct, updateManager);
                 return;
             }
-            for (final Method candidate :
-                    MethodHandleCache.overloads(updateManager.getClass(), "repaintCanvas$default", 3)) {
+            for (final Method candidate : MethodHandleCache.overloads(
+                    updateManager.getClass(), hostSymbol("cEUpdateManager.repaintCanvasDefault"), 3)) {
                 if (Modifier.isStatic(candidate.getModifiers())) {
                     HostHandleBinder.invokeMethod(candidate, null, updateManager, null, DEFAULT_SURFACE_MASK, null);
                     return;

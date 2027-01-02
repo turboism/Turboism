@@ -31,6 +31,11 @@
       "alias": "cubism.editor-model.art-mesh.current-keyform",
       "optional": true
     },
+    "artMeshFormPositions": {
+      "kind": "method",
+      "alias": "cubism.editor-model.art-mesh-form.positions",
+      "optional": true
+    },
     "artMeshSource": {
       "kind": "method",
       "alias": "cubism.editor-model.art-mesh.source",
@@ -821,6 +826,11 @@
       "alias": "cubism.editor-model.parameter-controllable.morph-target-set",
       "optional": true
     },
+    "parameterControllableSourceAddExtension": {
+      "kind": "method",
+      "alias": "cubism.editor-model.parameter-controllable-source.add-extension",
+      "optional": true
+    },
     "parameterControllableSourceExtensions": {
       "kind": "method",
       "alias": "cubism.editor-model.parameter-controllable-source.extensions",
@@ -1434,6 +1444,11 @@
     "warpBezierExtensionClass": {
       "kind": "class",
       "alias": "cubism.editor-model.warp-bezier-extension.class",
+      "optional": true
+    },
+    "warpBezierExtensionCreate": {
+      "kind": "constructor",
+      "alias": "cubism.editor-model.warp-bezier-extension.create",
       "optional": true
     },
     "warpBezierExtensionEditLevel": {
