@@ -895,7 +895,7 @@ public final class NativePhysicsSimulatorBridge {
 
     private static Object newInstanceByArity(
             final Class<?> owner, final NoSuchMethodException missing, final Object... arguments) {
-        for (final Constructor<?> candidate : owner.getDeclaredConstructors()) {
+        for (final Constructor<?> candidate : HostHandleBinder.declaredConstructors(owner)) {
             if (candidate.getParameterCount() != arguments.length
                     || !NativePhysicsInvokeMethodCache.isAssignable(candidate.getParameterTypes(), arguments)) {
                 continue;

@@ -131,7 +131,7 @@ final class EditSessionTestFixtures {
             warp.parent = subPart;
             warp.col = 2;
             warp.row = 3;
-            warp.extensions = List.of(new BezierExt(3, 9, 9), new BezierExt(2, 4, 5));
+            warp.extensions = new ArrayList<>(List.of(new BezierExt(3, 9, 9), new BezierExt(2, 4, 5)));
             final WarpForm warpForm = new WarpForm();
             warpForm.opacity = 0.25;
             warpForm.multiply = new FloatColor("#0A0B0C");
@@ -202,7 +202,7 @@ final class EditSessionTestFixtures {
         Object labelColor;
         Object parent;
         Object form;
-        List<Object> extensions = List.of();
+        List<Object> extensions = new ArrayList<>();
         List<Object> clipGuids = new ArrayList<>();
         boolean enableDrawOrderGroup;
         boolean sketch;
@@ -441,6 +441,7 @@ final class EditSessionTestFixtures {
         double opacity;
         Object multiply;
         Object screen;
+        float[] positions;
     }
 
     static class DeformerForm {
@@ -557,6 +558,25 @@ final class EditSessionTestFixtures {
      * capability is explicitly denied — the fail-closed tests assert no member call survives a
      * denied gate.
      */
+    static final class UndoRedoEntry implements Runnable {
+        private final Runnable undoAction;
+        private final Runnable redoAction;
+
+        UndoRedoEntry(final Runnable undoAction, final Runnable redoAction) {
+            this.undoAction = undoAction;
+            this.redoAction = redoAction;
+        }
+
+        @Override
+        public void run() {
+            undoAction.run();
+        }
+
+        void redo() {
+            redoAction.run();
+        }
+    }
+
     static final class FakeOpsAccess implements EditSessionOpsAccess {
         record Call(String alias, Object target, List<Object> arguments) {}
 
@@ -581,12 +601,15 @@ final class EditSessionTestFixtures {
         final Object morphTargetUtils = new Object();
         final Map<HostGuid, ParamSource> paramSourcesByGuid = new HashMap<>();
         final List<Runnable> undoReplayListeners = new ArrayList<>();
+        final List<Object> deformerInstances = new ArrayList<>();
         int nextMorphFormId = 1;
+        int nextDeformerGuid = 1;
         final List<Object> objects = new ArrayList<>();
         final List<Object> artPaths = new ArrayList<>();
         final List<Object> glues = new ArrayList<>();
         final List<Runnable> recordedUndos = new ArrayList<>();
-        List<Object> deformers = List.of();
+        final List<UndoRedoEntry> undoneEntries = new ArrayList<>();
+        List<Object> deformers = new ArrayList<>();
         List<Object> selectionGuids = List.of();
 
         final Map<String, BiFunction<Object, Object[], Object>> handlers = new HashMap<>();
@@ -614,7 +637,7 @@ final class EditSessionTestFixtures {
             objects.add(rootPart);
             objects.add(subPart);
             objects.addAll(deformerList);
-            deformers = deformerList;
+            deformers = new ArrayList<>(deformerList);
             artPaths.add(artPath);
             glues.add(glue);
             param = new Param(paramSource);
@@ -623,7 +646,6 @@ final class EditSessionTestFixtures {
 
             final List<Object> partInstances = List.of(new PartInstance(rootPart), new PartInstance(subPart));
             final List<Object> meshInstances = List.of(new MeshInstance(mesh), new MeshInstance(other));
-            final ArrayList<Object> deformerInstances = new ArrayList<>();
             for (final Object deformer : deformerList) {
                 deformerInstances.add(
                         deformer instanceof WarpSource
@@ -687,6 +709,32 @@ final class EditSessionTestFixtures {
                     "cubism.editor-model.parameter-controllable-source.target-deformer-id",
                     (t, a) -> ((HostSource) t).targetDeformerId);
             on("cubism.editor-model.parameter-controllable-source.extensions", (t, a) -> ((HostSource) t).extensions);
+            on("cubism.editor-model.parameter-controllable-source.add-extension", (t, a) -> {
+                final HostSource hs = (HostSource) t;
+                final Object ext = a[0];
+                final int idx = a.length > 1 && a[1] instanceof Number n ? n.intValue() : -1;
+                if (idx >= 0 && idx <= hs.extensions.size()) {
+                    hs.extensions.add(idx, ext);
+                } else {
+                    hs.extensions.add(ext);
+                }
+                return null;
+            });
+            on("cubism.editor-model.parameter-controllable-source.set-target-deformer-guid", (t, a) -> {
+                final HostSource hs = (HostSource) t;
+                final HostGuid targetGuid = (HostGuid) a[0];
+                hs.targetDeformer = null;
+                for (final Object d : deformers) {
+                    if (d instanceof HostSource ds && targetGuid != null && targetGuid.equals(ds.guid)) {
+                        hs.targetDeformer = ds;
+                        hs.targetDeformerId = ds.id;
+                        break;
+                    }
+                }
+                return null;
+            });
+            on("cubism.editor-model.parameter-controllable-handler.change-target-deformer-guid", (t, a) -> undo);
+            on("cubism.editor-model.art-mesh-form.positions", (t, a) -> ((DrawableForm) t).positions);
             on(
                     "cubism.editor-model.parameter-controllable.interpolated-form",
                     (t, a) -> ((HostInstance) t).source.form);
@@ -866,7 +914,29 @@ final class EditSessionTestFixtures {
             on("cubism.editor-model.rotation-form.scale", (t, a) -> ((RotForm) t).scale);
             on("cubism.editor-model.rotation-form.origin-x", (t, a) -> ((RotForm) t).originX);
             on("cubism.editor-model.rotation-form.origin-y", (t, a) -> ((RotForm) t).originY);
+            on("cubism.editor-model.rotation-form.set-angle", (t, a) -> {
+                ((RotForm) t).angle = ((Number) a[0]).doubleValue();
+                return null;
+            });
+            on("cubism.editor-model.rotation-form.set-scale", (t, a) -> {
+                ((RotForm) t).scale = ((Number) a[0]).doubleValue();
+                return null;
+            });
+            on("cubism.editor-model.rotation-form.set-origin-x", (t, a) -> {
+                ((RotForm) t).originX = ((Number) a[0]).doubleValue();
+                return null;
+            });
+            on("cubism.editor-model.rotation-form.set-origin-y", (t, a) -> {
+                ((RotForm) t).originY = ((Number) a[0]).doubleValue();
+                return null;
+            });
+            on("cubism.editor-model.rotation-form.set-reflect-x", (t, a) -> null);
+            on("cubism.editor-model.rotation-form.set-reflect-y", (t, a) -> null);
             on("cubism.editor-model.rotation-source.base-angle", (t, a) -> ((RotSource) t).baseAngle);
+            on("cubism.editor-model.rotation-source.set-base-angle", (t, a) -> {
+                ((RotSource) t).baseAngle = ((Number) a[0]).doubleValue();
+                return null;
+            });
             on("cubism.editor-model.model.parts", (t, a) -> partInstances);
             on("cubism.editor-model.part.source", (t, a) -> ((HostInstance) t).source);
             on("cubism.editor-model.model.all-art-meshes", (t, a) -> meshInstances);
@@ -1132,17 +1202,32 @@ final class EditSessionTestFixtures {
             on("cubism.editor-model.model-handler.add-source-undo", (t, a) -> {
                 final Object source = a[0];
                 final boolean duplicateGuid = source instanceof HostSource hs && hasSourceWithGuid(hs.guid);
+                HostInstance addedDeformerInstance = null;
                 if (!duplicateGuid) {
                     if (a.length > 1 && a[1] instanceof Integer idx && idx >= 0 && idx <= objects.size()) {
                         objects.add(idx, source);
                     } else {
                         objects.add(source);
                     }
+                    if (source instanceof WarpSource ws) {
+                        deformers.add(ws);
+                        addedDeformerInstance = new WarpInstance(ws);
+                        deformerInstances.add(addedDeformerInstance);
+                    } else if (source instanceof RotSource rs) {
+                        deformers.add(rs);
+                        addedDeformerInstance = new RotInstance(rs);
+                        deformerInstances.add(addedDeformerInstance);
+                    }
                 }
+                final HostInstance toRemoveInstance = addedDeformerInstance;
                 return (Runnable) () -> {
                     objects.remove(source);
                     artPaths.remove(source);
                     glues.remove(source);
+                    deformers.remove(source);
+                    if (toRemoveInstance != null) {
+                        deformerInstances.remove(toRemoveInstance);
+                    }
                 };
             });
             on("cubism.editor-model.parameter-group-handler.add-parameter-child", (t, a) -> undo);
@@ -1188,12 +1273,18 @@ final class EditSessionTestFixtures {
             onConstruct("cubism.editor-model.glue-id.create", a -> new HostId((String) a[0]));
             onConstruct("cubism.editor-model.deformer-id.create", a -> new HostId((String) a[0]));
             onConstruct("cubism.editor-model.deformer-guid.create", a -> new HostGuid("g-def-new"));
-            onConstruct("cubism.editor-model.warp-source.create", a -> {
-                final WarpSource created = new WarpSource("WarpDeformer", "g-warp-new");
-                created.extensions = List.of(new BezierExt(2, 2, 2));
-                return created;
-            });
+            onConstruct(
+                    "cubism.editor-model.warp-source.create",
+                    a -> new WarpSource("WarpDeformer", "g-warp-new-" + nextDeformerGuid++));
+            onConstruct(
+                    "cubism.editor-model.warp-bezier-extension.create",
+                    a -> new BezierExt(
+                            ((Number) a[3]).intValue(), ((Number) a[1]).intValue(), ((Number) a[2]).intValue()));
             onConstruct("cubism.editor-model.warp-form.create", a -> new WarpForm());
+            onConstruct(
+                    "cubism.editor-model.rotation-source.create",
+                    a -> new RotSource("RotationDeformer", "g-rot-new-" + nextDeformerGuid++));
+            onConstruct("cubism.editor-model.rotation-form.create", a -> new RotForm());
             onConstruct(
                     "cubism.editor-model.parameter-source.create",
                     a -> new ParamSource("created", "g-created", (String) a[1], 0.0, 0.0, 1.0));
@@ -1205,10 +1296,31 @@ final class EditSessionTestFixtures {
             onConstruct("cubism.editor-model.part-form.create", a -> new PartForm());
             onConstruct("cubism.editor-model.form-guid.create", a -> new HostGuid("g-form"));
             onConstruct("cubism.editor-model.keyform-grid-source.create", a -> new Object());
-            onConstruct("cubism.editor-model.simple-undo.create", a -> undo);
+            onConstruct("cubism.editor-model.simple-undo.create", a -> {
+                if (a.length > 1 && a[1] instanceof BezierExt ext) {
+                    final int oldCol = ext.col;
+                    final int oldRow = ext.row;
+                    final int[] redoState = new int[] {oldCol, oldRow};
+                    return new UndoRedoEntry(
+                            () -> {
+                                redoState[0] = ext.col;
+                                redoState[1] = ext.row;
+                                ext.col = oldCol;
+                                ext.row = oldRow;
+                            },
+                            () -> {
+                                ext.col = redoState[0];
+                                ext.row = redoState[1];
+                            });
+                }
+                return undo;
+            });
 
             isInstanceOf("cubism.editor-model.part-source.class", PartSource.class);
             isInstanceOf("cubism.editor-model.art-mesh-source.class", MeshSource.class);
+            instanceChecks.put(
+                    "cubism.editor-model.deformer-source.class",
+                    v -> v instanceof WarpSource || v instanceof RotSource);
             isInstanceOf("cubism.editor-model.warp-source.class", WarpSource.class);
             isInstanceOf("cubism.editor-model.rotation-source.class", RotSource.class);
             isInstanceOf("cubism.editor-model.glue-source.class", GlueSource.class);
@@ -1377,10 +1489,22 @@ final class EditSessionTestFixtures {
         }
 
         void undoAll() {
+            undoneEntries.clear();
             for (int i = recordedUndos.size() - 1; i >= 0; i--) {
-                recordedUndos.get(i).run();
+                final Runnable entry = recordedUndos.get(i);
+                entry.run();
+                if (entry instanceof UndoRedoEntry undoRedo) {
+                    undoneEntries.add(undoRedo);
+                }
             }
             recordedUndos.clear();
+        }
+
+        void redoAll() {
+            for (int i = undoneEntries.size() - 1; i >= 0; i--) {
+                undoneEntries.get(i).redo();
+            }
+            undoneEntries.clear();
         }
 
         List<String> memberCalls() {

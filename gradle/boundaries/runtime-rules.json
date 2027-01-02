@@ -89,7 +89,7 @@
     "editor": [ "core", "edit", "editor/artmesh", "editor/artpath", "editor/bridge", "editor/deformer", "editor/history", "editor/host", "editor/model", "editor/object", "editor/object/composition", "editor/object/rename", "editor/ow", "editor/parameter", "editor/part", "editor/physics", "editor/texture", "editor/timeline", "editor/transaction", "editor/warp", "lifecycle", "mesh", "model", "optimization", "textureatlas", "warp" ],
     "editor/artmesh": [ "editor/host", "editor/object", "editor/transaction" ],
     "editor/artpath": [ "editor/host", "editor/object", "editor/transaction", "model" ],
-    "editor/bridge": [ "editor/host", "editor/physics", "editor/transaction", "optimization/baking", "warpalt" ],
+    "editor/bridge": [ "editor/host", "editor/physics", "editor/transaction", "model", "optimization/baking", "warpalt" ],
     "editor/deformer": [ "editor/transaction" ],
     "editor/history": [ "editor/history/decoder", "editor/history/snapshot", "editor/transaction", "lifecycle", "optimization" ],
     "editor/history/decoder": [ "editor/history/decoder/basicdata", "editor/history/decoder/list" ],

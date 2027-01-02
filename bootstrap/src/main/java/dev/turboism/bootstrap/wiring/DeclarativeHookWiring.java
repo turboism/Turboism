@@ -146,8 +146,7 @@ public final class DeclarativeHookWiring implements DeclarativeHooks.Provider {
                     })
                     .withPreference(NativeOptimizationPolicy::modelInstanceCoalesceEnabled),
             DeclarativeHook.verified(OptimizationCatalog.INCREMENTAL_UPDATE, VerifiedIncrementalUpdateInstaller::new)
-                    .withPreference(NativeOptimizationPolicy::incrementalUpdateEnabled)
-                    .withPrecapture(VerifiedIncrementalUpdateInstaller::precaptureTargets),
+                    .withPreference(NativeOptimizationPolicy::incrementalUpdateEnabled),
             DeclarativeHook.of(OptimizationCatalog.GL_GET_ERROR_ELISION, (environment, reporter) -> {
                 final InstallContext context = InstallContext.of(environment);
                 final VerifiedGlGetErrorElisionInstaller installer = new VerifiedGlGetErrorElisionInstaller(
