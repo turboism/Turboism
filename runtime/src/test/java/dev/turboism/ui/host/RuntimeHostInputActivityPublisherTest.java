@@ -13,6 +13,7 @@ import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
 import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.surface.HostInputActivityEvent;
+import dev.turboism.test.ui.SwingUiTest;
 import java.awt.event.AWTEventListener;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
@@ -28,6 +29,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.JPanel;
 import org.junit.jupiter.api.Test;
 
+@SwingUiTest
 final class RuntimeHostInputActivityPublisherTest {
 
     @Test
