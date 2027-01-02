@@ -1,5 +1,6 @@
 package dev.turboism.kernel.context;
 
+import dev.turboism.kernel.context.capability.ServiceDirectoryRegistrar;
 import dev.turboism.sdk.plugin.PluginService;
 import dev.turboism.sdk.plugin.PluginServiceDirectory;
 import java.util.Collections;
@@ -23,7 +24,7 @@ import java.util.function.Supplier;
  * unconditional once registered — used where probing itself would be expensive, such as
  * the lazily constructed performance probe.</p>
  */
-final class RuntimePluginServiceDirectory implements PluginServiceDirectory {
+final class RuntimePluginServiceDirectory implements PluginServiceDirectory, ServiceDirectoryRegistrar {
 
     private final Map<PluginService, Entry> entries = new EnumMap<>(PluginService.class);
 
@@ -37,7 +38,8 @@ final class RuntimePluginServiceDirectory implements PluginServiceDirectory {
      * Registers a service resolved through {@code source}; the slot is installed when the
      * resolved value is neither {@code null} nor the class of {@code unavailableSentinel}.
      */
-    void install(
+    @Override
+    public void install(
             final PluginService member, final Supplier<Object> source, final Supplier<Object> unavailableSentinel) {
         entries.put(
                 Objects.requireNonNull(member, "member"),
@@ -47,7 +49,8 @@ final class RuntimePluginServiceDirectory implements PluginServiceDirectory {
     }
 
     /** Registers a service that reports installed whenever {@code source} is non-null. */
-    void installWhenPresent(final PluginService member, final Supplier<Object> source) {
+    @Override
+    public void installWhenPresent(final PluginService member, final Supplier<Object> source) {
         entries.put(
                 Objects.requireNonNull(member, "member"),
                 new Entry(Objects.requireNonNull(source, "source"), () -> source.get() != null));

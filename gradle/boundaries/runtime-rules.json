@@ -157,6 +157,26 @@
     "message": "kernel report must render neutral evidence without importing dev.turboism.kernel.*",
     "allowedTargetPrefixes": [ "kernel/report/" ]
   }, {
+    "sourcePrefix": "kernel/logging/",
+    "forbiddenPrefixes": [ "kernel/" ],
+    "message": "kernel logging support must stay a pure leaf without importing other dev.turboism.kernel.* packages",
+    "allowedTargetPrefixes": [ "kernel/logging/" ]
+  }, {
+    "sourcePrefix": "kernel/context/capability/",
+    "forbiddenPrefixes": [ "kernel/" ],
+    "message": "kernel.context.capability must stay a pure leaf without importing dev.turboism.kernel or dev.turboism.kernel.context",
+    "allowedTargetPrefixes": [ "kernel/context/capability/" ]
+  }, {
+    "sourcePrefix": "kernel/lifecycle/",
+    "forbiddenPrefixes": [ "kernel/" ],
+    "message": "kernel lifecycle primitives must not import kernel root, wiring, or report packages",
+    "allowedTargetPrefixes": [ "kernel/lifecycle/", "kernel/logging/", "kernel/context/" ]
+  }, {
+    "sourcePrefix": "kernel/wiring/",
+    "forbiddenPrefixes": [ "kernel/" ],
+    "message": "kernel wiring helpers must not import dev.turboism.kernel root",
+    "allowedTargetPrefixes": [ "kernel/wiring/", "kernel/logging/", "kernel/context/", "kernel/context/capability/", "kernel/lifecycle/", "kernel/report/" ]
+  }, {
     "sourcePrefix": "adapter/",
     "forbiddenPrefixes": [ "adapter/host/" ],
     "message": "adapter SPI must stay below adapter.host implementations",

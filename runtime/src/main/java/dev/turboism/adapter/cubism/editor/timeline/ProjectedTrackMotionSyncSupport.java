@@ -442,10 +442,16 @@ final class ProjectedTrackMotionSyncSupport {
                         }
                         final GeneratedTimelineTrackCurveCallSites curve =
                                 core.handles().trackCurve();
+                        final IdentityHashMap<Object, Boolean> writtenAttrs = new IdentityHashMap<>();
                         for (final MatchedBakeAttribute item : matched) {
                             final Object valueData = curve.hasAttrFValueData()
                                     ? curve.attrFValueData().invoke(item.nativeAttr())
                                     : null;
+                            final RangeScopedCurveBakeSupport.OutOfRangeKeyframes outOfRange =
+                                    writtenAttrs.putIfAbsent(item.nativeAttr(), Boolean.TRUE) == null
+                                            ? item.outOfRange()
+                                            : inspectOutOfRangeKeyframesOnEdt(
+                                                    core, item.nativeAttr(), item.minFrame(), item.maxFrame());
                             applyRangeScopedBakedCurveOnEdt(
                                     core,
                                     item.nativeAttr(),
@@ -455,8 +461,7 @@ final class ProjectedTrackMotionSyncSupport {
                                     item.frames(),
                                     options.makingCurve(),
                                     null,
-                                    item.outOfRange().hasBefore(),
-                                    item.outOfRange().hasAfter());
+                                    outOfRange);
                             written[0] += countPersistedKeyframesInRange(
                                     core,
                                     item.nativeAttr(),
@@ -662,8 +667,7 @@ final class ProjectedTrackMotionSyncSupport {
             final Map<Integer, Double> bakedKeyframes,
             final boolean fitCurve,
             final Object seqCompanion,
-            final boolean hasOutOfRangeBefore,
-            final boolean hasOutOfRangeAfter) {
+            final RangeScopedCurveBakeSupport.OutOfRangeKeyframes outOfRange) {
         RangeScopedCurveBakeSupport.applyRangeScopedBakedCurveOnEdt(
                 curveBakeHost(core),
                 nativeAttr,
@@ -673,8 +677,7 @@ final class ProjectedTrackMotionSyncSupport {
                 bakedKeyframes,
                 fitCurve,
                 seqCompanion,
-                hasOutOfRangeBefore,
-                hasOutOfRangeAfter);
+                outOfRange);
     }
 
     private static RangeScopedCurveBakeSupport.CurveBakeHost curveBakeHost(final EditorTimelineAccessCore core) {

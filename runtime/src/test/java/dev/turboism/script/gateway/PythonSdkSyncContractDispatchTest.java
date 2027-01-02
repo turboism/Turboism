@@ -938,6 +938,103 @@ final class PythonSdkSyncContractDispatchTest {
     }
 
     @Test
+    void newModelObjectAndParameterRenameBeforeVetoOperationsDispatchSynchronously() throws Exception {
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final List<AsyncCall> asyncCalls = new CopyOnWriteArrayList<>();
+            final AtomicInteger syncCalls = new AtomicInteger();
+            final AtomicReference<String> cancelReasonToApply = new AtomicReference<>("vetoed");
+            final AtomicReference<dev.turboism.sdk.event.CancellableEvent> capturedEvent = new AtomicReference<>();
+            final AtomicReference<Thread> callbackThread = new AtomicReference<>();
+            final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+            handles.openBucket("owner-new-veto-ops", scope);
+            final PythonSdkGatewaySession.CallbackSender sender = new PythonSdkGatewaySession.CallbackSender() {
+                @Override
+                public void sendAsyncCallback(
+                        final int callbackId, final long rootContextHandleId, final List<Object> wireArgs) {
+                    asyncCalls.add(new AsyncCall(callbackId, null, null, 0L));
+                }
+
+                @Override
+                public Object sendSyncCallback(
+                        final int callbackId,
+                        final String methodName,
+                        final long rootContextHandleId,
+                        final List<Object> wireArgs,
+                        final Duration timeout) {
+                    syncCalls.incrementAndGet();
+                    callbackThread.set(Thread.currentThread());
+                    final Map<?, ?> ref = (Map<?, ?>) wireArgs.get(0);
+                    final long handleId = ((Number) ref.get("$h")).longValue();
+                    final dev.turboism.sdk.event.CancellableEvent event =
+                            (dev.turboism.sdk.event.CancellableEvent) handles.resolve("owner-new-veto-ops", handleId);
+                    capturedEvent.set(event);
+                    event.cancel(cancelReasonToApply.get());
+                    return null;
+                }
+            };
+            final PluginContext context = FakePluginContext.builder()
+                    .disposableScope(scope)
+                    .permissions(List.of())
+                    .build();
+            final PythonSdkGatewaySession session = new PythonSdkGatewaySession(
+                    "owner-new-veto-ops",
+                    context,
+                    Set.of(),
+                    handles,
+                    GeneratedSdkDispatcher.INSTANCE,
+                    null,
+                    sender,
+                    Duration.ofSeconds(3),
+                    Duration.ofMillis(250));
+
+            @SuppressWarnings("unchecked")
+            final Consumer<EventBus.TurboismEvent> consumer = session.fromWire(Map.of("$cb", 902), Consumer.class);
+            final Thread callerThread = Thread.currentThread();
+
+            for (final ModelObjectLifecycleEvent.Operation op : List.of(
+                    ModelObjectLifecycleEvent.Operation.SET_ID,
+                    ModelObjectLifecycleEvent.Operation.REPLACE_CLIP_MASKS,
+                    ModelObjectLifecycleEvent.Operation.SHIFT_DRAW_ORDERS)) {
+                cancelReasonToApply.set("vetoed-" + op);
+                try (var cb = ModelObjectLifecycleEvent.BeforeVeto.openCallback(
+                        op,
+                        ModelObjectKind.ART_MESH,
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty())) {
+                    consumer.accept(cb.event());
+                    assertEquals(callerThread, callbackThread.get());
+                    assertTrue(cb.event().isCancelled());
+                    assertEquals(Optional.of("vetoed-" + op), cb.event().cancellationReason());
+                }
+                assertThrows(
+                        IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+            }
+
+            cancelReasonToApply.set("vetoed-RENAME_PARAMETER");
+            try (var cb = ParameterStructureLifecycleEvent.BeforeVeto.openCallback(
+                    ParameterStructureLifecycleEvent.Operation.RENAME_PARAMETER,
+                    "model-1",
+                    List.of(new dev.turboism.sdk.cubism.id.ParameterId("ParamAngleX")),
+                    Optional.empty(),
+                    Optional.of("Angle X_R"))) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("vetoed-RENAME_PARAMETER"), cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
+            assertEquals(4, syncCalls.get());
+            assertEquals(0, asyncCalls.size());
+        } finally {
+            scope.close();
+        }
+    }
+
+    @Test
     void eventSubscriberCallbackDispatchesReadOnlyBeforeEventsAsynchronouslyWithTelemetryAndAllowsNestedEdtDispatch()
             throws Exception {
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
