@@ -15,22 +15,34 @@ import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.permissions.PermissionChecker;
+import dev.turboism.sdk.cubism.DocumentKind;
+import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
+import dev.turboism.sdk.cubism.model.ModelObjectKind;
 import dev.turboism.sdk.cubism.template.ModelTemplateService;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import dev.turboism.sdk.ui.appearance.NativeLabelColor;
 import dev.turboism.sdk.ui.appearance.PresetColor;
 import dev.turboism.sdk.ui.appearance.UiColor;
 import dev.turboism.testkit.RuntimeTestKit;
+import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -42,8 +54,13 @@ import javax.tools.JavaCompiler;
 import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
 
-class NativeModelTemplateBridgeTest {
+public class NativeModelTemplateBridgeTest {
 
     @Test
     void unavailableHostAndInvalidInputsFailClosed() throws Exception {
@@ -327,6 +344,193 @@ class NativeModelTemplateBridgeTest {
         }
         assertFalse(NativeLegacyModelTemplateResolver.usesLegacyEngine("5.1.00"));
         assertFalse(NativeLegacyModelTemplateResolver.usesLegacyEngine("5.3.05"));
+    }
+
+    @Test
+    @ReviewedCubismArtifactTest
+    void reviewedArtifactsVerifyOffEdtTemplateModelFactoryThreadAffinity() throws Exception {
+        final String root = System.getenv("TURBOISM_CUBISM_REF_ROOT");
+        assumeTrue(root != null);
+        final Path archive = Path.of(root);
+        final List<String> legacyVersions =
+                List.of("5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06");
+        final List<String> modernVersions = List.of(
+                "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01",
+                "5.3.02", "5.3.03", "5.3.04", "5.3.05");
+        int verifiedCount = 0;
+
+        for (final String version : legacyVersions) {
+            final Path directory = archive.resolve(version);
+            if (!Files.isDirectory(directory)) {
+                continue;
+            }
+            assertTrue(
+                    NativeLegacyModelTemplateResolver.usesLegacyEngine(version),
+                    version + " must be gated to legacy on-EDT template loading");
+            verifiedCount++;
+        }
+
+        for (final String version : modernVersions) {
+            final Path directory = archive.resolve(version);
+            if (!Files.isDirectory(directory)) {
+                continue;
+            }
+            assertFalse(NativeLegacyModelTemplateResolver.usesLegacyEngine(version), version);
+            try (var loader = HostArtifactTestLoader.open(
+                    directory, HostArtifactTestLoader.reviewedJogl(archive).orElse(null))) {
+                final var api = NativeModelTemplateResolver.resolve(loader, version);
+                final Method factory = api.templateModelFactory();
+                assertNotNull(factory, version + " templateModelFactory must resolve");
+                final Class<?> templateModelClass = factory.getReturnType();
+                final List<String> violations = new ArrayList<>();
+                final Set<String> visited = new HashSet<>();
+                inspectTemplateFactoryBytecode(
+                        loader,
+                        Type.getInternalName(factory.getDeclaringClass()),
+                        factory.getName(),
+                        Type.getMethodDescriptor(factory),
+                        visited,
+                        violations);
+                inspectAllConstructorsBytecode(loader, Type.getInternalName(templateModelClass), visited, violations);
+                assertTrue(
+                        violations.isEmpty(),
+                        version + " templateModelFactory off-EDT thread-affinity violations: " + violations);
+            }
+            verifiedCount++;
+        }
+
+        assertEquals(21, verifiedCount, "Expected all 21 reviewed Cubism 5.0.00-5.3.05 artifacts to be verified");
+    }
+
+    private static void inspectAllConstructorsBytecode(
+            final ClassLoader loader,
+            final String ownerInternalName,
+            final Set<String> visited,
+            final List<String> violations)
+            throws Exception {
+        final byte[] bytes = readClassBytes(loader, ownerInternalName);
+        if (bytes == null) {
+            violations.add("Missing class bytes for " + ownerInternalName);
+            return;
+        }
+        new ClassReader(bytes)
+                .accept(
+                        new ClassVisitor(Opcodes.ASM9) {
+                            @Override
+                            public MethodVisitor visitMethod(
+                                    final int access,
+                                    final String name,
+                                    final String descriptor,
+                                    final String signature,
+                                    final String[] exceptions) {
+                                if ("<init>".equals(name)) {
+                                    final String key = ownerInternalName + "#" + name + descriptor;
+                                    if (visited.add(key)) {
+                                        return threadAffinityMethodVisitor(
+                                                loader, ownerInternalName, name, descriptor, visited, violations);
+                                    }
+                                }
+                                return null;
+                            }
+                        },
+                        ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+    }
+
+    private static void inspectTemplateFactoryBytecode(
+            final ClassLoader loader,
+            final String ownerInternalName,
+            final String methodName,
+            final String methodDescriptor,
+            final Set<String> visited,
+            final List<String> violations)
+            throws Exception {
+        final String key = ownerInternalName + "#" + methodName + methodDescriptor;
+        if (!visited.add(key)) {
+            return;
+        }
+        final byte[] bytes = readClassBytes(loader, ownerInternalName);
+        if (bytes == null) {
+            violations.add("Missing class bytes for " + ownerInternalName);
+            return;
+        }
+        new ClassReader(bytes)
+                .accept(
+                        new ClassVisitor(Opcodes.ASM9) {
+                            @Override
+                            public MethodVisitor visitMethod(
+                                    final int access,
+                                    final String name,
+                                    final String descriptor,
+                                    final String signature,
+                                    final String[] exceptions) {
+                                if (methodName.equals(name) && methodDescriptor.equals(descriptor)) {
+                                    return threadAffinityMethodVisitor(
+                                            loader, ownerInternalName, name, descriptor, visited, violations);
+                                }
+                                return null;
+                            }
+                        },
+                        ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+    }
+
+    private static MethodVisitor threadAffinityMethodVisitor(
+            final ClassLoader loader,
+            final String ownerInternalName,
+            final String methodName,
+            final String methodDescriptor,
+            final Set<String> visited,
+            final List<String> violations) {
+        final String context = ownerInternalName + "#" + methodName + methodDescriptor;
+        final String templatePkgPrefix = "com/live2d/cubism/doc/modeling/ui/template/";
+        return new MethodVisitor(Opcodes.ASM9) {
+            @Override
+            public void visitMethodInsn(
+                    final int opcode,
+                    final String owner,
+                    final String name,
+                    final String descriptor,
+                    final boolean isInterface) {
+                checkForbiddenOwner(context, "call " + owner + "." + name + descriptor, owner, violations);
+                if (owner.startsWith(templatePkgPrefix)) {
+                    try {
+                        inspectTemplateFactoryBytecode(loader, owner, name, descriptor, visited, violations);
+                    } catch (Exception ex) {
+                        violations.add(context + " failed to inspect " + owner + "." + name + ": " + ex.getMessage());
+                    }
+                }
+            }
+
+            @Override
+            public void visitFieldInsn(final int opcode, final String owner, final String name, final String desc) {
+                checkForbiddenOwner(context, "field " + owner + "." + name, owner, violations);
+                if (opcode == Opcodes.PUTSTATIC) {
+                    violations.add(context + " mutates static field " + owner + "." + name);
+                }
+            }
+
+            @Override
+            public void visitTypeInsn(final int opcode, final String type) {
+                checkForbiddenOwner(context, "type " + type, type, violations);
+            }
+        };
+    }
+
+    private static void checkForbiddenOwner(
+            final String context, final String detail, final String owner, final List<String> violations) {
+        if (owner.startsWith("javax/swing/")
+                || owner.startsWith("java/awt/")
+                || owner.startsWith("com/jogamp/opengl/")
+                || owner.equals("com/live2d/cubism/CEAppCtrl")
+                || owner.startsWith("com/live2d/cubism/CEAppCtrl$")
+                || owner.startsWith("com/live2d/cubism/view/")) {
+            violations.add(context + " references EDT/UI/global-host symbol (" + detail + ")");
+        }
+    }
+
+    private static byte[] readClassBytes(final ClassLoader loader, final String internalName) throws Exception {
+        try (InputStream in = loader.getResourceAsStream(internalName + ".class")) {
+            return in == null ? null : in.readAllBytes();
+        }
     }
 
     @Test
@@ -1062,6 +1266,732 @@ class NativeModelTemplateBridgeTest {
         assertTrue(NativeModelTemplateBridge.deleteLocalTemplate(localRoot, "head_rig"));
         assertFalse(Files.exists(localDir));
         assertFalse(NativeModelTemplateBridge.deleteLocalTemplate(localRoot, "head_rig"));
+    }
+
+    @Test
+    void previewSessionReuseInvalidationLruBoundAndOffEdtCreateImportPreview(@TempDir final Path tempDir)
+            throws Exception {
+        final Path localRoot = Files.createDirectories(tempDir.resolve("local_templates"));
+        final Path officialRoot = Files.createDirectories(tempDir.resolve("official_templates"));
+        for (int i = 1; i <= 5; i++) {
+            final String name = "tpl_" + i;
+            final Path dir = Files.createDirectories(localRoot.resolve(name));
+            Files.writeString(dir.resolve(name + ".cmo3"), "stub-cmo3-" + i, StandardCharsets.UTF_8);
+            NativeModelTemplateBridge.writeMetadataJson(
+                    dir.resolve(name + ".json"), name, name + ".cmo3", "", "desc " + i, "author");
+        }
+
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try (URLClassLoader loader =
+                compileFakeCubism53Host(tempDir.resolve("fake-53-host"), localRoot, officialRoot)) {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final EditorAuthoringTransactionCoordinator coordinator =
+                    new EditorAuthoringTransactionCoordinator(new AvailableStubHost());
+            final Class<?> groupUndoClass = Class.forName("com.live2d.undo.GroupUndo", true, loader);
+            final Object fakeEditGroup = groupUndoClass.getDeclaredConstructor().newInstance();
+            final EditorAuthoringWriter writer = write -> {
+                final var contribution = write.contribution(() -> true);
+                contribution.undoAdmission().admit(fakeEditGroup, write.label());
+                contribution.mutation().run();
+                assertTrue(contribution.applied().getAsBoolean(), "Postcondition must hold after template apply");
+            };
+            final ModelTemplateLifecycleEvents events = new ModelTemplateLifecycleEvents();
+            events.attachEventBroker(broker);
+            final NativeModelTemplateBridge bridge =
+                    new NativeModelTemplateBridge(loader, "5.3.05", writer, coordinator, events);
+            bridge.bindInvalidationEventBroker(broker);
+
+            final Class<?> templateModelClass =
+                    Class.forName("com.live2d.cubism.doc.modeling.ui.template.FakeTemplateModel", true, loader);
+            final Field loadCountField = templateModelClass.getField("LOAD_COUNT");
+            final Field failOffEdtField = templateModelClass.getField("FAIL_OFF_EDT");
+
+            // 1. Off-EDT preview() loads template model once and populates cache; apply() on EDT reuses it!
+            assertFalse(SwingUtilities.isEventDispatchThread());
+            final ModelTemplateService.TemplatePreview preview1 =
+                    bridge.preview(new ModelTemplateService.PreviewRequest("local:tpl_1", List.of()));
+            assertTrue(preview1.available());
+            assertEquals("local:tpl_1", preview1.templateId());
+            assertEquals(1, loadCountField.getInt(null), "First preview must load template model once");
+            assertEquals(1, bridge.previewCacheSizeForTest(), "Preview must cache session");
+
+            awaitAsyncLifecycleInvalidation(
+                    bridge,
+                    2,
+                    () -> SwingUtilities.invokeAndWait(() -> {
+                        final ModelTemplateService.ApplyResult applied =
+                                bridge.apply(new ModelTemplateService.ApplyRequest(
+                                        "local:tpl_1",
+                                        List.of(),
+                                        List.of(),
+                                        false,
+                                        ModelTemplateService.IdMergeMode.OVERWRITE,
+                                        ModelTemplateService.MergeOptions.defaults()));
+                        assertEquals("local:tpl_1", applied.templateId());
+                        assertEquals(List.of("AddedDeformer1"), applied.addedDeformerIds());
+                        assertEquals(List.of("ParamAdded1"), applied.addedParameterIds());
+                    }));
+            assertEquals(
+                    1,
+                    loadCountField.getInt(null),
+                    "apply() immediately after preview() must reuse cached session without reloading .cmo3");
+            assertEquals(0, bridge.previewCacheSizeForTest(), "apply() must invalidate preview cache afterwards");
+
+            // 2. Lifecycle events invalidate cached preview session.
+            bridge.preview(new ModelTemplateService.PreviewRequest("local:tpl_1", List.of()));
+            assertEquals(2, loadCountField.getInt(null));
+            assertEquals(1, bridge.previewCacheSizeForTest());
+
+            publishAndAwaitInvalidation(
+                    broker,
+                    bridge,
+                    new ProjectDocumentLifecycleEvent.After(
+                            ProjectDocumentLifecycleEvent.Operation.SWITCH_ACTIVE,
+                            true,
+                            Optional.of("doc-2"),
+                            Optional.of(DocumentKind.MODEL)));
+            assertEquals(0, bridge.previewCacheSizeForTest(), "ProjectDocument After must invalidate cache");
+
+            bridge.preview(new ModelTemplateService.PreviewRequest("local:tpl_1", List.of()));
+            assertEquals(3, loadCountField.getInt(null));
+            publishAndAwaitInvalidation(
+                    broker,
+                    bridge,
+                    new ModelObjectLifecycleEvent.After(
+                            ModelObjectLifecycleEvent.Operation.RENAME,
+                            ModelObjectKind.ART_MESH,
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.empty(),
+                            true,
+                            Optional.empty()));
+            assertEquals(0, bridge.previewCacheSizeForTest(), "ModelObject After must invalidate cache");
+
+            bridge.preview(new ModelTemplateService.PreviewRequest("local:tpl_1", List.of()));
+            assertEquals(4, loadCountField.getInt(null));
+            publishAndAwaitInvalidation(
+                    broker, bridge, new HistoryLifecycleEvent.After(HistoryLifecycleEvent.Kind.UNDO, true, 2, 1));
+            assertEquals(0, bridge.previewCacheSizeForTest(), "History After must invalidate cache");
+
+            bridge.preview(new ModelTemplateService.PreviewRequest("local:tpl_1", List.of()));
+            assertEquals(5, loadCountField.getInt(null));
+            publishAndAwaitInvalidation(
+                    broker,
+                    bridge,
+                    new ModelTemplateLifecycleEvent.After(
+                            ModelTemplateLifecycleEvent.Operation.CREATE, "local:other", true));
+            assertEquals(0, bridge.previewCacheSizeForTest(), "ModelTemplate After must invalidate cache");
+
+            // 3. Modifying .cmo3 file mtime/size invalidates cache entry and triggers reload.
+            bridge.preview(new ModelTemplateService.PreviewRequest("local:tpl_1", List.of()));
+            final int loadsBeforeTouch = loadCountField.getInt(null);
+            final Path tpl1File = localRoot.resolve("tpl_1").resolve("tpl_1.cmo3");
+            Files.writeString(tpl1File, "stub-cmo3-1-updated-bytes", StandardCharsets.UTF_8);
+            Files.setLastModifiedTime(tpl1File, FileTime.from(Instant.now().plusSeconds(10)));
+            bridge.preview(new ModelTemplateService.PreviewRequest("local:tpl_1", List.of()));
+            assertEquals(
+                    loadsBeforeTouch + 1,
+                    loadCountField.getInt(null),
+                    "Changed .cmo3 size/mtime must miss cache and reload");
+
+            // 4. Bounded LRU cache keeps at most 4 entries even after previewing 5 distinct templates.
+            bridge.invalidatePreviewCache();
+            for (int i = 1; i <= 5; i++) {
+                bridge.preview(new ModelTemplateService.PreviewRequest("local:tpl_" + i, List.of()));
+            }
+            assertEquals(4, bridge.previewCacheSizeForTest(), "Preview cache must be bounded to 4 entries");
+
+            // 5. Off-EDT preload failure falls back safely to EDT loading.
+            bridge.invalidatePreviewCache();
+            failOffEdtField.setBoolean(null, true);
+            final int loadsBeforeFallback = loadCountField.getInt(null);
+            final ModelTemplateService.TemplatePreview fallbackPreview =
+                    bridge.preview(new ModelTemplateService.PreviewRequest("local:tpl_2", List.of()));
+            assertTrue(fallbackPreview.available());
+            assertEquals(
+                    loadsBeforeFallback + 1,
+                    loadCountField.getInt(null),
+                    "Off-EDT preload failure must fall back cleanly to EDT load");
+            failOffEdtField.setBoolean(null, false);
+
+            // 6. Off-EDT create() and importTemplate() succeed and leave no stray temp files.
+            final AtomicReference<ModelTemplateService.TemplateEntry> createdRef = new AtomicReference<>();
+            awaitAsyncLifecycleInvalidation(
+                    bridge,
+                    2,
+                    () -> createdRef.set(bridge.create(
+                            new ModelTemplateService.CreateRequest("off_edt_created", "Author", "Desc", false))));
+            final ModelTemplateService.TemplateEntry created = createdRef.get();
+            assertEquals("local:off_edt_created", created.id());
+            assertTrue(Files.isRegularFile(localRoot.resolve("off_edt_created").resolve("off_edt_created.cmo3")));
+            assertTrue(Files.isRegularFile(localRoot.resolve("off_edt_created").resolve("off_edt_created.json")));
+            assertNoTempExportFiles(localRoot);
+
+            final AtomicReference<ModelTemplateService.TemplateEntry> importedRef = new AtomicReference<>();
+            awaitAsyncLifecycleInvalidation(
+                    bridge,
+                    2,
+                    () -> importedRef.set(bridge.importTemplate(new ModelTemplateService.ImportRequest(
+                            "off_edt_imported",
+                            "Team",
+                            "Imported off EDT",
+                            "fake-cmo3-bytes".getBytes(StandardCharsets.UTF_8),
+                            "fake-png-bytes".getBytes(StandardCharsets.UTF_8),
+                            false))));
+            final ModelTemplateService.TemplateEntry imported = importedRef.get();
+            assertEquals("local:off_edt_imported", imported.id());
+            assertTrue(imported.hasThumbnail());
+            assertTrue(Files.isRegularFile(localRoot.resolve("off_edt_imported").resolve("off_edt_imported.cmo3")));
+            assertTrue(Files.isRegularFile(localRoot.resolve("off_edt_imported").resolve("thumbnail.png")));
+            assertNoTempExportFiles(localRoot);
+
+            // 7. close() clears cache cleanly.
+            bridge.preview(new ModelTemplateService.PreviewRequest("local:tpl_3", List.of()));
+            assertTrue(bridge.previewCacheSizeForTest() > 0, "Preview before close() must populate cache");
+            bridge.close();
+            assertEquals(0, bridge.previewCacheSizeForTest(), "close() must clear preview cache");
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @FunctionalInterface
+    private interface ThrowingAction {
+        void run() throws Exception;
+    }
+
+    private static void awaitAsyncLifecycleInvalidation(
+            final NativeModelTemplateBridge bridge, final int expectedInvalidations, final ThrowingAction action)
+            throws Exception {
+        final CountDownLatch latch = new CountDownLatch(expectedInvalidations);
+        bridge.setInvalidationObserverForTest(latch::countDown);
+        try {
+            action.run();
+            assertTrue(
+                    latch.await(5, TimeUnit.SECONDS),
+                    "Timed out waiting for " + expectedInvalidations + " cache invalidations");
+        } finally {
+            bridge.setInvalidationObserverForTest(null);
+        }
+    }
+
+    private static <T extends dev.turboism.sdk.event.EventBus.TurboismEvent> void publishAndAwaitInvalidation(
+            final RuntimeEventBroker broker, final NativeModelTemplateBridge bridge, final T event)
+            throws InterruptedException {
+        final CountDownLatch latch = new CountDownLatch(1);
+        bridge.setInvalidationObserverForTest(latch::countDown);
+        try {
+            broker.publishRuntime(event);
+            assertTrue(
+                    latch.await(5, TimeUnit.SECONDS),
+                    "Timed out waiting for cache invalidation on "
+                            + event.getClass().getSimpleName());
+        } finally {
+            bridge.setInvalidationObserverForTest(null);
+        }
+    }
+
+    @Test
+    void midSessionBrokerReplacementRebindsInvalidationSubscriptions(@TempDir final Path tempDir) throws Exception {
+        final Path localRoot = Files.createDirectories(tempDir.resolve("local_templates"));
+        final Path officialRoot = Files.createDirectories(tempDir.resolve("official_templates"));
+        final Path dir = Files.createDirectories(localRoot.resolve("tpl_1"));
+        Files.writeString(dir.resolve("tpl_1.cmo3"), "stub-cmo3-1", StandardCharsets.UTF_8);
+        NativeModelTemplateBridge.writeMetadataJson(
+                dir.resolve("tpl_1.json"), "tpl_1", "tpl_1.cmo3", "", "desc 1", "author");
+
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try (URLClassLoader loader =
+                compileFakeCubism53Host(tempDir.resolve("fake-53-host-rebind"), localRoot, officialRoot)) {
+            final RuntimeEventBroker brokerA = RuntimeEventBroker.synchronousOnly();
+            final RuntimeEventBroker brokerB = new RuntimeEventBroker(scheduler);
+            final EditorAuthoringTransactionCoordinator coordinator =
+                    new EditorAuthoringTransactionCoordinator(new AvailableStubHost());
+            final Class<?> groupUndoClass = Class.forName("com.live2d.undo.GroupUndo", true, loader);
+            final Object fakeEditGroup = groupUndoClass.getDeclaredConstructor().newInstance();
+            final EditorAuthoringWriter writer = write -> {
+                final var contribution = write.contribution(() -> true);
+                contribution.undoAdmission().admit(fakeEditGroup, write.label());
+                contribution.mutation().run();
+                assertTrue(contribution.applied().getAsBoolean(), "Postcondition must hold after template apply");
+            };
+            final ModelTemplateLifecycleEvents events = new ModelTemplateLifecycleEvents();
+            events.attachEventBroker(brokerA);
+            final NativeModelTemplateBridge bridge =
+                    new NativeModelTemplateBridge(loader, "5.3.05", writer, coordinator, events);
+            bridge.bindInvalidationEventBroker(brokerA);
+
+            final Class<?> templateModelClass =
+                    Class.forName("com.live2d.cubism.doc.modeling.ui.template.FakeTemplateModel", true, loader);
+            final Field loadCountField = templateModelClass.getField("LOAD_COUNT");
+
+            // Populate cache under brokerA.
+            bridge.preview(new ModelTemplateService.PreviewRequest("local:tpl_1", List.of()));
+            assertEquals(1, loadCountField.getInt(null));
+            assertEquals(1, bridge.previewCacheSizeForTest());
+
+            // Mid-session broker swap invalidates stale cache and rebinds subscriptions to brokerB.
+            events.attachEventBroker(brokerB);
+            bridge.bindInvalidationEventBroker(brokerB);
+            assertEquals(0, bridge.previewCacheSizeForTest(), "Rebinding to a new broker must invalidate old cache");
+
+            // Repopulate cache under brokerB.
+            bridge.preview(new ModelTemplateService.PreviewRequest("local:tpl_1", List.of()));
+            assertEquals(2, loadCountField.getInt(null));
+            assertEquals(1, bridge.previewCacheSizeForTest());
+
+            // Events on old brokerA must no longer affect the cache (brokerA is synchronousOnly).
+            brokerA.publishRuntime(new ModelObjectLifecycleEvent.After(
+                    ModelObjectLifecycleEvent.Operation.RENAME,
+                    ModelObjectKind.ART_MESH,
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    true,
+                    Optional.empty()));
+            assertEquals(1, bridge.previewCacheSizeForTest(), "Old broker events must not invalidate rebound cache");
+
+            // Events on new brokerB must invalidate the cache, forcing apply() to reload .cmo3.
+            publishAndAwaitInvalidation(
+                    brokerB,
+                    bridge,
+                    new ModelObjectLifecycleEvent.After(
+                            ModelObjectLifecycleEvent.Operation.RENAME,
+                            ModelObjectKind.ART_MESH,
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.empty(),
+                            true,
+                            Optional.empty()));
+            assertEquals(0, bridge.previewCacheSizeForTest(), "New broker events must invalidate preview cache");
+
+            awaitAsyncLifecycleInvalidation(
+                    bridge,
+                    2,
+                    () -> SwingUtilities.invokeAndWait(() -> bridge.apply(new ModelTemplateService.ApplyRequest(
+                            "local:tpl_1",
+                            List.of(),
+                            List.of(),
+                            false,
+                            ModelTemplateService.IdMergeMode.OVERWRITE,
+                            ModelTemplateService.MergeOptions.defaults()))));
+            assertEquals(
+                    3,
+                    loadCountField.getInt(null),
+                    "apply() after invalidation on new broker must reload .cmo3 instead of reusing stale session");
+
+            bridge.close();
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    public static URLClassLoader compileFakeCubism53Host(
+            final Path workDir, final Path localRoot, final Path officialRoot) throws Exception {
+        final Path srcDir = Files.createDirectories(workDir.resolve("src"));
+        final Path classesDir = Files.createDirectories(workDir.resolve("classes"));
+        final String instanceGetter = hostSymbol("instanceGetter");
+        final String instanceField = hostSymbol("instanceField");
+        final String companionField = hostSymbol("nativeModelTemplateResolver.companionField");
+        final String localDirMethod = hostSymbol("localDirectoryMethod");
+        final String officialDirMethod = hostSymbol("officialDirectoryMethod");
+        final String chooserViewFqcn =
+                optionalHostSymbol("5.3.05", "chooserView").orElseThrow();
+        final String chooserLoaderFqcn =
+                optionalHostSymbol("5.3.05", "chooserLoader").orElseThrow();
+        final String mergeConfigFqcn =
+                optionalHostSymbol("5.3.05", "mergeConfig").orElseThrow();
+        final String mergeLabelFqcn =
+                optionalHostSymbol("5.3.05", "mergeConfigLabelSetting").orElseThrow();
+        final String idMergeTypeFqcn =
+                optionalHostSymbol("5.3.05", "templateIdMergeType").orElseThrow();
+        final String templatePkg = "com.live2d.cubism.doc.modeling.ui.template";
+
+        final String chooserViewPkg = chooserViewFqcn.substring(0, chooserViewFqcn.lastIndexOf('.'));
+        final String chooserViewSimple = chooserViewFqcn.substring(chooserViewFqcn.lastIndexOf('.') + 1);
+        final String chooserLoaderPkg = chooserLoaderFqcn.substring(0, chooserLoaderFqcn.lastIndexOf('.'));
+        final String chooserLoaderSimple = chooserLoaderFqcn.substring(chooserLoaderFqcn.lastIndexOf('.') + 1);
+        final String mergeConfigPkg = mergeConfigFqcn.substring(0, mergeConfigFqcn.lastIndexOf('.'));
+        final String mergeConfigSimple = mergeConfigFqcn.substring(mergeConfigFqcn.lastIndexOf('.') + 1);
+        final String mergeLabelPkg = mergeLabelFqcn.substring(0, mergeLabelFqcn.lastIndexOf('.'));
+        final String mergeLabelSimple = mergeLabelFqcn.substring(mergeLabelFqcn.lastIndexOf('.') + 1);
+        final String idMergeTypePkg = idMergeTypeFqcn.substring(0, idMergeTypeFqcn.lastIndexOf('.'));
+        final String idMergeTypeSimple = idMergeTypeFqcn.substring(idMergeTypeFqcn.lastIndexOf('.') + 1);
+        final String escapedLocal = localRoot.toAbsolutePath().toString().replace("\\", "\\\\");
+        final String escapedOfficial = officialRoot.toAbsolutePath().toString().replace("\\", "\\\\");
+
+        final List<Path> sources = List.of(
+                writeSource(
+                        srcDir,
+                        "kotlin.Unit",
+                        "package kotlin;\n"
+                                + "public final class Unit {\n"
+                                + "    public static final Unit INSTANCE = new Unit();\n"
+                                + "}\n"),
+                writeSource(
+                        srcDir,
+                        "kotlin.jvm.functions.Function0",
+                        "package kotlin.jvm.functions;\n"
+                                + "public interface Function0<R> {\n"
+                                + "    R invoke();\n"
+                                + "}\n"),
+                writeSource(
+                        srcDir,
+                        "com.live2d.undo.ACUndoable",
+                        "package com.live2d.undo;\npublic abstract class ACUndoable {}\n"),
+                writeSource(
+                        srcDir,
+                        "com.live2d.undo.GroupUndo",
+                        "package com.live2d.undo;\npublic final class GroupUndo extends ACUndoable {}\n"),
+                writeSource(
+                        srcDir,
+                        "com.live2d.type.CDrawableGuid",
+                        "package com.live2d.type;\n"
+                                + "import java.util.Objects;\n"
+                                + "public final class CDrawableGuid {\n"
+                                + "    private final String value;\n"
+                                + "    public CDrawableGuid(String value) { this.value = value; }\n"
+                                + "    @Override public boolean equals(Object o) {\n"
+                                + "        return o instanceof CDrawableGuid other && Objects.equals(value, other.value);\n"
+                                + "    }\n"
+                                + "    @Override public int hashCode() { return Objects.hashCode(value); }\n"
+                                + "}\n"),
+                writeSource(
+                        srcDir,
+                        "com.live2d.cubism.pack.CECompletePack",
+                        "package com.live2d.cubism.pack;\npublic final class CECompletePack {}\n"),
+                writeSource(
+                        srcDir,
+                        "com.live2d.cubism.doc.model.CModelSource",
+                        "package com.live2d.cubism.doc.model;\n"
+                                + "import com.live2d.type.CDrawableGuid;\n"
+                                + "import java.io.File;\n"
+                                + "import java.nio.charset.StandardCharsets;\n"
+                                + "import java.nio.file.Files;\n"
+                                + "import java.util.ArrayList;\n"
+                                + "import java.util.List;\n"
+                                + "public final class CModelSource {\n"
+                                + "    public final List<Item> meshes = new ArrayList<>();\n"
+                                + "    public final List<Item> deformers = new ArrayList<>();\n"
+                                + "    public final List<Item> params = new ArrayList<>();\n"
+                                + "    public static final class IdWrapper {\n"
+                                + "        private final String id;\n"
+                                + "        public IdWrapper(String id) { this.id = id; }\n"
+                                + "        public String getIdString() { return id; }\n"
+                                + "    }\n"
+                                + "    public static final class Item {\n"
+                                + "        private final CDrawableGuid guid;\n"
+                                + "        private final IdWrapper id;\n"
+                                + "        public Item(String guid, String id) {\n"
+                                + "            this.guid = new CDrawableGuid(guid);\n"
+                                + "            this.id = new IdWrapper(id);\n"
+                                + "        }\n"
+                                + "        public CDrawableGuid getGuid() { return guid; }\n"
+                                + "        public IdWrapper getId() { return id; }\n"
+                                + "    }\n"
+                                + "    public Object getTextureManager() { return null; }\n"
+                                + "    public List<Item> getAllArtMeshes() { return meshes; }\n"
+                                + "    public List<Item> getAllDeformers() { return deformers; }\n"
+                                + "    public List<Item> getAllParameters() { return params; }\n"
+                                + "    public void setName(String name) {}\n"
+                                + "    public boolean saveModel(File f, boolean flag) throws Exception {\n"
+                                + "        Files.writeString(f.toPath(), \"SAVED-CMO3\", StandardCharsets.UTF_8);\n"
+                                + "        return true;\n"
+                                + "    }\n"
+                                + "}\n"),
+                writeSource(
+                        srcDir,
+                        "com.live2d.cubism.doc.model.CModel",
+                        "package com.live2d.cubism.doc.model;\n"
+                                + "public final class CModel {\n"
+                                + "    private final CModelSource src;\n"
+                                + "    public CModel(CModelSource src) { this.src = src; }\n"
+                                + "    public CModelSource getSource() { return src; }\n"
+                                + "}\n"),
+                writeSource(
+                        srcDir,
+                        "com.live2d.cubism.doc.modeling.CModelingDocument",
+                        "package com.live2d.cubism.doc.modeling;\n"
+                                + "import com.live2d.cubism.doc.model.CModel;\n"
+                                + "import com.live2d.cubism.doc.model.CModelSource;\n"
+                                + "public final class CModelingDocument {\n"
+                                + "    public final CModel model;\n"
+                                + "    private final CModelingEditMode_Main mode = new CModelingEditMode_Main();\n"
+                                + "    public CModelingDocument(CModelSource src) { this.model = new CModel(src); }\n"
+                                + "    public CModel getModel() { return model; }\n"
+                                + "    public CModelingEditMode_Main getCurrentEditMode() { return mode; }\n"
+                                + "}\n"),
+                writeSource(
+                        srcDir,
+                        "com.live2d.cubism.doc.modeling.CModelingEditMode_Main",
+                        "package com.live2d.cubism.doc.modeling;\n"
+                                + "public final class CModelingEditMode_Main {\n"
+                                + "    public boolean isEditing() { return false; }\n"
+                                + "}\n"),
+                writeSource(
+                        srcDir,
+                        "com.live2d.cubism.view.context.CEViewContext_ModelingView",
+                        "package com.live2d.cubism.view.context;\n"
+                                + "import com.live2d.cubism.doc.modeling.CModelingDocument;\n"
+                                + "import com.live2d.cubism.doc.modeling.CModelingEditMode_Main;\n"
+                                + "public final class CEViewContext_ModelingView {\n"
+                                + "    private final CModelingDocument doc;\n"
+                                + "    private final CModelingEditMode_Main mode = new CModelingEditMode_Main();\n"
+                                + "    public CEViewContext_ModelingView(CModelingDocument doc) { this.doc = doc; }\n"
+                                + "    public CModelingDocument getDoc() { return doc; }\n"
+                                + "    public com.live2d.cubism.doc.model.CModel getModel() { return doc.getModel(); }\n"
+                                + "    public CModelingEditMode_Main getCurrentEditMode() { return mode; }\n"
+                                + "}\n"),
+                writeSource(
+                        srcDir,
+                        "com.live2d.cubism.CEAppCtrl",
+                        "package com.live2d.cubism;\n"
+                                + "import com.live2d.cubism.doc.model.CModelSource;\n"
+                                + "import com.live2d.cubism.doc.modeling.CModelingDocument;\n"
+                                + "import com.live2d.cubism.pack.CECompletePack;\n"
+                                + "import com.live2d.cubism.view.context.CEViewContext_ModelingView;\n"
+                                + "public final class CEAppCtrl {\n"
+                                + "    public static final Companion Companion = new Companion();\n"
+                                + "    private static final CEAppCtrl INSTANCE = new CEAppCtrl();\n"
+                                + "    private final CModelSource dstSource = new CModelSource();\n"
+                                + "    private final CModelingDocument doc = new CModelingDocument(dstSource);\n"
+                                + "    private final CEViewContext_ModelingView view = new CEViewContext_ModelingView(doc);\n"
+                                + "    private final CECompletePack completePack = new CECompletePack();\n"
+                                + "    public CEAppCtrl() {\n"
+                                + "        dstSource.meshes.add(new CModelSource.Item(\"dst-g1\", \"DstMesh1\"));\n"
+                                + "        dstSource.deformers.add(new CModelSource.Item(\"def-0\", \"ExistingDeformer\"));\n"
+                                + "        dstSource.params.add(new CModelSource.Item(\"par-0\", \"ParamExisting\"));\n"
+                                + "    }\n"
+                                + "    public static final class Companion {\n"
+                                + "        public CEAppCtrl " + instanceGetter + "() { return INSTANCE; }\n"
+                                + "    }\n"
+                                + "    public Object getCurrentViewContext() { return view; }\n"
+                                + "    public Object getCurrentEditMode() { return view.getCurrentEditMode(); }\n"
+                                + "    public CECompletePack getCompletePack() { return completePack; }\n"
+                                + "}\n"),
+                writeSource(
+                        srcDir,
+                        idMergeTypeFqcn,
+                        "package " + idMergeTypePkg + ";\n" + "public enum " + idMergeTypeSimple
+                                + " { OVERWRITE, ADD }\n"),
+                writeSource(
+                        srcDir,
+                        mergeLabelFqcn,
+                        "package " + mergeLabelPkg + ";\n" + "public final class " + mergeLabelSimple + " {}\n"),
+                writeSource(
+                        srcDir,
+                        mergeConfigPkg + ".FakeNameMergeMode",
+                        "package " + mergeConfigPkg + ";\n" + "public enum FakeNameMergeMode { SKIP, RENAME }\n"),
+                writeSource(
+                        srcDir,
+                        mergeConfigFqcn,
+                        "package " + mergeConfigPkg + ";\n"
+                                + "import " + idMergeTypeFqcn + ";\n"
+                                + "import " + mergeLabelFqcn + ";\n"
+                                + "public final class " + mergeConfigSimple + " {\n"
+                                + "    public static final Companion " + instanceField + " = new Companion();\n"
+                                + "    public final " + idMergeTypeSimple + " idMode;\n"
+                                + "    public final FakeNameMergeMode physicsMode;\n"
+                                + "    public final " + mergeLabelSimple + " l1;\n"
+                                + "    public final " + mergeLabelSimple + " l2;\n"
+                                + "    public final " + mergeLabelSimple + " l3;\n"
+                                + "    public final " + mergeLabelSimple + " l4;\n"
+                                + "    public " + mergeConfigSimple + "(" + idMergeTypeSimple
+                                + " idMode, FakeNameMergeMode physicsMode, " + mergeLabelSimple + " l1, "
+                                + mergeLabelSimple + " l2, " + mergeLabelSimple + " l3, " + mergeLabelSimple
+                                + " l4) {\n"
+                                + "        this.idMode = idMode; this.physicsMode = physicsMode;\n"
+                                + "        this.l1 = l1; this.l2 = l2; this.l3 = l3; this.l4 = l4;\n"
+                                + "    }\n"
+                                + "    public static final class Companion {\n"
+                                + "        public " + mergeConfigSimple + " defaultConfig() {\n"
+                                + "            " + mergeLabelSimple + " d = new " + mergeLabelSimple + "();\n"
+                                + "            return new " + mergeConfigSimple + "(" + idMergeTypeSimple
+                                + ".OVERWRITE, FakeNameMergeMode.RENAME, d, d, d, d);\n"
+                                + "        }\n"
+                                + "    }\n"
+                                + "}\n"),
+                writeSource(
+                        srcDir,
+                        chooserViewFqcn,
+                        "package " + chooserViewPkg + ";\n"
+                                + "import java.io.File;\n"
+                                + "public final class " + chooserViewSimple + " {\n"
+                                + "    public static final Companion " + instanceField + " = new Companion();\n"
+                                + "    public static final class Companion {\n"
+                                + "        public File " + localDirMethod + "() { return new File(\"" + escapedLocal
+                                + "\"); }\n"
+                                + "        public File " + officialDirMethod + "() { return new File(\""
+                                + escapedOfficial + "\"); }\n"
+                                + "    }\n"
+                                + "}\n"),
+                writeSource(
+                        srcDir,
+                        templatePkg + ".FakeTemplateBase",
+                        "package " + templatePkg + ";\n" + "public abstract class FakeTemplateBase {}\n"),
+                writeSource(
+                        srcDir,
+                        templatePkg + ".FakeTemplateModel",
+                        "package " + templatePkg + ";\n"
+                                + "import com.live2d.cubism.doc.model.CModelSource;\n"
+                                + "import java.io.File;\n"
+                                + "import javax.swing.SwingUtilities;\n"
+                                + "public final class FakeTemplateModel extends FakeTemplateBase {\n"
+                                + "    public static volatile int LOAD_COUNT = 0;\n"
+                                + "    public static volatile boolean FAIL_OFF_EDT = false;\n"
+                                + "    public static final a " + companionField + " = new a();\n"
+                                + "    private final CModelSource source;\n"
+                                + "    public FakeTemplateModel(CModelSource src) { this.source = src; }\n"
+                                + "    public CModelSource getSource() { return source; }\n"
+                                + "    public static final class a {\n"
+                                + "        public FakeTemplateModel load(File file) {\n"
+                                + "            if (FAIL_OFF_EDT && !SwingUtilities.isEventDispatchThread()) {\n"
+                                + "                throw new IllegalStateException(\"EDT required\");\n"
+                                + "            }\n"
+                                + "            LOAD_COUNT++;\n"
+                                + "            CModelSource src = new CModelSource();\n"
+                                + "            src.meshes.add(new CModelSource.Item(\"src-g1\", \"SrcMesh1\"));\n"
+                                + "            return new FakeTemplateModel(src);\n"
+                                + "        }\n"
+                                + "    }\n"
+                                + "}\n"),
+                writeSource(
+                        srcDir,
+                        templatePkg + ".FakeMergeWrapper",
+                        "package " + templatePkg + ";\n"
+                                + "import com.live2d.cubism.doc.model.CModelSource;\n"
+                                + "import com.live2d.undo.GroupUndo;\n"
+                                + "import " + mergeConfigFqcn + ";\n"
+                                + "import java.util.List;\n"
+                                + "public final class FakeMergeWrapper extends FakeTemplateBase {\n"
+                                + "    public static final a " + companionField + " = new a();\n"
+                                + "    private final CModelSource dst;\n"
+                                + "    public FakeMergeWrapper(CModelSource dst) { this.dst = dst; }\n"
+                                + "    public CModelSource applyMerge(GroupUndo undo, List<?> opts, "
+                                + mergeConfigSimple
+                                + " cfg) {\n"
+                                + "        dst.deformers.add(new CModelSource.Item(\"def-1\", \"AddedDeformer1\"));\n"
+                                + "        dst.params.add(new CModelSource.Item(\"par-1\", \"ParamAdded1\"));\n"
+                                + "        return dst;\n"
+                                + "    }\n"
+                                + "    public static final class a {\n"
+                                + "        public FakeMergeWrapper create(CModelSource dst, List<?> guids) {\n"
+                                + "            return new FakeMergeWrapper(dst);\n"
+                                + "        }\n"
+                                + "    }\n"
+                                + "}\n"),
+                writeSource(
+                        srcDir,
+                        templatePkg + ".FakePairManager",
+                        "package " + templatePkg + ";\n"
+                                + "import com.live2d.type.CDrawableGuid;\n"
+                                + "import java.util.ArrayList;\n"
+                                + "import java.util.LinkedHashMap;\n"
+                                + "import java.util.List;\n"
+                                + "import java.util.Map;\n"
+                                + "public final class FakePairManager {\n"
+                                + "    private final Map<CDrawableGuid, CDrawableGuid> pairs = new LinkedHashMap<>();\n"
+                                + "    private final List<CDrawableGuid> targets = new ArrayList<>();\n"
+                                + "    public Map<CDrawableGuid, CDrawableGuid> getPairs() { return pairs; }\n"
+                                + "    public List<CDrawableGuid> getTargets() { return targets; }\n"
+                                + "    public void clearPairs() { pairs.clear(); }\n"
+                                + "    public boolean addPair(CDrawableGuid dst, CDrawableGuid src) {\n"
+                                + "        pairs.put(dst, src);\n"
+                                + "        return true;\n"
+                                + "    }\n"
+                                + "}\n"),
+                writeSource(
+                        srcDir,
+                        templatePkg + ".FakeSession",
+                        "package " + templatePkg + ";\n"
+                                + "import com.live2d.cubism.doc.modeling.CModelingDocument;\n"
+                                + "import com.live2d.cubism.pack.CECompletePack;\n"
+                                + "import com.live2d.type.CDrawableGuid;\n"
+                                + "import java.io.File;\n"
+                                + "public final class FakeSession {\n"
+                                + "    private final FakePairManager pairManager = new FakePairManager();\n"
+                                + "    public FakeTemplateModel templateModel;\n"
+                                + "    public File file;\n"
+                                + "    public FakeSession(FakeTemplateBase base, CECompletePack pack, CModelingDocument doc) {}\n"
+                                + "    public void setTemplate(FakeTemplateModel model) { this.templateModel = model; }\n"
+                                + "    public void setFile(File f) { this.file = f; }\n"
+                                + "    public void setFiles(File[] fs) {}\n"
+                                + "    public void initPairing() {\n"
+                                + "        pairManager.getTargets().clear();\n"
+                                + "        pairManager.getTargets().add(new CDrawableGuid(\"dst-g1\"));\n"
+                                + "        pairManager.addPair(new CDrawableGuid(\"dst-g1\"), new CDrawableGuid(\"src-g1\"));\n"
+                                + "    }\n"
+                                + "    public FakePairManager getPairManager() { return pairManager; }\n"
+                                + "}\n"),
+                writeSource(
+                        srcDir,
+                        templatePkg + ".FakeApplyEngine",
+                        "package " + templatePkg + ";\n"
+                                + "import kotlin.Unit;\n"
+                                + "import kotlin.jvm.functions.Function0;\n"
+                                + "public final class FakeApplyEngine {\n"
+                                + "    public static final FakeApplyEngine " + instanceField
+                                + " = new FakeApplyEngine();\n"
+                                + "    public void apply(FakeSession session, Function0<Unit> callback) {\n"
+                                + "        String tag = \"apply template auto\";\n"
+                                + "        if (tag.isEmpty()) { throw new IllegalStateException(); }\n"
+                                + "        if (callback != null) { callback.invoke(); }\n"
+                                + "    }\n"
+                                + "}\n"),
+                writeSource(
+                        srcDir,
+                        templatePkg + ".FakeDialogController",
+                        "package " + templatePkg + ";\n"
+                                + "import com.live2d.undo.GroupUndo;\n"
+                                + "import " + mergeConfigFqcn + ";\n"
+                                + "import java.io.File;\n"
+                                + "import java.util.List;\n"
+                                + "import kotlin.Unit;\n"
+                                + "import kotlin.jvm.functions.Function0;\n"
+                                + "public final class FakeDialogController {\n"
+                                + "    public static final a " + companionField + " = new a();\n"
+                                + "    public void runApply(FakeSession session, Function0<Unit> cb) {\n"
+                                + "        FakeApplyEngine." + instanceField + ".apply(session, cb);\n"
+                                + "    }\n"
+                                + "    public static final class a {\n"
+                                + "        public File dir() { return new File(\".\"); }\n"
+                                + "        public void merge(FakeMergeWrapper w, GroupUndo u, List<?> l, "
+                                + mergeConfigSimple + " c) {\n"
+                                + "            w.applyMerge(u, l, c);\n"
+                                + "        }\n"
+                                + "    }\n"
+                                + "}\n"),
+                writeSource(
+                        srcDir,
+                        chooserLoaderFqcn,
+                        "package " + chooserLoaderPkg + ";\n"
+                                + "import " + templatePkg + ".FakeDialogController;\n"
+                                + "import " + templatePkg + ".FakeSession;\n"
+                                + "import " + templatePkg + ".FakeTemplateModel;\n"
+                                + "import java.io.File;\n"
+                                + "public final class " + chooserLoaderSimple + " {\n"
+                                + "    private final FakeSession session;\n"
+                                + "    public " + chooserLoaderSimple
+                                + "(FakeSession session) { this.session = session; }\n"
+                                + "    public void load(File file) {\n"
+                                + "        FakeDialogController." + companionField + ".dir();\n"
+                                + "        FakeTemplateModel m = FakeTemplateModel." + companionField + ".load(file);\n"
+                                + "        session.setTemplate(m);\n"
+                                + "        session.setFiles(new File[] {file});\n"
+                                + "        session.initPairing();\n"
+                                + "    }\n"
+                                + "}\n"));
+
+        final JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        assertNotNull(compiler, "JDK compiler must be available for fake host compilation");
+        final List<String> args = new java.util.ArrayList<>();
+        args.add("-d");
+        args.add(classesDir.toString());
+        for (Path src : sources) {
+            args.add(src.toString());
+        }
+        assertEquals(0, compiler.run(null, null, null, args.toArray(String[]::new)));
+        return new URLClassLoader(new URL[] {classesDir.toUri().toURL()}, null);
     }
 
     @Test

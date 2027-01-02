@@ -3,10 +3,9 @@
 # Triggers only when sdk/src/main/resources/dev/turboism/sdk/permission/permission-ids.txt
 # changes on main (or via manual workflow_dispatch). Never uses scheduled polling.
 #
-# Authentication uses a dedicated least-privilege GitHub App installed only on
-# turboism/turboism-plugin-directory (variable PERMISSION_SYNC_APP_ID + secret
-# PERMISSION_SYNC_APP_PRIVATE_KEY) with Contents: write, keeping
-# PLUGIN_DIRECTORY_DISPATCH_TOKEN strictly scoped to release dispatch.
+# Delegates credential validation, least-privilege GitHub App token minting
+# (organization variable PERMISSION_SYNC_APP_ID + secret PERMISSION_SYNC_APP_PRIVATE_KEY),
+# and strict fail-closed repository_dispatch execution to reusable-cross-repo-dispatch.yml.
 
 name: Notify Plugin Directory Permission Sync
 
@@ -34,124 +33,13 @@ jobs:
   dispatch-permission-sync:
     name: Dispatch permission vocabulary sync to turboism-plugin-directory
     if: github.repository == 'turboism/Turboism'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - name: Check GitHub App credentials
-        id: app_creds
-        env:
-          APP_ID: ${{ vars.PERMISSION_SYNC_APP_ID || secrets.PERMISSION_SYNC_APP_ID }}
-          APP_PRIVATE_KEY: ${{ secrets.PERMISSION_SYNC_APP_PRIVATE_KEY }}
-        run: |
-          set -euo pipefail
-          trimmed_id="$(printf '%s' "${APP_ID:-}" | tr -d '[:space:]')"
-          missing_id=false
-          missing_key=false
-          if [ -z "$trimmed_id" ]; then
-            missing_id=true
-          fi
-          if [ -z "${APP_PRIVATE_KEY:-}" ]; then
-            missing_key=true
-          fi
-          if [ "$missing_id" = "false" ] && [ "$missing_key" = "false" ]; then
-            echo "configured=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-          fi
-          echo "missing_id=${missing_id}" >> "$GITHUB_OUTPUT"
-          echo "missing_key=${missing_key}" >> "$GITHUB_OUTPUT"
-
-      - name: Mint least-privilege GitHub App installation token
-        id: app_token
-        if: steps.app_creds.outputs.configured == 'true'
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
-        with:
-          client-id: ${{ vars.PERMISSION_SYNC_APP_ID || secrets.PERMISSION_SYNC_APP_ID }}
-          private-key: ${{ secrets.PERMISSION_SYNC_APP_PRIVATE_KEY }}
-          owner: turboism
-          repositories: turboism-plugin-directory
-          permission-contents: write
-
-      - name: Send repository_dispatch event to turboism-plugin-directory
-        env:
-          GH_TOKEN: ${{ steps.app_token.outputs.token }}
-          APP_CONFIGURED: ${{ steps.app_creds.outputs.configured }}
-          MISSING_ID: ${{ steps.app_creds.outputs.missing_id }}
-          MISSING_KEY: ${{ steps.app_creds.outputs.missing_key }}
-          UPSTREAM_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.upstream_ref || github.ref_name }}
-          UPSTREAM_SHA: ${{ github.sha }}
-          SOURCE_REPO: ${{ github.repository }}
-          TARGET_REPO: turboism/turboism-plugin-directory
-        run: |
-          set -euo pipefail
-          if [ "${APP_CONFIGURED:-false}" != "true" ] || [ -z "${GH_TOKEN:-}" ]; then
-            missing_parts=()
-            if [ "${MISSING_ID:-false}" = "true" ]; then
-              missing_parts+=("variable PERMISSION_SYNC_APP_ID")
-            fi
-            if [ "${MISSING_KEY:-false}" = "true" ]; then
-              missing_parts+=("secret PERMISSION_SYNC_APP_PRIVATE_KEY")
-            fi
-            if [ "${#missing_parts[@]}" -gt 0 ]; then
-              missing_desc="$(IFS=", "; echo "${missing_parts[*]}")"
-            else
-              missing_desc="GitHub App installation token"
-            fi
-            echo "::error::Permission sync GitHub App credentials are not configured (missing: ${missing_desc}); cannot dispatch upstream-permissions-updated to ${TARGET_REPO}."
-            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-              {
-                echo "## Permission Vocabulary Sync Dispatch Failed (Missing Credentials)"
-                echo "- Target: \`${TARGET_REPO}\`"
-                echo "- Reason: Missing ${missing_desc}."
-                echo "- Setup: Configure repository variable \`PERMISSION_SYNC_APP_ID\` and secret \`PERMISSION_SYNC_APP_PRIVATE_KEY\` for the dedicated GitHub App installed on \`${TARGET_REPO}\` with **Contents: Read and write**."
-              } >> "$GITHUB_STEP_SUMMARY"
-            fi
-            exit 1
-          fi
-
-          if DISPATCH_OUT="$(gh api \
-            --method POST \
-            -H "Accept: application/vnd.github+json" \
-            -H "X-GitHub-Api-Version: 2022-11-28" \
-            "repos/${TARGET_REPO}/dispatches" \
-            -f event_type="upstream-permissions-updated" \
-            -f "client_payload[upstream_ref]=${UPSTREAM_REF}" \
-            -f "client_payload[upstream_sha]=${UPSTREAM_SHA}" \
-            -f "client_payload[source_repo]=${SOURCE_REPO}" 2>&1)"; then
-            echo "Dispatched upstream-permissions-updated to ${TARGET_REPO} (ref=${UPSTREAM_REF}, sha=${UPSTREAM_SHA}, auth=github-app)."
-            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-              {
-                echo "## Permission Vocabulary Sync Dispatched"
-                echo "- Target: \`${TARGET_REPO}\`"
-                echo "- Event: \`repository_dispatch\` (\`upstream-permissions-updated\`)"
-                echo "- Ref: \`${UPSTREAM_REF}\` (\`${UPSTREAM_SHA}\`)"
-                echo "- Auth: GitHub App installation token (\`Contents: write\`)"
-              } >> "$GITHUB_STEP_SUMMARY"
-            fi
-            exit 0
-          fi
-
-          if printf '%s' "$DISPATCH_OUT" | grep -Eqi '(HTTP 403|status.*403|Resource not accessible)'; then
-            echo "::error::repository_dispatch to ${TARGET_REPO} returned HTTP 403. Ensure the permission sync GitHub App is installed on ${TARGET_REPO} and granted 'Contents: write' permission."
-          else
-            echo "::error::repository_dispatch to ${TARGET_REPO} failed: ${DISPATCH_OUT}"
-          fi
-
-          if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-            {
-              echo "## Permission Vocabulary Sync Dispatch Failed"
-              echo "- Target: \`${TARGET_REPO}\`"
-              echo "- Ref: \`${UPSTREAM_REF}\` (\`${UPSTREAM_SHA}\`)"
-              echo "- Required GitHub App permission: **Contents: Read and write** on \`${TARGET_REPO}\`"
-              echo ""
-              echo "### Troubleshooting"
-              echo "1. Confirm the GitHub App referenced by variable \`PERMISSION_SYNC_APP_ID\` is installed on \`${TARGET_REPO}\`."
-              echo "2. Grant **Repository permissions -> Contents: Read and write** to the GitHub App and accept the updated installation permissions."
-              echo ""
-              echo "### API Error"
-              echo '```text'
-              printf '%s\n' "$DISPATCH_OUT"
-              echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
-          exit 1
+    uses: ./.github/workflows/reusable-cross-repo-dispatch.yml
+    with:
+      target_owner: turboism
+      target_repo: turboism-plugin-directory
+      event_type: upstream-permissions-updated
+      source_ref: ${{ github.event_name == 'workflow_dispatch' && inputs.upstream_ref || github.ref_name }}
+      source_sha: ${{ github.sha }}
+      source_repo: ${{ github.repository }}
+      payload_ref_key: upstream_ref
+    secrets: inherit
