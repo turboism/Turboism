@@ -241,6 +241,48 @@ public final class EditorSwingHistorySliceLoader {
     /** Verified editor-swing-history constant {@code SCENE_BLENDING_SOURCE_SCENE_GROUPS_ALIAS}. */
     public static final String SCENE_BLENDING_SOURCE_SCENE_GROUPS_ALIAS =
             "cubism.editor-swing-history.scene-blending.source.scene-groups";
+    /** Verified editor-swing-history constant {@code SCENE_BLENDING_SOURCE_SELECTED_PLAYLIST_ALIAS}. */
+    public static final String SCENE_BLENDING_SOURCE_SELECTED_PLAYLIST_ALIAS =
+            "cubism.editor-swing-history.scene-blending.source.selected-playlist";
+    /** Verified editor-swing-history constant {@code SCENE_BLENDING_SOURCE_SELECTED_SCENE_GROUP_ALIAS}. */
+    public static final String SCENE_BLENDING_SOURCE_SELECTED_SCENE_GROUP_ALIAS =
+            "cubism.editor-swing-history.scene-blending.source.selected-scene-group";
+    /** Verified editor-swing-history constant {@code SCENE_BLENDING_PLAYLIST_DATA_GUID_ALIAS}. */
+    public static final String SCENE_BLENDING_PLAYLIST_DATA_GUID_ALIAS =
+            "cubism.editor-swing-history.scene-blending.playlist-data.guid";
+    /** Verified editor-swing-history constant {@code SCENE_BLENDING_PLAYLIST_DATA_NAME_ALIAS}. */
+    public static final String SCENE_BLENDING_PLAYLIST_DATA_NAME_ALIAS =
+            "cubism.editor-swing-history.scene-blending.playlist-data.name";
+    /** Verified editor-swing-history constant {@code SCENE_BLENDING_PLAYLIST_DATA_LIST_ALIAS}. */
+    public static final String SCENE_BLENDING_PLAYLIST_DATA_LIST_ALIAS =
+            "cubism.editor-swing-history.scene-blending.playlist-data.list";
+    /** Verified editor-swing-history constant {@code SCENE_BLENDING_PLAYLIST_ITEM_DATA_GUID_ALIAS}. */
+    public static final String SCENE_BLENDING_PLAYLIST_ITEM_DATA_GUID_ALIAS =
+            "cubism.editor-swing-history.scene-blending.playlist-item-data.guid";
+    /** Verified editor-swing-history constant {@code SCENE_BLENDING_SCENE_GROUP_DATA_GUID_ALIAS}. */
+    public static final String SCENE_BLENDING_SCENE_GROUP_DATA_GUID_ALIAS =
+            "cubism.editor-swing-history.scene-blending.scene-group-data.guid";
+    /** Verified editor-swing-history constant {@code SCENE_BLENDING_SCENE_GROUP_DATA_NAME_ALIAS}. */
+    public static final String SCENE_BLENDING_SCENE_GROUP_DATA_NAME_ALIAS =
+            "cubism.editor-swing-history.scene-blending.scene-group-data.name";
+    /** Verified editor-swing-history constant {@code SCENE_BLENDING_SCENE_GROUP_DATA_LIST_ALIAS}. */
+    public static final String SCENE_BLENDING_SCENE_GROUP_DATA_LIST_ALIAS =
+            "cubism.editor-swing-history.scene-blending.scene-group-data.list";
+    /** Verified editor-swing-history constant {@code SCENE_BLENDING_SCENE_GROUP_ITEM_DATA_SCENE_GUID_ALIAS}. */
+    public static final String SCENE_BLENDING_SCENE_GROUP_ITEM_DATA_SCENE_GUID_ALIAS =
+            "cubism.editor-swing-history.scene-blending.scene-group-item-data.scene-guid";
+    /** Verified editor-swing-history constant {@code SCENE_BLENDING_SCENE_GROUP_ITEM_DATA_TYPE_ALIAS}. */
+    public static final String SCENE_BLENDING_SCENE_GROUP_ITEM_DATA_TYPE_ALIAS =
+            "cubism.editor-swing-history.scene-blending.scene-group-item-data.type";
+    /** Verified editor-swing-history constant {@code SCENE_BLENDING_SCENE_GROUP_ITEM_DATA_WEIGHT_ALIAS}. */
+    public static final String SCENE_BLENDING_SCENE_GROUP_ITEM_DATA_WEIGHT_ALIAS =
+            "cubism.editor-swing-history.scene-blending.scene-group-item-data.weight";
+    /** Verified editor-swing-history constant {@code SCENE_BLENDING_SCENE_GROUP_ITEM_TYPE_OVERWRITE_ALIAS}. */
+    public static final String SCENE_BLENDING_SCENE_GROUP_ITEM_TYPE_OVERWRITE_ALIAS =
+            "cubism.editor-swing-history.scene-blending.scene-group-item-type.overwrite";
+    /** Verified editor-swing-history constant {@code SCENE_BLENDING_SCENE_GROUP_ITEM_TYPE_ADDITIVE_ALIAS}. */
+    public static final String SCENE_BLENDING_SCENE_GROUP_ITEM_TYPE_ADDITIVE_ALIAS =
+            "cubism.editor-swing-history.scene-blending.scene-group-item-type.additive";
 
     // Tier-2 Texture Atlas editor aliases
     /** Verified editor-swing-history constant {@code ATLAS_ADD_ITEM_EDIT_CLASS_ALIAS}. */
