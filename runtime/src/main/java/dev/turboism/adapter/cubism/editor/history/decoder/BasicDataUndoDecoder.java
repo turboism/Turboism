@@ -531,6 +531,8 @@ final class BasicDataUndoDecoder {
                 degradation));
     }
 
+    private static final String UNSET_VALUE = HistoryVocabulary.encodeValueToken("UNSET");
+
     static void compareString(
             final List<HistoryChange> changes, final String property, final Object beforeRaw, final Object afterRaw) {
         final String before = ModelTargetProjection.semanticString(beforeRaw);
@@ -545,6 +547,35 @@ final class BasicDataUndoDecoder {
                 Optional.of(before),
                 Optional.of(after),
                 OBJECT_CONTEXT));
+    }
+
+    static void compareNullableName(
+            final List<HistoryChange> changes, final String property, final Object beforeRaw, final Object afterRaw) {
+        if (!isValidNullableStringRaw(beforeRaw) || !isValidNullableStringRaw(afterRaw)) {
+            return;
+        }
+        final String before = ModelTargetProjection.semanticString(beforeRaw);
+        final String after = ModelTargetProjection.semanticString(afterRaw);
+        if (before.equals(after)) {
+            return;
+        }
+        changes.add(new HistoryChange(
+                HistoryChange.Operation.SET,
+                Optional.of(0),
+                Optional.of(property),
+                Optional.of(before.isEmpty() ? UNSET_VALUE : before),
+                Optional.of(after.isEmpty() ? UNSET_VALUE : after),
+                OBJECT_CONTEXT));
+    }
+
+    private static boolean isValidNullableStringRaw(final Object raw) {
+        if (raw == null) {
+            return true;
+        }
+        if (!(raw instanceof String text)) {
+            return false;
+        }
+        return !text.strip().codePoints().anyMatch(Character::isISOControl);
     }
 
     static void compareBoolean(
@@ -954,7 +985,7 @@ final class BasicDataUndoDecoder {
                     final String property,
                     final Object beforeRaw,
                     final Object afterRaw) {
-                compareString(changes, property, beforeRaw, afterRaw);
+                compareNullableName(changes, property, beforeRaw, afterRaw);
             }
         },
         NULLABLE_STRING {

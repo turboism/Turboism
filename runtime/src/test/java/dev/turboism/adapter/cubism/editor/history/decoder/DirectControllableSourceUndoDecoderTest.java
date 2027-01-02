@@ -15,6 +15,7 @@ import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -259,6 +260,81 @@ class DirectControllableSourceUndoDecoderTest {
                 registry.decode(resolver, new SimpleEntry("BadRedo", before, before, wrongRedo), "BadRedo", false);
         assertEquals(NativeHistoryDecodeResult.Outcome.UNSUPPORTED, mismatch.outcome());
         assertEquals("history.detail.value-unsupported", mismatch.diagnosticId());
+    }
+
+    @Test
+    void encodesEmptyNameTransitionsAsUnsetAndFailsClosedOnControlChars() {
+        final VerifiedMemberResolver resolver = buildResolver();
+        final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();
+        final String unset = HistoryVocabulary.encodeValueToken("UNSET");
+
+        // "" -> "NewName"
+        final FakePart emptyBefore = new FakePart("Part1", "", true, false);
+        final FakePart namedAfter = new FakePart("Part1", "NewName", true, false);
+        final HistoryEntryDetail setNameDetail =
+                decodeOk(registry, resolver, new SimpleEntry("Rename", namedAfter, emptyBefore, namedAfter), "Rename");
+        assertEquals(HistoryAction.DetailLevel.FULL, setNameDetail.detailLevel());
+        assertEquals(1, setNameDetail.changes().size());
+        assertEquals(Optional.of("name"), setNameDetail.changes().get(0).property());
+        assertEquals(Optional.of(unset), setNameDetail.changes().get(0).before());
+        assertEquals(Optional.of("NewName"), setNameDetail.changes().get(0).after());
+
+        // "   " -> "NewName" and null -> "NewName"
+        final FakeArtMesh blankBefore = new FakeArtMesh("ArtMesh1", "   ", true, false);
+        final FakeArtMesh meshNamed = new FakeArtMesh("ArtMesh1", "Face", true, false);
+        final HistoryEntryDetail blankDetail =
+                decodeOk(registry, resolver, new SimpleEntry("Rename", meshNamed, blankBefore, meshNamed), "Rename");
+        assertEquals(HistoryAction.DetailLevel.FULL, blankDetail.detailLevel());
+        assertEquals(Optional.of(unset), blankDetail.changes().get(0).before());
+        assertEquals(Optional.of("Face"), blankDetail.changes().get(0).after());
+
+        final FakeArtMesh nullBefore = new FakeArtMesh("ArtMesh1", null, true, false);
+        final HistoryEntryDetail nullDetail =
+                decodeOk(registry, resolver, new SimpleEntry("Rename", meshNamed, nullBefore, meshNamed), "Rename");
+        assertEquals(HistoryAction.DetailLevel.FULL, nullDetail.detailLevel());
+        assertEquals(Optional.of(unset), nullDetail.changes().get(0).before());
+        assertEquals(Optional.of("Face"), nullDetail.changes().get(0).after());
+
+        // "OldName" -> "" and "OldName" -> null
+        final FakePart oldNamed = new FakePart("Part1", "OldName", true, false);
+        final FakePart clearedAfter = new FakePart("Part1", "", true, false);
+        final HistoryEntryDetail clearedDetail = decodeOk(
+                registry, resolver, new SimpleEntry("Clear Name", clearedAfter, oldNamed, clearedAfter), "Clear Name");
+        assertEquals(HistoryAction.DetailLevel.FULL, clearedDetail.detailLevel());
+        assertEquals(Optional.of("OldName"), clearedDetail.changes().get(0).before());
+        assertEquals(Optional.of(unset), clearedDetail.changes().get(0).after());
+
+        final FakePart nullAfter = new FakePart("Part1", null, true, false);
+        final HistoryEntryDetail nullClearedDetail = decodeOk(
+                registry, resolver, new SimpleEntry("Clear Name", nullAfter, oldNamed, nullAfter), "Clear Name");
+        assertEquals(HistoryAction.DetailLevel.FULL, nullClearedDetail.detailLevel());
+        assertEquals(Optional.of("OldName"), nullClearedDetail.changes().get(0).before());
+        assertEquals(Optional.of(unset), nullClearedDetail.changes().get(0).after());
+
+        // Both empty -> NO_CHANGE
+        final NativeHistoryDecodeResult bothEmpty = registry.decode(
+                resolver, new SimpleEntry("Noop", clearedAfter, nullAfter, clearedAfter), "Noop", false);
+        assertEquals(NativeHistoryDecodeResult.Outcome.NO_CHANGE, bothEmpty.outcome());
+        assertEquals("history.detail.unchanged-basic-data", bothEmpty.diagnosticId());
+
+        // Control character -> fail-closed skip (NO_CHANGE)
+        final FakePart controlName = new FakePart("Part1", "bad\u0000name", true, false);
+        final NativeHistoryDecodeResult controlResult = registry.decode(
+                resolver, new SimpleEntry("BadName", controlName, oldNamed, controlName), "BadName", false);
+        assertEquals(NativeHistoryDecodeResult.Outcome.NO_CHANGE, controlResult.outcome());
+
+        // Multi-field edit keeps cleared name alongside locked change
+        final FakePart multiAfter = new FakePart("Part1", "", true, true);
+        final HistoryEntryDetail multiDetail =
+                decodeOk(registry, resolver, new SimpleEntry("Edit", multiAfter, oldNamed, multiAfter), "Edit");
+        assertEquals(HistoryAction.DetailLevel.FULL, multiDetail.detailLevel());
+        assertEquals(2, multiDetail.changes().size());
+        assertEquals(Optional.of("name"), multiDetail.changes().get(0).property());
+        assertEquals(Optional.of("OldName"), multiDetail.changes().get(0).before());
+        assertEquals(Optional.of(unset), multiDetail.changes().get(0).after());
+        assertEquals(Optional.of("locked"), multiDetail.changes().get(1).property());
+        assertEquals(Optional.of("false"), multiDetail.changes().get(1).before());
+        assertEquals(Optional.of("true"), multiDetail.changes().get(1).after());
     }
 
     private static void assertSubtypeDiffs(

@@ -85,7 +85,7 @@ final class DirectControllableSourceUndoDecoder {
                 "id",
                 resolvedUndo.orElseThrow().id().orElse(null),
                 postTarget.id().orElse(null));
-        BasicDataUndoDecoder.compareString(
+        BasicDataUndoDecoder.compareNullableName(
                 changes,
                 "name",
                 handles.core().controllableSourceLocalName().invoke(undo),
