@@ -89,6 +89,7 @@ dev.turboism.sdk.cubism.event.ParameterControllerLifecycleEvent
 dev.turboism.sdk.cubism.event.PartOpacityEvent
 dev.turboism.sdk.cubism.event.PhysicsBakeLifecycleEvent
 dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent
+dev.turboism.sdk.cubism.modeling.PhysicsSimulatorLifecycleEvent
 dev.turboism.sdk.cubism.event.PsdTextureReplaceLifecycleEvent
 dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent
 dev.turboism.sdk.cubism.event.RotationDeformerFormEvent
