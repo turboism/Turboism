@@ -19495,6 +19495,66 @@
           "id": "cubism.mapping.v5_0_00.editor_swing_history.method.physics_setting_normalized_angle_max"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-swing-history.movie-editor.effect.name",
+        "kind": "method",
+        "ownerInternalName": "jp/noids/movie/effect/IMvEffect",
+        "memberName": "getName",
+        "descriptor": "()Ljava/lang/String;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_swing_history.method.movie_editor_effect_name"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-swing-history.movie-editor.effect.id",
+        "kind": "method",
+        "ownerInternalName": "jp/noids/movie/effect/IMvEffect",
+        "memberName": "getID",
+        "descriptor": "()Ljp/noids/movie/effect/EffectID;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_swing_history.method.movie_editor_effect_id"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -20088,7 +20148,9 @@
         645,
         646,
         647,
-        648
+        648,
+        649,
+        650
       ]
     },
     {
@@ -20681,7 +20743,9 @@
         645,
         646,
         647,
-        648
+        648,
+        649,
+        650
       ]
     },
     {
@@ -21275,7 +21339,9 @@
         645,
         646,
         647,
-        648
+        648,
+        649,
+        650
       ]
     },
     {
@@ -21869,7 +21935,9 @@
         645,
         646,
         647,
-        648
+        648,
+        649,
+        650
       ]
     },
     {
@@ -22463,7 +22531,9 @@
         645,
         646,
         647,
-        648
+        648,
+        649,
+        650
       ]
     },
     {
@@ -23057,7 +23127,9 @@
         645,
         646,
         647,
-        648
+        648,
+        649,
+        650
       ]
     },
     {
@@ -23655,7 +23727,9 @@
         645,
         646,
         647,
-        648
+        648,
+        649,
+        650
       ]
     }
   ],

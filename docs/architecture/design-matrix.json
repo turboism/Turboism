@@ -4,12 +4,12 @@
   "structuralBaseline": {
     "inventoryPath": "docs/architecture/dependency-inventory.json",
     "provesFunctionalIndependence": false,
-    "gradleGraphNodes": 72,
-    "pluginModules": 63,
-    "nonTestEdges": 176,
-    "testOnlyEdges": 143,
+    "gradleGraphNodes": 71,
+    "pluginModules": 61,
+    "nonTestEdges": 177,
+    "testOnlyEdges": 141,
     "nonTestModuleCycles": 0,
-    "directProductionPluginEdges": 47,
+    "directProductionPluginEdges": 36,
     "runtimeTopPackages": 37,
     "runtimeTopPackageEdges": 186,
     "runtimeTopPackageCycles": 0,
@@ -45,7 +45,7 @@
     "title": "Single Editor write truth and generation safety",
     "statement": "Route attached-document mutations through host-thread Editor authoring transactions with native Undo parity and generation-bound stale rejection.",
     "enforcementGates": [ "devCheck", "checkIntegration" ],
-    "codePaths": [ "runtime/src/main/java/dev/turboism/adapter/cubism/editor/transaction/EditorAuthoringTransactionCoordinator.java", "runtime/src/main/java/dev/turboism/kernel/PluginGenerationGuard.java" ]
+    "codePaths": [ "runtime/src/main/java/dev/turboism/adapter/cubism/editor/transaction/EditorAuthoringTransactionCoordinator.java", "runtime/src/main/java/dev/turboism/kernel/lifecycle/PluginGenerationGuard.java" ]
   } ],
   "domains": [ {
     "id": "D1",
@@ -212,7 +212,7 @@
     "satisfiesFrId": "FR3",
     "summary": "LocalPluginRuntime, isolated PluginClassLoader, PluginGenerationGuard, DisposableScope, CorePluginContext composition seam, and RuntimeEventBroker.",
     "modules": [ ":runtime", ":core-contract", ":sdk" ],
-    "codePaths": [ "runtime/src/main/java/dev/turboism/kernel/LocalPluginRuntime.java", "runtime/src/main/java/dev/turboism/kernel/PluginGenerationGuard.java", "runtime/src/main/java/dev/turboism/kernel/context/CorePluginContext.java", "runtime/src/main/java/dev/turboism/core/event/RuntimeEventBroker.java" ]
+    "codePaths": [ "runtime/src/main/java/dev/turboism/kernel/LocalPluginRuntime.java", "runtime/src/main/java/dev/turboism/kernel/lifecycle/PluginGenerationGuard.java", "runtime/src/main/java/dev/turboism/kernel/context/CorePluginContext.java", "runtime/src/main/java/dev/turboism/core/event/RuntimeEventBroker.java" ]
   }, {
     "id": "DP4",
     "satisfiesFrId": "FR4",
@@ -236,7 +236,7 @@
     "satisfiesFrId": "FR7",
     "summary": "EditorUiContributionAuthority, UiCapabilityBundle registries, framework shell, and workspace/palette UI plugins.",
     "modules": [ ":runtime", ":plugins:cubism-tab-filter", ":plugins:palette-label-style", ":plugins:scene-palette-enhancer", ":plugins:history-panel" ],
-    "codePaths": [ "runtime/src/main/java/dev/turboism/ui/contribution/EditorUiContributionAuthority.java", "runtime/src/main/java/dev/turboism/kernel/context/UiCapabilityBundle.java", "runtime/src/main/java/dev/turboism/shell" ]
+    "codePaths": [ "runtime/src/main/java/dev/turboism/ui/contribution/EditorUiContributionAuthority.java", "runtime/src/main/java/dev/turboism/kernel/context/capability/UiCapabilityBundle.java", "runtime/src/main/java/dev/turboism/shell" ]
   }, {
     "id": "DP8",
     "satisfiesFrId": "FR8",
@@ -272,7 +272,7 @@
     "satisfiesFrId": "FR13",
     "summary": "Mesh/deformer symmetry bridges, TemporaryDeformToolRegistry, and mirror/warp/3D-import plugins.",
     "modules": [ ":runtime", ":plugins:artmesh-mirror", ":plugins:mesh-edit-mirror-axis-enhance", ":plugins:mirror-relation", ":plugins:rotation-chain-ik-fk", ":plugins:boundingbox-warp-mirror", ":plugins:warp-deformer-alt-symmetry", ":plugins:warp-row-column-deform", ":plugins:deformer-batch-rename", ":plugins:model-import-3d" ],
-    "codePaths": [ "runtime/src/main/java/dev/turboism/kernel/context/MeshCapabilityBundle.java", "plugins/artmesh-mirror/src/main/java", "plugins/warp-row-column-deform/src/main/java" ]
+    "codePaths": [ "runtime/src/main/java/dev/turboism/kernel/context/capability/MeshCapabilityBundle.java", "plugins/artmesh-mirror/src/main/java", "plugins/warp-row-column-deform/src/main/java" ]
   }, {
     "id": "DP14",
     "satisfiesFrId": "FR14",
@@ -425,7 +425,7 @@
     "relation": "PRIMARY",
     "evidenceStatus": "OBSERVED",
     "effectSummary": "LocalPluginRuntime, PluginClassLoader, PluginGenerationGuard, and CorePluginContext isolate plugin generations.",
-    "evidencePaths": [ "runtime/src/main/java/dev/turboism/kernel/LocalPluginRuntime.java", "runtime/src/main/java/dev/turboism/kernel/PluginGenerationGuard.java", "testing/integration-tests/src/test/java/dev/turboism/tests/architecture/SharedEditorStateInteractionTest.java" ]
+    "evidencePaths": [ "runtime/src/main/java/dev/turboism/kernel/LocalPluginRuntime.java", "runtime/src/main/java/dev/turboism/kernel/lifecycle/PluginGenerationGuard.java", "testing/integration-tests/src/test/java/dev/turboism/tests/architecture/SharedEditorStateInteractionTest.java" ]
   }, {
     "frId": "FR4",
     "dpId": "DP3",
@@ -465,7 +465,7 @@
     "relation": "AFFECTS",
     "evidenceStatus": "OBSERVED",
     "effectSummary": "Generation teardown drains in-flight calls and reclaims per-plugin executor queues.",
-    "evidencePaths": [ "runtime/src/main/java/dev/turboism/kernel/PluginGenerationContent.java", "runtime/src/main/java/dev/turboism/kernel/PluginGenerationGuard.java" ]
+    "evidencePaths": [ "runtime/src/main/java/dev/turboism/kernel/PluginGenerationContent.java", "runtime/src/main/java/dev/turboism/kernel/lifecycle/PluginGenerationGuard.java" ]
   }, {
     "frId": "FR5",
     "dpId": "DP5",
@@ -481,7 +481,7 @@
     "relation": "UNKNOWN",
     "evidenceStatus": "UNVERIFIED",
     "effectSummary": "Combined EDT repaint and table-decorator cost when multiple palette/tab UI plugins run concurrently on large models is unmeasured.",
-    "evidencePaths": [ "runtime/src/main/java/dev/turboism/kernel/context/UiCapabilityBundle.java", "scripts/preview/verify-cubism-performance-probe.py" ],
+    "evidencePaths": [ "runtime/src/main/java/dev/turboism/kernel/context/capability/UiCapabilityBundle.java", "scripts/preview/verify-cubism-performance-probe.py" ],
     "verificationTask": "Run JFR frame-time host probe on Cubism 5.2.03 and 5.3.04 with cubism-tab-filter, palette-label-style, and scene-palette-enhancer enabled simultaneously on a >500-drawable fixture."
   }, {
     "frId": "FR5",
@@ -507,7 +507,7 @@
     "relation": "AFFECTS",
     "evidenceStatus": "OBSERVED",
     "effectSummary": "UiCapabilityBundle registers AppearanceService native restoration on plugin DisposableScope teardown.",
-    "evidencePaths": [ "runtime/src/main/java/dev/turboism/kernel/context/UiCapabilityBundle.java" ]
+    "evidencePaths": [ "runtime/src/main/java/dev/turboism/kernel/context/capability/UiCapabilityBundle.java" ]
   }, {
     "frId": "FR6",
     "dpId": "DP4",
@@ -547,7 +547,7 @@
     "relation": "AFFECTS",
     "evidenceStatus": "OBSERVED",
     "effectSummary": "CorePluginContext binds permission-checked UI registries and revokes contributions on generation close.",
-    "evidencePaths": [ "runtime/src/main/java/dev/turboism/kernel/context/UiCapabilityBundle.java" ]
+    "evidencePaths": [ "runtime/src/main/java/dev/turboism/kernel/context/capability/UiCapabilityBundle.java" ]
   }, {
     "frId": "FR7",
     "dpId": "DP5",
@@ -555,7 +555,7 @@
     "relation": "AFFECTS",
     "evidenceStatus": "OBSERVED",
     "effectSummary": "UiScheduler and RuntimeScheduler dispatch UI updates and overlay button callbacks.",
-    "evidencePaths": [ "runtime/src/main/java/dev/turboism/kernel/context/UiCapabilityBundle.java" ]
+    "evidencePaths": [ "runtime/src/main/java/dev/turboism/kernel/context/capability/UiCapabilityBundle.java" ]
   }, {
     "frId": "FR7",
     "dpId": "DP6",
@@ -659,7 +659,7 @@
     "relation": "AFFECTS",
     "evidenceStatus": "OBSERVED",
     "effectSummary": "ParameterLifecycleCoordinator invokes synchronous Before transforms ahead of every SDK and native parameter write.",
-    "evidencePaths": [ "runtime/src/main/java/dev/turboism/adapter/cubism/lifecycle/ParameterLifecycleCoordinator.java", "runtime/src/main/java/dev/turboism/adapter/cubism/permission/PermissionCheckedParameter.java" ]
+    "evidencePaths": [ "runtime/src/main/java/dev/turboism/adapter/cubism/lifecycle/ParameterLifecycleCoordinator.java", "runtime/src/main/java/dev/turboism/adapter/cubism/permission/PermissionCheckedEntityHooks.java" ]
   }, {
     "frId": "FR9",
     "dpId": "DP9",
@@ -843,7 +843,7 @@
     "relation": "AFFECTS",
     "evidenceStatus": "OBSERVED",
     "effectSummary": "Mesh mirror, ArtMesh symmetry, and warp-alt hooks bridge native drag operations.",
-    "evidencePaths": [ "runtime/src/main/java/dev/turboism/kernel/context/MeshCapabilityBundle.java" ]
+    "evidencePaths": [ "runtime/src/main/java/dev/turboism/kernel/context/capability/MeshCapabilityBundle.java" ]
   }, {
     "frId": "FR13",
     "dpId": "DP2",
@@ -851,7 +851,7 @@
     "relation": "AFFECTS",
     "evidenceStatus": "OBSERVED",
     "effectSummary": "Exact-version selector verification gates mirror, temporary-deform, and 3D import adapters.",
-    "evidencePaths": [ "runtime/src/main/java/dev/turboism/kernel/context/MeshCapabilityBundle.java" ]
+    "evidencePaths": [ "runtime/src/main/java/dev/turboism/kernel/context/capability/MeshCapabilityBundle.java" ]
   }, {
     "frId": "FR13",
     "dpId": "DP3",
@@ -859,7 +859,7 @@
     "relation": "AFFECTS",
     "evidenceStatus": "OBSERVED",
     "effectSummary": "MeshCapabilityBundle and CorePluginContext gate symmetry and temporary-deform services per plugin generation.",
-    "evidencePaths": [ "runtime/src/main/java/dev/turboism/kernel/context/MeshCapabilityBundle.java", "runtime/src/main/java/dev/turboism/kernel/context/CorePluginContext.java" ]
+    "evidencePaths": [ "runtime/src/main/java/dev/turboism/kernel/context/capability/MeshCapabilityBundle.java", "runtime/src/main/java/dev/turboism/kernel/context/CorePluginContext.java" ]
   }, {
     "frId": "FR13",
     "dpId": "DP4",
@@ -883,7 +883,7 @@
     "relation": "AFFECTS",
     "evidenceStatus": "OBSERVED",
     "effectSummary": "ViewContextMenuRegistry and MeshEditContributionSurface attach mirror and deformer UI controls.",
-    "evidencePaths": [ "runtime/src/main/java/dev/turboism/kernel/context/MeshCapabilityBundle.java" ]
+    "evidencePaths": [ "runtime/src/main/java/dev/turboism/kernel/context/capability/MeshCapabilityBundle.java" ]
   }, {
     "frId": "FR13",
     "dpId": "DP8",
@@ -908,7 +908,7 @@
     "relation": "PRIMARY",
     "evidenceStatus": "OBSERVED",
     "effectSummary": "MeshCapabilityBundle bridges, TemporaryDeformToolRegistry, and symmetry/3D plugins perform symmetric geometry authoring.",
-    "evidencePaths": [ "runtime/src/main/java/dev/turboism/kernel/context/MeshCapabilityBundle.java", "plugins/artmesh-mirror/src/main/java", "plugins/warp-row-column-deform/src/main/java" ]
+    "evidencePaths": [ "runtime/src/main/java/dev/turboism/kernel/context/capability/MeshCapabilityBundle.java", "plugins/artmesh-mirror/src/main/java", "plugins/warp-row-column-deform/src/main/java" ]
   }, {
     "frId": "FR14",
     "dpId": "DP2",
@@ -948,7 +948,7 @@
     "relation": "AFFECTS",
     "evidenceStatus": "OBSERVED",
     "effectSummary": "UI dialogs, ExportSettingsContributionService, and status notifications drive resource workflows.",
-    "evidencePaths": [ "runtime/src/main/java/dev/turboism/kernel/context/HostCapabilityBundle.java" ]
+    "evidencePaths": [ "runtime/src/main/java/dev/turboism/kernel/context/capability/HostCapabilityBundle.java" ]
   }, {
     "frId": "FR14",
     "dpId": "DP8",
@@ -1004,7 +1004,7 @@
     "relation": "AFFECTS",
     "evidenceStatus": "OBSERVED",
     "effectSummary": "HostViewPanel and ActionCatalogService host the ACP chat surface and command-palette execution.",
-    "evidencePaths": [ "runtime/src/main/java/dev/turboism/kernel/context/UiCapabilityBundle.java", "plugins/acp/src/main/java" ]
+    "evidencePaths": [ "runtime/src/main/java/dev/turboism/kernel/context/capability/UiCapabilityBundle.java", "plugins/acp/src/main/java" ]
   }, {
     "frId": "FR15",
     "dpId": "DP8",

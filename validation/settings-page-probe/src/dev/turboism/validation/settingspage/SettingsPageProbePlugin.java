@@ -259,7 +259,7 @@ public final class SettingsPageProbePlugin implements TurboismPlugin {
 
         if (PERFORMANCE) verifyPerformanceViewport(dialog, first);
         final Boolean persistedAtStart = persistedValue();
-        final boolean expectedInitial = persistedAtStart == null || persistedAtStart;
+        final boolean expectedInitial = persistedAtStart == null ? defaultPrefEnabled() : persistedAtStart;
         evidence.put("persistedAtStart", persistedAtStart == null ? "absent" : persistedAtStart.toString());
         final JCheckBox box = first.checkbox;
         final boolean initial = onEdtSettled(box::isSelected);
@@ -283,7 +283,7 @@ public final class SettingsPageProbePlugin implements TurboismPlugin {
         final Boolean persistedAfterApply = persistedValue();
         evidence.put("persistedAfterApply", persistedAfterApply == null ? "absent" : persistedAfterApply.toString());
         check(
-                (persistedAfterApply == null || persistedAfterApply) == proposed,
+                (persistedAfterApply == null ? defaultPrefEnabled() : persistedAfterApply) == proposed,
                 "Apply did not persist " + proposed + " (observed "
                         + (persistedAfterApply == null ? "absent" : persistedAfterApply) + ")");
 
@@ -341,7 +341,7 @@ public final class SettingsPageProbePlugin implements TurboismPlugin {
         final Boolean persistedAtEnd = persistedValue();
         evidence.put("persistedAtEnd", persistedAtEnd == null ? "absent" : persistedAtEnd.toString());
         check(
-                (persistedAtEnd == null || persistedAtEnd) == expectedInitial,
+                (persistedAtEnd == null ? defaultPrefEnabled() : persistedAtEnd) == expectedInitial,
                 "restored save did not persist " + expectedInitial + " (observed "
                         + (persistedAtEnd == null ? "absent" : persistedAtEnd) + ")");
         if (EDGE_INDEX) {
@@ -468,9 +468,9 @@ public final class SettingsPageProbePlugin implements TurboismPlugin {
                     .filter(box -> "incremental-update".equals(box.getName()))
                     .findFirst()
                     .orElseThrow();
-            if (incremental.isSelected())
-                throw new IllegalStateException("experimental Slice B unexpectedly defaults on");
-            evidence.put("incrementalDefaultOff", "true");
+            if (!incremental.isSelected())
+                throw new IllegalStateException("incremental-update unexpectedly defaults off");
+            evidence.put("incrementalDefaultOn", "true");
             final int initial = scroll.getVerticalScrollBar().getValue();
             scroll.dispatchEvent(new MouseWheelEvent(
                     scroll,
@@ -822,6 +822,15 @@ public final class SettingsPageProbePlugin implements TurboismPlugin {
     }
 
     // ------------------------------------------------------------------ persisted state
+
+    /**
+     * Default enabled state for {@link #PREF_KEY} under {@code optimizationDefaultsVersion = 3}:
+     * {@code uniformLocationCache} is in {@code OptimizationCatalog.DEFAULT_OFF_OPTIMIZATIONS},
+     * whereas {@code meshTriangulationEdgeIndex} and {@code meshTriangulationHashFix} default on.
+     */
+    private static boolean defaultPrefEnabled() {
+        return !PERFORMANCE;
+    }
 
     /**
      * Reads the preference from the task home's {@code config.json} as the host sees it.

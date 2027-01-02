@@ -1,15 +1,18 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.MAX_ID_LENGTH;
+import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.MAX_VALUE_LENGTH;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.OBJECT_CONTEXT;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.authorized;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.formatValue;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.isExactInstance;
+import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.isLazyPrimitiveAfterPopulated;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.optionalText;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.readField;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.summary;
 
 import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderRegistry.SwingUndoDecodeContext;
+import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.history.HistoryAction;
@@ -17,10 +20,12 @@ import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import javax.swing.JTable;
+import javax.swing.undo.UndoableEdit;
 
 /**
  * Read-only Tier-2 decoder for Swing UI table edits and Swing Core state-snapshot edits.
@@ -59,6 +64,7 @@ final class SwingUiCoreUndoDecoder {
     private static final Set<String> TABLE_BATCH_ALIASES = Set.of(TABLE_BATCH_CLASS, TABLE_BATCH_EDITS);
     private static final Set<String> CORE_STATE_ALIASES =
             Set.of(CORE_STATE_CLASS, CORE_STATE_TARGET, CORE_STATE_BEFORE, CORE_STATE_AFTER);
+    private static final String UNSET_VALUE = HistoryVocabulary.encodeValueToken("UNSET");
 
     static Set<String> declaredTargetTypes() {
         return Set.of("SWING_TABLE_CELL", "SWING_TABLE", "SWING_STATE");
@@ -154,15 +160,22 @@ final class SwingUiCoreUndoDecoder {
                 ? Optional.of(row.orElseThrow() + ":" + col.orElseThrow())
                 : Optional.empty();
         final HistoryTarget target = new HistoryTarget("SWING_TABLE_CELL", cellId, Optional.empty());
+        if (!isUndoableEditAlive(edit)) {
+            return Optional.of(partialTableCellDecode(label, target, Optional.empty(), Optional.empty(), false));
+        }
+        final FieldRead beforeRead = readNullableField(resolver, TABLE_CELL_BEFORE, edit);
         final Optional<String> before =
-                readField(resolver, TABLE_CELL_BEFORE, edit).flatMap(value -> formatValue(resolver, value));
-        final Optional<Object> afterField = readField(resolver, TABLE_CELL_AFTER, edit);
-        final Optional<Object> resolvedAfter = afterField.isPresent()
-                ? afterField
+                beforeRead.readable() ? formatTableCellValue(resolver, beforeRead.value()) : Optional.empty();
+        final FieldRead afterFieldRead = readNullableField(resolver, TABLE_CELL_AFTER, edit);
+        final boolean afterFieldPopulated =
+                afterFieldRead.readable() && (afterFieldRead.value() != null || isLazyPrimitiveAfterPopulated(edit));
+        final FieldRead resolvedAfter = afterFieldPopulated
+                ? afterFieldRead
                 : (context == SwingUndoDecodeContext.ADD_EDIT_TIP
                         ? readLiveTableCellValue(resolver, edit, row, col)
-                        : Optional.empty());
-        final Optional<String> after = resolvedAfter.flatMap(value -> formatValue(resolver, value));
+                        : FieldRead.unreadable());
+        final Optional<String> after =
+                resolvedAfter.readable() ? formatTableCellValue(resolver, resolvedAfter.value()) : Optional.empty();
         if (before.isPresent() && after.isPresent()) {
             return Optional.of(SwingUndoDecoderRegistry.Tier2Decode.of(new HistoryEntryDetail(
                     summary(label),
@@ -173,8 +186,17 @@ final class SwingUiCoreUndoDecoder {
                     Optional.empty(),
                     Optional.empty())));
         }
-        final boolean lazyPending = afterField.isEmpty() && after.isEmpty();
-        return Optional.of(new SwingUndoDecoderRegistry.Tier2Decode(
+        final boolean lazyPending = !resolvedAfter.readable() && before.isPresent();
+        return Optional.of(partialTableCellDecode(label, target, before, after, lazyPending));
+    }
+
+    private static SwingUndoDecoderRegistry.Tier2Decode partialTableCellDecode(
+            final String label,
+            final HistoryTarget target,
+            final Optional<String> before,
+            final Optional<String> after,
+            final boolean lazyPending) {
+        return new SwingUndoDecoderRegistry.Tier2Decode(
                 new HistoryEntryDetail(
                         summary(label),
                         HistoryAction.DetailLevel.PARTIAL,
@@ -189,10 +211,21 @@ final class SwingUiCoreUndoDecoder {
                                 OBJECT_CONTEXT)),
                         Optional.empty(),
                         Optional.of("history.swing.swing-ui.cell-partial")),
-                lazyPending));
+                lazyPending);
     }
 
-    private static Optional<Object> readLiveTableCellValue(
+    private static Optional<String> formatTableCellValue(final VerifiedMemberResolver resolver, final Object value) {
+        if (value == null) {
+            return Optional.of(UNSET_VALUE);
+        }
+        if (value instanceof CharSequence) {
+            final Optional<String> text = optionalText(value, MAX_VALUE_LENGTH);
+            return text.isPresent() ? text : Optional.of(UNSET_VALUE);
+        }
+        return formatValue(resolver, value);
+    }
+
+    private static FieldRead readLiveTableCellValue(
             final VerifiedMemberResolver resolver,
             final Object edit,
             final Optional<Object> row,
@@ -202,20 +235,59 @@ final class SwingUiCoreUndoDecoder {
                 || col.isEmpty()
                 || !(row.orElseThrow() instanceof Integer rowIndex)
                 || !(col.orElseThrow() instanceof Integer colIndex)) {
-            return Optional.empty();
+            return FieldRead.unreadable();
         }
         final Optional<Object> rawTable =
                 readField(resolver, EditorSwingHistorySliceLoader.SWING_UI_CELL_EDIT_TABLE_ALIAS, edit);
         if (rawTable.isEmpty() || !(rawTable.orElseThrow() instanceof JTable table)) {
-            return Optional.empty();
+            return FieldRead.unreadable();
         }
         try {
             if (rowIndex < 0 || colIndex < 0 || rowIndex >= table.getRowCount() || colIndex >= table.getColumnCount()) {
-                return Optional.empty();
+                return FieldRead.unreadable();
             }
-            return Optional.ofNullable(table.getValueAt(rowIndex, colIndex));
+            return FieldRead.of(table.getValueAt(rowIndex, colIndex));
         } catch (final RuntimeException ignored) {
-            return Optional.empty();
+            return FieldRead.unreadable();
+        }
+    }
+
+    private record FieldRead(boolean readable, Object value) {
+        private static final FieldRead UNREADABLE = new FieldRead(false, null);
+
+        private static FieldRead unreadable() {
+            return UNREADABLE;
+        }
+
+        private static FieldRead of(final Object value) {
+            return new FieldRead(true, value);
+        }
+    }
+
+    private static FieldRead readNullableField(
+            final VerifiedMemberResolver resolver, final String alias, final Object target) {
+        if (resolver == null || target == null || !resolver.hasAlias(alias)) {
+            return FieldRead.unreadable();
+        }
+        try {
+            final Object value = HistoryDecoderRuntime.withHandles(
+                    resolver, handles -> handles.catalogField(alias).read(target));
+            return FieldRead.of(value);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            return FieldRead.unreadable();
+        }
+    }
+
+    private static boolean isUndoableEditAlive(final Object edit) {
+        if (!(edit instanceof UndoableEdit undoable)) {
+            return false;
+        }
+        try {
+            return undoable.canUndo() || undoable.canRedo();
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            return false;
         }
     }
 

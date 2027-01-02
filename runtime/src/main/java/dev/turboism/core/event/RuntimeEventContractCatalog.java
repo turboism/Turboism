@@ -64,6 +64,7 @@ import dev.turboism.sdk.cubism.modeling.ModelingGuideLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingSoloStateChangedEvent;
 import dev.turboism.sdk.cubism.modeling.ModelingTempSnapshotLifecycleEvent;
+import dev.turboism.sdk.cubism.modeling.PhysicsSimulatorLifecycleEvent;
 import dev.turboism.sdk.cubism.preview.PreviewFocusEvent;
 import dev.turboism.sdk.cubism.worktime.ProjectWorkTimeChangedEvent;
 import dev.turboism.sdk.event.CancellableEvent;
@@ -73,6 +74,7 @@ import dev.turboism.sdk.event.TurboismEvent;
 import dev.turboism.sdk.performance.PerformanceSampleEvent;
 import dev.turboism.sdk.runtime.CubismLogBatchEvent;
 import dev.turboism.sdk.runtime.PluginLifecycleEvent;
+import dev.turboism.sdk.ui.surface.HostInputActivityEvent;
 import dev.turboism.sdk.ui.surface.HostPanelSurfaceEvent;
 import dev.turboism.sdk.ui.table.HostTableEvent;
 import dev.turboism.sdk.ui.table.SceneTableHeaderClickEvent;
@@ -121,6 +123,7 @@ public final class RuntimeEventContractCatalog {
             AuthoringTransactionLifecycleEvent.class,
             ExternalAppLinkLifecycleEvent.class,
             PhysicsSettingsLifecycleEvent.class,
+            PhysicsSimulatorLifecycleEvent.class,
             PhysicsBakeLifecycleEvent.class,
             ModelTemplateLifecycleEvent.class,
             MeshEditLifecycleEvent.class,
@@ -203,6 +206,7 @@ public final class RuntimeEventContractCatalog {
             ModelObjectLifecycleEvent.class,
             AuthoringTransactionLifecycleEvent.class,
             PhysicsSettingsLifecycleEvent.class,
+            PhysicsSimulatorLifecycleEvent.class,
             PhysicsBakeLifecycleEvent.class,
             ModelTemplateLifecycleEvent.class,
             MeshEditLifecycleEvent.class,
@@ -216,6 +220,7 @@ public final class RuntimeEventContractCatalog {
             ParameterStructureLifecycleEvent.class,
             OwViewerLifecycleEvent.class,
             CubismActivityChangedEvent.class,
+            HostInputActivityEvent.class,
             ProjectWorkTimeChangedEvent.class,
             EditorStartupEvent.class,
             EditorExitEvent.class,

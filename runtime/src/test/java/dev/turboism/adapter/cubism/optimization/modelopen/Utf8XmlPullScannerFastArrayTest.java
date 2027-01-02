@@ -203,6 +203,29 @@ final class Utf8XmlPullScannerFastArrayTest {
         assertEquals(-1, entityScanner.trySkipSimpleTextBody());
     }
 
+    @Test
+    void parseFloatArraySliceBoundaryAndErrorContracts() {
+        final byte[] empty = new byte[0];
+        assertThrows(
+                NumberFormatException.class, () -> Utf8XmlPullScanner.parseFloatArraySlice(empty, 0, 0, new float[1]));
+
+        final byte[] trailingSpace = "1.0 ".getBytes(StandardCharsets.US_ASCII);
+        assertThrows(
+                NumberFormatException.class,
+                () -> Utf8XmlPullScanner.parseFloatArraySlice(trailingSpace, 0, trailingSpace.length, new float[2]));
+
+        final byte[] missingSeparator = "1.0".getBytes(StandardCharsets.US_ASCII);
+        assertThrows(
+                Utf8XmlPullScanner.StreamingAbortException.class,
+                () -> Utf8XmlPullScanner.parseFloatArraySlice(
+                        missingSeparator, 0, missingSeparator.length, new float[2]));
+
+        final byte[] extraTokens = "1.0 2.0 3.0".getBytes(StandardCharsets.US_ASCII);
+        final float[] parsed = new float[2];
+        Utf8XmlPullScanner.parseFloatArraySlice(extraTokens, 0, extraTokens.length, parsed);
+        assertFloatBitsEqual(new float[] {1.0f, 2.0f}, parsed);
+    }
+
     private static Utf8XmlPullScanner openFirstChild(final String xml) {
         final Utf8XmlPullScanner scanner = new Utf8XmlPullScanner(xml.getBytes(StandardCharsets.UTF_8));
         assertEquals(Utf8XmlPullScanner.EVENT_START_ELEMENT, scanner.nextTagOrPi());

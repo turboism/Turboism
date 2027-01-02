@@ -591,8 +591,8 @@ def _shared_utils_findings_for_source(source: Path) -> list[tuple[int, str, str]
             (
                 line,
                 "atomic-move",
-                "raw StandardCopyOption.ATOMIC_MOVE (use DurableFile or AtomicMoves in :runtime or "
-                "PluginAtomicFiles in plugins)",
+                "raw StandardCopyOption.ATOMIC_MOVE (use DurableFile, AtomicMoves, or "
+                "AtomicFiles in :core-io)",
             )
         )
 
@@ -616,8 +616,7 @@ def _shared_utils_findings_for_source(source: Path) -> list[tuple[int, str, str]
             (
                 line,
                 "sha256",
-                "raw MessageDigest.getInstance (use dev.turboism.core.io.Sha256 in :runtime "
-                "or PluginSha256 in plugins)",
+                "raw MessageDigest.getInstance (use dev.turboism.core.io.Sha256)",
             )
         )
 

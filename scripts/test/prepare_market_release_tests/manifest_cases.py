@@ -821,3 +821,18 @@ class ManifestValidationTest(unittest.TestCase):
         )
         for entry in document["plugins"]:
             self.assertIn(entry.get("publication"), ("approved", "withheld"), entry["project"])
+
+    def test_is_contaminated_entry_allows_core_io_and_rejects_runtime_core(self):
+        pmr = load_script()
+        for allowed in (
+            "dev/turboism/core/io/Sha256.class",
+            "dev/turboism/core/archive/StrictZipArchive.class",
+        ):
+            self.assertFalse(pmr.is_contaminated_entry(allowed), allowed)
+        for rejected in (
+            "dev/turboism/core/io/png/FastPngEncoder.class",
+            "dev/turboism/core/event/RuntimeEventBroker.class",
+            "dev/turboism/core/io/internal/Secret.class",
+            "dev/turboism/core/archive/nested.jar",
+        ):
+            self.assertTrue(pmr.is_contaminated_entry(rejected), rejected)

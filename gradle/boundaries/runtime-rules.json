@@ -100,16 +100,19 @@
     "editor/history/snapshot": [ ],
     "editor/host": [ ],
     "editor/model": [ "editor/transaction" ],
-    "editor/object": [ "core", "editor/bridge", "editor/history", "editor/history/decoder", "editor/host", "editor/object/callsites", "editor/object/composition", "editor/transaction", "mesh", "model", "optimization" ],
+    "editor/object": [ "core", "editor/bridge", "editor/history", "editor/history/decoder", "editor/host", "editor/object/callsites", "editor/object/composition", "editor/object/read", "editor/transaction", "mesh", "model", "optimization" ],
     "editor/object/callsites": [ ],
     "editor/object/composition": [ ],
+    "editor/object/read": [ "core", "editor/object/composition", "editor/transaction" ],
     "editor/object/rename": [ "editor/host", "editor/object", "editor/transaction" ],
     "editor/object/selection": [ "editor/host", "model" ],
-    "editor/ow": [ "editor/host", "editor/physics", "editor/transaction", "optimization/baking" ],
+    "editor/ow": [ "editor/host", "editor/ow/texture", "editor/physics", "editor/transaction", "optimization/baking" ],
+    "editor/ow/texture": [ ],
     "editor/parameter": [ "editor/host", "editor/object", "editor/transaction" ],
     "editor/part": [ "editor/host", "editor/object", "editor/object/composition", "editor/transaction", "model" ],
-    "editor/physics": [ "editor/host", "editor/physics/bake", "editor/transaction", "optimization/baking" ],
+    "editor/physics": [ "editor/host", "editor/physics/bake", "editor/physics/simulator", "editor/transaction", "optimization/baking" ],
     "editor/physics/bake": [ ],
+    "editor/physics/simulator": [ ],
     "editor/texture": [ "editor/history", "editor/host", "editor/object", "editor/texture/input", "editor/transaction", "optimization/modelopen", "textureatlas" ],
     "editor/texture/input": [ "editor/host" ],
     "editor/timeline": [ "editor/bridge", "editor/host", "editor/ow", "editor/physics", "editor/timeline/attribute", "editor/timeline/bake", "editor/timeline/form", "editor/timeline/loopassist", "editor/timeline/shift", "editor/transaction", "optimization/baking", "permission" ],
@@ -156,6 +159,26 @@
     "forbiddenPrefixes": [ "kernel/" ],
     "message": "kernel report must render neutral evidence without importing dev.turboism.kernel.*",
     "allowedTargetPrefixes": [ "kernel/report/" ]
+  }, {
+    "sourcePrefix": "kernel/logging/",
+    "forbiddenPrefixes": [ "kernel/" ],
+    "message": "kernel logging support must stay a pure leaf without importing other dev.turboism.kernel.* packages",
+    "allowedTargetPrefixes": [ "kernel/logging/" ]
+  }, {
+    "sourcePrefix": "kernel/context/capability/",
+    "forbiddenPrefixes": [ "kernel/" ],
+    "message": "kernel.context.capability must stay a pure leaf without importing dev.turboism.kernel or dev.turboism.kernel.context",
+    "allowedTargetPrefixes": [ "kernel/context/capability/" ]
+  }, {
+    "sourcePrefix": "kernel/lifecycle/",
+    "forbiddenPrefixes": [ "kernel/" ],
+    "message": "kernel lifecycle primitives must not import kernel root, wiring, or report packages",
+    "allowedTargetPrefixes": [ "kernel/lifecycle/", "kernel/logging/", "kernel/context/" ]
+  }, {
+    "sourcePrefix": "kernel/wiring/",
+    "forbiddenPrefixes": [ "kernel/" ],
+    "message": "kernel wiring helpers must not import dev.turboism.kernel root",
+    "allowedTargetPrefixes": [ "kernel/wiring/", "kernel/logging/", "kernel/context/", "kernel/context/capability/", "kernel/lifecycle/", "kernel/report/" ]
   }, {
     "sourcePrefix": "adapter/",
     "forbiddenPrefixes": [ "adapter/host/" ],
@@ -222,6 +245,41 @@
     "message": "script.host may only depend on script.shm, script.msgpack, and script.gateway within dev.turboism.script",
     "allowedTargetPrefixes": [ "script/shm/", "script/msgpack/", "script/gateway/", "script/host/" ]
   }, {
+    "sourcePrefix": "shell/shared/",
+    "forbiddenPrefixes": [ "shell/" ],
+    "message": "shell.shared must stay a pure leaf without importing shell root or sibling shell domains",
+    "allowedTargetPrefixes": [ "shell/shared/" ]
+  }, {
+    "sourcePrefix": "shell/management/",
+    "forbiddenPrefixes": [ "shell/" ],
+    "message": "shell.management may only depend on shell.shared within dev.turboism.shell",
+    "allowedTargetPrefixes": [ "shell/shared/", "shell/management/" ]
+  }, {
+    "sourcePrefix": "shell/market/",
+    "forbiddenPrefixes": [ "shell/" ],
+    "message": "shell.market may only depend on shell.shared within dev.turboism.shell",
+    "allowedTargetPrefixes": [ "shell/shared/", "shell/market/" ]
+  }, {
+    "sourcePrefix": "shell/settings/",
+    "forbiddenPrefixes": [ "shell/" ],
+    "message": "shell.settings may only depend on shell.shared within dev.turboism.shell",
+    "allowedTargetPrefixes": [ "shell/shared/", "shell/settings/" ]
+  }, {
+    "sourcePrefix": "shell/updates/",
+    "forbiddenPrefixes": [ "shell/" ],
+    "message": "shell.updates may only depend on shell.shared within dev.turboism.shell",
+    "allowedTargetPrefixes": [ "shell/shared/", "shell/updates/" ]
+  }, {
+    "sourcePrefix": "shell/keybindings/",
+    "forbiddenPrefixes": [ "shell/" ],
+    "message": "shell.keybindings may only depend on shell.shared within dev.turboism.shell",
+    "allowedTargetPrefixes": [ "shell/shared/", "shell/keybindings/" ]
+  }, {
+    "sourcePrefix": "shell/service/",
+    "forbiddenPrefixes": [ "shell/" ],
+    "message": "shell.service may only depend on shell.shared within dev.turboism.shell",
+    "allowedTargetPrefixes": [ "shell/shared/", "shell/service/" ]
+  }, {
     "sourcePrefix": "exportsettings/moc3/",
     "forbiddenPrefixes": [ "exportsettings/", "adapter/", "ui/", "mapping/" ],
     "message": "exportsettings.moc3 must stay a pure binary leaf without importing other exportsettings, adapter, ui, or mapping packages",
@@ -261,10 +319,39 @@
     "forbiddenPrefixes": [ "delivery/" ],
     "message": "delivery.schedule must stay a pure leaf without importing other delivery sub-packages",
     "allowedTargetPrefixes": [ "delivery/schedule/" ]
+  }, {
+    "sourcePrefix": "adapter/cubism/optimization/warpdeform/support/",
+    "forbiddenPrefixes": [ "adapter/cubism/optimization/warpdeform/" ],
+    "message": "warpdeform.support must stay a pure leaf without importing other warpdeform packages",
+    "allowedTargetPrefixes": [ "adapter/cubism/optimization/warpdeform/support/" ]
+  }, {
+    "sourcePrefix": "adapter/cubism/optimization/warpdeform/hostops/",
+    "forbiddenPrefixes": [ "adapter/cubism/optimization/warpdeform/" ],
+    "message": "warpdeform.hostops may only depend on warpdeform.support within warpdeform",
+    "allowedTargetPrefixes": [ "adapter/cubism/optimization/warpdeform/support/", "adapter/cubism/optimization/warpdeform/hostops/" ]
+  }, {
+    "sourcePrefix": "adapter/cubism/optimization/warpdeform/engine/",
+    "forbiddenPrefixes": [ "adapter/cubism/optimization/warpdeform/" ],
+    "message": "warpdeform.engine may only depend on warpdeform.support and warpdeform.hostops within warpdeform",
+    "allowedTargetPrefixes": [ "adapter/cubism/optimization/warpdeform/support/", "adapter/cubism/optimization/warpdeform/hostops/", "adapter/cubism/optimization/warpdeform/engine/" ]
+  }, {
+    "sourcePrefix": "adapter/cubism/optimization/warpdeform/weave/",
+    "forbiddenPrefixes": [ "adapter/cubism/optimization/warpdeform/" ],
+    "message": "warpdeform.weave may only depend on warpdeform.support within warpdeform",
+    "allowedTargetPrefixes": [ "adapter/cubism/optimization/warpdeform/support/", "adapter/cubism/optimization/warpdeform/weave/" ]
   } ],
   "subPackageWaivers": { },
   "bootstrapClassifiedSubPackages": [ "carrier", "contributor", "installer", "startup", "wiring" ],
   "kernelModules": [ {
+    "projectPath": ":core-io",
+    "ownerLabel": "Core-io",
+    "sourceDir": "core/io/src/main/java",
+    "importRejectionDescription": "the pure-JDK I/O kernel",
+    "allowedImportPrefixes": [ "dev.turboism.core.archive.", "dev.turboism.core.io.", "java.io.", "java.nio.", "java.security.", "java.text.Normalizer", "java.util." ],
+    "forbiddenBinaryPrefixes": [ "com/fasterxml/", "com/live2d/", "java/awt/", "java/lang/ClassLoader", "java/lang/reflect/", "java/net/", "javax/", "org/objectweb/asm/" ],
+    "allowedDevTurboismRoots": [ "core" ],
+    "allowedBinaryPrefixMembers": { }
+  }, {
     "projectPath": ":persistence-core",
     "ownerLabel": "Persistence-core",
     "sourceDir": "core/persistence/src/main/java",

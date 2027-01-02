@@ -45,6 +45,7 @@ tasks.register<Exec>("checkThrowableContainment") {
     inputs.files(
         fileTree("sdk/src/main/java") { include("**/*.java") },
         fileTree("core/contract/src/main/java") { include("**/*.java") },
+        fileTree("core/io/src/main/java") { include("**/*.java") },
         fileTree("core/persistence/src/main/java") { include("**/*.java") },
         fileTree("core/compatibility-policy/src/main/java") { include("**/*.java") },
         fileTree("core/event-processor/src/main/java") { include("**/*.java") },
@@ -76,6 +77,7 @@ tasks.register<Exec>("checkSuppressWarnings") {
     inputs.files(
         fileTree("sdk/src/main/java") { include("**/*.java") },
         fileTree("core/contract/src/main/java") { include("**/*.java") },
+        fileTree("core/io/src/main/java") { include("**/*.java") },
         fileTree("core/persistence/src/main/java") { include("**/*.java") },
         fileTree("core/compatibility-policy/src/main/java") { include("**/*.java") },
         fileTree("core/event-processor/src/main/java") { include("**/*.java") },
@@ -164,6 +166,7 @@ tasks.register<Exec>("checkCodeQuality") {
         fileTree("runtime/src/tooling/java") { include("**/*.java") },
         fileTree("bootstrap/src/main/java") { include("**/*.java") },
         fileTree("core/contract/src/main/java") { include("**/*.java") },
+        fileTree("core/io/src/main/java") { include("**/*.java") },
         fileTree("core/persistence/src/main/java") { include("**/*.java") },
         fileTree("core/compatibility-policy/src/main/java") { include("**/*.java") },
         fileTree("core/event-processor/src/main/java") { include("**/*.java") },
@@ -178,6 +181,7 @@ tasks.register<Exec>("checkCodeQuality") {
     inputs.files(
         fileTree("runtime/src/test/java") { include("**/*.java") },
         fileTree("runtime/src/testFixtures/java") { include("**/*.java") },
+        fileTree("core/io/src/test/java") { include("**/*.java") },
         fileTree("core/persistence/src/test/java") { include("**/*.java") },
         fileTree("core/compatibility-policy/src/test/java") { include("**/*.java") },
         fileTree("bootstrap/src/test/java") { include("**/*.java") },

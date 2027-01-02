@@ -1,0 +1,11 @@
+id: plugin-no-awt-event-listener
+language: Java
+severity: error
+message: Plugins must not register global AWTEventListeners via Toolkit.addAWTEventListener; use SDK event subscriptions or runtime-managed capability services.
+files:
+  - plugins/**/src/main/java/**/*.java
+rule:
+  any:
+    - pattern: Toolkit.getDefaultToolkit().addAWTEventListener($$$ARGS)
+    - pattern: java.awt.Toolkit.getDefaultToolkit().addAWTEventListener($$$ARGS)
+    - pattern: $TOOLKIT.addAWTEventListener($$$ARGS)

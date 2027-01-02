@@ -91,18 +91,16 @@ public final class NativeRotate3DBridge {
             final Object model,
             final Rotate3D.BindingSpec binding) {
         Objects.requireNonNull(binding, "binding");
-        if (authoringRuntime == null) {
-            throw new UnsupportedOperationException(
-                    "Apply 3D Rotation authoring requires a verified authoring transaction runtime.");
-        }
+        NativeExtensionBridgeSupport.requireAuthoringRuntime(
+                authoringRuntime, "Apply 3D Rotation authoring requires a verified authoring transaction runtime.");
         EditorHostThread.dispatch(APPLY_WRITE_LABEL, () -> {
             modelGuard.requireCurrent(identity, model);
             final TargetSource target = resolveTargetSource(resolver, modelSource, binding.targetId());
             final Object paramGuid0 = binding.xParameterId() == null
-                    ? null
+                    ? resolveUninitializedParameterGuid(resolver)
                     : NativeExtensionBridgeSupport.resolveParameterGuid(resolver, model, binding.xParameterId());
             final Object paramGuid1 = binding.yParameterId() == null
-                    ? null
+                    ? resolveUninitializedParameterGuid(resolver)
                     : NativeExtensionBridgeSupport.resolveParameterGuid(resolver, model, binding.yParameterId());
             final Object completePack = NativeExtensionBridgeSupport.resolveCompletePack(
                     resolver, "Editor modeling context for 3D Rotation is unavailable.");
@@ -120,40 +118,19 @@ public final class NativeRotate3DBridge {
                     .apply(EditorAuthoringWrite.of(APPLY_OPERATION_ID, APPLY_ACTION_NAME)
                             .subject(subjectId)
                             .refusalLabel(APPLY_REFUSAL_LABEL)
-                            .admit((edit, transactionLabel) -> {
-                                NativeExtensionBridgeSupport.admitKeyformUndo(
-                                        resolver,
-                                        edit,
-                                        transactionLabel,
-                                        target.source(),
-                                        "Editor target handler is unavailable for 3D Rotation Undo.");
-                                if (existing == null) {
-                                    createdExtension[0] = NativeExtensionBridgeSupport.withHandles(
+                            .admit((edit, transactionLabel) ->
+                                    createdExtension[0] = NativeExtensionBridgeSupport.admitExtensionApplyUndo(
                                             resolver,
-                                            h -> h.rotate3dExtensionCreate().construct(target.source()));
-                                    if (!NativeExtensionBridgeSupport.withHandles(
-                                            resolver,
-                                            h -> h.rotate3dExtensionClass().isInstance(createdExtension[0]))) {
-                                        throw new IllegalStateException(
-                                                "Editor returned an invalid CRotate3DExtension instance.");
-                                    }
-                                    NativeExtensionBridgeSupport.admitExtensionUndo(
-                                            resolver,
+                                            authoringRuntime,
                                             edit,
                                             transactionLabel,
+                                            modelSource,
                                             target.source(),
-                                            createdExtension[0],
-                                            -1,
-                                            true,
-                                            () -> NativeExtensionBridgeSupport.refreshModel(resolver, modelSource));
-                                } else {
-                                    authoringRuntime.admitSimpleUndo(
-                                            edit,
-                                            transactionLabel,
-                                            existing.extension(),
-                                            () -> NativeExtensionBridgeSupport.refreshModel(resolver, modelSource));
-                                }
-                            })
+                                            existing,
+                                            "Editor target handler is unavailable for 3D Rotation Undo.",
+                                            GeneratedEditorBridgeExtensionsCallSites::rotate3dExtensionCreate,
+                                            GeneratedEditorBridgeExtensionsCallSites::rotate3dExtensionClass,
+                                            "Editor returned an invalid CRotate3DExtension instance."))
                             .mutate(() -> {
                                 final Object ext =
                                         createdExtension[0] != null ? createdExtension[0] : existing.extension();
@@ -218,16 +195,14 @@ public final class NativeRotate3DBridge {
                                         resolver,
                                         h -> h.rotate3dExtensionSetKeyformFilterKind()
                                                 .invoke(ext, nativeFilter));
-                                if (createdExtension[0] != null) {
+                                NativeExtensionBridgeSupport.attachExtensionIfCreated(
+                                        resolver, target.source(), createdExtension[0]);
+                                if (binding.resetDepthBuffer()) {
                                     NativeExtensionBridgeSupport.withHandles(
                                             resolver,
-                                            h -> h.parameterControllableSourceAddExtension()
-                                                    .invoke(target.source(), createdExtension[0]));
+                                            h -> h.rotate3dExtensionResetDepthBuffer()
+                                                    .invoke(ext));
                                 }
-                                NativeExtensionBridgeSupport.withHandles(
-                                        resolver,
-                                        h -> h.rotate3dExtensionResetDepthBuffer()
-                                                .invoke(ext));
                                 NativeExtensionBridgeSupport.withHandles(
                                         resolver,
                                         h -> h.rotate3dExtensionUpdateKeyforms().invoke(ext, completePack));
@@ -269,10 +244,8 @@ public final class NativeRotate3DBridge {
         if (targetId.isBlank()) {
             throw new IllegalArgumentException("targetId must not be blank.");
         }
-        if (authoringRuntime == null) {
-            throw new UnsupportedOperationException(
-                    "Apply 3D Rotation authoring requires a verified authoring transaction runtime.");
-        }
+        NativeExtensionBridgeSupport.requireAuthoringRuntime(
+                authoringRuntime, "Apply 3D Rotation authoring requires a verified authoring transaction runtime.");
         EditorHostThread.dispatch(REMOVE_WRITE_LABEL, () -> {
             modelGuard.requireCurrent(identity, model);
             final TargetSource target = resolveTargetSource(resolver, modelSource, targetId);
@@ -287,20 +260,11 @@ public final class NativeRotate3DBridge {
                     .apply(EditorAuthoringWrite.of(REMOVE_OPERATION_ID, REMOVE_ACTION_NAME)
                             .subject(subjectId)
                             .refusalLabel(REMOVE_REFUSAL_LABEL)
-                            .admit((edit, transactionLabel) -> NativeExtensionBridgeSupport.admitExtensionUndo(
-                                    resolver,
-                                    edit,
-                                    transactionLabel,
-                                    target.source(),
-                                    existing.extension(),
-                                    existing.index(),
-                                    false,
-                                    () -> NativeExtensionBridgeSupport.refreshModel(resolver, modelSource)))
+                            .admit((edit, transactionLabel) -> NativeExtensionBridgeSupport.admitExtensionRemovalUndo(
+                                    resolver, edit, transactionLabel, modelSource, target.source(), existing))
                             .mutate(() -> {
-                                NativeExtensionBridgeSupport.withHandles(
-                                        resolver,
-                                        h -> h.parameterControllableSourceRemoveExtension()
-                                                .invoke(target.source(), existing.extension()));
+                                NativeExtensionBridgeSupport.detachExtension(
+                                        resolver, target.source(), existing.extension());
                                 NativeExtensionBridgeSupport.refreshModel(resolver, modelSource);
                             })
                             .verifyApplied(() -> NativeExtensionBridgeSupport.findExtension(
@@ -426,6 +390,20 @@ public final class NativeRotate3DBridge {
             }
         }
         throw new NoSuchElementException("3D Rotation target not found: " + targetId);
+    }
+
+    private static Object resolveUninitializedParameterGuid(final VerifiedMemberResolver resolver) {
+        final Object companion = NativeExtensionBridgeSupport.withHandles(
+                resolver, h -> h.parameterGuidCompanion().readStatic());
+        if (companion == null) {
+            throw new IllegalStateException("Native CParameterGuid companion is unavailable.");
+        }
+        final Object sentinel = NativeExtensionBridgeSupport.withHandles(
+                resolver, h -> h.parameterGuidNotInitialized().invoke(companion));
+        if (sentinel == null) {
+            throw new IllegalStateException("Native uninitialized CParameterGuid sentinel is unavailable.");
+        }
+        return sentinel;
     }
 
     private static Object toNativeMethod(final VerifiedMemberResolver resolver, final Rotate3DMethod method) {

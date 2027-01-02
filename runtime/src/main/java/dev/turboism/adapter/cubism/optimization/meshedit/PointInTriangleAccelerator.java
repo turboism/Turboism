@@ -9,7 +9,6 @@ import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
-import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -146,16 +145,6 @@ public final class PointInTriangleAccelerator {
 
     static int fingerprintScanCountForTest() {
         return FINGERPRINT_SCAN_COUNT.get();
-    }
-
-    static void clearCurrentThreadCacheForTest() {
-        Arrays.fill(GRID_CACHE.get(), null);
-        final PendingGridSlot[] pending = PENDING_CACHE.get();
-        for (final PendingGridSlot slot : pending) {
-            if (slot != null) {
-                slot.clear();
-            }
-        }
     }
 
     /**
