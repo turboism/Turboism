@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.edit;
 
+import dev.turboism.adapter.cubism.edit.codec.EditSessionPercentCodec;
 import dev.turboism.mapping.verification.selector.EditorEditPartObjectSelectorContract;
 import dev.turboism.sdk.cubism.edit.EditAlphaBlend;
 import dev.turboism.sdk.cubism.edit.EditArtMeshData;
@@ -315,34 +316,21 @@ final class SessionPartObjectOps implements PartObjectOps {
                                     source,
                                     Boolean.valueOf(request.reverseMask().get()));
                         }
-                        if (request.drawOrder().isPresent()) {
-                            access.invoke(
-                                    "cubism.editor-model.part-source.set-default-order",
-                                    source,
-                                    Integer.valueOf(request.drawOrder().get()));
-                        }
-                        if (request.opacity().isPresent()
+                        if (request.drawOrder().isPresent()
+                                || request.opacity().isPresent()
                                 || request.multiplyColor().isPresent()
                                 || request.screenColor().isPresent()) {
-                            final Object form = partForm(access, source);
-                            if (request.opacity().isPresent()) {
-                                access.invoke(
-                                        "cubism.editor-model.part-form.set-opacity",
-                                        form,
-                                        Float.valueOf(request.opacity().get().floatValue()));
-                            }
-                            if (request.multiplyColor().isPresent()) {
-                                writeFloatColor(
-                                        access,
-                                        access.invoke("cubism.editor-model.part-form.multiply-color", form),
-                                        request.multiplyColor().get());
-                            }
-                            if (request.screenColor().isPresent()) {
-                                writeFloatColor(
-                                        access,
-                                        access.invoke("cubism.editor-model.part-form.screen-color", form),
-                                        request.screenColor().get());
-                            }
+                            writeFormAppearance(
+                                    access,
+                                    partForm(access, source),
+                                    "cubism.editor-model.part-form.set-draw-order",
+                                    "cubism.editor-model.part-form.set-opacity",
+                                    "cubism.editor-model.part-form.multiply-color",
+                                    "cubism.editor-model.part-form.screen-color",
+                                    request.drawOrder(),
+                                    request.opacity(),
+                                    request.multiplyColor(),
+                                    request.screenColor());
                         }
                         if (request.colorBlend().isPresent()) {
                             access.invoke(
@@ -358,13 +346,7 @@ final class SessionPartObjectOps implements PartObjectOps {
                                     alphaComposition(
                                             access, request.alphaBlend().get()));
                         }
-                        if (request.labelColor().isPresent()) {
-                            ops.writeLabelColor(
-                                    access,
-                                    access.invoke(
-                                            "cubism.editor-model.parameter-controllable-source.label-color", source),
-                                    request.labelColor().get());
-                        }
+                        writeLabelColorIfPresent(access, source, request.labelColor());
                         ops.finishWrite(access);
                         ops.recordMutation(
                                 CubismOperation.UPDATE_PART_PROPERTIES,
@@ -458,31 +440,17 @@ final class SessionPartObjectOps implements PartObjectOps {
                                 || request.opacity().isPresent()
                                 || request.multiplyColor().isPresent()
                                 || request.screenColor().isPresent()) {
-                            final Object form = artMeshForm(access, source);
-                            if (request.drawOrder().isPresent()) {
-                                access.invoke(
-                                        "cubism.editor-model.drawable-form.set-draw-order",
-                                        form,
-                                        Integer.valueOf(request.drawOrder().get()));
-                            }
-                            if (request.opacity().isPresent()) {
-                                access.invoke(
-                                        "cubism.editor-model.drawable-form.set-opacity",
-                                        form,
-                                        Float.valueOf(request.opacity().get().floatValue()));
-                            }
-                            if (request.multiplyColor().isPresent()) {
-                                writeFloatColor(
-                                        access,
-                                        access.invoke("cubism.editor-model.drawable-form.multiply-color", form),
-                                        request.multiplyColor().get());
-                            }
-                            if (request.screenColor().isPresent()) {
-                                writeFloatColor(
-                                        access,
-                                        access.invoke("cubism.editor-model.drawable-form.screen-color", form),
-                                        request.screenColor().get());
-                            }
+                            writeFormAppearance(
+                                    access,
+                                    artMeshForm(access, source),
+                                    "cubism.editor-model.drawable-form.set-draw-order",
+                                    "cubism.editor-model.drawable-form.set-opacity",
+                                    "cubism.editor-model.drawable-form.multiply-color",
+                                    "cubism.editor-model.drawable-form.screen-color",
+                                    request.drawOrder(),
+                                    request.opacity(),
+                                    request.multiplyColor(),
+                                    request.screenColor());
                         }
                         if (request.colorBlend().isPresent()) {
                             access.invoke(
@@ -504,13 +472,7 @@ final class SessionPartObjectOps implements PartObjectOps {
                                     source,
                                     Boolean.valueOf(request.culling().get()));
                         }
-                        if (request.labelColor().isPresent()) {
-                            ops.writeLabelColor(
-                                    access,
-                                    access.invoke(
-                                            "cubism.editor-model.parameter-controllable-source.label-color", source),
-                                    request.labelColor().get());
-                        }
+                        writeLabelColorIfPresent(access, source, request.labelColor());
                         ops.finishWrite(access);
                         ops.recordMutation(
                                 CubismOperation.UPDATE_DRAWABLE_PROPERTIES,
@@ -567,13 +529,7 @@ final class SessionPartObjectOps implements PartObjectOps {
                             ops.reparentUnderPart(
                                     access, source, request.parentId().get(), null, "Turboism: Edit Glue");
                         }
-                        if (request.labelColor().isPresent()) {
-                            ops.writeLabelColor(
-                                    access,
-                                    access.invoke(
-                                            "cubism.editor-model.parameter-controllable-source.label-color", source),
-                                    request.labelColor().get());
-                        }
+                        writeLabelColorIfPresent(access, source, request.labelColor());
                         ops.finishWrite(access);
                         ops.recordMutation(
                                 CubismOperation.UPDATE_GLUE_PROPERTIES,
@@ -627,8 +583,8 @@ final class SessionPartObjectOps implements PartObjectOps {
                 ops.flag(
                         access.invoke("cubism.editor-model.part-source.invert-clipping-mask", source),
                         "Editor part reverse-mask flag"),
-                ops.integer(access.invoke("cubism.editor-model.part-form.draw-order", form), "Editor part draw order"),
-                ops.number(access.invoke("cubism.editor-model.part-form.opacity", form), "Editor part opacity") * 100.0,
+                readDrawOrder(access, form, "cubism.editor-model.part-form.draw-order"),
+                readOpacity(access, form, "cubism.editor-model.part-form.opacity"),
                 hexColor(access, access.invoke("cubism.editor-model.part-form.multiply-color", form)),
                 hexColor(access, access.invoke("cubism.editor-model.part-form.screen-color", form)),
                 colorBlendOf(access, access.invoke("cubism.editor-model.part-source.color-composition", source)),
@@ -657,11 +613,8 @@ final class SessionPartObjectOps implements PartObjectOps {
                 ops.flag(
                         access.invoke("cubism.editor-model.art-mesh-source.inverted-mask", source),
                         "Editor art mesh reverse-mask flag"),
-                ops.integer(
-                        access.invoke("cubism.editor-model.drawable-form.draw-order", form),
-                        "Editor art mesh draw order"),
-                ops.number(access.invoke("cubism.editor-model.drawable-form.opacity", form), "Editor art mesh opacity")
-                        * 100.0,
+                readDrawOrder(access, form, "cubism.editor-model.drawable-form.draw-order"),
+                readOpacity(access, form, "cubism.editor-model.drawable-form.opacity"),
                 hexColor(access, access.invoke("cubism.editor-model.drawable-form.multiply-color", form)),
                 hexColor(access, access.invoke("cubism.editor-model.drawable-form.screen-color", form)),
                 colorBlendOf(access, access.invoke("cubism.editor-model.art-mesh-source.color-composition", source)),
@@ -699,8 +652,7 @@ final class SessionPartObjectOps implements PartObjectOps {
                 nameOrId(access, source),
                 parentPartId(access, source),
                 parentDeformerId(access, source),
-                ops.number(access.invoke("cubism.editor-model.deformer-form.opacity", form), "Editor warp opacity")
-                        * 100.0,
+                readOpacity(access, form, "cubism.editor-model.deformer-form.opacity"),
                 hexColor(access, access.invoke("cubism.editor-model.deformer-form.multiply-color", form)),
                 hexColor(access, access.invoke("cubism.editor-model.deformer-form.screen-color", form)),
                 col,
@@ -740,10 +692,9 @@ final class SessionPartObjectOps implements PartObjectOps {
                 ops.number(
                         access.invoke("cubism.editor-model.rotation-source.base-angle", source),
                         "Editor rotation base angle"),
-                ops.number(access.invoke("cubism.editor-model.rotation-form.scale", form), "Editor rotation scale")
-                        * 100.0,
-                ops.number(access.invoke("cubism.editor-model.deformer-form.opacity", form), "Editor rotation opacity")
-                        * 100.0,
+                EditSessionPercentCodec.scaleToPercent(ops.number(
+                        access.invoke("cubism.editor-model.rotation-form.scale", form), "Editor rotation scale")),
+                readOpacity(access, form, "cubism.editor-model.deformer-form.opacity"),
                 hexColor(access, access.invoke("cubism.editor-model.deformer-form.multiply-color", form)),
                 hexColor(access, access.invoke("cubism.editor-model.deformer-form.screen-color", form)),
                 labelColor(access, source),
@@ -851,10 +802,8 @@ final class SessionPartObjectOps implements PartObjectOps {
                 nameOrId(access, source),
                 parentPartId(access, source),
                 parentDeformerId(access, source),
-                ops.integer(
-                        access.invoke("cubism.editor-model.drawable-form.draw-order", form),
-                        "Editor ArtPath draw order"),
-                ops.number(access.invoke("cubism.editor-model.drawable-form.opacity", form), "Editor ArtPath opacity"),
+                readDrawOrder(access, form, "cubism.editor-model.drawable-form.draw-order"),
+                readOpacity(access, form, "cubism.editor-model.drawable-form.opacity"),
                 brushGuid,
                 curveType,
                 points.size(),
@@ -1077,6 +1026,14 @@ final class SessionPartObjectOps implements PartObjectOps {
                 access, access.invoke("cubism.editor-model.parameter-controllable-source.label-color", source));
     }
 
+    private int readDrawOrder(final EditSessionOpsAccess access, final Object form, final String alias) {
+        return EditSessionPercentCodec.clampDrawOrder(ops.integer(access.invoke(alias, form), "Editor draw order"));
+    }
+
+    private double readOpacity(final EditSessionOpsAccess access, final Object form, final String alias) {
+        return EditSessionPercentCodec.opacityToPercent(ops.number(access.invoke(alias, form), "Editor opacity"));
+    }
+
     // ------------------------------------------------------------------
     // orchestration helpers
     // ------------------------------------------------------------------
@@ -1255,6 +1212,42 @@ final class SessionPartObjectOps implements PartObjectOps {
             }
         }
         throw ops.unavailable("Could not allocate a unique Cubism Part ID.");
+    }
+
+    private void writeFormAppearance(
+            final EditSessionOpsAccess access,
+            final Object form,
+            final String drawOrderAlias,
+            final String opacityAlias,
+            final String multiplyColorAlias,
+            final String screenColorAlias,
+            final Optional<Integer> drawOrder,
+            final Optional<Double> opacity,
+            final Optional<String> multiplyColor,
+            final Optional<String> screenColor)
+            throws EditSessionException {
+        if (drawOrder.isPresent()) {
+            access.invoke(drawOrderAlias, form, Integer.valueOf(drawOrder.get()));
+        }
+        if (opacity.isPresent()) {
+            access.invoke(opacityAlias, form, Float.valueOf(EditSessionPercentCodec.opacityToNative(opacity.get())));
+        }
+        if (multiplyColor.isPresent()) {
+            writeFloatColor(access, access.invoke(multiplyColorAlias, form), multiplyColor.get());
+        }
+        if (screenColor.isPresent()) {
+            writeFloatColor(access, access.invoke(screenColorAlias, form), screenColor.get());
+        }
+    }
+
+    private void writeLabelColorIfPresent(
+            final EditSessionOpsAccess access, final Object source, final Optional<EditLabelColor> labelColor) {
+        if (labelColor.isPresent()) {
+            ops.writeLabelColor(
+                    access,
+                    access.invoke("cubism.editor-model.parameter-controllable-source.label-color", source),
+                    labelColor.get());
+        }
     }
 
     private void verifyModel(final EditSessionOpsAccess access) {

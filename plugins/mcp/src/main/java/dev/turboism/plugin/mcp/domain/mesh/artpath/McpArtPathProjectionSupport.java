@@ -31,6 +31,8 @@ import java.util.Optional;
 
 /** Brush and projection helpers extracted from {@link McpArtPathDomain}. */
 public final class McpArtPathProjectionSupport {
+    private static final System.Logger LOGGER = System.getLogger(McpArtPathProjectionSupport.class.getName());
+
     private McpArtPathProjectionSupport() {}
 
     static Map<String, Object> createBrush(final McpArtPathDomain self, final Map<String, Object> arguments) {
@@ -201,12 +203,33 @@ public final class McpArtPathProjectionSupport {
 
     static EditArtPathData toEditData(final ArtPath value) {
         final ArtPath checked = Objects.requireNonNull(value, "artPath");
+        final int rawDrawOrder = checked.drawOrder();
+        final int drawOrder = Math.max(0, Math.min(1000, rawDrawOrder));
+        if (drawOrder != rawDrawOrder) {
+            LOGGER.log(
+                    System.Logger.Level.WARNING,
+                    "Clamping out-of-range ArtPath drawOrder {0} to {1} (expected [0, 1000])",
+                    rawDrawOrder,
+                    drawOrder);
+        }
+        final double rawOpacityPercent = checked.getOpacity() * 100.0;
+        final double opacityPercent;
+        if (Double.isFinite(rawOpacityPercent) && (rawOpacityPercent < 0.0 || rawOpacityPercent > 100.0)) {
+            opacityPercent = Math.max(0.0, Math.min(100.0, rawOpacityPercent));
+            LOGGER.log(
+                    System.Logger.Level.WARNING,
+                    "Clamping out-of-range ArtPath opacity {0}% to {1}% (expected [0.0, 100.0]%)",
+                    rawOpacityPercent,
+                    opacityPercent);
+        } else {
+            opacityPercent = rawOpacityPercent;
+        }
         return new EditArtPathData(
                 checked.name(),
                 checked.parentPartId(),
                 checked.parentDeformerId(),
-                checked.drawOrder(),
-                checked.getOpacity(),
+                drawOrder,
+                opacityPercent,
                 checked.brushGuid(),
                 checked.curveType(),
                 checked.controlPointCount(),
@@ -251,7 +274,7 @@ public final class McpArtPathProjectionSupport {
                 entry("locked", checked.locked()),
                 entry("visibleInHierarchy", checked.visibleInHierarchy()),
                 entry("lockedInHierarchy", checked.lockedInHierarchy()),
-                entry("opacity", (float) data.opacity()),
+                entry("opacity", checked.getOpacity()),
                 entry("drawOrder", data.drawOrder()),
                 entry("blendMode", data.blendMode().map(Enum::name).orElse(null)),
                 entry(

@@ -1491,7 +1491,7 @@
     }, {
       "name": "EDIT_PART_REQUIRED_ALIASES",
       "type": "Set<String>",
-      "javadoc": "{@code EditPart}: id rename, name, parent move, grouping/guide-image flags, sketch, palette order, visibility/lock, and label color on every supported host.",
+      "javadoc": "{@code EditPart}: id rename, name, parent move, grouping/guide-image flags, sketch, draw order on {@code CPartForm}, visibility/lock, and label color on every supported host.",
       "union": [ {
         "ref": "EditorEditSessionSelectorContract.EDIT_SESSION_WRITE_ENVELOPE_ALIASES"
       }, {
@@ -1503,7 +1503,7 @@
       }, {
         "ref": "REPARENT_ALIASES"
       }, {
-        "values": [ "cubism.editor-model.part-source.set-sketch", "cubism.editor-model.part-source.sketch", "cubism.editor-model.part-source.set-enable-draw-order-group", "cubism.editor-model.part-source.set-edit-color", "cubism.editor-model.part-source.edit-color", "cubism.editor-model.part-source.set-default-order", "cubism.editor-model.part-source.default-order", "cubism.editor-model.parameter-controllable-source.set-visible", "cubism.editor-model.parameter-controllable-source.set-locked", "cubism.editor-model.parameter-controllable-source.visible", "cubism.editor-model.parameter-controllable-source.locked", "cubism.editor-model.drawable-form.set-draw-order", "cubism.editor-model.drawable-form.draw-order", "cubism.editor-model.drawable-form.set-opacity", "cubism.editor-model.drawable-form.opacity", "cubism.editor-model.drawable-form.multiply-color", "cubism.editor-model.drawable-form.screen-color", "cubism.editor-model.float-color.set-red", "cubism.editor-model.float-color.set-green", "cubism.editor-model.float-color.set-blue", "cubism.editor-model.float-color.set-alpha", "cubism.editor-model.float-color.red", "cubism.editor-model.float-color.green", "cubism.editor-model.float-color.blue", "cubism.editor-model.float-color.alpha" ]
+        "values": [ "cubism.editor-model.part-source.set-sketch", "cubism.editor-model.part-source.sketch", "cubism.editor-model.part-source.set-enable-draw-order-group", "cubism.editor-model.part-source.set-edit-color", "cubism.editor-model.part-source.edit-color", "cubism.editor-model.part-source.set-default-order", "cubism.editor-model.part-source.default-order", "cubism.editor-model.part.current-keyform", "cubism.editor-model.part-form.set-draw-order", "cubism.editor-model.parameter-controllable-source.set-visible", "cubism.editor-model.parameter-controllable-source.set-locked", "cubism.editor-model.parameter-controllable-source.visible", "cubism.editor-model.parameter-controllable-source.locked", "cubism.editor-model.drawable-form.set-draw-order", "cubism.editor-model.drawable-form.draw-order", "cubism.editor-model.drawable-form.set-opacity", "cubism.editor-model.drawable-form.opacity", "cubism.editor-model.drawable-form.multiply-color", "cubism.editor-model.drawable-form.screen-color", "cubism.editor-model.float-color.set-red", "cubism.editor-model.float-color.set-green", "cubism.editor-model.float-color.set-blue", "cubism.editor-model.float-color.set-alpha", "cubism.editor-model.float-color.red", "cubism.editor-model.float-color.green", "cubism.editor-model.float-color.blue", "cubism.editor-model.float-color.alpha" ]
       } ]
     }, {
       "name": "EDIT_PART_EXTENDED_ALIASES",

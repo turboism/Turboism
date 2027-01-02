@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.edit;
 import static dev.turboism.adapter.cubism.edit.EditSessionTestFixtures.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -521,7 +522,7 @@ final class SessionOpsContractTest {
         assertEquals("ArtPathName", data.name());
         assertEquals(Optional.of(new PartId("sub-part")), data.parentId());
         assertEquals(Optional.of(new DeformerId("warp1")), data.parentDeformerId());
-        assertEquals(0.75, data.opacity(), 1e-6);
+        assertEquals(75.0, data.opacity(), 1e-6);
         assertEquals(420, data.drawOrder());
         assertEquals(Optional.of("brush-guid-1"), data.brushGuid());
         assertEquals(Optional.of("CUBIC_BEZIER"), data.curveType());
@@ -600,6 +601,360 @@ final class SessionOpsContractTest {
         assertTrue(fixture.access.called("cubism.editor-model.part-source.set-alpha-composition"));
         assertTrue(fixture.access.called("cubism.editor-model.undo.add"));
         assertRefreshRan(fixture.access);
+    }
+
+    @Test
+    void editPartDrawOrderAndOpacityRoundTripWithout100xDriftOrDefaultOrderWrite() throws EditSessionException {
+        final Fixture fixture = new Fixture();
+        final EditSession session = fixture.open();
+
+        assertTrue(session.partObjects()
+                .editPart(new PartObjectOps.EditPart(
+                        new PartId("sub-part"),
+                        List.of(),
+                        false,
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of(520),
+                        Optional.of(50.0),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty())));
+
+        assertEquals(520, ((PartForm) fixture.subPart.form).drawOrder);
+        assertEquals(0.5, ((PartForm) fixture.subPart.form).opacity, 1e-6);
+        assertEquals(0, fixture.subPart.defaultOrder);
+        assertTrue(fixture.access.called("cubism.editor-model.part-form.set-draw-order"));
+        assertFalse(fixture.access.called("cubism.editor-model.part-source.set-default-order"));
+        assertTrue(fixture.access.called("cubism.editor-model.part-form.set-opacity"));
+
+        final EditPartData readBack = assertInstanceOf(
+                EditPartData.class,
+                session.partObjects()
+                        .object(new PartObjectOps.GetObject(
+                                new ModelObjectReference(ModelObjectKind.PART, "sub-part"), List.of()))
+                        .data());
+        assertEquals(520, readBack.drawOrder());
+        assertEquals(50.0, readBack.opacity(), 1e-4);
+
+        // Second write using the read-back percent value must NOT cause 100x drift.
+        assertTrue(session.partObjects()
+                .editPart(new PartObjectOps.EditPart(
+                        new PartId("sub-part"),
+                        List.of(),
+                        false,
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of(readBack.drawOrder()),
+                        Optional.of(readBack.opacity()),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty())));
+        assertEquals(520, ((PartForm) fixture.subPart.form).drawOrder);
+        assertEquals(0.5, ((PartForm) fixture.subPart.form).opacity, 1e-6);
+    }
+
+    @Test
+    void editPartDrawOrderOnlySucceedsOnCubism52WhileOpacityFailsClosed() throws EditSessionException {
+        final Fixture fixture = new Fixture();
+        // Simulate Cubism 5.2.03 where 5.3-only aliases (including part-form.set-opacity) are absent,
+        // while part-form.set-draw-order is available on all 5.0.00-5.3.05 releases.
+        fixture.access.denyAlias("cubism.editor-model.part-form.set-opacity");
+        fixture.access.denyAlias("cubism.editor-model.part-source.set-use-offscreen");
+        final EditSession session = fixture.open();
+
+        assertTrue(session.partObjects()
+                .editPart(new PartObjectOps.EditPart(
+                        new PartId("sub-part"),
+                        List.of(),
+                        false,
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of(480),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty())));
+        assertEquals(480, ((PartForm) fixture.subPart.form).drawOrder);
+        assertTrue(fixture.access.called("cubism.editor-model.part-form.set-draw-order"));
+        assertFalse(fixture.access.called("cubism.editor-model.part-source.set-default-order"));
+
+        assertThrows(
+                EditUnavailableException.class,
+                () -> session.partObjects()
+                        .editPart(new PartObjectOps.EditPart(
+                                new PartId("sub-part"),
+                                List.of(),
+                                false,
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.of(50.0),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty())));
+    }
+
+    @Test
+    void editArtMeshWarpAndRotationDeformerRoundTripPercentagesWithout100xDrift() throws EditSessionException {
+        final Fixture fixture = new Fixture();
+        final EditSession session = fixture.open();
+
+        assertTrue(session.partObjects()
+                .editArtMesh(new PartObjectOps.EditArtMesh(
+                        new ArtMeshId("mesh1"),
+                        List.of(),
+                        false,
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of(321),
+                        Optional.of(65.0),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty())));
+        assertEquals(321, ((DrawableForm) fixture.mesh.form).drawOrder);
+        assertEquals(0.65, ((DrawableForm) fixture.mesh.form).opacity, 1e-6);
+
+        final EditArtMeshData meshRead = assertInstanceOf(
+                EditArtMeshData.class,
+                session.partObjects()
+                        .object(new PartObjectOps.GetObject(
+                                new ModelObjectReference(ModelObjectKind.ART_MESH, "mesh1"), List.of()))
+                        .data());
+        assertEquals(321, meshRead.drawOrder());
+        assertEquals(65.0, meshRead.opacity(), 1e-4);
+
+        assertTrue(session.deformers()
+                .editWarpDeformer(new DeformerOps.EditWarpDeformer(
+                        new DeformerId("warp1"),
+                        List.of(),
+                        false,
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of(40.0),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty())));
+        assertEquals(0.40, ((WarpForm) fixture.warp.form).opacity, 1e-6);
+
+        final EditWarpDeformerData warpRead = assertInstanceOf(
+                EditWarpDeformerData.class,
+                session.partObjects()
+                        .object(new PartObjectOps.GetObject(
+                                new ModelObjectReference(ModelObjectKind.WARP_DEFORMER, "warp1"), List.of()))
+                        .data());
+        assertEquals(40.0, warpRead.opacity(), 1e-4);
+
+        assertTrue(session.deformers()
+                .editRotationDeformer(new DeformerOps.EditRotationDeformer(
+                        new DeformerId("rot1"),
+                        List.of(),
+                        false,
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of(15.0),
+                        Optional.empty(),
+                        Optional.of(150.0),
+                        Optional.of(25.0),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty())));
+        assertEquals(0.25, ((RotForm) fixture.rot.form).opacity, 1e-6);
+        assertEquals(1.5, ((RotForm) fixture.rot.form).scale, 1e-6);
+
+        final EditRotationDeformerData rotRead = assertInstanceOf(
+                EditRotationDeformerData.class,
+                session.partObjects()
+                        .object(new PartObjectOps.GetObject(
+                                new ModelObjectReference(ModelObjectKind.ROTATION_DEFORMER, "rot1"), List.of()))
+                        .data());
+        assertEquals(25.0, rotRead.opacity(), 1e-4);
+        assertEquals(150.0, rotRead.scale(), 1e-4);
+
+        // Second round-trip using read-back values must remain stable.
+        assertTrue(session.deformers()
+                .editRotationDeformer(new DeformerOps.EditRotationDeformer(
+                        new DeformerId("rot1"),
+                        List.of(),
+                        false,
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of(rotRead.scale()),
+                        Optional.of(rotRead.opacity()),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty())));
+        assertEquals(0.25, ((RotForm) fixture.rot.form).opacity, 1e-6);
+        assertEquals(1.5, ((RotForm) fixture.rot.form).scale, 1e-6);
+    }
+
+    @Test
+    void outOfRangeDrawOrderOpacityAndScaleFailFastBeforeHostWriteEnvelope() {
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new PartObjectOps.EditPart(
+                        new PartId("sub-part"),
+                        List.of(),
+                        false,
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of(-1),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty()));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new PartObjectOps.EditPart(
+                        new PartId("sub-part"),
+                        List.of(),
+                        false,
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of(1001),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty()));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new PartObjectOps.EditArtMesh(
+                        new ArtMeshId("mesh1"),
+                        List.of(),
+                        false,
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of(100.1),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty()));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new DeformerOps.EditWarpDeformer(
+                        new DeformerId("warp1"),
+                        List.of(),
+                        false,
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of(-0.1),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty()));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new DeformerOps.EditRotationDeformer(
+                        new DeformerId("rot1"),
+                        List.of(),
+                        false,
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of(0.0),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty()));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new DeformerOps.EditRotationDeformer(
+                        new DeformerId("rot1"),
+                        List.of(),
+                        false,
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of(10000.1),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty()));
     }
 
     @ParameterizedTest
@@ -2046,6 +2401,61 @@ final class SessionOpsContractTest {
         assertEquals(Optional.of("#112233"), data.screenColor());
         assertEquals(EditColorBlend.MULTIPLY, data.colorBlend());
         assertEquals(EditAlphaBlend.ATOP, data.alphaBlend());
+    }
+
+    @Test
+    void getObjectClampsOutOfRangeHostFormValuesInsteadOfThrowing() throws EditSessionException {
+        final Fixture fixture = new Fixture();
+        fixture.access.objects.add(fixture.artPath);
+        final PartForm rootPartForm = (PartForm) fixture.rootPart.form;
+        rootPartForm.drawOrder = -10;
+        rootPartForm.opacity = 1.25f;
+        final DrawableForm meshForm = (DrawableForm) fixture.mesh.form;
+        meshForm.drawOrder = 1500;
+        meshForm.opacity = -0.2f;
+        final ArtPathForm artPathForm = (ArtPathForm) fixture.artPath.form;
+        artPathForm.drawOrder = 1001;
+        artPathForm.opacity = 1.5f;
+        final WarpForm warpForm = (WarpForm) fixture.warp.form;
+        warpForm.opacity = -0.5f;
+        final RotForm rotForm = (RotForm) fixture.rot.form;
+        rotForm.scale = 200.0f;
+        rotForm.opacity = 2.0f;
+        final EditSession session = fixture.open();
+
+        final EditPartData part = (EditPartData) session.partObjects()
+                .object(new PartObjectOps.GetObject(
+                        new ModelObjectReference(ModelObjectKind.PART, "root-part"), List.of()))
+                .data();
+        assertEquals(0, part.drawOrder());
+        assertEquals(100.0, part.opacity());
+
+        final EditArtMeshData mesh = (EditArtMeshData) session.partObjects()
+                .object(new PartObjectOps.GetObject(
+                        new ModelObjectReference(ModelObjectKind.ART_MESH, "mesh1"), List.of()))
+                .data();
+        assertEquals(1000, mesh.drawOrder());
+        assertEquals(0.0, mesh.opacity());
+
+        final EditArtPathData artPath = (EditArtPathData) session.partObjects()
+                .object(new PartObjectOps.GetObject(
+                        new ModelObjectReference(ModelObjectKind.ART_PATH, "path1"), List.of()))
+                .data();
+        assertEquals(1000, artPath.drawOrder());
+        assertEquals(100.0, artPath.opacity());
+
+        final EditWarpDeformerData warp = (EditWarpDeformerData) session.partObjects()
+                .object(new PartObjectOps.GetObject(
+                        new ModelObjectReference(ModelObjectKind.WARP_DEFORMER, "warp1"), List.of()))
+                .data();
+        assertEquals(0.0, warp.opacity());
+
+        final EditRotationDeformerData rot = (EditRotationDeformerData) session.partObjects()
+                .object(new PartObjectOps.GetObject(
+                        new ModelObjectReference(ModelObjectKind.ROTATION_DEFORMER, "rot1"), List.of()))
+                .data();
+        assertEquals(10000.0, rot.scale());
+        assertEquals(100.0, rot.opacity());
     }
 
     @Test

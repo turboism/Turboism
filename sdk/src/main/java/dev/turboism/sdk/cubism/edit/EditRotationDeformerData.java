@@ -12,13 +12,17 @@ import java.util.Optional;
  * {@code RotationDeformer} data block of {@code GetObject} (external API 1.1.0). The official
  * block reports a single {@code Position{X,Y}} pivot — it does not return a vertex list.
  *
+ * <p>Direct construction enforces {@code scale} in {@code [0.01, 10000.0]} percent and
+ * {@code opacity} in {@code [0.0, 100.0]} percent; runtime {@code GetObject} reads clamp any
+ * out-of-range Cubism host form values into these bounds with a warning diagnostic.</p>
+ *
  * @param name the name
  * @param parentId the parent ID
  * @param parentDeformerId the parent deformer ID
  * @param angle the angle
  * @param baseAngle the base angle
- * @param scale the scale
- * @param opacity the opacity
+ * @param scale the scale percentage in {@code [0.01, 10000.0]} ({@code 100.0} = 100% / native {@code 1.0f})
+ * @param opacity the opacity percentage in {@code [0.0, 100.0]} ({@code 100.0} = fully opaque)
  * @param multiplyColor the multiply color
  * @param screenColor the screen color
  * @param labelColor the label color
@@ -47,8 +51,8 @@ public record EditRotationDeformerData(
      * @param parentDeformerId the parent deformer ID
      * @param angle the angle
      * @param baseAngle the base angle
-     * @param scale the scale
-     * @param opacity the opacity
+     * @param scale the scale percentage in {@code [0.01, 10000.0]} ({@code 100.0} = 100% / native {@code 1.0f})
+     * @param opacity the opacity percentage in {@code [0.0, 100.0]} ({@code 100.0} = fully opaque)
      * @param multiplyColor the multiply color
      * @param screenColor the screen color
      * @param labelColor the label color
@@ -58,11 +62,14 @@ public record EditRotationDeformerData(
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(parentId, "parentId");
         Objects.requireNonNull(parentDeformerId, "parentDeformerId");
-        if (!Double.isFinite(angle)
-                || !Double.isFinite(baseAngle)
-                || !Double.isFinite(scale)
-                || !Double.isFinite(opacity)) {
-            throw new IllegalArgumentException("angle, baseAngle, scale, opacity must be finite");
+        if (!Double.isFinite(angle) || !Double.isFinite(baseAngle)) {
+            throw new IllegalArgumentException("angle and baseAngle must be finite");
+        }
+        if (!Double.isFinite(scale) || scale < 0.01 || scale > 10000.0) {
+            throw new IllegalArgumentException("scale must be in [0.01, 10000.0] percent, got: " + scale);
+        }
+        if (!Double.isFinite(opacity) || opacity < 0.0 || opacity > 100.0) {
+            throw new IllegalArgumentException("opacity must be in [0.0, 100.0] percent, got: " + opacity);
         }
         Objects.requireNonNull(multiplyColor, "multiplyColor");
         Objects.requireNonNull(screenColor, "screenColor");
