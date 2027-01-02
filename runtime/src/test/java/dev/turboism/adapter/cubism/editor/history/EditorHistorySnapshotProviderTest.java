@@ -2687,6 +2687,235 @@ class EditorHistorySnapshotProviderTest {
         }
     }
 
+    @Test
+    void standaloneNativeSnapshotInvalidatesOnMetadataEpochChangeAndHitsWhenUnchanged() {
+        final Manager primary = new Manager();
+        Host.document = new Document(primary);
+
+        final Manager standalone = new Manager();
+        final Entry entry = new Entry("Standalone Mesh Edit", true);
+        standalone.entries.add(entry);
+        standalone.position = 1;
+
+        final VerifiedMemberResolver res = resolver();
+        final EditorHistorySnapshotProvider provider =
+                new EditorHistorySnapshotProvider(() -> Optional.of(res), () -> 43L);
+
+        final HistorySnapshot first = provider.standaloneNativeSnapshot(standalone, res);
+        assertEquals(HistorySnapshot.Availability.AVAILABLE, first.availability());
+        assertEquals(1L, provider.standaloneNativeProjectCount());
+        assertEquals(
+                HistoryAction.DetailLevel.LABEL_ONLY, first.entries().get(0).detailLevel());
+
+        // Unchanged metadata epoch hits cache without re-projecting
+        final HistorySnapshot hit1 = provider.standaloneNativeSnapshot(standalone, res);
+        assertSame(first, hit1);
+        assertEquals(1L, provider.standaloneNativeProjectCount());
+
+        // Registering an action bumps metadataEpoch without changing stack pointers -> must invalidate and upgrade
+        final HistoryAction action = new HistoryAction(
+                HistoryAction.Kind.SET_PARAMETER_VALUE,
+                "PARAMETER",
+                "ParamStandaloneX",
+                "value",
+                Optional.of("0.0"),
+                Optional.of("1.0"),
+                HistoryAction.DetailLevel.FULL);
+        EditorHistoryMetadataRegistry.register(entry, action);
+
+        final HistorySnapshot afterRegister = provider.standaloneNativeSnapshot(standalone, res);
+        assertEquals(2L, provider.standaloneNativeProjectCount());
+        assertEquals(first.revision() + 1, afterRegister.revision());
+        assertEquals(
+                HistoryAction.DetailLevel.FULL, afterRegister.entries().get(0).detailLevel());
+        assertEquals(Optional.of(action), afterRegister.entries().get(0).action());
+
+        // Subsequent read at same metadataEpoch hits cache again
+        final HistorySnapshot hit2 = provider.standaloneNativeSnapshot(standalone, res);
+        assertSame(afterRegister, hit2);
+        assertEquals(2L, provider.standaloneNativeProjectCount());
+
+        // Registering authoritative detail bumps metadataEpoch without changing stack pointers -> must invalidate
+        final HistoryEntryDetail authoritativeDetail = new HistoryEntryDetail(
+                "Authoritative Standalone Detail",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.turboism("test-plugin", "standalone-op"),
+                List.of(new HistoryTarget("PARAMETER", Optional.of("ParamStandaloneX"), Optional.empty())),
+                List.of(HistoryChange.set(0, "value", "0.0", "1.0")),
+                Optional.empty(),
+                Optional.empty());
+        EditorHistoryMetadataRegistry.registerDetail(entry, authoritativeDetail);
+
+        final HistorySnapshot afterDetail = provider.standaloneNativeSnapshot(standalone, res);
+        assertEquals(3L, provider.standaloneNativeProjectCount());
+        assertEquals(afterRegister.revision() + 1, afterDetail.revision());
+        assertEquals(
+                "Authoritative Standalone Detail",
+                afterDetail.entries().get(0).detail().summary());
+
+        // Unrelated metadata update triggers lightweight re-projection without bumping revision
+        EditorHistoryMetadataRegistry.register(new Entry("Unrelated", true), action);
+        final HistorySnapshot afterUnrelated = provider.standaloneNativeSnapshot(standalone, res);
+        assertEquals(4L, provider.standaloneNativeProjectCount());
+        assertSame(afterDetail, afterUnrelated, "unchanged entries must preserve previous snapshot and revision");
+
+        // Next read after re-syncing metadataEpoch hits cache cleanly
+        final HistorySnapshot hitAfterUnrelated = provider.standaloneNativeSnapshot(standalone, res);
+        assertSame(afterDetail, hitAfterUnrelated);
+        assertEquals(4L, provider.standaloneNativeProjectCount());
+    }
+
+    @Test
+    void swingSnapshotsAcrossAllThreeManagerBranchesInvalidateOnMetadataEpochChangeAndHitWhenUnchanged() {
+        final String prevDir = configureVerificationDirForSwingTest();
+        try {
+            final VerifiedMemberResolver interfaceResolver = TestVerifiedResolvers.create(
+                    "5.3.05",
+                    EditorSwingHistorySliceLoader.ADAPTER_SLICE_ID,
+                    Set.of(EditorSwingHistorySliceLoader.CAPABILITY_SWING_INGRESS),
+                    List.of(
+                            StaticSelector.classSelector(
+                                    EditorSwingHistorySliceLoader.MANAGER_INTERFACE_CLASS_ALIAS,
+                                    internal(CountingCompoundManager.class)),
+                            method(
+                                    EditorSwingHistorySliceLoader.MANAGER_INTERFACE_EDITS_ALIAS,
+                                    CountingCompoundManager.class,
+                                    "hostEdits",
+                                    "()Ljava/util/List;"),
+                            method(
+                                    EditorSwingHistorySliceLoader.MANAGER_INTERFACE_CAN_UNDO_ALIAS,
+                                    CountingCompoundManager.class,
+                                    "canUndo",
+                                    "()Z"),
+                            method(
+                                    EditorSwingHistorySliceLoader.MANAGER_INTERFACE_CAN_REDO_ALIAS,
+                                    CountingCompoundManager.class,
+                                    "canRedo",
+                                    "()Z")),
+                    CountingCompoundManager.class.getClassLoader());
+            final CountingCompoundManager interfaceManager = new CountingCompoundManager();
+            final UndoableEdit interfaceEdit = swingNamedEdit("Interface Edit", true);
+            interfaceManager.addEdit(interfaceEdit);
+            assertSwingMetadataEpochInvalidationAndHit(interfaceManager, interfaceEdit, interfaceResolver, false);
+
+            final VerifiedMemberResolver legacyResolver = TestVerifiedResolvers.create(
+                    "5.3.05",
+                    EditorSwingHistorySliceLoader.ADAPTER_SLICE_ID,
+                    Set.of(EditorSwingHistorySliceLoader.CAPABILITY_SWING_INGRESS),
+                    List.of(
+                            StaticSelector.classSelector(
+                                    EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS,
+                                    internal(CountingCompoundManager.class)),
+                            method(
+                                    EditorSwingHistorySliceLoader.MANAGER_EDITS_ALIAS,
+                                    CountingCompoundManager.class,
+                                    "hostEdits",
+                                    "()Ljava/util/List;"),
+                            method(
+                                    EditorSwingHistorySliceLoader.MANAGER_CAN_UNDO_ALIAS,
+                                    CountingCompoundManager.class,
+                                    "canUndo",
+                                    "()Z"),
+                            method(
+                                    EditorSwingHistorySliceLoader.MANAGER_CAN_REDO_ALIAS,
+                                    CountingCompoundManager.class,
+                                    "canRedo",
+                                    "()Z")),
+                    CountingCompoundManager.class.getClassLoader());
+            final CountingCompoundManager legacyManager = new CountingCompoundManager();
+            final UndoableEdit legacyEdit = swingNamedEdit("Legacy Edit", true);
+            legacyManager.addEdit(legacyEdit);
+            assertSwingMetadataEpochInvalidationAndHit(legacyManager, legacyEdit, legacyResolver, false);
+
+            final VerifiedMemberResolver standardResolver = EditorSwingHistorySliceLoader.loadForVersion(
+                            "5.3.05", EditorHistorySnapshotProviderTest.class.getClassLoader())
+                    .orElseThrow();
+            final UndoManager standardManager = new UndoManager();
+            final UndoableEdit standardEdit = swingNamedEdit("Standard Edit", true);
+            standardManager.addEdit(standardEdit);
+            assertSwingMetadataEpochInvalidationAndHit(standardManager, standardEdit, standardResolver, true);
+        } finally {
+            restoreVerificationDirForSwingTest(prevDir);
+        }
+    }
+
+    private static void assertSwingMetadataEpochInvalidationAndHit(
+            final Object manager,
+            final UndoableEdit edit,
+            final VerifiedMemberResolver swingResolver,
+            final boolean recordShadow) {
+        final HistoryAction action = new HistoryAction(
+                HistoryAction.Kind.SET_PARAMETER_VALUE,
+                "PARAMETER",
+                "ParamSwingX",
+                "value",
+                Optional.of("1.0"),
+                Optional.of("2.0"),
+                HistoryAction.DetailLevel.FULL);
+        final SwingUndoDecoderRegistry.SwingDecodeResult initialDecode = new SwingUndoDecoderRegistry.SwingDecodeResult(
+                "SWING.TEST",
+                true,
+                "SWING.TEST",
+                HistoryEntryDetail.fromAction("SWING.TEST", action, HistoryOrigin.hostUnattributed()),
+                true,
+                false);
+        EditorHistoryMetadataRegistry.registerObservedSwing(edit, initialDecode);
+
+        final EditorHistorySnapshotProvider provider = new EditorHistorySnapshotProvider(Optional::empty, () -> 44L);
+        if (recordShadow) {
+            provider.recordShadowSwingAddEdit(manager, edit);
+        }
+
+        // First projection populates cache
+        final HistorySnapshot first = provider.swingSnapshot(manager, swingResolver);
+        assertEquals(HistorySnapshot.Availability.AVAILABLE, first.availability());
+        assertEquals(1, first.entries().size());
+        assertEquals(1L, provider.swingProjectCount());
+        assertTrue(first.entries().get(0).action().isEmpty());
+
+        // Unchanged metadata epoch hits cache
+        final HistorySnapshot hit1 = provider.swingSnapshot(manager, swingResolver);
+        assertSame(first, hit1);
+        assertEquals(1L, provider.swingProjectCount());
+
+        // register() bumps metadataEpoch with unchanged stack pointers -> must invalidate and expose action
+        EditorHistoryMetadataRegistry.register(edit, action);
+
+        final HistorySnapshot afterRegister = provider.swingSnapshot(manager, swingResolver);
+        assertEquals(HistorySnapshot.Availability.AVAILABLE, afterRegister.availability());
+        assertEquals(2L, provider.swingProjectCount());
+        assertEquals(first.revision() + 1, afterRegister.revision());
+        assertEquals(Optional.of(action), afterRegister.entries().get(0).action());
+
+        // Unchanged metadata epoch hits cache again
+        final HistorySnapshot hit2 = provider.swingSnapshot(manager, swingResolver);
+        assertSame(afterRegister, hit2);
+        assertEquals(2L, provider.swingProjectCount());
+
+        // registerDetail() bumps metadataEpoch -> invalidates cache, preserves revision when entries unchanged
+        EditorHistoryMetadataRegistry.registerDetail(
+                edit, HistoryEntryDetail.labelOnly("Detail Note", HistoryOrigin.hostUnattributed(), "test.detail"));
+        final HistorySnapshot afterDetail = provider.swingSnapshot(manager, swingResolver);
+        assertEquals(3L, provider.swingProjectCount());
+        assertSame(afterRegister, afterDetail);
+
+        // Cache hits again after metadataEpoch re-sync
+        final HistorySnapshot hit3 = provider.swingSnapshot(manager, swingResolver);
+        assertSame(afterRegister, hit3);
+        assertEquals(3L, provider.swingProjectCount());
+
+        // recordSwingUndoTransition() bumps metadataEpoch -> invalidates cache
+        EditorHistoryMetadataRegistry.recordSwingUndoTransition();
+        final HistorySnapshot afterTransition = provider.swingSnapshot(manager, swingResolver);
+        assertEquals(4L, provider.swingProjectCount());
+        assertSame(afterRegister, afterTransition);
+
+        // Cache hits again once metadataEpoch is stable
+        final HistorySnapshot hit4 = provider.swingSnapshot(manager, swingResolver);
+        assertSame(afterRegister, hit4);
+        assertEquals(4L, provider.swingProjectCount());
+    }
+
     private static UndoableEdit swingNamedEdit(final String name, final boolean significant) {
         return new AbstractUndoableEdit() {
             @Override

@@ -320,6 +320,7 @@ final class AnimationBezierKeyPastePlanner {
                             existing.inHandle().orElse(null),
                             existing.outHandle().orElse(null),
                             existing.forceFixSmoothHandle(),
+                            existing.pointCorner(),
                             null));
         }
 
@@ -339,6 +340,7 @@ final class AnimationBezierKeyPastePlanner {
                             null,
                             shiftedOut,
                             entry.forceFixSmoothHandle(),
+                            entry.pointCorner(),
                             entry));
         }
 
@@ -504,6 +506,7 @@ final class AnimationBezierKeyPastePlanner {
         AnimationBezierHandle inHandle;
         AnimationBezierHandle outHandle;
         final Optional<Boolean> forceFixSmoothHandle;
+        final Optional<Boolean> pointCorner;
         final AnimationPasteKeyEntry sourceEntry;
         boolean touched;
 
@@ -516,6 +519,7 @@ final class AnimationBezierKeyPastePlanner {
                 final AnimationBezierHandle inHandle,
                 final AnimationBezierHandle outHandle,
                 final Optional<Boolean> forceFixSmoothHandle,
+                final Optional<Boolean> pointCorner,
                 final AnimationPasteKeyEntry sourceEntry) {
             this.frame = frame;
             this.pasted = pasted;
@@ -525,12 +529,13 @@ final class AnimationBezierKeyPastePlanner {
             this.inHandle = inHandle;
             this.outHandle = outHandle;
             this.forceFixSmoothHandle = forceFixSmoothHandle;
+            this.pointCorner = pointCorner;
             this.sourceEntry = sourceEntry;
         }
 
         AnimationKeyframe toKeyframe(final AnimationAttributeKind kind) {
             if (kind == AnimationAttributeKind.POINT) {
-                return AnimationKeyframe.point(frame, pointValue.x(), pointValue.y());
+                return AnimationKeyframe.point(frame, pointValue.x(), pointValue.y(), pointCorner);
             }
             if (kind == AnimationAttributeKind.INTEGER || curveType == null) {
                 return AnimationKeyframe.scalar(frame, scalarValue);

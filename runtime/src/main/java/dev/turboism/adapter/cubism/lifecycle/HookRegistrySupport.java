@@ -10,6 +10,7 @@ import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.plugin.TurboismPlugin;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -100,6 +101,48 @@ final class HookRegistrySupport<H> {
         }
     }
 
+    <T> void registerBroker(
+            final PluginDescriptor descriptor,
+            final List<? extends TurboismPlugin> entrypoints,
+            final PluginLogger logger,
+            final DisposableScope scope,
+            final RuntimeEventBroker broker,
+            final PluginEventOwnerKey owner,
+            final Class<T> hookType,
+            final String interceptPermission,
+            final String observePermission,
+            final AdapterBinder<T> interceptBinder,
+            final AdapterBinder<T> observeBinder) {
+        final List<? extends TurboismPlugin> instances =
+                List.copyOf(Objects.requireNonNull(entrypoints, "entrypoints"));
+        final PluginDescriptor plugin = Objects.requireNonNull(descriptor, "descriptor");
+        final PluginLogger sink = Objects.requireNonNull(logger, "logger");
+        final RuntimeEventBroker runtimeBroker = Objects.requireNonNull(broker, "broker");
+        final PluginEventOwnerKey eventOwner = Objects.requireNonNull(owner, "owner");
+        final Class<T> targetType = Objects.requireNonNull(hookType, "hookType");
+        final String intercept = Requirements.text(interceptPermission, "interceptPermission");
+        final String observe = Requirements.text(observePermission, "observePermission");
+        final AdapterBinder<T> interceptRegistration = Objects.requireNonNull(interceptBinder, "interceptBinder");
+        final AdapterBinder<T> observeRegistration = Objects.requireNonNull(observeBinder, "observeBinder");
+        final List<Registration> installed = new ArrayList<>();
+        int entrypointOrdinal = 0;
+        for (final TurboismPlugin entrypoint : instances) {
+            if (targetType.isInstance(entrypoint)) {
+                final T hooks = targetType.cast(entrypoint);
+                final AdapterRegistrar registrar = new AdapterRegistrar(
+                        this, runtimeBroker, eventOwner, entrypointOrdinal, entrypoint, sink, installed);
+                if (HookEntrypointSupport.hasPermission(plugin, intercept)) {
+                    interceptRegistration.bind(hooks, registrar);
+                }
+                if (HookEntrypointSupport.hasPermission(plugin, observe)) {
+                    observeRegistration.bind(hooks, registrar);
+                }
+            }
+            entrypointOrdinal++;
+        }
+        registerAdapters(eventOwner, installed, scope);
+    }
+
     void registerAdapters(
             final PluginEventOwnerKey owner, final List<Registration> installed, final DisposableScope scope) {
         if (installed.isEmpty()) {
@@ -154,7 +197,7 @@ final class HookRegistrySupport<H> {
         }
     }
 
-    <T extends EventBus.TurboismEvent> void adapt(
+    private <T extends EventBus.TurboismEvent> void adapt(
             final RuntimeEventBroker broker,
             final PluginEventOwnerKey owner,
             final int entrypointOrdinal,
@@ -189,6 +232,56 @@ final class HookRegistrySupport<H> {
         return failure instanceof RuntimeException runtimeFailure
                 ? runtimeFailure
                 : new IllegalStateException("Legacy " + registryLabel + " hook failed: " + phase, failure);
+    }
+
+    @FunctionalInterface
+    interface AdapterBinder<T> {
+        void bind(T hooks, AdapterRegistrar registrar);
+    }
+
+    static final class AdapterRegistrar {
+        private final HookRegistrySupport<?> support;
+        private final RuntimeEventBroker broker;
+        private final PluginEventOwnerKey owner;
+        private final int entrypointOrdinal;
+        private final TurboismPlugin entrypoint;
+        private final PluginLogger logger;
+        private final List<Registration> installed;
+
+        private AdapterRegistrar(
+                final HookRegistrySupport<?> support,
+                final RuntimeEventBroker broker,
+                final PluginEventOwnerKey owner,
+                final int entrypointOrdinal,
+                final TurboismPlugin entrypoint,
+                final PluginLogger logger,
+                final List<Registration> installed) {
+            this.support = support;
+            this.broker = broker;
+            this.owner = owner;
+            this.entrypointOrdinal = entrypointOrdinal;
+            this.entrypoint = entrypoint;
+            this.logger = logger;
+            this.installed = installed;
+        }
+
+        <E extends EventBus.TurboismEvent> void adapt(
+                final int methodOrdinal,
+                final String methodName,
+                final Class<E> eventType,
+                final Consumer<E> invocation) {
+            support.adapt(
+                    broker,
+                    owner,
+                    entrypointOrdinal,
+                    methodOrdinal,
+                    entrypoint,
+                    methodName,
+                    eventType,
+                    invocation,
+                    logger,
+                    installed);
+        }
     }
 
     @FunctionalInterface
