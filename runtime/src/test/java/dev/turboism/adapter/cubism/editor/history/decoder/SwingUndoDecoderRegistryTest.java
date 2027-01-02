@@ -2450,6 +2450,44 @@ final class SwingUndoDecoderRegistryTest {
                         "PAINT_GRADIENT", "rgba(0.0,1.0,0.0,1.0)", "rgba(0.0,0.0,1.0,1.0)")),
                 SwingUndoDecoderSupport.formatValue(resolver, paintAfter));
 
+        // 2b) jp/noids/design/color/IColor (interface with
+        // getColor(Ljp/noids/framework/range/b;)Ljp/live2d/type_editor/LDColor;)
+        final StaticSelector iColorSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.i-color.get-color");
+        final StaticSelector ldRedSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.red");
+        final StaticSelector ldGreenSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.green");
+        final StaticSelector ldBlueSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.blue");
+        final StaticSelector ldAlphaSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.alpha");
+        final Class<?> ldColorType = defineThrowingToStringBeanWithTypedGetters(
+                loader,
+                ldRedSel.ownerInternalName(),
+                Map.of(
+                        ldRedSel.memberName(), "F",
+                        ldGreenSel.memberName(), "F",
+                        ldBlueSel.memberName(), "F",
+                        ldAlphaSel.memberName(), "F"));
+        final Object ldColorBefore = ldColorType.getDeclaredConstructor().newInstance();
+        setField(ldColorBefore, "f_" + ldRedSel.memberName(), 0.25f);
+        setField(ldColorBefore, "f_" + ldGreenSel.memberName(), 0.5f);
+        setField(ldColorBefore, "f_" + ldBlueSel.memberName(), 0.75f);
+        setField(ldColorBefore, "f_" + ldAlphaSel.memberName(), 1.0f);
+        final Object ldColorAfter = ldColorType.getDeclaredConstructor().newInstance();
+        setField(ldColorAfter, "f_" + ldRedSel.memberName(), 0.0f);
+        setField(ldColorAfter, "f_" + ldGreenSel.memberName(), 0.0f);
+        setField(ldColorAfter, "f_" + ldBlueSel.memberName(), 0.0f);
+        setField(ldColorAfter, "f_" + ldAlphaSel.memberName(), 0.5f);
+        final Class<?> iColorType =
+                defineIColorClass(loader, iColorSel.ownerInternalName(), returnDescriptor(iColorSel.descriptor()));
+        final Object strokeBefore = iColorType.getDeclaredConstructor().newInstance();
+        setField(strokeBefore, "colorValue", ldColorBefore);
+        final Object strokeAfter = iColorType.getDeclaredConstructor().newInstance();
+        setField(strokeAfter, "colorValue", ldColorAfter);
+        assertEquals(
+                Optional.of("rgba(0.25,0.5,0.75,1.0)"), SwingUndoDecoderSupport.formatValue(resolver, strokeBefore));
+        assertEquals(Optional.of("rgba(0.0,0.0,0.0,0.5)"), SwingUndoDecoderSupport.formatValue(resolver, strokeAfter));
+
         // 3) jp/noids/model3Dp/param/ParamDefSet (field paramDefList:Ljava/util/ArrayList;)
         final StaticSelector paramDefListSel =
                 resolver.verifiedSelector("cubism.editor-swing-history.summary.param-def-set.param-def-list");
@@ -2574,19 +2612,32 @@ final class SwingUndoDecoderRegistryTest {
         final Object modelObj = instantiateBean(modelType, Map.of(modelNameSel.memberName(), "HeroModel"));
 
         // Verify all 9 legacy-ui edit classes decode cleanly with zero opaque-value degradation:
-        // f/B: target=DDPointShapeFill, before/after=IPaintXs
+        // f/B: target=DDPointShapeFill, before/after=(IPaintXs, IColor)
         final SwingUndoDecoderRegistry.SwingDecodeResult fBResult = decodeLegacyWithSlots(
                 loader,
                 resolver,
                 "jp-live2d-cubism-f-cap-b",
-                Map.of("a", fillInstance, "b", paintBefore, "c", paintAfter));
+                Map.of(
+                        "a", fillInstance,
+                        "b", paintBefore,
+                        "c", paintAfter,
+                        "d", strokeBefore,
+                        "e", strokeAfter));
         assertEquals(HistoryAction.DetailLevel.FULL, fBResult.detail().detailLevel());
         assertEquals(
                 Optional.of(expectedFillSummary),
                 fBResult.detail().targets().get(0).id());
         assertEquals(
-                Optional.of("rgba(1.0,0.0,0.0,1.0)"),
+                Optional.of(HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST", "rgba(1.0,0.0,0.0,1.0)", "rgba(0.25,0.5,0.75,1.0)")),
                 fBResult.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST",
+                        HistoryVocabulary.encodeValueToken(
+                                "PAINT_GRADIENT", "rgba(0.0,1.0,0.0,1.0)", "rgba(0.0,0.0,1.0,1.0)"),
+                        "rgba(0.0,0.0,0.0,0.5)")),
+                fBResult.detail().changes().get(0).after());
         assertTrue(fBResult.detail().degradationCode().isEmpty());
 
         // f/G: target=ISourceImage, before/after=jp/live2d/type_editor/a
@@ -3755,6 +3806,25 @@ final class SwingUndoDecoderRegistryTest {
         mv.visitLdcInsn("Host Object.toString() must never be invoked");
         mv.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/AssertionError", "<init>", "(Ljava/lang/Object;)V", false);
         mv.visitInsn(Opcodes.ATHROW);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        cw.visitEnd();
+        return loader.define(internalName.replace('/', '.'), cw.toByteArray());
+    }
+
+    private static Class<?> defineIColorClass(
+            final DynamicClassLoader loader, final String internalName, final String colorDesc) {
+        ensureDescriptorTypeDefined(loader, "Ljp/noids/framework/range/b;");
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", null);
+        emitDefaultCtor(cw, "java/lang/Object");
+        cw.visitField(Opcodes.ACC_PUBLIC, "colorValue", colorDesc, null, null).visitEnd();
+        final MethodVisitor mv = cw.visitMethod(
+                Opcodes.ACC_PUBLIC, "getColor", "(Ljp/noids/framework/range/b;)" + colorDesc, null, null);
+        mv.visitCode();
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitFieldInsn(Opcodes.GETFIELD, internalName, "colorValue", colorDesc);
+        mv.visitInsn(Opcodes.ARETURN);
         mv.visitMaxs(0, 0);
         mv.visitEnd();
         cw.visitEnd();

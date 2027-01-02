@@ -330,6 +330,18 @@ final class PermissionCheckedModelParametersDelegate {
                     }
 
                     @Override
+                    public Metadata metadata() {
+                        facade.requireModelRead(BLEND_SNAPSHOT_OPERATION);
+                        return blend.metadata();
+                    }
+
+                    @Override
+                    public List<WeightLimit> weightLimits() {
+                        facade.requireModelRead(BLEND_SNAPSHOT_OPERATION);
+                        return blend.weightLimits();
+                    }
+
+                    @Override
                     public void bind(List<Float> keys) {
                         facade.requireModelWrite(BLEND_BIND_OPERATION);
                         facade.runSemanticConfirmed(

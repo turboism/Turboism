@@ -119,6 +119,7 @@ public final class EditorParameterBindingAccess
     private final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding;
     private final EditorAuthoringWriter writer;
     private final ParameterBindingLifecycleEvents lifecycleEvents;
+    private final Supplier<EditorObjectReadCore.ReadSnapshotState> readSnapshot;
 
     /**
      * Creates a new editor parameter binding access instance.
@@ -210,6 +211,7 @@ public final class EditorParameterBindingAccess
                 authoringBinding,
                 writer,
                 sharedCallSites,
+                null,
                 null);
     }
 
@@ -247,6 +249,60 @@ public final class EditorParameterBindingAccess
             final EditorAuthoringWriter writer,
             final GeneratedEditorParameterCallSites sharedCallSites,
             final ParameterBindingLifecycleEvents lifecycleEvents) {
+        this(
+                resolver,
+                identity,
+                modelSource,
+                model,
+                parameterId,
+                currentGuard,
+                bindingReader,
+                targetLookup,
+                parameterSourceLookup,
+                coordinator,
+                authoringBinding,
+                writer,
+                sharedCallSites,
+                lifecycleEvents,
+                null);
+    }
+
+    /**
+     * Creates a new editor parameter binding access instance sharing a session call-site table,
+     * lifecycle event publisher, and read snapshot scope.
+     *
+     * @param resolver verified host member resolver
+     * @param identity logical model identity
+     * @param modelSource host model authoring source
+     * @param model host model instance
+     * @param parameterId bound parameter identifier
+     * @param currentGuard guard verifying the model is still current
+     * @param bindingReader reader for current parameter bindings
+     * @param targetLookup lookup for target authoring sources
+     * @param parameterSourceLookup lookup for parameter authoring sources
+     * @param coordinator authoring transaction coordinator
+     * @param authoringBinding supplier of the active authoring binding
+     * @param writer authoring write helper
+     * @param sharedCallSites optional shared generated call-site table
+     * @param lifecycleEvents optional parameter-binding lifecycle event publisher
+     * @param readSnapshot optional supplier for the active ReadSnapshotState
+     */
+    public EditorParameterBindingAccess(
+            final VerifiedMemberResolver resolver,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final ParameterId parameterId,
+            final CurrentGuard currentGuard,
+            final BindingReader bindingReader,
+            final TargetLookup targetLookup,
+            final ParameterSourceLookup parameterSourceLookup,
+            final EditorAuthoringTransactionCoordinator coordinator,
+            final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding,
+            final EditorAuthoringWriter writer,
+            final GeneratedEditorParameterCallSites sharedCallSites,
+            final ParameterBindingLifecycleEvents lifecycleEvents,
+            final Supplier<EditorObjectReadCore.ReadSnapshotState> readSnapshot) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.callSites =
                 sharedCallSites != null ? sharedCallSites : GeneratedEditorParameterCallSites.bind(this.resolver);
@@ -263,6 +319,7 @@ public final class EditorParameterBindingAccess
         this.authoringBinding = Objects.requireNonNull(authoringBinding, "authoringBinding");
         this.writer = Objects.requireNonNull(writer, "writer");
         this.lifecycleEvents = lifecycleEvents != null ? lifecycleEvents : new ParameterBindingLifecycleEvents();
+        this.readSnapshot = readSnapshot;
     }
 
     @Override
@@ -359,7 +416,8 @@ public final class EditorParameterBindingAccess
                     writer,
                     coordinator,
                     authoringBinding,
-                    callSites);
+                    callSites,
+                    readSnapshot);
         });
     }
 

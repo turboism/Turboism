@@ -160,79 +160,86 @@ final class PsdModelImporter {
         Objects.requireNonNull(psdFile, "psdFile");
         Objects.requireNonNull(blendModePolicy, "blendModePolicy");
         Objects.requireNonNull(previewReductionRatio, "previewReductionRatio");
+        final PreparedNewModelPsd prepared = prepareNewModelImport(appCtrl, psdFile, previewReductionRatio);
+        if (prepared == null) {
+            return false;
+        }
+        commitNewModelImport(appCtrl, prepared, cubismVersion, blendModePolicy);
+        return true;
+    }
+
+    /** Parses {@code psdFile} and computes its preview ratio off the Swing EDT, or returns {@code null}. */
+    static PreparedNewModelPsd prepareNewModelImport(
+            final Object appCtrl, final File psdFile, final OptionalInt previewReductionRatio) throws Exception {
+        Objects.requireNonNull(appCtrl, "appCtrl");
+        Objects.requireNonNull(psdFile, "psdFile");
+        Objects.requireNonNull(previewReductionRatio, "previewReductionRatio");
         if (previewReductionRatio.isPresent()
                 && !EditorPsdImportOptions.isValidPreviewReductionRatio(previewReductionRatio.getAsInt())) {
             throw new IllegalArgumentException("Invalid previewReductionRatio: " + previewReductionRatio.getAsInt());
         }
         final ClassLoader loader = appCtrl.getClass().getClassLoader();
-        if (loader == null) {
-            return false;
+        final Class<?> progressClass = loader == null ? null : loadOrNull(loader, PROGRESS_CLASS);
+        final ParsedPsd parsed = progressClass == null ? null : parseLayeredImage(appCtrl, psdFile);
+        if (parsed == null) {
+            return null;
         }
-        final Class<?> psdDocClass = loadOrNull(loader, PSD_DOCUMENT_CLASS);
-        final Class<?> layeredImageClass = loadOrNull(loader, LAYERED_IMAGE_CLASS);
-        final Class<?> modelSourceClass = loadOrNull(loader, MODEL_SOURCE_CLASS);
-        final Class<?> psdImportClass = loadOrNull(loader, PSD_IMPORT_CLASS);
-        final Class<?> groupUndoClass = loadOrNull(loader, GROUP_UNDO_CLASS);
-        final Class<?> progressClass = loadOrNull(loader, PROGRESS_CLASS);
-        if (psdDocClass == null
-                || layeredImageClass == null
-                || modelSourceClass == null
-                || psdImportClass == null
-                || groupUndoClass == null
-                || progressClass == null) {
-            return false;
-        }
-
-        final Object psdDoc = loadPsdDocument(psdDocClass, psdFile);
-        final Constructor<?> layeredCtor =
-                HostHandleBinder.publicConstructor(layeredImageClass, psdDocClass, File.class, String.class);
-        final Object layeredImage = HostHandleBinder.newInstance(layeredCtor, psdDoc, psdFile, psdFile.getName());
-
-        final String modelName = stripExtension(psdFile.getName());
-        final Object modelSource = newModelSource(modelSourceClass, modelName);
-
         final int ratio = previewReductionRatio.isPresent()
                 ? previewReductionRatio.getAsInt()
-                : recommendedPreviewRatio(layeredImage);
+                : recommendedPreviewRatio(parsed.layeredImage());
+        return new PreparedNewModelPsd(parsed, progressClass, ratio);
+    }
+
+    /** Commits a pre-parsed {@link PreparedNewModelPsd} into a new modeling document on the Swing EDT. */
+    static void commitNewModelImport(
+            final Object appCtrl,
+            final PreparedNewModelPsd prepared,
+            final String cubismVersion,
+            final PsdBlendModePolicy blendModePolicy)
+            throws Exception {
+        Objects.requireNonNull(appCtrl, "appCtrl");
+        Objects.requireNonNull(prepared, "prepared");
+        Objects.requireNonNull(blendModePolicy, "blendModePolicy");
+        final ParsedPsd parsed = prepared.parsed();
+        final File psdFile = parsed.psdFile();
+        final Object modelSource = newModelSource(parsed.modelSourceClass(), stripExtension(psdFile.getName()));
         final Object textureManager = HostHandleBinder.invokeMethod(
-                HostHandleBinder.publicMethod(modelSourceClass, GET_TEXTURE_MANAGER_METHOD), modelSource);
+                HostHandleBinder.publicMethod(parsed.modelSourceClass(), GET_TEXTURE_MANAGER_METHOD), modelSource);
         HostHandleBinder.invokeMethod(
                 HostHandleBinder.publicMethod(textureManager.getClass(), SET_PREVIEW_REDUCTION_RATIO_METHOD, int.class),
                 textureManager,
-                ratio);
-
+                prepared.previewReductionRatio());
         final Object importer = HostHandleBinder.publicField(
-                        psdImportClass, resolvePsdImportSingletonFieldName(cubismVersion))
+                        parsed.psdImportClass(), resolvePsdImportSingletonFieldName(cubismVersion))
                 .get(null);
         final Object groupUndo =
-                HostHandleBinder.newInstance(HostHandleBinder.declaredConstructorMember(groupUndoClass));
+                HostHandleBinder.newInstance(HostHandleBinder.declaredConstructorMember(parsed.groupUndoClass()));
         invokePsdImport(
-                psdImportClass,
+                parsed.psdImportClass(),
                 importer,
-                modelSourceClass,
+                parsed.modelSourceClass(),
                 modelSource,
                 psdFile,
-                layeredImageClass,
-                layeredImage,
-                groupUndoClass,
+                parsed.layeredImageClass(),
+                parsed.layeredImage(),
+                parsed.groupUndoClass(),
                 groupUndo,
-                loader,
+                parsed.loader(),
                 cubismVersion,
                 blendModePolicy);
-
         final Method openModelDocument = HostHandleBinder.publicMethod(
                 appCtrl.getClass(),
                 OPEN_MODEL_DOCUMENT_METHOD,
                 String.class,
-                modelSourceClass,
+                parsed.modelSourceClass(),
                 File.class,
                 boolean.class,
-                progressClass);
+                prepared.progressClass());
         HostHandleBinder.invokeMethod(openModelDocument, appCtrl, psdFile.getName(), modelSource, null, true, null);
-
         refreshEditorPalettes(appCtrl);
-        return true;
     }
+
+    record PreparedNewModelPsd(ParsedPsd parsed, Class<?> progressClass, int previewReductionRatio) {}
 
     /**
      * Imports {@code psdFile} as a new layered image into an existing active {@code modelSource}

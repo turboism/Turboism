@@ -608,7 +608,8 @@ abstract class EditorModelAccessSupport {
                     EditorModelAccessSupport.this::authoringParticipationBinding,
                     authoringWriter,
                     parameterCallSites,
-                    parameterBindingLifecycleEvents);
+                    parameterBindingLifecycleEvents,
+                    () -> objectReadAccess.bindingReads().activeReadSnapshot(identity, source, model));
         }
 
         @Override
