@@ -427,9 +427,16 @@
     "label": "ExportSettings root package",
     "directory": "runtime/src/main/java/dev/turboism/exportsettings",
     "scope": "directOnly",
-    "maxFiles": 40,
+    "maxFiles": 1,
     "classifiedSubPackages": [ "dialog", "host", "moc3", "orchestration", "watermark" ],
     "fileCountGuidance": "place new collaborators in a classified exportsettings sub-package"
+  }, {
+    "id": "exportSettingsOrchestration",
+    "label": "ExportSettings orchestration package",
+    "directory": "runtime/src/main/java/dev/turboism/exportsettings/orchestration",
+    "scope": "directOnly",
+    "maxFiles": 33,
+    "fileCountGuidance": "keep exportsettings.orchestration collaborators focused and avoid unbounded flat growth"
   }, {
     "id": "pluginManagementRoot",
     "label": "PluginManagement root package",
@@ -780,16 +787,7 @@
     "delivery": { },
     "diagnostics": { },
     "distribution": { },
-    "exportsettings": {
-      "legacyFileLimits": {
-        "ProtectedExportHardener.java": 1156,
-        "ProtectedExportOrchestrator.java": 1399,
-        "ProtectedExportStaging.java": 1632,
-        "RuntimeExportSettingsAuthority.java": 1159,
-        "VerifiedProtectedExportHostOperations.java": 1179,
-        "orchestration/ProtectedExportHostPort.java": 1034
-      }
-    },
+    "exportsettings": { },
     "failure": { },
     "filechooser": { },
     "graal": {
@@ -940,8 +938,8 @@
         "maxIncoming": 6
       },
       "dev.turboism.exportsettings": {
-        "maxOutgoing": 19,
-        "maxIncoming": 1
+        "maxOutgoing": 0,
+        "maxIncoming": 0
       },
       "dev.turboism.pluginmanagement": {
         "maxOutgoing": 19,

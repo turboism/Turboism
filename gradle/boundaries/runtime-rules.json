@@ -220,6 +220,31 @@
     "message": "script.host may only depend on script.shm, script.msgpack, and script.gateway within dev.turboism.script",
     "allowedTargetPrefixes": [ "script/shm/", "script/msgpack/", "script/gateway/", "script/host/" ]
   }, {
+    "sourcePrefix": "exportsettings/moc3/",
+    "forbiddenPrefixes": [ "exportsettings/", "adapter/", "ui/", "mapping/" ],
+    "message": "exportsettings.moc3 must stay a pure binary leaf without importing other exportsettings, adapter, ui, or mapping packages",
+    "allowedTargetPrefixes": [ "exportsettings/moc3/" ]
+  }, {
+    "sourcePrefix": "exportsettings/watermark/",
+    "forbiddenPrefixes": [ "exportsettings/", "adapter/", "ui/", "mapping/" ],
+    "message": "exportsettings.watermark may only depend on exportsettings.moc3 within exportsettings and must not import adapter, ui, or mapping packages",
+    "allowedTargetPrefixes": [ "exportsettings/moc3/", "exportsettings/watermark/" ]
+  }, {
+    "sourcePrefix": "exportsettings/orchestration/",
+    "forbiddenPrefixes": [ "exportsettings/" ],
+    "message": "exportsettings.orchestration may only depend on exportsettings.moc3 and exportsettings.watermark within exportsettings",
+    "allowedTargetPrefixes": [ "exportsettings/moc3/", "exportsettings/watermark/", "exportsettings/orchestration/" ]
+  }, {
+    "sourcePrefix": "exportsettings/host/",
+    "forbiddenPrefixes": [ "exportsettings/" ],
+    "message": "exportsettings.host may only depend on exportsettings.watermark and exportsettings.orchestration within exportsettings",
+    "allowedTargetPrefixes": [ "exportsettings/watermark/", "exportsettings/orchestration/", "exportsettings/host/" ]
+  }, {
+    "sourcePrefix": "exportsettings/dialog/",
+    "forbiddenPrefixes": [ "exportsettings/" ],
+    "message": "exportsettings.dialog may only depend on exportsettings.watermark, exportsettings.orchestration, and exportsettings.host within exportsettings",
+    "allowedTargetPrefixes": [ "exportsettings/watermark/", "exportsettings/orchestration/", "exportsettings/host/", "exportsettings/dialog/" ]
+  }, {
     "sourcePrefix": "delivery/crypto/",
     "forbiddenPrefixes": [ "delivery/" ],
     "message": "delivery.crypto must stay a pure leaf without importing other delivery sub-packages",
