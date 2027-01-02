@@ -7,6 +7,8 @@ import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.update.apply.FrameworkRuntimeArtifact;
+import dev.turboism.update.state.FrameworkUpdatePaths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;

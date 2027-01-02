@@ -1,0 +1,58 @@
+# Manual zero-side-effect credential preflight for cross-repository sync dispatches.
+#
+# Validates organization-level PERMISSION_SYNC_APP_ID / PERMISSION_SYNC_APP_PRIVATE_KEY
+# token minting and target repository installation permissions without pushing branches
+# or emitting repository_dispatch events.
+
+name: Preflight Cross-Repo Sync Credentials
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Target repository scope to verify"
+        required: false
+        type: choice
+        default: "all"
+        options:
+          - "all"
+          - "turboism-plugin-directory"
+          - "turboism-docs"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preflight-cross-repo-dispatch
+  cancel-in-progress: false
+
+jobs:
+  preflight-plugin-directory:
+    name: Preflight turboism/turboism-plugin-directory
+    if: github.repository == 'turboism/Turboism' && (inputs.target == 'all' || inputs.target == 'turboism-plugin-directory')
+    uses: ./.github/workflows/reusable-cross-repo-dispatch.yml
+    with:
+      target_owner: turboism
+      target_repo: turboism-plugin-directory
+      event_type: preflight-check
+      source_ref: ${{ github.ref_name }}
+      source_sha: ${{ github.sha }}
+      source_repo: ${{ github.repository }}
+      payload_ref_key: upstream_ref
+      dry_run: true
+    secrets: inherit
+
+  preflight-docs:
+    name: Preflight turboism/turboism-docs
+    if: github.repository == 'turboism/Turboism' && (inputs.target == 'all' || inputs.target == 'turboism-docs')
+    uses: ./.github/workflows/reusable-cross-repo-dispatch.yml
+    with:
+      target_owner: turboism
+      target_repo: turboism-docs
+      event_type: preflight-check
+      source_ref: ${{ github.ref_name }}
+      source_sha: ${{ github.sha }}
+      source_repo: ${{ github.repository }}
+      payload_ref_key: source_ref
+      dry_run: true
+    secrets: inherit

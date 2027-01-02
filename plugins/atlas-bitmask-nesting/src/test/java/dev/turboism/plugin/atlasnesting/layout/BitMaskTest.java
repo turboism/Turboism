@@ -83,6 +83,78 @@ class BitMaskTest {
         }
     }
 
+    @Test
+    void copyProducesIndependentBitGrid() {
+        final BitMask original = new BitMask(130, 12);
+        original.span(0, 3, 17);
+        original.span(5, 60, 72);
+        original.span(11, 120, 129);
+
+        final BitMask cloned = original.copy();
+        for (int y = 0; y < original.height; y++) {
+            for (int x = 0; x < original.width; x++) {
+                assertEquals(original.get(x, y), cloned.get(x, y));
+            }
+        }
+
+        final BitMask patch = new BitMask(10, 3);
+        patch.span(1, 0, 9);
+        cloned.add(patch, 20, 2);
+        cloned.span(9, 1, 5);
+
+        for (int x = 20; x < 30; x++) {
+            assertTrue(cloned.get(x, 3));
+            assertEquals(false, original.get(x, 3));
+        }
+        assertTrue(cloned.get(2, 9));
+        assertEquals(false, original.get(2, 9));
+    }
+
+    @Test
+    void overlapsMatchesExhaustiveOracleAcrossWidthsAndOffsets() {
+        final Random random = new Random(8821);
+        final int[] widths = {1, 7, 63, 64, 65, 127, 128, 129};
+        for (int sample = 0; sample < 80; sample++) {
+            final BitMask a = new BitMask(widths[sample % widths.length], 1 + random.nextInt(10));
+            final BitMask b = new BitMask(widths[(sample * 3 + 1) % widths.length], 1 + random.nextInt(10));
+            for (int i = 0; i < 6; i++) {
+                final int x = random.nextInt(a.width);
+                a.span(random.nextInt(a.height), x, x + random.nextInt(8));
+            }
+            for (int i = 0; i < 6; i++) {
+                final int x = random.nextInt(b.width);
+                b.span(random.nextInt(b.height), x, x + random.nextInt(8));
+            }
+            for (int trial = 0; trial < 20; trial++) {
+                final int ax = random.nextInt(90) - 20;
+                final int ay = random.nextInt(20) - 5;
+                final int bx = random.nextInt(90) - 20;
+                final int by = random.nextInt(20) - 5;
+                final boolean expected = overlapsOracle(a, ax, ay, b, bx, by);
+                assertEquals(
+                        expected,
+                        BitMask.overlaps(a, ax, ay, b, bx, by),
+                        "sample=" + sample + " trial=" + trial + " a=(" + ax + "," + ay + ") b=(" + bx + "," + by
+                                + ")");
+                assertEquals(expected, BitMask.overlaps(b, bx, by, a, ax, ay), "overlaps must be symmetric");
+            }
+        }
+    }
+
+    private static boolean overlapsOracle(
+            final BitMask a, final int ax, final int ay, final BitMask b, final int bx, final int by) {
+        final int x0 = Math.max(ax, bx);
+        final int y0 = Math.max(ay, by);
+        final int x1 = Math.min(ax + a.width, bx + b.width);
+        final int y1 = Math.min(ay + a.height, by + b.height);
+        for (int y = y0; y < y1; y++) {
+            for (int x = x0; x < x1; x++) {
+                if (a.get(x - ax, y - ay) && b.get(x - bx, y - by)) return true;
+            }
+        }
+        return false;
+    }
+
     private static boolean overlap(final BitMask board, final BitMask item, final int x, final int y) {
         for (int iy = 0; iy < item.height; iy++) {
             for (int ix = 0; ix < item.width; ix++) if (item.get(ix, iy) && board.get(x + ix, y + iy)) return true;

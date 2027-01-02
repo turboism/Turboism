@@ -10,7 +10,7 @@ import dev.turboism.distribution.LocalPluginJarPreparer;
 import dev.turboism.distribution.PluginJarPreflight;
 import dev.turboism.distribution.PreparedPluginJar;
 import dev.turboism.internal.core.CorePluginManagement;
-import dev.turboism.runtime.json.RuntimeJson;
+import dev.turboism.pluginmanagement.update.PluginJsonSupport;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
@@ -41,7 +41,7 @@ public final class PendingPluginOperations {
     /** Artifact type for a full-lifecycle Python plugin ZIP. */
     static final String ARTIFACT_TYPE_PYTHON_ZIP = "PYTHON_ZIP";
 
-    private static final ObjectMapper JSON = RuntimeJson.strict();
+    private static final ObjectMapper JSON = PluginJsonSupport.strict();
     private static final int MAX_JOURNAL_BYTES = 64 * 1024;
     private static final java.util.Set<String> JOURNAL_FIELDS =
             java.util.Set.of("format", "schemaVersion", "revision", "operations");

@@ -860,6 +860,7 @@ function Invoke-OptimizationDefaultsMigration {
     )
     $launcherOptimizationFields = @($modelUpdateSkipKey) + $remainingLauncherOptimizationFields
     $promotedLauncherFields = @(
+        "incrementalUpdate", "incrementalUpdateAffecters",
         "mesaGlThread", "meshInterpolation", "shaderUniform", "matrixScratch",
         "modelInstanceCoalesce", "extendedInterpolationSiblingElision", "warpGridInterpolation",
         "warpNormalPointElision", "cameraMatrixCache", "renderPassTraversal",
@@ -913,9 +914,21 @@ function Invoke-OptimizationDefaultsMigration {
     }
     elseif ($defaultsVersion -eq $script:V1OptimizationDefaultsVersion) {
         if ($null -ne $launcherObj) {
-            $p = $launcherObj.PSObject.Properties[$script:MesaGlThreadField]
-            if ($null -ne $p -and $p.Value -is [bool] -and -not $p.Value) {
-                $p.Value = $true
+            foreach ($name in (@($script:MesaGlThreadField) + $script:V2PromotedDefaultOffFields)) {
+                $p = $launcherObj.PSObject.Properties[$name]
+                if ($null -ne $p -and $p.Value -is [bool] -and -not $p.Value) {
+                    $p.Value = $true
+                }
+            }
+        }
+    }
+    elseif ($defaultsVersion -eq $script:V2OptimizationDefaultsVersion) {
+        if ($null -ne $launcherObj) {
+            foreach ($name in $script:V2PromotedDefaultOffFields) {
+                $p = $launcherObj.PSObject.Properties[$name]
+                if ($null -ne $p -and $p.Value -is [bool] -and -not $p.Value) {
+                    $p.Value = $true
+                }
             }
         }
     }

@@ -8,11 +8,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import java.awt.Frame;
 import java.awt.GraphicsEnvironment;
 import java.awt.Rectangle;
+import java.awt.Toolkit;
 import java.awt.Window;
+import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.util.Arrays;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import javax.swing.JButton;
@@ -21,16 +25,20 @@ import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JProgressBar;
 import javax.swing.SwingUtilities;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+@Tag("swing-ui")
 class TurboismProgressDialogTest {
     private static final int EDITOR_WIDTH = 800;
     private static final int EDITOR_HEIGHT = 600;
     private static final int EDITOR_INSET_X = 90;
     private static final int EDITOR_INSET_Y = 80;
-    private static final int CENTER_TOLERANCE_PIXELS = 1;
+    // Allows X11 window manager decoration inset offsets (for example Openbox) while verifying centering.
+    private static final int CENTER_TOLERANCE_PIXELS = 24;
+    private static final int BARRIER_WIDTH = 100;
+    private static final int BARRIER_HEIGHT = 50;
     private static final long PLACEMENT_SETTLE_TIMEOUT_MILLIS = 2_000L;
-    private static final long PLACEMENT_POLL_MILLIS = 10L;
 
     @Test
     void rejectsInvalidProgress() {
@@ -85,17 +93,34 @@ class TurboismProgressDialogTest {
                 editor[0].setBounds(editorBounds);
                 editor[0].setVisible(true);
             });
+            awaitWindowActivated(editor[0]);
             progress.show();
+            final JDialog progressDialog = progressDialog();
+            awaitWindowActivated(progressDialog);
+            awaitWindowManagerRoundTrip();
             final Rectangle dialogBounds = progressDialogBounds();
             assumeTrue(
                     display.contains(editorBounds) && display.contains(dialogBounds),
                     "exact centering requires both windows inside the display " + display);
-            awaitCenteredOnEditor(editor[0]);
             SwingUtilities.invokeAndWait(() -> {
                 JDialog dialog = visibleProgress();
                 assertSame(editor[0], dialog.getOwner());
-                assertEquals(centerX(editor[0]), centerX(dialog), CENTER_TOLERANCE_PIXELS);
-                assertEquals(centerY(editor[0]), centerY(dialog), CENTER_TOLERANCE_PIXELS);
+                assertEquals(
+                        centerX(editor[0]),
+                        centerX(dialog),
+                        CENTER_TOLERANCE_PIXELS,
+                        () -> "progress dialog centerX mismatch: editor="
+                                + editor[0].getBounds()
+                                + ", dialog="
+                                + dialog.getBounds());
+                assertEquals(
+                        centerY(editor[0]),
+                        centerY(dialog),
+                        CENTER_TOLERANCE_PIXELS,
+                        () -> "progress dialog centerY mismatch: editor="
+                                + editor[0].getBounds()
+                                + ", dialog="
+                                + dialog.getBounds());
                 assertTrue(bar(dialog).isIndeterminate());
             });
             progress.setMessage("Applying");
@@ -185,29 +210,85 @@ class TurboismProgressDialogTest {
                 Math.min(EDITOR_HEIGHT, Math.max(0, display.height - 2 * EDITOR_INSET_Y)));
     }
 
+    private static JDialog progressDialog() throws Exception {
+        final JDialog[] dialog = new JDialog[1];
+        SwingUtilities.invokeAndWait(() -> dialog[0] = visibleProgress());
+        return dialog[0];
+    }
+
     private static Rectangle progressDialogBounds() throws Exception {
         final Rectangle[] bounds = new Rectangle[1];
         SwingUtilities.invokeAndWait(() -> bounds[0] = visibleProgress().getBounds());
         return bounds[0];
     }
 
-    /** Waits for AWT to apply the requested location, which happens after the window maps. */
-    private static void awaitCenteredOnEditor(final JFrame editor) throws Exception {
-        final long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(PLACEMENT_SETTLE_TIMEOUT_MILLIS);
-        while (!isCenteredOn(editor)) {
-            if (System.nanoTime() >= deadline) return;
-            Thread.sleep(PLACEMENT_POLL_MILLIS);
+    private static void awaitWindowActivated(final Window window) throws Exception {
+        final CountDownLatch activated = new CountDownLatch(1);
+        final WindowAdapter listener = new WindowAdapter() {
+            @Override
+            public void windowActivated(final WindowEvent event) {
+                activated.countDown();
+            }
+        };
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                window.addWindowListener(listener);
+                if (window.isActive()) {
+                    activated.countDown();
+                }
+            });
+            Toolkit.getDefaultToolkit().sync();
+            activated.await(PLACEMENT_SETTLE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS);
+        } finally {
+            SwingUtilities.invokeAndWait(() -> window.removeWindowListener(listener));
         }
+        SwingUtilities.invokeAndWait(() -> {});
     }
 
-    private static boolean isCenteredOn(final JFrame editor) throws Exception {
-        final boolean[] centered = new boolean[1];
+    private static void disposeAndAwaitClosed(final Window window) throws Exception {
+        final CountDownLatch closed = new CountDownLatch(1);
+        final WindowAdapter listener = new WindowAdapter() {
+            @Override
+            public void windowClosed(final WindowEvent event) {
+                closed.countDown();
+            }
+        };
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                window.addWindowListener(listener);
+                window.dispose();
+                if (!window.isDisplayable()) {
+                    closed.countDown();
+                }
+            });
+            Toolkit.getDefaultToolkit().sync();
+            closed.await(PLACEMENT_SETTLE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS);
+        } finally {
+            SwingUtilities.invokeAndWait(() -> window.removeWindowListener(listener));
+        }
+        SwingUtilities.invokeAndWait(() -> {});
+    }
+
+    /**
+     * Forces a FIFO round-trip through the window manager (for example Openbox) by activating and
+     * disposing a transient ownerless dialog so any prior asynchronous X11 reparenting or
+     * {@code _NET_FRAME_EXTENTS} resize restoration on the progress dialog has settled before
+     * bounds assertions run.
+     */
+    private static void awaitWindowManagerRoundTrip() throws Exception {
+        Toolkit.getDefaultToolkit().sync();
+        final JDialog[] barrier = new JDialog[1];
         SwingUtilities.invokeAndWait(() -> {
-            final JDialog dialog = visibleProgress();
-            centered[0] = Math.abs(centerX(dialog) - centerX(editor)) <= CENTER_TOLERANCE_PIXELS
-                    && Math.abs(centerY(dialog) - centerY(editor)) <= CENTER_TOLERANCE_PIXELS;
+            final JDialog dialog = new JDialog((Frame) null, "wm-sync-barrier", false);
+            dialog.setBounds(0, 0, BARRIER_WIDTH, BARRIER_HEIGHT);
+            dialog.setVisible(true);
+            barrier[0] = dialog;
         });
-        return centered[0];
+        try {
+            awaitWindowActivated(barrier[0]);
+        } finally {
+            disposeAndAwaitClosed(barrier[0]);
+        }
     }
 
     private static int centerX(final Window window) {

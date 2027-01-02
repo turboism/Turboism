@@ -158,6 +158,39 @@ class InstallerManifestTest {
                 parseFailure(manifest(":plugins:gone\n")));
     }
 
+    @Test
+    void acceptsCanonicalReleaseAndPrereleaseInstallerVersions() {
+        assertEquals("0.70.20", InstallerManifest.requireInstallerVersion("0.70.20", "0.70.20", true));
+        assertEquals(
+                "0.70.20-beta.1", InstallerManifest.requireInstallerVersion("0.70.20-beta.1", "0.70.20-beta.1", true));
+        assertEquals(
+                "0.70.20-0.nightly.900000002",
+                InstallerManifest.requireInstallerVersion(
+                        "0.70.20-0.nightly.900000002", "0.70.20-0.nightly.900000002", true));
+    }
+
+    @Test
+    void rejectsMissingInvalidMismatchedOrNonReleaseInstallerVersion() {
+        GradleException missing = assertThrows(
+                GradleException.class, () -> InstallerManifest.requireInstallerVersion("", "0.70.20", true));
+        assertEquals("installer tasks require -PinstallerVersion=<version>", missing.getMessage());
+
+        GradleException invalid = assertThrows(
+                GradleException.class,
+                () -> InstallerManifest.validateInstallerVersion("0.70.20-SNAPSHOT", "0.70.20-SNAPSHOT", true));
+        assertEquals(
+                "installerVersion must be a canonical published product version: 0.70.20-SNAPSHOT",
+                invalid.getMessage());
+
+        GradleException mismatched = assertThrows(
+                GradleException.class, () -> InstallerManifest.validateInstallerVersion("0.1.0", "0.70.20", true));
+        assertEquals("installerVersion 0.1.0 must equal Turboism framework version 0.70.20", mismatched.getMessage());
+
+        GradleException nonRelease = assertThrows(
+                GradleException.class, () -> InstallerManifest.validateInstallerVersion("0.70.20", "0.70.20", false));
+        assertEquals("installer tasks require -PturboismRelease=true", nonRelease.getMessage());
+    }
+
     private String parseFailure(Path manifest) {
         GradleException rejected = assertThrows(
                 GradleException.class, () -> InstallerManifest.parseReleasePluginManifest(manifest.toFile(), Set.of()));

@@ -1,9 +1,7 @@
 package dev.turboism.pluginmanagement;
 
-import dev.turboism.config.RuntimeConfigRepository;
 import dev.turboism.core.FrameworkBuildInfo;
 import dev.turboism.core.descriptor.CubismVersionSidecar;
-import dev.turboism.core.lifecycle.PluginLifecycleState;
 import dev.turboism.core.plugin.PluginHotReloadPort;
 import dev.turboism.core.version.VersionRange;
 import dev.turboism.distribution.LocalPluginJarPreparer;
@@ -18,6 +16,7 @@ import dev.turboism.pluginmanagement.lifecycle.FrameworkRecoveryCheck;
 import dev.turboism.pluginmanagement.lifecycle.InstalledPluginSummaryCache;
 import dev.turboism.pluginmanagement.lifecycle.LocalDependencyCheck;
 import dev.turboism.pluginmanagement.lifecycle.PluginBatchLifecycleCoordinator;
+import dev.turboism.pluginmanagement.lifecycle.PluginEnablementStore;
 import dev.turboism.pluginmanagement.lifecycle.PluginMetadataProjection;
 import dev.turboism.pluginmanagement.lifecycle.RestrictedModeLifecycleCoordinator;
 import dev.turboism.runtime.exec.RuntimeThreads;
@@ -60,7 +59,7 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
     private final Supplier<Optional<Path>> synchronousPackageChooser;
     private final Supplier<List<PluginInfo>> runtimePlugins;
     private final MetadataLocaleProvider metadataLocale;
-    private final RuntimeConfigRepository config;
+    private final PluginEnablementStore config;
     private final PendingPluginOperations pending;
     private final PluginCatalogStateStore catalogState;
     private final PluginMarketService marketService;
@@ -218,7 +217,7 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
         this.metadataLocale = java.util.Objects.requireNonNull(metadataLocale, "metadataLocale");
         final Consumer<String> diagnostic = java.util.Objects.requireNonNull(diagnostics, "diagnostics");
         this.metadataDiagnostics = value -> diagnostic.accept(value.code() + ": " + value.message());
-        config = new RuntimeConfigRepository(normalized, ignored -> {});
+        config = new PluginEnablementStore(normalized);
         pending = new PendingPluginOperations(normalized);
         catalogState = new PluginCatalogStateStore(normalized, diagnostic);
         this.installedSummaryCache = new InstalledPluginSummaryCache(
@@ -232,7 +231,7 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
                                 value.name(),
                                 value.version(),
                                 value.description(),
-                                PluginLifecycleState.DISCOVERED.name(),
+                                PluginEnablementStore.DISCOVERED_STATE,
                                 "ENABLED",
                                 false,
                                 Optional.empty(),

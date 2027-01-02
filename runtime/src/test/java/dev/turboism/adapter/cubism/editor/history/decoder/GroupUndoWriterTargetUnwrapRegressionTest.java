@@ -5,8 +5,10 @@ import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.internal;
 import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.method;
 import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.type;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.editor.history.decoder.basicdata.SimpleUndoWriterTargetResolver;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -324,6 +326,101 @@ class GroupUndoWriterTargetUnwrapRegressionTest {
     }
 
     @Test
+    void crossDecoderTrackFormAnimationWrapperFollowedByFormEditEffectPropertyUndoWithholdsEarlierWrapper() {
+        final VerifiedMemberResolver resolver = resolver(fullSelectors(true, true, true));
+        final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();
+
+        final FormAnimationSetDouble liveSet = new FormAnimationSetDouble(Map.of("g1", List.of("kf1")), Map.of());
+        final FormEditEffectDouble liveEffect = new FormEditEffectDouble(true, true, false);
+        final TrackSourceDouble track =
+                new TrackSourceDouble(new HostGuid("track-form-edit-1"), "ModelTrack", liveSet, liveEffect);
+        final TrackFormAnimUndoDouble wrapper =
+                new TrackFormAnimUndoDouble(track, liveSet, new FormEditEffectDouble(false, false, false));
+        final KMutableProperty1<FormEditEffectDouble, Boolean> applyEditProp =
+                new TestKotlinMutableProperty<>("applyEditResult", FormEditEffectDouble::isApplyEditResult);
+
+        final GroupEntry group = new GroupEntry("TrackFormAnim wrapper then FormEditEffect PropertyUndo");
+        group.children.add(new SimpleEntry(wrapper, wrapper, null));
+        group.children.add(new PropertyEntry("Toggle applyEditResult", liveEffect, applyEditProp, false));
+
+        final HistoryGroup decoded = decodeGroup(registry, resolver, group);
+        assertEquals(2, decoded.children().size());
+        assertEquals(
+                HistoryAction.DetailLevel.PARTIAL, decoded.children().get(0).detailLevel());
+        assertEquals(Optional.of(POST_UNAVAILABLE), decoded.children().get(0).degradationCode());
+        assertTrue(decoded.children().get(0).changes().isEmpty());
+    }
+
+    @Test
+    void nonModelTrackSkipsTrackModelGuardWithoutFalseConflictOrFailure() {
+        final VerifiedMemberResolver resolver = resolver(fullSelectors(true, true, true));
+        final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();
+
+        final BaseTrackSourceDouble nonModelTrack =
+                new BaseTrackSourceDouble(new HostGuid("track-sound-1"), "SoundTrack");
+        final TrackFormAnimUndoDouble trackWrapper = new TrackFormAnimUndoDouble(
+                nonModelTrack, new FormAnimationSetDouble(Map.of("g1", List.of("kf1")), Map.of()), null);
+
+        try (HistoryDecoderRuntime runtime = HistoryDecoderRuntime.open(resolver)) {
+            final SimpleUndoWriterTargetResolver.TargetResolution resolution =
+                    SimpleUndoWriterTargetResolver.resolveWriterTargets(
+                            resolver, NativeHistoryDecodeContext.writerTargetLookup(resolver, runtime), trackWrapper);
+            assertTrue(resolution.resolved());
+            assertTrue(resolution.unwrapped());
+            assertEquals(1, resolution.targets().size());
+            assertTrue(resolution.targets().get(0) == nonModelTrack);
+        }
+
+        final ArtMeshSourceDouble unrelatedMesh =
+                new ArtMeshSourceDouble(new HostId("MeshUnrelated"), "After", false, true);
+        final ArtMeshBasicDataDouble meshWrapper = new ArtMeshBasicDataDouble(unrelatedMesh, "Before", false, true);
+
+        final GroupEntry group = new GroupEntry("Non-model track wrapper with unrelated mesh edit");
+        group.children.add(new SimpleEntry(trackWrapper, trackWrapper, null));
+        group.children.add(new SimpleEntry(meshWrapper, meshWrapper, null));
+
+        final HistoryGroup decoded = decodeGroup(registry, resolver, group);
+        assertEquals(2, decoded.children().size());
+        assertEquals(HistoryAction.DetailLevel.FULL, decoded.children().get(0).detailLevel());
+        assertTrue(decoded.children().get(0).degradationCode().isEmpty());
+        assertEquals(HistoryAction.DetailLevel.FULL, decoded.children().get(1).detailLevel());
+        assertTrue(decoded.children().get(1).degradationCode().isEmpty());
+        assertSingleChange(decoded.children().get(1), "name", "Before", "After");
+    }
+
+    @Test
+    void failClosedWhenTrackFormEditAliasIsMissing() {
+        final VerifiedMemberResolver noTrackFormEditAlias = resolver(fullSelectors(true, true, true, false));
+        final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();
+
+        final TrackSourceDouble track = new TrackSourceDouble(
+                new HostGuid("track-missing-form-edit"), "Track", new FormAnimationSetDouble(Map.of(), Map.of()));
+        final TrackFormAnimUndoDouble trackFormWrapper =
+                new TrackFormAnimUndoDouble(track, new FormAnimationSetDouble(Map.of(), Map.of()));
+
+        try (HistoryDecoderRuntime runtime = HistoryDecoderRuntime.open(noTrackFormEditAlias)) {
+            final SimpleUndoWriterTargetResolver.TargetResolution resolution =
+                    SimpleUndoWriterTargetResolver.resolveWriterTargets(
+                            noTrackFormEditAlias,
+                            NativeHistoryDecodeContext.writerTargetLookup(noTrackFormEditAlias, runtime),
+                            trackFormWrapper);
+            assertFalse(resolution.resolved());
+            assertTrue(resolution.targets().isEmpty());
+        }
+
+        final ArtMeshSourceDouble mesh = new ArtMeshSourceDouble(new HostId("MeshSafeFormEdit"), "After", false, true);
+        final ArtMeshBasicDataDouble validFirst = new ArtMeshBasicDataDouble(mesh, "Before", false, true);
+        final GroupEntry group = new GroupEntry("Missing form-edit alias fail-closed");
+        group.children.add(new SimpleEntry(validFirst, validFirst, null));
+        group.children.add(new SimpleEntry(trackFormWrapper, trackFormWrapper, null));
+
+        final HistoryGroup decoded = decodeGroup(registry, noTrackFormEditAlias, group);
+        assertEquals(
+                HistoryAction.DetailLevel.PARTIAL, decoded.children().get(0).detailLevel());
+        assertEquals(Optional.of(POST_UNAVAILABLE), decoded.children().get(0).degradationCode());
+    }
+
+    @Test
     void crossDecoderSceneSelectionWrapperFollowedByTimelinePropertyUndoWithholdsEarlierWrapper() {
         final VerifiedMemberResolver resolver = resolver(fullSelectors(true, true, true));
         final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();
@@ -489,6 +586,14 @@ class GroupUndoWriterTargetUnwrapRegressionTest {
             final boolean includeBrushOriginal,
             final boolean includeSceneTimelineInfo,
             final boolean includeTrackFormAnimSet) {
+        return fullSelectors(includeBrushOriginal, includeSceneTimelineInfo, includeTrackFormAnimSet, true);
+    }
+
+    private static List<StaticSelector> fullSelectors(
+            final boolean includeBrushOriginal,
+            final boolean includeSceneTimelineInfo,
+            final boolean includeTrackFormAnimSet,
+            final boolean includeTrackFormEdit) {
         final List<StaticSelector> s = new ArrayList<>();
         // Group + Simple + entry presentation name
         s.add(StaticSelector.classSelector("cubism.editor-history.semantic.group.class", internal(GroupEntry.class)));
@@ -1008,22 +1113,25 @@ class GroupUndoWriterTargetUnwrapRegressionTest {
 
         // TrackBasicData_forundo & TrackFormAnimationData_forundo
         s.add(StaticSelector.classSelector(
-                "cubism.editor-model.track-source.class", internal(TrackSourceDouble.class)));
+                "cubism.editor-model.track-source.class", internal(BaseTrackSourceDouble.class)));
         s.add(method(
-                "cubism.editor-model.track-source.guid", TrackSourceDouble.class, "getGuid", desc(HostGuid.class)));
+                "cubism.editor-model.track-source.guid", BaseTrackSourceDouble.class, "getGuid", desc(HostGuid.class)));
         s.add(method(
-                "cubism.editor-model.track-source.name", TrackSourceDouble.class, "getName", "()Ljava/lang/String;"));
-        s.add(method("cubism.editor-model.track-source.start", TrackSourceDouble.class, "getStart", "()I"));
+                "cubism.editor-model.track-source.name",
+                BaseTrackSourceDouble.class,
+                "getName",
+                "()Ljava/lang/String;"));
+        s.add(method("cubism.editor-model.track-source.start", BaseTrackSourceDouble.class, "getStart", "()I"));
         s.add(method(
                 "cubism.editor-model.track-source.internal-offset",
-                TrackSourceDouble.class,
+                BaseTrackSourceDouble.class,
                 "getInternalOffset",
                 "()I"));
-        s.add(method("cubism.editor-model.track-source.duration", TrackSourceDouble.class, "getDuration", "()I"));
-        s.add(method("cubism.editor-model.track-source.editable", TrackSourceDouble.class, "isEditable", "()Z"));
-        s.add(method("cubism.editor-model.track-source.visible", TrackSourceDouble.class, "isVisible", "()Z"));
-        s.add(method("cubism.editor-model.track-source.mute", TrackSourceDouble.class, "isMute", "()Z"));
-        s.add(method("cubism.editor-model.track-source.guide", TrackSourceDouble.class, "isGuide", "()Z"));
+        s.add(method("cubism.editor-model.track-source.duration", BaseTrackSourceDouble.class, "getDuration", "()I"));
+        s.add(method("cubism.editor-model.track-source.editable", BaseTrackSourceDouble.class, "isEditable", "()Z"));
+        s.add(method("cubism.editor-model.track-source.visible", BaseTrackSourceDouble.class, "isVisible", "()Z"));
+        s.add(method("cubism.editor-model.track-source.mute", BaseTrackSourceDouble.class, "isMute", "()Z"));
+        s.add(method("cubism.editor-model.track-source.guide", BaseTrackSourceDouble.class, "isGuide", "()Z"));
         s.add(StaticSelector.classSelector("cubism.editor-model.track-model.class", internal(TrackSourceDouble.class)));
         if (includeTrackFormAnimSet) {
             s.add(method(
@@ -1032,11 +1140,13 @@ class GroupUndoWriterTargetUnwrapRegressionTest {
                     "getFormAnimationSet",
                     "()Ljava/lang/Object;"));
         }
-        s.add(method(
-                "cubism.editor-model.track-model.form-edit",
-                TrackSourceDouble.class,
-                "getFormEditEffect",
-                desc(FormEditEffectDouble.class)));
+        if (includeTrackFormEdit) {
+            s.add(method(
+                    "cubism.editor-model.track-model.form-edit",
+                    TrackSourceDouble.class,
+                    "getFormEditEffect",
+                    desc(FormEditEffectDouble.class)));
+        }
         s.add(method(
                 "cubism.editor-model.effect-form-edit.apply-edit-result",
                 FormEditEffectDouble.class,
@@ -1109,7 +1219,7 @@ class GroupUndoWriterTargetUnwrapRegressionTest {
                 "cubism.editor-history.semantic.track-form-animation.original",
                 TrackFormAnimUndoDouble.class,
                 "getOriginalData",
-                desc(TrackSourceDouble.class)));
+                desc(BaseTrackSourceDouble.class)));
         s.add(method(
                 "cubism.editor-history.semantic.track-form-animation.form-animation-set",
                 TrackFormAnimUndoDouble.class,
@@ -1828,16 +1938,31 @@ class GroupUndoWriterTargetUnwrapRegressionTest {
     }
 
     public static final class FormEditEffectDouble {
+        private final boolean applyEditResult;
+        private final boolean localFormAnimation;
+        private final boolean flattenView;
+
+        FormEditEffectDouble() {
+            this(false, false, false);
+        }
+
+        FormEditEffectDouble(
+                final boolean applyEditResult, final boolean localFormAnimation, final boolean flattenView) {
+            this.applyEditResult = applyEditResult;
+            this.localFormAnimation = localFormAnimation;
+            this.flattenView = flattenView;
+        }
+
         public boolean isApplyEditResult() {
-            return false;
+            return applyEditResult;
         }
 
         public boolean isLocalFormAnimation() {
-            return false;
+            return localFormAnimation;
         }
 
         public boolean isFlattenView() {
-            return false;
+            return flattenView;
         }
     }
 
@@ -1867,16 +1992,13 @@ class GroupUndoWriterTargetUnwrapRegressionTest {
         }
     }
 
-    public static final class TrackSourceDouble {
+    public static class BaseTrackSourceDouble {
         private final HostGuid guid;
         private final String name;
-        private final Object formAnimationSet;
-        private final FormEditEffectDouble formEditEffect = new FormEditEffectDouble();
 
-        TrackSourceDouble(final HostGuid guid, final String name, final Object formAnimationSet) {
+        BaseTrackSourceDouble(final HostGuid guid, final String name) {
             this.guid = guid;
             this.name = name;
-            this.formAnimationSet = formAnimationSet;
         }
 
         public HostGuid getGuid() {
@@ -1885,14 +2007,6 @@ class GroupUndoWriterTargetUnwrapRegressionTest {
 
         public String getName() {
             return name;
-        }
-
-        public Object getFormAnimationSet() {
-            return formAnimationSet;
-        }
-
-        public FormEditEffectDouble getFormEditEffect() {
-            return formEditEffect;
         }
 
         public int getStart() {
@@ -1921,6 +2035,33 @@ class GroupUndoWriterTargetUnwrapRegressionTest {
 
         public boolean isGuide() {
             return false;
+        }
+    }
+
+    public static final class TrackSourceDouble extends BaseTrackSourceDouble {
+        private final Object formAnimationSet;
+        private final FormEditEffectDouble formEditEffect;
+
+        TrackSourceDouble(final HostGuid guid, final String name, final Object formAnimationSet) {
+            this(guid, name, formAnimationSet, new FormEditEffectDouble());
+        }
+
+        TrackSourceDouble(
+                final HostGuid guid,
+                final String name,
+                final Object formAnimationSet,
+                final FormEditEffectDouble formEditEffect) {
+            super(guid, name);
+            this.formAnimationSet = formAnimationSet;
+            this.formEditEffect = formEditEffect;
+        }
+
+        public Object getFormAnimationSet() {
+            return formAnimationSet;
+        }
+
+        public FormEditEffectDouble getFormEditEffect() {
+            return formEditEffect;
         }
     }
 
@@ -1971,16 +2112,24 @@ class GroupUndoWriterTargetUnwrapRegressionTest {
     }
 
     public static final class TrackFormAnimUndoDouble {
-        private final TrackSourceDouble originalData;
+        private final BaseTrackSourceDouble originalData;
         private final Object formAnimationSet;
-        private final FormEditEffectDouble formEditEffect = new FormEditEffectDouble();
+        private final FormEditEffectDouble formEditEffect;
 
-        TrackFormAnimUndoDouble(final TrackSourceDouble originalData, final Object formAnimationSet) {
-            this.originalData = originalData;
-            this.formAnimationSet = formAnimationSet;
+        TrackFormAnimUndoDouble(final BaseTrackSourceDouble originalData, final Object formAnimationSet) {
+            this(originalData, formAnimationSet, new FormEditEffectDouble());
         }
 
-        public TrackSourceDouble getOriginalData() {
+        TrackFormAnimUndoDouble(
+                final BaseTrackSourceDouble originalData,
+                final Object formAnimationSet,
+                final FormEditEffectDouble formEditEffect) {
+            this.originalData = originalData;
+            this.formAnimationSet = formAnimationSet;
+            this.formEditEffect = formEditEffect;
+        }
+
+        public BaseTrackSourceDouble getOriginalData() {
             return originalData;
         }
 

@@ -1,6 +1,7 @@
 package dev.turboism.pluginmanagement;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -57,13 +58,20 @@ final class PluginMetricsClientTest {
     void fetchRecordAndToggleLikeRoundTripJsonPayloads() throws Exception {
         final AtomicReference<String> lastBody = new AtomicReference<>();
         final AtomicReference<String> lastClientHeader = new AtomicReference<>();
+        final AtomicReference<StubHttpConnection> lastConnection = new AtomicReference<>();
         final PluginMetricsClient client = new PluginMetricsClient(
                 URI.create("https://plugin.turboism.dev/api/v2/metrics"),
                 URI.create("https://plugin.turboism.dev/api/v2/metrics/download"),
                 URI.create("https://plugin.turboism.dev/api/v2/metrics/like"),
-                uri -> new StubHttpConnection(uri, lastBody, lastClientHeader));
+                uri -> {
+                    final StubHttpConnection conn = new StubHttpConnection(uri, lastBody, lastClientHeader);
+                    lastConnection.set(conn);
+                    return conn;
+                });
 
         final PluginMetricsClient.MetricsSnapshot snapshot = client.fetchMetrics("desktop-test-1");
+        assertFalse(lastConnection.get().getInstanceFollowRedirects());
+        assertFalse(lastConnection.get().getUseCaches());
         assertEquals("desktop-test-1", lastClientHeader.get());
         assertEquals(
                 new PluginMetricsClient.MetricCounts(5L, 2L), snapshot.metrics().get("com.acme.demo"));
@@ -71,6 +79,8 @@ final class PluginMetricsClientTest {
 
         final PluginMetricsClient.MetricCounts afterDownload =
                 client.recordDownload("com.acme.demo", "1.2.3", "desktop-test-1");
+        assertFalse(lastConnection.get().getInstanceFollowRedirects());
+        assertFalse(lastConnection.get().getUseCaches());
         assertEquals(6L, afterDownload.downloads());
         assertEquals("desktop-test-1", lastClientHeader.get());
         assertTrue(lastBody.get().contains("\"source\":\"client\""));
@@ -78,6 +88,8 @@ final class PluginMetricsClientTest {
 
         lastClientHeader.set(null);
         final PluginMetricsClient.LikeToggleResult toggled = client.toggleLike("com.acme.demo", "desktop-test-1");
+        assertFalse(lastConnection.get().getInstanceFollowRedirects());
+        assertFalse(lastConnection.get().getUseCaches());
         assertTrue(toggled.liked());
         assertEquals(3L, toggled.likes());
         assertEquals("desktop-test-1", lastClientHeader.get());

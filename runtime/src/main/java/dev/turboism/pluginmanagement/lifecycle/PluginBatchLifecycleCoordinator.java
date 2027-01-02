@@ -27,6 +27,29 @@ public final class PluginBatchLifecycleCoordinator {
     private final Supplier<PluginHotReloadPort> hotReloadSupplier;
 
     /**
+     * Creates a batch lifecycle coordinator wired to a {@link PluginEnablementStore} and discovery callbacks.
+     *
+     * @param enablementStore persisted plugin enablement store
+     * @param runtimePlugins supplier of plugins currently live in the runtime
+     * @param installedPlugins supplier of plugins installed on disk
+     * @param installedArchiveLookup lookup from plugin ID to its installed archive path
+     * @param hotReloadSupplier supplier of the optional hot-reload coordinator
+     */
+    public PluginBatchLifecycleCoordinator(
+            final PluginEnablementStore enablementStore,
+            final Supplier<List<PluginInfo>> runtimePlugins,
+            final Supplier<List<PluginInfo>> installedPlugins,
+            final Function<String, Optional<Path>> installedArchiveLookup,
+            final Supplier<PluginHotReloadPort> hotReloadSupplier) {
+        this(
+                Objects.requireNonNull(enablementStore, "enablementStore").repository(),
+                runtimePlugins,
+                installedPlugins,
+                installedArchiveLookup,
+                hotReloadSupplier);
+    }
+
+    /**
      * Creates a batch lifecycle coordinator wired to runtime config and discovery callbacks.
      *
      * @param config runtime configuration repository

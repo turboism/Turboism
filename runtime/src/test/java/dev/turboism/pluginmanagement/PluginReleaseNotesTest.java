@@ -3,6 +3,8 @@ package dev.turboism.pluginmanagement;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.turboism.core.version.PluginVersion;
+import dev.turboism.delivery.http.HttpConnectionFactory;
+import dev.turboism.pluginmanagement.update.PluginReleaseNotes;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -122,7 +124,7 @@ class PluginReleaseNotesTest {
                         .fetchReleaseNotes(update("demo", REVISION), Locale.ENGLISH));
     }
 
-    private static PluginCatalogClient client(PluginCatalogClient.ConnectionFactory factory) {
+    private static PluginCatalogClient client(HttpConnectionFactory factory) {
         return new PluginCatalogClient(
                 PluginCatalogClient.CATALOG_URI, PluginCatalogClient.SIGNATURE_URI, Duration.ofSeconds(2), factory);
     }

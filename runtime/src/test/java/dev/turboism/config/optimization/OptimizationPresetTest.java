@@ -120,7 +120,8 @@ final class OptimizationPresetTest {
             assertTrue(service.enabled(OptimizationCatalog.WARP_DEFORM_EDIT_ACCELERATION.key()));
             assertFalse(service.enabled(OptimizationCatalog.INPUT_PATH_ELISION.key()));
             assertFalse(service.enabled(OptimizationCatalog.UNIFORM_LOCATION_CACHE.key()));
-            assertFalse(service.enabled(OptimizationCatalog.INCREMENTAL_UPDATE.key()));
+            assertTrue(service.enabled(OptimizationCatalog.INCREMENTAL_UPDATE.key()));
+            assertTrue(service.enabled(OptimizationCatalog.INCREMENTAL_UPDATE_AFFECTERS.key()));
             assertFalse(service.enabled(OptimizationCatalog.ASYNC_READBACK.key()));
             assertTrue(service.enabled(OptimizationCatalog.MESA_GL_THREAD.key()));
 

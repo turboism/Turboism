@@ -356,6 +356,44 @@ class McpParameterInterpolationDomainTest {
         assertEquals(LINEAR, f.interpolations.get(new Fixture.Key(mesh, blendId)));
     }
 
+    @Test
+    void readOpensReadScopeAndUsesDirectTargetBindingsWithoutParameterScan() {
+        final var f = new Fixture();
+        final var read = f.call(
+                McpParameterInterpolationDomain.READ,
+                Map.of(
+                        "targets",
+                        List.of(
+                                Map.of("kind", "art_mesh", "objectId", "mesh-1"),
+                                Map.of("kind", "warp_deformer", "objectId", "warp-1"),
+                                Map.of("kind", "rotation_deformer", "objectId", "rot-1"))));
+        assertEquals(true, read.get("ok"), read.toString());
+        assertEquals(1, f.openReadScopeCalls, "read() must open a single ReadScope");
+        assertEquals(1, f.closeReadScopeCalls, "read() must close the ReadScope");
+        assertEquals(0, f.paramBindingReadCalls, "read() must not call Parameter.getParameterBindings()");
+        assertEquals(3, f.targetBindingReadCalls, "read() must query each target once via object-level bindings");
+
+        @SuppressWarnings("unchecked")
+        final List<Map<String, Object>> objects = (List<Map<String, Object>>) read.get("objects");
+        assertEquals(3, objects.size());
+        for (final Map<String, Object> objectRow : objects) {
+            @SuppressWarnings("unchecked")
+            final List<Map<String, Object>> params = (List<Map<String, Object>>) objectRow.get("parameters");
+            assertEquals(
+                    List.of("ParamAngleX", "ParamAngleY"),
+                    params.stream().map(r -> r.get("parameterId")).toList());
+            assertEquals("NORMAL", params.get(0).get("parameterType"));
+            assertEquals(3, params.get(0).get("keyCount"));
+            assertEquals("LINEAR", params.get(0).get("method"));
+            assertEquals(0, params.get(0).get("insertPointCount"));
+            assertEquals(1.0f, ((Number) params.get(0).get("angleScale")).floatValue());
+            assertEquals(false, params.get(0).get("enabled"));
+            assertEquals(false, params.get(0).get("illegal"));
+            assertEquals(false, params.get(0).get("containsIllegal"));
+            assertEquals(List.of(), params.get(0).get("extendedKeys"));
+        }
+    }
+
     private static final class Fixture {
         record Key(ParameterBindingTarget target, ParameterId parameterId) {}
 
@@ -369,6 +407,10 @@ class McpParameterInterpolationDomainTest {
         int batchWriteCalls;
         int blendWriteCalls;
         int blendRemoveCalls;
+        int openReadScopeCalls;
+        int closeReadScopeCalls;
+        int paramBindingReadCalls;
+        int targetBindingReadCalls;
         final McpToolCatalog tools;
 
         static String objectIdFor(final String kind) {
@@ -398,6 +440,56 @@ class McpParameterInterpolationDomainTest {
             final Parameter blend = makeParam("ParamBlend", ParameterType.BLEND_SHAPE, targets);
             final List<Parameter> allParams = List.of(paramX, paramY, blend);
 
+            final Map<ParameterBindingTarget, List<ParameterBinding>> bindingsByTarget = new LinkedHashMap<>();
+            for (final ParameterBindingTarget target : targets) {
+                final List<ParameterBinding> targetBindings = new ArrayList<>();
+                for (final ParameterId pid : ordinaryIds) {
+                    targetBindings.add(new ParameterBinding(
+                            target,
+                            pid,
+                            ParameterBindingFamily.KEYFORM_GRID,
+                            List.of(
+                                    new ParameterBindingPoint(new ParameterBindingPointId(pid.value() + "-p0"), -30f),
+                                    new ParameterBindingPoint(new ParameterBindingPointId(pid.value() + "-p1"), 0f),
+                                    new ParameterBindingPoint(new ParameterBindingPointId(pid.value() + "-p2"), 30f))));
+                }
+                bindingsByTarget.put(target, List.copyOf(targetBindings));
+            }
+
+            final Drawables drawables = proxy(Drawables.class, (name, args) -> switch (name) {
+                case "find" -> {
+                    final ArtMeshId id = (ArtMeshId) args[0];
+                    final ParameterBindingTarget target = ParameterBindingTarget.artMesh(id);
+                    yield proxy(Drawable.class, (m, a) -> {
+                        if ("getParameterBindings".equals(m)) {
+                            targetBindingReadCalls++;
+                            return bindingsByTarget.getOrDefault(target, List.of());
+                        }
+                        throw new AssertionError(m);
+                    });
+                }
+                default -> throw new AssertionError(name);
+            });
+
+            final Deformers deformers = proxy(Deformers.class, (name, args) -> switch (name) {
+                case "find" -> {
+                    final DeformerId id = (DeformerId) args[0];
+                    yield proxy(Deformer.class, (m, a) -> {
+                        if ("getParameterBindings".equals(m)) {
+                            targetBindingReadCalls++;
+                            final List<ParameterBinding> combined = new ArrayList<>();
+                            combined.addAll(
+                                    bindingsByTarget.getOrDefault(ParameterBindingTarget.warpDeformer(id), List.of()));
+                            combined.addAll(bindingsByTarget.getOrDefault(
+                                    ParameterBindingTarget.rotationDeformer(id), List.of()));
+                            return List.copyOf(combined);
+                        }
+                        throw new AssertionError(m);
+                    });
+                }
+                default -> throw new AssertionError(name);
+            });
+
             final Parameters parameters = proxy(Parameters.class, (name, args) -> switch (name) {
                 case "all" -> allParams;
                 case "find" ->
@@ -426,7 +518,13 @@ class McpParameterInterpolationDomainTest {
                     });
 
             final CubismModel model = proxy(CubismModel.class, (name, args) -> switch (name) {
+                case "openReadScope" -> {
+                    openReadScopeCalls++;
+                    yield (CubismModel.ReadScope) () -> closeReadScopeCalls++;
+                }
                 case "parameters" -> parameters;
+                case "drawables" -> drawables;
+                case "deformers" -> deformers;
                 case "parameterBindingBatch" -> batchOps;
                 case "parameterBindings" -> {
                     final ParameterId pid = (ParameterId) args[0];
@@ -542,7 +640,7 @@ class McpParameterInterpolationDomainTest {
                     .tools();
         }
 
-        private static Parameter makeParam(
+        private Parameter makeParam(
                 final String id, final ParameterType type, final List<ParameterBindingTarget> targets) {
             final ParameterId paramId = new ParameterId(id);
             final ParameterBindingFamily family = type == ParameterType.BLEND_SHAPE
@@ -562,7 +660,10 @@ class McpParameterInterpolationDomainTest {
                 case "id" -> paramId;
                 case "guid" -> id + "-guid";
                 case "type" -> type;
-                case "getParameterBindings" -> bindings;
+                case "getParameterBindings" -> {
+                    paramBindingReadCalls++;
+                    yield bindings;
+                }
                 default -> throw new AssertionError(name);
             });
         }

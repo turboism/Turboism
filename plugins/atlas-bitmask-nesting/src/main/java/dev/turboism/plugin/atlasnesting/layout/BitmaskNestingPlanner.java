@@ -51,6 +51,47 @@ public final class BitmaskNestingPlanner implements TextureAtlasPolygonPlanner {
 
     private record Result(List<TextureAtlasPolygonPlacement> placements, List<String> overflow, int height) {}
 
+    record FixedLayout(
+            BitMask board, List<TextureAtlasPolygonPlacement> placements, int usedHeight, int strokedAreasBuilt) {}
+
+    private static final class FixedObstacle {
+        private final Shape raw;
+        private final Rectangle2D inflatedBounds;
+        private final BitMask mask;
+        private final int x;
+        private final int y;
+        private final boolean clipped;
+        private Area expanded;
+
+        private FixedObstacle(
+                final Shape raw,
+                final Rectangle2D inflatedBounds,
+                final BitMask mask,
+                final int x,
+                final int y,
+                final boolean clipped) {
+            this.raw = raw;
+            this.inflatedBounds = inflatedBounds;
+            this.mask = mask;
+            this.x = x;
+            this.y = y;
+            this.clipped = clipped;
+        }
+
+        private Area expanded(final int gap, final int[] strokedCount) {
+            if (expanded == null) {
+                final Area area = new Area(raw);
+                if (gap > 0) {
+                    area.add(new Area(new BasicStroke(gap, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
+                            .createStrokedShape(raw)));
+                    strokedCount[0]++;
+                }
+                expanded = area;
+            }
+            return expanded;
+        }
+    }
+
     @Override
     public TextureAtlasPolygonPlan plan(
             final List<TextureAtlasPolygonItem> items, final TextureAtlasPolygonConstraints constraints) {
@@ -68,11 +109,14 @@ public final class BitmaskNestingPlanner implements TextureAtlasPolygonPlanner {
             if (!ids.add(item.textureId())) throw new NestingFailure("duplicate-id", item.textureId());
             if (!item.policy().participate() && !item.currentlyPlaced()) continue;
             final Shape shape = OutlineRasterizer.shape(item.outline(), new AffineTransform());
-            if (shape.getBounds2D().isEmpty()) throw new NestingFailure("degenerate-outline", item.textureId());
+            final double itemArea = area(item);
+            if (shape.getBounds2D().isEmpty() || (itemArea == 0 && new Area(shape).isEmpty())) {
+                throw new NestingFailure("degenerate-outline", item.textureId());
+            }
             sources.add(new Source(
                     item,
                     shape,
-                    area(item),
+                    itemArea,
                     constraints.rotationMode() == TextureAtlasRotationMode.FREE
                                     && !item.policy().preserveAngle()
                             ? boxAngle(item)
@@ -91,8 +135,10 @@ public final class BitmaskNestingPlanner implements TextureAtlasPolygonPlanner {
         final int cell =
                 Math.max(1, (Math.max(constraints.pageWidth(), constraints.pageHeight()) + gridLimit - 1) / gridLimit);
         final int gap = gapOverride < 0 ? constraints.margin() : gapOverride;
+        final FixedLayout fixedLayout =
+                exactBounds(sources, constraints) ? null : prepareFixed(sources, constraints, cell, gap);
         double scale = constraints.automaticScale() ? 1 : constraints.requestedScale();
-        Result best = pack(sources, constraints, scale, cell, gap);
+        Result best = pack(sources, constraints, scale, cell, gap, fixedLayout);
         int trials = 1;
         if (constraints.automaticScale() && !best.overflow().isEmpty()) {
             double low = 0, high = 1;
@@ -102,7 +148,7 @@ public final class BitmaskNestingPlanner implements TextureAtlasPolygonPlanner {
             // trials are search hints, not proofs of mathematical infeasibility.
             while (trials < limit) {
                 final double trialScale = low == 0 ? high * 0.8 : (low + high) * 0.5;
-                final Result trial = pack(sources, constraints, trialScale, cell, gap);
+                final Result trial = pack(sources, constraints, trialScale, cell, gap, fixedLayout);
                 trials++;
                 if (trial.overflow().isEmpty()) {
                     feasible = trial;
@@ -153,12 +199,104 @@ public final class BitmaskNestingPlanner implements TextureAtlasPolygonPlanner {
                         && constraints.rotationMode() == TextureAtlasRotationMode.NONE;
     }
 
+    FixedLayout prepareFixedForTest(
+            final List<TextureAtlasPolygonItem> items, final TextureAtlasPolygonConstraints constraints) {
+        final List<Source> sources = new ArrayList<>();
+        final HashSet<String> ids = new HashSet<>();
+        for (final TextureAtlasPolygonItem item : items) {
+            if (!ids.add(item.textureId())) throw new NestingFailure("duplicate-id", item.textureId());
+            if (!item.policy().participate() && !item.currentlyPlaced()) continue;
+            final Shape shape = OutlineRasterizer.shape(item.outline(), new AffineTransform());
+            final double itemArea = area(item);
+            if (shape.getBounds2D().isEmpty() || (itemArea == 0 && new Area(shape).isEmpty())) {
+                throw new NestingFailure("degenerate-outline", item.textureId());
+            }
+            sources.add(new Source(item, shape, itemArea, 0, false));
+        }
+        sources.sort(Comparator.<Source>comparingDouble(
+                        s -> s.area() * effectiveScale(s.item(), 1) * effectiveScale(s.item(), 1))
+                .reversed()
+                .thenComparing(s -> s.item().textureId()));
+        final int gridLimit = constraints.quality() == TextureAtlasLayoutQuality.DENSE ? 1024 : 512;
+        final int cell =
+                Math.max(1, (Math.max(constraints.pageWidth(), constraints.pageHeight()) + gridLimit - 1) / gridLimit);
+        final int gap = gapOverride < 0 ? constraints.margin() : gapOverride;
+        return prepareFixed(sources, constraints, cell, gap);
+    }
+
+    private static FixedLayout prepareFixed(
+            final List<Source> sources, final TextureAtlasPolygonConstraints c, final int cell, final int gap) {
+        final BitMask board = new BitMask(
+                Math.max(1, (c.pageWidth() + cell - 1) / cell), Math.max(1, (c.pageHeight() + cell - 1) / cell));
+        final List<TextureAtlasPolygonPlacement> placements = new ArrayList<>();
+        final List<FixedObstacle> obstacles = new ArrayList<>();
+        final Rectangle2D pageClip = new Rectangle2D.Double(0, 0, c.pageWidth(), c.pageHeight());
+        final double pad = gap > 0 ? gap * 0.5 + 1e-6 : 0;
+        final int[] strokedCount = new int[1];
+        int usedHeight = 0;
+        // Fixed/excluded on-page items are scale-invariant obstacles with their exact
+        // issued translation. Rasterize once in canvas coordinates to preserve phase.
+        for (final Source source : sources) {
+            final TextureAtlasPolygonItem item = source.item();
+            if (!fixed(item)) continue;
+            final double[] matrix = item.currentMatrix();
+            if (matrix == null) throw new NestingFailure("missing-transform", item.textureId());
+            final Shape raw = new AffineTransform(matrix).createTransformedShape(source.shape());
+            final var raster = OutlineRasterizer.raster(raw, gap, cell, pageClip);
+            final int x = (int) Math.round(raster.originX() / cell), y = (int) Math.round(raster.originY() / cell);
+            final Rectangle2D rawBounds = raster.rawBounds();
+            if (!inside(rawBounds, c)
+                    || x < 0
+                    || y < 0
+                    || x + raster.mask().width > board.width
+                    || y + raster.mask().height > board.height) {
+                throw new NestingFailure("fixed-margin", item.textureId());
+            }
+            final Rectangle2D inflatedBounds = pad > 0
+                    ? new Rectangle2D.Double(
+                            rawBounds.getMinX() - pad,
+                            rawBounds.getMinY() - pad,
+                            rawBounds.getWidth() + pad * 2,
+                            rawBounds.getHeight() + pad * 2)
+                    : rawBounds;
+            final boolean clipped = inflatedBounds.getMinX() < 0
+                    || inflatedBounds.getMinY() < 0
+                    || inflatedBounds.getMaxX() > c.pageWidth()
+                    || inflatedBounds.getMaxY() > c.pageHeight();
+            final FixedObstacle current = new FixedObstacle(raw, inflatedBounds, raster.mask(), x, y, clipped);
+            // Fixed transforms have no grid phase freedom. A shared conservative
+            // cell is not proof of an actual overlap or spacing violation, so gate
+            // exact Area(BasicStroke) checks behind inflated-bounds and mask overlap.
+            for (final FixedObstacle previous : obstacles) {
+                if (!inflatedBounds.intersects(previous.inflatedBounds)) continue;
+                if (!clipped
+                        && !previous.clipped
+                        && !BitMask.overlaps(raster.mask(), x, y, previous.mask, previous.x, previous.y)) {
+                    continue;
+                }
+                final Area expanded = current.expanded(gap, strokedCount);
+                final Area previousExpanded = previous.expanded(gap, strokedCount);
+                if (!expanded.getBounds2D().intersects(previousExpanded.getBounds2D())) continue;
+                final Area overlap = new Area(expanded);
+                overlap.intersect(previousExpanded);
+                if (!overlap.isEmpty()) throw new NestingFailure("fixed-gap", item.textureId());
+            }
+            obstacles.add(current);
+            board.add(raster.mask(), x, y);
+            placements.add(new TextureAtlasPolygonPlacement(
+                    item.textureId(), matrix[4], matrix[5], item.currentAngleDeg(), item.currentScale()));
+            usedHeight = Math.max(usedHeight, y + raster.mask().height);
+        }
+        return new FixedLayout(board, List.copyOf(placements), usedHeight, strokedCount[0]);
+    }
+
     private static Result pack(
             final List<Source> sources,
             final TextureAtlasPolygonConstraints c,
             final double scale,
             final int cell,
-            final int gap) {
+            final int gap,
+            final FixedLayout fixedLayout) {
         if (exactBounds(sources, c)) {
             final List<RectanglePacker.Box> boxes = new ArrayList<>();
             for (final Source source : sources) {
@@ -180,48 +318,10 @@ public final class BitmaskNestingPlanner implements TextureAtlasPolygonPlanner {
             sorted.sort(Comparator.comparing(TextureAtlasPolygonPlacement::textureId));
             return new Result(List.copyOf(sorted), result.overflow(), (result.height() + cell - 1) / cell);
         }
-        final BitMask board = new BitMask(
-                Math.max(1, (c.pageWidth() + cell - 1) / cell), Math.max(1, (c.pageHeight() + cell - 1) / cell));
-        final List<TextureAtlasPolygonPlacement> placements = new ArrayList<>();
+        final BitMask board = fixedLayout.board().copy();
+        final List<TextureAtlasPolygonPlacement> placements = new ArrayList<>(fixedLayout.placements());
         final List<String> overflow = new ArrayList<>();
-        int usedHeight = 0;
-        final List<Area> fixedAreas = new ArrayList<>();
-        // Fixed/excluded on-page items are obstacles with their exact issued
-        // translation. Rasterize them in canvas coordinates to preserve phase.
-        for (final Source source : sources) {
-            final TextureAtlasPolygonItem item = source.item();
-            if (!fixed(item)) continue;
-            final double[] matrix = item.currentMatrix();
-            if (matrix == null) throw new NestingFailure("missing-transform", item.textureId());
-            final Shape raw = new AffineTransform(matrix).createTransformedShape(source.shape());
-            final var raster = OutlineRasterizer.raster(
-                    raw, gap, cell, new Rectangle2D.Double(0, 0, c.pageWidth(), c.pageHeight()));
-            final int x = (int) Math.round(raster.originX() / cell), y = (int) Math.round(raster.originY() / cell);
-            if (!inside(raw.getBounds2D(), c)
-                    || x < 0
-                    || y < 0
-                    || x + raster.mask().width > board.width
-                    || y + raster.mask().height > board.height) {
-                throw new NestingFailure("fixed-margin", item.textureId());
-            }
-            // Fixed transforms have no grid phase freedom. A shared conservative
-            // cell is not proof of an actual overlap or spacing violation.
-            final Area expanded = new Area(raw);
-            if (gap > 0)
-                expanded.add(new Area(
-                        new BasicStroke(gap, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND).createStrokedShape(raw)));
-            for (final Area previous : fixedAreas) {
-                if (!expanded.getBounds2D().intersects(previous.getBounds2D())) continue;
-                final Area overlap = new Area(expanded);
-                overlap.intersect(previous);
-                if (!overlap.isEmpty()) throw new NestingFailure("fixed-gap", item.textureId());
-            }
-            fixedAreas.add(expanded);
-            board.add(raster.mask(), x, y);
-            placements.add(new TextureAtlasPolygonPlacement(
-                    item.textureId(), matrix[4], matrix[5], item.currentAngleDeg(), item.currentScale()));
-            usedHeight = Math.max(usedHeight, y + raster.mask().height);
-        }
+        int usedHeight = fixedLayout.usedHeight();
         for (final Source source : sources) {
             if (Thread.currentThread().isInterrupted()) throw new IllegalStateException("Nesting interrupted");
             final TextureAtlasPolygonItem item = source.item();

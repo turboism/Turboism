@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import dev.turboism.core.io.DurableFile;
 import dev.turboism.core.io.WriteOptions;
+import dev.turboism.update.apply.FrameworkUpdateProcessGuard;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;

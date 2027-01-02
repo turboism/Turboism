@@ -105,7 +105,7 @@ final class AutoMeshLivePlacement {
             return null;
         }
         Method found = null;
-        for (final Method method : ownerType.getDeclaredMethods()) {
+        for (final Method method : HostHandleBinder.declaredMethods(ownerType)) {
             if (!Modifier.isStatic(method.getModifiers()) || method.getParameterCount() < 3) {
                 continue;
             }
@@ -122,7 +122,7 @@ final class AutoMeshLivePlacement {
     }
 
     private static Object ownerOf(final Class<?> ownerType) throws IllegalAccessException {
-        for (final Field field : ownerType.getDeclaredFields()) {
+        for (final Field field : HostHandleBinder.declaredFields(ownerType)) {
             if (Modifier.isStatic(field.getModifiers()) && field.getType() == ownerType) {
                 HostHandleBinder.open(field);
                 return field.get(null);

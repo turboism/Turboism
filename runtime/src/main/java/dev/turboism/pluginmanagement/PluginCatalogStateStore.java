@@ -7,8 +7,7 @@ import dev.turboism.core.io.PathLocks;
 import dev.turboism.core.io.RecoveryBackups;
 import dev.turboism.core.io.WriteOptions;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.runtime.json.RuntimeJson;
-import dev.turboism.runtime.json.RuntimeJsonFields;
+import dev.turboism.pluginmanagement.update.PluginJsonSupport;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -50,7 +49,7 @@ public final class PluginCatalogStateStore {
             "cachedSignatureBase64",
             "stagedUpdates");
     private static final Pattern SHA256_PATTERN = Pattern.compile("[0-9a-f]{64}");
-    private static final ObjectMapper JSON = RuntimeJson.strict();
+    private static final ObjectMapper JSON = PluginJsonSupport.strict();
 
     private final Path home;
     private final Path staging;
@@ -265,19 +264,11 @@ public final class PluginCatalogStateStore {
     }
 
     private static OptionalLong optionalPositiveLong(final JsonNode node) throws IOException {
-        return RuntimeJsonFields.optionalPositiveLong(
-                node,
-                Long.MAX_VALUE,
-                ignored -> new IOException("invalid integer field in catalog state"),
-                ignored -> new IOException("catalogVersion must be positive"));
+        return PluginJsonSupport.optionalPositiveLong(node);
     }
 
     private static Optional<Instant> optionalInstant(final JsonNode node) throws IOException {
-        return RuntimeJsonFields.optionalInstant(
-                node,
-                false,
-                ignored -> new IOException("invalid timestamp in catalog state"),
-                (ignored, cause) -> new IOException("invalid timestamp in catalog state", cause));
+        return PluginJsonSupport.optionalInstant(node);
     }
 
     private static Optional<String> optionalSha256(final JsonNode node) throws IOException {
@@ -289,7 +280,7 @@ public final class PluginCatalogStateStore {
     }
 
     private static Optional<String> optionalEtag(final JsonNode node) throws IOException {
-        return RuntimeJsonFields.optionalEtag(node, 512, ignored -> new IOException("invalid etag in catalog state"));
+        return PluginJsonSupport.optionalEtag(node, 512);
     }
 
     private static Optional<byte[]> optionalBase64(final JsonNode node, final int maxBytes) throws IOException {

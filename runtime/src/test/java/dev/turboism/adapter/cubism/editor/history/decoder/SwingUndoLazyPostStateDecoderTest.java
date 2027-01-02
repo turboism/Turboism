@@ -1386,6 +1386,177 @@ final class SwingUndoLazyPostStateDecoderTest {
                 morphTip.detail().changes().get(0).after());
     }
 
+    @Test
+    void movieAttrEditResolvesLazyPostStateWithMvAttrSummaries() throws Exception {
+        final DynamicClassLoader loader = new DynamicClassLoader();
+        final VerifiedMemberResolver resolver =
+                EditorSwingHistorySliceLoader.loadForVersion(VERSION, loader).orElseThrow();
+
+        final StaticSelector editClassSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_ATTR_EDIT_CLASS_ALIAS);
+        final StaticSelector targetSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_ATTR_EDIT_TARGET_ALIAS);
+        final StaticSelector beforeSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_ATTR_EDIT_BEFORE_ALIAS);
+        final StaticSelector afterSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_ATTR_EDIT_AFTER_ALIAS);
+        final StaticSelector idValueSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.SUMMARY_ID_VALUE_ALIAS);
+        final StaticSelector attrIdSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr.id");
+        final StaticSelector attrNameSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr.name");
+        final StaticSelector attrKeysSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr.key-frames");
+        final StaticSelector fMinSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr-f.cur-min");
+        final StaticSelector fMaxSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr-f.cur-max");
+        final StaticSelector fKeysSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.mv-attr-f.key-frames");
+
+        final Class<?> baseIdType = defineBeanWithFields(loader, idValueSel.ownerInternalName(), List.of(idValueSel));
+        final String attrIdInternal = attrIdSel
+                .descriptor()
+                .substring(
+                        attrIdSel.descriptor().indexOf(')') + 2,
+                        attrIdSel.descriptor().length() - 1);
+        final Class<?> attrIdType =
+                defineSubclassBean(loader, attrIdInternal, baseIdType.getName().replace('.', '/'));
+
+        defineBeanWithMethods(
+                loader,
+                attrIdSel.ownerInternalName(),
+                Map.of(
+                        attrIdSel.memberName(),
+                        attrIdSel.descriptor(),
+                        attrNameSel.memberName(),
+                        attrNameSel.descriptor(),
+                        attrKeysSel.memberName(),
+                        attrKeysSel.descriptor()));
+
+        final Class<?> mvAttrFType = defineSubclassBeanWithMethods(
+                loader,
+                fMinSel.ownerInternalName(),
+                attrIdSel.ownerInternalName(),
+                Map.of(
+                        fMinSel.memberName(),
+                        fMinSel.descriptor(),
+                        fMaxSel.memberName(),
+                        fMaxSel.descriptor(),
+                        fKeysSel.memberName(),
+                        fKeysSel.descriptor()));
+
+        final Class<?> editClass = defineUndoEditWithFields(
+                loader, editClassSel.ownerInternalName(), "Edit Attr", List.of(targetSel, beforeSel, afterSel));
+
+        final Object beforeAttr = mvAttrFType.getDeclaredConstructor().newInstance();
+        setField(beforeAttr, attrIdSel.memberName() + "_val", newHostId(attrIdType, idValueSel.memberName(), "Attr_1"));
+        setField(beforeAttr, attrNameSel.memberName() + "_val", "Opacity");
+        setField(beforeAttr, fMinSel.memberName() + "_val", 0.0d);
+        setField(beforeAttr, fMaxSel.memberName() + "_val", 0.5d);
+        setField(beforeAttr, fKeysSel.memberName() + "_val", new int[] {0, 15});
+
+        final Object liveAttr = mvAttrFType.getDeclaredConstructor().newInstance();
+        setField(liveAttr, attrIdSel.memberName() + "_val", newHostId(attrIdType, idValueSel.memberName(), "Attr_1"));
+        setField(liveAttr, attrNameSel.memberName() + "_val", "Opacity");
+        setField(liveAttr, fMinSel.memberName() + "_val", 0.5d);
+        setField(liveAttr, fMaxSel.memberName() + "_val", 1.0d);
+        setField(liveAttr, fKeysSel.memberName() + "_val", new int[] {0, 15, 30});
+
+        final Object edit = editClass.getDeclaredConstructor().newInstance();
+        setField(edit, targetSel.memberName(), liveAttr);
+        setField(edit, beforeSel.memberName(), beforeAttr);
+        // after field remains null until first undo()
+
+        // 1) ADD_EDIT_TIP resolves live targetObj -> FULL with distinct summaries and preserved attrTarget
+        final SwingUndoDecoderRegistry.SwingDecodeResult tipResult =
+                registry.decode(resolver, edit, SwingUndoDecodeContext.ADD_EDIT_TIP);
+        assertTrue(tipResult.tier2());
+        assertEquals(HistoryAction.DetailLevel.FULL, tipResult.detail().detailLevel());
+        assertFalse(tipResult.lazyPostStatePending());
+        assertEquals(Optional.empty(), tipResult.detail().degradationCode());
+        assertEquals("MOVIE_ATTR", tipResult.detail().targets().get(0).type());
+        assertEquals(Optional.of("Attr_1"), tipResult.detail().targets().get(0).id());
+        assertEquals(Optional.of("Opacity"), tipResult.detail().targets().get(0).displayName());
+        assertEquals(
+                Optional.of("0.0..0.5 [2]"), tipResult.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of("0.5..1.0 [3]"), tipResult.detail().changes().get(0).after());
+
+        // 2) SNAPSHOT_PROJECTION pre-undo -> PARTIAL, lazyPostStatePending=true, after empty
+        final SwingUndoDecoderRegistry.SwingDecodeResult preUndoSnapshot =
+                registry.decode(resolver, edit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertTrue(preUndoSnapshot.tier2());
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, preUndoSnapshot.detail().detailLevel());
+        assertTrue(preUndoSnapshot.lazyPostStatePending());
+        assertEquals(
+                Optional.of("history.swing.movie.attr-partial"),
+                preUndoSnapshot.detail().degradationCode());
+        assertEquals(
+                Optional.of("Attr_1"), preUndoSnapshot.detail().targets().get(0).id());
+        assertEquals(
+                Optional.of("Opacity"),
+                preUndoSnapshot.detail().targets().get(0).displayName());
+        assertEquals(
+                Optional.of("0.0..0.5 [2]"),
+                preUndoSnapshot.detail().changes().get(0).before());
+        assertEquals(Optional.empty(), preUndoSnapshot.detail().changes().get(0).after());
+
+        // 3) Post-undo populates afterObj -> FULL in SNAPSHOT_PROJECTION
+        setField(edit, afterSel.memberName(), liveAttr);
+        ((UndoableEdit) edit).undo();
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult postUndoSnapshot =
+                registry.decode(resolver, edit, SwingUndoDecodeContext.SNAPSHOT_PROJECTION);
+        assertTrue(postUndoSnapshot.tier2());
+        assertEquals(HistoryAction.DetailLevel.FULL, postUndoSnapshot.detail().detailLevel());
+        assertFalse(postUndoSnapshot.lazyPostStatePending());
+        assertEquals(Optional.empty(), postUndoSnapshot.detail().degradationCode());
+        assertEquals(
+                Optional.of("0.5..1.0 [3]"),
+                postUndoSnapshot.detail().changes().get(0).after());
+    }
+
+    private static Class<?> defineSubclassBeanWithMethods(
+            final DynamicClassLoader loader,
+            final String internalName,
+            final String superInternalName,
+            final Map<String, String> methods) {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, superInternalName, null);
+        for (final Map.Entry<String, String> entry : methods.entrySet()) {
+            final String methodName = entry.getKey();
+            final String desc = entry.getValue();
+            final String retDesc = desc.substring(desc.indexOf(')') + 1);
+            cw.visitField(Opcodes.ACC_PUBLIC, methodName + "_val", retDesc, null, null)
+                    .visitEnd();
+            final MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, methodName, desc, null, null);
+            mv.visitCode();
+            mv.visitVarInsn(Opcodes.ALOAD, 0);
+            mv.visitFieldInsn(Opcodes.GETFIELD, internalName, methodName + "_val", retDesc);
+            if ("I".equals(retDesc) || "Z".equals(retDesc)) {
+                mv.visitInsn(Opcodes.IRETURN);
+            } else if ("F".equals(retDesc)) {
+                mv.visitInsn(Opcodes.FRETURN);
+            } else if ("D".equals(retDesc)) {
+                mv.visitInsn(Opcodes.DRETURN);
+            } else {
+                mv.visitInsn(Opcodes.ARETURN);
+            }
+            mv.visitMaxs(0, 0);
+            mv.visitEnd();
+        }
+        final MethodVisitor ctor = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        ctor.visitCode();
+        ctor.visitVarInsn(Opcodes.ALOAD, 0);
+        ctor.visitMethodInsn(Opcodes.INVOKESPECIAL, superInternalName, "<init>", "()V", false);
+        ctor.visitInsn(Opcodes.RETURN);
+        ctor.visitMaxs(0, 0);
+        ctor.visitEnd();
+        cw.visitEnd();
+        return loader.define(internalName.replace('/', '.'), cw.toByteArray());
+    }
+
     private static Object newHostId(final Class<?> idType, final String fieldName, final String value)
             throws Exception {
         final Object instance = idType.getDeclaredConstructor().newInstance();

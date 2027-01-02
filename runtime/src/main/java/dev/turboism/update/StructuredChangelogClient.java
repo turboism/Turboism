@@ -1,11 +1,13 @@
 package dev.turboism.update;
 
+import dev.turboism.delivery.http.HttpBoundedBodies;
+import dev.turboism.delivery.http.HttpConnectionFactory;
+import dev.turboism.delivery.http.HttpSecurityDefaults;
 import dev.turboism.internal.TurboismEndpoints;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URI;
-import java.net.URLConnection;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
@@ -25,28 +27,15 @@ public final class StructuredChangelogClient {
     private static final String FORMAT_MARKDOWN = "markdown";
     private static final Set<String> SUPPORTED_LOCALES = Set.of("en", "zh", "ja", "ko");
 
-    @FunctionalInterface
-    interface ConnectionFactory {
-        HttpURLConnection open(URI endpoint) throws IOException;
-    }
-
-    private static final ConnectionFactory DEFAULT_CONNECTION_FACTORY = endpoint -> {
-        final URLConnection opened = endpoint.toURL().openConnection();
-        if (!(opened instanceof HttpURLConnection http)) {
-            throw new IOException("changelog endpoint did not create an HTTP connection");
-        }
-        return http;
-    };
-
     private final URI baseEndpoint;
-    private final ConnectionFactory connectionFactory;
+    private final HttpConnectionFactory connectionFactory;
 
     /** Creates a client targeting the canonical first-party changelog endpoint. */
     public StructuredChangelogClient() {
-        this(URI.create(TurboismEndpoints.CHANGELOG_URL), DEFAULT_CONNECTION_FACTORY);
+        this(URI.create(TurboismEndpoints.CHANGELOG_URL), HttpConnectionFactory.defaultFactory());
     }
 
-    StructuredChangelogClient(final URI baseEndpoint, final ConnectionFactory connectionFactory) {
+    StructuredChangelogClient(final URI baseEndpoint, final HttpConnectionFactory connectionFactory) {
         this.baseEndpoint = Objects.requireNonNull(baseEndpoint, "baseEndpoint");
         this.connectionFactory = Objects.requireNonNull(connectionFactory, "connectionFactory");
     }
@@ -69,17 +58,15 @@ public final class StructuredChangelogClient {
         HttpURLConnection connection = null;
         try {
             connection = connectionFactory.open(uri.orElseThrow());
-            connection.setRequestMethod("GET");
-            connection.setInstanceFollowRedirects(false);
-            connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
-            connection.setReadTimeout(READ_TIMEOUT_MS);
+            HttpSecurityDefaults.configure(connection, "GET", CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS);
             connection.setRequestProperty("Accept", "text/markdown, text/plain");
             if (connection.getResponseCode() != HTTP_OK) {
                 return Optional.empty();
             }
             try (InputStream body = connection.getInputStream()) {
-                final byte[] bytes = body.readNBytes(MAX_RESPONSE_BYTES + 1);
-                if (bytes.length == 0 || bytes.length > MAX_RESPONSE_BYTES) {
+                final byte[] bytes = HttpBoundedBodies.readBoundedSimple(
+                        body, MAX_RESPONSE_BYTES, "changelog response exceeded byte limit");
+                if (bytes.length == 0) {
                     return Optional.empty();
                 }
                 final String markdown = new String(bytes, StandardCharsets.UTF_8).strip();
@@ -88,9 +75,7 @@ public final class StructuredChangelogClient {
         } catch (IOException | RuntimeException unavailable) {
             return Optional.empty();
         } finally {
-            if (connection != null) {
-                connection.disconnect();
-            }
+            HttpSecurityDefaults.disconnectQuietly(connection);
         }
     }
 

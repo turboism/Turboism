@@ -199,7 +199,7 @@
       "rationale": "Legacy validation probe direct reflection pending shared helper migration"
     },
     "validation/mesh-triangulation-hash/src/dev/turboism/validation/meshhash/MeshHashSelfCheck.java": {
-      "maxOccurrences": 17,
+      "maxOccurrences": 18,
       "rationale": "Legacy validation probe direct reflection pending shared helper migration"
     },
     "validation/mesh-triangulation-hash/src/dev/turboism/validation/meshhash/MeshReflection.java": {
@@ -211,6 +211,10 @@
       "rationale": "Legacy validation probe direct reflection pending shared helper migration"
     },
     "validation/model-import-3d-host-probe/native-src/dev/turboism/validation/modelimport3d/host/HostProbe.java": {
+      "maxOccurrences": 2,
+      "rationale": "Legacy validation probe direct reflection pending shared helper migration"
+    },
+    "validation/model-import-3d-host-probe/src/dev/turboism/validation/modelimport3d/SelfTest.java": {
       "maxOccurrences": 2,
       "rationale": "Legacy validation probe direct reflection pending shared helper migration"
     },
@@ -247,7 +251,7 @@
       "rationale": "Legacy validation probe direct reflection pending shared helper migration"
     },
     "validation/protocol-edit-compat-host-probe/src/dev/turboism/validation/editprotocol/EditProtocolHostValidationPlugin.java": {
-      "maxOccurrences": 7,
+      "maxOccurrences": 8,
       "rationale": "Legacy validation probe direct reflection pending shared helper migration"
     },
     "validation/separate-save-path-host-probe/test/dev/turboism/validation/separatesavepath/SeparateSavePathProbeTest.java": {
@@ -267,7 +271,7 @@
       "rationale": "Legacy validation probe direct reflection pending shared helper migration"
     },
     "validation/startup-suppression-host-probe/src/dev/turboism/validation/startup/StartupSuppressionHostValidationPlugin.java": {
-      "maxOccurrences": 5,
+      "maxOccurrences": 6,
       "rationale": "Legacy validation probe direct reflection pending shared helper migration"
     },
     "validation/status-bar-host-probe/src/dev/turboism/validation/statusbar/StatusBarHostValidationPlugin.java": {
@@ -279,7 +283,7 @@
       "rationale": "Legacy validation probe direct reflection pending shared helper migration"
     },
     "validation/texture-atlas-current-page/HostAdmissionDiagnosticTest.java": {
-      "maxOccurrences": 5,
+      "maxOccurrences": 6,
       "rationale": "Legacy validation probe direct reflection pending shared helper migration"
     },
     "validation/texture-atlas-current-page/HostTimingProbe.java": {

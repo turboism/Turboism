@@ -61,6 +61,7 @@ When Cubism runs under a FREE licence, saving is subject to the FREE parameter-c
 | `turbo-mesh` | all reviewed versions (5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05; 21 exact versions) | — | host-verified 5.2.03, 5.3.02–5.3.03 |
 | `ui-theme` | all reviewed versions (5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05; 21 exact versions) | — | host-verified 5.0.00–5.2.03, 5.3.02–5.3.03<br>confirmed boundary 5.3.00–5.3.01, 5.3.04 |
 | `viewport-solo-bar` | all reviewed versions (5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05; 21 exact versions) | — | — |
+| `viewport-temp-snapshot-bar` | all reviewed versions (5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05; 21 exact versions) | — | — |
 | `virtual-bone-deformer` | all reviewed versions (5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05; 21 exact versions) | full feature set requires 5.3.00+ | — |
 | `warp-deformer-alt-symmetry` | all reviewed versions (5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05; 21 exact versions) | — | host-verified 5.2.03, 5.3.02–5.3.03 |
 | `warp-row-column-deform` | all reviewed versions (5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05; 21 exact versions) | — | — |

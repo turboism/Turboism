@@ -92,6 +92,7 @@ PYTHON_RUNTIME_HOST_FILE_PREFIXES = (
 PYTHON_SDK_API_TASK = "checkPythonSdkApiCurrent"
 PYTHON_SDK_SELFTEST_TASK = "checkPythonSdkSelfTest"
 PYTHON_RUNTIME_TEST_TASK = ":runtime:pythonRuntimeTests"
+RUNTIME_SWING_UI_TEST_TASK = ":runtime:swingUiTest"
 
 SHARED_PLUGIN_PREFIX = "plugins/shared/"
 
@@ -456,10 +457,11 @@ def all_integration_gate_tasks() -> list[str]:
 
 
 def all_fallback_tasks(dir_to_project: dict[str, str]) -> list[str]:
-    """Return sorted fail-closed fallback tasks: all subproject `:test`, plugin `:javadoc`, and managed root/integration gates."""
+    """Return sorted fail-closed fallback tasks: all subproject `:test`, `:runtime:swingUiTest`, plugin `:javadoc`, and managed root/integration gates."""
     return sorted(
         {
             *all_module_test_tasks(dir_to_project),
+            RUNTIME_SWING_UI_TEST_TASK,
             *all_plugin_javadoc_tasks(dir_to_project),
             *all_root_gate_tasks(),
             *all_integration_gate_tasks(),
@@ -620,6 +622,8 @@ def select_test_tasks(
 
     affected = expand_reverse_dependents(directly_affected, reverse_deps)
     selected_tasks = {f"{project}:test" for project in affected}
+    if RUNTIME_PROJECT in affected:
+        selected_tasks.add(RUNTIME_SWING_UI_TEST_TASK)
     selected_tasks.update(
         f"{project}:javadoc" for project in affected if project.startswith(":plugins:")
     )
@@ -646,6 +650,41 @@ def git_changed_paths(root: Path, base: str, head: str) -> list[str] | None:
 
 PR_FULL_GATES = (":buildSrc:test", ":buildSrc:spotlessCheck", "devCheck")
 PR_BASE_GATES = frozenset({"checkRepositoryHygiene", "checkMarkdownLinks"})
+PR_TEST_ONLY_GATES = frozenset({"checkDuplicateJavaImports"})
+PR_RUNTIME_GATES = frozenset(
+    {
+        "checkDuplicateJavaImports",
+        "checkModuleBoundaries",
+        "checkPackageLayout",
+        "checkSuppressWarnings",
+        "checkThrowableContainment",
+        ":runtime:admissionPreflightTest",
+        ":runtime:checkHeadlessRuntimeClasspath",
+    }
+)
+PR_PYTHON_SCRIPT_GATES = frozenset(
+    {
+        "checkFormattingCoverage",
+        "checkPythonLint",
+        "checkPythonTestTypecheck",
+        "checkPythonTypecheck",
+        "checkScriptRatchets",
+    }
+)
+PR_PYTHON_SCRIPT_FALLBACK_PREFIXES = (
+    "scripts/verification-sources/",
+    "scripts/sdk-api/",
+    "scripts/python_sdk_gen/",
+    "scripts/python_sdk_template/",
+    "scripts/release/",
+    "scripts/test/java/",
+)
+PR_PYTHON_SCRIPT_FALLBACK_EXACT = frozenset(
+    {
+        "scripts/generate_python_sdk.py",
+        "scripts/select_affected_tests.py",
+    }
+)
 PR_PLUGIN_GATES = frozenset(
     {
         "checkPluginBoundaries",
@@ -672,12 +711,29 @@ PR_CHANGELOG = RootGateRule(
 PR_PLUGIN_README = RootGateRule(globs=("plugins/*/README*.md",))
 PR_README_GATES = frozenset({"checkOfficialPluginReadmes", "checkPluginApiRanges"})
 MARKDOWN_SUFFIX = ".md"
+PYTHON_SUFFIX = ".py"
+SCRIPTS_PREFIX = "scripts/"
 PLUGIN_PROJECT_PREFIX = ":plugins:"
 PLUGIN_PRODUCTION = "/src/main/"
 PLUGIN_TEST = "/src/test/"
 MODULE_TEST_SUFFIX = ":test"
 MODULE_FORMAT_SUFFIX = ":spotlessCheck"
-RUNTIME_SOURCE_PREFIX = "runtime/src/"
+RUNTIME_PRODUCTION_PREFIXES = ("runtime/src/main/", "runtime/src/testFixtures/")
+RUNTIME_TEST_PREFIX = "runtime/src/test/"
+INTEGRATION_TEST_PREFIX = "testing/integration-tests/src/test/"
+TEST_SUPPORT_PREFIX = "testing/test-support/src/"
+RUNTIME_PROJECT = ":runtime"
+INTEGRATION_TESTS_PROJECT = ":testing:integration-tests"
+
+
+def _is_narrow_python_script(path: str) -> bool:
+    """Return True when a Python script change does not affect Java generation or release tooling."""
+    return (
+        path.startswith(SCRIPTS_PREFIX)
+        and path.endswith(PYTHON_SUFFIX)
+        and path not in PR_PYTHON_SCRIPT_FALLBACK_EXACT
+        and not path.startswith(PR_PYTHON_SCRIPT_FALLBACK_PREFIXES)
+    )
 
 
 def select_pr_tasks(
@@ -705,16 +761,28 @@ def select_pr_tasks(
             sources.append(path)
         elif path.startswith(tests):
             sources.append(path)
-        elif path.startswith(RUNTIME_SOURCE_PREFIX):
-            gates.update(PR_FULL_GATES)
+        elif path.startswith(RUNTIME_PRODUCTION_PREFIXES):
+            gates.update(PR_RUNTIME_GATES)
             sources.append(path)
+        elif path.startswith(RUNTIME_TEST_PREFIX):
+            gates.update(PR_TEST_ONLY_GATES)
+            gates.add(RUNTIME_PROJECT + MODULE_TEST_SUFFIX)
+            gates.add(RUNTIME_SWING_UI_TEST_TASK)
+            gates.add(RUNTIME_PROJECT + MODULE_FORMAT_SUFFIX)
+        elif path.startswith(INTEGRATION_TEST_PREFIX):
+            gates.update(PR_TEST_ONLY_GATES)
+            gates.add(INTEGRATION_TESTS_PROJECT + MODULE_TEST_SUFFIX)
+            gates.add(INTEGRATION_TESTS_PROJECT + MODULE_FORMAT_SUFFIX)
+        elif path.startswith(TEST_SUPPORT_PREFIX):
+            gates.update(PR_TEST_ONLY_GATES)
+            sources.append(path)
+        elif _is_narrow_python_script(path):
+            gates.update(PR_PYTHON_SCRIPT_GATES)
         else:
             return [*PR_FULL_GATES, *all_fallback_tasks(dir_to_project)]
 
     if not paths:
         return [*PR_FULL_GATES, *all_fallback_tasks(dir_to_project)]
-    if gates.issuperset(PR_FULL_GATES):
-        return [*PR_FULL_GATES, *select_test_tasks(paths, dir_to_project, root=root)]
     if sources:
         affected = select_test_tasks(sources, dir_to_project, root=root)
         gates.update(affected)
@@ -725,7 +793,8 @@ def select_pr_tasks(
         )
     gates.update(select_root_gate_tasks(paths))
     gates.update(select_integration_gate_tasks(paths))
-    return sorted(gates)
+    python_sdk_affected = any(triggers_python_sdk_checks(path) for path in paths)
+    return _with_python_sdk_tasks(gates, python_sdk_affected=python_sdk_affected)
 
 
 def main(argv: list[str] | None = None) -> int:

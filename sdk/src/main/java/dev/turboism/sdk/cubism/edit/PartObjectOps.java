@@ -50,6 +50,16 @@ public interface PartObjectOps {
     /**
      * Deletes one object ({@code DeleteObject}).
      *
+     * <p>By default ({@link DeleteObject#reflectMotionOnChildren()} {@code == false}), deleting a
+     * deformer performs a standard Cubism Editor deletion that leaves child objects' existing
+     * opacity and color keyframes untouched. Passing {@code true} bakes the deformer's opacity,
+     * multiply color, and screen color into child objects and their {@code KeyFormMorphTarget}
+     * keyframes before removal.
+     *
+     * <p><strong>Behavior note:</strong> Prior versions implicitly passed {@code true} to the host
+     * removal method; callers that relied on implicit child-property baking must now construct
+     * {@link DeleteObject#DeleteObject(ModelObjectReference, boolean)} with {@code true}.
+     *
      * @return {@code true} when the object was deleted
      * @param request the request
      * @throws EditSessionException if the operation fails with {@code EditSessionException}
@@ -187,16 +197,35 @@ public interface PartObjectOps {
     /**
      * {@code DeleteObject} request.
      *
+     * <p>{@code reflectMotionOnChildren} controls whether deleting a deformer bakes its opacity,
+     * multiply color, and screen color into child objects and {@code KeyFormMorphTarget} keyframes:
+     * {@code false} (default) performs standard deletion without rewriting child keyframes;
+     * {@code true} enables Cubism Editor's child-property baking.
+     *
      * @param object the object
+     * @param reflectMotionOnChildren {@code false} for standard deletion (default); {@code true} to
+     *     bake deformer opacity and color properties into child object keyframes
      */
-    record DeleteObject(ModelObjectReference object) {
+    record DeleteObject(ModelObjectReference object, boolean reflectMotionOnChildren) {
         /**
          * Creates a new {@code DeleteObject} instance.
          *
          * @param object the object
+         * @param reflectMotionOnChildren {@code false} for standard deletion (default); {@code true}
+         *     to bake deformer opacity and color properties into child object keyframes
          */
         public DeleteObject {
             Objects.requireNonNull(object, "object");
+        }
+
+        /**
+         * Creates a standard {@code DeleteObject} request with {@code reflectMotionOnChildren} set
+         * to {@code false}.
+         *
+         * @param object the object
+         */
+        public DeleteObject(final ModelObjectReference object) {
+            this(object, false);
         }
     }
 

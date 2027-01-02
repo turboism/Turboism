@@ -9,6 +9,8 @@ performance 52 toggle editing-warp-interpolation
 performance 53 toggle editing-canvas-input
 performance 54 toggle clip-mask-picker
 performance 55 toggle animation-baking
+performance 56 toggle incremental-update
+performance 57 toggle incremental-update-affecters
 performance 70 note performance.section.rendering
 performance 71 toggle rendering-pipeline-cache
 performance 72 toggle rendering-upload-elision
@@ -28,8 +30,6 @@ performance 114 text cubism-graalvm-path
 performance 115 choice cubism-memory-profile
 performance 116 note cubism-memory-profile-note
 performance 120 note performance.section.legacy
-performance 121 toggle incremental-update
-performance 122 toggle incremental-update-affecters
 performance 123 toggle async-readback
 performance 124 toggle uniform-location-cache
 performance 125 toggle input-path-elision

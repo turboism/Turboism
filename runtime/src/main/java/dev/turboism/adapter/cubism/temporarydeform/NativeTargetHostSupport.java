@@ -24,9 +24,11 @@ final class NativeTargetHostSupport {
     private static final String HOST_MOVE_CANVAS_METHOD = hostSymbol("moveCanvasMethod");
     private static final String CONTROLLABLE_SOURCE_GET_GUID = hostSymbol("controllableSource.getGuid");
     private static final String MODEL_UPDATE_METHOD = hostSymbol("cImageResource.update");
+    private static final String SET_UPDATED_FLAG_METHOD = hostSymbol("aCDeformerSource.setUpdatedFlag");
     private static final String GUID_CLASS = "com.live2d.type.Guid";
     private static final String GVECTOR2_CLASS = "com.live2d.graphics3d.type.GVector2";
     private static final float FULL_WEIGHT = 1.0F;
+    private static final int STRIDE_2D = 2;
 
     private NativeTargetHostSupport() {}
 
@@ -43,6 +45,9 @@ final class NativeTargetHostSupport {
             final Map<Integer, Point2> deltaByIndex)
             throws ReflectiveOperationException {
         final Class<?> vecClass = classes.load(GVECTOR2_CLASS);
+        final TemporaryDeformHostBindings.Vec2Factory vec2Factory = bindings.resolveVec2Factory(vecClass);
+        Class<?> cachedRefClass = null;
+        MethodHandle boundMove = null;
         Method fallbackMove = null;
         for (final Map.Entry<Integer, Point2> entry : deltaByIndex.entrySet()) {
             final int index = entry.getKey();
@@ -52,9 +57,63 @@ final class NativeTargetHostSupport {
             final Point2 base = baseline.get(index);
             final Point2 delta = entry.getValue();
             final Object ref = refs.get(index);
-            final Object targetVec = bindings.newVec2(vecClass, base.x() + delta.x(), base.y() + delta.y());
-            fallbackMove = setSinglePointRefPosition(bindings, ref, vecClass, targetVec, fallbackMove);
+            final Class<?> refClass = ref.getClass();
+            if (refClass != cachedRefClass) {
+                cachedRefClass = refClass;
+                boundMove = bindings.resolveVirtualFor(
+                        ref, "pointRefEx", "pointRefSetPosition", TemporaryDeformHostBindings.MT_OBJ_OBJ_FLOAT_TO_VOID);
+                fallbackMove = boundMove == null ? resolveFallbackMoveMethod(refClass, vecClass) : null;
+            }
+            final Object targetVec = vec2Factory.create(base.x() + delta.x(), base.y() + delta.y());
+            invokePointRefSetPosition(ref, targetVec, boundMove, fallbackMove);
         }
+    }
+
+    static void setPointRefCanvasPositions(
+            final TemporaryDeformHostBindings bindings,
+            final HostClassCache classes,
+            final List<?> refs,
+            final float[] projectedCanvas)
+            throws ReflectiveOperationException {
+        final Class<?> vecClass = classes.load(GVECTOR2_CLASS);
+        final TemporaryDeformHostBindings.Vec2Factory vec2Factory = bindings.resolveVec2Factory(vecClass);
+        Class<?> cachedRefClass = null;
+        MethodHandle boundMove = null;
+        Method fallbackMove = null;
+        final int count = refs.size();
+        for (int i = 0; i < count; i++) {
+            final Object ref = refs.get(i);
+            final Class<?> refClass = ref.getClass();
+            if (refClass != cachedRefClass) {
+                cachedRefClass = refClass;
+                boundMove = bindings.resolveVirtualFor(
+                        ref, "pointRefEx", "pointRefSetPosition", TemporaryDeformHostBindings.MT_OBJ_OBJ_FLOAT_TO_VOID);
+                fallbackMove = boundMove == null ? resolveFallbackMoveMethod(refClass, vecClass) : null;
+            }
+            final Object canvasVec =
+                    vec2Factory.create(projectedCanvas[i * STRIDE_2D], projectedCanvas[i * STRIDE_2D + 1]);
+            invokePointRefSetPosition(ref, canvasVec, boundMove, fallbackMove);
+        }
+    }
+
+    private static Method resolveFallbackMoveMethod(final Class<?> refClass, final Class<?> vecClass)
+            throws ReflectiveOperationException {
+        return HostHandleBinder.publicMethod(refClass, HOST_MOVE_CANVAS_METHOD, vecClass, float.class);
+    }
+
+    private static void invokePointRefSetPosition(
+            final Object ref, final Object targetVec, final MethodHandle boundMove, final Method fallbackMove)
+            throws ReflectiveOperationException {
+        if (boundMove != null) {
+            try {
+                boundMove.invokeExact(ref, targetVec, FULL_WEIGHT);
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                throw TemporaryDeformHostBindings.wrapThrowable(failure);
+            }
+            return;
+        }
+        TemporaryDeformHostBindings.invokeMethod(fallbackMove, ref, targetVec, FULL_WEIGHT);
     }
 
     static Method setSinglePointRefPosition(
@@ -75,9 +134,8 @@ final class NativeTargetHostSupport {
             }
             return cachedFallbackMove;
         }
-        final Method move = cachedFallbackMove != null
-                ? cachedFallbackMove
-                : HostHandleBinder.publicMethod(ref.getClass(), HOST_MOVE_CANVAS_METHOD, vecClass, float.class);
+        final Method move =
+                cachedFallbackMove != null ? cachedFallbackMove : resolveFallbackMoveMethod(ref.getClass(), vecClass);
         TemporaryDeformHostBindings.invokeMethod(move, ref, targetVec, FULL_WEIGHT);
         return move;
     }
@@ -88,22 +146,46 @@ final class NativeTargetHostSupport {
             return List.of();
         }
         final List<Point2> result = new ArrayList<>(refs.size());
+        Class<?> cachedRefClass = null;
+        MethodHandle boundPos = null;
         Method fallbackPos = null;
+        Class<?> cachedVecClass = null;
+        MethodHandle boundVecX = null;
+        MethodHandle boundVecY = null;
         for (final Object ref : refs) {
-            final Object vec;
-            final MethodHandle boundPos = bindings.resolveVirtualFor(
-                    ref, "pointRefEx", "pointRefGetPosition", TemporaryDeformHostBindings.MT_OBJ_TO_OBJ);
-            if (boundPos != null) {
-                vec = TemporaryDeformHostBindings.invokeHandle(boundPos, ref);
-            } else {
-                if (fallbackPos == null) {
-                    fallbackPos = HostHandleBinder.publicMethod(ref.getClass(), HOST_CANVAS_POS_METHOD);
-                }
-                vec = TemporaryDeformHostBindings.invokeMethod(fallbackPos, ref);
+            final Class<?> refClass = ref.getClass();
+            if (refClass != cachedRefClass) {
+                cachedRefClass = refClass;
+                boundPos = bindings.resolveVirtualFor(
+                        ref, "pointRefEx", "pointRefGetPosition", TemporaryDeformHostBindings.MT_OBJ_TO_OBJ);
+                fallbackPos = boundPos == null ? HostHandleBinder.publicMethod(refClass, HOST_CANVAS_POS_METHOD) : null;
             }
-            result.add(new Point2(bindings.readVecX(vec), bindings.readVecY(vec)));
+            final Object vec = boundPos != null
+                    ? TemporaryDeformHostBindings.invokeHandle(boundPos, ref)
+                    : TemporaryDeformHostBindings.invokeMethod(fallbackPos, ref);
+            final Class<?> vecClass = vec.getClass();
+            if (vecClass != cachedVecClass) {
+                cachedVecClass = vecClass;
+                boundVecX = bindings.resolveVirtualFor(
+                        vec, "vec2", "vec2GetX", TemporaryDeformHostBindings.MT_OBJ_TO_FLOAT);
+                boundVecY = bindings.resolveVirtualFor(
+                        vec, "vec2", "vec2GetY", TemporaryDeformHostBindings.MT_OBJ_TO_FLOAT);
+            }
+            final float x = boundVecX != null ? readFloatCoord(vec, boundVecX) : bindings.readVecX(vec);
+            final float y = boundVecY != null ? readFloatCoord(vec, boundVecY) : bindings.readVecY(vec);
+            result.add(new Point2(x, y));
         }
         return result;
+    }
+
+    private static float readFloatCoord(final Object vec, final MethodHandle bound)
+            throws ReflectiveOperationException {
+        try {
+            return (float) bound.invokeExact(vec);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            throw TemporaryDeformHostBindings.wrapThrowable(failure);
+        }
     }
 
     static Object readSourceGuid(
@@ -181,10 +263,112 @@ final class NativeTargetHostSupport {
         return (List<?>) bindings.invoke0(targetOwnerAlias, targetAllPointRefExBindingId, target, "getAllPointRefEx");
     }
 
-    static void propagateModelChanges(final Object model) throws ReflectiveOperationException {
-        final Method update = HostHandleBinder.optionalPublicMethod(model.getClass(), MODEL_UPDATE_METHOD);
-        if (update != null) {
-            TemporaryDeformHostBindings.invokeMethod(update, model);
+    static Iterable<?> readParentDeformers(final TemporaryDeformHostBindings bindings, final Object source) {
+        if (source == null) {
+            return null;
         }
+        try {
+            final Object result = bindings.invokeOptional0(
+                            "controllableSource",
+                            "controllableSourceGetAllParentDeformers",
+                            source,
+                            "getAllParentDeformers")
+                    .orElse(null);
+            return result instanceof Iterable<?> iterable ? iterable : null;
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+        }
+        return null;
+    }
+
+    static void propagateModelChanges(final Object model) throws ReflectiveOperationException {
+        if (model == null) {
+            return;
+        }
+        final Optional<MethodHandle> update = HostHandleBinder.optionalMethod(model.getClass(), MODEL_UPDATE_METHOD);
+        if (update.isPresent()) {
+            TemporaryDeformHostBindings.invokeHandle(update.get(), model);
+        }
+    }
+
+    /**
+     * Marks the edited deformer or drawable source after a stroke write via
+     * {@code ACDeformerSource.setUpdatedFlag}, invalidating host caches such as the Bezier
+     * controller grid.
+     */
+    static void notifySourceUpdated(final TemporaryDeformHostBindings bindings, final Object source) {
+        if (source == null) {
+            return;
+        }
+        try {
+            if (bindings.isHostInstance("deformerSource", source)) {
+                bindings.invokeVoid0("deformerSource", "deformerSourceSetUpdatedFlag", source, SET_UPDATED_FLAG_METHOD);
+                return;
+            }
+            final Optional<MethodHandle> setUpdated =
+                    HostHandleBinder.optionalMethod(source.getClass(), SET_UPDATED_FLAG_METHOD);
+            if (setUpdated.isPresent()) {
+                TemporaryDeformHostBindings.invokeHandle(setUpdated.get(), source);
+            }
+        } catch (ReflectiveOperationException ignored) {
+            // Not all host stubs declare setUpdatedFlag on deformer/drawable sources.
+        }
+    }
+
+    static final class LineScratch {
+        private final ArrayList<ArrayList<Object>> lines = new ArrayList<>();
+        private final List<ArrayList<Object>> pool = new ArrayList<>();
+
+        ArrayList<ArrayList<Object>> populate(
+                final TemporaryDeformHostBindings bindings,
+                final HostClassCache classes,
+                final List<List<Point2>> polylines)
+                throws ReflectiveOperationException {
+            final Class<?> vecClass = classes.load(GVECTOR2_CLASS);
+            final TemporaryDeformHostBindings.Vec2Factory vec2Factory = bindings.resolveVec2Factory(vecClass);
+            lines.clear();
+            lines.ensureCapacity(polylines.size());
+            for (int i = 0; i < polylines.size(); i++) {
+                final List<Point2> polyline = polylines.get(i);
+                final ArrayList<Object> nativeLine;
+                if (i < pool.size()) {
+                    nativeLine = pool.get(i);
+                    nativeLine.clear();
+                    nativeLine.ensureCapacity(polyline.size());
+                } else {
+                    nativeLine = new ArrayList<>(polyline.size());
+                    pool.add(nativeLine);
+                }
+                for (final Point2 p : polyline) {
+                    nativeLine.add(vec2Factory.create(p.x(), p.y()));
+                }
+                lines.add(nativeLine);
+            }
+            return lines;
+        }
+
+        void releaseFrame() {
+            for (final ArrayList<Object> line : lines) {
+                line.clear();
+            }
+            lines.clear();
+        }
+
+        void clearAll() {
+            releaseFrame();
+            pool.clear();
+        }
+    }
+
+    static String formatFailureSummary(final Throwable failure) {
+        final Throwable cause = failure.getCause();
+        if (cause == null || cause == failure) {
+            return failure.getClass().getSimpleName();
+        }
+        final String causeType = cause.getClass().getSimpleName();
+        final String causeMessage = cause.getMessage();
+        return failure.getClass().getSimpleName()
+                + " <- "
+                + (causeMessage != null && !causeMessage.isBlank() ? causeType + ": " + causeMessage : causeType);
     }
 }

@@ -9,7 +9,7 @@ import dev.turboism.plugin.mcp.support.McpHelpCli;
 import dev.turboism.plugin.mcp.support.McpHelpGuideReader;
 import dev.turboism.plugin.mcp.support.McpHelpSearchEngine;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
-import dev.turboism.sdk.json.Json;
+import dev.turboism.plugin.mcp.support.McpToolArgParsers;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -151,22 +151,22 @@ final class McpHelpMetaTools {
             final Map<String, Object> arguments,
             final McpSessionToolPolicy policy,
             final boolean readOnly) {
-        only(arguments, "query", "type", "domain", "scope", "includeOutOfScope", "limit");
+        McpToolSurfaceProjector.only(arguments, "query", "type", "domain", "scope", "includeOutOfScope", "limit");
         final Object rawQuery = arguments.get("query");
         if (!(rawQuery instanceof String queryText) || queryText.isBlank()) {
             throw new IllegalArgumentException("query is required");
         }
-        final String typeFilter = optionalTrimmedString(arguments, "type");
+        final String typeFilter = McpToolSurfaceProjector.optionalTrimmedString(arguments, "type");
         if (typeFilter != null && !ALLOWED_TYPES.contains(typeFilter.toLowerCase(Locale.ROOT))) {
             throw new IllegalArgumentException("type must be one of: all, operation, guide");
         }
-        final String domainFilter = optionalTrimmedString(arguments, "domain");
-        final String requestedScopeRaw = optionalTrimmedString(arguments, "scope");
+        final String domainFilter = McpToolSurfaceProjector.optionalTrimmedString(arguments, "domain");
+        final String requestedScopeRaw = McpToolSurfaceProjector.optionalTrimmedString(arguments, "scope");
         final McpCapabilityScope requestedScope =
                 requestedScopeRaw == null ? null : McpCapabilityScope.parse(requestedScopeRaw);
-        final boolean requestedOutOfScope = optionalBoolean(arguments, "includeOutOfScope", false);
-        final int limit =
-                optionalInt(arguments, "limit", McpHelpSearchEngine.DEFAULT_LIMIT, 1, McpHelpSearchEngine.MAX_LIMIT);
+        final boolean requestedOutOfScope = McpToolArgParsers.optionalBoolean(arguments, "includeOutOfScope", false);
+        final int limit = McpToolSurfaceProjector.optionalInt(
+                arguments, "limit", McpHelpSearchEngine.DEFAULT_LIMIT, 1, McpHelpSearchEngine.MAX_LIMIT);
 
         final boolean effectiveReadOnly = readOnly
                 || policy.scope() == McpCapabilityScope.READ_ONLY
@@ -217,7 +217,7 @@ final class McpHelpMetaTools {
                 entry("total", result.total()),
                 entry("limit", result.limit()),
                 entry("results", List.copyOf(hitMaps)));
-        return toolEnvelope(output, false);
+        return McpToolSurfaceProjector.toolEnvelope(output, false);
     }
 
     static Map<String, Object> executeGetGuideSection(
@@ -225,11 +225,12 @@ final class McpHelpMetaTools {
             final Map<String, Object> arguments,
             final McpSessionToolPolicy policy,
             final boolean readOnly) {
-        only(arguments, "guide", "section", "startLine", "endLine");
-        final String guideId = optionalTrimmedString(arguments, "guide");
-        final String sectionQuery = optionalTrimmedString(arguments, "section");
-        final Integer startLine = optionalNullableInt(arguments, "startLine", 1, Integer.MAX_VALUE);
-        final Integer endLine = optionalNullableInt(arguments, "endLine", 1, Integer.MAX_VALUE);
+        McpToolSurfaceProjector.only(arguments, "guide", "section", "startLine", "endLine");
+        final String guideId = McpToolSurfaceProjector.optionalTrimmedString(arguments, "guide");
+        final String sectionQuery = McpToolSurfaceProjector.optionalTrimmedString(arguments, "section");
+        final Integer startLine =
+                McpToolSurfaceProjector.optionalNullableInt(arguments, "startLine", 1, Integer.MAX_VALUE);
+        final Integer endLine = McpToolSurfaceProjector.optionalNullableInt(arguments, "endLine", 1, Integer.MAX_VALUE);
         final boolean effectiveReadOnly = readOnly || policy.scope() == McpCapabilityScope.READ_ONLY;
 
         if (guideId == null) {
@@ -247,7 +248,7 @@ final class McpHelpMetaTools {
                                 "relatedOperations",
                                 filterRelatedOperations(catalog, g.relatedOperations(), policy, effectiveReadOnly))));
             }
-            return toolEnvelope(
+            return McpToolSurfaceProjector.toolEnvelope(
                     linked(entry("ok", true), entry("total", guides.size()), entry("guides", List.copyOf(guides))),
                     false);
         }
@@ -261,7 +262,7 @@ final class McpHelpMetaTools {
             if (!read.availableSections().isEmpty()) {
                 errOutput.put("availableSections", McpHelpCli.encodeToc(read.availableSections()));
             }
-            return toolEnvelope(errOutput, true);
+            return McpToolSurfaceProjector.toolEnvelope(errOutput, true);
         }
 
         final McpHelpCatalog.GuideEntry guide = read.guide();
@@ -286,7 +287,7 @@ final class McpHelpMetaTools {
         if (read.content() != null) {
             output.put("content", read.content());
         }
-        return toolEnvelope(output, false);
+        return McpToolSurfaceProjector.toolEnvelope(output, false);
     }
 
     private static List<String> filterRelatedOperations(
@@ -315,67 +316,5 @@ final class McpHelpMetaTools {
             filtered.add(opName);
         }
         return List.copyOf(filtered);
-    }
-
-    private static Map<String, Object> toolEnvelope(final Map<String, Object> output, final boolean isError) {
-        return linked(
-                entry("content", List.of(linked(entry("type", "text"), entry("text", Json.stringify(output))))),
-                entry("structuredContent", output),
-                entry("isError", isError));
-    }
-
-    private static String optionalTrimmedString(final Map<String, Object> arguments, final String key) {
-        if (!arguments.containsKey(key) || arguments.get(key) == null) {
-            return null;
-        }
-        final Object value = arguments.get(key);
-        if (!(value instanceof String text)) {
-            throw new IllegalArgumentException(key + " must be a string");
-        }
-        final String trimmed = text.strip();
-        return trimmed.isEmpty() ? null : trimmed;
-    }
-
-    private static boolean optionalBoolean(
-            final Map<String, Object> arguments, final String key, final boolean fallback) {
-        if (!arguments.containsKey(key) || arguments.get(key) == null) {
-            return fallback;
-        }
-        final Object value = arguments.get(key);
-        if (!(value instanceof Boolean flag)) {
-            throw new IllegalArgumentException(key + " must be a boolean");
-        }
-        return flag;
-    }
-
-    private static int optionalInt(
-            final Map<String, Object> arguments, final String key, final int fallback, final int min, final int max) {
-        final Integer parsed = optionalNullableInt(arguments, key, min, max);
-        return parsed == null ? fallback : parsed;
-    }
-
-    private static Integer optionalNullableInt(
-            final Map<String, Object> arguments, final String key, final int min, final int max) {
-        if (!arguments.containsKey(key) || arguments.get(key) == null) {
-            return null;
-        }
-        final Object value = arguments.get(key);
-        if (!(value instanceof Number number)) {
-            throw new IllegalArgumentException(key + " must be an integer");
-        }
-        final double raw = number.doubleValue();
-        if (!Double.isFinite(raw) || Math.rint(raw) != raw || raw < min || raw > max) {
-            throw new IllegalArgumentException(key + " must be an integer between " + min + " and " + max);
-        }
-        return (int) raw;
-    }
-
-    private static void only(final Map<String, Object> values, final String... allowed) {
-        final Set<String> names = Set.of(allowed);
-        for (final String key : values.keySet()) {
-            if (!names.contains(key)) {
-                throw new IllegalArgumentException("unknown parameter: " + key);
-            }
-        }
     }
 }

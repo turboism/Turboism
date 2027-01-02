@@ -6,6 +6,7 @@ import argparse
 import json
 import re
 import sys
+from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 
 from code_quality.common import (
@@ -108,17 +109,30 @@ def main() -> int:
         return 2
 
     try:
-        javadoc_buckets: dict[str, list[str]] | None = None
-        if any(rule in JAVADOC_SCAN_RULES for rule in selected):
-            javadoc_buckets = _scan_javadoc_buckets(
+        javadoc_future: Future[dict[str, list[str]]] | None = None
+        needs_javadoc = any(rule in JAVADOC_SCAN_RULES for rule in selected)
+        if needs_javadoc:
+            executor = ThreadPoolExecutor(max_workers=1)
+            javadoc_future = executor.submit(
+                _scan_javadoc_buckets,
                 root,
                 include_package_info="javadoc-packages" in selected,
             )
+        else:
+            executor = None
+        try:
+            non_javadoc = {
+                rule: checks[rule](root) for rule in selected if rule not in JAVADOC_SCAN_RULES
+            }
+            javadoc_buckets = javadoc_future.result() if javadoc_future is not None else None
+        finally:
+            if executor is not None:
+                executor.shutdown(wait=True)
         results = {
             rule: (
                 javadoc_buckets[rule]
                 if javadoc_buckets is not None and rule in JAVADOC_SCAN_RULES
-                else checks[rule](root)
+                else non_javadoc[rule]
             )
             for rule in selected
         }

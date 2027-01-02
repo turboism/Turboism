@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.mapping.verification.HostBindingTable;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import dev.turboism.mapping.verification.ReviewedResourceTable;
 import dev.turboism.sdk.cubism.model.Point2;
@@ -149,6 +150,24 @@ final class TemporaryDeformCompatibilityTest {
         verifyWarpBezierCacheResolution("5.0.00", KEY_50_51);
         verifyWarpBezierCacheResolution("5.1.02", KEY_512_523);
         verifyWarpBezierCacheResolution("5.3.00", KEY_53_PLUS);
+    }
+
+    @Test
+    void everyReviewedVersionResolvesModelClassAndParentDeformersBinding() {
+        final HostBindingTable.Table table = HostBindingTable.load(TemporaryDeformHostBindings.TABLE);
+        final Set<String> reviewed = new TreeSet<>(ReviewedHostArtifacts.reviewedCubismVersions());
+        assertTrue(!reviewed.isEmpty());
+
+        for (final String version : reviewed) {
+            assertEquals(
+                    "com/live2d/cubism/doc/model/CModel",
+                    table.requireClass(version, "model").internalName(),
+                    "model class alias mismatch on " + version);
+            final HostBindingTable.BindingSpec parentDeformers =
+                    table.requireBinding(version, "controllableSourceGetAllParentDeformers");
+            assertEquals("getAllParentDeformers", parentDeformers.member(), "member mismatch on " + version);
+            assertEquals("()Ljava/lang/Iterable;", parentDeformers.descriptor(), "descriptor mismatch on " + version);
+        }
     }
 
     private static void verifyWarpBezierCacheResolution(final String version, final String expectedKeyClass)

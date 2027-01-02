@@ -1,7 +1,7 @@
 {
   "format": "turboism.runtime.config",
   "schemaVersion": 1,
-  "optimizationDefaultsVersion": 2,
+  "optimizationDefaultsVersion": 3,
   "worktreeId": "turboism-runtime",
   "pluginDirs": [ "plugins" ],
   "useTextIcon": false,

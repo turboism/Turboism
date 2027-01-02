@@ -51,6 +51,49 @@ public final class WarpAltMirrorHookContributor implements HookContributor {
         return policy != null && policy.hookEnabled(HOOK_ID);
     }
 
+    private static List<ReviewedHostContract.Candidate<WarpAltMirrorHostProfile>> candidates() {
+        return ReviewedHostContract.candidatesWithMethods(
+                WarpAltMirrorHostProfile.targetClasses(),
+                version -> WarpAltMirrorHostProfile.forReviewedVersion(version).orElse(null),
+                version -> WarpAltMirrorHostProfile.forReviewedVersion(version)
+                        .map(profile -> List.of(
+                                new ReviewedHostContract.MethodSignatureSpec(
+                                        profile.pointMoveOwner(),
+                                        profile.pointMoveMethod(),
+                                        profile.pointMoveDescriptor()),
+                                new ReviewedHostContract.MethodSignatureSpec(
+                                        profile.dragTickOwner(),
+                                        profile.dragTickMethod(),
+                                        profile.dragTickDescriptor()),
+                                new ReviewedHostContract.MethodSignatureSpec(
+                                        profile.stripOwner(),
+                                        profile.stripMountMethod(),
+                                        profile.stripMountDescriptor()),
+                                new ReviewedHostContract.MethodSignatureSpec(
+                                        profile.stripOwner(),
+                                        LEGACY_STRIP_MOUNT_METHOD.equals(profile.stripMountMethod())
+                                                ? LEGACY_STRIP_LAZY_ACCESSOR
+                                                : MODERN_STRIP_LAZY_ACCESSOR,
+                                        KOTLIN_LAZY_ACCESSOR_DESCRIPTOR),
+                                new ReviewedHostContract.MethodSignatureSpec(
+                                        profile.stripOwner(),
+                                        profile.stripLayoutMethod(),
+                                        profile.stripLayoutDescriptor()),
+                                new ReviewedHostContract.MethodSignatureSpec(
+                                        profile.greenTickOwner(),
+                                        profile.greenTickMethod(),
+                                        profile.greenTickDescriptor()),
+                                new ReviewedHostContract.MethodSignatureSpec(
+                                        profile.actionDispatchOwner(),
+                                        profile.actionDispatchMethod(),
+                                        profile.actionDispatchDescriptor()),
+                                new ReviewedHostContract.MethodSignatureSpec(
+                                        profile.actionDispatchOwner(),
+                                        profile.actionClaimMethod(),
+                                        profile.actionClaimDescriptor())))
+                        .orElse(List.of()));
+    }
+
     /**
      * Resolves the reviewed warp-alt profile against the actual artifact: the declared
      * version+build picks its own generation's contract when reviewed, otherwise every
@@ -60,49 +103,7 @@ public final class WarpAltMirrorHookContributor implements HookContributor {
      * @return the result
      */
     public static ReviewedHostContract.Resolution<WarpAltMirrorHostProfile> resolveProfile(final Path artifact) {
-        return ReviewedHostContract.resolve(
-                artifact,
-                ReviewedHostContract.candidatesWithMethods(
-                        WarpAltMirrorHostProfile.targetClasses(),
-                        version -> WarpAltMirrorHostProfile.forReviewedVersion(version)
-                                .orElse(null),
-                        version -> WarpAltMirrorHostProfile.forReviewedVersion(version)
-                                .map(profile -> List.of(
-                                        new ReviewedHostContract.MethodSignatureSpec(
-                                                profile.pointMoveOwner(),
-                                                profile.pointMoveMethod(),
-                                                profile.pointMoveDescriptor()),
-                                        new ReviewedHostContract.MethodSignatureSpec(
-                                                profile.dragTickOwner(),
-                                                profile.dragTickMethod(),
-                                                profile.dragTickDescriptor()),
-                                        new ReviewedHostContract.MethodSignatureSpec(
-                                                profile.stripOwner(),
-                                                profile.stripMountMethod(),
-                                                profile.stripMountDescriptor()),
-                                        new ReviewedHostContract.MethodSignatureSpec(
-                                                profile.stripOwner(),
-                                                LEGACY_STRIP_MOUNT_METHOD.equals(profile.stripMountMethod())
-                                                        ? LEGACY_STRIP_LAZY_ACCESSOR
-                                                        : MODERN_STRIP_LAZY_ACCESSOR,
-                                                KOTLIN_LAZY_ACCESSOR_DESCRIPTOR),
-                                        new ReviewedHostContract.MethodSignatureSpec(
-                                                profile.stripOwner(),
-                                                profile.stripLayoutMethod(),
-                                                profile.stripLayoutDescriptor()),
-                                        new ReviewedHostContract.MethodSignatureSpec(
-                                                profile.greenTickOwner(),
-                                                profile.greenTickMethod(),
-                                                profile.greenTickDescriptor()),
-                                        new ReviewedHostContract.MethodSignatureSpec(
-                                                profile.actionDispatchOwner(),
-                                                profile.actionDispatchMethod(),
-                                                profile.actionDispatchDescriptor()),
-                                        new ReviewedHostContract.MethodSignatureSpec(
-                                                profile.actionDispatchOwner(),
-                                                profile.actionClaimMethod(),
-                                                profile.actionClaimDescriptor())))
-                                .orElse(List.of())));
+        return ReviewedHostContract.resolve(artifact, candidates());
     }
 
     /**
@@ -167,7 +168,8 @@ public final class WarpAltMirrorHookContributor implements HookContributor {
                     "Warp alt mirror hook unavailable because the host artifact was not admitted");
         }
         final Path hostArtifact = artifact.orElseThrow();
-        final ReviewedHostContract.Resolution<WarpAltMirrorHostProfile> resolution = resolveProfile(hostArtifact);
+        final ReviewedHostContract.Resolution<WarpAltMirrorHostProfile> resolution =
+                environment.resolveHostContract(hostArtifact, candidates());
         if (!(resolution instanceof ReviewedHostContract.Bound<WarpAltMirrorHostProfile> bound)
                 || !ReviewedHostArtifacts.admitsFullRuntime(bound.sourceVersion())) {
             throw new IllegalStateException("Warp alt mirror host artifact is not runtime-admitted: "

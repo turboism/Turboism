@@ -22,6 +22,7 @@ open class TurboismPluginExtension @Inject constructor(private val project: Proj
      * @param classPrefix required slash-delimited package prefix for every class in the JAR
      */
     fun verifyJar(taskName: String, requiredEntries: Set<String>, classPrefix: String) {
+        val pluginName = project.name
         val pluginJar = project.tasks.named(JAR_TASK, Jar::class.java).flatMap { it.archiveFile }
         val verifyTask =
             project.tasks.register(taskName) {
@@ -40,14 +41,14 @@ open class TurboismPluginExtension @Inject constructor(private val project: Proj
                                 .map { it.name }
                                 .toSet()
                         check(entries.containsAll(requiredEntries)) {
-                            "${project.name} JAR is missing: ${requiredEntries - entries}"
+                            "$pluginName JAR is missing: ${requiredEntries - entries}"
                         }
                         val classes = entries.filter { it.endsWith(CLASS_SUFFIX) }
                         check(classes.isNotEmpty()) {
-                            "${project.name} JAR contains no plugin classes"
+                            "$pluginName JAR contains no plugin classes"
                         }
                         check(classes.all { it.startsWith(classPrefix) }) {
-                            "${project.name} JAR contains non-plugin classes: ${classes.filterNot { it.startsWith(classPrefix) }}"
+                            "$pluginName JAR contains non-plugin classes: ${classes.filterNot { it.startsWith(classPrefix) }}"
                         }
                     }
                 }
@@ -65,6 +66,7 @@ open class TurboismPluginExtension @Inject constructor(private val project: Proj
      */
     @JvmOverloads
     fun verifySubscriberCatalog(catalogClass: String? = null) {
+        val pluginNameValue = project.name
         val verifyTask =
             project.tasks.register(
                 "verifyGeneratedSubscriberCatalog",
@@ -72,6 +74,7 @@ open class TurboismPluginExtension @Inject constructor(private val project: Proj
             ) {
                 dependsOn(project.tasks.named("jar"))
                 jarFile.set(project.tasks.named("jar", Jar::class.java).flatMap { it.archiveFile })
+                pluginName.set(pluginNameValue)
                 if (catalogClass != null) {
                     expectedCatalogClass.set(catalogClass)
                 }

@@ -1,9 +1,9 @@
+import dev.turboism.gradle.internal.TaskSupport
 import dev.turboism.gradle.internal.VerificationStamps
-import java.util.jar.JarFile
 import org.gradle.api.Project
-import org.gradle.api.file.FileCollection
 import org.gradle.api.tasks.JavaExec
 import org.gradle.api.tasks.SourceSetContainer
+import org.gradle.jvm.tasks.Jar
 
 private fun Project.runtimeMainClasspath() =
     project(":runtime")
@@ -40,27 +40,6 @@ private fun isDeployablePlugin(project: Project): Boolean =
         project.path != ":plugins:shared" &&
         !project.path.startsWith(":plugins:shared:")
 
-private fun Project.filesToValidate(pluginMetaFiles: FileCollection): List<java.io.File> {
-    val missing =
-        rootProject.subprojects
-            .filter(::isDeployablePlugin)
-            .map { it.file("src/main/resources/META-INF/turboism/plugin.json") }
-            .filterNot { it.isFile }
-    if (missing.isNotEmpty()) {
-        throw GradleException(
-            "Every :plugins:* subproject must provide META-INF/turboism/plugin.json; missing: " +
-                missing.joinToString {
-                    it.relativeTo(rootProject.projectDir).invariantSeparatorsPath
-                }
-        )
-    }
-    val files = pluginMetaFiles.files.sortedBy { it.invariantSeparatorsPath }
-    if (files.isEmpty()) {
-        throw GradleException("No source plugin.json files found.")
-    }
-    return files
-}
-
 tasks.register<JavaExec>("verifyStaticHostSelectors") {
     group = "verification"
     description = "Verify an exact-version host JAR against a tracked static verification record."
@@ -92,9 +71,15 @@ tasks.register<JavaExec>("validatePluginMeta") {
     group = "verification"
     description =
         "Validate source plugin.json files against their declared plugin-meta schema version using the runtime validator."
-    inputs.files(pluginMetaFiles)
-    // filesToValidate also fails on plugin modules lacking a descriptor; the module set
-    // is admitted through settings.gradle.kts.
+    val metaFiles = pluginMetaFiles
+    val expectedDescriptors =
+        rootProject.subprojects.filter(::isDeployablePlugin).map {
+            it.file("src/main/resources/META-INF/turboism/plugin.json")
+        }
+    val repoRootDir = rootProject.projectDir
+    inputs.files(metaFiles)
+    // Also fails on plugin modules lacking a descriptor; the module set is admitted through
+    // settings.gradle.kts.
     inputs.file("settings.gradle.kts")
     configureRuntimeJavaExec(
         project,
@@ -102,30 +87,40 @@ tasks.register<JavaExec>("validatePluginMeta") {
     )
     VerificationStamps.apply(this)
     doFirst {
-        setArgs(filesToValidate(pluginMetaFiles).map { it.absolutePath })
+        val missing = expectedDescriptors.filterNot { it.isFile }
+        if (missing.isNotEmpty()) {
+            throw GradleException(
+                "Every :plugins:* subproject must provide META-INF/turboism/plugin.json; missing: " +
+                    missing.joinToString {
+                        it.relativeTo(repoRootDir).invariantSeparatorsPath
+                    }
+            )
+        }
+        val files = metaFiles.files.sortedBy { it.invariantSeparatorsPath }
+        if (files.isEmpty()) {
+            throw GradleException("No source plugin.json files found.")
+        }
+        setArgs(files.map { it.absolutePath })
     }
 }
 
 val firstPartyPluginProjects = rootProject.subprojects.filter(::isDeployablePlugin)
-val firstPartyDescriptorFiles =
-    files(
-        firstPartyPluginProjects.map { it.file("src/main/resources/META-INF/turboism/plugin.json") }
-    )
-val firstPartyJarFiles = provider {
-    firstPartyPluginProjects
-        .sortedBy { it.name }
-        .map { plugin ->
-            plugin.tasks.named<Jar>("jar").get().archiveFile.get().asFile
-        }
-}
 
 tasks.register<JavaExec>("verifyFirstPartyPluginMetadata") {
     group = "verification"
     description =
         "Inspect every built first-party plugin JAR through the production PluginJarContract and bind its embedded v3 classification to the tracked descriptor."
     dependsOn(firstPartyPluginProjects.map { "${it.path}:jar" })
-    inputs.files(firstPartyDescriptorFiles)
-    inputs.files(firstPartyJarFiles)
+    val repoRootDir = rootProject.projectDir
+    val descriptorJarPairs =
+        firstPartyPluginProjects
+            .sortedBy { it.name }
+            .map { plugin ->
+                plugin.file("src/main/resources/META-INF/turboism/plugin.json") to
+                    plugin.tasks.named<Jar>("jar").flatMap { it.archiveFile }
+            }
+    inputs.files(descriptorJarPairs.map { it.first })
+    inputs.files(descriptorJarPairs.map { it.second })
     inputs.file("settings.gradle.kts")
     configureRuntimeJavaExec(
         project,
@@ -133,28 +128,22 @@ tasks.register<JavaExec>("verifyFirstPartyPluginMetadata") {
     )
     VerificationStamps.apply(this)
     doFirst {
-        val pairs =
-            firstPartyPluginProjects
-                .sortedBy { it.name }
-                .flatMap { plugin ->
-                    val descriptor = plugin.file("src/main/resources/META-INF/turboism/plugin.json")
-                    if (!descriptor.isFile) {
-                        throw GradleException(
-                            "Tracked first-party descriptor missing: " +
-                                descriptor
-                                    .relativeTo(rootProject.projectDir)
-                                    .invariantSeparatorsPath
-                        )
-                    }
-                    val jar = plugin.tasks.named<Jar>("jar").get().archiveFile.get().asFile
-                    if (!jar.isFile) {
-                        throw GradleException(
-                            "Built first-party JAR missing: " +
-                                jar.relativeTo(rootProject.projectDir).invariantSeparatorsPath
-                        )
-                    }
-                    listOf(descriptor.absolutePath, jar.absolutePath)
-                }
+        val pairs = descriptorJarPairs.flatMap { (descriptor, jarProvider) ->
+            if (!descriptor.isFile) {
+                throw GradleException(
+                    "Tracked first-party descriptor missing: " +
+                        descriptor.relativeTo(repoRootDir).invariantSeparatorsPath
+                )
+            }
+            val jar = jarProvider.get().asFile
+            if (!jar.isFile) {
+                throw GradleException(
+                    "Built first-party JAR missing: " +
+                        jar.relativeTo(repoRootDir).invariantSeparatorsPath
+                )
+            }
+            listOf(descriptor.absolutePath, jar.absolutePath)
+        }
         setArgs(pairs)
     }
 }
@@ -162,63 +151,36 @@ tasks.register<JavaExec>("verifyFirstPartyPluginMetadata") {
 val releasePluginPaths =
     file("packaging/release-plugins.txt").readLines().map(String::trim).filter(String::isNotEmpty)
 val releasePluginProjects = releasePluginPaths.map { project(it) }
-val readmeVariants = listOf("README.md", "README_zh.md", "README_ja.md", "README_ko.md")
+val officialReadmeVariants = listOf("README.md", "README_zh.md", "README_ja.md", "README_ko.md")
 val releasePluginReadmeFiles =
-    files(releasePluginProjects.flatMap { plugin -> readmeVariants.map(plugin::file) })
+    files(releasePluginProjects.flatMap { plugin -> officialReadmeVariants.map(plugin::file) })
 
-val verifyFirstPartyPluginReadmes by tasks.registering {
-    group = "verification"
-    description =
-        "Verify every official plugin localized README is packaged byte-for-byte in its JAR."
-    dependsOn(releasePluginProjects.map { "${it.path}:jar" })
-    inputs.file("packaging/release-plugins.txt")
-    inputs.files(releasePluginReadmeFiles)
-    inputs.files(
-        provider {
-            releasePluginProjects.map { plugin ->
-                plugin.tasks.named<Jar>("jar").get().archiveFile.get().asFile
-            }
+val verifyFirstPartyPluginReadmes by
+    tasks.registering(TaskSupport.VerifyFirstPartyPluginReadmesTask::class) {
+        group = "verification"
+        description =
+            "Verify every official plugin localized README is packaged byte-for-byte in its JAR."
+        dependsOn(releasePluginProjects.map { "${it.path}:jar" })
+        sourceInputs.from(
+            file("packaging/release-plugins.txt"),
+            file("settings.gradle.kts"),
+            releasePluginReadmeFiles,
+        )
+        val jarProviders = releasePluginProjects.map { plugin ->
+            plugin to plugin.tasks.named<Jar>("jar").flatMap { it.archiveFile }
         }
-    )
-    inputs.file("settings.gradle.kts")
-    doLast {
-        val failures = mutableListOf<String>()
-        releasePluginProjects.forEach { plugin ->
-            val jar = plugin.tasks.named<Jar>("jar").get().archiveFile.get().asFile
-            if (!jar.isFile) {
-                failures += "${plugin.path}: built JAR is missing"
-                return@forEach
-            }
-            JarFile(jar).use { archive ->
-                readmeVariants.forEach { filename ->
-                    val source = plugin.file(filename)
-                    if (!source.isFile) {
-                        failures += "${plugin.path}: $filename is missing"
-                        return@forEach
-                    }
-                    val readmePath = "META-INF/turboism/readme/$filename"
-                    val entries =
-                        archive.entries().asSequence().filter { it.name == readmePath }.toList()
-                    if (entries.size != 1) {
-                        failures +=
-                            "${plugin.path}: expected exactly one $readmePath entry; found ${entries.size}"
-                        return@forEach
-                    }
-                    val packaged = archive.getInputStream(entries.single()).use { it.readBytes() }
-                    if (!packaged.contentEquals(source.readBytes())) {
-                        failures += "${plugin.path}: packaged $filename differs from source"
-                    }
+        pluginJars.from(jarProviders.map { it.second })
+        readmeVariants.set(officialReadmeVariants)
+        pluginSpecs.set(
+            provider {
+                jarProviders.map { (plugin, jarProvider) ->
+                    TaskSupport.PluginReadmeSpec(
+                        plugin.path,
+                        plugin.projectDir.absolutePath,
+                        jarProvider.get().asFile.absolutePath,
+                    )
                 }
             }
-        }
-        if (failures.isNotEmpty()) {
-            throw GradleException(
-                failures.joinToString(
-                    "\n",
-                    prefix = "Official plugin README verification failed:\n",
-                )
-            )
-        }
+        )
+        stampFile.set(VerificationStamps.stampFile(this))
     }
-    VerificationStamps.apply(this)
-}

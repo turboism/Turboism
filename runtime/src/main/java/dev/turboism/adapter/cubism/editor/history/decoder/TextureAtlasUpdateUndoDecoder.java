@@ -14,6 +14,8 @@ final class TextureAtlasUpdateUndoDecoder implements NativeHistoryDecoder {
 
     private static final String CLASS_ALIAS = "cubism.editor-history.semantic.atlas-update.class";
     private static final String MODEL_SOURCE_ALIAS = "cubism.editor-history.semantic.atlas-update.model-source";
+    private static final String TEXTURE_MANAGER_ALIAS = "cubism.editor-model.model-source.texture-manager";
+    private static final String TEXTURE_ATLASES_ALIAS = "cubism.editor-model.texture-manager.texture-atlases";
 
     void registerExactRoutes(final NativeHistoryDecoderRegistry.ExactRouteRegistrar registrar) {
         registrar.register(
@@ -28,7 +30,9 @@ final class TextureAtlasUpdateUndoDecoder implements NativeHistoryDecoder {
             final HistoryDecoderRuntime handles,
             final Object entry,
             final WriterFootprint.TargetCollector collector) {
-        if (!resolver.hasAlias(MODEL_SOURCE_ALIAS)) {
+        if (!resolver.hasAlias(MODEL_SOURCE_ALIAS)
+                || !resolver.hasAlias(TEXTURE_MANAGER_ALIAS)
+                || !resolver.hasAlias(TEXTURE_ATLASES_ALIAS)) {
             collector.abortScan();
             return;
         }
@@ -38,6 +42,20 @@ final class TextureAtlasUpdateUndoDecoder implements NativeHistoryDecoder {
             return;
         }
         collector.recordTarget(modelSource, WriterFootprint.TargetScope.TEXTURE_ATLAS);
+        final Object textureManager =
+                handles.structure().modelSourceTextureManager().invoke(modelSource);
+        if (textureManager == null) {
+            collector.abortScan();
+            return;
+        }
+        final Object textureAtlases =
+                handles.structure().textureManagerTextureAtlases().invoke(textureManager);
+        if (textureAtlases == null) {
+            collector.abortScan();
+            return;
+        }
+        collector.recordTarget(textureManager, WriterFootprint.TargetScope.DEFAULT);
+        collector.recordTarget(textureAtlases, WriterFootprint.TargetScope.DEFAULT);
     }
 
     boolean supports(final VerifiedMemberResolver resolver, final Object entry) {

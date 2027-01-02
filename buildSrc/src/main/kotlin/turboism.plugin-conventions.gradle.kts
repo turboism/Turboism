@@ -1,5 +1,8 @@
 import dev.turboism.gradle.TurboismPluginExtension
+import dev.turboism.gradle.internal.TaskSupport
+import org.gradle.api.file.ArchiveOperations
 import org.gradle.jvm.tasks.Jar
+import org.gradle.kotlin.dsl.support.serviceOf
 import org.gradle.language.jvm.tasks.ProcessResources
 
 plugins {
@@ -28,15 +31,10 @@ tasks.named<ProcessResources>("processResources") {
     }
 }
 
+val archiveOperations = project.serviceOf<ArchiveOperations>()
+
 tasks.named<Jar>("jar") {
-    from(
-        pluginShared.elements.map { locations ->
-            locations.map { location ->
-                val file = location.asFile
-                if (file.isDirectory) file else zipTree(file)
-            }
-        }
-    ) {
+    from(TaskSupport.expandPluginSharedElements(pluginShared.elements, archiveOperations)) {
         exclude("META-INF/MANIFEST.MF")
     }
 }

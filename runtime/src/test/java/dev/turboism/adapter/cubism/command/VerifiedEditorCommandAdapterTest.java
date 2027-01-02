@@ -4,14 +4,19 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.command.export.RuntimeModelExportHooks;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorCollectedAnimationExportOptions;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
+import dev.turboism.sdk.cubism.command.EditorEmbeddedModelExportOptions;
 import dev.turboism.sdk.cubism.command.EditorFileCommand;
 import dev.turboism.sdk.cubism.command.EditorOverwritePolicy;
+import dev.turboism.sdk.cubism.model.CubismMocExportSettings;
+import dev.turboism.sdk.cubism.model.CubismMocExportType;
+import dev.turboism.test.ui.SwingUiTest;
 import dev.turboism.ui.host.EdtDispatch;
 import java.io.File;
 import java.io.IOException;
@@ -34,6 +39,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+@SwingUiTest
 class VerifiedEditorCommandAdapterTest {
 
     @TempDir
@@ -288,6 +294,166 @@ class VerifiedEditorCommandAdapterTest {
         assertEquals(EditorFileCommand.EXPORT_COLLECTED_ANIMATION.id(), result.commandId());
         assertFalse(Files.exists(zipOut), "unsupported version must fail before creating output");
         assertFalse(CollectedProbeHost.activeLookupOnEdt.get(), "unsupported version must fail before host lookup");
+    }
+
+    @Test
+    void exportEmbeddedModelSdkSnapshotsAndExportsMocOnEdtAndWritesBundleOffEdt() throws Exception {
+        VerifiedEditorFileCommandOperationsTest.FakeHost fileHost =
+                new VerifiedEditorFileCommandOperationsTest.FakeHost();
+        VerifiedEditorCommandAdapter adapter = new VerifiedEditorCommandAdapter(
+                null, fileHost.fileModelResolver("5.3.05"), fileHost.fileResolver("5.3.05"));
+
+        Thread callerThread = Thread.currentThread();
+        assertFalse(SwingUtilities.isEventDispatchThread(), "test must invoke adapter from a non-EDT thread");
+
+        Path sdkDir = Files.createDirectory(tempDir.resolve("embedded-sdk-off-edt"));
+        Path mocOut = sdkDir.resolve("hero.moc3");
+        AtomicReference<Boolean> resolvePathOnEdt = new AtomicReference<>();
+        AtomicReference<Boolean> writeBundleOnEdt = new AtomicReference<>();
+        AtomicReference<Thread> writeBundleThread = new AtomicReference<>();
+        AtomicBoolean edtResponsiveDuringWrite = new AtomicBoolean();
+
+        RuntimeModelExportHooks.Hook previousHook = RuntimeModelExportHooks.active();
+        RuntimeModelExportHooks.Hook probeHook = new RuntimeModelExportHooks.Hook() {
+            @Override
+            public Path resolveTargetSavePath(final Path requestedPath) {
+                resolvePathOnEdt.set(SwingUtilities.isEventDispatchThread());
+                return requestedPath;
+            }
+
+            @Override
+            public Path exportRuntimeModel(
+                    final String documentId, final Path requestedMoc3Path, final byte[] moc3Payload)
+                    throws IOException {
+                writeBundleOnEdt.set(SwingUtilities.isEventDispatchThread());
+                writeBundleThread.set(Thread.currentThread());
+                try {
+                    SwingUtilities.invokeAndWait(() -> edtResponsiveDuringWrite.set(true));
+                } catch (Exception e) {
+                    throw new IOException("EDT was blocked during SDK bundle write", e);
+                }
+                Files.write(requestedMoc3Path, moc3Payload);
+                return requestedMoc3Path;
+            }
+        };
+        RuntimeModelExportHooks.set(probeHook);
+        try {
+            Map<String, long[]> baseline = EdtDispatch.labelSnapshot();
+            EditorCommandResult result = adapter.execute(new ResolvedEditorFileCommand(
+                    EditorFileCommand.EXPORT_EMBEDDED_MODEL, mocOut, EditorOverwritePolicy.REPLACE_EXISTING, true));
+
+            assertEquals(EditorCommandResult.Status.EXECUTED, result.status());
+            assertTrue(Files.isRegularFile(mocOut));
+            assertTrue(Files.isRegularFile(sdkDir.resolve("hero.model3.json")));
+            assertEquals(
+                    0L,
+                    dispatchedSince(baseline, "editor command EDT operation"),
+                    "adapter must not wrap EXPORT_EMBEDDED_MODEL in the global onEdt wrapper");
+            assertEquals(
+                    1L,
+                    dispatchedSince(
+                            baseline, VerifiedSnapshotCommandExecutor.EMBEDDED_MODEL_EXPORT_HOST_SNAPSHOT_LABEL),
+                    "host snapshot must be a dedicated EDT round trip from the calling thread");
+            assertEquals(
+                    1L,
+                    dispatchedSince(baseline, "Cubism official MOC export"),
+                    "official MOC export must be a dedicated EDT round trip from the calling thread");
+            assertEquals(Boolean.FALSE, resolvePathOnEdt.get(), "path resolution must run off the EDT");
+            assertEquals(Boolean.FALSE, writeBundleOnEdt.get(), "SDK bundle disk write must run off the EDT");
+            assertEquals(callerThread, writeBundleThread.get(), "off-EDT SDK bundle write runs on caller thread");
+            assertTrue(
+                    edtResponsiveDuringWrite.get(), "Swing EDT must remain responsive while SDK bundle write executes");
+        } finally {
+            RuntimeModelExportHooks.clear(probeHook);
+            RuntimeModelExportHooks.set(previousHook);
+        }
+    }
+
+    @Test
+    void exportEmbeddedModelNizimaSnapshotsAndExportsMocOnEdtAndPackagesZipsOffEdt() throws Exception {
+        VerifiedEditorFileCommandOperationsTest.FakeHost fileHost =
+                new VerifiedEditorFileCommandOperationsTest.FakeHost();
+        Path sourceCmo3 = tempDir.resolve("nizima_adapter_source.cmo3");
+        Files.write(sourceCmo3, "NIZIMA-CMO3-OFF-EDT-PAYLOAD".getBytes(StandardCharsets.UTF_8));
+        fileHost.modelingDoc.sourceFile = sourceCmo3.toFile();
+        fileHost.modelSource.exportImages = List.of(
+                new VerifiedEditorFileCommandOperationsTest.FakeHost.FakeImage(16, 8),
+                new VerifiedEditorFileCommandOperationsTest.FakeHost.FakeImage(8, 4));
+        VerifiedEditorCommandAdapter adapter = new VerifiedEditorCommandAdapter(
+                null, fileHost.fileModelResolver("5.3.05"), fileHost.fileResolver("5.3.05"));
+
+        assertFalse(SwingUtilities.isEventDispatchThread(), "test must invoke adapter from a non-EDT thread");
+
+        Path nizimaDir = Files.createDirectory(tempDir.resolve("embedded-nizima-off-edt"));
+        Path requestedMoc = nizimaDir.resolve("ignored.moc3");
+        CubismMocExportSettings nizimaSettings = new CubismMocExportSettings(
+                0f,
+                0f,
+                100f,
+                false,
+                false,
+                false,
+                false,
+                true,
+                true,
+                Optional.empty(),
+                true,
+                true,
+                true,
+                true,
+                false,
+                1,
+                false,
+                true,
+                true,
+                Optional.of(CubismMocExportType.NIZIMA),
+                "Adapter Hero",
+                2);
+
+        Map<String, long[]> baseline = EdtDispatch.labelSnapshot();
+        EditorCommandResult result = adapter.execute(new ResolvedEditorFileCommand(
+                EditorFileCommand.EXPORT_EMBEDDED_MODEL,
+                requestedMoc,
+                EditorOverwritePolicy.REPLACE_EXISTING,
+                true,
+                Optional.of(new EditorEmbeddedModelExportOptions(nizimaSettings))));
+
+        assertEquals(EditorCommandResult.Status.EXECUTED, result.status());
+        assertTrue(Files.isRegularFile(nizimaDir.resolve("export.zip")));
+        assertTrue(Files.isRegularFile(nizimaDir.resolve("preview.zip")));
+        assertTrue(Files.isRegularFile(nizimaDir.resolve("original.zip")));
+        assertEquals(
+                0L,
+                dispatchedSince(baseline, "editor command EDT operation"),
+                "adapter must not wrap EXPORT_EMBEDDED_MODEL in the global onEdt wrapper");
+        assertEquals(
+                1L,
+                dispatchedSince(baseline, VerifiedSnapshotCommandExecutor.EMBEDDED_MODEL_EXPORT_HOST_SNAPSHOT_LABEL),
+                "host snapshot must be a dedicated EDT round trip from the calling thread");
+        assertEquals(
+                1L,
+                dispatchedSince(baseline, "Cubism official MOC export"),
+                "official MOC export must be a dedicated EDT round trip from the calling thread");
+    }
+
+    @Test
+    void exportEmbeddedModelCalledDirectlyOnEdtCompletesWithoutDeadlock() throws Exception {
+        VerifiedEditorFileCommandOperationsTest.FakeHost fileHost =
+                new VerifiedEditorFileCommandOperationsTest.FakeHost();
+        VerifiedEditorCommandAdapter adapter = new VerifiedEditorCommandAdapter(
+                null, fileHost.fileModelResolver("5.3.05"), fileHost.fileResolver("5.3.05"));
+
+        Path sdkDir = Files.createDirectory(tempDir.resolve("embedded-sdk-edt-direct"));
+        Path mocOut = sdkDir.resolve("direct.moc3");
+        ResolvedEditorFileCommand command = new ResolvedEditorFileCommand(
+                EditorFileCommand.EXPORT_EMBEDDED_MODEL, mocOut, EditorOverwritePolicy.REPLACE_EXISTING, true);
+
+        AtomicReference<EditorCommandResult> resultRef = new AtomicReference<>();
+        SwingUtilities.invokeAndWait(() -> resultRef.set(adapter.execute(command)));
+
+        assertEquals(EditorCommandResult.Status.EXECUTED, resultRef.get().status());
+        assertTrue(Files.isRegularFile(mocOut));
+        assertTrue(Files.isRegularFile(sdkDir.resolve("direct.model3.json")));
     }
 
     private static long dispatchedSince(final Map<String, long[]> baseline, final String label) {

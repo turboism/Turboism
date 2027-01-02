@@ -1,5 +1,6 @@
 package dev.turboism.update;
 
+import dev.turboism.update.apply.FrameworkUpdateProcessGuard;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;

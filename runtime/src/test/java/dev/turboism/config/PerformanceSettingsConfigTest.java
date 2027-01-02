@@ -54,7 +54,9 @@ class PerformanceSettingsConfigTest {
             Field.RUNTIME_EXPORT_ACCELERATION,
             Field.MESH_EDIT_ACCELERATION,
             Field.MEMORY_LEAK_MITIGATION,
-            Field.PSD_PASS_THROUGH_BLEND);
+            Field.PSD_PASS_THROUGH_BLEND,
+            Field.INCREMENTAL_UPDATE,
+            Field.INCREMENTAL_UPDATE_AFFECTERS);
 
     @Test
     void nativeOptimizationsUseTheirReviewedDefaultsOnBothPlatforms() {
@@ -266,7 +268,9 @@ class PerformanceSettingsConfigTest {
         }
         assertEquals("false", loaded.value(Field.UNIFORM_LOCATION_CACHE).value());
         assertEquals("false", loaded.value(Field.WARP_POSITION_PROJECTION).value());
-        assertEquals("false", loaded.value(Field.INCREMENTAL_UPDATE).value());
+        assertEquals("false", loaded.value(Field.ASYNC_READBACK).value());
+        assertEquals("true", loaded.value(Field.INCREMENTAL_UPDATE).value());
+        assertEquals("true", loaded.value(Field.INCREMENTAL_UPDATE_AFFECTERS).value());
         assertEquals("true", loaded.value(Field.WARP_DEFORM_EDIT_ACCELERATION).value());
 
         var persisted = json.readTree(home.resolve("config.json").toFile());
@@ -484,5 +488,43 @@ class PerformanceSettingsConfigTest {
                         .read()
                         .path(PerformanceSettingsConfig.OPTIMIZATION_DEFAULTS_VERSION_FIELD)
                         .asInt());
+    }
+
+    @Test
+    void migratesVersion2ConfigPromotingIncrementalUpdateWhilePreservingOtherOptOuts() throws Exception {
+        var json = new com.fasterxml.jackson.databind.ObjectMapper();
+        var root = json.createObjectNode();
+        root.put("format", "turboism.runtime.config");
+        root.put("schemaVersion", 1);
+        root.put("optimizationDefaultsVersion", 2);
+        root.put("worktreeId", "turboism-runtime");
+        root.putArray("pluginDirs").add("plugins");
+        root.put("atlasLoading", true);
+        var launcher = root.putObject("launcher");
+        launcher.put("cubismJvm", "graalvm");
+        launcher.put("modelUpdateSkip", true);
+        launcher.put("mesaGlThread", false);
+        launcher.put("incrementalUpdate", false);
+        launcher.put("incrementalUpdateAffecters", false);
+        launcher.put("uniformLocationCache", false);
+        Files.writeString(
+                home.resolve("config.json"),
+                json.writerWithDefaultPrettyPrinter().writeValueAsString(root));
+
+        var loaded = PerformanceSettingsConfig.load(home, ignored -> {});
+        assertEquals("true", loaded.value(Field.INCREMENTAL_UPDATE).value());
+        assertEquals("true", loaded.value(Field.INCREMENTAL_UPDATE_AFFECTERS).value());
+        assertEquals("false", loaded.value(Field.MESA_GL_THREAD).value());
+        assertEquals("false", loaded.value(Field.UNIFORM_LOCATION_CACHE).value());
+
+        var persisted = json.readTree(home.resolve("config.json").toFile());
+        assertEquals(
+                PerformanceSettingsConfig.CURRENT_OPTIMIZATION_DEFAULTS_VERSION,
+                persisted
+                        .path(PerformanceSettingsConfig.OPTIMIZATION_DEFAULTS_VERSION_FIELD)
+                        .asInt());
+        assertTrue(persisted.path("launcher").path("incrementalUpdate").booleanValue());
+        assertTrue(persisted.path("launcher").path("incrementalUpdateAffecters").booleanValue());
+        assertFalse(persisted.path("launcher").path("mesaGlThread").booleanValue());
     }
 }

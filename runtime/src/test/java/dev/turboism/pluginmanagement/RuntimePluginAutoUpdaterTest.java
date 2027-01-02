@@ -100,24 +100,28 @@ final class RuntimePluginAutoUpdaterTest {
             updater.subscribePluginUpdates(ignored -> {});
             updater.startPluginAutoUpdater();
 
-            assertNotNull(fieldValue(updater, "eventBroker"));
-            assertNotNull(fieldValue(updater, "internalOwner"));
-            assertNotNull(fieldValue(updater, "automaticTimer"));
-            assertFalse(((List<?>) fieldValue(updater, "listenerBindings")).isEmpty());
+            final Object scheduleSupport = fieldValue(updater, "scheduleSupport");
+            final Object broadcaster = fieldValue(scheduleSupport, "broadcaster");
+            final Object periodicScheduler = fieldValue(scheduleSupport, "periodicScheduler");
+
+            assertNotNull(fieldValue(broadcaster, "eventBroker"));
+            assertNotNull(fieldValue(broadcaster, "internalOwner"));
+            assertNotNull(fieldValue(periodicScheduler, "activeTimer"));
+            assertFalse(((List<?>) fieldValue(broadcaster, "listenerBindings")).isEmpty());
 
             updater.close();
 
-            assertNull(fieldValue(updater, "eventBroker"), "eventBroker must be nulled out on close");
-            assertNull(fieldValue(updater, "internalOwner"), "internalOwner must be nulled out on close");
-            assertNull(fieldValue(updater, "automaticTimer"), "automaticTimer must be cleared on close");
-            assertTrue(((List<?>) fieldValue(updater, "listenerBindings")).isEmpty());
+            assertNull(fieldValue(broadcaster, "eventBroker"), "eventBroker must be nulled out on close");
+            assertNull(fieldValue(broadcaster, "internalOwner"), "internalOwner must be nulled out on close");
+            assertNull(fieldValue(periodicScheduler, "activeTimer"), "activeTimer must be cleared on close");
+            assertTrue(((List<?>) fieldValue(broadcaster, "listenerBindings")).isEmpty());
             assertTrue(((ExecutorService) fieldValue(updater, "executor")).isShutdown());
             assertTrue(((ExecutorService) fieldValue(updater, "downloadExecutor")).isShutdown());
 
             // Repeated close is idempotent.
             updater.close();
-            assertNull(fieldValue(updater, "eventBroker"));
-            assertNull(fieldValue(updater, "internalOwner"));
+            assertNull(fieldValue(broadcaster, "eventBroker"));
+            assertNull(fieldValue(broadcaster, "internalOwner"));
         } finally {
             updater.close();
             scheduler.shutdown();
@@ -142,21 +146,23 @@ final class RuntimePluginAutoUpdaterTest {
                 Duration.ofHours(6),
                 ignored -> {});
         try {
+            final Object scheduleSupport = fieldValue(updater, "scheduleSupport");
+            final Object broadcaster = fieldValue(scheduleSupport, "broadcaster");
             final Class<?> bindingType =
-                    Class.forName("dev.turboism.pluginmanagement.RuntimePluginAutoUpdater$ListenerBinding");
+                    Class.forName("dev.turboism.delivery.schedule.SnapshotEventBroadcaster$ListenerBinding");
             final Constructor<?> ctor = bindingType.getDeclaredConstructor(Consumer.class, Registration.class);
             ctor.setAccessible(true);
             final Consumer<RuntimePluginAutoUpdater.Snapshot> listener = ignored -> {};
             final Registration failingRegistration = () -> {
                 throw new IllegalStateException("injected registration close failure");
             };
-            ((List<Object>) fieldValue(updater, "listenerBindings"))
+            ((List<Object>) fieldValue(broadcaster, "listenerBindings"))
                     .add(ctor.newInstance(listener, failingRegistration));
 
             assertThrows(IllegalStateException.class, updater::close);
 
-            assertNull(fieldValue(updater, "eventBroker"));
-            assertNull(fieldValue(updater, "internalOwner"));
+            assertNull(fieldValue(broadcaster, "eventBroker"));
+            assertNull(fieldValue(broadcaster, "internalOwner"));
             assertTrue(
                     ((ExecutorService) fieldValue(updater, "executor")).isShutdown(),
                     "executor must shut down even when registration.close() throws");

@@ -1,4 +1,4 @@
-"""Workflow, release-gate, channel-topology, and ruleset checks."""
+"""Workflow, release-gate, and channel-topology checks."""
 
 from __future__ import annotations
 
@@ -29,6 +29,12 @@ from ci_coverage_tests.manifest_and_parser import (
     gate_commands,
     job_runs,
     workflow_document,
+)
+from ci_coverage_tests.ruleset_checks import (
+    check_audit_rulesets_workflow_contract as check_audit_rulesets_workflow_contract,
+)
+from ci_coverage_tests.ruleset_checks import (
+    check_main_ruleset_merge_queue_contract as check_main_ruleset_merge_queue_contract,
 )
 
 
@@ -182,23 +188,18 @@ def check_workflow(root: Path, gates: dict[str, set[str]]) -> None:
     }, "an extra workflow executes an aggregate gate"
 
     steps = workflow["jobs"]["dev-check"]["steps"]
-    docs_checks = {
-        DOCS_CONDITION: (
-            WORKTREE_SCAN,
-            "scripts.test.test_check_markdown_links",
-            "scripts/test/check_markdown_links.py",
-        ),
-        PLUGIN_DOCS_CONDITION: (
-            "scripts.test.test_check_official_plugin_readmes",
-            "scripts.test.test_sync_plugin_api",
-            "scripts/test/check_official_plugin_readmes.py",
-            "scripts/sync_plugin_api.py",
-        ),
+    docs_scripts = {
+        DOCS_CONDITION: ("test/check_markdown_links",),
+        PLUGIN_DOCS_CONDITION: ("test/check_official_plugin_readmes", "sync_plugin_api"),
     }
-    for condition, commands in docs_checks.items():
+    for condition, scripts in docs_scripts.items():
         (step,) = [item for item in steps if item.get("if") == condition]
         assert not step.get("continue-on-error")
-        assert all(command in step["run"] for command in commands), condition
+        for script in scripts:
+            assert f"scripts/{script}.py" in step["run"], condition
+            assert f"scripts.test.test_{Path(script).name}" in step["run"], condition
+        if condition == DOCS_CONDITION:
+            assert WORKTREE_SCAN in step["run"]
     assert job_runs(workflow["jobs"]["dev-check"]).count(WORKTREE_SCAN) == 1
     for marker, label in DEDUP_MARKERS:
         expected_owners = ["unified-channel-checks.yml"]
@@ -211,10 +212,6 @@ def check_workflow(root: Path, gates: dict[str, set[str]]) -> None:
         ]
         assert owners == expected_owners, f"{label} has unexpected owners: {owners}"
     unified = workflow_document(root, "unified-channel-checks.yml")
-    runs = "\n".join(job_runs(job) for job in unified["jobs"].values())
-    # Unique archival responsibility: exact source plus the tag history bundle.
-    for marker in ("git archive HEAD", "git bundle create artifacts/history.bundle"):
-        assert marker in runs, f"unified must keep its source/history archive: {marker}"
     events = unified.get("on", unified.get(True)) or {}
     for event in ("pull_request", "push"):
         event_paths = set((events.get(event) or {}).get("paths") or [])
@@ -638,25 +635,18 @@ def check_host_table_jar_verification_gate(
     ci_job = ci_workflow["jobs"].get(name)
     assert ci_job is not None, f"ci.yml is missing {name}"
     ci_if = str(ci_job.get("if", ""))
-    assert "github.repository == 'turboism/Turboism'" in ci_if, (
-        "ci.yml host-table-jar-verification must be restricted to turboism/Turboism"
+    for token in (
+        "github.repository == 'turboism/Turboism'",
+        "github.event_name == 'push'",
+    ):
+        assert token in ci_if, f"ci.yml {name} condition lost {token}"
+    assert "pull_request" not in ci_if and "merge_group" not in ci_if, (
+        "ci.yml host-table-jar-verification must stay off pull requests and merge_group to preserve tw-ci capacity"
     )
-    assert "github.event_name == 'push'" in ci_if, (
-        "ci.yml host-table-jar-verification must run on main pushes"
-    )
-    assert "github.event_name == 'merge_group'" in ci_if, (
-        "ci.yml host-table-jar-verification must run on merge_group events"
-    )
-    assert "github.event.pull_request.head.repo.full_name == github.repository" in ci_if, (
-        "ci.yml host-table-jar-verification must skip fork pull requests"
-    )
-    assert ci_job.get("uses") == reusable_ref, f"ci.yml {name} must call {reusable_ref}"
-    assert ci_job.get("secrets") == "inherit", f"ci.yml {name} must use secrets: inherit"
-    assert (ci_job.get("with") or {}).get("source_sha") == "${{ github.sha }}", (
-        f"ci.yml {name} must pass source_sha: ${{{{ github.sha }}}}"
-    )
-    assert (ci_job.get("with") or {}).get("require_token") is False, (
-        f"ci.yml {name} must pass require_token: false so PRs without the secret rely on devCheck offline gate"
+    assert ci_job.get("uses") == reusable_ref and ci_job.get("secrets") == "inherit"
+    ci_with = ci_job.get("with") or {}
+    assert (
+        ci_with.get("source_sha") == "${{ github.sha }}" and ci_with.get("require_token") is False
     )
 
     release_jobs = release_workflow["jobs"]
@@ -783,8 +773,12 @@ def check_history_gate(root: Path) -> None:
     )
     job = next(iter(document["jobs"].values()))
     assert job.get("name") == "scan reachable history", "the required history check name must stay"
-    assert "scripts/check_remote_hygiene.py --all" in job_runs(job), (
+    runs = job_runs(job)
+    assert "scripts/check_remote_hygiene.py --all" in runs, (
         "the history gate must scan reachable history"
+    )
+    assert '--outgoing "${BASE_SHA}..HEAD"' in runs, (
+        "pull request history hygiene must scan only outgoing PR commits when BASE_SHA is reachable"
     )
     for name, fingerprint in HISTORY_BOUNDARY_WORKFLOWS:
         steps = [

@@ -11,6 +11,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
+import dev.turboism.test.ui.SwingSync;
+import dev.turboism.test.ui.SwingUiTest;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Dialog;
@@ -53,6 +55,7 @@ import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
+@SwingUiTest
 class TextureAtlasLoadingOptimizationTest {
 
     @Test
@@ -562,6 +565,7 @@ class TextureAtlasLoadingOptimizationTest {
                             "scheduleMultiLayerSyntheticPreviews",
                             MethodType.methodType(void.class, Object.class));
 
+            final AtomicReference<JPanel> panelRef = new AtomicReference<>();
             EventQueue.invokeAndWait(() -> {
                 final JDialog dialog = new JDialog();
                 final JPanel panel = new JPanel() {
@@ -575,12 +579,20 @@ class TextureAtlasLoadingOptimizationTest {
                 dialog.setSize(120, 80);
                 dialog.setVisible(true);
                 dialogRef.set(dialog);
-                final MultiLayerPreviewState state = new MultiLayerPreviewState(
-                        colorType,
-                        panel,
-                        listRefreshCalls::incrementAndGet,
-                        List.of(src1, src2, src3, src4),
-                        List.of(layer1, layer2, layer3, layer4));
+                panelRef.set(panel);
+            });
+            SwingSync.awaitWindowActivated(dialogRef.get(), SwingSync.DEFAULT_TIMEOUT);
+            SwingSync.awaitShowing(panelRef.get(), SwingSync.DEFAULT_TIMEOUT);
+            SwingSync.flushEdt();
+
+            // Retains a strong reference because TextureAtlasPreviewImages stores the model in a WeakReference.
+            final MultiLayerPreviewState state = new MultiLayerPreviewState(
+                    colorType,
+                    panelRef.get(),
+                    listRefreshCalls::incrementAndGet,
+                    List.of(src1, src2, src3, src4),
+                    List.of(layer1, layer2, layer3, layer4));
+            EventQueue.invokeAndWait(() -> {
                 try {
                     TextureAtlasLoading.run(state, runBatch);
                 } catch (Throwable failure) {
@@ -589,7 +601,6 @@ class TextureAtlasLoadingOptimizationTest {
             });
 
             assertTrue(decodeStarted.await(5, TimeUnit.SECONDS), "First 3 workers should start");
-            final int repaintsBefore = repaintCalls.get();
             releaseBatchA.countDown();
             // Wait until all 3 workers have finished decoding and enqueued into pendingApplies.
             final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
@@ -603,7 +614,9 @@ class TextureAtlasLoadingOptimizationTest {
 
             // Give the remaining 2 of the 3 workers time to finish enqueueing into the same coalesced batch.
             final CountDownLatch waitBatchDrain = new CountDownLatch(1);
+            final AtomicInteger drainRepaintsRef = new AtomicInteger();
             EventQueue.invokeAndWait(() -> {
+                final int repaintsBeforeDrain = repaintCalls.get();
                 // Drain until all 3 released layers are applied.
                 final long drainDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
                 while (System.nanoTime() < drainDeadline) {
@@ -615,6 +628,7 @@ class TextureAtlasLoadingOptimizationTest {
                         if (layerClass.getMethod("getPreview").invoke(layer1) != null
                                 && layerClass.getMethod("getPreview").invoke(layer2) != null
                                 && layerClass.getMethod("getPreview").invoke(layer3) != null) {
+                            drainRepaintsRef.set(repaintCalls.get() - repaintsBeforeDrain);
                             waitBatchDrain.countDown();
                             break;
                         }
@@ -627,7 +641,7 @@ class TextureAtlasLoadingOptimizationTest {
             assertTrue(
                     edtPostCount.get() <= 3,
                     "Coalesced drain must post at most one invokeLater per wave: " + edtPostCount.get());
-            final int drainRepaints = repaintCalls.get() - repaintsBefore;
+            final int drainRepaints = drainRepaintsRef.get();
             assertTrue(
                     drainRepaints >= 1 && drainRepaints <= edtPostCount.get(),
                     "Repaints must be coalesced per drain batch (drainRepaints="
@@ -650,6 +664,7 @@ class TextureAtlasLoadingOptimizationTest {
                     layerClass.getMethod("getPreview").invoke(layer4),
                     "Undrained preview for closed window must be discarded");
             assertEquals(0, TextureAtlasPreviewImages.activeAsyncSessionCountForTest());
+            java.lang.ref.Reference.reachabilityFence(state);
         } finally {
             TextureAtlasPreviewImages.resetEdtPosterForTest();
             TextureAtlasPreviewImages.cancelActiveAsyncSession();

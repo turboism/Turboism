@@ -15,6 +15,7 @@ import dev.turboism.sdk.cubism.recentpreview.RecentPreviewContent;
 import dev.turboism.sdk.cubism.recentpreview.RecentPreviewRenderer;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.PanelView;
+import dev.turboism.test.ui.SwingUiTest;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.GraphicsEnvironment;
@@ -36,6 +37,7 @@ import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
+@SwingUiTest
 class VerifiedRecentPreviewPopupHostOperationsTest {
     private static final byte[] PNG = java.util.Base64.getDecoder()
             .decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
@@ -340,8 +342,7 @@ class VerifiedRecentPreviewPopupHostOperationsTest {
         final JMenuBar bar = new JMenuBar();
         bar.add(fileMenu);
         frame.setJMenuBar(bar);
-        final JMenu menu = recentMenu; // the verified chain resolves this menu peer
-        PanelHost.setRoot(RecentPreviewHostFixture.panelChain(menu));
+        PanelHost.setRoot(RecentPreviewHostFixture.panelChainWithFileMenu(fileMenu));
         ProjectHost.setRoot(projectChain(recent));
 
         final AtomicBoolean rendered = new AtomicBoolean(false);
@@ -355,28 +356,20 @@ class VerifiedRecentPreviewPopupHostOperationsTest {
         });
         SwingUtilities.invokeAndWait(() -> {});
 
-        final java.util.concurrent.CountDownLatch frameShowing = new java.util.concurrent.CountDownLatch(1);
-        final java.awt.event.HierarchyListener frameShowingListener = event -> {
-            if ((event.getChangeFlags() & java.awt.event.HierarchyEvent.SHOWING_CHANGED) != 0 && frame.isShowing()) {
-                frameShowing.countDown();
-            }
-        };
-        SwingUtilities.invokeAndWait(() -> {
-            frame.addHierarchyListener(frameShowingListener);
-            frame.setSize(600, 400);
-            frame.setLocation(40, 40);
-            frame.setVisible(true);
-            if (frame.isShowing()) {
-                frameShowing.countDown();
-            }
-        });
         try {
-            java.awt.Toolkit.getDefaultToolkit().sync();
-            assertTrue(
-                    frameShowing.await(5, java.util.concurrent.TimeUnit.SECONDS),
-                    "host frame must become showing before opening recent menu popup");
-            SwingUtilities.invokeAndWait(() -> recentMenu.getPopupMenu().show(frame, 20, 20));
-            java.awt.Toolkit.getDefaultToolkit().sync();
+            SwingUtilities.invokeAndWait(() -> {
+                frame.setSize(600, 400);
+                frame.setLocation(40, 40);
+                frame.setVisible(true);
+                frame.toFront();
+            });
+            dev.turboism.test.ui.SwingSync.awaitWindowActivated(frame, dev.turboism.test.ui.SwingSync.DEFAULT_TIMEOUT);
+            dev.turboism.test.ui.SwingSync.awaitShowing(fileMenu, dev.turboism.test.ui.SwingSync.DEFAULT_TIMEOUT);
+            SwingUtilities.invokeAndWait(() -> {
+                fileMenu.setPopupMenuVisible(true);
+                recentMenu.setPopupMenuVisible(true);
+            });
+            dev.turboism.test.ui.SwingSync.awaitShowing(item, dev.turboism.test.ui.SwingSync.DEFAULT_TIMEOUT);
             SwingUtilities.invokeAndWait(() -> {
                 assertTrue(item.isShowing(), "recent menu item must be showing before dispatching hover event");
                 for (var listener : item.getMouseListeners()) {
@@ -409,7 +402,7 @@ class VerifiedRecentPreviewPopupHostOperationsTest {
             registration.close();
             SwingUtilities.invokeAndWait(() -> {
                 recentMenu.getPopupMenu().setVisible(false);
-                frame.removeHierarchyListener(frameShowingListener);
+                fileMenu.setPopupMenuVisible(false);
                 frame.dispose();
             });
         }

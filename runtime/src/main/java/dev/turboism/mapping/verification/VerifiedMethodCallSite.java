@@ -37,6 +37,8 @@ public final class VerifiedMethodCallSite implements AutoCloseable {
     private final int parameterCount;
     private volatile Method method;
     private volatile MethodHandle methodHandle;
+    private volatile MethodHandle intDoubleVoidHandle;
+    private volatile MethodHandle doubleToDoubleHandle;
 
     VerifiedMethodCallSite(final StaticSelector selector, final Method method) {
         this(
@@ -359,6 +361,52 @@ public final class VerifiedMethodCallSite implements AutoCloseable {
         return invokeResolved(target, arguments);
     }
 
+    /**
+     * Invokes a verified {@code (int, double) -> void} instance method on a receiver without
+     * boxing primitive arguments or allocating an argument array.
+     *
+     * @param target receiver; must be non-null and an instance of the verified declaring class
+     * @param arg0 primitive {@code int} first argument
+     * @param arg1 primitive {@code double} second argument
+     * @throws VerifiedAccessException if the call site is static, closed, does not have signature
+     *     {@code (int, double) -> void}, the target is invalid, or the host method threw
+     */
+    public void invokeVoid(final Object target, final int arg0, final double arg1) {
+        requireInstanceTarget(target);
+        final MethodHandle handle = prepareIntDoubleVoidHandle(target);
+        try {
+            handle.invokeExact(target, arg0, arg1);
+        } catch (InvocationTargetException exception) {
+            throw handleInvocationTargetException(exception);
+        } catch (Throwable failure) {
+            dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
+            throw resolutionFailure(resolutionFailureMessage);
+        }
+    }
+
+    /**
+     * Invokes a verified {@code (double) -> double} instance method on a receiver without boxing
+     * the primitive argument or return value or allocating an argument array.
+     *
+     * @param target receiver; must be non-null and an instance of the verified declaring class
+     * @param arg0 primitive {@code double} argument
+     * @return primitive {@code double} return value from the host method
+     * @throws VerifiedAccessException if the call site is static, closed, does not have signature
+     *     {@code (double) -> double}, the target is invalid, or the host method threw
+     */
+    public double invokeDouble(final Object target, final double arg0) {
+        requireInstanceTarget(target);
+        final MethodHandle handle = prepareDoubleToDoubleHandle(target);
+        try {
+            return (double) handle.invokeExact(target, arg0);
+        } catch (InvocationTargetException exception) {
+            throw handleInvocationTargetException(exception);
+        } catch (Throwable failure) {
+            dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
+            throw resolutionFailure(resolutionFailureMessage);
+        }
+    }
+
     private void requireStatic() {
         if (!staticMethod) {
             throw resolutionFailure("Verified call site is not static.");
@@ -421,6 +469,8 @@ public final class VerifiedMethodCallSite implements AutoCloseable {
     public synchronized void close() {
         method = null;
         methodHandle = null;
+        intDoubleVoidHandle = null;
+        doubleToDoubleHandle = null;
     }
 
     private Object invokeResolved(final Object target, final Object[] arguments) {
@@ -487,7 +537,89 @@ public final class VerifiedMethodCallSite implements AutoCloseable {
         };
     }
 
+    private MethodHandle prepareIntDoubleVoidHandle(final Object target) {
+        final Method resolved = method;
+        if (resolved == null) {
+            throw resolutionFailure("Verified call site is closed.");
+        }
+        if (!resolved.getDeclaringClass().isInstance(target)) {
+            throw resolutionFailure(targetMismatchMessage);
+        }
+        MethodHandle handle = intDoubleVoidHandle;
+        if (handle != null) {
+            return handle;
+        }
+        synchronized (this) {
+            if (method == null) {
+                throw resolutionFailure("Verified call site is closed.");
+            }
+            handle = intDoubleVoidHandle;
+            if (handle == null) {
+                final Class<?>[] params = resolved.getParameterTypes();
+                if (params.length != ARITY_TWO
+                        || params[0] != int.class
+                        || params[1] != double.class
+                        || resolved.getReturnType() != void.class) {
+                    throw resolutionFailure(resolutionFailureMessage);
+                }
+                final MethodHandle guarded = createGuardedUnreflectedHandle(resolved, target);
+                handle = guarded.asType(MethodType.methodType(void.class, Object.class, int.class, double.class));
+                intDoubleVoidHandle = handle;
+            }
+            return handle;
+        }
+    }
+
+    private MethodHandle prepareDoubleToDoubleHandle(final Object target) {
+        final Method resolved = method;
+        if (resolved == null) {
+            throw resolutionFailure("Verified call site is closed.");
+        }
+        if (!resolved.getDeclaringClass().isInstance(target)) {
+            throw resolutionFailure(targetMismatchMessage);
+        }
+        MethodHandle handle = doubleToDoubleHandle;
+        if (handle != null) {
+            return handle;
+        }
+        synchronized (this) {
+            if (method == null) {
+                throw resolutionFailure("Verified call site is closed.");
+            }
+            handle = doubleToDoubleHandle;
+            if (handle == null) {
+                final Class<?>[] params = resolved.getParameterTypes();
+                if (params.length != ARITY_ONE
+                        || params[0] != double.class
+                        || resolved.getReturnType() != double.class) {
+                    throw resolutionFailure(resolutionFailureMessage);
+                }
+                final MethodHandle guarded = createGuardedUnreflectedHandle(resolved, target);
+                handle = guarded.asType(MethodType.methodType(double.class, Object.class, double.class));
+                doubleToDoubleHandle = handle;
+            }
+            return handle;
+        }
+    }
+
     private MethodHandle createInvocationHandle(final Method resolved, final Object target) {
+        final MethodHandle guarded = createGuardedUnreflectedHandle(resolved, target);
+        try {
+            if (parameterCount <= SPECIALIZED_MAX_ARITY) {
+                final int totalArgs = staticMethod ? parameterCount : parameterCount + 1;
+                return guarded.asType(MethodType.genericMethodType(totalArgs));
+            }
+            final MethodHandle spreader = guarded.asSpreader(Object[].class, parameterCount);
+            return spreader.asType(
+                    staticMethod
+                            ? MethodType.methodType(Object.class, Object[].class)
+                            : MethodType.methodType(Object.class, Object.class, Object[].class));
+        } catch (LinkageError | RuntimeException failure) {
+            throw resolutionFailure(resolutionFailureMessage);
+        }
+    }
+
+    private MethodHandle createGuardedUnreflectedHandle(final Method resolved, final Object target) {
         Method targetMethod = resolved;
         if (!resolved.canAccess(target)) {
             // Public methods on non-public owners and private/protected methods explicitly pinned with
@@ -515,20 +647,11 @@ public final class VerifiedMethodCallSite implements AutoCloseable {
             // Wrap host-body failures in InvocationTargetException before argument conversion.
             // Receiver and argument conversions stay outside the catch boundary, so conversion
             // failures remain distinguishable from host throwables.
-            final MethodHandle guarded = MethodHandles.catchException(
+            return MethodHandles.catchException(
                     unreflected,
                     Throwable.class,
                     HOST_FAILURE_WRAPPER.asType(
                             MethodType.methodType(unreflected.type().returnType(), Throwable.class)));
-            if (parameterCount <= SPECIALIZED_MAX_ARITY) {
-                final int totalArgs = staticMethod ? parameterCount : parameterCount + 1;
-                return guarded.asType(MethodType.genericMethodType(totalArgs));
-            }
-            final MethodHandle spreader = guarded.asSpreader(Object[].class, parameterCount);
-            return spreader.asType(
-                    staticMethod
-                            ? MethodType.methodType(Object.class, Object[].class)
-                            : MethodType.methodType(Object.class, Object.class, Object[].class));
         } catch (IllegalAccessException | LinkageError | RuntimeException failure) {
             throw resolutionFailure(resolutionFailureMessage);
         }
@@ -551,12 +674,7 @@ public final class VerifiedMethodCallSite implements AutoCloseable {
     }
 
     static Method freshDeclaredMethodCopy(final Method resolved) {
-        for (final Method candidate : HostHandleBinder.declaredMethods(resolved.getDeclaringClass())) {
-            if (candidate.equals(resolved) && candidate.getReturnType().equals(resolved.getReturnType())) {
-                return candidate;
-            }
-        }
-        return null;
+        return HostHandleBinder.freshDeclaredMethodCopy(resolved);
     }
 
     private VerifiedAccessException resolutionFailure(final String message) {

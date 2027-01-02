@@ -120,102 +120,120 @@ final class NativeParameterCsvPreflight {
         Objects.requireNonNull(model, "model");
         Objects.requireNonNull(parsed, "parsed");
 
-        final List<Parameter> existingParams = model.parameters().all();
-        final int existingNonRootGroups = countNonRootParameterGroups(model);
+        try (CubismModel.ReadScope ignored = openReadScope(model)) {
+            final List<Parameter> existingParams = model.parameters().all();
+            final int existingNonRootGroups = countNonRootParameterGroups(model);
 
-        final Map<String, Parameter> existingByGuid = new HashMap<>();
-        final Map<String, Parameter> existingById = new HashMap<>();
-        final Map<String, Integer> bindingCountByParamId = new HashMap<>();
-        int totalExistingBindings = 0;
-        int totalExistingBoundParams = 0;
+            final Map<String, Parameter> existingByGuid = new HashMap<>();
+            final Map<String, Parameter> existingById = new HashMap<>();
+            int totalExistingBindings = 0;
+            int totalExistingBoundParams = 0;
 
-        for (final Parameter parameter : existingParams) {
-            final String id = parameter.id().value();
-            existingById.put(id, parameter);
-            final String guid = safeGuid(parameter);
-            if (!guid.isEmpty()) {
-                existingByGuid.put(guid.toLowerCase(Locale.ROOT), parameter);
+            for (final Parameter parameter : existingParams) {
+                final String id = parameter.id().value();
+                existingById.put(id, parameter);
+                final String guid = safeGuid(parameter);
+                if (!guid.isEmpty()) {
+                    existingByGuid.put(guid.toLowerCase(Locale.ROOT), parameter);
+                }
+                if (replaceExisting) {
+                    final int bindings = safeBindingCount(parameter);
+                    if (bindings > 0) {
+                        totalExistingBindings += bindings;
+                        totalExistingBoundParams++;
+                    }
+                }
             }
-            final int bindings = safeBindingCount(parameter);
-            bindingCountByParamId.put(id, bindings);
-            if (bindings > 0) {
-                totalExistingBindings += bindings;
-                totalExistingBoundParams++;
-            }
-        }
 
-        int duplicateCsvConflicts = 0;
-        for (final ParsedParameterRow row : parsed.parameters()) {
-            if (row.duplicateId()) {
-                duplicateCsvConflicts++;
+            int duplicateCsvConflicts = 0;
+            for (final ParsedParameterRow row : parsed.parameters()) {
+                if (row.duplicateId()) {
+                    duplicateCsvConflicts++;
+                }
             }
-        }
-        for (final ParsedGroupRow row : parsed.groups()) {
-            if (row.duplicateId()) {
-                duplicateCsvConflicts++;
+            for (final ParsedGroupRow row : parsed.groups()) {
+                if (row.duplicateId()) {
+                    duplicateCsvConflicts++;
+                }
             }
-        }
 
-        if (replaceExisting) {
+            if (replaceExisting) {
+                return new ImportImpactSummary(
+                        existingParams.size(),
+                        existingNonRootGroups,
+                        parsed.parameters().size(),
+                        parsed.groups().size(),
+                        parsed.parameters().size(),
+                        0,
+                        existingParams.size(),
+                        existingNonRootGroups,
+                        duplicateCsvConflicts,
+                        totalExistingBindings,
+                        totalExistingBoundParams);
+            }
+
+            int added = 0;
+            int updated = 0;
+            int conflicts = duplicateCsvConflicts;
+            int affectedBindings = 0;
+            int affectedBoundParams = 0;
+            final Set<String> countedBoundParamIds = new HashSet<>();
+            final Map<String, Integer> bindingCountByParamId = new HashMap<>();
+
+            for (final ParsedParameterRow row : parsed.parameters()) {
+                final Parameter matchedByGuid = row.guid().isEmpty()
+                        ? null
+                        : existingByGuid.get(row.guid().toLowerCase(Locale.ROOT));
+                if (matchedByGuid != null) {
+                    updated++;
+                    final String matchedId = matchedByGuid.id().value();
+                    if (!matchedId.equals(row.id()) && existingById.containsKey(row.id())) {
+                        conflicts++;
+                    }
+                    final int bindings = bindingCountByParamId.computeIfAbsent(
+                            matchedId, ignoredId -> safeBindingCount(matchedByGuid));
+                    if (bindings > 0 && countedBoundParamIds.add(matchedId)) {
+                        affectedBindings += bindings;
+                        affectedBoundParams++;
+                    }
+                } else {
+                    final Parameter conflictingById = existingById.get(row.id());
+                    if (conflictingById != null) {
+                        conflicts++;
+                        final int bindings = bindingCountByParamId.computeIfAbsent(
+                                row.id(), ignoredId -> safeBindingCount(conflictingById));
+                        if (bindings > 0 && countedBoundParamIds.add(row.id())) {
+                            affectedBindings += bindings;
+                            affectedBoundParams++;
+                        }
+                    } else {
+                        added++;
+                    }
+                }
+            }
+
             return new ImportImpactSummary(
                     existingParams.size(),
                     existingNonRootGroups,
                     parsed.parameters().size(),
                     parsed.groups().size(),
-                    parsed.parameters().size(),
+                    added,
+                    updated,
                     0,
-                    existingParams.size(),
-                    existingNonRootGroups,
-                    duplicateCsvConflicts,
-                    totalExistingBindings,
-                    totalExistingBoundParams);
+                    0,
+                    conflicts,
+                    affectedBindings,
+                    affectedBoundParams);
         }
+    }
 
-        int added = 0;
-        int updated = 0;
-        int conflicts = duplicateCsvConflicts;
-        int affectedBindings = 0;
-        int affectedBoundParams = 0;
-        final Set<String> countedBoundParamIds = new HashSet<>();
-
-        for (final ParsedParameterRow row : parsed.parameters()) {
-            final Parameter matchedByGuid =
-                    row.guid().isEmpty() ? null : existingByGuid.get(row.guid().toLowerCase(Locale.ROOT));
-            if (matchedByGuid != null) {
-                updated++;
-                final String matchedId = matchedByGuid.id().value();
-                if (!matchedId.equals(row.id()) && existingById.containsKey(row.id())) {
-                    conflicts++;
-                }
-                final int bindings = bindingCountByParamId.getOrDefault(matchedId, 0);
-                if (bindings > 0 && countedBoundParamIds.add(matchedId)) {
-                    affectedBindings += bindings;
-                    affectedBoundParams++;
-                }
-            } else if (existingById.containsKey(row.id())) {
-                conflicts++;
-                final int bindings = bindingCountByParamId.getOrDefault(row.id(), 0);
-                if (bindings > 0 && countedBoundParamIds.add(row.id())) {
-                    affectedBindings += bindings;
-                    affectedBoundParams++;
-                }
-            } else {
-                added++;
-            }
+    private static CubismModel.ReadScope openReadScope(final CubismModel model) {
+        try {
+            final CubismModel.ReadScope scope = model.openReadScope();
+            return scope != null ? scope : CubismModel.ReadScope.NOOP;
+        } catch (UnsupportedOperationException | IllegalStateException unavailable) {
+            return CubismModel.ReadScope.NOOP;
         }
-
-        return new ImportImpactSummary(
-                existingParams.size(),
-                existingNonRootGroups,
-                parsed.parameters().size(),
-                parsed.groups().size(),
-                added,
-                updated,
-                0,
-                0,
-                conflicts,
-                affectedBindings,
-                affectedBoundParams);
     }
 
     static int countNonRootParameterGroups(final CubismModel model) {

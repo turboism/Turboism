@@ -55,6 +55,7 @@ public final class ModelInstanceCoalesceBridge implements AutoCloseable {
     public static final String STATS_PROPERTY = "turboism.model-instance-coalesce.stats";
 
     private static volatile boolean configuredDefault = true;
+    private static volatile boolean preferenceEnabled = resolveEnabledByPreference();
 
     /** Installed bridge whose thread-local tokens explicit writers may invalidate. */
     private static final java.util.concurrent.atomic.AtomicReference<ModelInstanceCoalesceBridge> ACTIVE =
@@ -104,6 +105,18 @@ public final class ModelInstanceCoalesceBridge implements AutoCloseable {
      */
     public static void setConfiguredDefault(final boolean enabled) {
         configuredDefault = enabled;
+        refreshPreference();
+    }
+
+    /**
+     * Re-evaluates persisted preference and JVM overrides into the cached hot-path flag.
+     *
+     * @return {@code true} when model-instance coalescing is enabled
+     */
+    public static boolean refreshPreference() {
+        final boolean enabled = resolveEnabledByPreference();
+        preferenceEnabled = enabled;
+        return enabled;
     }
 
     /**
@@ -112,6 +125,10 @@ public final class ModelInstanceCoalesceBridge implements AutoCloseable {
      * @return {@code true} if enabled by preference succeeds
      */
     public static boolean enabledByPreference() {
+        return preferenceEnabled;
+    }
+
+    private static boolean resolveEnabledByPreference() {
         try {
             final String explicit = System.getProperty(ENABLE_PROPERTY);
             return explicit == null ? configuredDefault : Boolean.parseBoolean(explicit);
@@ -123,6 +140,7 @@ public final class ModelInstanceCoalesceBridge implements AutoCloseable {
     /** Occupies every callback slot; refuses to replace another installation. */
     public synchronized void install() {
         if (active.get()) throw new IllegalStateException("model-instance coalescing already installed");
+        refreshPreference();
         final Properties properties = HostSlotRegistry.backingProperties();
         synchronized (properties) {
             for (final String key : propertyKeys()) {
@@ -274,6 +292,7 @@ public final class ModelInstanceCoalesceBridge implements AutoCloseable {
 
     /** Resets every thread-visible token; intended for the close path and tests. */
     void reset() {
+        refreshPreference();
         states.remove();
         updates.reset();
         skipped.reset();

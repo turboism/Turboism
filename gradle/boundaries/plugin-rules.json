@@ -752,6 +752,16 @@
         "message": "viewportsolobar.ui must not import plugin entrypoint"
       } ]
     },
+    ":plugins:viewport-temp-snapshot-bar": {
+      "rootPackage": "dev.turboism.plugin.viewporttempsnapshotbar",
+      "allowedRootFiles": [ "ViewportTempSnapshotBarPlugin.java" ],
+      "classifiedSubPackages": [ "ui" ],
+      "rules": [ {
+        "sourcePrefix": "ui/",
+        "forbiddenPrefixes": [ "ViewportTempSnapshotBarPlugin" ],
+        "message": "viewporttempsnapshotbar.ui must not import plugin entrypoint"
+      } ]
+    },
     ":plugins:parameter-lock": {
       "rootPackage": "dev.turboism.plugin.parameterlock",
       "allowedRootFiles": [ "ParameterLockPlugin.java" ],

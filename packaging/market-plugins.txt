@@ -39,6 +39,7 @@
 :plugins:texture-atlas-stats
 :plugins:turbo-mesh
 :plugins:ui-theme
+:plugins:viewport-temp-snapshot-bar
 :plugins:warp-deformer-alt-symmetry
 :plugins:warp-row-column-deform
 :plugins:webdav-backup

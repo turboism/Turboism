@@ -3,6 +3,7 @@
   "schemaVersion": 1,
   "supportedSince": "5.0.00",
   "classes": {
+    "model": "@cubism.doc.model.CModel",
     "artMesh": "@cubism.doc.model.drawable.artMesh.CArtMesh",
     "artMeshSource": "@cubism.doc.model.drawable.artMesh.CArtMeshSource",
     "drawableSource": "@cubism.doc.model.drawable.ACDrawableSource",
@@ -267,6 +268,12 @@
       "owner": "@class:controllableSource",
       "member": "getHandler",
       "descriptor": "()Lcom/live2d/cubism/doc/model/ACParameterControllableHandler;",
+      "kind": "virtual"
+    },
+    "controllableSourceGetAllParentDeformers": {
+      "owner": "@class:controllableSource",
+      "member": "getAllParentDeformers",
+      "descriptor": "()Ljava/lang/Iterable;",
       "kind": "virtual"
     },
     "warpDeformerGetSource": {

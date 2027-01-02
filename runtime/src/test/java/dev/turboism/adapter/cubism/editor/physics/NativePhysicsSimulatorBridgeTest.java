@@ -2153,4 +2153,77 @@ class NativePhysicsSimulatorBridgeTest {
             return cw.toByteArray();
         }
     }
+
+    @Test
+    void cachedMethodHandleFieldAccessReadsWritesAndFailsClosedOnMissingFields() {
+        final FieldAccessChild child = new FieldAccessChild();
+
+        // Static field reads (public, private, superclass).
+        assertEquals(
+                "public-static", NativePhysicsSimulatorBridge.getStaticField(FieldAccessChild.class, "PUBLIC_STATIC"));
+        assertEquals(
+                "private-static",
+                NativePhysicsSimulatorBridge.getStaticField(FieldAccessChild.class, "PRIVATE_STATIC"));
+        assertEquals(
+                "parent-static", NativePhysicsSimulatorBridge.getStaticField(FieldAccessChild.class, "PARENT_STATIC"));
+        // Warm repeat reads hit cached MethodHandles.
+        assertEquals(
+                "public-static", NativePhysicsSimulatorBridge.getStaticField(FieldAccessChild.class, "PUBLIC_STATIC"));
+
+        // Static field fail-closed cases: missing field, instance field, null owner, null name.
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> NativePhysicsSimulatorBridge.getStaticField(FieldAccessChild.class, "NO_SUCH_FIELD"));
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> NativePhysicsSimulatorBridge.getStaticField(FieldAccessChild.class, "childValue"));
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> NativePhysicsSimulatorBridge.getStaticField(null, "PUBLIC_STATIC"));
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> NativePhysicsSimulatorBridge.getStaticField(FieldAccessChild.class, null));
+
+        // Instance field reads (declared private, superclass private, primitive, static via instance).
+        assertEquals("initial-child", NativePhysicsSimulatorBridge.getField(child, "childValue"));
+        assertEquals("initial-parent", NativePhysicsSimulatorBridge.getField(child, "parentValue"));
+        assertEquals(7, NativePhysicsSimulatorBridge.getField(child, "previewMode"));
+        assertEquals("private-static", NativePhysicsSimulatorBridge.getField(child, "PRIVATE_STATIC"));
+
+        // Instance field read fail-closed cases.
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> NativePhysicsSimulatorBridge.getField(child, "missingField"));
+        assertThrows(
+                UnsupportedOperationException.class, () -> NativePhysicsSimulatorBridge.getField(null, "childValue"));
+        assertThrows(UnsupportedOperationException.class, () -> NativePhysicsSimulatorBridge.getField(child, null));
+
+        // Instance field writes (declared private, superclass private, primitive unboxing).
+        assertTrue(NativePhysicsSimulatorBridge.setField(child, "childValue", "updated-child"));
+        assertEquals("updated-child", NativePhysicsSimulatorBridge.getField(child, "childValue"));
+        assertTrue(NativePhysicsSimulatorBridge.setField(child, "parentValue", "updated-parent"));
+        assertEquals("updated-parent", NativePhysicsSimulatorBridge.getField(child, "parentValue"));
+        assertTrue(NativePhysicsSimulatorBridge.setField(child, "previewMode", Integer.valueOf(3)));
+        assertEquals(3, NativePhysicsSimulatorBridge.getField(child, "previewMode"));
+
+        // Instance field write fail-closed cases: missing field or null returns false; incompatible type throws.
+        assertFalse(NativePhysicsSimulatorBridge.setField(child, "missingField", "x"));
+        assertFalse(NativePhysicsSimulatorBridge.setField(null, "childValue", "x"));
+        assertFalse(NativePhysicsSimulatorBridge.setField(child, null, "x"));
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> NativePhysicsSimulatorBridge.setField(child, "previewMode", "not-an-int"));
+    }
+
+    private static class FieldAccessParent {
+        private static final String PARENT_STATIC = "parent-static";
+        private String parentValue = "initial-parent";
+    }
+
+    private static final class FieldAccessChild extends FieldAccessParent {
+        public static final String PUBLIC_STATIC = "public-static";
+        private static final String PRIVATE_STATIC = "private-static";
+        private String childValue = "initial-child";
+        private int previewMode = 7;
+    }
 }

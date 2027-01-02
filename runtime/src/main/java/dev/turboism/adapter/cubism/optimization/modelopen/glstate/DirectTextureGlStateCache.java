@@ -41,14 +41,23 @@ public final class DirectTextureGlStateCache {
     }
 
     /**
-     * Returns whether deferred texture GL error checking is enabled by system property (default
-     * {@code true}).
+     * Re-evaluates {@link OptimizationProperties#DEFERRED_GL_ERROR_ENABLE_PROPERTY} into the cached
+     * hot-path flag read during texture uploads.
+     *
+     * @return updated deferred GL error check activation state
+     */
+    public static boolean refreshDeferredGlErrorCheckEnabled() {
+        return OptimizationProperties.refreshDeferredGlErrorCheckEnabled();
+    }
+
+    /**
+     * Returns whether deferred texture GL error checking is enabled (default {@code true}), reading
+     * the cached volatile flag without querying {@link System#getProperty(String)}.
      *
      * @return {@code true} when deferred texture GL error checking is enabled
      */
     public static boolean isDeferredGlErrorCheckEnabled() {
-        final String explicit = System.getProperty(OptimizationProperties.DEFERRED_GL_ERROR_ENABLE_PROPERTY);
-        return explicit == null || Boolean.parseBoolean(explicit);
+        return OptimizationProperties.isDeferredGlErrorCheckEnabledCached();
     }
 
     /**
