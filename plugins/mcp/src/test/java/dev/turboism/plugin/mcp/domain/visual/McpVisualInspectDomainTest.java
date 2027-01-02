@@ -2123,6 +2123,23 @@ final class McpVisualInspectDomainTest {
                         Optional.empty(),
                         Optional.of(new TextureAtlasId(atlasId))));
             }
+            case "textureInputs" -> {
+                final Map<ArtMeshId, Optional<ArtMeshTextureInput>> result = new LinkedHashMap<>();
+                for (final Object target : (Collection<?>) a[0]) {
+                    final ArtMeshId id = (ArtMeshId) target;
+                    final String atlasId = "atlas-" + id.value();
+                    result.putIfAbsent(
+                            id,
+                            Optional.of(new ArtMeshTextureInput(
+                                    id,
+                                    new ModelId("model-pose-filter"),
+                                    1L,
+                                    ArtMeshTextureInput.Kind.TEXTURE_ATLAS_REGION,
+                                    Optional.empty(),
+                                    Optional.of(new TextureAtlasId(atlasId)))));
+                }
+                yield result;
+            }
             default -> throw new UnsupportedOperationException(m);
         });
 
@@ -2339,6 +2356,24 @@ final class McpVisualInspectDomainTest {
                             ArtMeshTextureInput.Kind.TEXTURE_ATLAS_REGION,
                             Optional.empty(),
                             Optional.of(new TextureAtlasId(atlasId))));
+                }
+                case "textureInputs" -> {
+                    final Map<ArtMeshId, Optional<ArtMeshTextureInput>> result = new LinkedHashMap<>();
+                    for (final Object target : (Collection<?>) a[0]) {
+                        final ArtMeshId id = (ArtMeshId) target;
+                        final Optional<ArtMeshTextureInput> entry = !enableTextureInput || atlases.isEmpty()
+                                ? Optional.empty()
+                                : Optional.of(new ArtMeshTextureInput(
+                                        id,
+                                        new ModelId("model"),
+                                        1L,
+                                        ArtMeshTextureInput.Kind.TEXTURE_ATLAS_REGION,
+                                        Optional.empty(),
+                                        Optional.of(
+                                                new TextureAtlasId(atlasByMesh.getOrDefault(id.value(), "atlas-0")))));
+                        result.putIfAbsent(id, entry);
+                    }
+                    yield result;
                 }
                 default -> throw new AssertionError("Unexpected ModelTextures call: " + m);
             });

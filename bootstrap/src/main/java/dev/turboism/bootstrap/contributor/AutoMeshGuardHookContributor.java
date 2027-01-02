@@ -15,7 +15,9 @@ import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.kernel.KernelRuntime;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Declarative contributor for the verified Auto Mesh funnel guard and container attach hooks.
@@ -35,6 +37,8 @@ public final class AutoMeshGuardHookContributor implements HookContributor {
     private static final String HOOK_ID = "TURBOISM_AUTOMESH_GUARD_HOOK";
     private static final String LOG_COMPONENT = "automesh";
 
+    private final AtomicReference<InstalledState> activeState = new AtomicReference<>();
+
     @Override
     public String id() {
         return HOOK_ID;
@@ -42,7 +46,12 @@ public final class AutoMeshGuardHookContributor implements HookContributor {
 
     @Override
     public Phase phase() {
-        return Phase.RUNTIME_STARTED;
+        return Phase.HOST_RESOLVED;
+    }
+
+    @Override
+    public boolean hasPrecaptureTargets() {
+        return false;
     }
 
     @Override
@@ -82,7 +91,6 @@ public final class AutoMeshGuardHookContributor implements HookContributor {
 
     @Override
     public AutoCloseable install(final HookEnvironment environment) throws Exception {
-        final KernelRuntime runtime = environment.runtime().orElseThrow();
         final var host = environment.host().orElseThrow();
         final AutoMeshHostProfile profile = environment
                 .hostProfile(
@@ -90,23 +98,53 @@ public final class AutoMeshGuardHookContributor implements HookContributor {
                         AutoMeshHostProfile::forArtifact,
                         AutoMeshHostProfile::forReviewedVersion)
                 .orElseThrow(() -> new IllegalStateException("Unsupported auto mesh guard host artifact"));
-        final AutoMeshSelectorHost selectorHost = selectorHostOf(runtime);
+        final AtomicReference<KernelRuntime> boundRuntime = new AtomicReference<>();
         final VerifiedAutoMeshHookInstaller installer = new VerifiedAutoMeshHookInstaller(
                 environment.instrumentation(),
                 profile,
-                bridgeHandlerOf(runtime, selectorHost),
-                message -> runtime.warn(LOG_COMPONENT, message),
-                host.classLoader());
+                message -> {
+                    final KernelRuntime runtime = boundRuntime.get();
+                    if (runtime != null) {
+                        runtime.warn(LOG_COMPONENT, message);
+                    } else {
+                        RuntimeDiagnostics.warn(LOG_COMPONENT, message);
+                    }
+                },
+                host.classLoader(),
+                environment.loadedClasses());
         try {
             installer.install();
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            selectorHost.close();
             installer.close();
             throw failure;
         }
+        final InstalledState state = new InstalledState(installer, boundRuntime);
+        activeState.set(state);
+        return () -> {
+            activeState.compareAndSet(state, null);
+            state.close();
+        };
+    }
+
+    @Override
+    public void bind(final HookEnvironment environment) {
+        final InstalledState state = activeState.get();
+        if (state == null) {
+            return;
+        }
+        final KernelRuntime runtime = environment.runtime().orElseThrow();
+        final AutoMeshSelectorHost selectorHost = selectorHostOf(runtime);
+        state.boundRuntime.set(runtime);
+        try {
+            state.installer.bind(bridgeHandlerOf(runtime, selectorHost));
+            state.attachSelectorHost(selectorHost);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            selectorHost.close();
+            throw failure;
+        }
         runtime.info("bootstrap", id() + " installation=COMPLETE");
-        return new CombinedCloseable(installer, selectorHost);
     }
 
     /**
@@ -195,14 +233,40 @@ public final class AutoMeshGuardHookContributor implements HookContributor {
     }
 
     /** Closes the installer first, so the host bytes are restored before the row owner disappears. */
-    private record CombinedCloseable(AutoCloseable installer, AutoCloseable selectorHost) implements AutoCloseable {
+    private static final class InstalledState implements AutoCloseable {
+        private final VerifiedAutoMeshHookInstaller installer;
+        private final AtomicReference<KernelRuntime> boundRuntime;
+        private AutoMeshSelectorHost selectorHost;
+        private boolean closed;
+
+        private InstalledState(
+                final VerifiedAutoMeshHookInstaller installer, final AtomicReference<KernelRuntime> boundRuntime) {
+            this.installer = installer;
+            this.boundRuntime = boundRuntime;
+        }
+
+        private synchronized void attachSelectorHost(final AutoMeshSelectorHost host) {
+            if (closed) {
+                host.close();
+                return;
+            }
+            this.selectorHost = host;
+        }
 
         @Override
-        public void close() throws Exception {
+        public synchronized void close() {
+            if (closed) {
+                return;
+            }
+            closed = true;
             try {
                 installer.close();
             } finally {
-                selectorHost.close();
+                boundRuntime.set(null);
+                if (selectorHost != null) {
+                    selectorHost.close();
+                    selectorHost = null;
+                }
             }
         }
     }

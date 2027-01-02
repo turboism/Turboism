@@ -465,16 +465,16 @@ class PsdWatchHubTest {
             final Path live = allocation.validatedPath();
             final Path target = Path.of(allocation.fileName());
 
-            // Missing file does not crash or publish.
+            // Missing file does not crash or publish (triggers bounded transient-I/O retry poll).
             Files.delete(live);
             watchService.resetTimedPollLatch();
             watchService.emit(key, event(StandardWatchEventKinds.ENTRY_MODIFY, target));
             watchService.awaitTimedPoll();
             clock.addAndGet(QUIET_NANOS);
-            watchService.resetTakeLatch();
+            watchService.resetTimedPollLatch();
             watchService.expirePollTimeout();
             awaitLatch(missingChecked);
-            watchService.awaitTake();
+            watchService.awaitTimedPoll();
             assertEquals(List.of(), published);
 
             // Recreate file; first publish attempt fails -> leaves state unconfirmed.

@@ -32,7 +32,8 @@ public final class AgentAvailability {
     /** Cross-package type {@code Detection}. */
     public record Detection(Path executable, boolean available, String version, String reason) {}
 
-    private record Check(long checkedAt, boolean available, String version, String reason) {}
+    private record Check(
+            long checkedAt, boolean available, String version, String reason, List<String> resolvedArguments) {}
 
     /** Detection reported for a profile whose executable candidates are all unusable. */
     public static final Detection NOT_INSTALLED = new Detection(null, false, "", "executable-not-found");
@@ -89,6 +90,24 @@ public final class AgentAvailability {
     public static String version(final Path executable) {
         final Check check = CACHE.get(executable);
         return check == null ? "" : check.version();
+    }
+
+    /**
+     * Returns the working ACP launch arguments discovered for {@code executable}, falling back to
+     * {@link AgentProfile#argumentsFor(Path)} when no fallback probe result is cached.
+     *
+     * @param profile the agent profile
+     * @param executable the resolved agent executable
+     * @return immutable list of ACP launch arguments
+     */
+    public static List<String> resolvedArguments(final AgentProfile profile, final Path executable) {
+        Objects.requireNonNull(profile, "profile");
+        Objects.requireNonNull(executable, "executable");
+        final Check check = CACHE.get(executable);
+        if (check != null && check.available() && check.resolvedArguments() != null) {
+            return check.resolvedArguments();
+        }
+        return profile.argumentsFor(executable);
     }
 
     private static Check checked(final AgentProfile profile, final Path executable) {
@@ -235,13 +254,24 @@ public final class AgentAvailability {
     }
 
     private static Check result(final boolean available, final String version, final String reason) {
-        return new Check(System.nanoTime(), available, version, reason);
+        return new Check(System.nanoTime(), available, version, reason, null);
+    }
+
+    private static Check result(
+            final boolean available, final String version, final String reason, final List<String> resolvedArguments) {
+        return new Check(
+                System.nanoTime(),
+                available,
+                version,
+                reason,
+                resolvedArguments == null ? null : List.copyOf(resolvedArguments));
     }
 
     private static Check check(final AgentProfile profile, final Path executable) {
+        final Map<String, String> environment = profile.resolveEnvironment(System.getenv(), Map.of());
         String version = "";
         try {
-            final var match = VERSION.matcher(probe(List.of(executable.toString(), "--version")));
+            final var match = VERSION.matcher(probe(List.of(executable.toString(), "--version"), environment));
             if (match.find()) version = match.group();
         } catch (InterruptedException failure) {
             Thread.currentThread().interrupt();
@@ -251,23 +281,27 @@ public final class AgentAvailability {
         }
         final AgentProtocol protocol = AgentProtocol.forExecutable(profile, executable);
         if (protocol == AgentProtocol.ACP) {
-            try (AcpClient ignored = AcpClient.start(
-                    new AgentLaunchSpec(command(profile, executable), Path.of(System.getProperty("user.home"))),
-                    new AcpListener() {})) {
-                return result(true, version, "available");
-            } catch (IOException | AcpException | RuntimeException failure) {
-                return result(
-                        false,
-                        version,
-                        "initialize-failed-" + failure.getClass().getSimpleName());
+            String lastFailure = "initialize-failed";
+            for (List<String> candidateArgs : profile.argumentCandidatesFor(executable)) {
+                try (AcpClient ignored = AcpClient.start(
+                        new AgentLaunchSpec(
+                                command(executable, candidateArgs),
+                                Path.of(System.getProperty("user.home")),
+                                environment),
+                        new AcpListener() {})) {
+                    return result(true, version, "available", candidateArgs);
+                } catch (IOException | AcpException | RuntimeException failure) {
+                    lastFailure = "initialize-failed-" + failure.getClass().getSimpleName();
+                }
             }
+            return result(false, version, lastFailure);
         }
         final var arguments = new ArrayList<String>();
         arguments.add(executable.toString());
         if (protocol == AgentProtocol.CODEX) arguments.add("app-server");
         arguments.add("--help");
         try {
-            final String help = probe(arguments);
+            final String help = probe(arguments, environment);
             final boolean supported =
                     switch (protocol) {
                         case CODEX -> help.contains("app-server");
@@ -285,7 +319,7 @@ public final class AgentAvailability {
     }
 
     /** Help/version output may be written to either stream by native CLIs and Windows shims. */
-    private static String probe(final List<String> command) throws Exception {
+    private static String probe(final List<String> command, final Map<String, String> environment) throws Exception {
         final ExecutorService streamReaders = new ThreadPoolExecutor(
                 PROBE_STREAM_WORKERS,
                 PROBE_STREAM_WORKERS,
@@ -293,8 +327,8 @@ public final class AgentAvailability {
                 TimeUnit.MILLISECONDS,
                 new ArrayBlockingQueue<>(PROBE_STREAM_QUEUE_CAPACITY),
                 daemonThreads(PROBE_STREAM_THREAD_PREFIX));
-        try (AcpProcessTransport process =
-                AcpProcessTransport.start(new AgentLaunchSpec(command, Path.of(System.getProperty("user.home"))))) {
+        try (AcpProcessTransport process = AcpProcessTransport.start(
+                new AgentLaunchSpec(command, Path.of(System.getProperty("user.home")), environment))) {
             final var stdout = read(process.stdout(), streamReaders);
             final var stderr = read(process.stderr(), streamReaders);
             try {
@@ -344,10 +378,10 @@ public final class AgentAvailability {
         return captured.toString(StandardCharsets.UTF_8);
     }
 
-    private static List<String> command(final AgentProfile profile, final Path executable) {
-        final var command = new ArrayList<String>();
+    private static List<String> command(final Path executable, final List<String> arguments) {
+        final var command = new ArrayList<String>(1 + arguments.size());
         command.add(executable.toString());
-        command.addAll(profile.argumentsFor(executable));
+        command.addAll(arguments);
         return command;
     }
 }
