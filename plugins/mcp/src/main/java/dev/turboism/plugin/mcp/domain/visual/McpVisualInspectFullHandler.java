@@ -217,7 +217,7 @@ final class McpVisualInspectFullHandler {
             final boolean allowPixelLess = request.overlays().wireframe()
                     || request.overlays().strain()
                     || request.overlays().hasWeightOverlays();
-            final McpTexturePixelBatch textureBatch = new McpTexturePixelBatch(model);
+            final McpTexturePixelBatch textureBatch = new McpTexturePixelBatch(model, allDrawables);
             for (int index = 0; index < allDrawables.size(); index++) {
                 final Drawable drawable = allDrawables.get(index);
                 matchedMeshCount++;

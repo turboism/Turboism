@@ -630,11 +630,11 @@ final class SwingUndoDecoderSupport {
         final Optional<String> visible = readSummaryMember(resolver, group, "visible", value)
                 .filter(Boolean.class::isInstance)
                 .map(Boolean.class::cast)
-                .map(Object::toString);
+                .map(HistoryVocabulary::encodeBoolean);
         final Optional<String> editable = readSummaryMember(resolver, group, "editable", value)
                 .filter(Boolean.class::isInstance)
                 .map(Boolean.class::cast)
-                .map(Object::toString);
+                .map(HistoryVocabulary::encodeBoolean);
         final Optional<String> transform = readSummaryMember(resolver, group, "transform", value)
                 .flatMap(rawTransform ->
                         formatValue(resolver, rawTransform, depth + 1).or(() -> formatAffineTransform(rawTransform)));

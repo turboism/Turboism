@@ -146,6 +146,10 @@ SDK_FAMILY_BOUNDARIES: tuple[tuple[str, tuple[str, ...]], ...] = (
         ),
     ),
     (
+        "dev.turboism.sdk.cubism.event.ParameterControllerLifecycleEvent",
+        ("cubism.editor-model.parameter-controller.write",),
+    ),
+    (
         "dev.turboism.sdk.cubism.model.CubismModel#parameterControllers",
         ("cubism.editor-model.parameter-controller.read",),
     ),

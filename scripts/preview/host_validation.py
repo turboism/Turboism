@@ -42,6 +42,24 @@ class SchedulerError(RuntimeError):
     pass
 
 
+def _repo_root(anchor: Path | str = __file__) -> Path:
+    """Resolve the Turboism repository root by searching upward from ``anchor``."""
+    path = Path(anchor).resolve()
+    root = next(
+        (
+            p
+            for p in (path, *path.parents)
+            if (p / "gradle/common-java.gradle.kts").is_file()
+            or ((p / "settings.gradle.kts").is_file() and (p / "scripts").is_dir())
+            or (p / "scripts" / "preview" / "host_validation.py").is_file()
+        ),
+        None,
+    )
+    if root is None:
+        raise ValueError(f"no Turboism repository root above {path}")
+    return root
+
+
 def parse_local_env(path: Path) -> dict[str, str]:
     """Parse TURBOISM_* key/value data without executing the local file."""
     if not path.is_file():
@@ -173,7 +191,7 @@ def load_manifest(path: Path, environment: dict[str, str] | None = None) -> Mani
     if not resources:
         raise SchedulerError("manifest must declare resources")
 
-    root = Path(__file__).resolve().parents[2]
+    root = _repo_root()
     task_values = require_dict(data.get("tasks"), "tasks")
     tasks: dict[str, Task] = {}
     for name, value in sorted(task_values.items()):
@@ -843,7 +861,7 @@ def main(argv: list[str] | None = None) -> int:
             import host_validation_disposition as disposition
 
             return disposition.cli(args)
-        root = Path(__file__).resolve().parents[2]
+        root = _repo_root()
         if args.command in {"list", "plan", "prepare", "run"}:
             return _handle_manifest_command(args, root)
         if args.command == "wait":
