@@ -6,6 +6,9 @@ import static dev.turboism.adapter.cubism.editor.timeline.TimelineTrackBindingSu
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.timeline.attribute.ProjectedAttributePropertiesSupport;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
+import dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent;
+import dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent.Operation;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
@@ -24,8 +27,9 @@ import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.OptionalInt;
 import java.util.Set;
+import java.util.function.Supplier;
 
-final class ProjectedAttribute implements AnimationAttribute {
+final class ProjectedAttribute implements AnimationAttribute, DeferredSemanticLifecycleScope.VetoGuarded {
 
     final EditorTimelineAccessCore core;
     final Object attribute;
@@ -164,21 +168,56 @@ final class ProjectedAttribute implements AnimationAttribute {
         return active;
     }
 
+    void runAttrWrite(final Operation operation, final Runnable action) {
+        runAttrWrite(operation, OptionalInt.empty(), OptionalInt.empty(), () -> {
+            action.run();
+            return null;
+        });
+    }
+
+    <T> T runAttrWrite(
+            final Operation operation, final OptionalInt frame, final OptionalInt count, final Supplier<T> action) {
+        if (core.timelineEvents()
+                == dev.turboism.adapter.cubism.editor.transaction.AnimationTimelineLifecycleEvents.NO_OP) {
+            return action.get();
+        }
+        final Optional<String> sceneGuid = Optional.of(core.guidValue(
+                core.handles().animation().sceneSourceGuid().invoke(sceneSource), "Editor animation scene guid"));
+        final Optional<String> trackGuid = Optional.of(core.guidValue(
+                core.handles().animation().trackSourceGuid().invoke(trackSource), "Editor animation track guid"));
+        return core.timelineEvents()
+                .execute(
+                        operation,
+                        AnimationTimelineLifecycleEvent.Scope.ATTRIBUTE,
+                        guid,
+                        sceneGuid,
+                        trackGuid,
+                        Optional.of(guid),
+                        frame,
+                        count,
+                        action);
+    }
+
     @Override
     public void setActive(final boolean active) {
         core.requireWriteAuthorization();
         EditorHostThread.dispatch("Cubism animation attribute active write", () -> {
             final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-            core.write(
-                    sceneDocument,
-                    attribute,
-                    "Turboism: Set Animation Attribute Active",
-                    attributeMutation(
-                            () -> core.handles().trackCurve().attrSetActive().invoke(attribute, active)),
-                    () -> core.flag(
-                                    core.handles().trackCurve().attrActive().invoke(attribute),
-                                    "Editor animation attribute active")
-                            == active);
+            runAttrWrite(
+                    Operation.SET_ATTRIBUTE_ACTIVE,
+                    () -> core.write(
+                            sceneDocument,
+                            attribute,
+                            "Turboism: Set Animation Attribute Active",
+                            attributeMutation(() ->
+                                    core.handles().trackCurve().attrSetActive().invoke(attribute, active)),
+                            () -> core.flag(
+                                            core.handles()
+                                                    .trackCurve()
+                                                    .attrActive()
+                                                    .invoke(attribute),
+                                            "Editor animation attribute active")
+                                    == active));
             return null;
         });
     }
@@ -216,7 +255,7 @@ final class ProjectedAttribute implements AnimationAttribute {
 
     @Override
     public void setEditable(final boolean editable) {
-        properties().setEditable(editable);
+        runAttrWrite(Operation.SET_ATTRIBUTE_EDITABLE, () -> properties().setEditable(editable));
     }
 
     @Override
@@ -226,7 +265,7 @@ final class ProjectedAttribute implements AnimationAttribute {
 
     @Override
     public void setFreezeMode(final boolean freezeMode) {
-        properties().setFreezeMode(freezeMode);
+        runAttrWrite(Operation.SET_ATTRIBUTE_FREEZE_MODE, () -> properties().setFreezeMode(freezeMode));
     }
 
     @Override
@@ -236,7 +275,7 @@ final class ProjectedAttribute implements AnimationAttribute {
 
     @Override
     public void setShyMode(final boolean shyMode) {
-        properties().setShyMode(shyMode);
+        runAttrWrite(Operation.SET_ATTRIBUTE_SHY_MODE, () -> properties().setShyMode(shyMode));
     }
 
     @Override
@@ -246,7 +285,8 @@ final class ProjectedAttribute implements AnimationAttribute {
 
     @Override
     public void setAdaptType(final AdaptType adaptType) {
-        properties().setAdaptType(adaptType);
+        Objects.requireNonNull(adaptType, "adaptType");
+        runAttrWrite(Operation.SET_ATTRIBUTE_ADAPT_TYPE, () -> properties().setAdaptType(adaptType));
     }
 
     @Override
@@ -256,7 +296,7 @@ final class ProjectedAttribute implements AnimationAttribute {
 
     @Override
     public void setRepeat(final boolean repeat) {
-        properties().setRepeat(repeat);
+        runAttrWrite(Operation.SET_ATTRIBUTE_REPEAT_TYPE, () -> properties().setRepeat(repeat));
     }
 
     @Override
@@ -271,7 +311,7 @@ final class ProjectedAttribute implements AnimationAttribute {
 
     @Override
     public void setRepeatRange(final float min, final float max) {
-        properties().setRepeatRange(min, max);
+        runAttrWrite(Operation.SET_ATTRIBUTE_REPEAT_TYPE, () -> properties().setRepeatRange(min, max));
     }
 
     @Override
@@ -281,7 +321,7 @@ final class ProjectedAttribute implements AnimationAttribute {
 
     @Override
     public void setReadOnly(final boolean readOnly) {
-        properties().setReadOnly(readOnly);
+        runAttrWrite(Operation.SET_ATTRIBUTE_READ_ONLY, () -> properties().setReadOnly(readOnly));
     }
 
     @Override
@@ -303,14 +343,17 @@ final class ProjectedAttribute implements AnimationAttribute {
         }
         validateScalarWritable();
         final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-        core.writeWithLoopAssist(
-                sceneDocument,
-                sceneSource,
-                attribute,
-                "Turboism: Set Animation Keyframe",
-                attributeMutation(
-                        () -> core.handles().trackCurve().attrSetValueAuto().invoke(attribute, frame, value)),
-                () -> matchesScalarKeyframe(frame, value));
+        runAttrWrite(Operation.SET_KEYFRAME, OptionalInt.of(frame), OptionalInt.of(1), () -> {
+            core.writeWithLoopAssist(
+                    sceneDocument,
+                    sceneSource,
+                    attribute,
+                    "Turboism: Set Animation Keyframe",
+                    attributeMutation(
+                            () -> core.handles().trackCurve().attrSetValueAuto().invoke(attribute, frame, value)),
+                    () -> matchesScalarKeyframe(frame, value));
+            return null;
+        });
     }
 
     @Override
@@ -334,29 +377,32 @@ final class ProjectedAttribute implements AnimationAttribute {
             return 0;
         }
         final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-        core.writeWithLoopAssist(
-                sceneDocument,
-                sceneSource,
-                attribute,
-                "Turboism: Set Animation Keyframes",
-                attributeMutation(() -> {
-                    for (final Map.Entry<Integer, Double> entry : keyframesByFrame.entrySet()) {
-                        core.handles()
-                                .trackCurve()
-                                .attrSetValueAuto()
-                                .invoke(attribute, entry.getKey(), entry.getValue());
-                    }
-                }),
-                () -> {
-                    final Set<Integer> actualFrameSet = new HashSet<>(core.keyframeFrames(attribute));
-                    for (final Map.Entry<Integer, Double> entry : keyframesByFrame.entrySet()) {
-                        if (!matchesScalarKeyframe(actualFrameSet, entry.getKey(), entry.getValue())) {
-                            return false;
-                        }
-                    }
-                    return true;
+        return runAttrWrite(
+                Operation.SET_KEYFRAMES, OptionalInt.empty(), OptionalInt.of(keyframesByFrame.size()), () -> {
+                    core.writeWithLoopAssist(
+                            sceneDocument,
+                            sceneSource,
+                            attribute,
+                            "Turboism: Set Animation Keyframes",
+                            attributeMutation(() -> {
+                                for (final Map.Entry<Integer, Double> entry : keyframesByFrame.entrySet()) {
+                                    core.handles()
+                                            .trackCurve()
+                                            .attrSetValueAuto()
+                                            .invoke(attribute, entry.getKey(), entry.getValue());
+                                }
+                            }),
+                            () -> {
+                                final Set<Integer> actualFrameSet = new HashSet<>(core.keyframeFrames(attribute));
+                                for (final Map.Entry<Integer, Double> entry : keyframesByFrame.entrySet()) {
+                                    if (!matchesScalarKeyframe(actualFrameSet, entry.getKey(), entry.getValue())) {
+                                        return false;
+                                    }
+                                }
+                                return true;
+                            });
+                    return keyframesByFrame.size();
                 });
-        return keyframesByFrame.size();
     }
 
     Object nativeAttribute() {
@@ -416,13 +462,16 @@ final class ProjectedAttribute implements AnimationAttribute {
         }
         final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
         final Object curveConstant = core.curveTypeConstant(curveType);
-        core.writeWithLoopAssist(
-                sceneDocument,
-                sceneSource,
-                attribute,
-                "Turboism: Set Animation Keyframe",
-                attributeMutation(() -> core.setFloatKeyframeWithCurveType(attribute, frame, value, curveConstant)),
-                () -> matchesScalarKeyframe(frame, value) && matchesCurveType(frame, curveConstant));
+        runAttrWrite(Operation.SET_KEYFRAME, OptionalInt.of(frame), OptionalInt.of(1), () -> {
+            core.writeWithLoopAssist(
+                    sceneDocument,
+                    sceneSource,
+                    attribute,
+                    "Turboism: Set Animation Keyframe",
+                    attributeMutation(() -> core.setFloatKeyframeWithCurveType(attribute, frame, value, curveConstant)),
+                    () -> matchesScalarKeyframe(frame, value) && matchesCurveType(frame, curveConstant));
+            return null;
+        });
     }
 
     @Override
@@ -442,14 +491,17 @@ final class ProjectedAttribute implements AnimationAttribute {
         }
         requireWritableAttribute();
         final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-        core.writeWithLoopAssist(
-                sceneDocument,
-                sceneSource,
-                attribute,
-                "Turboism: Set Animation Keyframe",
-                attributeMutation(
-                        () -> core.handles().trackCurve().attrPtSetValueAuto().invoke(attribute, frame, x, y)),
-                () -> matchesPointKeyframe(frame, x, y));
+        runAttrWrite(Operation.SET_KEYFRAME, OptionalInt.of(frame), OptionalInt.of(1), () -> {
+            core.writeWithLoopAssist(
+                    sceneDocument,
+                    sceneSource,
+                    attribute,
+                    "Turboism: Set Animation Keyframe",
+                    attributeMutation(() ->
+                            core.handles().trackCurve().attrPtSetValueAuto().invoke(attribute, frame, x, y)),
+                    () -> matchesPointKeyframe(frame, x, y));
+            return null;
+        });
     }
 
     @Override
@@ -473,22 +525,25 @@ final class ProjectedAttribute implements AnimationAttribute {
             throw new IllegalStateException("Editor animation point attribute sequence is not mutable.");
         }
         final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-        core.writeWithLoopAssist(
-                sceneDocument,
-                sceneSource,
-                attribute,
-                "Turboism: Set Animation Keyframe",
-                attributeMutation(() -> {
-                    core.handles().trackCurve().attrPtSetValueAuto().invoke(attribute, frame, x, y);
-                    final Object point = EditorTimelinePointSupport.findPointTns(core, sequence, frame);
-                    if (point == null) {
-                        throw new IllegalStateException(
-                                "Keyframe disappeared before point corner write at frame " + frame);
-                    }
-                    core.handles().pointCurve().ptTnsSetCorner().invoke(point, corner);
-                    core.handles().pointCurve().xyTnsSequenceSetDirty().invoke(sequence);
-                }),
-                () -> matchesPointKeyframe(frame, x, y) && matchesPointCorner(sequence, frame, corner));
+        runAttrWrite(Operation.SET_KEYFRAME, OptionalInt.of(frame), OptionalInt.of(1), () -> {
+            core.writeWithLoopAssist(
+                    sceneDocument,
+                    sceneSource,
+                    attribute,
+                    "Turboism: Set Animation Keyframe",
+                    attributeMutation(() -> {
+                        core.handles().trackCurve().attrPtSetValueAuto().invoke(attribute, frame, x, y);
+                        final Object point = EditorTimelinePointSupport.findPointTns(core, sequence, frame);
+                        if (point == null) {
+                            throw new IllegalStateException(
+                                    "Keyframe disappeared before point corner write at frame " + frame);
+                        }
+                        core.handles().pointCurve().ptTnsSetCorner().invoke(point, corner);
+                        core.handles().pointCurve().xyTnsSequenceSetDirty().invoke(sequence);
+                    }),
+                    () -> matchesPointKeyframe(frame, x, y) && matchesPointCorner(sequence, frame, corner));
+            return null;
+        });
     }
 
     @Override
@@ -505,14 +560,17 @@ final class ProjectedAttribute implements AnimationAttribute {
         }
         requireWritableAttribute();
         final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-        core.writeWithLoopAssist(
-                sceneDocument,
-                sceneSource,
-                attribute,
-                "Turboism: Remove Animation Keyframe",
-                attributeMutation(
-                        () -> core.handles().trackCurve().attrRemoveValueAuto().invoke(attribute, frame)),
-                () -> !core.keyframeFrames(attribute).contains(frame));
+        runAttrWrite(Operation.REMOVE_KEYFRAME, OptionalInt.of(frame), OptionalInt.of(1), () -> {
+            core.writeWithLoopAssist(
+                    sceneDocument,
+                    sceneSource,
+                    attribute,
+                    "Turboism: Remove Animation Keyframe",
+                    attributeMutation(() ->
+                            core.handles().trackCurve().attrRemoveValueAuto().invoke(attribute, frame)),
+                    () -> !core.keyframeFrames(attribute).contains(frame));
+            return null;
+        });
     }
 
     @Override
@@ -523,7 +581,11 @@ final class ProjectedAttribute implements AnimationAttribute {
         return EditorHostThread.dispatch(
                 "Cubism animation keyframe write",
                 () -> transformKeyframes(
-                        frame -> frame + frameDelta, KeyData::shiftedTo, "Turboism: Offset Animation Keyframes"));
+                        Operation.SHIFT_KEYFRAMES,
+                        OptionalInt.empty(),
+                        frame -> frame + frameDelta,
+                        KeyData::shiftedTo,
+                        "Turboism: Offset Animation Keyframes"));
     }
 
     @Override
@@ -534,6 +596,8 @@ final class ProjectedAttribute implements AnimationAttribute {
         return EditorHostThread.dispatch(
                 "Cubism animation keyframe write",
                 () -> transformKeyframes(
+                        Operation.SCALE_KEYFRAMES,
+                        OptionalInt.of(originFrame),
                         frame -> originFrame + (int) Math.round((frame - originFrame) * factor),
                         (key, newFrame) -> key.scaledTo(newFrame, originFrame, factor),
                         "Turboism: Scale Animation Keyframe Times"));
@@ -547,6 +611,8 @@ final class ProjectedAttribute implements AnimationAttribute {
         return EditorHostThread.dispatch(
                 "Cubism animation keyframe write",
                 () -> transformKeyframes(
+                        Operation.APPLY_KEYFRAME_BATCH,
+                        OptionalInt.empty(),
                         frame -> (int) (Math.round(frame / (double) stepFrames) * stepFrames),
                         KeyData::shiftedTo,
                         "Turboism: Quantize Animation Keyframes"));
@@ -572,14 +638,16 @@ final class ProjectedAttribute implements AnimationAttribute {
             return 0;
         }
         final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-        core.writeWithLoopAssist(
-                sceneDocument,
-                sceneSource,
-                attribute,
-                "Turboism: Copy Animation Keyframes",
-                attributeMutation(() -> replaceKeys(sourceKeys, replace)),
-                () -> matchesKeyFrames(sourceKeys, replace));
-        return sourceKeys.size();
+        return runAttrWrite(Operation.PASTE_KEYFRAMES, OptionalInt.empty(), OptionalInt.of(sourceKeys.size()), () -> {
+            core.writeWithLoopAssist(
+                    sceneDocument,
+                    sceneSource,
+                    attribute,
+                    "Turboism: Copy Animation Keyframes",
+                    attributeMutation(() -> replaceKeys(sourceKeys, replace)),
+                    () -> matchesKeyFrames(sourceKeys, replace));
+            return sourceKeys.size();
+        });
     }
 
     @Override
@@ -618,28 +686,30 @@ final class ProjectedAttribute implements AnimationAttribute {
         }
         final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
         final Object curveConstant = core.curveTypeConstant(curveType);
-        core.writeWithLoopAssist(
-                sceneDocument,
-                sceneSource,
-                attribute,
-                "Turboism: Apply Animation Curve Type",
-                attributeMutation(() -> {
-                    for (int frame : targets) {
-                        core.handles()
-                                .trackCurve()
-                                .mutableSequenceSetCurveType()
-                                .invoke(sequence, frame, curveConstant);
-                    }
-                }),
-                () -> {
-                    for (int frame : targets) {
-                        if (!matchesCurveType(sequence, frame, curveConstant)) {
-                            return false;
+        return runAttrWrite(Operation.SET_CURVE_TYPE, OptionalInt.empty(), OptionalInt.of(targets.size()), () -> {
+            core.writeWithLoopAssist(
+                    sceneDocument,
+                    sceneSource,
+                    attribute,
+                    "Turboism: Apply Animation Curve Type",
+                    attributeMutation(() -> {
+                        for (int frame : targets) {
+                            core.handles()
+                                    .trackCurve()
+                                    .mutableSequenceSetCurveType()
+                                    .invoke(sequence, frame, curveConstant);
                         }
-                    }
-                    return true;
-                });
-        return targets.size();
+                    }),
+                    () -> {
+                        for (int frame : targets) {
+                            if (!matchesCurveType(sequence, frame, curveConstant)) {
+                                return false;
+                            }
+                        }
+                        return true;
+                    });
+            return targets.size();
+        });
     }
 
     @Override
@@ -672,35 +742,46 @@ final class ProjectedAttribute implements AnimationAttribute {
         core.requireInstance(
                 "cubism.editor-model.bezier-point.class", existingPoint, "Editor animation bezier point is invalid.");
         final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-        core.writeWithLoopAssist(
-                sceneDocument,
-                sceneSource,
-                attribute,
-                "Turboism: Set Animation Bezier Handles",
-                attributeMutation(() -> {
-                    final Object point =
-                            core.handles().trackCurve().mutableSequencePoint().invoke(sequence, frame);
-                    if (point == null) {
-                        throw new IllegalStateException(
-                                "Keyframe disappeared before bezier handle write at frame " + frame);
-                    }
-                    core.requireInstance(
-                            "cubism.editor-model.bezier-point.class",
-                            point,
-                            "Editor animation bezier point is invalid.");
-                    if (inHandle != null) {
-                        restoreHandle(
-                                core.handles().trackCurve().bezierPointPrev().invoke(point),
-                                new HandleData(inHandle.frame(), inHandle.value(), inHandle.corner()));
-                    }
-                    if (outHandle != null) {
-                        restoreHandle(
-                                core.handles().trackCurve().bezierPointNext().invoke(point),
-                                new HandleData(outHandle.frame(), outHandle.value(), outHandle.corner()));
-                    }
-                    core.handles().trackCurve().mutableSequenceForceUpdate().invoke(sequence);
-                }),
-                () -> matchesBezierHandles(sequence, frame, inHandle, outHandle));
+        runAttrWrite(Operation.SET_BEZIER_HANDLES, OptionalInt.of(frame), OptionalInt.of(1), () -> {
+            core.writeWithLoopAssist(
+                    sceneDocument,
+                    sceneSource,
+                    attribute,
+                    "Turboism: Set Animation Bezier Handles",
+                    attributeMutation(() -> {
+                        final Object point = core.handles()
+                                .trackCurve()
+                                .mutableSequencePoint()
+                                .invoke(sequence, frame);
+                        if (point == null) {
+                            throw new IllegalStateException(
+                                    "Keyframe disappeared before bezier handle write at frame " + frame);
+                        }
+                        core.requireInstance(
+                                "cubism.editor-model.bezier-point.class",
+                                point,
+                                "Editor animation bezier point is invalid.");
+                        if (inHandle != null) {
+                            restoreHandle(
+                                    core.handles()
+                                            .trackCurve()
+                                            .bezierPointPrev()
+                                            .invoke(point),
+                                    new HandleData(inHandle.frame(), inHandle.value(), inHandle.corner()));
+                        }
+                        if (outHandle != null) {
+                            restoreHandle(
+                                    core.handles()
+                                            .trackCurve()
+                                            .bezierPointNext()
+                                            .invoke(point),
+                                    new HandleData(outHandle.frame(), outHandle.value(), outHandle.corner()));
+                        }
+                        core.handles().trackCurve().mutableSequenceForceUpdate().invoke(sequence);
+                    }),
+                    () -> matchesBezierHandles(sequence, frame, inHandle, outHandle));
+            return null;
+        });
     }
 
     @Override
@@ -728,161 +809,69 @@ final class ProjectedAttribute implements AnimationAttribute {
         core.requireInstance(
                 "cubism.editor-model.bezier-point.class", existingPoint, "Editor animation bezier point is invalid.");
         final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-        core.writeWithLoopAssist(
-                sceneDocument,
-                sceneSource,
-                attribute,
-                "Turboism: Set Animation Bezier Smooth-Handle Lock",
-                attributeMutation(() -> {
-                    final Object point =
-                            core.handles().trackCurve().mutableSequencePoint().invoke(sequence, frame);
-                    if (point == null) {
-                        throw new IllegalStateException(
-                                "Keyframe disappeared before bezier smooth-handle lock write at frame " + frame);
-                    }
-                    core.requireInstance(
-                            "cubism.editor-model.bezier-point.class",
-                            point,
-                            "Editor animation bezier point is invalid.");
-                    core.handles()
-                            .trackCurve()
-                            .bezierPointSetForceFixSmoothHandle()
-                            .invoke(point, forceFixSmoothHandle);
-                    core.handles().trackCurve().mutableSequenceForceUpdate().invoke(sequence);
-                }),
-                () -> matchesForceFixSmoothHandle(sequence, frame, forceFixSmoothHandle));
+        runAttrWrite(Operation.SET_FORCE_FIX_SMOOTH_HANDLE, OptionalInt.of(frame), OptionalInt.of(1), () -> {
+            core.writeWithLoopAssist(
+                    sceneDocument,
+                    sceneSource,
+                    attribute,
+                    "Turboism: Set Animation Bezier Smooth-Handle Lock",
+                    attributeMutation(() -> {
+                        final Object point = core.handles()
+                                .trackCurve()
+                                .mutableSequencePoint()
+                                .invoke(sequence, frame);
+                        if (point == null) {
+                            throw new IllegalStateException(
+                                    "Keyframe disappeared before bezier smooth-handle lock write at frame " + frame);
+                        }
+                        core.requireInstance(
+                                "cubism.editor-model.bezier-point.class",
+                                point,
+                                "Editor animation bezier point is invalid.");
+                        core.handles()
+                                .trackCurve()
+                                .bezierPointSetForceFixSmoothHandle()
+                                .invoke(point, forceFixSmoothHandle);
+                        core.handles().trackCurve().mutableSequenceForceUpdate().invoke(sequence);
+                    }),
+                    () -> matchesForceFixSmoothHandle(sequence, frame, forceFixSmoothHandle));
+            return null;
+        });
     }
 
     @Override
     public void setPointCorner(final int frame, final boolean corner) {
         EditorHostThread.dispatch("Cubism animation point corner write", () -> {
-            setPointCornerOnEdt(frame, corner);
+            ProjectedAttributeKeyframeSupport.of(this).setPointCornerOnEdt(frame, corner);
             return null;
         });
-    }
-
-    private void setPointCornerOnEdt(final int frame, final boolean corner) {
-        if (kind != AnimationAttributeKind.POINT) {
-            throw new IllegalArgumentException("point corner only applies to point attributes");
-        }
-        requireWritableAttribute();
-        final Object sequence = EditorTimelinePointSupport.pointSequence(core, attribute);
-        if (sequence == null) {
-            throw new IllegalStateException("Editor animation point attribute sequence is not mutable.");
-        }
-        final Object existingPoint = EditorTimelinePointSupport.findPointTns(core, sequence, frame);
-        if (existingPoint == null) {
-            throw new IllegalArgumentException("No keyframe exists at frame " + frame);
-        }
-        final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-        core.writeWithLoopAssist(
-                sceneDocument,
-                sceneSource,
-                attribute,
-                "Turboism: Set Animation Point Corner",
-                attributeMutation(() -> {
-                    final Object point = EditorTimelinePointSupport.findPointTns(core, sequence, frame);
-                    if (point == null) {
-                        throw new IllegalStateException(
-                                "Keyframe disappeared before point corner write at frame " + frame);
-                    }
-                    core.handles().pointCurve().ptTnsSetCorner().invoke(point, corner);
-                    core.handles().pointCurve().xyTnsSequenceSetDirty().invoke(sequence);
-                }),
-                () -> matchesPointCorner(sequence, frame, corner));
     }
 
     @Override
     public void recordKeyframe(final int frame, final AnimationCurveType curveType) {
         EditorHostThread.dispatch("Cubism animation keyframe write", () -> {
-            recordKeyframeOnEdt(frame, curveType);
+            ProjectedAttributeKeyframeSupport.of(this).recordKeyframeOnEdt(frame, curveType);
             return null;
         });
-    }
-
-    private void recordKeyframeOnEdt(final int frame, final AnimationCurveType curveType) {
-        Objects.requireNonNull(curveType, "curveType");
-        core.requireEvalAuthorization();
-        requireWritableAttribute();
-        final ProjectedAttributeKeyframeSupport keyframeSupport = ProjectedAttributeKeyframeSupport.of(this);
-        final Object parameterSet = keyframeSupport.modelParameterSet();
-        final double value = keyframeSupport.evaluatedParameterValue(parameterSet);
-        final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-        final Object curveConstant = core.curveTypeConstant(curveType);
-        core.writeWithLoopAssist(
-                sceneDocument,
-                sceneSource,
-                attribute,
-                "Turboism: Record Animation Keyframe",
-                attributeMutation(() -> core.setFloatKeyframeWithCurveType(attribute, frame, value, curveConstant)),
-                () -> matchesScalarKeyframe(frame, value) && matchesCurveType(frame, curveConstant));
     }
 
     @Override
     public int bakeEvaluated(
             final int fromFrame, final int toFrame, final int stepFrames, final AnimationCurveType curveType) {
         return EditorHostThread.dispatch(
-                "Cubism animation keyframe write", () -> bakeEvaluatedOnEdt(fromFrame, toFrame, stepFrames, curveType));
-    }
-
-    private int bakeEvaluatedOnEdt(
-            final int fromFrame, final int toFrame, final int stepFrames, final AnimationCurveType curveType) {
-        Objects.requireNonNull(curveType, "curveType");
-        if (fromFrame > toFrame) {
-            throw new IllegalArgumentException("fromFrame must be <= toFrame");
-        }
-        if (stepFrames <= 0) {
-            throw new IllegalArgumentException("step must be positive");
-        }
-        core.requireEvalAuthorization();
-        requireWritableAttribute();
-        final ProjectedAttributeKeyframeSupport keyframeSupport = ProjectedAttributeKeyframeSupport.of(this);
-        final Object sceneInstance = keyframeSupport.firstSceneInstance();
-        final Object parameterSet = keyframeSupport.modelParameterSet(sceneInstance);
-        final Object rootTrack =
-                core.handles().sceneMovie().sceneInstanceRootTrack().invoke(sceneInstance);
-        final Object time = keyframeSupport.currentTime(sceneInstance);
-        final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-        final Object viewContext = keyframeSupport.viewContext(sceneDocument);
-        final Object flags = core.handles().animation().newEvalFlagsCreate().construct(Boolean.FALSE);
-        final int originalFrame =
-                core.intValue(core.handles().sceneMovie().sceneTimeFrame().invoke(time), "Editor animation scene time");
-        final List<BakedSample> samples = new ArrayList<>();
-        try {
-            for (long frame = fromFrame; frame <= toFrame; frame += stepFrames) {
-                core.handles().sceneMovie().sceneTimeSetFrame().invoke(time, (int) frame);
-                core.handles().trackCurve().trackInstanceUpdate().invoke(rootTrack, viewContext, time, flags);
-                samples.add(new BakedSample((int) frame, keyframeSupport.evaluatedParameterValue(parameterSet)));
-            }
-        } finally {
-            core.handles().sceneMovie().sceneTimeSetFrame().invoke(time, originalFrame);
-        }
-        final Object curveConstant = core.curveTypeConstant(curveType);
-        core.writeWithLoopAssist(
-                sceneDocument,
-                sceneSource,
-                attribute,
-                "Turboism: Bake Evaluated Keyframes",
-                attributeMutation(() -> {
-                    for (BakedSample sample : samples) {
-                        core.setFloatKeyframeWithCurveType(attribute, sample.frame(), sample.value(), curveConstant);
-                    }
-                }),
-                () -> {
-                    final Set<Integer> actualFrameSet = new HashSet<>(core.keyframeFrames(attribute));
-                    for (BakedSample sample : samples) {
-                        if (!matchesScalarKeyframe(actualFrameSet, sample.frame(), sample.value())) {
-                            return false;
-                        }
-                    }
-                    return true;
-                });
-        return samples.size();
+                "Cubism animation keyframe write",
+                () -> ProjectedAttributeKeyframeSupport.of(this)
+                        .bakeEvaluatedOnEdt(fromFrame, toFrame, stepFrames, curveType));
     }
 
     private int transformKeyframes(
-            final java.util.function.IntUnaryOperator frameTransform, final KeyframeRemap remap, final String label) {
-        return ProjectedAttributeKeyframeSupport.of(this).transformKeyframes(frameTransform, remap, label);
+            final Operation operation,
+            final OptionalInt frameHint,
+            final java.util.function.IntUnaryOperator frameTransform,
+            final KeyframeRemap remap,
+            final String label) {
+        return ProjectedAttributeKeyframeSupport.of(this)
+                .transformKeyframes(operation, frameHint, frameTransform, remap, label);
     }
 
     boolean matchesScalarKeyframe(final int frame, final double expectedValue) {

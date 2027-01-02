@@ -5,6 +5,8 @@ import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.sdk.action.ActionInvocationEvent;
 import dev.turboism.sdk.appearance.AppearanceChangedEvent;
 import dev.turboism.sdk.config.PluginConfigChangedEvent;
+import dev.turboism.sdk.cubism.animation.AnimationBakeLifecycleEvent;
+import dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent;
 import dev.turboism.sdk.cubism.archive.DocumentArchiveLifecycleEvent;
 import dev.turboism.sdk.cubism.archive.DocumentArchiveSettingsChangedEvent;
 import dev.turboism.sdk.cubism.backup.BackupCompletedEvent;
@@ -141,6 +143,8 @@ public final class RuntimeEventContractCatalog {
             EditorClipboardLifecycleEvent.class,
             TextureAtlasLifecycleEvent.class,
             AnimationResourceLifecycleEvent.class,
+            AnimationTimelineLifecycleEvent.class,
+            AnimationBakeLifecycleEvent.class,
             AnimationParameterBookmarkLifecycleEvent.class,
             AnimationParameterGroupLifecycleEvent.class,
             ShapeCopyPasteLifecycleEvent.class,
@@ -216,6 +220,8 @@ public final class RuntimeEventContractCatalog {
             PsdTextureReplaceLifecycleEvent.class,
             ModelImageLifecycleEvent.class,
             AnimationResourceLifecycleEvent.class,
+            AnimationTimelineLifecycleEvent.class,
+            AnimationBakeLifecycleEvent.class,
             AnimationParameterBookmarkLifecycleEvent.class,
             AnimationParameterGroupLifecycleEvent.class,
             ShapeCopyPasteLifecycleEvent.class,

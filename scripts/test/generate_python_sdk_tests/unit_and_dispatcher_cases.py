@@ -339,7 +339,7 @@ class GeneratePythonSdkUnitTest(unittest.TestCase):
                 self.assertGreaterEqual(total_constants, 128)
 
                 perm_consts = [k for k in PermissionIds.__dict__ if k.isupper()]
-                self.assertEqual(len(perm_consts), 97)
+                self.assertEqual(len(perm_consts), 99)
                 self.assertEqual(
                     PermissionIds.TURBOISM_CUBISM_MODEL_READ,
                     "turboism.cubism.model.read",
@@ -421,6 +421,14 @@ class GeneratedDispatcherCompanionSplitTest(unittest.TestCase):
             any(name.startswith("dev/turboism/sdk/ui/window/") for name in admitted_names)
         )
         expected_animation_types = {
+            "dev/turboism/sdk/cubism/animation/AnimationBakeLifecycleEvent",
+            "dev/turboism/sdk/cubism/animation/AnimationBakeLifecycleEvent$After",
+            "dev/turboism/sdk/cubism/animation/AnimationBakeLifecycleEvent$Before",
+            "dev/turboism/sdk/cubism/animation/AnimationBakeLifecycleEvent$BeforeVeto",
+            "dev/turboism/sdk/cubism/animation/AnimationBakeLifecycleEvent$BeforeVeto$Callback",
+            "dev/turboism/sdk/cubism/animation/AnimationBakeLifecycleEvent$Kind",
+            "dev/turboism/sdk/cubism/animation/AnimationBakeLifecycleEvent$Mode",
+            "dev/turboism/sdk/cubism/animation/AnimationBakeLifecycleEvent$On",
             "dev/turboism/sdk/cubism/animation/AnimationCyclicPhaseOffsetPlan",
             "dev/turboism/sdk/cubism/animation/"
             "AnimationCyclicPhaseOffsetPlan$PhaseOffsetAttributePlan",
@@ -450,6 +458,14 @@ class GeneratedDispatcherCompanionSplitTest(unittest.TestCase):
             "AnimationParameterBookmarkService$ParameterBookmarkSnapshot",
             "dev/turboism/sdk/cubism/animation/"
             "AnimationParameterBookmarkService$ParameterBookmarkTrackSnapshot",
+            "dev/turboism/sdk/cubism/animation/AnimationTimelineLifecycleEvent",
+            "dev/turboism/sdk/cubism/animation/AnimationTimelineLifecycleEvent$After",
+            "dev/turboism/sdk/cubism/animation/AnimationTimelineLifecycleEvent$Before",
+            "dev/turboism/sdk/cubism/animation/AnimationTimelineLifecycleEvent$BeforeVeto",
+            "dev/turboism/sdk/cubism/animation/AnimationTimelineLifecycleEvent$BeforeVeto$Callback",
+            "dev/turboism/sdk/cubism/animation/AnimationTimelineLifecycleEvent$On",
+            "dev/turboism/sdk/cubism/animation/AnimationTimelineLifecycleEvent$Operation",
+            "dev/turboism/sdk/cubism/animation/AnimationTimelineLifecycleEvent$Scope",
         }
         animation_admitted = {
             name for name in admitted_names if name.startswith("dev/turboism/sdk/cubism/animation/")

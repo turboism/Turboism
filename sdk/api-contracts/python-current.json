@@ -7567,6 +7567,534 @@
     },
     "turboism.cubism.animation": {
       "classes": {
+        "AnimationBakeLifecycleEvent": {
+          "bases": [
+            "TurboismEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "audio_source_id": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "kind": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "AnimationBakeLifecycleEvent.Kind"
+              }
+            ],
+            "mode": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "AnimationBakeLifecycleEvent.Mode"
+              }
+            ],
+            "scene_guid": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "target_id": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
+            "track_guid": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ]
+          }
+        },
+        "AnimationBakeLifecycleEvent.After": {
+          "bases": [
+            "SdkRecord",
+            "AnimationBakeLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "audio_source_id": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "baked_parameter_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "created_scene_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 8,
+              "value": null
+            },
+            "kind": {
+              "annotation": "AnimationBakeLifecycleEvent.Kind",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "mode": {
+              "annotation": "AnimationBakeLifecycleEvent.Mode",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "scene_guid": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "succeeded": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 9,
+              "value": null
+            },
+            "target_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "total_keyframes_written": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "track_guid": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationBakeLifecycleEvent.Before": {
+          "bases": [
+            "SdkRecord",
+            "AnimationBakeLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "audio_source_id": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "kind": {
+              "annotation": "AnimationBakeLifecycleEvent.Kind",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "mode": {
+              "annotation": "AnimationBakeLifecycleEvent.Mode",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "scene_guid": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "target_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "track_guid": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationBakeLifecycleEvent.BeforeVeto": {
+          "bases": [
+            "AnimationBakeLifecycleEvent",
+            "CancellableEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "audio_source_id": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "cancel": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reason"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancellation_reason": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "is_cancelled": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "kind": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "AnimationBakeLifecycleEvent.Kind"
+              }
+            ],
+            "mode": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "AnimationBakeLifecycleEvent.Mode"
+              }
+            ],
+            "open_callback": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "AnimationBakeLifecycleEvent.Kind",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "kind"
+                  },
+                  {
+                    "annotation": "AnimationBakeLifecycleEvent.Mode",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "mode"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_id"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "scene_guid"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "track_guid"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "audio_source_id"
+                  }
+                ],
+                "return_annotation": "AnimationBakeLifecycleEvent.BeforeVeto.Callback"
+              }
+            ],
+            "scene_guid": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "target_id": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
+            "track_guid": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ]
+          }
+        },
+        "AnimationBakeLifecycleEvent.BeforeVeto.Callback": {
+          "bases": [
+            "ClosableSdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "close": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "event": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AnimationBakeLifecycleEvent.BeforeVeto"
+              }
+            ]
+          }
+        },
+        "AnimationBakeLifecycleEvent.Kind": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "CREATE_SCENE_FROM_SOUNDS": {
+              "annotation": "AnimationBakeLifecycleEvent.Kind",
+              "has_default": false,
+              "order": 7,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationBakeLifecycleEvent$Kind",
+                "CREATE_SCENE_FROM_SOUNDS"
+              ]
+            },
+            "EFFECT_PARAMETER_GROUPS_REPLACE": {
+              "annotation": "AnimationBakeLifecycleEvent.Kind",
+              "has_default": false,
+              "order": 5,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationBakeLifecycleEvent$Kind",
+                "EFFECT_PARAMETER_GROUPS_REPLACE"
+              ]
+            },
+            "EYE_BLINK_TO_PARAMETERS": {
+              "annotation": "AnimationBakeLifecycleEvent.Kind",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationBakeLifecycleEvent$Kind",
+                "EYE_BLINK_TO_PARAMETERS"
+              ]
+            },
+            "LIP_SYNC_KEYFRAMES": {
+              "annotation": "AnimationBakeLifecycleEvent.Kind",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationBakeLifecycleEvent$Kind",
+                "LIP_SYNC_KEYFRAMES"
+              ]
+            },
+            "LIP_SYNC_TO_PARAMETERS": {
+              "annotation": "AnimationBakeLifecycleEvent.Kind",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationBakeLifecycleEvent$Kind",
+                "LIP_SYNC_TO_PARAMETERS"
+              ]
+            },
+            "MOTION_SYNC_MODEL": {
+              "annotation": "AnimationBakeLifecycleEvent.Kind",
+              "has_default": false,
+              "order": 4,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationBakeLifecycleEvent$Kind",
+                "MOTION_SYNC_MODEL"
+              ]
+            },
+            "MOTION_SYNC_SETTINGS_REPLACE": {
+              "annotation": "AnimationBakeLifecycleEvent.Kind",
+              "has_default": false,
+              "order": 6,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationBakeLifecycleEvent$Kind",
+                "MOTION_SYNC_SETTINGS_REPLACE"
+              ]
+            },
+            "MOTION_SYNC_TRACK": {
+              "annotation": "AnimationBakeLifecycleEvent.Kind",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationBakeLifecycleEvent$Kind",
+                "MOTION_SYNC_TRACK"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "AnimationBakeLifecycleEvent.Mode": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ASYNC": {
+              "annotation": "AnimationBakeLifecycleEvent.Mode",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationBakeLifecycleEvent$Mode",
+                "ASYNC"
+              ]
+            },
+            "SYNC": {
+              "annotation": "AnimationBakeLifecycleEvent.Mode",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationBakeLifecycleEvent$Mode",
+                "SYNC"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "AnimationBakeLifecycleEvent.On": {
+          "bases": [
+            "SdkRecord",
+            "AnimationBakeLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "audio_source_id": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "baked_parameter_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "created_scene_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 8,
+              "value": null
+            },
+            "kind": {
+              "annotation": "AnimationBakeLifecycleEvent.Kind",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "mode": {
+              "annotation": "AnimationBakeLifecycleEvent.Mode",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "scene_guid": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "target_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "total_keyframes_written": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "track_guid": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
         "AnimationCyclicPhaseOffsetPlan": {
           "bases": [
             "SdkRecord"
@@ -8720,10 +9248,1473 @@
           },
           "is_dataclass": true,
           "methods": {}
+        },
+        "AnimationTimelineLifecycleEvent": {
+          "bases": [
+            "TurboismEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "attribute_id": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "end_frame": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "int | None"
+              }
+            ],
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "AnimationTimelineLifecycleEvent.Operation"
+              }
+            ],
+            "scene_guid": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "scope": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "AnimationTimelineLifecycleEvent.Scope"
+              }
+            ],
+            "start_frame": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "int | None"
+              }
+            ],
+            "subject_guid": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
+            "track_guid": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ]
+          }
+        },
+        "AnimationTimelineLifecycleEvent.After": {
+          "bases": [
+            "SdkRecord",
+            "AnimationTimelineLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "attribute_id": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "end_frame": {
+              "annotation": "int | None",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "operation": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "scene_guid": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "scope": {
+              "annotation": "AnimationTimelineLifecycleEvent.Scope",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "start_frame": {
+              "annotation": "int | None",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "subject_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "succeeded": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 8,
+              "value": null
+            },
+            "track_guid": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationTimelineLifecycleEvent.Before": {
+          "bases": [
+            "SdkRecord",
+            "AnimationTimelineLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "attribute_id": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "end_frame": {
+              "annotation": "int | None",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "operation": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "scene_guid": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "scope": {
+              "annotation": "AnimationTimelineLifecycleEvent.Scope",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "start_frame": {
+              "annotation": "int | None",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "subject_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "track_guid": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationTimelineLifecycleEvent.BeforeVeto": {
+          "bases": [
+            "AnimationTimelineLifecycleEvent",
+            "CancellableEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "attribute_id": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "cancel": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reason"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancellation_reason": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "end_frame": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "int | None"
+              }
+            ],
+            "is_cancelled": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "open_callback": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "AnimationTimelineLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  },
+                  {
+                    "annotation": "AnimationTimelineLifecycleEvent.Scope",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "scope"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "subject_guid"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "scene_guid"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "track_guid"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "attribute_id"
+                  },
+                  {
+                    "annotation": "int | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "start_frame"
+                  },
+                  {
+                    "annotation": "int | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "end_frame"
+                  }
+                ],
+                "return_annotation": "AnimationTimelineLifecycleEvent.BeforeVeto.Callback"
+              }
+            ],
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "AnimationTimelineLifecycleEvent.Operation"
+              }
+            ],
+            "scene_guid": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "scope": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "AnimationTimelineLifecycleEvent.Scope"
+              }
+            ],
+            "start_frame": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "int | None"
+              }
+            ],
+            "subject_guid": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
+            "track_guid": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ]
+          }
+        },
+        "AnimationTimelineLifecycleEvent.BeforeVeto.Callback": {
+          "bases": [
+            "ClosableSdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "close": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "event": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AnimationTimelineLifecycleEvent.BeforeVeto"
+              }
+            ]
+          }
+        },
+        "AnimationTimelineLifecycleEvent.On": {
+          "bases": [
+            "SdkRecord",
+            "AnimationTimelineLifecycleEvent"
+          ],
+          "dataclass_options": {
+            "eq": true,
+            "frozen": true,
+            "init": true,
+            "kw_only": false,
+            "order": false,
+            "slots": false
+          },
+          "fields": {
+            "attribute_id": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 5,
+              "value": null
+            },
+            "end_frame": {
+              "annotation": "int | None",
+              "has_default": true,
+              "order": 7,
+              "value": null
+            },
+            "operation": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": true,
+              "order": 0,
+              "value": null
+            },
+            "scene_guid": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 3,
+              "value": null
+            },
+            "scope": {
+              "annotation": "AnimationTimelineLifecycleEvent.Scope",
+              "has_default": true,
+              "order": 1,
+              "value": null
+            },
+            "start_frame": {
+              "annotation": "int | None",
+              "has_default": true,
+              "order": 6,
+              "value": null
+            },
+            "subject_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2,
+              "value": null
+            },
+            "track_guid": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 4,
+              "value": null
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationTimelineLifecycleEvent.Operation": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "APPLY_KEYFRAME_BATCH": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 93,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "APPLY_KEYFRAME_BATCH"
+              ]
+            },
+            "APPLY_SCENE_KEYFRAME_BATCH": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 45,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "APPLY_SCENE_KEYFRAME_BATCH"
+              ]
+            },
+            "BAKE_EVALUATED_KEYFRAMES": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 94,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "BAKE_EVALUATED_KEYFRAMES"
+              ]
+            },
+            "CLEAR_FORM_ANIMATION_KEYFRAMES": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 101,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "CLEAR_FORM_ANIMATION_KEYFRAMES"
+              ]
+            },
+            "CLEAR_KEYFRAMES": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 84,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "CLEAR_KEYFRAMES"
+              ]
+            },
+            "CLEAR_SCENE_GUIDE_FRAMES": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 30,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "CLEAR_SCENE_GUIDE_FRAMES"
+              ]
+            },
+            "CLEAR_TRACK_TEMPORARY_MOTION_SYNC": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 72,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "CLEAR_TRACK_TEMPORARY_MOTION_SYNC"
+              ]
+            },
+            "COMMIT_TRACK_MOTION_SYNC_BAKE": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 73,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "COMMIT_TRACK_MOTION_SYNC_BAKE"
+              ]
+            },
+            "CREATE_CAMERA_TRACK": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 35,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "CREATE_CAMERA_TRACK"
+              ]
+            },
+            "CREATE_COMMENT_TRACK": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 37,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "CREATE_COMMENT_TRACK"
+              ]
+            },
+            "CREATE_GROUP_TRACK": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 32,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "CREATE_GROUP_TRACK"
+              ]
+            },
+            "CREATE_IMAGE_TRACK": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 40,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "CREATE_IMAGE_TRACK"
+              ]
+            },
+            "CREATE_PARTICLE_TRACK": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 38,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "CREATE_PARTICLE_TRACK"
+              ]
+            },
+            "CREATE_SCENE": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "CREATE_SCENE"
+              ]
+            },
+            "CREATE_SCENE_TRACK": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 39,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "CREATE_SCENE_TRACK"
+              ]
+            },
+            "CREATE_SOUND_TRACK": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 42,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "CREATE_SOUND_TRACK"
+              ]
+            },
+            "CREATE_TEXT_TRACK": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 36,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "CREATE_TEXT_TRACK"
+              ]
+            },
+            "CREATE_VIDEO_TRACK": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 41,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "CREATE_VIDEO_TRACK"
+              ]
+            },
+            "DELETE_SCENE": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "DELETE_SCENE"
+              ]
+            },
+            "DELETE_TRACK": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 33,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "DELETE_TRACK"
+              ]
+            },
+            "DUPLICATE_SCENE": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "DUPLICATE_SCENE"
+              ]
+            },
+            "DUPLICATE_TRACK": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 34,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "DUPLICATE_TRACK"
+              ]
+            },
+            "LOAD_TRACK_TEMPORARY_MOTION_SYNC": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 70,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "LOAD_TRACK_TEMPORARY_MOTION_SYNC"
+              ]
+            },
+            "PASTE_KEYFRAMES": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 92,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "PASTE_KEYFRAMES"
+              ]
+            },
+            "PLAY_SCENE": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 15,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "PLAY_SCENE"
+              ]
+            },
+            "REMOVE_FORM_ANIMATION_KEYFRAME": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 100,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "REMOVE_FORM_ANIMATION_KEYFRAME"
+              ]
+            },
+            "REMOVE_KEYFRAME": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 83,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "REMOVE_KEYFRAME"
+              ]
+            },
+            "REORDER_SCENE": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "REORDER_SCENE"
+              ]
+            },
+            "REORDER_TRACK": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 31,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "REORDER_TRACK"
+              ]
+            },
+            "RESET_TRACK_TEMPORARY_MOTION_SYNC": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 71,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "RESET_TRACK_TEMPORARY_MOTION_SYNC"
+              ]
+            },
+            "REVERSE_KEYFRAMES": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 91,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "REVERSE_KEYFRAMES"
+              ]
+            },
+            "SCALE_KEYFRAMES": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 90,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SCALE_KEYFRAMES"
+              ]
+            },
+            "SET_ATTRIBUTE_ACTIVE": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 74,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_ATTRIBUTE_ACTIVE"
+              ]
+            },
+            "SET_ATTRIBUTE_ADAPT_TYPE": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 78,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_ATTRIBUTE_ADAPT_TYPE"
+              ]
+            },
+            "SET_ATTRIBUTE_EDITABLE": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 75,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_ATTRIBUTE_EDITABLE"
+              ]
+            },
+            "SET_ATTRIBUTE_FADE_IN_MILLIS": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 95,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_ATTRIBUTE_FADE_IN_MILLIS"
+              ]
+            },
+            "SET_ATTRIBUTE_FADE_MILLIS": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 97,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_ATTRIBUTE_FADE_MILLIS"
+              ]
+            },
+            "SET_ATTRIBUTE_FADE_OUT_MILLIS": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 96,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_ATTRIBUTE_FADE_OUT_MILLIS"
+              ]
+            },
+            "SET_ATTRIBUTE_FREEZE_MODE": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 76,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_ATTRIBUTE_FREEZE_MODE"
+              ]
+            },
+            "SET_ATTRIBUTE_READ_ONLY": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 80,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_ATTRIBUTE_READ_ONLY"
+              ]
+            },
+            "SET_ATTRIBUTE_REPEAT_TYPE": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 79,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_ATTRIBUTE_REPEAT_TYPE"
+              ]
+            },
+            "SET_ATTRIBUTE_SHY_MODE": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 77,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_ATTRIBUTE_SHY_MODE"
+              ]
+            },
+            "SET_BEZIER_HANDLES": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 86,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_BEZIER_HANDLES"
+              ]
+            },
+            "SET_CURVE_TYPE": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 85,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_CURVE_TYPE"
+              ]
+            },
+            "SET_FORCE_FIX_SMOOTH_HANDLE": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 87,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_FORCE_FIX_SMOOTH_HANDLE"
+              ]
+            },
+            "SET_FORM_ANIMATION_ACTIVE": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 98,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_FORM_ANIMATION_ACTIVE"
+              ]
+            },
+            "SET_FORM_ANIMATION_INTERPOLATION": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 102,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_FORM_ANIMATION_INTERPOLATION"
+              ]
+            },
+            "SET_FORM_ANIMATION_KEYFRAME": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 99,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_FORM_ANIMATION_KEYFRAME"
+              ]
+            },
+            "SET_KEYFRAME": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 81,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_KEYFRAME"
+              ]
+            },
+            "SET_KEYFRAMES": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 82,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_KEYFRAMES"
+              ]
+            },
+            "SET_POINT_CORNER": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 88,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_POINT_CORNER"
+              ]
+            },
+            "SET_SCENE_BACKGROUND_COLOR": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 11,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_SCENE_BACKGROUND_COLOR"
+              ]
+            },
+            "SET_SCENE_DURATION": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 8,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_SCENE_DURATION"
+              ]
+            },
+            "SET_SCENE_DURATION_LOCKED": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 19,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_SCENE_DURATION_LOCKED"
+              ]
+            },
+            "SET_SCENE_FADE_IN_MILLIS": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 23,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_SCENE_FADE_IN_MILLIS"
+              ]
+            },
+            "SET_SCENE_FADE_MILLIS": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 25,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_SCENE_FADE_MILLIS"
+              ]
+            },
+            "SET_SCENE_FADE_OUT_MILLIS": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 24,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_SCENE_FADE_OUT_MILLIS"
+              ]
+            },
+            "SET_SCENE_FPS": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 9,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_SCENE_FPS"
+              ]
+            },
+            "SET_SCENE_FRAME_SIZE": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 10,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_SCENE_FRAME_SIZE"
+              ]
+            },
+            "SET_SCENE_GUIDE_FRAMES": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 29,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_SCENE_GUIDE_FRAMES"
+              ]
+            },
+            "SET_SCENE_KEY_CURVE_TYPE": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 26,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_SCENE_KEY_CURVE_TYPE"
+              ]
+            },
+            "SET_SCENE_LOOP": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 17,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_SCENE_LOOP"
+              ]
+            },
+            "SET_SCENE_LOOP_MOTION_EDIT_ASSIST": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 18,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_SCENE_LOOP_MOTION_EDIT_ASSIST"
+              ]
+            },
+            "SET_SCENE_MODEL_TRACK_BINDINGS": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 44,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_SCENE_MODEL_TRACK_BINDINGS"
+              ]
+            },
+            "SET_SCENE_MUTE": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 22,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_SCENE_MUTE"
+              ]
+            },
+            "SET_SCENE_NAME": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 6,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_SCENE_NAME"
+              ]
+            },
+            "SET_SCENE_PLAYBACK_FRAME": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 14,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_SCENE_PLAYBACK_FRAME"
+              ]
+            },
+            "SET_SCENE_PLAYBACK_SPEED": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 20,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_SCENE_PLAYBACK_SPEED"
+              ]
+            },
+            "SET_SCENE_TAG": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 7,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_SCENE_TAG"
+              ]
+            },
+            "SET_SCENE_TIMELINE_SCALE": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 28,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_SCENE_TIMELINE_SCALE"
+              ]
+            },
+            "SET_SCENE_TIMELINE_UNIT_TYPE": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 27,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_SCENE_TIMELINE_UNIT_TYPE"
+              ]
+            },
+            "SET_SCENE_TRACK_HIERARCHY": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 43,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_SCENE_TRACK_HIERARCHY"
+              ]
+            },
+            "SET_SCENE_VOLUME": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 21,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_SCENE_VOLUME"
+              ]
+            },
+            "SET_SCENE_WORK_AREA": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 12,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_SCENE_WORK_AREA"
+              ]
+            },
+            "SET_SCENE_WORK_AREA_ENABLED": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 13,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_SCENE_WORK_AREA_ENABLED"
+              ]
+            },
+            "SET_SMOOTH_CURVE_LEGACY_MODE": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 5,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_SMOOTH_CURVE_LEGACY_MODE"
+              ]
+            },
+            "SET_TARGET_VERSION": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 4,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_TARGET_VERSION"
+              ]
+            },
+            "SET_TRACK_COLOR_LABEL": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 59,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_TRACK_COLOR_LABEL"
+              ]
+            },
+            "SET_TRACK_COMMENT_CONTENT": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 61,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_TRACK_COMMENT_CONTENT"
+              ]
+            },
+            "SET_TRACK_DURATION": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 54,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_TRACK_DURATION"
+              ]
+            },
+            "SET_TRACK_EXPANDED": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 52,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_TRACK_EXPANDED"
+              ]
+            },
+            "SET_TRACK_EYE_BLINK_EFFECT": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 64,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_TRACK_EYE_BLINK_EFFECT"
+              ]
+            },
+            "SET_TRACK_FORM_EDIT_EFFECT": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 66,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_TRACK_FORM_EDIT_EFFECT"
+              ]
+            },
+            "SET_TRACK_GROUP_COLLAPSED": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 63,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_TRACK_GROUP_COLLAPSED"
+              ]
+            },
+            "SET_TRACK_LIP_SYNC_EFFECT": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 65,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_TRACK_LIP_SYNC_EFFECT"
+              ]
+            },
+            "SET_TRACK_LOCKED": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 48,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_TRACK_LOCKED"
+              ]
+            },
+            "SET_TRACK_MUTE": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 49,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_TRACK_MUTE"
+              ]
+            },
+            "SET_TRACK_NAME": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 46,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_TRACK_NAME"
+              ]
+            },
+            "SET_TRACK_OFFSET_FRAME": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 57,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_TRACK_OFFSET_FRAME"
+              ]
+            },
+            "SET_TRACK_PARAMETER_KEYFRAMES": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 69,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_TRACK_PARAMETER_KEYFRAMES"
+              ]
+            },
+            "SET_TRACK_SHY": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 51,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_TRACK_SHY"
+              ]
+            },
+            "SET_TRACK_SOLO": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 50,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_TRACK_SOLO"
+              ]
+            },
+            "SET_TRACK_START_FRAME": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 53,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_TRACK_START_FRAME"
+              ]
+            },
+            "SET_TRACK_TEXT_CONTENT": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 60,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_TRACK_TEXT_CONTENT"
+              ]
+            },
+            "SET_TRACK_TIME_REMAPPED": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 68,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_TRACK_TIME_REMAPPED"
+              ]
+            },
+            "SET_TRACK_TIME_REMAP_SPEED": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 58,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_TRACK_TIME_REMAP_SPEED"
+              ]
+            },
+            "SET_TRACK_USER_DATA": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 62,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_TRACK_USER_DATA"
+              ]
+            },
+            "SET_TRACK_VISIBLE": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 47,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_TRACK_VISIBLE"
+              ]
+            },
+            "SET_TRACK_WORK_AREA_REFERENCED": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 67,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SET_TRACK_WORK_AREA_REFERENCED"
+              ]
+            },
+            "SHIFT_KEYFRAMES": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 89,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SHIFT_KEYFRAMES"
+              ]
+            },
+            "SHIFT_TRACK": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 55,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SHIFT_TRACK"
+              ]
+            },
+            "SHIFT_TRACK_START_FRAME": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 56,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "SHIFT_TRACK_START_FRAME"
+              ]
+            },
+            "STOP_SCENE": {
+              "annotation": "AnimationTimelineLifecycleEvent.Operation",
+              "has_default": false,
+              "order": 16,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Operation",
+                "STOP_SCENE"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "AnimationTimelineLifecycleEvent.Scope": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ATTRIBUTE": {
+              "annotation": "AnimationTimelineLifecycleEvent.Scope",
+              "has_default": false,
+              "order": 3,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Scope",
+                "ATTRIBUTE"
+              ]
+            },
+            "DOCUMENT": {
+              "annotation": "AnimationTimelineLifecycleEvent.Scope",
+              "has_default": false,
+              "order": 0,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Scope",
+                "DOCUMENT"
+              ]
+            },
+            "FORM_ANIMATION": {
+              "annotation": "AnimationTimelineLifecycleEvent.Scope",
+              "has_default": false,
+              "order": 4,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Scope",
+                "FORM_ANIMATION"
+              ]
+            },
+            "SCENE": {
+              "annotation": "AnimationTimelineLifecycleEvent.Scope",
+              "has_default": false,
+              "order": 1,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Scope",
+                "SCENE"
+              ]
+            },
+            "TRACK": {
+              "annotation": "AnimationTimelineLifecycleEvent.Scope",
+              "has_default": false,
+              "order": 2,
+              "value": [
+                "dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent$Scope",
+                "TRACK"
+              ]
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
         }
       },
       "constants": {
         "AttributeSummary": {
+          "annotation": null
+        },
+        "Kind": {
+          "annotation": null
+        },
+        "Mode": {
+          "annotation": null
+        },
+        "Operation": {
           "annotation": null
         },
         "ParameterBookmarkConflictPolicy": {
@@ -8758,17 +10749,26 @@
         },
         "PhaseOffsetTargetAttribute": {
           "annotation": null
+        },
+        "Scope": {
+          "annotation": null
         }
       },
       "exports": [
+        "AnimationBakeLifecycleEvent",
         "AnimationCyclicPhaseOffsetPlan",
         "AnimationCyclicPhaseOffsetPlanRequest",
         "AnimationCyclicPhaseOffsetRequest",
         "AnimationCyclicPhaseOffsetResult",
         "AnimationLoopUnclosedPolicy",
         "AnimationParameterBookmarkService",
+        "AnimationTimelineLifecycleEvent",
         "AttributeSummary",
+        "CancellableEvent",
         "ClosableSdkObject",
+        "Kind",
+        "Mode",
+        "Operation",
         "ParameterBookmarkConflictPolicy",
         "ParameterBookmarkCopyRequest",
         "ParameterBookmarkCopyResult",
@@ -8780,10 +10780,12 @@
         "ParameterBookmarkTrackSnapshot",
         "PhaseOffsetAttributePlan",
         "PhaseOffsetTargetAttribute",
+        "Scope",
         "SdkEnum",
         "SdkException",
         "SdkObject",
-        "SdkRecord"
+        "SdkRecord",
+        "TurboismEvent"
       ],
       "functions": {}
     },
@@ -122807,18 +124809,18 @@
             "KNOWN_IDS": {
               "annotation": "Final[set[str] | list[str]]",
               "has_default": false,
-              "order": 96
+              "order": 98
             },
             "TURBOISM_ACTION_INVOCATION_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 65,
+              "order": 67,
               "value": "turboism.action.invocation.intercept"
             },
             "TURBOISM_ACTION_INVOCATION_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 64,
+              "order": 66,
               "value": "turboism.action.invocation.observe"
             },
             "TURBOISM_ACTION_INVOKE": {
@@ -122845,10 +124847,16 @@
               "order": 24,
               "value": "turboism.config.plugin.write"
             },
+            "TURBOISM_CUBISM_ANIMATION_BAKE_INTERCEPT": {
+              "annotation": "Final[str]",
+              "has_default": false,
+              "order": 52,
+              "value": "turboism.cubism.animation-bake.intercept"
+            },
             "TURBOISM_CUBISM_ANIMATION_PARAMETER_BOOKMARK_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 82,
+              "order": 84,
               "value": "turboism.cubism.animation-parameter-bookmark.intercept"
             },
             "TURBOISM_CUBISM_ANIMATION_RESOURCE_INTERCEPT": {
@@ -122857,28 +124865,34 @@
               "order": 50,
               "value": "turboism.cubism.animation-resource.intercept"
             },
+            "TURBOISM_CUBISM_ANIMATION_TIMELINE_INTERCEPT": {
+              "annotation": "Final[str]",
+              "has_default": false,
+              "order": 51,
+              "value": "turboism.cubism.animation-timeline.intercept"
+            },
             "TURBOISM_CUBISM_ARCHIVE_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 95,
+              "order": 97,
               "value": "turboism.cubism.archive.intercept"
             },
             "TURBOISM_CUBISM_ARCHIVE_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 93,
+              "order": 95,
               "value": "turboism.cubism.archive.read"
             },
             "TURBOISM_CUBISM_ARCHIVE_WRITE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 94,
+              "order": 96,
               "value": "turboism.cubism.archive.write"
             },
             "TURBOISM_CUBISM_ART_MESH_MIRROR_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 86,
+              "order": 88,
               "value": "turboism.cubism.art-mesh-mirror.intercept"
             },
             "TURBOISM_CUBISM_AUTHORING_TRANSACTION_INTERCEPT": {
@@ -122890,13 +124904,13 @@
             "TURBOISM_CUBISM_BACKUP_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 55,
+              "order": 57,
               "value": "turboism.cubism.backup.intercept"
             },
             "TURBOISM_CUBISM_BACKUP_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 54,
+              "order": 56,
               "value": "turboism.cubism.backup.observe"
             },
             "TURBOISM_CUBISM_CLIPBOARD_INTERCEPT": {
@@ -122908,7 +124922,7 @@
             "TURBOISM_CUBISM_DEFORM_BRUSH_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 84,
+              "order": 86,
               "value": "turboism.cubism.deform-brush.intercept"
             },
             "TURBOISM_CUBISM_EDIT": {
@@ -122932,19 +124946,19 @@
             "TURBOISM_CUBISM_EXPORT_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 57,
+              "order": 59,
               "value": "turboism.cubism.export.intercept"
             },
             "TURBOISM_CUBISM_EXPORT_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 56,
+              "order": 58,
               "value": "turboism.cubism.export.observe"
             },
             "TURBOISM_CUBISM_EXTERNAL_APP_LINK_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 80,
+              "order": 82,
               "value": "turboism.cubism.external-app-link.intercept"
             },
             "TURBOISM_CUBISM_HISTORY_INTERCEPT": {
@@ -122956,19 +124970,19 @@
             "TURBOISM_CUBISM_IMPORT_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 59,
+              "order": 61,
               "value": "turboism.cubism.import.intercept"
             },
             "TURBOISM_CUBISM_IMPORT_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 58,
+              "order": 60,
               "value": "turboism.cubism.import.observe"
             },
             "TURBOISM_CUBISM_LOG_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 62,
+              "order": 64,
               "value": "turboism.cubism.log.observe"
             },
             "TURBOISM_CUBISM_MESH_AUTOMESH_CONTRIBUTE": {
@@ -122992,25 +125006,25 @@
             "TURBOISM_CUBISM_MIRROR_RELATION_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 83,
+              "order": 85,
               "value": "turboism.cubism.mirror-relation.intercept"
             },
             "TURBOISM_CUBISM_MODELING_COMMAND_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 89,
+              "order": 91,
               "value": "turboism.cubism.modeling-command.intercept"
             },
             "TURBOISM_CUBISM_MODELING_GUIDE_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 85,
+              "order": 87,
               "value": "turboism.cubism.modeling-guide.intercept"
             },
             "TURBOISM_CUBISM_MODELING_SOLO_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 88,
+              "order": 90,
               "value": "turboism.cubism.modeling-solo.intercept"
             },
             "TURBOISM_CUBISM_MODEL_IMAGE_INTERCEPT": {
@@ -123058,13 +125072,13 @@
             "TURBOISM_CUBISM_OW_VIEWER_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 53,
+              "order": 55,
               "value": "turboism.cubism.ow-viewer.intercept"
             },
             "TURBOISM_CUBISM_PARAMETER_CONTROLLER_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 52,
+              "order": 54,
               "value": "turboism.cubism.parameter-controller.intercept"
             },
             "TURBOISM_CUBISM_PARAMETER_READ": {
@@ -123076,7 +125090,7 @@
             "TURBOISM_CUBISM_PARAMETER_STRUCTURE_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 51,
+              "order": 53,
               "value": "turboism.cubism.parameter-structure.intercept"
             },
             "TURBOISM_CUBISM_PHYSICS_BAKE_INTERCEPT": {
@@ -123118,19 +125132,19 @@
             "TURBOISM_CUBISM_RECENT_FILE_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 70,
+              "order": 72,
               "value": "turboism.cubism.recent-file.read"
             },
             "TURBOISM_CUBISM_SELECTION_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 60,
+              "order": 62,
               "value": "turboism.cubism.selection.observe"
             },
             "TURBOISM_CUBISM_SHAPE_COPY_PASTE_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 81,
+              "order": 83,
               "value": "turboism.cubism.shape-copy-paste.intercept"
             },
             "TURBOISM_CUBISM_TEMPORARY_DEFORM_INTERCEPT": {
@@ -123142,7 +125156,7 @@
             "TURBOISM_CUBISM_TEMP_SNAPSHOT_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 87,
+              "order": 89,
               "value": "turboism.cubism.temp-snapshot.intercept"
             },
             "TURBOISM_CUBISM_TEXTURE_ATLAS_INTERCEPT": {
@@ -123154,91 +125168,91 @@
             "TURBOISM_EVENT_PUBLISH": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 73,
+              "order": 75,
               "value": "turboism.event.publish"
             },
             "TURBOISM_EVENT_SUBSCRIBE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 74,
+              "order": 76,
               "value": "turboism.event.subscribe"
             },
             "TURBOISM_FILE_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 75,
+              "order": 77,
               "value": "turboism.file.read"
             },
             "TURBOISM_FILE_WRITE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 76,
+              "order": 78,
               "value": "turboism.file.write"
             },
             "TURBOISM_HOST_UNSAFE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 78,
+              "order": 80,
               "value": "turboism.host.unsafe"
             },
             "TURBOISM_MCP_CONNECTION_PUBLISH": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 92,
+              "order": 94,
               "value": "turboism.mcp.connection.publish"
             },
             "TURBOISM_MCP_CONNECTION_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 91,
+              "order": 93,
               "value": "turboism.mcp.connection.read"
             },
             "TURBOISM_NETWORK": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 79,
+              "order": 81,
               "value": "turboism.network.fetch"
             },
             "TURBOISM_PERFORMANCE_SAMPLE_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 63,
+              "order": 65,
               "value": "turboism.performance.sample.observe"
             },
             "TURBOISM_PERFORMANCE_STATS_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 77,
+              "order": 79,
               "value": "turboism.performance.stats.read"
             },
             "TURBOISM_PLUGIN_CATALOG_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 67,
+              "order": 69,
               "value": "turboism.plugin.catalog.read"
             },
             "TURBOISM_PLUGIN_DEV_RELOAD": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 69,
+              "order": 71,
               "value": "turboism.plugin.dev.reload"
             },
             "TURBOISM_PLUGIN_LIFECYCLE_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 66,
+              "order": 68,
               "value": "turboism.plugin.lifecycle.observe"
             },
             "TURBOISM_PLUGIN_PACKAGE_INSPECT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 68,
+              "order": 70,
               "value": "turboism.plugin.package.inspect"
             },
             "TURBOISM_PROCESS": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 90,
+              "order": 92,
               "value": "turboism.process.run"
             },
             "TURBOISM_UI_APPEARANCE_MODIFY": {
@@ -123310,19 +125324,19 @@
             "TURBOISM_UI_RECENT_PREVIEW_CONTRIBUTE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 71,
+              "order": 73,
               "value": "turboism.ui.recent-preview.contribute"
             },
             "TURBOISM_UI_RECENT_PREVIEW_MANAGE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 72,
+              "order": 74,
               "value": "turboism.ui.recent-preview.manage"
             },
             "TURBOISM_UI_SCENE_TABLE_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 61,
+              "order": 63,
               "value": "turboism.ui.scene-table.observe"
             },
             "TURBOISM_UI_SETTINGS_CONTRIBUTE": {

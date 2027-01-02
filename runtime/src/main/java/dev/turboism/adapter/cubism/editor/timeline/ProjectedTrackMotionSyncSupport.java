@@ -3,11 +3,11 @@ package dev.turboism.adapter.cubism.editor.timeline;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.ow.NativeMotionSyncBridge;
 import dev.turboism.adapter.cubism.editor.timeline.bake.RangeScopedCurveBakeSupport;
+import dev.turboism.adapter.cubism.editor.transaction.NativeMotionSyncLifecycleSupport;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
-import dev.turboism.mapping.verification.selector.EditorAnimationTimelineEditSelectorContract;
+import dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
-import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
 import dev.turboism.sdk.cubism.model.AnimationTrackMotionSyncState;
 import dev.turboism.sdk.cubism.model.MotionSyncSettings;
@@ -20,14 +20,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicReference;
 
 /** Track-scoped temporary MotionSync read, write, and async bake helpers for {@link ProjectedTrack}. */
 final class ProjectedTrackMotionSyncSupport {
-
-    private static final String LIVE2D_PARAM_ATTR_PREFIX = "live2dParam_";
 
     private ProjectedTrackMotionSyncSupport() {}
 
@@ -75,36 +74,44 @@ final class ProjectedTrackMotionSyncSupport {
             final int expectedMinTemporaryCount = before.temporarySettings().size() + settings.size();
             final List<Object> nativeSettings = NativeMotionSyncBridge.toNativeSettings(core.resolver, settings);
             final String label = "Turboism: Load Temporary MotionSync Settings";
-            core.writeWithUndos(
-                    sceneDocument,
-                    label,
-                    List.of(
-                            () -> core.handles()
-                                    .animation()
-                                    .newSimpleUndoCreate()
-                                    .construct(label, temporaryMap, null),
-                            () -> core.handles()
-                                    .editLifecycle()
-                                    .tempMotionSyncMapTempoInfoListUndo()
-                                    .invoke(temporaryMap)),
-                    () -> core.handles()
-                            .editLifecycle()
-                            .tempMotionSyncMapLoadSources()
-                            .invoke(temporaryMap, trackGuid, nativeSettings),
+            return track.runTrackWrite(
+                    AnimationTimelineLifecycleEvent.Operation.LOAD_TRACK_TEMPORARY_MOTION_SYNC,
+                    OptionalInt.empty(),
+                    OptionalInt.empty(),
                     () -> {
-                        final AnimationTrackMotionSyncState after = NativeMotionSyncBridge.readTrackMotionSyncState(
+                        core.writeWithUndos(
+                                sceneDocument,
+                                label,
+                                List.of(
+                                        () -> core.handles()
+                                                .animation()
+                                                .newSimpleUndoCreate()
+                                                .construct(label, temporaryMap, null),
+                                        () -> core.handles()
+                                                .editLifecycle()
+                                                .tempMotionSyncMapTempoInfoListUndo()
+                                                .invoke(temporaryMap)),
+                                () -> core.handles()
+                                        .editLifecycle()
+                                        .tempMotionSyncMapLoadSources()
+                                        .invoke(temporaryMap, trackGuid, nativeSettings),
+                                () -> {
+                                    final AnimationTrackMotionSyncState after =
+                                            NativeMotionSyncBridge.readTrackMotionSyncState(
+                                                    core.resolver, track.sceneSource, trackGuid);
+                                    if (!after.hasTemporarySettings()
+                                            || after.temporarySettings().size() < expectedMinTemporaryCount) {
+                                        return false;
+                                    }
+                                    final Set<String> afterTempIds = new HashSet<>();
+                                    for (final MotionSyncSettings.Setting temp : after.temporarySettings()) {
+                                        afterTempIds.add(temp.id());
+                                    }
+                                    return afterTempIds.containsAll(expectedUncollidedIds);
+                                });
+                        return NativeMotionSyncBridge.readTrackMotionSyncState(
                                 core.resolver, track.sceneSource, trackGuid);
-                        if (!after.hasTemporarySettings()
-                                || after.temporarySettings().size() < expectedMinTemporaryCount) {
-                            return false;
-                        }
-                        final Set<String> afterTempIds = new HashSet<>();
-                        for (final MotionSyncSettings.Setting temp : after.temporarySettings()) {
-                            afterTempIds.add(temp.id());
-                        }
-                        return afterTempIds.containsAll(expectedUncollidedIds);
                     });
-            return NativeMotionSyncBridge.readTrackMotionSyncState(core.resolver, track.sceneSource, trackGuid);
         });
     }
 
@@ -132,48 +139,56 @@ final class ProjectedTrackMotionSyncSupport {
                     .invoke(temporaryMap, trackGuid, nativeSource));
             final AtomicReference<String> updatedId = new AtomicReference<>();
             final String label = "Turboism: Reset Temporary MotionSync Target";
-            core.writeWithUndos(
-                    sceneDocument,
-                    label,
-                    List.of(
-                            () -> core.handles()
-                                    .animation()
-                                    .newSimpleUndoCreate()
-                                    .construct(label, temporaryMap, null),
-                            () -> core.handles()
-                                    .editLifecycle()
-                                    .tempMotionSyncMapTempoInfoListUndo()
-                                    .invoke(temporaryMap)),
+            return track.runTrackWrite(
+                    AnimationTimelineLifecycleEvent.Operation.RESET_TRACK_TEMPORARY_MOTION_SYNC,
+                    OptionalInt.empty(),
+                    OptionalInt.empty(),
                     () -> {
-                        final Object raw = core.handles()
-                                .editLifecycle()
-                                .tempMotionSyncMapResetSourceListAndUpdateTargetId()
-                                .invoke(temporaryMap, trackGuid, nativeSource);
-                        updatedId.set(raw instanceof String s && !s.isBlank() ? s : null);
-                    },
-                    () -> {
-                        final String targetId = updatedId.get();
-                        if (targetId == null) {
-                            return false;
-                        }
-                        final AnimationTrackMotionSyncState after = NativeMotionSyncBridge.readTrackMotionSyncState(
-                                core.resolver, track.sceneSource, trackGuid);
-                        final boolean targetInReferred =
-                                after.referredSettings().stream().anyMatch(s -> targetId.equals(s.id()));
-                        if (!targetInReferred) {
-                            return false;
-                        }
-                        if (!targetId.equals(settingId)) {
-                            final boolean targetIsTemporary =
-                                    after.temporarySettings().stream().anyMatch(s -> targetId.equals(s.id()));
-                            final boolean originalStillReferred =
-                                    after.referredSettings().stream().anyMatch(s -> settingId.equals(s.id()));
-                            return targetIsTemporary && originalStillReferred;
-                        }
-                        return !wasTemporary
-                                || after.temporarySettings().stream().anyMatch(s -> targetId.equals(s.id()));
+                        core.writeWithUndos(
+                                sceneDocument,
+                                label,
+                                List.of(
+                                        () -> core.handles()
+                                                .animation()
+                                                .newSimpleUndoCreate()
+                                                .construct(label, temporaryMap, null),
+                                        () -> core.handles()
+                                                .editLifecycle()
+                                                .tempMotionSyncMapTempoInfoListUndo()
+                                                .invoke(temporaryMap)),
+                                () -> {
+                                    final Object raw = core.handles()
+                                            .editLifecycle()
+                                            .tempMotionSyncMapResetSourceListAndUpdateTargetId()
+                                            .invoke(temporaryMap, trackGuid, nativeSource);
+                                    updatedId.set(raw instanceof String s && !s.isBlank() ? s : null);
+                                },
+                                () -> {
+                                    final String targetId = updatedId.get();
+                                    if (targetId == null) {
+                                        return false;
+                                    }
+                                    final AnimationTrackMotionSyncState after =
+                                            NativeMotionSyncBridge.readTrackMotionSyncState(
+                                                    core.resolver, track.sceneSource, trackGuid);
+                                    final boolean targetInReferred =
+                                            after.referredSettings().stream().anyMatch(s -> targetId.equals(s.id()));
+                                    if (!targetInReferred) {
+                                        return false;
+                                    }
+                                    if (!targetId.equals(settingId)) {
+                                        final boolean targetIsTemporary = after.temporarySettings().stream()
+                                                .anyMatch(s -> targetId.equals(s.id()));
+                                        final boolean originalStillReferred = after.referredSettings().stream()
+                                                .anyMatch(s -> settingId.equals(s.id()));
+                                        return targetIsTemporary && originalStillReferred;
+                                    }
+                                    return !wasTemporary
+                                            || after.temporarySettings().stream()
+                                                    .anyMatch(s -> targetId.equals(s.id()));
+                                });
+                        return Optional.ofNullable(updatedId.get());
                     });
-            return Optional.ofNullable(updatedId.get());
         });
     }
 
@@ -188,26 +203,34 @@ final class ProjectedTrackMotionSyncSupport {
             final Object temporaryMap =
                     NativeMotionSyncBridge.resolveTemporaryMotionSyncMap(core.resolver, track.sceneSource);
             final String label = "Turboism: Clear Temporary MotionSync Settings";
-            core.writeWithUndos(
-                    sceneDocument,
-                    label,
-                    List.of(
-                            () -> core.handles()
-                                    .animation()
-                                    .newSimpleUndoCreate()
-                                    .construct(label, temporaryMap, null),
-                            () -> core.handles()
-                                    .editLifecycle()
-                                    .tempMotionSyncMapTempoInfoListUndo()
-                                    .invoke(temporaryMap)),
-                    () -> core.handles()
-                            .editLifecycle()
-                            .tempMotionSyncMapRemoveAllTemporarySources()
-                            .invoke(temporaryMap, trackGuid),
+            track.runTrackWrite(
+                    AnimationTimelineLifecycleEvent.Operation.CLEAR_TRACK_TEMPORARY_MOTION_SYNC,
+                    OptionalInt.empty(),
+                    OptionalInt.empty(),
                     () -> {
-                        final AnimationTrackMotionSyncState after = NativeMotionSyncBridge.readTrackMotionSyncState(
-                                core.resolver, track.sceneSource, trackGuid);
-                        return !after.hasTemporarySettings() && !after.accessibleSettingTemporary();
+                        core.writeWithUndos(
+                                sceneDocument,
+                                label,
+                                List.of(
+                                        () -> core.handles()
+                                                .animation()
+                                                .newSimpleUndoCreate()
+                                                .construct(label, temporaryMap, null),
+                                        () -> core.handles()
+                                                .editLifecycle()
+                                                .tempMotionSyncMapTempoInfoListUndo()
+                                                .invoke(temporaryMap)),
+                                () -> core.handles()
+                                        .editLifecycle()
+                                        .tempMotionSyncMapRemoveAllTemporarySources()
+                                        .invoke(temporaryMap, trackGuid),
+                                () -> {
+                                    final AnimationTrackMotionSyncState after =
+                                            NativeMotionSyncBridge.readTrackMotionSyncState(
+                                                    core.resolver, track.sceneSource, trackGuid);
+                                    return !after.hasTemporarySettings() && !after.accessibleSettingTemporary();
+                                });
+                        return null;
                     });
             return null;
         });
@@ -219,19 +242,23 @@ final class ProjectedTrackMotionSyncSupport {
         requireTemporaryMotionSyncTrack(track);
         final EditorTimelineAccessCore core = track.core;
         core.requireTrackMotionSyncBakeAuthorization(request.commitToTrack());
-        final Object trackGuid = EditorHostThread.dispatch("Bake MotionSync curves", () -> {
+        final record TrackBakeContext(Object trackGuid, Optional<String> sceneGuid) {}
+        final TrackBakeContext ctx = EditorHostThread.dispatch("Bake MotionSync curves", () -> {
             core.requireCurrent();
-            return trackGuidObject(track);
+            return new TrackBakeContext(trackGuidObject(track), track.resolveSceneGuidOnEdt());
         });
-        return NativeMotionSyncBridge.bakeTrackAsync(
-                core.resolver,
-                core.modelGuard(),
-                core.identity(),
-                core.model(),
-                track.sceneSource,
-                trackGuid,
-                track,
-                request);
+        return NativeMotionSyncLifecycleSupport.withBakeContext(
+                core.bakeEvents(),
+                ctx.sceneGuid(),
+                () -> NativeMotionSyncBridge.bakeTrackAsync(
+                        core.resolver,
+                        core.modelGuard(),
+                        core.identity(),
+                        core.model(),
+                        track.sceneSource,
+                        ctx.trackGuid(),
+                        track,
+                        request));
     }
 
     static int commitMotionSyncBake(
@@ -853,142 +880,5 @@ final class ProjectedTrackMotionSyncSupport {
             curve.bezierCtrlPointSetValue().invoke(ctrlPoint, value);
             curve.bezierCtrlPointSetCorner().invoke(ctrlPoint, corner);
         }
-    }
-
-    static AnimationTrack.EffectParameterBakeResult bakeEffectToParameters(
-            final ProjectedTrack track, final boolean lipSync, final boolean clearSourceEffect) {
-        final String effectName = lipSync ? "LipSync" : "EyeBlink";
-        final EditorTimelineAccessCore core = track.core;
-        return EditorHostThread.dispatch("Cubism animation " + effectName + " parameter bake", () -> {
-            requireEffectParameterBakeAuthorization(core);
-            core.requireCurrent();
-            final var tc = core.handles().trackCurve();
-            if ((track.kind != AnimationTrackKind.LIVE2D_MODEL && track.kind != AnimationTrackKind.MOC3)
-                    || !tc.trackMotionExportableClass().isInstance(track.trackSource)) {
-                throw new IllegalStateException("Track is not a motion-exportable model track: " + track.guid);
-            }
-            final Object nativeEffect =
-                    (lipSync ? tc.trackModelLipSync() : tc.trackModelEyeBlink()).invoke(track.trackSource);
-            if (nativeEffect == null) {
-                throw new IllegalStateException(
-                        "Motion-exportable track has no " + effectName + " effect: " + track.guid);
-            }
-            core.requireInstance(
-                    lipSync
-                            ? "cubism.editor-model.effect-lip-sync.class"
-                            : "cubism.editor-model.effect-eye-blink.class",
-                    nativeEffect,
-                    "Editor animation " + effectName + " effect is invalid.");
-            final List<ParameterId> paramIds = decodeEffectParameterIds(
-                    core,
-                    (lipSync ? tc.effectLipSyncParamAttrIds() : tc.effectEyeBlinkParamAttrIds()).invoke(nativeEffect));
-            final Object keyParamEffect = tc.trackMotionExportableKeyParam().invoke(track.trackSource);
-            final Map<String, Object> keyParamByAttrId = new LinkedHashMap<>();
-            if (keyParamEffect != null) {
-                for (final Object attr : core.objectArray(
-                        tc.effectAttrs().invoke(keyParamEffect), "Editor animation parameter attributes")) {
-                    if (attr != null) {
-                        keyParamByAttrId.putIfAbsent(
-                                core.text(
-                                        core.handles()
-                                                .sceneMovie()
-                                                .idValue()
-                                                .invoke(tc.attrId().invoke(attr)),
-                                        "attr id"),
-                                attr);
-                    }
-                }
-            }
-            final Map<ParameterId, Object> targetAttrs = new LinkedHashMap<>();
-            for (final ParameterId paramId : paramIds) {
-                final Object attr = keyParamByAttrId.get(LIVE2D_PARAM_ATTR_PREFIX + paramId.value());
-                if (attr != null) {
-                    targetAttrs.putIfAbsent(paramId, attr);
-                }
-            }
-            final Object baker = tc.timelineEffectBakeSingleton().readStatic();
-            if (baker == null) {
-                throw new IllegalStateException("Cubism timeline effect baker singleton is unavailable.");
-            }
-            if (targetAttrs.isEmpty()) {
-                return new AnimationTrack.EffectParameterBakeResult(List.of(), Map.of(), false);
-            }
-            final List<Object> sourceEffectAttrs = clearSourceEffect
-                    ? core.objectArray(
-                            tc.effectAttrs().invoke(nativeEffect),
-                            "Editor animation " + effectName + " effect attributes")
-                    : List.of();
-            final List<Object> undoTargets = new ArrayList<>();
-            final IdentityHashMap<Object, Boolean> seen = new IdentityHashMap<>();
-            for (final Object attr : targetAttrs.values()) {
-                if (seen.putIfAbsent(attr, Boolean.TRUE) == null) {
-                    undoTargets.add(attr);
-                }
-            }
-            if (clearSourceEffect && seen.putIfAbsent(nativeEffect, Boolean.TRUE) == null) {
-                undoTargets.add(nativeEffect);
-            }
-            core.writeBatch(
-                    core.sceneDocument(track.fileContent, track.sceneSource),
-                    undoTargets,
-                    "Turboism: Bake " + effectName + " to Parameters",
-                    () -> {
-                        (lipSync ? tc.timelineEffectBakeLipSync() : tc.timelineEffectBakeEyeBlink())
-                                .invoke(baker, track.trackSource);
-                        for (final Object attr : sourceEffectAttrs) {
-                            if (attr != null) {
-                                tc.attrClearValue().invoke(attr);
-                            }
-                        }
-                    },
-                    () -> {
-                        for (final Object attr : sourceEffectAttrs) {
-                            if (attr != null && !core.keyframeFrames(attr).isEmpty()) {
-                                return false;
-                            }
-                        }
-                        return true;
-                    });
-            final Map<ParameterId, Integer> counts = new LinkedHashMap<>();
-            for (final Map.Entry<ParameterId, Object> entry : targetAttrs.entrySet()) {
-                counts.put(entry.getKey(), core.keyframeFrames(entry.getValue()).size());
-            }
-            return new AnimationTrack.EffectParameterBakeResult(
-                    List.copyOf(targetAttrs.keySet()), counts, clearSourceEffect);
-        });
-    }
-
-    private static void requireEffectParameterBakeAuthorization(final EditorTimelineAccessCore core) {
-        if (!core.writeAuthorized()
-                || !core.resolver.authorizesFeature(
-                        EditorAnimationTimelineEditSelectorContract.ADAPTER_SLICE_ID,
-                        EditorAnimationTimelineEditSelectorContract.WRITE_CAPABILITY_ID,
-                        EditorAnimationTimelineEditSelectorContract.EFFECT_PARAMETER_BAKE_ALIASES)) {
-            throw new UnsupportedOperationException(
-                    "Animation track effect parameter baking is unavailable without exact verified host evidence.");
-        }
-    }
-
-    private static List<ParameterId> decodeEffectParameterIds(
-            final EditorTimelineAccessCore core, final Object rawList) {
-        if (rawList == null) {
-            return List.of();
-        }
-        final List<?> items = core.list(rawList, "Editor animation effect parameter attribute ids");
-        final List<ParameterId> result = new ArrayList<>(items.size());
-        for (final Object attrId : items) {
-            if (attrId == null) {
-                continue;
-            }
-            final String raw = core.text(
-                    core.handles().sceneMovie().idValue().invoke(attrId),
-                    "Editor animation effect parameter attribute id");
-            final String paramId =
-                    raw.startsWith(LIVE2D_PARAM_ATTR_PREFIX) ? raw.substring(LIVE2D_PARAM_ATTR_PREFIX.length()) : raw;
-            if (!paramId.isBlank()) {
-                result.add(new ParameterId(paramId));
-            }
-        }
-        return List.copyOf(result);
     }
 }

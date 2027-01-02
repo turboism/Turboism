@@ -40,12 +40,12 @@ final class ProjectedSceneRetimeSupport {
 
     private final ProjectedScene scene;
     private final EditorTimelineAccessCore core;
-    private final ProjectedSceneTrackAccessor trackAccessor;
+    private final ProjectedScenePasteSupport.TrackAccessor trackAccessor;
 
     private ProjectedSceneRetimeSupport(final ProjectedScene scene) {
         this.scene = scene;
         this.core = scene.core;
-        this.trackAccessor = new ProjectedSceneTrackAccessor(scene);
+        this.trackAccessor = new ProjectedScenePasteSupport.TrackAccessor(scene);
     }
 
     static AnimationSelectionRetimePlan planSelectionRetime(

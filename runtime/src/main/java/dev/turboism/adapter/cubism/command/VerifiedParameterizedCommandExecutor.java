@@ -381,6 +381,8 @@ interface VerifiedParameterizedCommandExecutor {
         private volatile ParameterStructureLifecycleEvents boundParameterStructureLifecycleEvents;
         private volatile Supplier<String> boundParameterStructureModelIdentitySupplier;
         private volatile TextureAtlasLifecycleEvents boundTextureAtlasLifecycleEvents;
+        private volatile dev.turboism.adapter.cubism.editor.transaction.AnimationBakeLifecycleEvents
+                boundAnimationBakeLifecycleEvents;
         private volatile EditorCommandLifecycleHooks boundLifecycleHooks;
 
         LazyAdapterState(
@@ -554,6 +556,11 @@ interface VerifiedParameterizedCommandExecutor {
             if (textureAtlasEvents != null) {
                 operations.bindTextureAtlasLifecycleEvents(textureAtlasEvents);
             }
+            final dev.turboism.adapter.cubism.editor.transaction.AnimationBakeLifecycleEvents animationBakeEvents =
+                    boundAnimationBakeLifecycleEvents;
+            if (animationBakeEvents != null) {
+                operations.bindAnimationBakeLifecycleEvents(animationBakeEvents);
+            }
             final EditorCommandLifecycleHooks hooks = boundLifecycleHooks;
             if (hooks != null) {
                 operations.bindCommandLifecycleHooks(hooks);
@@ -610,6 +617,16 @@ interface VerifiedParameterizedCommandExecutor {
                 boundTextureAtlasLifecycleEvents = events;
                 if (typed != null) typed.bindTextureAtlasLifecycleEvents(events);
                 if (typedFileCommands != null) typedFileCommands.bindTextureAtlasLifecycleEvents(events);
+            }
+        }
+
+        void bindAnimationBakeLifecycleEvents(
+                final dev.turboism.adapter.cubism.editor.transaction.AnimationBakeLifecycleEvents events) {
+            Objects.requireNonNull(events, "events");
+            synchronized (initLock) {
+                boundAnimationBakeLifecycleEvents = events;
+                if (typed != null) typed.bindAnimationBakeLifecycleEvents(events);
+                if (typedFileCommands != null) typedFileCommands.bindAnimationBakeLifecycleEvents(events);
             }
         }
 

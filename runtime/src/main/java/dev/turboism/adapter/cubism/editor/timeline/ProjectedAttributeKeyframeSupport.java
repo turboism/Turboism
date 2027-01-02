@@ -4,6 +4,7 @@ import static dev.turboism.adapter.cubism.editor.timeline.TimelineProjectionValu
 import static dev.turboism.adapter.cubism.editor.timeline.TimelineTrackBindingSupport.*;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
 import dev.turboism.sdk.cubism.model.AnimationBezierHandle;
@@ -140,7 +141,11 @@ final class ProjectedAttributeKeyframeSupport {
      * delta while scaling applies the same affine transform as keyframes.
      */
     int transformKeyframes(
-            final java.util.function.IntUnaryOperator mapping, final KeyframeRemap remap, final String label) {
+            final AnimationTimelineLifecycleEvent.Operation operation,
+            final OptionalInt frameHint,
+            final java.util.function.IntUnaryOperator mapping,
+            final KeyframeRemap remap,
+            final String label) {
         requireWritableAttribute();
         final List<KeyData> source = captureKeys();
         if (source.isEmpty()) {
@@ -152,19 +157,87 @@ final class ProjectedAttributeKeyframeSupport {
         }
         mapped.sort(Comparator.comparingInt(KeyData::frame));
         final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-        core.writeWithLoopAssist(
-                sceneDocument,
-                sceneSource,
-                attribute,
-                label,
-                attributeMutation(() -> {
-                    for (KeyData key : source) {
-                        core.handles().trackCurve().attrRemoveValueAuto().invoke(attribute, key.frame());
+        return attr.runAttrWrite(operation, frameHint, OptionalInt.of(mapped.size()), () -> {
+            core.writeWithLoopAssist(
+                    sceneDocument,
+                    sceneSource,
+                    attribute,
+                    label,
+                    attributeMutation(() -> {
+                        for (KeyData key : source) {
+                            core.handles().trackCurve().attrRemoveValueAuto().invoke(attribute, key.frame());
+                        }
+                        insertKeys(mapped);
+                    }),
+                    () -> matchesKeyFrames(mapped, true));
+            return mapped.size();
+        });
+    }
+
+    int bakeEvaluatedOnEdt(
+            final int fromFrame, final int toFrame, final int stepFrames, final AnimationCurveType curveType) {
+        Objects.requireNonNull(curveType, "curveType");
+        if (fromFrame > toFrame) {
+            throw new IllegalArgumentException("fromFrame must be <= toFrame");
+        }
+        if (stepFrames <= 0) {
+            throw new IllegalArgumentException("step must be positive");
+        }
+        core.requireEvalAuthorization();
+        requireWritableAttribute();
+        final int estimatedCount = (int) (((long) toFrame - fromFrame) / stepFrames + 1L);
+        return attr.runAttrWrite(
+                AnimationTimelineLifecycleEvent.Operation.BAKE_EVALUATED_KEYFRAMES,
+                OptionalInt.of(fromFrame),
+                OptionalInt.of(estimatedCount),
+                () -> {
+                    final Object sceneInstance = firstSceneInstance();
+                    final Object parameterSet = modelParameterSet(sceneInstance);
+                    final Object rootTrack =
+                            core.handles().sceneMovie().sceneInstanceRootTrack().invoke(sceneInstance);
+                    final Object time = currentTime(sceneInstance);
+                    final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+                    final Object viewContext = viewContext(sceneDocument);
+                    final Object flags =
+                            core.handles().animation().newEvalFlagsCreate().construct(Boolean.FALSE);
+                    final int originalFrame = core.intValue(
+                            core.handles().sceneMovie().sceneTimeFrame().invoke(time), "Editor animation scene time");
+                    final List<BakedSample> samples = new ArrayList<>();
+                    try {
+                        for (long frame = fromFrame; frame <= toFrame; frame += stepFrames) {
+                            core.handles().sceneMovie().sceneTimeSetFrame().invoke(time, (int) frame);
+                            core.handles()
+                                    .trackCurve()
+                                    .trackInstanceUpdate()
+                                    .invoke(rootTrack, viewContext, time, flags);
+                            samples.add(new BakedSample((int) frame, evaluatedParameterValue(parameterSet)));
+                        }
+                    } finally {
+                        core.handles().sceneMovie().sceneTimeSetFrame().invoke(time, originalFrame);
                     }
-                    insertKeys(mapped);
-                }),
-                () -> matchesKeyFrames(mapped, true));
-        return mapped.size();
+                    final Object curveConstant = core.curveTypeConstant(curveType);
+                    core.writeWithLoopAssist(
+                            sceneDocument,
+                            sceneSource,
+                            attribute,
+                            "Turboism: Bake Evaluated Keyframes",
+                            attributeMutation(() -> {
+                                for (BakedSample sample : samples) {
+                                    core.setFloatKeyframeWithCurveType(
+                                            attribute, sample.frame(), sample.value(), curveConstant);
+                                }
+                            }),
+                            () -> {
+                                final Set<Integer> actualFrameSet = new HashSet<>(core.keyframeFrames(attribute));
+                                for (BakedSample sample : samples) {
+                                    if (!matchesScalarKeyframe(actualFrameSet, sample.frame(), sample.value())) {
+                                        return false;
+                                    }
+                                }
+                                return true;
+                            });
+                    return samples.size();
+                });
     }
 
     boolean matchesScalarKeyframe(final int frame, final double expectedValue) {
@@ -522,16 +595,18 @@ final class ProjectedAttributeKeyframeSupport {
             final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
             final String inKey = fadeOptionKey("cubism.editor-model.attr.option-key-fade-in-msec");
             final String outKey = fadeOptionKey("cubism.editor-model.attr.option-key-fade-out-msec");
-            core.write(
-                    sceneDocument,
-                    attribute,
-                    "Turboism: Set Attribute Fade",
-                    attributeMutation(() -> {
-                        writeFadeOptionOnEdt(inKey, fadeInMillis);
-                        writeFadeOptionOnEdt(outKey, fadeOutMillis);
-                    }),
-                    () -> fadeInMillis.equals(readFadeOptionOnEdt(inKey))
-                            && fadeOutMillis.equals(readFadeOptionOnEdt(outKey)));
+            attr.runAttrWrite(
+                    AnimationTimelineLifecycleEvent.Operation.SET_ATTRIBUTE_FADE_MILLIS,
+                    () -> core.write(
+                            sceneDocument,
+                            attribute,
+                            "Turboism: Set Attribute Fade",
+                            attributeMutation(() -> {
+                                writeFadeOptionOnEdt(inKey, fadeInMillis);
+                                writeFadeOptionOnEdt(outKey, fadeOutMillis);
+                            }),
+                            () -> fadeInMillis.equals(readFadeOptionOnEdt(inKey))
+                                    && fadeOutMillis.equals(readFadeOptionOnEdt(outKey))));
             return null;
         });
     }
@@ -543,12 +618,14 @@ final class ProjectedAttributeKeyframeSupport {
             requireWritableAttribute();
             final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
             final String inKey = fadeOptionKey("cubism.editor-model.attr.option-key-fade-in-msec");
-            core.write(
-                    sceneDocument,
-                    attribute,
-                    "Turboism: Set Attribute Fade-In",
-                    attributeMutation(() -> writeFadeOptionOnEdt(inKey, fadeInMillis)),
-                    () -> fadeInMillis.equals(readFadeOptionOnEdt(inKey)));
+            attr.runAttrWrite(
+                    AnimationTimelineLifecycleEvent.Operation.SET_ATTRIBUTE_FADE_IN_MILLIS,
+                    () -> core.write(
+                            sceneDocument,
+                            attribute,
+                            "Turboism: Set Attribute Fade-In",
+                            attributeMutation(() -> writeFadeOptionOnEdt(inKey, fadeInMillis)),
+                            () -> fadeInMillis.equals(readFadeOptionOnEdt(inKey))));
             return null;
         });
     }
@@ -560,12 +637,14 @@ final class ProjectedAttributeKeyframeSupport {
             requireWritableAttribute();
             final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
             final String outKey = fadeOptionKey("cubism.editor-model.attr.option-key-fade-out-msec");
-            core.write(
-                    sceneDocument,
-                    attribute,
-                    "Turboism: Set Attribute Fade-Out",
-                    attributeMutation(() -> writeFadeOptionOnEdt(outKey, fadeOutMillis)),
-                    () -> fadeOutMillis.equals(readFadeOptionOnEdt(outKey)));
+            attr.runAttrWrite(
+                    AnimationTimelineLifecycleEvent.Operation.SET_ATTRIBUTE_FADE_OUT_MILLIS,
+                    () -> core.write(
+                            sceneDocument,
+                            attribute,
+                            "Turboism: Set Attribute Fade-Out",
+                            attributeMutation(() -> writeFadeOptionOnEdt(outKey, fadeOutMillis)),
+                            () -> fadeOutMillis.equals(readFadeOptionOnEdt(outKey))));
             return null;
         });
     }
@@ -637,5 +716,71 @@ final class ProjectedAttributeKeyframeSupport {
                         "Editor animation attribute read-only flag")) {
             throw new IllegalStateException("Editor animation attribute is read-only.");
         }
+    }
+
+    void setPointCornerOnEdt(final int frame, final boolean corner) {
+        if (kind != AnimationAttributeKind.POINT) {
+            throw new IllegalArgumentException("point corner only applies to point attributes");
+        }
+        requireWritableAttribute();
+        final Object sequence = EditorTimelinePointSupport.pointSequence(core, attribute);
+        if (sequence == null) {
+            throw new IllegalStateException("Editor animation point attribute sequence is not mutable.");
+        }
+        final Object existingPoint = EditorTimelinePointSupport.findPointTns(core, sequence, frame);
+        if (existingPoint == null) {
+            throw new IllegalArgumentException("No keyframe exists at frame " + frame);
+        }
+        final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+        attr.runAttrWrite(
+                AnimationTimelineLifecycleEvent.Operation.SET_POINT_CORNER,
+                OptionalInt.of(frame),
+                OptionalInt.of(1),
+                () -> {
+                    core.writeWithLoopAssist(
+                            sceneDocument,
+                            sceneSource,
+                            attribute,
+                            "Turboism: Set Animation Point Corner",
+                            attributeMutation(() -> {
+                                final Object point = EditorTimelinePointSupport.findPointTns(core, sequence, frame);
+                                if (point == null) {
+                                    throw new IllegalStateException(
+                                            "Keyframe disappeared before point corner write at frame " + frame);
+                                }
+                                core.handles().pointCurve().ptTnsSetCorner().invoke(point, corner);
+                                core.handles()
+                                        .pointCurve()
+                                        .xyTnsSequenceSetDirty()
+                                        .invoke(sequence);
+                            }),
+                            () -> matchesPointCorner(sequence, frame, corner));
+                    return null;
+                });
+    }
+
+    void recordKeyframeOnEdt(final int frame, final AnimationCurveType curveType) {
+        Objects.requireNonNull(curveType, "curveType");
+        core.requireEvalAuthorization();
+        requireWritableAttribute();
+        final Object parameterSet = modelParameterSet();
+        final double value = evaluatedParameterValue(parameterSet);
+        final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+        final Object curveConstant = core.curveTypeConstant(curveType);
+        attr.runAttrWrite(
+                AnimationTimelineLifecycleEvent.Operation.SET_KEYFRAME,
+                OptionalInt.of(frame),
+                OptionalInt.of(1),
+                () -> {
+                    core.writeWithLoopAssist(
+                            sceneDocument,
+                            sceneSource,
+                            attribute,
+                            "Turboism: Record Animation Keyframe",
+                            attributeMutation(
+                                    () -> core.setFloatKeyframeWithCurveType(attribute, frame, value, curveConstant)),
+                            () -> matchesScalarKeyframe(frame, value) && matchesCurveType(frame, curveConstant));
+                    return null;
+                });
     }
 }

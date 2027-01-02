@@ -3,8 +3,10 @@ package dev.turboism.adapter.cubism.editor.bridge;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
+import dev.turboism.adapter.cubism.editor.transaction.AnimationBakeLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.animation.AnimationBakeLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.EffectParameterGroups;
 import java.util.ArrayList;
@@ -12,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Reads and replaces Cubism Eye Blink and Lip Sync parameter groups ({@code CEffectParameterGroups})
@@ -69,7 +72,43 @@ public final class NativeEffectParameterGroupsBridge {
             final Object modelSource,
             final Object model,
             final EffectParameterGroups.DocumentSpec spec) {
+        return replace(
+                resolver,
+                modelGuard,
+                authoringRuntime,
+                identity,
+                modelSource,
+                model,
+                spec,
+                AnimationBakeLifecycleEvents.NO_OP);
+    }
+
+    /**
+     * Performs replace on the active editor adapter with four-phase {@link AnimationBakeLifecycleEvent}
+     * publication and veto guarding.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param authoringRuntime authoring runtime
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param spec spec
+     * @param bakeLifecycleEvents animation bake lifecycle event publisher
+     * @return replace result
+     */
+    public static EffectParameterGroups replace(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final EffectParameterGroups.DocumentSpec spec,
+            final AnimationBakeLifecycleEvents bakeLifecycleEvents) {
         Objects.requireNonNull(spec, "spec");
+        final AnimationBakeLifecycleEvents events =
+                bakeLifecycleEvents == null ? AnimationBakeLifecycleEvents.NO_OP : bakeLifecycleEvents;
         if (authoringRuntime == null) {
             throw new UnsupportedOperationException(
                     "Eye Blink and Lip Sync parameter group writing requires a verified authoring transaction runtime.");
@@ -87,50 +126,71 @@ public final class NativeEffectParameterGroupsBridge {
                     resolver, h -> h.effectParameterTypeLipsync().readStatic());
             final String subjectId = identity + ":effect-parameter-groups";
 
-            authoringRuntime
-                    .authoringWriter()
-                    .apply(EditorAuthoringWrite.of(OPERATION_ID, ACTION_NAME)
-                            .subject(subjectId)
-                            .refusalLabel(REFUSAL_LABEL)
-                            .admit((edit, transactionLabel) -> authoringRuntime.admitSimpleUndo(
-                                    edit,
-                                    transactionLabel,
-                                    effectGroups,
-                                    () -> NativeExtensionBridgeSupport.withHandles(
-                                            resolver,
-                                            h -> h.effectParameterGroupsUpdate().invoke(effectGroups))))
-                            .mutate(() -> {
-                                NativeExtensionBridgeSupport.withHandles(
-                                        resolver,
-                                        h -> h.effectParameterGroupsClear().invoke(effectGroups, eyeBlinkType));
-                                if (!eyeBlinkGuids.isEmpty()) {
-                                    NativeExtensionBridgeSupport.withHandles(
-                                            resolver,
-                                            h -> h.effectParameterGroupsAddAll()
-                                                    .invoke(effectGroups, eyeBlinkType, eyeBlinkGuids));
-                                }
-                                NativeExtensionBridgeSupport.withHandles(
-                                        resolver,
-                                        h -> h.effectParameterGroupsClear().invoke(effectGroups, lipSyncType));
-                                if (!lipSyncGuids.isEmpty()) {
-                                    NativeExtensionBridgeSupport.withHandles(
-                                            resolver,
-                                            h -> h.effectParameterGroupsAddAll()
-                                                    .invoke(effectGroups, lipSyncType, lipSyncGuids));
-                                }
-                                NativeExtensionBridgeSupport.withHandles(
-                                        resolver,
-                                        h -> h.effectParameterGroupsUpdate().invoke(effectGroups));
-                            })
-                            .verifyApplied(() -> {
-                                final EffectParameterGroups readback = readOnEdt(resolver, modelSource, model);
-                                return readback.eyeBlinkParameterIds().equals(spec.eyeBlinkParameterIds())
-                                        && readback.lipSyncParameterIds().equals(spec.lipSyncParameterIds());
-                            })
-                            .refresh(PhysicsAuthoringRuntime.PHYSICS_REFRESH_REQUIREMENTS)
-                            .afterCommit(() -> authoringRuntime.notifyCommitted(subjectId, ACTION_NAME))
-                            .build());
-            return readOnEdt(resolver, modelSource, model);
+            return events.execute(
+                    AnimationBakeLifecycleEvent.Kind.EFFECT_PARAMETER_GROUPS_REPLACE,
+                    AnimationBakeLifecycleEvent.Mode.SYNC,
+                    identity,
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    () -> {
+                        authoringRuntime
+                                .authoringWriter()
+                                .apply(EditorAuthoringWrite.of(OPERATION_ID, ACTION_NAME)
+                                        .subject(subjectId)
+                                        .refusalLabel(REFUSAL_LABEL)
+                                        .admit((edit, transactionLabel) -> authoringRuntime.admitSimpleUndo(
+                                                edit,
+                                                transactionLabel,
+                                                effectGroups,
+                                                () -> NativeExtensionBridgeSupport.withHandles(
+                                                        resolver,
+                                                        h -> h.effectParameterGroupsUpdate()
+                                                                .invoke(effectGroups))))
+                                        .mutate(() -> {
+                                            NativeExtensionBridgeSupport.withHandles(
+                                                    resolver,
+                                                    h -> h.effectParameterGroupsClear()
+                                                            .invoke(effectGroups, eyeBlinkType));
+                                            if (!eyeBlinkGuids.isEmpty()) {
+                                                NativeExtensionBridgeSupport.withHandles(
+                                                        resolver,
+                                                        h -> h.effectParameterGroupsAddAll()
+                                                                .invoke(effectGroups, eyeBlinkType, eyeBlinkGuids));
+                                            }
+                                            NativeExtensionBridgeSupport.withHandles(
+                                                    resolver,
+                                                    h -> h.effectParameterGroupsClear()
+                                                            .invoke(effectGroups, lipSyncType));
+                                            if (!lipSyncGuids.isEmpty()) {
+                                                NativeExtensionBridgeSupport.withHandles(
+                                                        resolver,
+                                                        h -> h.effectParameterGroupsAddAll()
+                                                                .invoke(effectGroups, lipSyncType, lipSyncGuids));
+                                            }
+                                            NativeExtensionBridgeSupport.withHandles(
+                                                    resolver,
+                                                    h -> h.effectParameterGroupsUpdate()
+                                                            .invoke(effectGroups));
+                                        })
+                                        .verifyApplied(() -> {
+                                            final EffectParameterGroups readback =
+                                                    readOnEdt(resolver, modelSource, model);
+                                            return readback.eyeBlinkParameterIds()
+                                                            .equals(spec.eyeBlinkParameterIds())
+                                                    && readback.lipSyncParameterIds()
+                                                            .equals(spec.lipSyncParameterIds());
+                                        })
+                                        .refresh(PhysicsAuthoringRuntime.PHYSICS_REFRESH_REQUIREMENTS)
+                                        .afterCommit(() -> authoringRuntime.notifyCommitted(subjectId, ACTION_NAME))
+                                        .build());
+                        return readOnEdt(resolver, modelSource, model);
+                    },
+                    result -> new AnimationBakeLifecycleEvents.BakeMetrics(
+                            result.eyeBlinkParameterIds().size()
+                                    + result.lipSyncParameterIds().size(),
+                            0,
+                            0));
         });
     }
 

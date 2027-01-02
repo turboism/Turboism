@@ -33,7 +33,7 @@ final class EditorTimelineProjections {
 
     static List<AnimationKeyframe> keyframes(
             final EditorTimelineAccessCore core, final Object attribute, final AnimationAttributeKind kind) {
-        final int[] keyFrames = core.rawIntArray(
+        final int[] keyFrames = TimelineProjectionValues.rawIntArray(
                 core.handles().trackCurve().attrKeyFrames().invoke(attribute), "Editor animation attribute keyframes");
         final Object sequence = kind == AnimationAttributeKind.FLOAT
                 ? core.handles().trackCurve().attrFValueData().invoke(attribute)

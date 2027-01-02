@@ -1,13 +1,11 @@
 package dev.turboism.adapter.cubism.editor.timeline;
 
-import static dev.turboism.adapter.cubism.editor.timeline.TimelineProjectionValues.*;
-import static dev.turboism.adapter.cubism.editor.timeline.TimelineTrackBindingSupport.*;
-
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope.VetoGuarded;
 import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetPlan;
 import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetRequest;
 import dev.turboism.sdk.cubism.animation.AnimationCyclicPhaseOffsetResult;
+import dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent;
 import dev.turboism.sdk.cubism.model.AnimationBezierKeyPastePlan;
 import dev.turboism.sdk.cubism.model.AnimationBezierKeyPasteRequest;
 import dev.turboism.sdk.cubism.model.AnimationBezierKeyPasteResult;
@@ -27,14 +25,15 @@ import dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
 import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.ParameterControllers;
-import java.io.File;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 final class ProjectedScene implements AnimationScene, VetoGuarded {
 
@@ -214,27 +213,7 @@ final class ProjectedScene implements AnimationScene, VetoGuarded {
 
     @Override
     public void rename(final String newName) {
-        EditorHostThread.dispatch("Cubism animation scene write", () -> {
-            renameOnEdt(newName);
-            return null;
-        });
-    }
-
-    private void renameOnEdt(final String newName) {
-        Objects.requireNonNull(newName, "name");
-        if (newName.isBlank()) {
-            throw new IllegalArgumentException("scene name must be non-blank");
-        }
-        core.requireWriteAuthorization();
-        core.requireCurrent();
-        final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-        core.writeWithSceneBasicDataUndo(
-                sceneDocument,
-                sceneSource,
-                "Turboism: Rename Animation Scene",
-                () -> core.handles().sceneMovie().sceneSourceSetSceneName().invoke(sceneSource, newName),
-                () -> newName.equals(
-                        core.handles().sceneMovie().sceneSourceSceneName().invoke(sceneSource)));
+        ProjectedSceneWriteSupport.rename(this, newName);
     }
 
     @Override
@@ -247,20 +226,7 @@ final class ProjectedScene implements AnimationScene, VetoGuarded {
 
     @Override
     public void seekTo(final int frame) {
-        EditorHostThread.dispatch("Cubism animation playback", () -> {
-            seekToOnEdt(frame);
-            return null;
-        });
-    }
-
-    private void seekToOnEdt(final int frame) {
-        core.requirePlaybackAuthorization();
-        core.requireCurrent();
-        final List<?> instances = sceneInstances();
-        for (Object instance : instances) {
-            core.handles().sceneMovie().sceneTimeSetFrame().invoke(currentTime(instance), frame);
-        }
-        repaint(core.sceneDocument(fileContent, sceneSource));
+        ProjectedSceneWriteSupport.seekTo(this, frame);
     }
 
     @Override
@@ -277,21 +243,7 @@ final class ProjectedScene implements AnimationScene, VetoGuarded {
 
     @Override
     public void activate() {
-        EditorHostThread.dispatch("Cubism animation scene activation", () -> {
-            activateOnEdt();
-            return null;
-        });
-    }
-
-    private void activateOnEdt() {
-        core.requireSceneEditAuthorization();
-        core.requireCurrent();
-        final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-        core.handles().sceneMovie().animationFileContentSetCurrentSceneDoc().invoke(fileContent, sceneDocument);
-        final Object animation =
-                core.handles().sceneMovie().sceneDocumentAnimation().invoke(sceneDocument);
-        core.handles().sceneMovie().animationSetCurrentScene().invoke(animation, sceneSource);
-        repaint(sceneDocument);
+        ProjectedSceneWriteSupport.activate(this);
     }
 
     @Override
@@ -304,27 +256,7 @@ final class ProjectedScene implements AnimationScene, VetoGuarded {
 
     @Override
     public void setDefaultCurveType(final AnimationCurveType curveType) {
-        EditorHostThread.dispatch("Cubism animation scene write", () -> {
-            setDefaultCurveTypeOnEdt(curveType);
-            return null;
-        });
-    }
-
-    private void setDefaultCurveTypeOnEdt(final AnimationCurveType curveType) {
-        Objects.requireNonNull(curveType, "curveType");
-        core.requireSceneEditAuthorization();
-        core.requireCurrent();
-        final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-        final Object curveConstant = core.curveTypeConstant(curveType);
-        core.writeWithSceneBasicDataUndo(
-                sceneDocument,
-                sceneSource,
-                "Turboism: Set Default Curve Type",
-                () -> core.handles()
-                        .sceneMovie()
-                        .sceneSourceSetDefaultCurveType()
-                        .invoke(sceneSource, curveConstant),
-                () -> core.handles().sceneMovie().sceneSourceDefaultCurveType().invoke(sceneSource) == curveConstant);
+        ProjectedSceneWriteSupport.setDefaultCurveType(this, curveType);
     }
 
     @Override
@@ -343,6 +275,7 @@ final class ProjectedScene implements AnimationScene, VetoGuarded {
     public void setDefaultPartCurveType(final AnimationCurveType curveType) {
         Objects.requireNonNull(curveType, "curveType");
         editSceneBasicData(
+                AnimationTimelineLifecycleEvent.Operation.SET_SCENE_KEY_CURVE_TYPE,
                 "Turboism: Set Default Part Curve Type",
                 () -> core.handles()
                         .sceneMovie()
@@ -369,6 +302,7 @@ final class ProjectedScene implements AnimationScene, VetoGuarded {
     @Override
     public void setLockMarker(final boolean lockMarker) {
         editSceneBasicData(
+                AnimationTimelineLifecycleEvent.Operation.SET_SCENE_GUIDE_FRAMES,
                 "Turboism: Set Scene Marker Lock",
                 () -> core.handles().sceneMovie().sceneSourceSetLockMarker().invoke(sceneSource, lockMarker),
                 () -> core.flag(
@@ -393,29 +327,7 @@ final class ProjectedScene implements AnimationScene, VetoGuarded {
 
     @Override
     public void setFreezeMode(final boolean freezeMode) {
-        EditorHostThread.dispatch("Cubism animation scene write", () -> {
-            core.requireSceneEditAuthorization();
-            core.requireCurrent();
-            final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-            final boolean previous = core.flag(
-                    core.handles().sceneMovie().sceneSourceFreezeMode().invoke(sceneSource),
-                    "Editor animation scene freeze mode");
-            core.writeWithLambdaUndo(
-                    sceneDocument,
-                    sceneSource,
-                    "Turboism: Set Scene Freeze Mode",
-                    () -> core.handles().sceneMovie().sceneSourceSetFreezeMode().invoke(sceneSource, previous),
-                    () -> core.handles().sceneMovie().sceneSourceSetFreezeMode().invoke(sceneSource, freezeMode),
-                    () -> core.handles().sceneMovie().sceneSourceSetFreezeMode().invoke(sceneSource, freezeMode),
-                    () -> core.flag(
-                                    core.handles()
-                                            .sceneMovie()
-                                            .sceneSourceFreezeMode()
-                                            .invoke(sceneSource),
-                                    "Editor animation scene freeze mode")
-                            == freezeMode);
-            return null;
-        });
+        ProjectedSceneWriteSupport.setFreezeMode(this, freezeMode);
     }
 
     @Override
@@ -431,29 +343,7 @@ final class ProjectedScene implements AnimationScene, VetoGuarded {
 
     @Override
     public void setFreezePos(final int freezePos) {
-        EditorHostThread.dispatch("Cubism animation scene write", () -> {
-            core.requireSceneEditAuthorization();
-            core.requireCurrent();
-            final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-            final int previous = core.intValue(
-                    core.handles().sceneMovie().sceneSourceFreezePos().invoke(sceneSource),
-                    "Editor animation scene freeze position");
-            core.writeWithLambdaUndo(
-                    sceneDocument,
-                    sceneSource,
-                    "Turboism: Set Scene Freeze Position",
-                    () -> core.handles().sceneMovie().sceneSourceSetFreezePos().invoke(sceneSource, previous),
-                    () -> core.handles().sceneMovie().sceneSourceSetFreezePos().invoke(sceneSource, freezePos),
-                    () -> core.handles().sceneMovie().sceneSourceSetFreezePos().invoke(sceneSource, freezePos),
-                    () -> core.intValue(
-                                    core.handles()
-                                            .sceneMovie()
-                                            .sceneSourceFreezePos()
-                                            .invoke(sceneSource),
-                                    "Editor animation scene freeze position")
-                            == freezePos);
-            return null;
-        });
+        ProjectedSceneWriteSupport.setFreezePos(this, freezePos);
     }
 
     @Override
@@ -470,6 +360,7 @@ final class ProjectedScene implements AnimationScene, VetoGuarded {
     @Override
     public void setFixAspect(final boolean fixAspect) {
         editSceneBasicData(
+                AnimationTimelineLifecycleEvent.Operation.SET_SCENE_FRAME_SIZE,
                 "Turboism: Set Scene Fix Aspect",
                 () -> core.handles().sceneMovie().sceneSourceSetFixAspect().invoke(sceneSource, fixAspect),
                 () -> core.flag(
@@ -495,6 +386,7 @@ final class ProjectedScene implements AnimationScene, VetoGuarded {
     @Override
     public void setExportMotionFile(final boolean exportMotionFile) {
         editSceneBasicData(
+                AnimationTimelineLifecycleEvent.Operation.SET_SCENE_TAG,
                 "Turboism: Set Scene Export Motion File",
                 () -> core.handles()
                         .sceneMovie()
@@ -525,27 +417,7 @@ final class ProjectedScene implements AnimationScene, VetoGuarded {
 
     @Override
     public void setLoopMotionEditAssist(final boolean loopMotionEditAssist) {
-        EditorHostThread.dispatch("Cubism animation scene write", () -> {
-            core.requireLoopMotionEditAssistAuthorization();
-            core.requireCurrent();
-            final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-            core.writeWithSceneBasicDataUndo(
-                    sceneDocument,
-                    sceneSource,
-                    "Turboism: Set Scene Loop Motion Edit Assist",
-                    () -> core.handles()
-                            .sceneMovie()
-                            .sceneSourceSetLoopMotionEditAssist()
-                            .invoke(sceneSource, loopMotionEditAssist),
-                    () -> core.flag(
-                                    core.handles()
-                                            .sceneMovie()
-                                            .sceneSourceLoopMotionEditAssist()
-                                            .invoke(sceneSource),
-                                    "Editor animation scene loop motion edit assist")
-                            == loopMotionEditAssist);
-            return null;
-        });
+        ProjectedSceneWriteSupport.setLoopMotionEditAssist(this, loopMotionEditAssist);
     }
 
     @Override
@@ -565,6 +437,7 @@ final class ProjectedScene implements AnimationScene, VetoGuarded {
             throw new IllegalArgumentException("fadeInMillis must be >= 0");
         }
         editSceneBasicData(
+                AnimationTimelineLifecycleEvent.Operation.SET_SCENE_FADE_IN_MILLIS,
                 "Turboism: Set Scene Fade-In Duration",
                 () -> core.handles().sceneMovie().movieInfoSetFadeInMsec().invoke(movieInfo(), fadeInMillis),
                 () -> core.intValue(
@@ -593,6 +466,7 @@ final class ProjectedScene implements AnimationScene, VetoGuarded {
             throw new IllegalArgumentException("fadeOutMillis must be >= 0");
         }
         editSceneBasicData(
+                AnimationTimelineLifecycleEvent.Operation.SET_SCENE_FADE_OUT_MILLIS,
                 "Turboism: Set Scene Fade-Out Duration",
                 () -> core.handles().sceneMovie().movieInfoSetFadeOutMsec().invoke(movieInfo(), fadeOutMillis),
                 () -> core.intValue(
@@ -618,6 +492,7 @@ final class ProjectedScene implements AnimationScene, VetoGuarded {
     @Override
     public void setBezierRestricted(final boolean bezierRestricted) {
         editSceneBasicData(
+                AnimationTimelineLifecycleEvent.Operation.SET_SCENE_KEY_CURVE_TYPE,
                 "Turboism: Set Scene Bezier Restriction",
                 () -> core.handles().sceneMovie().movieInfoSetBezierRestricted().invoke(movieInfo(), bezierRestricted),
                 () -> core.flag(
@@ -642,14 +517,15 @@ final class ProjectedScene implements AnimationScene, VetoGuarded {
 
     @Override
     public void setBackground(final Color background) {
-        EditorTimelineAccessCore.validateUnitColor(background);
+        TimelineProjectionValues.validateUnitColor(background);
         editSceneBasicData(
+                AnimationTimelineLifecycleEvent.Operation.SET_SCENE_BACKGROUND_COLOR,
                 "Turboism: Set Scene Background",
                 () -> core.handles()
                         .sceneMovie()
                         .movieInfoSetBackground()
-                        .invoke(movieInfo(), core.hostColor(background)),
-                () -> EditorTimelineAccessCore.sameColor(
+                        .invoke(movieInfo(), TimelineProjectionValues.hostColor(core.handles(), background)),
+                () -> TimelineProjectionValues.sameColor(
                         core.colorValue(
                                 core.handles()
                                         .sceneMovie()
@@ -673,6 +549,7 @@ final class ProjectedScene implements AnimationScene, VetoGuarded {
     public void setFrameIndexType(final AnimationFrameIndexType frameIndexType) {
         Objects.requireNonNull(frameIndexType, "frameIndexType");
         editSceneBasicData(
+                AnimationTimelineLifecycleEvent.Operation.SET_SCENE_TIMELINE_UNIT_TYPE,
                 "Turboism: Set Scene Frame Index Type",
                 () -> core.handles()
                         .sceneMovie()
@@ -699,6 +576,7 @@ final class ProjectedScene implements AnimationScene, VetoGuarded {
     public void setTargetVersion(final AnimationTargetVersion targetVersion) {
         Objects.requireNonNull(targetVersion, "targetVersion");
         editSceneBasicData(
+                AnimationTimelineLifecycleEvent.Operation.SET_TARGET_VERSION,
                 "Turboism: Set Scene Target Version",
                 () -> core.handles()
                         .sceneMovie()
@@ -724,29 +602,15 @@ final class ProjectedScene implements AnimationScene, VetoGuarded {
 
     @Override
     public void setDurationLock(final boolean durationLock) {
-        EditorHostThread.dispatch("Cubism animation scene write", () -> {
-            core.requireDurationLockAuthorization();
-            core.requireCurrent();
-            final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-            core.writeWithSceneBasicDataUndo(
-                    sceneDocument,
-                    sceneSource,
-                    "Turboism: Set Scene Duration Lock",
-                    () -> core.handles().sceneMovie().movieInfoSetDurationLock().invoke(movieInfo(), durationLock),
-                    () -> core.flag(
-                                    core.handles()
-                                            .sceneMovie()
-                                            .movieInfoDurationLock()
-                                            .invoke(movieInfo()),
-                                    "Editor animation scene duration lock")
-                            == durationLock);
-            return null;
-        });
+        ProjectedSceneWriteSupport.setDurationLock(this, durationLock);
     }
 
     @Override
     public void setStartFrame(final int newStartFrame) {
         editSceneBasicData(
+                AnimationTimelineLifecycleEvent.Operation.SET_SCENE_WORK_AREA,
+                OptionalInt.of(newStartFrame),
+                OptionalInt.empty(),
                 "Turboism: Set Scene Start Frame",
                 () -> core.handles().sceneMovie().movieInfoSetStartFrame().invoke(movieInfo(), newStartFrame),
                 () -> core.intValue(
@@ -764,6 +628,9 @@ final class ProjectedScene implements AnimationScene, VetoGuarded {
             throw new IllegalArgumentException("durationFrames must be > 0");
         }
         editSceneBasicData(
+                AnimationTimelineLifecycleEvent.Operation.SET_SCENE_DURATION,
+                OptionalInt.of(startFrame),
+                OptionalInt.of(startFrame + newDurationFrames),
                 "Turboism: Set Scene Duration",
                 () -> core.handles().sceneMovie().movieInfoSetDuration().invoke(movieInfo(), newDurationFrames),
                 () -> core.intValue(
@@ -778,6 +645,7 @@ final class ProjectedScene implements AnimationScene, VetoGuarded {
             throw new IllegalArgumentException("framesPerSecond must be finite and > 0");
         }
         editSceneBasicData(
+                AnimationTimelineLifecycleEvent.Operation.SET_SCENE_FPS,
                 "Turboism: Set Scene FPS",
                 () -> core.handles().sceneMovie().movieInfoSetFps().invoke(movieInfo(), newFps),
                 () -> Double.compare(
@@ -796,7 +664,16 @@ final class ProjectedScene implements AnimationScene, VetoGuarded {
         if (newWidth <= 0) {
             throw new IllegalArgumentException("width must be > 0");
         }
-        SceneDocumentAuthoringWriter.setSceneWidth(core, fileContent, sceneSource, this::movieInfo, newWidth);
+        runSceneWrite(
+                AnimationTimelineLifecycleEvent.Operation.SET_SCENE_FRAME_SIZE,
+                Optional.empty(),
+                OptionalInt.empty(),
+                OptionalInt.empty(),
+                () -> {
+                    SceneDocumentAuthoringWriter.setSceneWidth(
+                            core, fileContent, sceneSource, this::movieInfo, newWidth);
+                    return null;
+                });
     }
 
     @Override
@@ -804,12 +681,22 @@ final class ProjectedScene implements AnimationScene, VetoGuarded {
         if (newHeight <= 0) {
             throw new IllegalArgumentException("height must be > 0");
         }
-        SceneDocumentAuthoringWriter.setSceneHeight(core, fileContent, sceneSource, this::movieInfo, newHeight);
+        runSceneWrite(
+                AnimationTimelineLifecycleEvent.Operation.SET_SCENE_FRAME_SIZE,
+                Optional.empty(),
+                OptionalInt.empty(),
+                OptionalInt.empty(),
+                () -> {
+                    SceneDocumentAuthoringWriter.setSceneHeight(
+                            core, fileContent, sceneSource, this::movieInfo, newHeight);
+                    return null;
+                });
     }
 
     @Override
     public void setLoopMotion(final boolean newLoopMotion) {
         editSceneBasicData(
+                AnimationTimelineLifecycleEvent.Operation.SET_SCENE_LOOP,
                 "Turboism: Set Scene Loop Motion",
                 () -> core.handles().sceneMovie().movieInfoSetLoopMotion().invoke(movieInfo(), newLoopMotion),
                 () -> core.flag(
@@ -827,6 +714,9 @@ final class ProjectedScene implements AnimationScene, VetoGuarded {
             throw new IllegalArgumentException("startFrame must be <= endFrame");
         }
         editSceneBasicData(
+                AnimationTimelineLifecycleEvent.Operation.SET_SCENE_WORK_AREA,
+                OptionalInt.of(newStartFrame),
+                OptionalInt.of(newEndFrame),
                 "Turboism: Set Scene Workspace Range",
                 () -> {
                     final Object info = movieInfo();
@@ -856,6 +746,7 @@ final class ProjectedScene implements AnimationScene, VetoGuarded {
     public void setTag(final String newTag) {
         final String normalized = (newTag == null || newTag.isBlank()) ? "" : newTag;
         editSceneBasicData(
+                AnimationTimelineLifecycleEvent.Operation.SET_SCENE_TAG,
                 "Turboism: Set Scene Tag",
                 () -> core.handles().sceneMovie().sceneSourceSetTag().invoke(sceneSource, normalized),
                 () -> Objects.equals(
@@ -870,6 +761,9 @@ final class ProjectedScene implements AnimationScene, VetoGuarded {
             throw new IllegalArgumentException("marker label must be non-blank");
         }
         editSceneBasicData(
+                AnimationTimelineLifecycleEvent.Operation.SET_SCENE_GUIDE_FRAMES,
+                OptionalInt.of(frame),
+                OptionalInt.of(frame),
                 "Turboism: Set Scene Marker",
                 () -> {
                     final HashMap<Integer, String> updated = copyMarkers();
@@ -882,6 +776,9 @@ final class ProjectedScene implements AnimationScene, VetoGuarded {
     @Override
     public void removeMarker(final int frame) {
         editSceneBasicData(
+                AnimationTimelineLifecycleEvent.Operation.CLEAR_SCENE_GUIDE_FRAMES,
+                OptionalInt.of(frame),
+                OptionalInt.of(frame),
                 "Turboism: Remove Scene Marker",
                 () -> {
                     final HashMap<Integer, String> updated = copyMarkers();
@@ -898,98 +795,71 @@ final class ProjectedScene implements AnimationScene, VetoGuarded {
 
     @Override
     public AnimationTrack addTrack(final AnimationTrackKind kind, final String trackName) {
-        if (kind == null || kind == AnimationTrackKind.OTHER) {
-            throw new IllegalArgumentException("track kind must be a supported AnimationTrackKind");
-        }
-        if (trackName == null || trackName.isBlank()) {
-            throw new IllegalArgumentException("track name must be non-blank");
-        }
-        return EditorHostThread.dispatch("Cubism animation track creation", () -> {
-            core.requireWriteAuthorization();
-            core.requireCurrent();
-            final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-            final Object rootTrack = rootTrack();
-            final Object created = createTrack(core, sceneSource, kind, trackName, false);
-            final int insertIndex = core.list(
-                            core.handles().trackCurve().trackGroupChildren().invoke(rootTrack),
-                            "Editor animation root track children")
-                    .size();
-            core.write(
-                    sceneDocument,
-                    rootTrack,
-                    kind == AnimationTrackKind.GROUP ? "Turboism: Add Group Track" : "Turboism: Add Animation Track",
-                    () -> core.handles()
-                            .trackCurve()
-                            .trackGroupAddChild()
-                            .invoke(rootTrack, created, insertIndex, Boolean.TRUE),
-                    () -> containsTrack(core, rootTrack, created) && verifyTrackDefaultInvariants(core, created, kind));
-            return projector.track(created, sceneSource, fileContent, 1);
-        });
+        return ProjectedSceneWriteSupport.addTrack(this, kind, trackName);
     }
 
     @Override
     public AnimationTrack addTrack(
             final AnimationTrackKind kind, final String trackName, final AnimationTrackAssetBinding binding) {
-        if (kind == null || kind == AnimationTrackKind.OTHER) {
-            throw new IllegalArgumentException("track kind must be a supported AnimationTrackKind");
-        }
-        if (trackName == null || trackName.isBlank()) {
-            throw new IllegalArgumentException("track name must be non-blank");
-        }
-        Objects.requireNonNull(binding, "binding");
-        validateTrackAssetBinding(kind, binding);
-        final File resolvedFile = resolveBindingFile(binding);
-        return EditorHostThread.dispatch("Cubism animation track creation", () -> {
-            core.requireWriteAuthorization();
-            core.requireCurrent();
-            final Object created = addBoundTrackToScene(
-                    core, fileContent, sceneSource, rootTrack(), kind, trackName, binding, resolvedFile);
-            return projector.track(created, sceneSource, fileContent, 1);
-        });
+        return ProjectedSceneWriteSupport.addTrack(this, kind, trackName, binding);
     }
 
     @Override
     public void removeTrack(final String trackGuid) {
-        if (trackGuid == null || trackGuid.isBlank()) {
-            throw new IllegalArgumentException("trackGuid must be non-blank");
-        }
-        EditorHostThread.dispatch("Cubism animation track removal", () -> {
-            core.requireWriteAuthorization();
-            core.requireCurrent();
-            removeTrackFromScene(core, fileContent, sceneSource, rootTrack(), trackGuid);
-            return null;
-        });
+        ProjectedSceneWriteSupport.removeTrack(this, trackGuid);
     }
 
     @Override
     public void reorderTrack(final String trackGuid, final int targetIndex) {
-        if (trackGuid == null || trackGuid.isBlank()) {
-            throw new IllegalArgumentException("trackGuid must be non-blank");
-        }
-        if (targetIndex < 0) {
-            throw new IllegalArgumentException("targetIndex must be >= 0");
-        }
-        EditorHostThread.dispatch("Cubism animation track reorder", () -> {
-            core.requireWriteAuthorization();
-            core.requireCurrent();
-            final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-            final Object rootTrack = rootTrack();
-            reorderChildInGroup(core, sceneDocument, rootTrack, trackGuid, targetIndex, "Turboism: Reorder Track");
-            return null;
-        });
+        ProjectedSceneWriteSupport.reorderTrack(this, trackGuid, targetIndex);
     }
 
-    private void editSceneBasicData(final String label, final Runnable mutation, final BooleanSupplier verifyApplied) {
+    <T> T runSceneWrite(
+            final AnimationTimelineLifecycleEvent.Operation operation,
+            final Optional<String> trackGuid,
+            final OptionalInt startFrame,
+            final OptionalInt endFrame,
+            final Supplier<T> action) {
+        return core.timelineEvents()
+                .execute(
+                        operation,
+                        AnimationTimelineLifecycleEvent.Scope.SCENE,
+                        guid,
+                        Optional.of(guid),
+                        trackGuid,
+                        Optional.empty(),
+                        startFrame,
+                        endFrame,
+                        action);
+    }
+
+    private void editSceneBasicData(
+            final AnimationTimelineLifecycleEvent.Operation operation,
+            final String label,
+            final Runnable mutation,
+            final BooleanSupplier verifyApplied) {
+        editSceneBasicData(operation, OptionalInt.empty(), OptionalInt.empty(), label, mutation, verifyApplied);
+    }
+
+    private void editSceneBasicData(
+            final AnimationTimelineLifecycleEvent.Operation operation,
+            final OptionalInt startFrame,
+            final OptionalInt endFrame,
+            final String label,
+            final Runnable mutation,
+            final BooleanSupplier verifyApplied) {
         EditorHostThread.dispatch("Cubism animation scene write", () -> {
             core.requireSceneEditAuthorization();
             core.requireCurrent();
-            final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-            core.writeWithSceneBasicDataUndo(sceneDocument, sceneSource, label, mutation, verifyApplied);
-            return null;
+            return runSceneWrite(operation, Optional.empty(), startFrame, endFrame, () -> {
+                final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+                core.writeWithSceneBasicDataUndo(sceneDocument, sceneSource, label, mutation, verifyApplied);
+                return null;
+            });
         });
     }
 
-    private Object movieInfo() {
+    Object movieInfo() {
         final Object info = core.handles().sceneMovie().sceneSourceMovieInfo().invoke(sceneSource);
         core.requireInstance(
                 "cubism.editor-model.movie-info.class", info, "Editor animation scene movie info is invalid.");
@@ -1006,7 +876,7 @@ final class ProjectedScene implements AnimationScene, VetoGuarded {
         return ProjectedSceneTemplateSupport.copyMarkers(core, sceneSource);
     }
 
-    private List<?> sceneInstances() {
+    List<?> sceneInstances() {
         return ProjectedSceneTemplateSupport.sceneInstances(core, sceneSource);
     }
 
@@ -1014,7 +884,7 @@ final class ProjectedScene implements AnimationScene, VetoGuarded {
         return sceneInstances().get(0);
     }
 
-    private Object currentTime(final Object instance) {
+    Object currentTime(final Object instance) {
         final Object time =
                 core.handles().sceneMovie().sceneInstanceCurrentTime().invoke(instance);
         if (time == null) {
@@ -1038,12 +908,22 @@ final class ProjectedScene implements AnimationScene, VetoGuarded {
     @Override
     public AnimationTemplateApplyResult applyTemplate(
             final AnimationTemplate template, final String trackGuid, final int startFrame, final boolean replace) {
-        return ProjectedSceneTemplateSupport.applyTemplate(this, template, trackGuid, startFrame, replace);
+        return runSceneWrite(
+                AnimationTimelineLifecycleEvent.Operation.APPLY_SCENE_KEYFRAME_BATCH,
+                Optional.ofNullable(trackGuid).filter(s -> !s.isBlank()),
+                OptionalInt.of(startFrame),
+                OptionalInt.empty(),
+                () -> ProjectedSceneTemplateSupport.applyTemplate(this, template, trackGuid, startFrame, replace));
     }
 
     @Override
     public AnimationKeyframeBatchResult applyKeyframeBatch(final List<AnimationKeyframeBatchOperation> operations) {
-        return ProjectedSceneTemplateSupport.applyKeyframeBatch(this, operations);
+        return runSceneWrite(
+                AnimationTimelineLifecycleEvent.Operation.APPLY_SCENE_KEYFRAME_BATCH,
+                Optional.empty(),
+                OptionalInt.empty(),
+                OptionalInt.empty(),
+                () -> ProjectedSceneTemplateSupport.applyKeyframeBatch(this, operations));
     }
 
     @Override
@@ -1053,7 +933,12 @@ final class ProjectedScene implements AnimationScene, VetoGuarded {
 
     @Override
     public AnimationSelectionRetimeResult retimeSelection(final AnimationSelectionRetimeRequest request) {
-        return ProjectedSceneRetimeSupport.retimeSelection(this, request);
+        return runSceneWrite(
+                AnimationTimelineLifecycleEvent.Operation.APPLY_SCENE_KEYFRAME_BATCH,
+                Optional.empty(),
+                OptionalInt.empty(),
+                OptionalInt.empty(),
+                () -> ProjectedSceneRetimeSupport.retimeSelection(this, request));
     }
 
     @Override
@@ -1063,7 +948,12 @@ final class ProjectedScene implements AnimationScene, VetoGuarded {
 
     @Override
     public AnimationBezierKeyPasteResult pasteKeysWithCurves(final AnimationBezierKeyPasteRequest request) {
-        return ProjectedScenePasteSupport.pasteKeysWithCurves(this, request);
+        return runSceneWrite(
+                AnimationTimelineLifecycleEvent.Operation.PASTE_KEYFRAMES,
+                Optional.empty(),
+                OptionalInt.empty(),
+                OptionalInt.empty(),
+                () -> ProjectedScenePasteSupport.pasteKeysWithCurves(this, request));
     }
 
     @Override
@@ -1073,6 +963,11 @@ final class ProjectedScene implements AnimationScene, VetoGuarded {
 
     @Override
     public AnimationCyclicPhaseOffsetResult applyCyclicPhaseOffset(final AnimationCyclicPhaseOffsetRequest request) {
-        return ProjectedSceneRetimeSupport.applyCyclicPhaseOffset(this, request);
+        return runSceneWrite(
+                AnimationTimelineLifecycleEvent.Operation.APPLY_SCENE_KEYFRAME_BATCH,
+                Optional.empty(),
+                OptionalInt.empty(),
+                OptionalInt.empty(),
+                () -> ProjectedSceneRetimeSupport.applyCyclicPhaseOffset(this, request));
     }
 }

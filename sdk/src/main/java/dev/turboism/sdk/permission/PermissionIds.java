@@ -128,6 +128,11 @@ public final class PermissionIds {
     /** Constant for turboism cubism animation-resource intercept. */
     public static final String TURBOISM_CUBISM_ANIMATION_RESOURCE_INTERCEPT =
             "turboism.cubism.animation-resource.intercept";
+    /** Constant for turboism cubism animation-timeline intercept. */
+    public static final String TURBOISM_CUBISM_ANIMATION_TIMELINE_INTERCEPT =
+            "turboism.cubism.animation-timeline.intercept";
+    /** Constant for turboism cubism animation-bake intercept. */
+    public static final String TURBOISM_CUBISM_ANIMATION_BAKE_INTERCEPT = "turboism.cubism.animation-bake.intercept";
     /** Constant for turboism cubism parameter-structure intercept. */
     public static final String TURBOISM_CUBISM_PARAMETER_STRUCTURE_INTERCEPT =
             "turboism.cubism.parameter-structure.intercept";

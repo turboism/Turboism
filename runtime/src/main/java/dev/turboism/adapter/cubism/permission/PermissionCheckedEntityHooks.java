@@ -103,8 +103,11 @@ final class PermissionCheckedEntityHooks {
             final String newName) {
         facade.requireModelWrite("model.animationDocument.duplicateScene");
         final String subject = sceneGuid != null && !sceneGuid.isBlank() ? sceneGuid : delegate.animationName();
-        final AnimationScene duplicated = facade.runSemanticWithOutcome(
-                CubismOperation.MANAGE_ANIMATION_SCENES, subject, () -> delegate.duplicateScene(sceneGuid, newName));
+        final AnimationScene duplicated = facade.runVetoGuardedSemantic(
+                delegate,
+                CubismOperation.MANAGE_ANIMATION_SCENES,
+                subject,
+                () -> delegate.duplicateScene(sceneGuid, newName));
         return new PermissionCheckedAnimationScene(facade, duplicated);
     }
 
@@ -115,16 +118,19 @@ final class PermissionCheckedEntityHooks {
             final int targetIndex) {
         facade.requireModelWrite("model.animationDocument.reorderScene");
         final String subject = sceneGuid != null && !sceneGuid.isBlank() ? sceneGuid : delegate.animationName();
-        facade.runSemanticConfirmed(
-                CubismOperation.MANAGE_ANIMATION_SCENES, subject, () -> delegate.reorderScene(sceneGuid, targetIndex));
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
+                CubismOperation.MANAGE_ANIMATION_SCENES,
+                subject,
+                () -> delegate.reorderScene(sceneGuid, targetIndex));
     }
 
     static void deleteScene(
             final PermissionCheckedFacadeSupport facade, final AnimationDocument delegate, final String sceneGuid) {
         facade.requireModelWrite("model.animationDocument.deleteScene");
         final String subject = sceneGuid != null && !sceneGuid.isBlank() ? sceneGuid : delegate.animationName();
-        facade.runSemanticConfirmed(
-                CubismOperation.MANAGE_ANIMATION_SCENES, subject, () -> delegate.deleteScene(sceneGuid));
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate, CubismOperation.MANAGE_ANIMATION_SCENES, subject, () -> delegate.deleteScene(sceneGuid));
     }
 
     static AnimationResourceEntry renameResource(
@@ -284,7 +290,8 @@ final class PermissionCheckedEntityHooks {
         if (assetBinding instanceof AnimationTrackAssetBinding.FileAsset) {
             facade.requireFileRead("model.animationScene.addTrack");
         }
-        final AnimationTrack added = facade.runSemanticWithOutcome(
+        final AnimationTrack added = facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_SCENE,
                 delegate.guid(),
                 () -> EditorTrackAssetGrantBridge.withCallerPlugin(
@@ -353,7 +360,8 @@ final class PermissionCheckedEntityHooks {
         if (assetBinding instanceof AnimationTrackAssetBinding.FileAsset) {
             facade.requireFileRead("model.animationTrack.addChildTrack");
         }
-        final AnimationTrack added = facade.runSemanticWithOutcome(
+        final AnimationTrack added = facade.runVetoGuardedSemantic(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_TRACK,
                 delegate.guid(),
                 () -> EditorTrackAssetGrantBridge.withCallerPlugin(
@@ -370,7 +378,8 @@ final class PermissionCheckedEntityHooks {
         if (assetBinding instanceof AnimationTrackAssetBinding.FileAsset) {
             facade.requireFileRead("model.animationTrack.bindAsset");
         }
-        facade.runSemanticConfirmed(
+        facade.runVetoGuardedSemanticConfirmed(
+                delegate,
                 CubismOperation.UPDATE_ANIMATION_TRACK,
                 delegate.guid(),
                 () -> EditorTrackAssetGrantBridge.runWithCallerPlugin(
@@ -384,8 +393,11 @@ final class PermissionCheckedEntityHooks {
         facade.requireModelWrite("model.animationTrack.bakeMotionSyncAsync");
         facade.requireFileRead("model.animationTrack.bakeMotionSyncAsync");
         final MotionSyncSettings.TrackBakeRequest bakeRequest = resolveUserFileTrackBakeRequest(facade, request);
-        return facade.runSemanticAsyncWithOutcome(
-                CubismOperation.BAKE_MOTION_SYNC, delegate.guid(), () -> delegate.bakeMotionSyncAsync(bakeRequest));
+        return facade.runVetoGuardedSemanticAsync(
+                delegate,
+                CubismOperation.BAKE_MOTION_SYNC,
+                delegate.guid(),
+                () -> delegate.bakeMotionSyncAsync(bakeRequest));
     }
 
     static Optional<ParameterControllers> parameterControllers(

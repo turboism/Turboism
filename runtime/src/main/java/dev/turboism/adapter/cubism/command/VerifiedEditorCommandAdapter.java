@@ -4,6 +4,7 @@ import dev.turboism.adapter.cubism.command.export.EditorCommandRouting;
 import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
 import dev.turboism.adapter.cubism.editor.parameter.ParameterStructureLifecycleEvents;
 import dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents;
+import dev.turboism.adapter.cubism.editor.transaction.AnimationBakeLifecycleEvents;
 import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLifecycleEvents;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -720,7 +721,7 @@ public final class VerifiedEditorCommandAdapter
     }
 
     /**
-     * Binds the session-owned {@link MeshEditCommandLifecycle} interceptor for parameterized mesh commands.
+     * Binds the session {@link MeshEditCommandLifecycle} interceptor.
      *
      * @param lifecycle the session mesh-edit command lifecycle interceptor
      */
@@ -728,16 +729,11 @@ public final class VerifiedEditorCommandAdapter
         state.bindMeshEditCommandLifecycle(lifecycle);
     }
 
-    /**
-     * Delegate for starting the external-application WebSocket server from parameterized commands,
-     * decoupling {@code adapter.cubism.command} from {@code adapter.cubism.externalapp}.
-     */
+    /** Delegate for starting the external-application WebSocket server from parameterized commands. */
     @FunctionalInterface
     public interface ExternalAppStartDelegate {
-
         /**
-         * Starts the external-application WebSocket server with {@code config} through the
-         * session's unified external-app link lifecycle and synchronization path.
+         * Starts the external-application WebSocket server with {@code config}.
          *
          * @param config the requested external-application WebSocket server configuration
          * @return the external-application operation result
@@ -771,6 +767,12 @@ public final class VerifiedEditorCommandAdapter
         state.bindTextureAtlasLifecycleEvents(events);
     }
 
+    /** Binds the session-owned {@link AnimationBakeLifecycleEvents} publisher for animation-bake commands.
+     * @param events the session animation-bake lifecycle publisher */
+    public void bindAnimationBakeLifecycleEvents(final AnimationBakeLifecycleEvents events) {
+        state.bindAnimationBakeLifecycleEvents(events);
+    }
+
     /** Binds decoupled domain lifecycle hooks for parameterized modeling, rename, and paste-blend commands.
      * @param hooks the session-owned command lifecycle hooks bundle */
     public void bindCommandLifecycleHooks(
@@ -783,7 +785,8 @@ public final class VerifiedEditorCommandAdapter
         Objects.requireNonNull(command, "command");
         if (!supported.contains(command)) return result(command, EditorCommandResult.Status.UNSUPPORTED_VERSION);
         try {
-            return onEdt(() -> invoke(command));
+            return onEdt(
+                    () -> VerifiedParameterizedCommandExecutor.MenuSupport.invoke(state.requireCallSites(), command));
         } catch (RuntimeException exception) {
             return result(command, EditorCommandResult.Status.FAILED);
         }
@@ -965,10 +968,6 @@ public final class VerifiedEditorCommandAdapter
         return resolver == null
                 ? Set.of()
                 : VerifiedParameterizedCommandExecutor.MenuSupport.available(state.requireCallSites(), supported);
-    }
-
-    private EditorCommandResult invoke(final EditorCommand command) {
-        return VerifiedParameterizedCommandExecutor.MenuSupport.invoke(state.requireCallSites(), command);
     }
 
     private static EditorCommandResult result(final EditorCommand command, final EditorCommandResult.Status status) {

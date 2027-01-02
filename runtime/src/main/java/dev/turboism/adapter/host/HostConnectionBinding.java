@@ -125,6 +125,7 @@ final class HostConnectionBinding {
                     coordinators.modelingCommandLifecycleEvents()));
             vc.bindTextureAtlasLifecycleEvents(
                     coordinators.textureAtlasLayouts().lifecycleEvents());
+            vc.bindAnimationBakeLifecycleEvents(coordinators.animationBakeLifecycleEvents());
             final var mesh = coordinators.meshEditLifecycleEvents();
             vc.bindMeshEditCommandLifecycle((op, id, act) -> mesh.runLifecycle(
                     op,
@@ -365,6 +366,8 @@ final class HostConnectionBinding {
             editorAccess.bindTextureAtlasLifecycleEvents(
                     coordinators.textureAtlasLayouts().lifecycleEvents());
             editorAccess.bindAnimationResourceLifecycleEvents(coordinators.animationResourceLifecycleEvents());
+            editorAccess.bindAnimationTimelineLifecycleEvents(coordinators.animationTimelineLifecycleEvents());
+            editorAccess.bindAnimationBakeLifecycleEvents(coordinators.animationBakeLifecycleEvents());
             editorAccess.bindAnimationParameterGroupLifecycleEvents(
                     coordinators.animationParameterGroupLifecycleEvents());
             editorAccess.bindParameterStructureLifecycleEvents(coordinators.parameterStructureLifecycleEvents());

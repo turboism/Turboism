@@ -3,6 +3,8 @@ package dev.turboism.adapter.cubism.editor.timeline;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.timeline.form.FormAnimationStateMatcher;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
+import dev.turboism.core.event.DeferredSemanticLifecycleScope;
+import dev.turboism.sdk.cubism.animation.AnimationTimelineLifecycleEvent;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationFormAnimation;
 import dev.turboism.sdk.cubism.model.AnimationFormKeyframe;
@@ -22,9 +24,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.UUID;
+import java.util.function.Supplier;
 
-final class ProjectedFormAnimation implements AnimationFormAnimation {
+final class ProjectedFormAnimation implements AnimationFormAnimation, DeferredSemanticLifecycleScope.VetoGuarded {
 
     private final EditorTimelineAccessCore core;
     private final Object trackSource;
@@ -226,68 +230,79 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
                     core.handles().animation().newParamControllableGuidCreate().construct(uuid);
             final boolean isLocal = scope == AnimationFormScope.LOCAL;
             final Object[] createdForm = new Object[1];
-            core.write(
-                    sceneDocument,
-                    "Turboism: Create Form Animation Keyframe",
-                    () -> core.handles()
-                            .trackCurve()
-                            .formAnimationSetPrepareUndo()
-                            .invoke(formAnimationSet),
-                    () -> {
-                        final Object form = core.handles()
-                                .trackCurve()
-                                .formAnimationSetCreateKeyframe()
-                                .invoke(
-                                        formAnimationSet,
-                                        paramGuid,
-                                        frame,
-                                        Boolean.TRUE,
-                                        isLocal,
-                                        Boolean.TRUE,
-                                        Boolean.FALSE);
-                        if (form == null) {
-                            throw new IllegalStateException(
-                                    "Cubism did not create a Form Animation keyframe for object: " + objectGuid);
-                        }
-                        if (!copyPreviousForm) {
-                            core.handles()
-                                    .trackCurve()
-                                    .formAnimationSetResetKeyframe()
-                                    .invoke(formAnimationSet, paramGuid, frame, isLocal);
-                            core.handles().trackCurve().formSetUpdated().invoke(form);
-                        }
-                        createdForm[0] = form;
-                        core.handles()
-                                .trackCurve()
-                                .formAnimationSetUpdateTrackInstance()
-                                .invoke(formAnimationSet, frame, Boolean.TRUE);
-                        AnimationBakingBridge.invalidateForFormAnimationMutation(trackSource);
-                    },
-                    () -> {
-                        if (!hasFormKeyframe(objectGuid, scope, frame)) {
-                            return false;
-                        }
-                        if (copyPreviousForm) {
-                            return true;
-                        }
+            return runFormWrite(
+                    AnimationTimelineLifecycleEvent.Operation.SET_FORM_ANIMATION_KEYFRAME, objectGuid, frame, () -> {
+                        core.write(
+                                sceneDocument,
+                                "Turboism: Create Form Animation Keyframe",
+                                () -> core.handles()
+                                        .trackCurve()
+                                        .formAnimationSetPrepareUndo()
+                                        .invoke(formAnimationSet),
+                                () -> {
+                                    final Object form = core.handles()
+                                            .trackCurve()
+                                            .formAnimationSetCreateKeyframe()
+                                            .invoke(
+                                                    formAnimationSet,
+                                                    paramGuid,
+                                                    frame,
+                                                    Boolean.TRUE,
+                                                    isLocal,
+                                                    Boolean.TRUE,
+                                                    Boolean.FALSE);
+                                    if (form == null) {
+                                        throw new IllegalStateException(
+                                                "Cubism did not create a Form Animation keyframe for object: "
+                                                        + objectGuid);
+                                    }
+                                    if (!copyPreviousForm) {
+                                        core.handles()
+                                                .trackCurve()
+                                                .formAnimationSetResetKeyframe()
+                                                .invoke(formAnimationSet, paramGuid, frame, isLocal);
+                                        core.handles()
+                                                .trackCurve()
+                                                .formSetUpdated()
+                                                .invoke(form);
+                                    }
+                                    createdForm[0] = form;
+                                    core.handles()
+                                            .trackCurve()
+                                            .formAnimationSetUpdateTrackInstance()
+                                            .invoke(formAnimationSet, frame, Boolean.TRUE);
+                                    AnimationBakingBridge.invalidateForFormAnimationMutation(trackSource);
+                                },
+                                () -> {
+                                    if (!hasFormKeyframe(objectGuid, scope, frame)) {
+                                        return false;
+                                    }
+                                    if (copyPreviousForm) {
+                                        return true;
+                                    }
+                                    final Object entry = findKeyframeEntry(objectGuid, scope, frame);
+                                    final Object originalForm = core.handles()
+                                            .trackCurve()
+                                            .formFrameOriginalForm()
+                                            .invoke(entry);
+                                    final Optional<AnimationFormState> expectedOriginal = readFormState(originalForm);
+                                    if (expectedOriginal.isEmpty()) {
+                                        return true;
+                                    }
+                                    return matchesFormState(
+                                            findTargetForm(objectGuid, scope, frame), expectedOriginal.orElseThrow());
+                                });
                         final Object entry = findKeyframeEntry(objectGuid, scope, frame);
+                        final Object targetForm = core.handles()
+                                .trackCurve()
+                                .formFrameTargetForm()
+                                .invoke(entry);
                         final Object originalForm = core.handles()
                                 .trackCurve()
                                 .formFrameOriginalForm()
                                 .invoke(entry);
-                        final Optional<AnimationFormState> expectedOriginal = readFormState(originalForm);
-                        if (expectedOriginal.isEmpty()) {
-                            return true;
-                        }
-                        return matchesFormState(
-                                findTargetForm(objectGuid, scope, frame), expectedOriginal.orElseThrow());
+                        return projectKeyframe(frame, targetForm != null ? targetForm : createdForm[0], originalForm);
                     });
-            final Object entry = findKeyframeEntry(objectGuid, scope, frame);
-            final Object targetForm =
-                    core.handles().trackCurve().formFrameTargetForm().invoke(entry);
-            final Object originalForm =
-                    core.handles().trackCurve().formFrameOriginalForm().invoke(entry);
-            return projectKeyframe(frame, targetForm != null ? targetForm : createdForm[0], originalForm);
         });
     }
 
@@ -366,82 +381,96 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
                         patch.points().orElseThrow(), patch.artPathPoints().orElseThrow());
             }
 
-            core.write(
-                    sceneDocument,
-                    "Turboism: Update Form Animation Keyframe",
-                    () -> core.handles()
-                            .trackCurve()
-                            .formAnimationSetPrepareUndo()
-                            .invoke(formAnimationSet),
-                    () -> {
-                        if (patch.points().isPresent()) {
-                            final List<AnimationFormPoint> targetPoints =
-                                    patch.points().orElseThrow();
-                            for (int i = 0; i < targetPoints.size(); i++) {
-                                final AnimationFormPoint pt = targetPoints.get(i);
-                                final Object vector = core.handles()
-                                        .animation()
-                                        .newVector2Create()
-                                        .construct((float) pt.x(), (float) pt.y());
-                                core.handles()
+            runFormWrite(
+                    AnimationTimelineLifecycleEvent.Operation.SET_FORM_ANIMATION_KEYFRAME, objectGuid, frame, () -> {
+                        core.write(
+                                sceneDocument,
+                                "Turboism: Update Form Animation Keyframe",
+                                () -> core.handles()
                                         .trackCurve()
-                                        .pointRefMoveToLocal()
-                                        .invoke(pointRefs.get(i), vector, 1.0f);
-                            }
-                        }
-                        if (patch.drawOrder().isPresent()) {
-                            core.handles()
-                                    .trackCurve()
-                                    .drawableFormSetDrawOrder()
-                                    .invoke(targetForm, patch.drawOrder().orElseThrow());
-                        }
-                        if (patch.opacity().isPresent()) {
-                            (isDrawable
-                                            ? core.handles().trackCurve().drawableFormSetOpacity()
-                                            : core.handles().trackCurve().deformerFormSetOpacity())
-                                    .invoke(targetForm, patch.opacity().orElseThrow());
-                        }
-                        if (patch.multiplyColor().isPresent()) {
-                            writeFloatColor(
-                                    (isDrawable
-                                                    ? core.handles()
-                                                            .trackCurve()
-                                                            .drawableFormMultiplyColor()
-                                                    : core.handles()
-                                                            .trackCurve()
-                                                            .deformerFormMultiplyColor())
-                                            .invoke(targetForm),
-                                    patch.multiplyColor().orElseThrow(),
-                                    "multiplyColor");
-                        }
-                        if (patch.screenColor().isPresent()) {
-                            writeFloatColor(
-                                    (isDrawable
-                                                    ? core.handles()
-                                                            .trackCurve()
-                                                            .drawableFormScreenColor()
-                                                    : core.handles()
-                                                            .trackCurve()
-                                                            .deformerFormScreenColor())
-                                            .invoke(targetForm),
-                                    patch.screenColor().orElseThrow(),
-                                    "screenColor");
-                        }
-                        if (patch.rotation().isPresent()) {
-                            writeRotationForm(targetForm, patch.rotation().orElseThrow());
-                        }
-                        if (patch.artPathPoints().isPresent()) {
-                            writeArtPathPoints(
-                                    nativeArtPathPoints, patch.artPathPoints().orElseThrow());
-                        }
-                        core.handles().trackCurve().formSetUpdated().invoke(targetForm);
-                        core.handles()
-                                .trackCurve()
-                                .formAnimationSetUpdateTrackInstance()
-                                .invoke(formAnimationSet, frame, Boolean.TRUE);
-                        AnimationBakingBridge.invalidateForFormAnimationMutation(trackSource);
-                    },
-                    () -> matchesFormPatch(targetForm, patch));
+                                        .formAnimationSetPrepareUndo()
+                                        .invoke(formAnimationSet),
+                                () -> {
+                                    if (patch.points().isPresent()) {
+                                        final List<AnimationFormPoint> targetPoints =
+                                                patch.points().orElseThrow();
+                                        for (int i = 0; i < targetPoints.size(); i++) {
+                                            final AnimationFormPoint pt = targetPoints.get(i);
+                                            final Object vector = core.handles()
+                                                    .animation()
+                                                    .newVector2Create()
+                                                    .construct((float) pt.x(), (float) pt.y());
+                                            core.handles()
+                                                    .trackCurve()
+                                                    .pointRefMoveToLocal()
+                                                    .invoke(pointRefs.get(i), vector, 1.0f);
+                                        }
+                                    }
+                                    if (patch.drawOrder().isPresent()) {
+                                        core.handles()
+                                                .trackCurve()
+                                                .drawableFormSetDrawOrder()
+                                                .invoke(
+                                                        targetForm,
+                                                        patch.drawOrder().orElseThrow());
+                                    }
+                                    if (patch.opacity().isPresent()) {
+                                        (isDrawable
+                                                        ? core.handles()
+                                                                .trackCurve()
+                                                                .drawableFormSetOpacity()
+                                                        : core.handles()
+                                                                .trackCurve()
+                                                                .deformerFormSetOpacity())
+                                                .invoke(
+                                                        targetForm,
+                                                        patch.opacity().orElseThrow());
+                                    }
+                                    if (patch.multiplyColor().isPresent()) {
+                                        writeFloatColor(
+                                                (isDrawable
+                                                                ? core.handles()
+                                                                        .trackCurve()
+                                                                        .drawableFormMultiplyColor()
+                                                                : core.handles()
+                                                                        .trackCurve()
+                                                                        .deformerFormMultiplyColor())
+                                                        .invoke(targetForm),
+                                                patch.multiplyColor().orElseThrow(),
+                                                "multiplyColor");
+                                    }
+                                    if (patch.screenColor().isPresent()) {
+                                        writeFloatColor(
+                                                (isDrawable
+                                                                ? core.handles()
+                                                                        .trackCurve()
+                                                                        .drawableFormScreenColor()
+                                                                : core.handles()
+                                                                        .trackCurve()
+                                                                        .deformerFormScreenColor())
+                                                        .invoke(targetForm),
+                                                patch.screenColor().orElseThrow(),
+                                                "screenColor");
+                                    }
+                                    if (patch.rotation().isPresent()) {
+                                        writeRotationForm(
+                                                targetForm, patch.rotation().orElseThrow());
+                                    }
+                                    if (patch.artPathPoints().isPresent()) {
+                                        writeArtPathPoints(
+                                                nativeArtPathPoints,
+                                                patch.artPathPoints().orElseThrow());
+                                    }
+                                    core.handles().trackCurve().formSetUpdated().invoke(targetForm);
+                                    core.handles()
+                                            .trackCurve()
+                                            .formAnimationSetUpdateTrackInstance()
+                                            .invoke(formAnimationSet, frame, Boolean.TRUE);
+                                    AnimationBakingBridge.invalidateForFormAnimationMutation(trackSource);
+                                },
+                                () -> matchesFormPatch(targetForm, patch));
+                        return null;
+                    });
             return null;
         });
     }
@@ -457,25 +486,29 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
             final Object paramGuid =
                     core.handles().animation().newParamControllableGuidCreate().construct(uuid);
             final boolean isLocal = scope == AnimationFormScope.LOCAL;
-            core.write(
-                    sceneDocument,
-                    "Turboism: Remove Form Animation Keyframe",
-                    () -> core.handles()
-                            .trackCurve()
-                            .formAnimationSetPrepareUndo()
-                            .invoke(formAnimationSet),
-                    () -> {
-                        core.handles()
-                                .trackCurve()
-                                .formAnimationSetRemoveKeyframe()
-                                .invoke(formAnimationSet, paramGuid, frame, isLocal);
-                        core.handles()
-                                .trackCurve()
-                                .formAnimationSetUpdateTrackInstance()
-                                .invoke(formAnimationSet, frame, Boolean.TRUE);
-                        AnimationBakingBridge.invalidateForFormAnimationMutation(trackSource);
-                    },
-                    () -> !hasFormKeyframe(objectGuid, scope, frame));
+            runFormWrite(
+                    AnimationTimelineLifecycleEvent.Operation.REMOVE_FORM_ANIMATION_KEYFRAME, objectGuid, frame, () -> {
+                        core.write(
+                                sceneDocument,
+                                "Turboism: Remove Form Animation Keyframe",
+                                () -> core.handles()
+                                        .trackCurve()
+                                        .formAnimationSetPrepareUndo()
+                                        .invoke(formAnimationSet),
+                                () -> {
+                                    core.handles()
+                                            .trackCurve()
+                                            .formAnimationSetRemoveKeyframe()
+                                            .invoke(formAnimationSet, paramGuid, frame, isLocal);
+                                    core.handles()
+                                            .trackCurve()
+                                            .formAnimationSetUpdateTrackInstance()
+                                            .invoke(formAnimationSet, frame, Boolean.TRUE);
+                                    AnimationBakingBridge.invalidateForFormAnimationMutation(trackSource);
+                                },
+                                () -> !hasFormKeyframe(objectGuid, scope, frame));
+                        return null;
+                    });
             return null;
         });
     }
@@ -495,36 +528,66 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
             final Object paramGuid =
                     core.handles().animation().newParamControllableGuidCreate().construct(uuid);
             final boolean isLocal = scope == AnimationFormScope.LOCAL;
-            core.write(
-                    sceneDocument,
-                    "Turboism: Reset Form Animation Keyframe",
-                    () -> core.handles()
-                            .trackCurve()
-                            .formAnimationSetPrepareUndo()
-                            .invoke(formAnimationSet),
-                    () -> {
-                        core.handles()
-                                .trackCurve()
-                                .formAnimationSetResetKeyframe()
-                                .invoke(formAnimationSet, paramGuid, frame, isLocal);
-                        core.handles()
-                                .trackCurve()
-                                .formAnimationSetUpdateTrackInstance()
-                                .invoke(formAnimationSet, frame, Boolean.TRUE);
-                        AnimationBakingBridge.invalidateForFormAnimationMutation(trackSource);
-                    },
-                    () -> {
-                        if (!hasFormKeyframe(objectGuid, scope, frame)) {
-                            return false;
-                        }
-                        if (expectedOriginal.isEmpty()) {
-                            return true;
-                        }
-                        return matchesFormState(
-                                findTargetForm(objectGuid, scope, frame), expectedOriginal.orElseThrow());
+            runFormWrite(
+                    AnimationTimelineLifecycleEvent.Operation.SET_FORM_ANIMATION_KEYFRAME, objectGuid, frame, () -> {
+                        core.write(
+                                sceneDocument,
+                                "Turboism: Reset Form Animation Keyframe",
+                                () -> core.handles()
+                                        .trackCurve()
+                                        .formAnimationSetPrepareUndo()
+                                        .invoke(formAnimationSet),
+                                () -> {
+                                    core.handles()
+                                            .trackCurve()
+                                            .formAnimationSetResetKeyframe()
+                                            .invoke(formAnimationSet, paramGuid, frame, isLocal);
+                                    core.handles()
+                                            .trackCurve()
+                                            .formAnimationSetUpdateTrackInstance()
+                                            .invoke(formAnimationSet, frame, Boolean.TRUE);
+                                    AnimationBakingBridge.invalidateForFormAnimationMutation(trackSource);
+                                },
+                                () -> {
+                                    if (!hasFormKeyframe(objectGuid, scope, frame)) {
+                                        return false;
+                                    }
+                                    if (expectedOriginal.isEmpty()) {
+                                        return true;
+                                    }
+                                    return matchesFormState(
+                                            findTargetForm(objectGuid, scope, frame), expectedOriginal.orElseThrow());
+                                });
+                        return null;
                     });
             return null;
         });
+    }
+
+    private <T> T runFormWrite(
+            final AnimationTimelineLifecycleEvent.Operation operation,
+            final String objectGuid,
+            final int frame,
+            final Supplier<T> action) {
+        if (core.timelineEvents()
+                == dev.turboism.adapter.cubism.editor.transaction.AnimationTimelineLifecycleEvents.NO_OP) {
+            return action.get();
+        }
+        final Optional<String> sceneGuid = Optional.of(core.guidValue(
+                core.handles().animation().sceneSourceGuid().invoke(sceneSource), "Editor animation scene guid"));
+        final Optional<String> trackGuid = Optional.of(core.guidValue(
+                core.handles().animation().trackSourceGuid().invoke(trackSource), "Editor animation track guid"));
+        return core.timelineEvents()
+                .execute(
+                        operation,
+                        AnimationTimelineLifecycleEvent.Scope.FORM_ANIMATION,
+                        objectGuid,
+                        sceneGuid,
+                        trackGuid,
+                        Optional.empty(),
+                        OptionalInt.of(frame),
+                        OptionalInt.of(1),
+                        action);
     }
 
     @Override
