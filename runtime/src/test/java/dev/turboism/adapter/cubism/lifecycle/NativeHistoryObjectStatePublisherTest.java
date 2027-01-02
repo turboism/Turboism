@@ -13,8 +13,10 @@ import dev.turboism.sdk.cubism.event.DeformerVisibilityEvent;
 import dev.turboism.sdk.cubism.event.DrawableLockEvent;
 import dev.turboism.sdk.cubism.event.DrawableOpacityEvent;
 import dev.turboism.sdk.cubism.event.DrawableVisibilityEvent;
+import dev.turboism.sdk.cubism.event.PartLockEvent;
 import dev.turboism.sdk.cubism.event.PartNameEvent;
 import dev.turboism.sdk.cubism.event.PartOpacityEvent;
+import dev.turboism.sdk.cubism.event.PartVisibilityEvent;
 import dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
@@ -53,8 +55,8 @@ class NativeHistoryObjectStatePublisherTest {
 
             final List<String> events = new CopyOnWriteArrayList<>();
             final AtomicInteger beforeCount = new AtomicInteger();
-            // 9 distinct property edits -> 9 On + 9 After = 18 events.
-            final CountDownLatch delivered = new CountDownLatch(18);
+            // 11 distinct property edits -> 11 On + 11 After = 22 events.
+            final CountDownLatch delivered = new CountDownLatch(22);
             final RuntimeEventBroker.Owner owner = broker.admit("native-history-object-state");
             owner.registerAnnotated(
                     new EntrypointSubscriberCatalog().inspect(List.of(new Observer(events, beforeCount, delivered))));
@@ -72,7 +74,9 @@ class NativeHistoryObjectStatePublisherTest {
             publisher.publish(propertyDetail("ROTATION_DEFORMER", "rot-1", "angle", "0.0", "15.0"));
             publisher.publish(groupDetail(List.of(
                     propertyDetail("PART", "part-1", "opacity", "1.0", "0.25"),
-                    propertyDetail("PART", "part-1", "name", "OldPart", "NewPart"))));
+                    propertyDetail("PART", "part-1", "name", "OldPart", "NewPart"),
+                    propertyDetail("PART", "part-1", "visible", "true", "false"),
+                    propertyDetail("PART", "part-1", "locked", "false", "true"))));
 
             assertTrue(delivered.await(5, TimeUnit.SECONDS), "expected all On and After events; got " + events);
             assertEquals(0, beforeCount.get(), "native history observation must never invoke Before transform hooks");
@@ -95,7 +99,11 @@ class NativeHistoryObjectStatePublisherTest {
                             "part-opacity-on:part-1:1.0->0.25",
                             "part-opacity-after:part-1:0.25",
                             "part-name-on:part-1:OldPart->NewPart",
-                            "part-name-after:part-1:NewPart"),
+                            "part-name-after:part-1:NewPart",
+                            "part-visible-on:part-1:true->false",
+                            "part-visible-after:part-1:false",
+                            "part-locked-on:part-1:false->true",
+                            "part-locked-after:part-1:true"),
                     events);
         } finally {
             scheduler.shutdown();
@@ -314,6 +322,44 @@ class NativeHistoryObjectStatePublisherTest {
         @SubscribeEvent
         public void afterPartName(final PartNameEvent.After event) {
             events.add("part-name-after:" + event.part().id().value() + ":" + event.finalName());
+            delivered.countDown();
+        }
+
+        @SubscribeEvent
+        public void beforePartVisible(final PartVisibilityEvent.Before event) {
+            beforeCount.incrementAndGet();
+        }
+
+        @SubscribeEvent
+        public void onPartVisible(final PartVisibilityEvent.On event) {
+            events.add("part-visible-on:" + event.part().id().value() + ":" + event.oldVisible() + "->"
+                    + event.newVisible());
+            delivered.countDown();
+        }
+
+        @SubscribeEvent
+        public void afterPartVisible(final PartVisibilityEvent.After event) {
+            assertThrows(UnsupportedOperationException.class, () -> event.part().setVisible(true));
+            events.add("part-visible-after:" + event.part().id().value() + ":" + event.finalVisible());
+            delivered.countDown();
+        }
+
+        @SubscribeEvent
+        public void beforePartLocked(final PartLockEvent.Before event) {
+            beforeCount.incrementAndGet();
+        }
+
+        @SubscribeEvent
+        public void onPartLocked(final PartLockEvent.On event) {
+            events.add("part-locked-on:" + event.part().id().value() + ":" + event.oldLocked() + "->"
+                    + event.newLocked());
+            delivered.countDown();
+        }
+
+        @SubscribeEvent
+        public void afterPartLocked(final PartLockEvent.After event) {
+            assertThrows(UnsupportedOperationException.class, () -> event.part().setLocked(false));
+            events.add("part-locked-after:" + event.part().id().value() + ":" + event.finalLocked());
             delivered.countDown();
         }
     }

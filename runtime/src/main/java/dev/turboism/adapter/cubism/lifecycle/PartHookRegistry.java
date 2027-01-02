@@ -2,8 +2,10 @@ package dev.turboism.adapter.cubism.lifecycle;
 
 import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.core.event.RuntimeEventBroker;
+import dev.turboism.sdk.cubism.event.PartLockEvent;
 import dev.turboism.sdk.cubism.event.PartNameEvent;
 import dev.turboism.sdk.cubism.event.PartOpacityEvent;
+import dev.turboism.sdk.cubism.event.PartVisibilityEvent;
 import dev.turboism.sdk.cubism.hook.PartHooks;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginDescriptor;
@@ -136,6 +138,28 @@ public final class PartHookRegistry {
                         event -> event.setName(hooks.beforeSetPartName(event.part(), event.name())),
                         sink,
                         installed);
+                support.adapt(
+                        runtimeBroker,
+                        eventOwner,
+                        entrypointOrdinal,
+                        6,
+                        entrypoint,
+                        "beforeSetPartVisible",
+                        PartVisibilityEvent.Before.class,
+                        event -> event.setVisible(hooks.beforeSetPartVisible(event.part(), event.visible())),
+                        sink,
+                        installed);
+                support.adapt(
+                        runtimeBroker,
+                        eventOwner,
+                        entrypointOrdinal,
+                        9,
+                        entrypoint,
+                        "beforeSetPartLocked",
+                        PartLockEvent.Before.class,
+                        event -> event.setLocked(hooks.beforeSetPartLocked(event.part(), event.locked())),
+                        sink,
+                        installed);
             }
             if (HookEntrypointSupport.hasPermission(plugin, OBSERVE_PERMISSION)) {
                 support.adapt(
@@ -182,6 +206,50 @@ public final class PartHookRegistry {
                         event -> hooks.afterSetPartName(event.part(), event.finalName()),
                         sink,
                         installed);
+                support.adapt(
+                        runtimeBroker,
+                        eventOwner,
+                        entrypointOrdinal,
+                        7,
+                        entrypoint,
+                        "onPartVisibilityChanged",
+                        PartVisibilityEvent.On.class,
+                        event -> hooks.onPartVisibilityChanged(event.part(), event.oldVisible(), event.newVisible()),
+                        sink,
+                        installed);
+                support.adapt(
+                        runtimeBroker,
+                        eventOwner,
+                        entrypointOrdinal,
+                        8,
+                        entrypoint,
+                        "afterSetPartVisible",
+                        PartVisibilityEvent.After.class,
+                        event -> hooks.afterSetPartVisible(event.part(), event.finalVisible()),
+                        sink,
+                        installed);
+                support.adapt(
+                        runtimeBroker,
+                        eventOwner,
+                        entrypointOrdinal,
+                        10,
+                        entrypoint,
+                        "onPartLockChanged",
+                        PartLockEvent.On.class,
+                        event -> hooks.onPartLockChanged(event.part(), event.oldLocked(), event.newLocked()),
+                        sink,
+                        installed);
+                support.adapt(
+                        runtimeBroker,
+                        eventOwner,
+                        entrypointOrdinal,
+                        11,
+                        entrypoint,
+                        "afterSetPartLocked",
+                        PartLockEvent.After.class,
+                        event -> hooks.afterSetPartLocked(event.part(), event.finalLocked()),
+                        sink,
+                        installed);
             }
             entrypointOrdinal++;
         }
@@ -217,6 +285,10 @@ public final class PartHookRegistry {
                         new Class<?>[] {dev.turboism.sdk.cubism.model.Part.class, float.class};
                     case "onPartOpacityChanged" ->
                         new Class<?>[] {dev.turboism.sdk.cubism.model.Part.class, float.class, float.class};
+                    case "beforeSetPartVisible", "afterSetPartVisible", "beforeSetPartLocked", "afterSetPartLocked" ->
+                        new Class<?>[] {dev.turboism.sdk.cubism.model.Part.class, boolean.class};
+                    case "onPartVisibilityChanged", "onPartLockChanged" ->
+                        new Class<?>[] {dev.turboism.sdk.cubism.model.Part.class, boolean.class, boolean.class};
                     default -> throw new IllegalArgumentException("Unknown Part hook method: " + methodName);
                 };
         try {

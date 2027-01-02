@@ -354,5 +354,37 @@ final class HookFamilyBeforeVetoContractTest {
             assertEquals(Optional.of("locked-ow"), event.cancellationReason());
         }
         assertThrows(IllegalStateException.class, () -> owViewerEscaped.cancel("late"));
+
+        final EntityRenderingPropertyLifecycleEvent.BeforeVeto entityPropertyEscaped;
+        try (EntityRenderingPropertyLifecycleEvent.BeforeVeto.Callback callback =
+                EntityRenderingPropertyLifecycleEvent.BeforeVeto.openCallback(
+                        EntityRenderingPropertyLifecycleEvent.EntityKind.DRAWABLE,
+                        EntityRenderingPropertyLifecycleEvent.Operation.SET_MULTIPLY_COLOR,
+                        "ArtMesh1")) {
+            final EntityRenderingPropertyLifecycleEvent.BeforeVeto event = callback.event();
+            entityPropertyEscaped = event;
+            assertTrue(event instanceof CancellableEvent);
+            assertEquals(EntityRenderingPropertyLifecycleEvent.EntityKind.DRAWABLE, event.entityKind());
+            assertEquals(EntityRenderingPropertyLifecycleEvent.Operation.SET_MULTIPLY_COLOR, event.operation());
+            assertEquals("ArtMesh1", event.targetId());
+            event.cancel("locked-rendering");
+            event.cancel("ignored-second");
+            assertEquals(Optional.of("locked-rendering"), event.cancellationReason());
+        }
+        assertThrows(IllegalStateException.class, () -> entityPropertyEscaped.cancel("late"));
+
+        final ModelSettingsLifecycleEvent.BeforeVeto modelSettingsEscaped;
+        try (ModelSettingsLifecycleEvent.BeforeVeto.Callback callback = ModelSettingsLifecycleEvent.BeforeVeto
+                .openCallback(ModelSettingsLifecycleEvent.Operation.SET_NAME, "Model1")) {
+            final ModelSettingsLifecycleEvent.BeforeVeto event = callback.event();
+            modelSettingsEscaped = event;
+            assertTrue(event instanceof CancellableEvent);
+            assertEquals(ModelSettingsLifecycleEvent.Operation.SET_NAME, event.operation());
+            assertEquals("Model1", event.targetId());
+            event.cancel("locked-model-settings");
+            event.cancel("ignored-second");
+            assertEquals(Optional.of("locked-model-settings"), event.cancellationReason());
+        }
+        assertThrows(IllegalStateException.class, () -> modelSettingsEscaped.cancel("late"));
     }
 }

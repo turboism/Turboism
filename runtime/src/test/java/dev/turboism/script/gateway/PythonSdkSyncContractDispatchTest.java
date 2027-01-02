@@ -34,17 +34,21 @@ import dev.turboism.sdk.cubism.event.DrawableVisibilityEvent;
 import dev.turboism.sdk.cubism.event.EditSessionLifecycleEvent;
 import dev.turboism.sdk.cubism.event.EditorClipboardLifecycleEvent;
 import dev.turboism.sdk.cubism.event.EditorStartupEvent;
+import dev.turboism.sdk.cubism.event.EntityRenderingPropertyLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ModelSettingsLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
 import dev.turboism.sdk.cubism.event.OwViewerLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ParameterStructureLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ParameterValueEvent;
+import dev.turboism.sdk.cubism.event.PartLockEvent;
 import dev.turboism.sdk.cubism.event.PartNameEvent;
 import dev.turboism.sdk.cubism.event.PartOpacityEvent;
+import dev.turboism.sdk.cubism.event.PartVisibilityEvent;
 import dev.turboism.sdk.cubism.event.PhysicsBakeLifecycleEvent;
 import dev.turboism.sdk.cubism.event.PhysicsSettingsLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
@@ -204,7 +208,7 @@ final class PythonSdkSyncContractDispatchTest {
                 }
             }
             assertEquals(13, syncVoidHooks.size());
-            assertEquals(46, asyncObserveHooks.size());
+            assertEquals(50, asyncObserveHooks.size());
 
             for (int i = 0; i < syncVoidHooks.size(); i++) {
                 final Method hook = syncVoidHooks.get(i);
@@ -220,14 +224,14 @@ final class PythonSdkSyncContractDispatchTest {
                 assertNull(result);
             }
             assertEquals(13, syncCalls.get());
-            assertEquals(46, asyncCalls.size(), "All 46 async observation void hooks must dispatch asynchronously");
+            assertEquals(50, asyncCalls.size(), "All 50 async observation void hooks must dispatch asynchronously");
             for (int i = 0; i < asyncObserveHooks.size(); i++) {
                 final AsyncCall call = asyncCalls.get(i);
                 assertEquals(CubismHookDispatchCatalog.diagnosticName(asyncObserveHooks.get(i)), call.eventTypeName());
                 assertEquals(Duration.ofMillis(75).toNanos(), call.slowThresholdNanos());
             }
 
-            // Collect all 13 non-void transform before* hooks across Parameter/Part/Drawable/Deformer hook interfaces.
+            // Collect all 15 non-void transform before* hooks across Parameter/Part/Drawable/Deformer hook interfaces.
             final List<Method> transformBeforeHooks = new ArrayList<>();
             for (final Class<?> hookInterface :
                     List.of(ParameterHooks.class, PartHooks.class, DrawableHooks.class, DeformerHooks.class)) {
@@ -237,7 +241,7 @@ final class PythonSdkSyncContractDispatchTest {
                     }
                 }
             }
-            assertEquals(13, transformBeforeHooks.size());
+            assertEquals(15, transformBeforeHooks.size());
 
             for (int i = 0; i < transformBeforeHooks.size(); i++) {
                 final Method hook = transformBeforeHooks.get(i);
@@ -252,10 +256,10 @@ final class PythonSdkSyncContractDispatchTest {
                 }
             }
             assertEquals(
-                    26,
+                    28,
                     syncCalls.get(),
-                    "All 13 sync void hooks and 13 non-void transform before* hooks must dispatch synchronously");
-            assertEquals(46, asyncCalls.size());
+                    "All 13 sync void hooks and 15 non-void transform before* hooks must dispatch synchronously");
+            assertEquals(50, asyncCalls.size());
         } finally {
             scope.close();
             scheduler.shutdown();
@@ -270,11 +274,13 @@ final class PythonSdkSyncContractDispatchTest {
             final AtomicInteger syncCalls = new AtomicInteger();
             final PythonSdkGatewaySession session = createSession(scope, null, asyncCalls, syncCalls);
 
-            // Verify all 13 object-state Before transform types trigger sync dispatch on a typed callback interface.
+            // Verify all 15 object-state Before transform types trigger sync dispatch on a typed callback interface.
             final List<Class<? extends EventBus.TurboismEvent>> syncTypes = List.of(
                     ParameterValueEvent.Before.class,
                     PartOpacityEvent.Before.class,
                     PartNameEvent.Before.class,
+                    PartVisibilityEvent.Before.class,
+                    PartLockEvent.Before.class,
                     DrawableOpacityEvent.Before.class,
                     DrawableVisibilityEvent.Before.class,
                     DrawableLockEvent.Before.class,
@@ -852,6 +858,34 @@ final class PythonSdkSyncContractDispatchTest {
             }
             assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
 
+            // 32. EntityRenderingPropertyLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(EntityRenderingPropertyLifecycleEvent.BeforeVeto.class);
+            cancelReasonToApply.set("entity-rendering-property-vetoed");
+            try (var cb = EntityRenderingPropertyLifecycleEvent.BeforeVeto.openCallback(
+                    EntityRenderingPropertyLifecycleEvent.EntityKind.DRAWABLE,
+                    EntityRenderingPropertyLifecycleEvent.Operation.SET_COLOR_COMPOSITION,
+                    "ArtMesh1")) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(
+                        Optional.of("entity-rendering-property-vetoed"),
+                        cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
+            // 33. ModelSettingsLifecycleEvent.BeforeVeto
+            testedVetoTypes.add(ModelSettingsLifecycleEvent.BeforeVeto.class);
+            cancelReasonToApply.set("model-settings-vetoed");
+            try (var cb = ModelSettingsLifecycleEvent.BeforeVeto.openCallback(
+                    ModelSettingsLifecycleEvent.Operation.SET_NAME, "Model1")) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("model-settings-vetoed"), cb.event().cancellationReason());
+            }
+            assertThrows(IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
             for (final Class<? extends EventBus.TurboismEvent> vetoType : testedVetoTypes) {
                 assertTrue(
                         RuntimeEventContractCatalog.isSynchronousEventType(vetoType),
@@ -1025,6 +1059,8 @@ final class PythonSdkSyncContractDispatchTest {
                     new ParameterValueEvent.Before(parameter, 0.25f, 0.5f),
                     new PartOpacityEvent.Before(part, 0.5f, 0.8f),
                     new PartNameEvent.Before(part, "Old", "New"),
+                    new PartVisibilityEvent.Before(part, true, false),
+                    new PartLockEvent.Before(part, false, true),
                     new DrawableOpacityEvent.Before(drawable, 0.5f, 0.9f),
                     new DrawableVisibilityEvent.Before(drawable, true, false),
                     new DrawableLockEvent.Before(drawable, false, true),
@@ -1364,7 +1400,13 @@ final class PythonSdkSyncContractDispatchTest {
                         Optional.of("slot=0")),
                 new dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent.Before(
                         dev.turboism.sdk.cubism.modeling.ModelingSoloLifecycleEvent.Operation.SET_ACTIVE,
-                        Optional.of("active=true")));
+                        Optional.of("active=true")),
+                new EntityRenderingPropertyLifecycleEvent.Before(
+                        EntityRenderingPropertyLifecycleEvent.EntityKind.DRAWABLE,
+                        EntityRenderingPropertyLifecycleEvent.Operation.SET_COLOR_COMPOSITION,
+                        "ArtMesh1"),
+                new ModelSettingsLifecycleEvent.Before(
+                        ModelSettingsLifecycleEvent.Operation.SET_NAME, "Model1"));
     }
 
     @SuppressWarnings("unchecked")

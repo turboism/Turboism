@@ -3,8 +3,10 @@ package dev.turboism.adapter.cubism.lifecycle;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
+import dev.turboism.sdk.cubism.event.PartLockEvent;
 import dev.turboism.sdk.cubism.event.PartNameEvent;
 import dev.turboism.sdk.cubism.event.PartOpacityEvent;
+import dev.turboism.sdk.cubism.event.PartVisibilityEvent;
 import dev.turboism.sdk.cubism.hook.PartHooks;
 import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.plugin.PluginDescriptor;
@@ -20,12 +22,20 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
     public static final String OPERATION_ID = "cubism.model.part.set-opacity";
     /** Name operation id. */
     public static final String NAME_OPERATION_ID = "cubism.model.part.set-name";
+    /** Visibility operation id. */
+    public static final String VISIBILITY_OPERATION_ID = "cubism.model.part.set-visible";
+    /** Lock operation id. */
+    public static final String LOCK_OPERATION_ID = "cubism.model.part.set-locked";
 
     private final LifecycleRegistrationSupport<PluginHooks> registrations;
     private final LifecycleReentrancyGuard opacityGuard =
             new LifecycleReentrancyGuard("Recursive Cubism Part opacity lifecycle is not allowed.");
     private final LifecycleReentrancyGuard nameGuard =
             new LifecycleReentrancyGuard("Recursive Cubism Part name lifecycle is not allowed.");
+    private final LifecycleReentrancyGuard visibilityGuard =
+            new LifecycleReentrancyGuard("Recursive Cubism Part visibility lifecycle is not allowed.");
+    private final LifecycleReentrancyGuard lockGuard =
+            new LifecycleReentrancyGuard("Recursive Cubism Part lock lifecycle is not allowed.");
 
     /** Creates a new {@code PartLifecycleCoordinator} instance. */
     public PartLifecycleCoordinator() {
@@ -144,6 +154,36 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
         nameGuard.runGuarded(() -> setNameGuarded(part, requestedName, nativeOperation));
     }
 
+    /**
+     * Runs the Part visibility write pipeline: interceptors may cancel or rewrite the requested
+     * visibility value, the surviving value is passed to {@code nativeOperation}, and the
+     * before/after visibility read back from the Part is published to observers asynchronously.
+     *
+     * @param part the Part being written
+     * @param requestedVisible visibility requested by the caller, before interception
+     * @param nativeOperation performs the actual Editor-side write with the effective visibility
+     */
+    public void setVisible(final Part part, final boolean requestedVisible, final Consumer<Boolean> nativeOperation) {
+        Objects.requireNonNull(part, "part");
+        Objects.requireNonNull(nativeOperation, "nativeOperation");
+        visibilityGuard.runGuarded(() -> setVisibleGuarded(part, requestedVisible, nativeOperation));
+    }
+
+    /**
+     * Runs the Part lock-state write pipeline: interceptors may cancel or rewrite the requested
+     * lock state, the surviving value is passed to {@code nativeOperation}, and the before/after
+     * lock state read back from the Part is published to observers asynchronously.
+     *
+     * @param part the Part being written
+     * @param requestedLocked lock state requested by the caller, before interception
+     * @param nativeOperation performs the actual Editor-side write with the effective lock state
+     */
+    public void setLocked(final Part part, final boolean requestedLocked, final Consumer<Boolean> nativeOperation) {
+        Objects.requireNonNull(part, "part");
+        Objects.requireNonNull(nativeOperation, "nativeOperation");
+        lockGuard.runGuarded(() -> setLockedGuarded(part, requestedLocked, nativeOperation));
+    }
+
     @SuppressWarnings("deprecation") // Dispatches legacy PartHooks in standalone mode
     private void setOpacityGuarded(
             final Part part, final float requestedOpacity, final Consumer<Float> nativeOperation) {
@@ -245,6 +285,102 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
     }
 
     @SuppressWarnings("deprecation") // Dispatches legacy PartHooks in standalone mode
+    private void setVisibleGuarded(
+            final Part part, final boolean requestedVisible, final Consumer<Boolean> nativeOperation) {
+        boolean effectiveVisible = requestedVisible;
+        final RuntimeEventBroker broker = registrations.eventBroker();
+        if (LifecycleRegistrationSupport.isObserved(broker, PartVisibilityEvent.Before.class)) {
+            final Part detached = DetachedPart.captureVisible(part, part.visible());
+            final RuntimeEventBroker.TransformResult<Boolean> result = broker.publishRuntimeCancellableTransform(
+                    PartVisibilityEvent.Before.class,
+                    effectiveVisible,
+                    candidate -> {
+                        final PartVisibilityEvent.Before.Callback callback =
+                                PartVisibilityEvent.Before.openCallback(detached, requestedVisible, candidate);
+                        return LifecycleRegistrationSupport.transformCallback(callback::event, callback::close);
+                    },
+                    event -> ((PartVisibilityEvent.Before) event).visible(),
+                    Objects::nonNull);
+            if (result.isCancelled()) {
+                return;
+            }
+            effectiveVisible = result.value();
+        } else if (broker == null) {
+            for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
+                final PluginHooks plugin = registration.plugin();
+                if (!plugin.interceptAllowed()) continue;
+                for (PartHooks hook : plugin.entrypoints()) {
+                    try {
+                        effectiveVisible = hook.beforeSetPartVisible(part, effectiveVisible);
+                    } catch (Throwable failure) {
+                        FatalErrors.rethrowIfFatal(failure);
+                        registrations.logHookFailure(plugin, "beforeSetPartVisible", failure);
+                    }
+                }
+            }
+        }
+        final boolean legacy = broker == null && registrations.hasRegistrations();
+        final boolean hasOn = LifecycleRegistrationSupport.isObserved(broker, PartVisibilityEvent.On.class);
+        final boolean hasAfter = LifecycleRegistrationSupport.isObserved(broker, PartVisibilityEvent.After.class);
+        if (!legacy && !hasOn && !hasAfter) {
+            nativeOperation.accept(effectiveVisible);
+            return;
+        }
+        final boolean oldVisible = legacy || hasOn ? part.visible() : false;
+        nativeOperation.accept(effectiveVisible);
+        final boolean finalVisible = part.visible();
+        publishVisibilityCompletion(broker, part, oldVisible, finalVisible, hasOn, hasAfter);
+    }
+
+    @SuppressWarnings("deprecation") // Dispatches legacy PartHooks in standalone mode
+    private void setLockedGuarded(
+            final Part part, final boolean requestedLocked, final Consumer<Boolean> nativeOperation) {
+        boolean effectiveLocked = requestedLocked;
+        final RuntimeEventBroker broker = registrations.eventBroker();
+        if (LifecycleRegistrationSupport.isObserved(broker, PartLockEvent.Before.class)) {
+            final Part detached = DetachedPart.captureLocked(part, part.locked());
+            final RuntimeEventBroker.TransformResult<Boolean> result = broker.publishRuntimeCancellableTransform(
+                    PartLockEvent.Before.class,
+                    effectiveLocked,
+                    candidate -> {
+                        final PartLockEvent.Before.Callback callback =
+                                PartLockEvent.Before.openCallback(detached, requestedLocked, candidate);
+                        return LifecycleRegistrationSupport.transformCallback(callback::event, callback::close);
+                    },
+                    event -> ((PartLockEvent.Before) event).locked(),
+                    Objects::nonNull);
+            if (result.isCancelled()) {
+                return;
+            }
+            effectiveLocked = result.value();
+        } else if (broker == null) {
+            for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
+                final PluginHooks plugin = registration.plugin();
+                if (!plugin.interceptAllowed()) continue;
+                for (PartHooks hook : plugin.entrypoints()) {
+                    try {
+                        effectiveLocked = hook.beforeSetPartLocked(part, effectiveLocked);
+                    } catch (Throwable failure) {
+                        FatalErrors.rethrowIfFatal(failure);
+                        registrations.logHookFailure(plugin, "beforeSetPartLocked", failure);
+                    }
+                }
+            }
+        }
+        final boolean legacy = broker == null && registrations.hasRegistrations();
+        final boolean hasOn = LifecycleRegistrationSupport.isObserved(broker, PartLockEvent.On.class);
+        final boolean hasAfter = LifecycleRegistrationSupport.isObserved(broker, PartLockEvent.After.class);
+        if (!legacy && !hasOn && !hasAfter) {
+            nativeOperation.accept(effectiveLocked);
+            return;
+        }
+        final boolean oldLocked = legacy || hasOn ? part.locked() : false;
+        nativeOperation.accept(effectiveLocked);
+        final boolean finalLocked = part.locked();
+        publishLockCompletion(broker, part, oldLocked, finalLocked, hasOn, hasAfter);
+    }
+
+    @SuppressWarnings("deprecation") // Dispatches legacy PartHooks in standalone mode
     private void publishCompletion(
             final RuntimeEventBroker broker,
             final Part part,
@@ -313,6 +449,74 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
     }
 
     @SuppressWarnings("deprecation") // Dispatches legacy PartHooks in standalone mode
+    private void publishVisibilityCompletion(
+            final RuntimeEventBroker broker,
+            final Part part,
+            final boolean oldVisible,
+            final boolean finalVisible,
+            final boolean hasOn,
+            final boolean hasAfter) {
+        final boolean changed = oldVisible != finalVisible;
+        if (broker != null) {
+            final boolean emitOn = hasOn && changed;
+            if (!emitOn && !hasAfter) {
+                return;
+            }
+            final Part detached = DetachedPart.captureVisible(part, finalVisible);
+            if (emitOn) {
+                broker.publishRuntime(new PartVisibilityEvent.On(detached, oldVisible, finalVisible));
+            }
+            if (hasAfter) {
+                broker.publishRuntime(new PartVisibilityEvent.After(detached, finalVisible));
+            }
+            return;
+        }
+        registrations.publishAsync(
+                VISIBILITY_OPERATION_ID,
+                PluginHooks::observeAllowed,
+                PluginHooks::entrypoints,
+                changed,
+                "onPartVisibilityChanged",
+                hook -> hook.onPartVisibilityChanged(part, oldVisible, finalVisible),
+                "afterSetPartVisible",
+                hook -> hook.afterSetPartVisible(part, finalVisible));
+    }
+
+    @SuppressWarnings("deprecation") // Dispatches legacy PartHooks in standalone mode
+    private void publishLockCompletion(
+            final RuntimeEventBroker broker,
+            final Part part,
+            final boolean oldLocked,
+            final boolean finalLocked,
+            final boolean hasOn,
+            final boolean hasAfter) {
+        final boolean changed = oldLocked != finalLocked;
+        if (broker != null) {
+            final boolean emitOn = hasOn && changed;
+            if (!emitOn && !hasAfter) {
+                return;
+            }
+            final Part detached = DetachedPart.captureLocked(part, finalLocked);
+            if (emitOn) {
+                broker.publishRuntime(new PartLockEvent.On(detached, oldLocked, finalLocked));
+            }
+            if (hasAfter) {
+                broker.publishRuntime(new PartLockEvent.After(detached, finalLocked));
+            }
+            return;
+        }
+        registrations.publishAsync(
+                LOCK_OPERATION_ID,
+                PluginHooks::observeAllowed,
+                PluginHooks::entrypoints,
+                changed,
+                "onPartLockChanged",
+                hook -> hook.onPartLockChanged(part, oldLocked, finalLocked),
+                "afterSetPartLocked",
+                hook -> hook.afterSetPartLocked(part, finalLocked));
+    }
+
+    @SuppressWarnings("deprecation") // Dispatches legacy PartHooks in standalone mode
     void publishObservedOpacity(final Part detached, final float oldOpacity, final float finalOpacity) {
         if (!Float.isFinite(oldOpacity) || !Float.isFinite(finalOpacity)) return;
         final boolean changed = Float.compare(oldOpacity, finalOpacity) != 0;
@@ -360,6 +564,54 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
                 hook -> hook.onPartNameChanged(detached, oldName, finalName),
                 "afterSetPartName",
                 hook -> hook.afterSetPartName(detached, finalName));
+    }
+
+    @SuppressWarnings("deprecation") // Dispatches legacy PartHooks in standalone mode
+    void publishObservedVisible(final Part detached, final boolean oldVisible, final boolean finalVisible) {
+        final boolean changed = oldVisible != finalVisible;
+        final RuntimeEventBroker broker = registrations.eventBroker();
+        if (broker != null) {
+            if (changed && LifecycleRegistrationSupport.isObserved(broker, PartVisibilityEvent.On.class)) {
+                broker.publishRuntime(new PartVisibilityEvent.On(detached, oldVisible, finalVisible));
+            }
+            if (LifecycleRegistrationSupport.isObserved(broker, PartVisibilityEvent.After.class)) {
+                broker.publishRuntime(new PartVisibilityEvent.After(detached, finalVisible));
+            }
+            return;
+        }
+        registrations.publishAsync(
+                VISIBILITY_OPERATION_ID,
+                PluginHooks::observeAllowed,
+                PluginHooks::entrypoints,
+                changed,
+                "onPartVisibilityChanged",
+                hook -> hook.onPartVisibilityChanged(detached, oldVisible, finalVisible),
+                "afterSetPartVisible",
+                hook -> hook.afterSetPartVisible(detached, finalVisible));
+    }
+
+    @SuppressWarnings("deprecation") // Dispatches legacy PartHooks in standalone mode
+    void publishObservedLocked(final Part detached, final boolean oldLocked, final boolean finalLocked) {
+        final boolean changed = oldLocked != finalLocked;
+        final RuntimeEventBroker broker = registrations.eventBroker();
+        if (broker != null) {
+            if (changed && LifecycleRegistrationSupport.isObserved(broker, PartLockEvent.On.class)) {
+                broker.publishRuntime(new PartLockEvent.On(detached, oldLocked, finalLocked));
+            }
+            if (LifecycleRegistrationSupport.isObserved(broker, PartLockEvent.After.class)) {
+                broker.publishRuntime(new PartLockEvent.After(detached, finalLocked));
+            }
+            return;
+        }
+        registrations.publishAsync(
+                LOCK_OPERATION_ID,
+                PluginHooks::observeAllowed,
+                PluginHooks::entrypoints,
+                changed,
+                "onPartLockChanged",
+                hook -> hook.onPartLockChanged(detached, oldLocked, finalLocked),
+                "afterSetPartLocked",
+                hook -> hook.afterSetPartLocked(detached, finalLocked));
     }
 
     /** Waits for callbacks already accepted by the bounded plugin executors. */

@@ -14,9 +14,13 @@ import dev.turboism.sdk.cubism.event.DrawableGeometryEvent;
 import dev.turboism.sdk.cubism.event.DrawableLockEvent;
 import dev.turboism.sdk.cubism.event.DrawableOpacityEvent;
 import dev.turboism.sdk.cubism.event.DrawableVisibilityEvent;
+import dev.turboism.sdk.cubism.event.EntityRenderingPropertyLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ModelSettingsLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ParameterValueEvent;
+import dev.turboism.sdk.cubism.event.PartLockEvent;
 import dev.turboism.sdk.cubism.event.PartNameEvent;
 import dev.turboism.sdk.cubism.event.PartOpacityEvent;
+import dev.turboism.sdk.cubism.event.PartVisibilityEvent;
 import dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent;
 import dev.turboism.sdk.cubism.event.RotationDeformerFormEvent;
 import dev.turboism.sdk.cubism.event.WarpDeformerGridEvent;
@@ -92,7 +96,7 @@ class SyncVetoTransformContractTest {
     }
 
     @Test
-    void partOpacityAndNameBeforeVetoAbortHostWrites() {
+    void partOpacityNameVisibilityAndLockBeforeVetoAbortHostWrites() {
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
         try (PartLifecycleCoordinator coordinator = new PartLifecycleCoordinator()) {
             final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
@@ -113,20 +117,103 @@ class SyncVetoTransformContractTest {
                     event.setName("Renamed");
                 }
             });
+            broker.subscribe(owner.key(), PartVisibilityEvent.Before.class, event -> {
+                if (veto.get()) {
+                    event.cancel("visibility vetoed");
+                } else {
+                    event.setVisible(false);
+                }
+            });
+            broker.subscribe(owner.key(), PartLockEvent.Before.class, event -> {
+                if (veto.get()) {
+                    event.cancel("lock vetoed");
+                } else {
+                    event.setLocked(true);
+                }
+            });
             owner.activate();
 
             final MutablePart part = new MutablePart(0.5F, "Original");
 
             coordinator.setOpacity(part, 0.9F, part::writeOpacity);
             coordinator.setName(part, "Blocked", part::writeName);
+            coordinator.setVisible(part, false, part::writeVisible);
+            coordinator.setLocked(part, true, part::writeLocked);
             assertEquals(0.5F, part.getOpacity());
             assertEquals("Original", part.name());
+            assertTrue(part.visible());
+            assertFalse(part.locked());
 
             veto.set(false);
             coordinator.setOpacity(part, 0.9F, part::writeOpacity);
             coordinator.setName(part, "New", part::writeName);
+            coordinator.setVisible(part, true, part::writeVisible);
+            coordinator.setLocked(part, false, part::writeLocked);
             assertEquals(0.75F, part.getOpacity());
             assertEquals("Renamed", part.name());
+            assertFalse(part.visible());
+            assertTrue(part.locked());
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void entityRenderingPropertyAndModelSettingsBeforeVetoAbortWritesAndSkipLaterPhases() {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final EntityRenderingPropertyLifecycleCoordinator entityCoordinator =
+                    new EntityRenderingPropertyLifecycleCoordinator();
+            final ModelSettingsLifecycleCoordinator settingsCoordinator = new ModelSettingsLifecycleCoordinator();
+            entityCoordinator.attachEventBroker(broker);
+            settingsCoordinator.attachEventBroker(broker);
+            final RuntimeEventBroker.Owner owner = broker.admit("veto.entity-and-settings");
+            final AtomicBoolean veto = new AtomicBoolean(true);
+            final AtomicInteger laterPhases = new AtomicInteger();
+            broker.subscribe(owner.key(), EntityRenderingPropertyLifecycleEvent.BeforeVeto.class, e -> {
+                if (veto.get()) {
+                    e.cancel("entity-veto");
+                }
+            });
+            broker.subscribe(
+                    owner.key(), EntityRenderingPropertyLifecycleEvent.Before.class, ignored -> laterPhases.incrementAndGet());
+            broker.subscribe(
+                    owner.key(), EntityRenderingPropertyLifecycleEvent.On.class, ignored -> laterPhases.incrementAndGet());
+            broker.subscribe(
+                    owner.key(), EntityRenderingPropertyLifecycleEvent.After.class, ignored -> laterPhases.incrementAndGet());
+            broker.subscribe(owner.key(), ModelSettingsLifecycleEvent.BeforeVeto.class, e -> {
+                if (veto.get()) {
+                    e.cancel("settings-veto");
+                }
+            });
+            broker.subscribe(
+                    owner.key(), ModelSettingsLifecycleEvent.Before.class, ignored -> laterPhases.incrementAndGet());
+            broker.subscribe(owner.key(), ModelSettingsLifecycleEvent.On.class, ignored -> laterPhases.incrementAndGet());
+            broker.subscribe(
+                    owner.key(), ModelSettingsLifecycleEvent.After.class, ignored -> laterPhases.incrementAndGet());
+            owner.activate();
+
+            final AtomicInteger writes = new AtomicInteger();
+            entityCoordinator.run(
+                    EntityRenderingPropertyLifecycleEvent.EntityKind.DRAWABLE,
+                    EntityRenderingPropertyLifecycleEvent.Operation.SET_COLOR_COMPOSITION,
+                    "ArtMesh1",
+                    writes::incrementAndGet);
+            settingsCoordinator.run(
+                    ModelSettingsLifecycleEvent.Operation.SET_NAME, "Model1", writes::incrementAndGet);
+            assertEquals(0, writes.get());
+            assertEquals(0, laterPhases.get());
+
+            veto.set(false);
+            entityCoordinator.run(
+                    EntityRenderingPropertyLifecycleEvent.EntityKind.DRAWABLE,
+                    EntityRenderingPropertyLifecycleEvent.Operation.SET_COLOR_COMPOSITION,
+                    "ArtMesh1",
+                    writes::incrementAndGet);
+            settingsCoordinator.run(
+                    ModelSettingsLifecycleEvent.Operation.SET_NAME, "Model1", writes::incrementAndGet);
+            assertEquals(2, writes.get());
         } finally {
             scheduler.shutdown();
         }
@@ -329,6 +416,8 @@ class SyncVetoTransformContractTest {
     private static final class MutablePart implements Part {
         private float opacity;
         private String name;
+        private boolean visible = true;
+        private boolean locked;
 
         private MutablePart(final float opacity, final String name) {
             this.opacity = opacity;
@@ -341,6 +430,34 @@ class SyncVetoTransformContractTest {
 
         private void writeName(final String v) {
             this.name = v;
+        }
+
+        private void writeVisible(final boolean v) {
+            this.visible = v;
+        }
+
+        private void writeLocked(final boolean v) {
+            this.locked = v;
+        }
+
+        @Override
+        public boolean visible() {
+            return visible;
+        }
+
+        @Override
+        public void setVisible(final boolean v) {
+            writeVisible(v);
+        }
+
+        @Override
+        public boolean locked() {
+            return locked;
+        }
+
+        @Override
+        public void setLocked(final boolean v) {
+            writeLocked(v);
         }
 
         @Override

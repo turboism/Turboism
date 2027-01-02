@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.permission;
 
 import dev.turboism.sdk.cubism.event.CubismOperation;
+import dev.turboism.sdk.cubism.event.EntityRenderingPropertyLifecycleEvent;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -224,19 +225,25 @@ class PermissionCheckedDeformer implements dev.turboism.sdk.cubism.model.Deforme
     @Override
     public void setMultiplyColor(final dev.turboism.sdk.cubism.model.Color color) {
         facade.requireModelWrite("deformer.setMultiplyColor");
-        facade.runSemanticConfirmed(
-                CubismOperation.UPDATE_DEFORMER_PROPERTIES,
-                delegate.id().value(),
-                () -> delegate.setMultiplyColor(color));
+        final String targetId = delegate.id().value();
+        facade.runEntityRenderingPropertyWrite(
+                EntityRenderingPropertyLifecycleEvent.EntityKind.DEFORMER,
+                EntityRenderingPropertyLifecycleEvent.Operation.SET_MULTIPLY_COLOR,
+                targetId,
+                () -> facade.runSemanticConfirmed(
+                        CubismOperation.UPDATE_DEFORMER_PROPERTIES, targetId, () -> delegate.setMultiplyColor(color)));
     }
 
     @Override
     public void setScreenColor(final dev.turboism.sdk.cubism.model.Color color) {
         facade.requireModelWrite("deformer.setScreenColor");
-        facade.runSemanticConfirmed(
-                CubismOperation.UPDATE_DEFORMER_PROPERTIES,
-                delegate.id().value(),
-                () -> delegate.setScreenColor(color));
+        final String targetId = delegate.id().value();
+        facade.runEntityRenderingPropertyWrite(
+                EntityRenderingPropertyLifecycleEvent.EntityKind.DEFORMER,
+                EntityRenderingPropertyLifecycleEvent.Operation.SET_SCREEN_COLOR,
+                targetId,
+                () -> facade.runSemanticConfirmed(
+                        CubismOperation.UPDATE_DEFORMER_PROPERTIES, targetId, () -> delegate.setScreenColor(color)));
     }
 
     @Override
@@ -354,10 +361,15 @@ final class PermissionCheckedWarpDeformer extends PermissionCheckedDeformer
     @Override
     public void setGlobalBezierEditType(BezierEditType type) {
         facade.requireModelWrite(BEZIER_WRITE);
-        facade.runSemanticConfirmed(
-                CubismOperation.UPDATE_DEFORMER_PROPERTIES,
-                warp.id().value(),
-                () -> warp.setGlobalBezierEditType(type));
+        final String targetId = warp.id().value();
+        facade.runEntityRenderingPropertyWrite(
+                EntityRenderingPropertyLifecycleEvent.EntityKind.DEFORMER,
+                EntityRenderingPropertyLifecycleEvent.Operation.SET_GLOBAL_BEZIER_EDIT_TYPE,
+                targetId,
+                () -> facade.runSemanticConfirmed(
+                        CubismOperation.UPDATE_DEFORMER_PROPERTIES,
+                        targetId,
+                        () -> warp.setGlobalBezierEditType(type)));
     }
 
     @Override

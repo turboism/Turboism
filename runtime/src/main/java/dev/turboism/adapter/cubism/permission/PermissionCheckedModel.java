@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.permission;
 
 import dev.turboism.sdk.cubism.event.CubismOperation;
+import dev.turboism.sdk.cubism.event.ModelSettingsLifecycleEvent;
 import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.ParameterGroups;
@@ -55,8 +56,12 @@ final class PermissionCheckedModel implements CubismModel {
         facade.requireModelWrite("model.setName");
         final String value = Objects.requireNonNull(name, "name");
         if (value.strip().isEmpty()) throw new IllegalArgumentException("name must not be blank");
-        facade.runSemanticConfirmed(
-                CubismOperation.UPDATE_MODEL_SETTINGS, delegate.id().value(), () -> delegate.setName(value));
+        final String targetId = delegate.id().value();
+        facade.runModelSettingsWrite(
+                ModelSettingsLifecycleEvent.Operation.SET_NAME,
+                targetId,
+                () -> facade.runSemanticConfirmed(
+                        CubismOperation.UPDATE_MODEL_SETTINGS, targetId, () -> delegate.setName(value)));
     }
 
     @Override
@@ -362,11 +367,15 @@ final class PermissionCheckedModel implements CubismModel {
     @Override
     public void setDefaultKeyformLocked(final boolean locked) {
         facade.requireModelWrite("model.setDefaultKeyformLocked");
-        facade.runSemantic(
-                CubismOperation.SET_MODEL_DEFAULT_KEYFORM_LOCKED,
-                id().value(),
-                delegate::defaultKeyformLocked,
-                () -> delegate.setDefaultKeyformLocked(locked));
+        final String targetId = id().value();
+        facade.runModelSettingsWrite(
+                ModelSettingsLifecycleEvent.Operation.SET_DEFAULT_KEYFORM_LOCKED,
+                targetId,
+                () -> facade.runSemantic(
+                        CubismOperation.SET_MODEL_DEFAULT_KEYFORM_LOCKED,
+                        targetId,
+                        delegate::defaultKeyformLocked,
+                        () -> delegate.setDefaultKeyformLocked(locked)));
     }
 
     @Override
@@ -378,8 +387,12 @@ final class PermissionCheckedModel implements CubismModel {
     @Override
     public void setEditLevel(final dev.turboism.sdk.cubism.model.ModelEditLevel level) {
         facade.requireModelWrite("model.setEditLevel");
-        facade.runSemanticConfirmed(
-                CubismOperation.UPDATE_MODEL_SETTINGS, delegate.id().value(), () -> delegate.setEditLevel(level));
+        final String targetId = delegate.id().value();
+        facade.runModelSettingsWrite(
+                ModelSettingsLifecycleEvent.Operation.SET_EDIT_LEVEL,
+                targetId,
+                () -> facade.runSemanticConfirmed(
+                        CubismOperation.UPDATE_MODEL_SETTINGS, targetId, () -> delegate.setEditLevel(level)));
     }
 
     @Override
@@ -397,8 +410,12 @@ final class PermissionCheckedModel implements CubismModel {
     @Override
     public void setTargetVersion(final dev.turboism.sdk.cubism.model.ModelTargetVersion version) {
         facade.requireModelWrite("model.setTargetVersion");
-        facade.runSemanticConfirmed(
-                CubismOperation.UPDATE_MODEL_SETTINGS, delegate.id().value(), () -> delegate.setTargetVersion(version));
+        final String targetId = delegate.id().value();
+        facade.runModelSettingsWrite(
+                ModelSettingsLifecycleEvent.Operation.SET_TARGET_VERSION,
+                targetId,
+                () -> facade.runSemanticConfirmed(
+                        CubismOperation.UPDATE_MODEL_SETTINGS, targetId, () -> delegate.setTargetVersion(version)));
     }
 
     @Override

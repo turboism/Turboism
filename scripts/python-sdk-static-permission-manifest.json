@@ -42,12 +42,22 @@
     "requiredAllPermissions": [ "turboism.cubism.model.read" ],
     "readOnly": true
   }, {
+    "owner": "dev/turboism/sdk/cubism/event/PartLockEvent$Before",
+    "method": "openCallback",
+    "requiredAllPermissions": [ "turboism.cubism.model.read" ],
+    "readOnly": true
+  }, {
     "owner": "dev/turboism/sdk/cubism/event/PartNameEvent$Before",
     "method": "openCallback",
     "requiredAllPermissions": [ "turboism.cubism.model.read" ],
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/event/PartOpacityEvent$Before",
+    "method": "openCallback",
+    "requiredAllPermissions": [ "turboism.cubism.model.read" ],
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/PartVisibilityEvent$Before",
     "method": "openCallback",
     "requiredAllPermissions": [ "turboism.cubism.model.read" ],
     "readOnly": true
