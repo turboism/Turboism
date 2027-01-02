@@ -105439,6 +105439,142 @@
           "id": "cubism.mapping.v5_3_02.editor_model.constructor.warp_bezier_extension"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-motion-evaluator.target-slot",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/K",
+        "memberName": "a",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/deformer/autoface/U;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.2.02",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02",
+          "id": "cubism.mapping.v5_2_02.editor_model.method.auto-face-motion-evaluator_target-slot"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-motion-evaluator.target-slot",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/L",
+        "memberName": "a",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/deformer/autoface/V;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.03-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.auto-face-motion-evaluator_target-slot"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.auto-face-motion-evaluator_target-slot"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.auto-face-motion-evaluator_target-slot"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-motion-evaluator.retarget-slot",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/K",
+        "memberName": "a",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/deformer/autoface/U;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.2.02",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02",
+          "id": "cubism.mapping.v5_2_02.editor_model.method.auto-face-motion-evaluator_retarget-slot"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.auto-face-motion-evaluator.retarget-slot",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/L",
+        "memberName": "a",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/deformer/autoface/V;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.03-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.auto-face-motion-evaluator_retarget-slot"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.auto-face-motion-evaluator_retarget-slot"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.auto-face-motion-evaluator_retarget-slot"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -107704,7 +107840,9 @@
         2859,
         2860,
         2861,
-        2868
+        2868,
+        2869,
+        2871
       ]
     },
     {
@@ -109971,7 +110109,9 @@
         2859,
         2860,
         2861,
-        2868
+        2868,
+        2869,
+        2871
       ]
     },
     {
@@ -112239,7 +112379,9 @@
         2859,
         2860,
         2861,
-        2868
+        2868,
+        2869,
+        2871
       ]
     },
     {
@@ -114508,7 +114650,9 @@
         2859,
         2860,
         2861,
-        2868
+        2868,
+        2869,
+        2871
       ]
     },
     {
@@ -116873,7 +117017,9 @@
         2859,
         2860,
         2861,
-        2868
+        2868,
+        2869,
+        2871
       ]
     },
     {
@@ -119243,7 +119389,9 @@
         2859,
         2860,
         2861,
-        2868
+        2868,
+        2869,
+        2871
       ]
     },
     {
@@ -121613,7 +121761,9 @@
         2859,
         2860,
         2861,
-        2868
+        2868,
+        2869,
+        2871
       ]
     },
     {
@@ -124133,7 +124283,9 @@
         2865,
         2866,
         2867,
-        2868
+        2868,
+        2869,
+        2871
       ]
     },
     {
@@ -126653,7 +126805,9 @@
         2865,
         2866,
         2867,
-        2868
+        2868,
+        2870,
+        2872
       ]
     },
     {
@@ -129258,7 +129412,9 @@
         2865,
         2866,
         2867,
-        2868
+        2868,
+        2870,
+        2872
       ]
     },
     {
@@ -131871,7 +132027,9 @@
         2865,
         2866,
         2867,
-        2868
+        2868,
+        2870,
+        2872
       ]
     },
     {
@@ -134484,7 +134642,9 @@
         2865,
         2866,
         2867,
-        2868
+        2868,
+        2870,
+        2872
       ]
     },
     {
@@ -137097,7 +137257,9 @@
         2865,
         2866,
         2867,
-        2868
+        2868,
+        2870,
+        2872
       ]
     },
     {
@@ -139710,7 +139872,9 @@
         2865,
         2866,
         2867,
-        2868
+        2868,
+        2870,
+        2872
       ]
     }
   ],

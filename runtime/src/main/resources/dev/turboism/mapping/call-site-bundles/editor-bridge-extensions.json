@@ -86,6 +86,16 @@
       "alias": "cubism.editor-model.auto-face-motion-evaluator-factory.instance",
       "optional": true
     },
+    "autoFaceMotionEvaluatorRetargetSlot": {
+      "kind": "method",
+      "alias": "cubism.editor-model.auto-face-motion-evaluator.retarget-slot",
+      "optional": true
+    },
+    "autoFaceMotionEvaluatorTargetSlot": {
+      "kind": "method",
+      "alias": "cubism.editor-model.auto-face-motion-evaluator.target-slot",
+      "optional": true
+    },
     "autoFaceMotionGeneratorApply": {
       "kind": "method",
       "alias": "cubism.editor-model.auto-face-motion-generator.apply",
@@ -321,9 +331,19 @@
       "alias": "cubism.editor-model.keyform-binding.parameter-id",
       "optional": true
     },
+    "keyformGridAddKey": {
+      "kind": "method",
+      "alias": "cubism.editor-model.keyform-grid.add-key",
+      "optional": true
+    },
     "keyformGridBindings": {
       "kind": "method",
       "alias": "cubism.editor-model.keyform-grid.bindings",
+      "optional": true
+    },
+    "keyformGridRemoveAllKey": {
+      "kind": "method",
+      "alias": "cubism.editor-model.keyform-grid.remove-all-key",
       "optional": true
     },
     "modelAllDeformers": {
@@ -389,6 +409,11 @@
     "parameterClass": {
       "kind": "class",
       "alias": "cubism.editor-model.parameter.class",
+      "optional": true
+    },
+    "parameterControllableHandlerCreateUndoForAllEdit": {
+      "kind": "method",
+      "alias": "cubism.editor-model.parameter-controllable-handler.create-undo-for-all-edit",
       "optional": true
     },
     "parameterControllableHandlerCreateUndoForKeyformEdit": {
