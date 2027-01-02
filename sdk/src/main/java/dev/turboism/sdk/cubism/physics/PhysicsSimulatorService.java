@@ -293,7 +293,17 @@ public interface PhysicsSimulatorService {
         PLAYLIST
     }
 
-    /** Playback transport action for the Physics Simulator toolbar. */
+    /**
+     * Playback transport action for the Physics Simulator toolbar.
+     *
+     * <p>No reviewed Cubism 5.0.00-5.3.05 host exposes a playback transport entry that a plugin may
+     * drive, and the motion manager's shuffle flag is a random-playback preference rather than a
+     * transport. Every non-{@link #NONE} value therefore fails with {@link
+     * UnsupportedOperationException} before any other simulator window mutation is applied, so a
+     * transport request never leaves a half-applied playlist, scene-group, fade, or interval change
+     * behind and never overwrites the user's shuffle setting. Selecting a playlist or scene group and
+     * reading {@code playing} from a window snapshot stay supported.</p>
+     */
     enum PlaybackAction {
         /** Leaves current playback state unchanged. */
         NONE,
@@ -1591,6 +1601,14 @@ public interface PhysicsSimulatorService {
      * @param redo the redo
      * @param copyOutputRows the copy output rows
      * @param pasteOutputRows the paste output rows
+     */
+    /**
+     * Requested Physics Simulator window mutations, applied on the editor host thread.
+     *
+     * <p>See {@link PlaybackAction}: transport actions are validated first and currently fail with
+     * {@link UnsupportedOperationException} on every mapped host version, whereas a request that
+     * leaves {@code playbackAction} at {@link PlaybackAction#NONE} applies its selection, fade, and
+     * interval changes normally.</p>
      */
     record WindowControlRequest(
             Boolean physicsEnabled,

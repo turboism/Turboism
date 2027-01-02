@@ -2345,6 +2345,171 @@ final class SwingUndoLazyPostStateCacheTest {
         }
     }
 
+    @Test
+    void physicsAddEditTipDefersPostStateAndUpgradesAfterUndoTransition() {
+        final String sourceDesc = "L" + EditorTestFixtures.internal(LazyPhysSource.class) + ";";
+        final String guidDesc = "L" + EditorTestFixtures.internal(LazyPhysGuid.class) + ";";
+        final String sourceSetDesc = "L" + EditorTestFixtures.internal(LazyPhysSourceSet.class) + ";";
+        final VerifiedMemberResolver swingResolver = TestVerifiedResolvers.create(
+                "5.3.05",
+                EditorSwingHistorySliceLoader.ADAPTER_SLICE_ID,
+                Set.of(EditorSwingHistorySliceLoader.CAPABILITY_SWING_SEMANTIC_READ),
+                Map.of(EditorSwingHistorySliceLoader.CAPABILITY_SWING_SEMANTIC_READ, List.of()),
+                List.of(
+                        StaticSelector.classSelector(
+                                EditorSwingHistorySliceLoader.PHYSICS_SETTING_EDIT_CLASS_ALIAS,
+                                EditorTestFixtures.internal(LazyPhysEdit.class)),
+                        StaticSelector.field(
+                                EditorSwingHistorySliceLoader.PHYSICS_SETTING_EDIT_SOURCE_SET_ALIAS,
+                                EditorTestFixtures.internal(LazyPhysEdit.class),
+                                "a",
+                                sourceSetDesc,
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.field(
+                                EditorSwingHistorySliceLoader.PHYSICS_SETTING_EDIT_GUID_ALIAS,
+                                EditorTestFixtures.internal(LazyPhysEdit.class),
+                                "b",
+                                guidDesc,
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.field(
+                                EditorSwingHistorySliceLoader.PHYSICS_SETTING_EDIT_BEFORE_ALIAS,
+                                EditorTestFixtures.internal(LazyPhysEdit.class),
+                                "c",
+                                sourceDesc,
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.field(
+                                EditorSwingHistorySliceLoader.PHYSICS_SETTING_EDIT_AFTER_ALIAS,
+                                EditorTestFixtures.internal(LazyPhysEdit.class),
+                                "d",
+                                sourceDesc,
+                                StaticSelector.ACCESS_PUBLIC),
+                        EditorTestFixtures.method(
+                                EditorSwingHistorySliceLoader.PHYSICS_SETTINGS_SOURCE_SET_GET_BY_GUID_ALIAS,
+                                LazyPhysSourceSet.class,
+                                "get",
+                                "(" + guidDesc + ")" + sourceDesc),
+                        EditorTestFixtures.method(
+                                EditorSwingHistorySliceLoader.PHYSICS_SETTING_NAME_ALIAS,
+                                LazyPhysSource.class,
+                                "getName",
+                                "()Ljava/lang/String;")),
+                SwingUndoLazyPostStateCacheTest.class.getClassLoader());
+
+        final LazyPhysGuid guid = new LazyPhysGuid("PhysHair1");
+        final LazyPhysSource before = new LazyPhysSource("HairOld");
+        final LazyPhysSource after = new LazyPhysSource("HairNew");
+        // The host pushes the edit before mutating, so the live settings source set still resolves
+        // this edit's pre-state at addEdit time.
+        final LazyPhysEdit edit = new LazyPhysEdit(new LazyPhysSourceSet(before), guid, before, null);
+
+        try (SwingUndoDecoderRegistry swingDecoders = new SwingUndoDecoderRegistry()) {
+            // 1) ADD_EDIT_TIP before host mutation: afterObj is null and the live lookup returns before
+            final SwingUndoDecoderRegistry.SwingDecodeResult tipDecode = swingDecoders.decode(
+                    swingResolver, edit, SwingUndoDecoderRegistry.SwingUndoDecodeContext.ADD_EDIT_TIP);
+            assertEquals(HistoryAction.DetailLevel.PARTIAL, tipDecode.detail().detailLevel());
+            assertTrue(
+                    tipDecode.lazyPostStatePending(),
+                    "physics addEdit-tip decode must defer the host post-state field");
+            EditorHistoryMetadataRegistry.registerObservedSwing(edit, tipDecode);
+
+            // The cached PARTIAL stays re-decodable instead of locking an identical before/after
+            final AtomicLong decodeCount = new AtomicLong();
+            final SwingUndoDecoderRegistry.SwingDecodeResult beforeUndo =
+                    EditorHistorySnapshotSupport.resolveSwingDecode(
+                            swingResolver,
+                            swingDecoders,
+                            decodeCount,
+                            edit,
+                            EditorHistoryMetadataRegistry.metadata(edit),
+                            false);
+            assertEquals(0L, decodeCount.get());
+            assertEquals(HistoryAction.DetailLevel.PARTIAL, beforeUndo.detail().detailLevel());
+            assertTrue(beforeUndo.lazyPostStatePending());
+
+            // 2) Host undo() populates the post-state field and records the swing undo transition
+            edit.d = after;
+            edit.undo();
+            EditorHistoryMetadataRegistry.recordSwingUndoTransition();
+
+            final SwingUndoDecoderRegistry.SwingDecodeResult upgraded = EditorHistorySnapshotSupport.resolveSwingDecode(
+                    swingResolver,
+                    swingDecoders,
+                    decodeCount,
+                    edit,
+                    EditorHistoryMetadataRegistry.metadata(edit),
+                    false);
+            assertEquals(1L, decodeCount.get());
+            assertEquals(HistoryAction.DetailLevel.FULL, upgraded.detail().detailLevel());
+            assertFalse(upgraded.lazyPostStatePending());
+            assertTrue(upgraded.detail().degradationCode().isEmpty());
+            assertEquals(1, upgraded.detail().changes().size());
+            assertEquals(Optional.of("name"), upgraded.detail().changes().get(0).property());
+            assertEquals(
+                    Optional.of("HairOld"), upgraded.detail().changes().get(0).before());
+            assertEquals(
+                    Optional.of("HairNew"), upgraded.detail().changes().get(0).after());
+        }
+    }
+
+    public static final class LazyPhysGuid {
+        private final String uuid;
+
+        LazyPhysGuid(final String uuid) {
+            this.uuid = uuid;
+        }
+
+        public String getUuidString() {
+            return uuid;
+        }
+    }
+
+    public static final class LazyPhysSource {
+        private final String name;
+
+        LazyPhysSource(final String name) {
+            this.name = name;
+        }
+
+        public String getName() {
+            return name;
+        }
+    }
+
+    public static final class LazyPhysSourceSet {
+        private final LazyPhysSource live;
+
+        LazyPhysSourceSet(final LazyPhysSource live) {
+            this.live = live;
+        }
+
+        public LazyPhysSource get(final LazyPhysGuid guid) {
+            return live;
+        }
+    }
+
+    public static final class LazyPhysEdit extends AbstractUndoableEdit {
+        public LazyPhysSourceSet a;
+        public LazyPhysGuid b;
+        public LazyPhysSource c;
+        public LazyPhysSource d;
+
+        LazyPhysEdit(
+                final LazyPhysSourceSet sourceSet,
+                final LazyPhysGuid guid,
+                final LazyPhysSource before,
+                final LazyPhysSource after) {
+            this.a = sourceSet;
+            this.b = guid;
+            this.c = before;
+            this.d = after;
+        }
+
+        @Override
+        public String getPresentationName() {
+            return "Edit Physics Settings";
+        }
+    }
+
     public static final class LazySbGuid {
         private final String uuid;
 

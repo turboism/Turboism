@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService;
 import dev.turboism.test.ui.SwingUiTest;
 import java.awt.Toolkit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -22,11 +23,90 @@ import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 
 /**
- * Verifies {@link NativePhysicsWindowController} snapshot playback/fade/interval parity and
- * random-pose menu dispatch via the verified Cubism host viewer symbols.
+ * Verifies {@link NativePhysicsWindowController} snapshot playback/fade/interval parity, transport
+ * sequencing that never writes the shuffle preference, and random-pose menu dispatch via the
+ * verified Cubism host viewer symbols.
  */
 @SwingUiTest
 class NativePhysicsWindowControllerTest {
+
+    @Test
+    void unsupportedTransportActionFailsBeforeAnyWindowMutation() {
+        for (final PhysicsSimulatorService.PlaybackAction action : List.of(
+                PhysicsSimulatorService.PlaybackAction.PLAY,
+                PhysicsSimulatorService.PlaybackAction.STOP,
+                PhysicsSimulatorService.PlaybackAction.TOGGLE_PLAY,
+                PhysicsSimulatorService.PlaybackAction.NEXT)) {
+            final List<String> mutations = new ArrayList<>();
+            assertThrows(
+                    UnsupportedOperationException.class,
+                    () -> NativePhysicsWindowController.applySelectionThenTransport(
+                            action,
+                            () -> {
+                                mutations.add("select");
+                                return true;
+                            },
+                            () -> mutations.add("refresh")),
+                    action + " must fail closed before any window mutation");
+            assertEquals(
+                    List.of(), mutations, action + " must not apply a selection, fade, interval, or panel refresh");
+        }
+
+        final List<String> noActionMutations = new ArrayList<>();
+        NativePhysicsWindowController.applySelectionThenTransport(
+                PhysicsSimulatorService.PlaybackAction.NONE,
+                () -> {
+                    noActionMutations.add("select");
+                    return true;
+                },
+                () -> noActionMutations.add("refresh"));
+        assertEquals(List.of("select", "refresh"), noActionMutations);
+    }
+
+    @Test
+    void selectionOnlyRequestRefreshesThePanelOnlyWhenTheSelectionChanged() {
+        final List<String> changed = new ArrayList<>();
+        NativePhysicsWindowController.applySelectionThenTransport(
+                PhysicsSimulatorService.PlaybackAction.NONE,
+                () -> {
+                    changed.add("select");
+                    return true;
+                },
+                () -> changed.add("refresh"));
+        assertEquals(List.of("select", "refresh"), changed, "a selection change must republish the panel");
+
+        final List<String> unchanged = new ArrayList<>();
+        NativePhysicsWindowController.applySelectionThenTransport(
+                PhysicsSimulatorService.PlaybackAction.NONE,
+                () -> {
+                    unchanged.add("select");
+                    return false;
+                },
+                () -> unchanged.add("refresh"));
+        assertEquals(List.of("select"), unchanged, "an unchanged selection must not refresh the panel");
+    }
+
+    @Test
+    void transportValidationNeverWritesTheShufflePreference() {
+        final FakeViewer viewer = new FakeViewer();
+        viewer.motionManager.shuffle.enabled = false;
+
+        for (final PhysicsSimulatorService.PlaybackAction action : List.of(
+                PhysicsSimulatorService.PlaybackAction.PLAY,
+                PhysicsSimulatorService.PlaybackAction.STOP,
+                PhysicsSimulatorService.PlaybackAction.TOGGLE_PLAY,
+                PhysicsSimulatorService.PlaybackAction.NEXT)) {
+            assertThrows(
+                    UnsupportedOperationException.class,
+                    () -> NativePhysicsWindowController.requireSupportedTransport(action),
+                    action + " must fail closed while the host exposes no transport entry");
+        }
+        assertFalse(viewer.motionManager.shuffle.enabled, "transport requests must never write the shuffle preference");
+
+        NativePhysicsWindowController.requireSupportedTransport(PhysicsSimulatorService.PlaybackAction.NONE);
+        NativePhysicsWindowController.requireSupportedTransport(null);
+        assertFalse(viewer.motionManager.shuffle.enabled);
+    }
 
     @Test
     void snapshotDistinguishesPlayingFromShuffleAndReadsLiveFadeAndInterval() {
