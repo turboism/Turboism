@@ -20,6 +20,12 @@ _TEST_DIR = str(Path(__file__).resolve().parent)
 if _TEST_DIR not in sys.path:
     sys.path.insert(0, _TEST_DIR)
 sys.path.insert(0, str(ROOT / "scripts"))
+from official_plugin_readme_entrypoint_tests import (
+    MarketLocalizedRequirementTest as MarketLocalizedRequirementTest,
+)
+from official_plugin_readme_entrypoint_tests import (
+    PublicEntrypointConsistencyTest as PublicEntrypointConsistencyTest,
+)
 from official_plugin_readme_semantic_tests import (
     SemanticConsistencyTests as SemanticConsistencyTests,
 )

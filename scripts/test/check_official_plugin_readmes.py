@@ -5,15 +5,18 @@ Two tiers, because only one of them describes user-visible harm:
 
 * ``README.md`` is the primary document that ships in every plugin JAR and is
   surfaced by the installer. It keeps the full contract: front matter, the
-  ordered section set, one mention per declared permission/capability, and a
-  changelog entry for the documented version.
-* ``README_zh.md`` / ``README_ja.md`` / ``README_ko.md`` are optional
-  translations. When present they must be readable, titled, non-empty, match
-  the descriptor version when they declare one, list declared permissions and
-  capabilities, and include a changelog entry for the descriptor version. They
-  are deliberately *not* gated on translated heading wording or section order:
-  a translator merging or reordering sections is not user harm, and enforcing
-  rigid heading order only produced build breaks fixed by rewording headings.
+  ordered section set, one mention per declared permission/capability, public
+  action/workbench-tab entrypoint coverage, and a changelog entry for the
+  documented version.
+* ``README_zh.md`` / ``README_ja.md`` / ``README_ko.md`` are required for every
+  ``store-candidate`` market plugin (listed in ``packaging/market-plugins.txt``)
+  and optional for ``development-only`` plugins. When present they must be
+  readable, titled, non-empty, match the descriptor version when they declare
+  one, list declared permissions and capabilities, and include a changelog
+  entry for the descriptor version. They are deliberately *not* gated on
+  translated heading wording or section order: a translator merging or
+  reordering sections is not user harm, and enforcing rigid heading order only
+  produced build breaks fixed by rewording headings.
 """
 
 from __future__ import annotations
@@ -28,6 +31,21 @@ if _THIS_DIR not in sys.path:
 _SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
+from official_plugin_readme_entrypoints import (
+    INTERNAL_ACTION_EXCLUSIONS as INTERNAL_ACTION_EXCLUSIONS,
+)
+from official_plugin_readme_entrypoints import (
+    LEGACY_UNDOCUMENTED_ACTION_BASELINE as LEGACY_UNDOCUMENTED_ACTION_BASELINE,
+)
+from official_plugin_readme_entrypoints import (
+    check_public_entrypoint_consistency as check_public_entrypoint_consistency,
+)
+from official_plugin_readme_entrypoints import (
+    extract_registered_action_ids as extract_registered_action_ids,
+)
+from official_plugin_readme_entrypoints import (
+    extract_workbench_tab_constants as extract_workbench_tab_constants,
+)
 from official_plugin_readme_semantics import (
     BANNED_POLLING_PATTERNS as BANNED_POLLING_PATTERNS,
 )
@@ -513,15 +531,23 @@ def validate_localized_readme(
     expected_role: tuple[str, str, str] | None = None,
     *,
     is_bundled_in_release: bool | None = None,
+    required: bool | None = None,
 ) -> list[str]:
-    """Optional translation: readable, titled, non-empty, script-valid, capability/changelog/version-consistent.
+    """Localized translation check: required for store-candidate market plugins, optional otherwise.
 
     Section order and translated heading wording remain flexible (changelogs are matched
     with ``CHANGELOG_SECTION_RE``), so a translator may reorder or merge sections without
     breaking the build.
     """
+    is_required = (
+        required
+        if required is not None
+        else (expected_role is not None and expected_role[2] == "store-candidate")
+    )
     readme = module / filename
     if not readme.is_file():
+        if is_required:
+            return [f"{filename} is missing (required for store-candidate market plugins)"]
         return []
     try:
         text = readme.read_text(encoding="utf-8", errors="strict")
@@ -849,6 +875,7 @@ def validate_primary_readme(
     errors.extend(check_permission_inventory(text, descriptor))
     errors.extend(check_readonly_permission_consistency(text, descriptor))
     errors.extend(check_banned_polling_claims(text, descriptor))
+    errors.extend(check_public_entrypoint_consistency(module, text))
     for capability in descriptor["capabilities"]:
         token = f"`{capability}`"
         if text.count(token) != 1:
@@ -951,8 +978,10 @@ def main() -> int:
         for failure in failures:
             print(f"- {failure}", file=sys.stderr)
         return 1
+    market_count = sum(1 for module in modules if module.name in store_candidate_module_names())
     print(
-        f"PASS: {len(modules)} first-party plugins have a valid primary README (translations optional)"
+        f"PASS: {len(modules)} first-party plugins have valid READMEs "
+        f"({market_count} market plugins have complete 4-language READMEs)"
     )
     return 0
 
