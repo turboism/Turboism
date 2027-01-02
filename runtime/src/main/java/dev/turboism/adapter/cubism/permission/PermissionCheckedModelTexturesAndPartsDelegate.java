@@ -128,7 +128,8 @@ final class PermissionCheckedModelTexturesAndPartsDelegate {
             @Override
             public void addModelImageGroup(final String name) {
                 facade.requireModelWrite("model.textures.addModelImageGroup");
-                facade.runSemanticConfirmed(
+                facade.runVetoGuardedSemanticConfirmed(
+                        textures,
                         CubismOperation.UPDATE_MODEL_TEXTURES,
                         delegate.id().value(),
                         () -> textures.addModelImageGroup(name));
@@ -137,7 +138,8 @@ final class PermissionCheckedModelTexturesAndPartsDelegate {
             @Override
             public void removeModelImage(final dev.turboism.sdk.cubism.id.ModelImageId id) {
                 facade.requireModelWrite("model.textures.removeModelImage");
-                facade.runSemanticConfirmed(
+                facade.runVetoGuardedSemanticConfirmed(
+                        textures,
                         CubismOperation.UPDATE_MODEL_TEXTURES,
                         delegate.id().value(),
                         () -> textures.removeModelImage(id));
@@ -178,7 +180,8 @@ final class PermissionCheckedModelTexturesAndPartsDelegate {
             @Override
             public void removeRawImage(final dev.turboism.sdk.cubism.id.RawImageId id) {
                 facade.requireModelWrite("model.textures.removeRawImage");
-                facade.runSemanticConfirmed(
+                facade.runVetoGuardedSemanticConfirmed(
+                        textures,
                         CubismOperation.UPDATE_MODEL_TEXTURES,
                         delegate.id().value(),
                         () -> textures.removeRawImage(id));
@@ -209,7 +212,8 @@ final class PermissionCheckedModelTexturesAndPartsDelegate {
                     final List<dev.turboism.sdk.cubism.model.AuthorizedImageContent> images,
                     final Runnable work) {
                 facade.requireModelWrite(GROUP_IMAGES);
-                facade.runSemanticConfirmed(
+                facade.runVetoGuardedSemanticConfirmed(
+                        textures,
                         CubismOperation.UPDATE_MODEL_TEXTURES,
                         delegate.id().value(),
                         () -> textures.withImageGroup(groupName, images, work));
@@ -220,13 +224,11 @@ final class PermissionCheckedModelTexturesAndPartsDelegate {
                     final dev.turboism.sdk.cubism.model.AuthorizedImageContent image,
                     final dev.turboism.sdk.cubism.id.ArtMeshId target) {
                 facade.requireModelWrite("model.textures.registerImageAndBind");
-                final dev.turboism.sdk.cubism.model.ModelImageBinding[] bound =
-                        new dev.turboism.sdk.cubism.model.ModelImageBinding[1];
-                facade.runSemanticConfirmed(
+                return facade.runVetoGuardedSemantic(
+                        textures,
                         CubismOperation.REGISTER_MODEL_IMAGE,
                         ownerModel.id().value(),
-                        () -> bound[0] = textures.registerImageAndBind(image, target));
-                return bound[0];
+                        () -> textures.registerImageAndBind(image, target));
             }
 
             @Override
@@ -236,14 +238,11 @@ final class PermissionCheckedModelTexturesAndPartsDelegate {
                     final boolean syncSourceUvs,
                     final boolean removePreviousInputs) {
                 facade.requireModelWrite("model.textures.registerImageAndRebind");
-                final dev.turboism.sdk.cubism.model.ModelImageBinding[] bound =
-                        new dev.turboism.sdk.cubism.model.ModelImageBinding[1];
-                facade.runSemanticConfirmed(
+                return facade.runVetoGuardedSemantic(
+                        textures,
                         CubismOperation.REGISTER_MODEL_IMAGE,
                         ownerModel.id().value(),
-                        () -> bound[0] =
-                                textures.registerImageAndRebind(image, target, syncSourceUvs, removePreviousInputs));
-                return bound[0];
+                        () -> textures.registerImageAndRebind(image, target, syncSourceUvs, removePreviousInputs));
             }
 
             @Override
@@ -251,13 +250,11 @@ final class PermissionCheckedModelTexturesAndPartsDelegate {
                     final dev.turboism.sdk.cubism.id.ModelImageId image,
                     final dev.turboism.sdk.cubism.id.ArtMeshId target) {
                 facade.requireModelWrite("model.textures.bindModelImage");
-                final dev.turboism.sdk.cubism.model.ModelImageBinding[] bound =
-                        new dev.turboism.sdk.cubism.model.ModelImageBinding[1];
-                facade.runSemanticConfirmed(
+                return facade.runVetoGuardedSemantic(
+                        textures,
                         CubismOperation.BIND_MODEL_IMAGE,
                         ownerModel.id().value(),
-                        () -> bound[0] = textures.bindModelImage(image, target));
-                return bound[0];
+                        () -> textures.bindModelImage(image, target));
             }
 
             @Override
@@ -267,14 +264,11 @@ final class PermissionCheckedModelTexturesAndPartsDelegate {
                     final boolean syncSourceUvs,
                     final boolean removePreviousInputs) {
                 facade.requireModelWrite("model.textures.rebindModelImage");
-                final dev.turboism.sdk.cubism.model.ArtMeshTextureInputs[] updated =
-                        new dev.turboism.sdk.cubism.model.ArtMeshTextureInputs[1];
-                facade.runSemanticConfirmed(
+                return facade.runVetoGuardedSemantic(
+                        textures,
                         CubismOperation.REBIND_ARTMESH_TEXTURE_INPUT,
                         ownerModel.id().value(),
-                        () -> updated[0] =
-                                textures.rebindModelImage(target, image, syncSourceUvs, removePreviousInputs));
-                return updated[0];
+                        () -> textures.rebindModelImage(target, image, syncSourceUvs, removePreviousInputs));
             }
 
             @Override
@@ -387,7 +381,8 @@ final class PermissionCheckedModelTexturesAndPartsDelegate {
                         java.util.Objects.requireNonNull(modelImageId, "modelImageId");
                 final dev.turboism.sdk.cubism.id.RawImageId checkedRawImage =
                         java.util.Objects.requireNonNull(rawImageId, "rawImageId");
-                return facade.runSemanticWithOutcome(
+                return facade.runVetoGuardedSemantic(
+                        textures,
                         CubismOperation.UPDATE_MODEL_TEXTURES,
                         delegate.id().value(),
                         () -> textures.switchModelImageRawSource(checkedModelImage, checkedRawImage));
@@ -405,7 +400,8 @@ final class PermissionCheckedModelTexturesAndPartsDelegate {
                         java.util.Objects.requireNonNull(rawImageId, "rawImageId");
                 final List<dev.turboism.sdk.cubism.id.RawLayerId> checkedLayers =
                         java.util.Objects.requireNonNull(layerIds, "layerIds");
-                return facade.runSemanticWithOutcome(
+                return facade.runVetoGuardedSemantic(
+                        textures,
                         CubismOperation.UPDATE_MODEL_TEXTURES,
                         delegate.id().value(),
                         () -> textures.updateModelImageLayerInputs(checkedModelImage, checkedRawImage, checkedLayers));
@@ -418,7 +414,8 @@ final class PermissionCheckedModelTexturesAndPartsDelegate {
                 final dev.turboism.sdk.cubism.id.ModelImageId checkedModelImage =
                         java.util.Objects.requireNonNull(modelImageId, "modelImageId");
                 final String checkedMemo = java.util.Objects.requireNonNull(memo, "memo");
-                facade.runSemanticConfirmed(
+                facade.runVetoGuardedSemanticConfirmed(
+                        textures,
                         CubismOperation.UPDATE_MODEL_TEXTURES,
                         delegate.id().value(),
                         () -> textures.setModelImageMemo(checkedModelImage, checkedMemo));

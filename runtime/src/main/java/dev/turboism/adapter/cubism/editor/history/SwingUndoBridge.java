@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.history;
 
+import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
@@ -30,6 +31,7 @@ public final class SwingUndoBridge {
     static final String OP_UNDO_OR_REDO = "undoOrRedo";
     static final String OP_DISCARD_ALL_EDITS = "discardAllEdits";
     static final String OP_END_GROUP = "endGroup";
+    static final String OP_LAZY_PRIMITIVE_POPULATED = "lazyPrimitivePopulated";
 
     /** Bound on queued events; reaching it drops the newest event and increments overflow. */
     static final int MAX_PENDING = BoundedUndoBridgeQueue.DEFAULT_MAX_PENDING;
@@ -177,15 +179,44 @@ public final class SwingUndoBridge {
     public static void unbind() {
         QUEUE.unbind();
         clearTrackedPeers();
+        SwingUndoDecoderRegistry.clearLazyPrimitiveAfterPopulated();
     }
 
     /** Terminal shutdown: subsequent notifications are ignored. */
     public static void close() {
         QUEUE.close();
         clearTrackedPeers();
+        SwingUndoDecoderRegistry.clearLazyPrimitiveAfterPopulated();
+    }
+
+    /**
+     * Weakly records that {@code edit} has completed {@code undo()} and populated its lazy
+     * primitive after-state fields, without strongly retaining {@code edit}.
+     *
+     * @param edit host {@code UndoableEdit} instance whose lazy primitive after-state is populated
+     */
+    public static void markLazyPrimitiveAfterPopulated(final Object edit) {
+        SwingUndoDecoderRegistry.markLazyPrimitiveAfterPopulated(edit);
+    }
+
+    /**
+     * Reports whether {@code edit} was previously recorded as having populated its lazy primitive
+     * after-state fields, without retaining a strong reference.
+     *
+     * @param edit host {@code UndoableEdit} instance to query
+     * @return {@code true} if {@code edit} was recorded as populated
+     */
+    public static boolean wasLazyPrimitiveAfterPopulated(final Object edit) {
+        return SwingUndoDecoderRegistry.wasLazyPrimitiveAfterPopulated(edit);
     }
 
     static void accept(final Object manager, final Object payload) {
+        if (OP_LAZY_PRIMITIVE_POPULATED.equals(payload)) {
+            if (manager != null) {
+                markLazyPrimitiveAfterPopulated(manager);
+            }
+            return;
+        }
         QUEUE.accept(
                 manager,
                 payload,
@@ -361,5 +392,6 @@ public final class SwingUndoBridge {
     static void reset() {
         QUEUE.reset();
         clearTrackedPeers();
+        SwingUndoDecoderRegistry.clearLazyPrimitiveAfterPopulated();
     }
 }

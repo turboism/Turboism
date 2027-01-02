@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.texture;
 
+import dev.turboism.adapter.cubism.editor.texture.lifecycle.ModelImageLifecycleEvents;
 import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLifecycleEvents;
 import dev.turboism.core.event.DeferredSemanticLifecycleScope;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -80,6 +81,72 @@ final class EditorTextureAccessSupport {
                     }
                 },
                 ignored -> true);
+    }
+
+    static void vetoOrThrow(
+            final ModelImageLifecycleEvents lifecycleEvents,
+            final ModelImageLifecycleEvents.Context context,
+            final String label) {
+        if (lifecycleEvents == null) {
+            return;
+        }
+        final Optional<String> vetoReason = lifecycleEvents.veto(context);
+        if (vetoReason.isPresent()) {
+            throw new IllegalStateException(label + " vetoed by plugin: " + vetoReason.get());
+        }
+    }
+
+    static <T> T runVetoedLifecycle(
+            final ModelImageLifecycleEvents lifecycleEvents,
+            final ModelImageLifecycleEvents.Context context,
+            final String label,
+            final Supplier<T> action) {
+        vetoOrThrow(lifecycleEvents, context, label);
+        return DeferredSemanticLifecycleScope.enterIfPresent(
+                () -> {
+                    if (lifecycleEvents != null) {
+                        lifecycleEvents.before(context);
+                    }
+                    boolean succeeded = false;
+                    try {
+                        final T result = action.get();
+                        if (lifecycleEvents != null) {
+                            lifecycleEvents.on(context);
+                        }
+                        succeeded = true;
+                        return result;
+                    } finally {
+                        if (lifecycleEvents != null) {
+                            lifecycleEvents.after(context, succeeded);
+                        }
+                    }
+                },
+                ignored -> true);
+    }
+
+    static void runVetoedConfirmedLifecycle(
+            final ModelImageLifecycleEvents lifecycleEvents,
+            final ModelImageLifecycleEvents.Context context,
+            final String label,
+            final Runnable action) {
+        vetoOrThrow(lifecycleEvents, context, label);
+        DeferredSemanticLifecycleScope.enterConfirmedIfPresent(() -> {
+            if (lifecycleEvents != null) {
+                lifecycleEvents.before(context);
+            }
+            boolean succeeded = false;
+            try {
+                action.run();
+                if (lifecycleEvents != null) {
+                    lifecycleEvents.on(context);
+                }
+                succeeded = true;
+            } finally {
+                if (lifecycleEvents != null) {
+                    lifecycleEvents.after(context, succeeded);
+                }
+            }
+        });
     }
 
     static void registerAppliedUndo(
