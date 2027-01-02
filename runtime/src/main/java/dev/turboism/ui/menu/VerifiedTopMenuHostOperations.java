@@ -23,20 +23,6 @@ public final class VerifiedTopMenuHostOperations implements TopMenuHostOperation
     private static final CallSiteScope<GeneratedTopMenuCallSites> CALL_SITE_SCOPE = new CallSiteScope<>(
             GeneratedTopMenuCallSites::bind, GeneratedTopMenuCallSites::isClosed, GeneratedTopMenuCallSites::close);
 
-    private static final String APP_INSTANCE = "cubism.ui-top-menu.app-controller.instance";
-    private static final String APP_MAIN_FRAME = "cubism.ui-top-menu.app-controller.main-frame";
-    private static final String MAIN_FRAME_WINDOW = "cubism.ui-top-menu.main-frame.window";
-    private static final String WINDOW_MENU_BAR = "cubism.ui-top-menu.window.menu-bar";
-    private static final String MENU_BAR_MENUS = "cubism.ui-top-menu.menu-bar.menus";
-    private static final String MENU_BAR_ADD = "cubism.ui-top-menu.menu-bar.add";
-    private static final String MENU_BAR_SWING = "cubism.ui-top-menu.menu-bar.swing";
-    private static final String WIDGET_NAME = "cubism.ui-top-menu.widget.name";
-    private static final String WIDGET_SET_NAME = "cubism.ui-top-menu.widget.set-name";
-    private static final String WIDGET_REVALIDATE = "cubism.ui-top-menu.widget.revalidate";
-    private static final String WIDGET_REPAINT = "cubism.ui-top-menu.widget.repaint";
-    private static final String MENU_CREATE = "cubism.ui-top-menu.menu.create";
-    private static final String MENU_ADD = "cubism.ui-top-menu.menu.add";
-    private static final String MENU_SWING = "cubism.ui-top-menu.menu.swing";
     private static final String MENU_ITEM_CREATE = "cubism.ui-top-menu.menu-item.create";
 
     private final VerifiedMemberResolver resolver;
