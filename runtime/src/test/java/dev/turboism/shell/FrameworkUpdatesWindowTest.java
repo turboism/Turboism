@@ -971,6 +971,15 @@ class FrameworkUpdatesWindowTest {
         }
     }
 
+    private static boolean isAtMinimumOrInsetSize(
+            final java.awt.Dimension size, final java.awt.Dimension minSize, final java.awt.Insets insets) {
+        if (size.equals(minSize)) {
+            return true;
+        }
+        return size.width == minSize.width + insets.left + insets.right
+                && size.height == minSize.height + insets.top + insets.bottom;
+    }
+
     @Test
     void progressFillsTheHeaderBetweenChannelAndVersionAtMinimumSize() throws Exception {
         try (Fixture f = new Fixture(target -> List.of(), List.of(new CoreUpdateService.VersionOption("0.44.0", 1)))) {
@@ -993,7 +1002,7 @@ class FrameworkUpdatesWindowTest {
             // Locks WM_NORMAL_HINTS so delayed Openbox ConfigureNotify events cannot restore initial width.
             edt(() -> {
                 frame.setResizable(false);
-                if (!frame.getSize().equals(minSize)) {
+                if (!isAtMinimumOrInsetSize(frame.getSize(), minSize, frame.getInsets())) {
                     frame.setSize(minSize);
                 }
                 return null;
@@ -1001,19 +1010,26 @@ class FrameworkUpdatesWindowTest {
             for (int pass = 0; pass < X11_SETTLE_PASSES; pass++) {
                 java.awt.Toolkit.getDefaultToolkit().sync();
                 SwingSync.flushEdt();
-                if (!edt(() -> frame.getSize().equals(minSize))) {
-                    edt(() -> {
+                edt(() -> {
+                    if (!isAtMinimumOrInsetSize(frame.getSize(), minSize, frame.getInsets())) {
                         frame.setSize(minSize);
-                        return null;
-                    });
-                }
+                    }
+                    return null;
+                });
             }
-            await(() -> edt(() -> frame.getSize().equals(minSize)));
+            java.awt.Toolkit.getDefaultToolkit().sync();
+            SwingSync.flushEdt();
             final java.awt.Container root = edt(frame::getContentPane);
+            final AtomicInteger initialRootWidth = new AtomicInteger();
+            final AtomicInteger initialHorizontalInsets = new AtomicInteger();
             final java.awt.Rectangle[] initialBounds = edt(() -> {
+                root.invalidate();
                 frame.validate();
                 frame.getRootPane().validate();
                 root.validate();
+                final java.awt.Insets insets = frame.getInsets();
+                initialRootWidth.set(root.getWidth());
+                initialHorizontalInsets.set(insets.left + insets.right);
                 return new java.awt.Rectangle[] {
                     SwingUtilities.convertRectangle(
                             f.window.channelSelector().getParent(),
@@ -1037,7 +1053,7 @@ class FrameworkUpdatesWindowTest {
             await(() -> f.framework.snapshot().phase() == CoreFrameworkUpdates.Phase.DOWNLOADING);
             // Flushes deferred RepaintManager revalidation after progressBar becomes visible.
             SwingSync.flushEdt();
-            edt(() -> {
+            final java.awt.Rectangle activeVersionBlock = edt(() -> {
                 final java.awt.Container slot = f.window.progressBar().getParent();
                 if (slot != null) {
                     slot.invalidate();
@@ -1059,13 +1075,24 @@ class FrameworkUpdatesWindowTest {
                                 f.window.channelSelector().getParent(),
                                 f.window.channelSelector().getBounds(),
                                 root));
-                assertEquals(
-                        versionBlock,
-                        SwingUtilities.convertRectangle(
-                                f.window.versionRow().getParent(),
-                                f.window.versionRow().getBounds(),
-                                root));
-                return null;
+                final java.awt.Insets currentInsets = frame.getInsets();
+                final int maxInsetDelta =
+                        Math.max(initialHorizontalInsets.get(), currentInsets.left + currentInsets.right);
+                final int rootWidthDelta = root.getWidth() - initialRootWidth.get();
+                assertTrue(
+                        Math.abs(rootWidthDelta) <= maxInsetDelta,
+                        () -> "content pane width drifted beyond WM insets: before="
+                                + initialRootWidth.get()
+                                + ", after="
+                                + root.getWidth()
+                                + ", maxInsetDelta="
+                                + maxInsetDelta);
+                final java.awt.Rectangle expectedVersionBlock = new java.awt.Rectangle(
+                        versionBlock.x + rootWidthDelta, versionBlock.y, versionBlock.width, versionBlock.height);
+                final java.awt.Rectangle currentVersionBlock = SwingUtilities.convertRectangle(
+                        f.window.versionRow().getParent(), f.window.versionRow().getBounds(), root);
+                assertEquals(expectedVersionBlock, currentVersionBlock);
+                return currentVersionBlock;
             });
             final java.awt.Rectangle bar = edt(() -> SwingUtilities.convertRectangle(
                     f.window.progressBar().getParent(), f.window.progressBar().getBounds(), root));
@@ -1074,7 +1101,7 @@ class FrameworkUpdatesWindowTest {
             assertEquals(channel.getCenterY(), target.getCenterY(), CENTER_TOLERANCE_PX, "one header line");
             assertEquals(channel.getCenterY(), bar.getCenterY(), CENTER_TOLERANCE_PX);
             assertTrue(channel.getMaxX() < bar.getX());
-            assertTrue(bar.getMaxX() < versionBlock.getX());
+            assertTrue(bar.getMaxX() < activeVersionBlock.getX());
             assertTrue(
                     bar.width >= preferredBar.width,
                     () -> "progressBar width must meet preferred width: bar="
@@ -1084,7 +1111,7 @@ class FrameworkUpdatesWindowTest {
                             + ", channel="
                             + channel
                             + ", versionBlock="
-                            + versionBlock);
+                            + activeVersionBlock);
             edt(() -> {
                 f.window.triggerCancel();
                 return null;
