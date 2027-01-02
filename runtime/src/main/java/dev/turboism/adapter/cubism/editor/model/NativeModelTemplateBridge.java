@@ -85,7 +85,7 @@ public final class NativeModelTemplateBridge implements ModelTemplateService, Au
     private static final String CHANGE_TO_MODEL_IMAGE =
             hostSymbol("textureManager.changeModelTextureInputToModelImage");
     private static final String RENDERED_IMAGE_DEFAULT = "getRenderedImage$default";
-    private static final String GET_J_IMAGE = hostSymbol("cWritableImage.getJImage");
+    static final String GET_J_IMAGE = hostSymbol("cWritableImage.getJImage");
     private static final String WRITE_PNG = hostSymbol("cWritableImage.writeImageAsPng");
     static final String IS_EDITING = "isEditing";
 
@@ -1275,7 +1275,6 @@ public final class NativeModelTemplateBridge implements ModelTemplateService, Au
         private final ConcurrentMap<Class<?>, Method> saveModelMethods = new ConcurrentHashMap<>();
         private final ConcurrentMap<Class<?>, Method> setNameMethods = new ConcurrentHashMap<>();
         private final ConcurrentMap<Class<?>, Optional<Method>> renderDefaultMethods = new ConcurrentHashMap<>();
-        private final ConcurrentMap<Class<?>, Optional<Method>> getJImageMethods = new ConcurrentHashMap<>();
         private final ConcurrentMap<Class<?>, Method> writePngMethods = new ConcurrentHashMap<>();
 
         LoaderHandles(final ClassLoader loader) {
@@ -1330,16 +1329,6 @@ public final class NativeModelTemplateBridge implements ModelTemplateService, Au
             }
             final Optional<Method> entry = Optional.ofNullable(found);
             final Optional<Method> existing = renderDefaultMethods.putIfAbsent(sourceType, entry);
-            return (existing == null ? entry : existing).orElse(null);
-        }
-
-        Method getJImageMethod(final Class<?> imageType) {
-            final Optional<Method> cached = getJImageMethods.get(imageType);
-            if (cached != null) {
-                return cached.orElse(null);
-            }
-            final Optional<Method> entry = Optional.ofNullable(HostHandleBinder.findMethod(imageType, GET_J_IMAGE));
-            final Optional<Method> existing = getJImageMethods.putIfAbsent(imageType, entry);
             return (existing == null ? entry : existing).orElse(null);
         }
 

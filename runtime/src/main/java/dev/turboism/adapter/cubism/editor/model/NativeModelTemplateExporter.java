@@ -10,6 +10,7 @@ import static dev.turboism.adapter.cubism.editor.model.ModelTemplateFileSupport.
 import static dev.turboism.adapter.cubism.editor.model.ModelTemplateFileSupport.moveAtomicallyWithFallback;
 import static dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge.BUSY;
 import static dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge.EXPORT_REFUSAL_LABEL;
+import static dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge.GET_J_IMAGE;
 import static dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge.HOST_FAILURE;
 import static dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge.IS_EDITING;
 import static dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge.RENDER_DEFAULT_MASK;
@@ -161,16 +162,13 @@ final class NativeModelTemplateExporter {
             if (writableImage == null) {
                 return null;
             }
-            final Method getJImage = handles.getJImageMethod(writableImage.getClass());
-            if (getJImage != null) {
-                try {
-                    final Object image = invoke(getJImage, writableImage);
-                    if (image instanceof BufferedImage buffered) {
-                        return new CapturedThumbnailSnapshot(buffered, null);
-                    }
-                } catch (ReflectiveOperationException | RuntimeException ignored) {
-                    // Fall back to CWritableImage.writeImageAsPng below.
+            try {
+                final Object image = call(writableImage, GET_J_IMAGE);
+                if (image instanceof BufferedImage buffered) {
+                    return new CapturedThumbnailSnapshot(buffered, null);
                 }
+            } catch (ReflectiveOperationException | RuntimeException ignored) {
+                // Fall back to CWritableImage.writeImageAsPng below.
             }
             final ByteArrayOutputStream buffer = new ByteArrayOutputStream();
             final Method writePng = handles.writePngMethod(writableImage.getClass());
