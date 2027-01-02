@@ -93,24 +93,42 @@ final class StartupSubtitleFont {
                 InstalledFamilies::get);
     }
 
+    /**
+     * Resolves displayable font coverage using only {@code baseFont} and curated fallback families,
+     * without scanning all system-installed font families. Safe to invoke on the AWT EDT.
+     */
+    static ResolvedText resolveWithoutSystemScan(final Font baseFont, final String text) {
+        return resolveWithoutSystemScan(
+                baseFont, text, family -> new Font(family, baseFont.getStyle(), baseFont.getSize()));
+    }
+
+    static ResolvedText resolveWithoutSystemScan(
+            final Font baseFont, final String text, final Function<String, Font> fontLoader) {
+        return resolve(baseFont, text, fontLoader, List::of);
+    }
+
+    static List<String> installedFamilies() {
+        return InstalledFamilies.get();
+    }
+
     static ResolvedText resolve(
             final Font baseFont,
             final String text,
             final Function<String, Font> fontLoader,
             final java.util.function.Supplier<List<String>> installedFamiliesSupplier) {
         if (text.isEmpty() || baseFont.canDisplayUpTo(text) == -1) {
-            return new ResolvedText(text, baseFont, null);
+            return new ResolvedText(text, baseFont, null, false);
         }
         final List<String> prioritized = prioritizedFamilies(text);
         final Font singlePrioritized = findSingleFont(text, baseFont, prioritized, fontLoader);
         if (singlePrioritized != null) {
-            return new ResolvedText(text, singlePrioritized, null);
+            return new ResolvedText(text, singlePrioritized, null, false);
         }
         final List<String> installed = installedFamiliesSupplier.get();
         final Font singleInstalled =
                 findSingleFont(text, baseFont, remainingFamilies(installed, prioritized), fontLoader);
         if (singleInstalled != null) {
-            return new ResolvedText(text, singleInstalled, null);
+            return new ResolvedText(text, singleInstalled, null, false);
         }
         return resolveRuns(text, baseFont, prioritized, installed, fontLoader);
     }
@@ -140,9 +158,13 @@ final class StartupSubtitleFont {
         int offset = 0;
         int runStart = 0;
         Font currentFont = null;
+        boolean hasMissingGlyphs = false;
         while (offset < text.length()) {
             final int codePoint = text.codePointAt(offset);
             final Font nextFont = fontForCodePoint(codePoint, baseFont, prioritized, remaining, fontLoader);
+            if (!nextFont.canDisplay(codePoint)) {
+                hasMissingGlyphs = true;
+            }
             if (currentFont == null) {
                 currentFont = nextFont;
             } else if (!Objects.equals(currentFont, nextFont)) {
@@ -156,13 +178,13 @@ final class StartupSubtitleFont {
             runs.add(new FontRun(runStart, text.length(), currentFont));
         }
         if (runs.size() == 1) {
-            return new ResolvedText(text, runs.get(0).font(), null);
+            return new ResolvedText(text, runs.get(0).font(), null, hasMissingGlyphs);
         }
         final AttributedString attributed = new AttributedString(text);
         for (final FontRun run : runs) {
             attributed.addAttribute(TextAttribute.FONT, run.font(), run.start(), run.end());
         }
-        return new ResolvedText(text, null, attributed);
+        return new ResolvedText(text, null, attributed, hasMissingGlyphs);
     }
 
     private static Font fontForCodePoint(
@@ -292,11 +314,17 @@ final class StartupSubtitleFont {
         private final String text;
         private final Font singleFont;
         private final AttributedString attributed;
+        private final boolean hasMissingGlyphs;
 
-        private ResolvedText(final String text, final Font singleFont, final AttributedString attributed) {
+        private ResolvedText(
+                final String text,
+                final Font singleFont,
+                final AttributedString attributed,
+                final boolean hasMissingGlyphs) {
             this.text = text;
             this.singleFont = singleFont;
             this.attributed = attributed;
+            this.hasMissingGlyphs = hasMissingGlyphs;
         }
 
         String text() {
@@ -309,6 +337,10 @@ final class StartupSubtitleFont {
 
         boolean isAttributed() {
             return attributed != null;
+        }
+
+        boolean hasMissingGlyphs() {
+            return hasMissingGlyphs;
         }
 
         AttributedCharacterIterator iterator() {
