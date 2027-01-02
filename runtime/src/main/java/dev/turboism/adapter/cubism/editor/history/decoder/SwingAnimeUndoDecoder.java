@@ -9,6 +9,7 @@ import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecode
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.optionalHostId;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.optionalText;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.readField;
+import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.readFieldNullable;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.summary;
 
 import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
@@ -20,6 +21,7 @@ import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
 import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -48,6 +50,10 @@ final class SwingAnimeUndoDecoder {
     private static final String SCENE_AFTER_FADE_OUT_MSEC =
             "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.after-fade-out-msec";
 
+    private static final Map<String, String> HOST_OPTION_KEY_TO_PROPERTY = Map.of(
+            "OPTION_KEY_FADE_IN_MSEC", "attrFadeInMsec",
+            "OPTION_KEY_FADE_OUT_MSEC", "attrFadeOutMsec");
+
     private static final Set<String> ATTR_ALIASES =
             Set.of(ATTR_CLASS, ATTR_TARGET, ATTR_PROPERTY, ATTR_BEFORE, ATTR_AFTER);
     private static final Set<String> SCENE_ALIASES = Set.of(
@@ -63,7 +69,7 @@ final class SwingAnimeUndoDecoder {
     }
 
     static Set<String> declaredProperties() {
-        return Set.of("attrValue", "sceneFade");
+        return Set.of("attrValue", "attrFadeInMsec", "attrFadeOutMsec", "sceneFade");
     }
 
     static Set<String> declaredDiagnosticCodes() {
@@ -100,13 +106,10 @@ final class SwingAnimeUndoDecoder {
         final HistoryTarget target = new HistoryTarget("ANIME_ATTR", id, name);
         final String property = readField(resolver, ATTR_PROPERTY, edit)
                 .flatMap(v -> optionalText(v, MAX_PROPERTY_LENGTH))
-                .filter(candidate ->
-                        HistoryVocabulary.standard().property(candidate).isPresent())
+                .map(SwingAnimeUndoDecoder::resolveAttrProperty)
                 .orElse("attrValue");
-        final Optional<String> before =
-                readField(resolver, ATTR_BEFORE, edit).flatMap(SwingUndoDecoderSupport::formatScalar);
-        final Optional<String> after =
-                readField(resolver, ATTR_AFTER, edit).flatMap(SwingUndoDecoderSupport::formatScalar);
+        final Optional<String> before = formatAttrOptionValue(readFieldNullable(resolver, ATTR_BEFORE, edit));
+        final Optional<String> after = formatAttrOptionValue(readFieldNullable(resolver, ATTR_AFTER, edit));
         if (before.isPresent() && after.isPresent()) {
             return Optional.of(new HistoryEntryDetail(
                     summary(label),
@@ -131,6 +134,24 @@ final class SwingAnimeUndoDecoder {
                         OBJECT_CONTEXT)),
                 Optional.empty(),
                 Optional.of("history.swing.anime.attr-partial")));
+    }
+
+    private static String resolveAttrProperty(final String candidate) {
+        final String mapped = HOST_OPTION_KEY_TO_PROPERTY.get(candidate);
+        if (mapped != null) {
+            return mapped;
+        }
+        return HistoryVocabulary.standard().property(candidate).isPresent() ? candidate : "attrValue";
+    }
+
+    private static Optional<String> formatAttrOptionValue(final SwingUndoDecoderSupport.FieldReadResult readResult) {
+        if (!readResult.readable()) {
+            return Optional.empty();
+        }
+        if (readResult.value() == null) {
+            return Optional.of(HistoryVocabulary.encodeValueToken("UNSET"));
+        }
+        return SwingUndoDecoderSupport.formatScalar(readResult.value());
     }
 
     private Optional<HistoryEntryDetail> decodeSceneFadeEdit(

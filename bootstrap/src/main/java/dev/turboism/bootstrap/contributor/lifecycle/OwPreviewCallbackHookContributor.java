@@ -1,0 +1,73 @@
+package dev.turboism.bootstrap.contributor.lifecycle;
+
+import dev.turboism.adapter.cubism.editor.ow.OwPreviewCameraScaleHookTarget;
+import dev.turboism.bootstrap.installer.lifecycle.VerifiedOwPreviewCallbackHookInstaller;
+import dev.turboism.bootstrap.policy.HookContributor;
+import dev.turboism.bootstrap.policy.HookEnvironment;
+import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
+import java.io.IOException;
+import java.nio.file.Path;
+
+/**
+ * Declarative {@link HookContributor.Phase#HOST_RESOLVED} contributor for the
+ * {@code OWPreviewWidget#setOnCameraScaleChanged} callback chain guard hook.
+ *
+ * <p>Admitted exclusively for exact reviewed Cubism 5.2.03+ artifacts where
+ * {@code OWPreviewWidget#setOnCameraScaleChanged} exists. Cubism 5.0.00–5.2.02 and unreviewed
+ * artifacts fail closed and are skipped safely without installing a transformer.</p>
+ */
+public final class OwPreviewCallbackHookContributor implements HookContributor {
+
+    static final String HOOK_ID = OwPreviewCameraScaleHookTarget.HOOK_ID;
+
+    @Override
+    public String id() {
+        return "TURBOISM_OW_PREVIEW_CALLBACK_HOOK";
+    }
+
+    @Override
+    public Phase phase() {
+        return Phase.HOST_RESOLVED;
+    }
+
+    @Override
+    public boolean hasPrecaptureTargets() {
+        return false;
+    }
+
+    @Override
+    public String policyId() {
+        return HOOK_ID;
+    }
+
+    @Override
+    public boolean defersWeave() {
+        return true;
+    }
+
+    @Override
+    public boolean admitted(final HookEnvironment environment) {
+        if (!environment.ordinaryReviewedRuntimeAdmitted()
+                || environment.host().isEmpty()
+                || environment.instrumentation() == null
+                || !environment.instrumentation().isRetransformClassesSupported()) {
+            return false;
+        }
+        final Path artifact = environment.host().orElseThrow().artifact();
+        try {
+            return OwPreviewCameraScaleHookTarget.of(HostArtifactDigestCache.cached(artifact))
+                    .isPresent();
+        } catch (final IOException unreadable) {
+            return false;
+        }
+    }
+
+    @Override
+    public AutoCloseable install(final HookEnvironment environment) throws Exception {
+        final var host = environment.host().orElseThrow();
+        final VerifiedOwPreviewCallbackHookInstaller installer = new VerifiedOwPreviewCallbackHookInstaller(
+                environment.instrumentation(), host.artifact(), host.classLoader(), environment.loadedClasses());
+        installer.install();
+        return installer;
+    }
+}

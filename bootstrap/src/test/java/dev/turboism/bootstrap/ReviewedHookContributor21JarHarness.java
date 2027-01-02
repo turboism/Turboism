@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.turboism.adapter.bytecode.AsmBytecodeTestSupport;
+import dev.turboism.bootstrap.policy.HookContributor;
 import dev.turboism.mapping.verification.SliceDescriptor;
 import dev.turboism.mapping.verification.StaticSliceResolver21JarBridge;
 import dev.turboism.mapping.verification.contract.HostArtifactDigest;

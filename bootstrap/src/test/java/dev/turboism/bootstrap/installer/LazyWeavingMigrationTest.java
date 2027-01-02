@@ -12,10 +12,12 @@ import dev.turboism.adapter.cubism.optimization.geometry.MatrixScratchTransforme
 import dev.turboism.adapter.cubism.optimization.geometry.RenderMatrixTransformer;
 import dev.turboism.adapter.cubism.optimization.modelinstances.ModelInstanceCoalesceTarget;
 import dev.turboism.adapter.cubism.weaving.ReviewedHostContract;
-import dev.turboism.bootstrap.InstallContext;
-import dev.turboism.bootstrap.LoadedClassIndex;
-import dev.turboism.bootstrap.WeaveSource;
-import dev.turboism.bootstrap.WeaveTarget;
+import dev.turboism.bootstrap.installer.modelupdate.VerifiedModelInstanceCoalesceInstaller;
+import dev.turboism.bootstrap.installer.render.VerifiedMatrixScratchInstaller;
+import dev.turboism.bootstrap.weave.InstallContext;
+import dev.turboism.bootstrap.weave.LoadedClassIndex;
+import dev.turboism.bootstrap.weave.WeaveSource;
+import dev.turboism.bootstrap.weave.WeaveTarget;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import java.io.ByteArrayOutputStream;

@@ -1,5 +1,6 @@
 package dev.turboism.bootstrap;
 
+import dev.turboism.bootstrap.policy.HookEnvironment;
 import dev.turboism.compatibility.policy.ReviewedReleaseTable;
 import dev.turboism.exportsettings.host.ProtectedExportChooserProfile;
 import dev.turboism.mapping.verification.compat.CompatibilityResolution;

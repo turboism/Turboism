@@ -55,10 +55,8 @@ public final class NativeAutoYureBridge {
             final Object model,
             final AutoYure.BindingSpec binding) {
         Objects.requireNonNull(binding, "binding");
-        if (authoringRuntime == null) {
-            throw new UnsupportedOperationException(
-                    "Auto Sway authoring requires a verified authoring transaction runtime.");
-        }
+        NativeExtensionBridgeSupport.requireAuthoringRuntime(
+                authoringRuntime, "Auto Sway authoring requires a verified authoring transaction runtime.");
         EditorHostThread.dispatch(APPLY_WRITE_LABEL, () -> {
             modelGuard.requireCurrent(identity, model);
             final NativeExtensionBridgeSupport.WarpDeformerMatch warp =
@@ -80,42 +78,19 @@ public final class NativeAutoYureBridge {
                     .apply(EditorAuthoringWrite.of(APPLY_OPERATION_ID, APPLY_ACTION_NAME)
                             .subject(subjectId)
                             .refusalLabel(APPLY_REFUSAL_LABEL)
-                            .admit((edit, transactionLabel) -> {
-                                NativeExtensionBridgeSupport.admitKeyformUndo(
-                                        resolver,
-                                        edit,
-                                        transactionLabel,
-                                        warp.source(),
-                                        "Editor warp deformer handler is unavailable for Auto Sway Undo.");
-                                if (existing == null) {
-                                    createdExtension[0] = NativeExtensionBridgeSupport.withHandles(
+                            .admit((edit, transactionLabel) ->
+                                    createdExtension[0] = NativeExtensionBridgeSupport.admitExtensionApplyUndo(
                                             resolver,
-                                            h -> h.autoYureConfigExtensionCreate()
-                                                    .construct(warp.source()));
-                                    if (!NativeExtensionBridgeSupport.withHandles(
-                                            resolver,
-                                            h -> h.autoYureConfigExtensionClass()
-                                                    .isInstance(createdExtension[0]))) {
-                                        throw new IllegalStateException(
-                                                "Editor returned an invalid Auto Sway config extension.");
-                                    }
-                                    NativeExtensionBridgeSupport.admitExtensionUndo(
-                                            resolver,
+                                            authoringRuntime,
                                             edit,
                                             transactionLabel,
+                                            modelSource,
                                             warp.source(),
-                                            createdExtension[0],
-                                            -1,
-                                            true,
-                                            () -> NativeExtensionBridgeSupport.refreshModel(resolver, modelSource));
-                                } else {
-                                    authoringRuntime.admitSimpleUndo(
-                                            edit,
-                                            transactionLabel,
-                                            existing.extension(),
-                                            () -> NativeExtensionBridgeSupport.refreshModel(resolver, modelSource));
-                                }
-                            })
+                                            existing,
+                                            "Editor warp deformer handler is unavailable for Auto Sway Undo.",
+                                            GeneratedEditorBridgeExtensionsCallSites::autoYureConfigExtensionCreate,
+                                            GeneratedEditorBridgeExtensionsCallSites::autoYureConfigExtensionClass,
+                                            "Editor returned an invalid Auto Sway config extension."))
                             .mutate(() -> {
                                 NativeExtensionBridgeSupport.withHandles(
                                         resolver,
@@ -127,12 +102,8 @@ public final class NativeAutoYureBridge {
                                         resolver,
                                         h -> h.autoYureConfigExtensionAddConfig()
                                                 .invoke(targetExtension, parameter.guid(), nativeConfig));
-                                if (createdExtension[0] != null) {
-                                    NativeExtensionBridgeSupport.withHandles(
-                                            resolver,
-                                            h -> h.parameterControllableSourceAddExtension()
-                                                    .invoke(warp.source(), createdExtension[0]));
-                                }
+                                NativeExtensionBridgeSupport.attachExtensionIfCreated(
+                                        resolver, warp.source(), createdExtension[0]);
                                 NativeExtensionBridgeSupport.refreshModel(resolver, modelSource);
                             })
                             .verifyApplied(() -> hasBinding(resolver, warp.source(), parameter.guidValue()))
@@ -167,10 +138,8 @@ public final class NativeAutoYureBridge {
             final ParameterId parameterId) {
         Objects.requireNonNull(deformerId, "deformerId");
         Objects.requireNonNull(parameterId, "parameterId");
-        if (authoringRuntime == null) {
-            throw new UnsupportedOperationException(
-                    "Auto Sway authoring requires a verified authoring transaction runtime.");
-        }
+        NativeExtensionBridgeSupport.requireAuthoringRuntime(
+                authoringRuntime, "Auto Sway authoring requires a verified authoring transaction runtime.");
         EditorHostThread.dispatch(REMOVE_WRITE_LABEL, () -> {
             modelGuard.requireCurrent(identity, model);
             final NativeExtensionBridgeSupport.WarpDeformerMatch warp =
@@ -198,15 +167,8 @@ public final class NativeAutoYureBridge {
                                         existing.extension(),
                                         () -> NativeExtensionBridgeSupport.refreshModel(resolver, modelSource));
                                 if (removeExtension) {
-                                    NativeExtensionBridgeSupport.admitExtensionUndo(
-                                            resolver,
-                                            edit,
-                                            transactionLabel,
-                                            warp.source(),
-                                            existing.extension(),
-                                            existing.index(),
-                                            false,
-                                            () -> NativeExtensionBridgeSupport.refreshModel(resolver, modelSource));
+                                    NativeExtensionBridgeSupport.admitExtensionRemovalUndo(
+                                            resolver, edit, transactionLabel, modelSource, warp.source(), existing);
                                 }
                             })
                             .mutate(() -> {
@@ -215,10 +177,8 @@ public final class NativeAutoYureBridge {
                                         h -> h.autoYureConfigExtensionRemoveConfig()
                                                 .invoke(existing.extension(), parameter.guid()));
                                 if (removeExtension) {
-                                    NativeExtensionBridgeSupport.withHandles(
-                                            resolver,
-                                            h -> h.parameterControllableSourceRemoveExtension()
-                                                    .invoke(warp.source(), existing.extension()));
+                                    NativeExtensionBridgeSupport.detachExtension(
+                                            resolver, warp.source(), existing.extension());
                                 }
                                 NativeExtensionBridgeSupport.refreshModel(resolver, modelSource);
                             })

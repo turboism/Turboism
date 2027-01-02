@@ -35,44 +35,44 @@ import java.util.Optional;
 import java.util.Set;
 
 /** Host scene/track/marker/point/assessor resolution and mutation helpers for {@link NativeParameterControllerBridge}. */
-abstract class ParameterControllerHostSupport {
+final class ParameterControllerHostSupport {
 
+    final ParameterControllerContext context;
     final VerifiedMemberResolver resolver;
-    private volatile GeneratedParameterControllerCallSites callSites;
-    private volatile boolean closed;
 
-    ParameterControllerHostSupport(final VerifiedMemberResolver resolver) {
-        this.resolver = Objects.requireNonNull(resolver, "resolver");
+    ParameterControllerHostSupport(final ParameterControllerContext context) {
+        this.context = Objects.requireNonNull(context, "context");
+        this.resolver = context.resolver();
     }
 
     GeneratedParameterControllerCallSites handles() {
-        if (closed) {
-            throw new IllegalStateException("NativeParameterControllerBridge is closed.");
-        }
-        GeneratedParameterControllerCallSites current = callSites;
-        if (current != null) {
-            return current;
-        }
-        synchronized (this) {
-            if (closed) {
-                throw new IllegalStateException("NativeParameterControllerBridge is closed.");
-            }
-            current = callSites;
-            if (current == null) {
-                current = GeneratedParameterControllerCallSites.bind(resolver);
-                callSites = current;
-            }
-            return current;
+        return context.handles();
+    }
+
+    /** Releases any prebound native call-site handles held by the backing context. */
+    public void close() {
+        context.close();
+    }
+
+    void requireParameterControllerReadAuthorization(final VerifiedMemberResolver resolver, final String message) {
+        if (!resolver.authorizesFeature(
+                dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract
+                        .ADAPTER_SLICE_ID,
+                dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract.CAPABILITY_ID,
+                dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract
+                        .REQUIRED_ALIASES)) {
+            throw new UnsupportedOperationException(message);
         }
     }
 
-    /** Releases any prebound native call-site handles held by this bridge. */
-    public synchronized void close() {
-        closed = true;
-        final GeneratedParameterControllerCallSites current = callSites;
-        callSites = null;
-        if (current != null) {
-            current.close();
+    void requireParameterControllerWriteAuthorization(final VerifiedMemberResolver resolver, final String message) {
+        if (!resolver.authorizesFeature(
+                dev.turboism.mapping.verification.selector.EditorParameterControllerWriteSelectorContract
+                        .ADAPTER_SLICE_ID,
+                dev.turboism.mapping.verification.selector.EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
+                dev.turboism.mapping.verification.selector.EditorParameterControllerWriteSelectorContract
+                        .REQUIRED_ALIASES)) {
+            throw new UnsupportedOperationException(message);
         }
     }
 

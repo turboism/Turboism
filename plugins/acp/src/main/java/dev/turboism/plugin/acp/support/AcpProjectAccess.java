@@ -1,6 +1,6 @@
 package dev.turboism.plugin.acp.support;
 
-import dev.turboism.plugin.ioutils.PluginAtomicFiles;
+import dev.turboism.core.io.AtomicFiles;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -40,6 +40,6 @@ public record AcpProjectAccess(Path directory) {
      * @throws IOException if persisting the project access file fails
      */
     public void save(final boolean writable) throws IOException {
-        PluginAtomicFiles.writeString(file(), writable ? WRITE : READ);
+        AtomicFiles.writeString(file(), writable ? WRITE : READ);
     }
 }

@@ -8,8 +8,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.bytecode.ui.HostDefaultsReadyMethodTransformer;
 import dev.turboism.adapter.ui.OffCanvasBackgroundHostAccess;
-import dev.turboism.bootstrap.contributor.HostDefaultsReadyHookContributor;
-import dev.turboism.bootstrap.installer.VerifiedHostDefaultsReadyHookInstaller;
+import dev.turboism.bootstrap.contributor.ui.HostDefaultsReadyHookContributor;
+import dev.turboism.bootstrap.installer.ui.VerifiedHostDefaultsReadyHookInstaller;
+import dev.turboism.bootstrap.policy.HookContributor;
+import dev.turboism.bootstrap.policy.HookEnvironment;
+import dev.turboism.bootstrap.policy.NativeOptimizationPolicy;
+import dev.turboism.bootstrap.weave.HostClassLocator;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.mapping.verification.contract.HostArtifactDigest;

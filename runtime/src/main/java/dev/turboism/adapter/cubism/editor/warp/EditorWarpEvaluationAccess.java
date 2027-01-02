@@ -2,7 +2,6 @@ package dev.turboism.adapter.cubism.editor.warp;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.object.*;
-import dev.turboism.adapter.cubism.editor.object.EditorObjectReadCore.DeformerRef;
 import dev.turboism.adapter.cubism.editor.warp.EditorDeformerEvaluationSupport.DeformerEvaluationMetadata;
 import dev.turboism.mapping.callsite.CallSiteScope;
 import dev.turboism.mapping.verification.resolver.VerifiedMemberResolver;
@@ -186,7 +185,7 @@ final class EditorWarpEvaluationAccess {
 
     void writeCanvasPositions(
             final DeformerId id,
-            final Supplier<DeformerRef> currentRef,
+            final Supplier<EditorObjectReadCore.DeformerRef> currentRef,
             final Object modelSource,
             final Object model,
             final WarpEvaluationSnapshot expected,
@@ -206,7 +205,7 @@ final class EditorWarpEvaluationAccess {
                 () -> EditorDeformerEvaluationSupport.withWarpSites(resolver, sites -> {
                     requireWriteAuthorized();
                     requireTransaction.run();
-                    final DeformerRef ref = currentRef.get();
+                    final EditorObjectReadCore.DeformerRef ref = currentRef.get();
                     final Object source = ref.source();
                     final Object instance = ref.instance();
 
@@ -257,7 +256,7 @@ final class EditorWarpEvaluationAccess {
                     }
 
                     final Runnable identityCheck = () -> {
-                        final DeformerRef now = currentRef.get();
+                        final EditorObjectReadCore.DeformerRef now = currentRef.get();
                         if (now.source() != source || now.instance() != instance) {
                             throw stale("Warp source or instance identity changed during write");
                         }
@@ -309,7 +308,7 @@ final class EditorWarpEvaluationAccess {
 
     void writeOrdinaryCanvasPositions(
             final DeformerId id,
-            final Supplier<DeformerRef> currentRef,
+            final Supplier<EditorObjectReadCore.DeformerRef> currentRef,
             final Object modelSource,
             final Object model,
             final WarpAuthoringSnapshot expected,
@@ -338,7 +337,7 @@ final class EditorWarpEvaluationAccess {
                 () -> EditorDeformerEvaluationSupport.withWarpSites(resolver, warpSites -> {
                     requireBatchCanvasWriteAuthorized();
                     requireTransaction.run();
-                    final DeformerRef ref = currentRef.get();
+                    final EditorObjectReadCore.DeformerRef ref = currentRef.get();
                     final Object source = ref.source();
                     if (isLocked(warpSites, source)) {
                         throw new IllegalStateException("Target Warp deformer is locked");

@@ -9,6 +9,8 @@ import dev.turboism.adapter.cubism.modeling.ModelingSoloHookTransformer;
 import dev.turboism.adapter.cubism.modeling.NativeModelingSoloBridge;
 import dev.turboism.adapter.cubism.weaving.TargetClassTable;
 import dev.turboism.bootstrap.contributor.modeling.ModelingSoloHookContributor;
+import dev.turboism.bootstrap.policy.HookEnvironment;
+import dev.turboism.bootstrap.policy.NativeOptimizationPolicy;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.mapping.verification.ModelingSoloVerificationManifest;
 import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;

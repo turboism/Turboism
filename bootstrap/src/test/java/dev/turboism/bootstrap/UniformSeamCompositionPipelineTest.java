@@ -12,7 +12,19 @@ import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationCallSiteT
 import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationHookBridge;
 import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationTarget;
 import dev.turboism.adapter.cubism.weaving.SyntheticReferenceShapeTestSupport;
-import dev.turboism.bootstrap.installer.VerifiedUniformLocationInstaller;
+import dev.turboism.bootstrap.installer.render.VerifiedUniformLocationInstaller;
+import dev.turboism.bootstrap.pipeline.HookInstallPipeline;
+import dev.turboism.bootstrap.pipeline.HookRegistry;
+import dev.turboism.bootstrap.policy.DeclarativeHookContributor;
+import dev.turboism.bootstrap.policy.DeclarativeHooks;
+import dev.turboism.bootstrap.policy.HookContributor;
+import dev.turboism.bootstrap.policy.HookEnvironment;
+import dev.turboism.bootstrap.weave.AgentOptions;
+import dev.turboism.bootstrap.weave.DeferredWeave;
+import dev.turboism.bootstrap.weave.HostClassLocator;
+import dev.turboism.bootstrap.weave.InstallContext;
+import dev.turboism.bootstrap.weave.WeaveDeferral;
+import dev.turboism.bootstrap.weave.WeaveRetransform;
 import dev.turboism.config.NativeOptimizationDiagnostics;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.config.optimization.Optimization;
@@ -164,7 +176,7 @@ final class UniformSeamCompositionPipelineTest {
             Files.createDirectories(home);
             writeConfig(home, true, true, Set.of());
             final HookEnvironment env = host.environment(home, Set.of());
-            final InstallContext context = InstallContext.of(env);
+            final InstallContext context = env.installContext();
 
             final long before = SyntheticReferenceShapeTestSupport.fingerprintCountForTests();
             try (VerifiedUniformLocationInstaller installer = new VerifiedUniformLocationInstaller(context)) {

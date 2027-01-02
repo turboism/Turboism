@@ -14,6 +14,7 @@ import dev.turboism.adapter.cubism.optimization.triangulation.TriangulationSpati
 import dev.turboism.adapter.cubism.partstree.PartsTreeCustomObjectHostProfile;
 import dev.turboism.adapter.cubism.partstree.PartsTreeCustomObjectTransformer;
 import dev.turboism.adapter.cubism.weaving.TargetedClassFileTransformer;
+import dev.turboism.bootstrap.weave.HookInstrumentation;
 import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import java.io.IOException;
 import java.lang.instrument.ClassFileTransformer;
@@ -56,7 +57,8 @@ class HookRoutingArchitectureTest {
      * {@code Instrumentation} delegating wrapper in {@code TriangulationDefinitionLifecycle}.
      */
     private static final Set<String> APPROVED_ADD_TRANSFORMER_FILES = Set.of(
-            "bootstrap/src/main/java/dev/turboism/bootstrap/HookInstrumentation.java",
+            "bootstrap/src/main/java/dev/turboism/bootstrap/weave/HookInstrumentation.java",
+            "bootstrap/src/main/java/dev/turboism/bootstrap/weave/TransformerLane.java",
             "runtime/src/main/java/dev/turboism/adapter/bytecode/RuntimeTransformerLifecycle.java",
             "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/triangulation/TriangulationDefinitionLifecycle.java");
 

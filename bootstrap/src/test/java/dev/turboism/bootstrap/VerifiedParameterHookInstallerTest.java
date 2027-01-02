@@ -3,7 +3,7 @@ package dev.turboism.bootstrap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import dev.turboism.adapter.cubism.lifecycle.ParameterLifecycleCoordinator;
-import dev.turboism.bootstrap.installer.VerifiedParameterHookInstaller;
+import dev.turboism.bootstrap.installer.lifecycle.VerifiedParameterHookInstaller;
 import dev.turboism.sdk.cubism.model.CubismModelAccess;
 import dev.turboism.test.Stubs;
 import java.lang.instrument.Instrumentation;

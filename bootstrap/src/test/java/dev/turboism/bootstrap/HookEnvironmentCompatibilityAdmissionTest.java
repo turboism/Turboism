@@ -9,8 +9,11 @@ import dev.turboism.adapter.cubism.optimization.memory.MemoryLeakMitigationTarge
 import dev.turboism.adapter.cubism.optimization.sorting.SortingInfoCacheTarget;
 import dev.turboism.adapter.cubism.optimization.warpdeform.WarpDeformEditTarget;
 import dev.turboism.automesh.host.AutoMeshHostProfile;
-import dev.turboism.bootstrap.contributor.EditApiDispatchHookContributor;
-import dev.turboism.bootstrap.contributor.NativeEditBeginHookContributor;
+import dev.turboism.bootstrap.contributor.lifecycle.EditApiDispatchHookContributor;
+import dev.turboism.bootstrap.contributor.lifecycle.NativeEditBeginHookContributor;
+import dev.turboism.bootstrap.policy.HookEnvironment;
+import dev.turboism.bootstrap.weave.HostClassLocator;
+import dev.turboism.bootstrap.weave.InstallContext;
 import dev.turboism.exportsettings.host.ExportSettingsHostProfile;
 import dev.turboism.exportsettings.host.ProtectedExportChooserProfile;
 import dev.turboism.mapping.verification.compat.CompatibilityResolution;
@@ -239,7 +242,7 @@ class HookEnvironmentCompatibilityAdmissionTest {
      * @return the installer seam for that launch, carrying the generation the admission bound
      */
     private static InstallContext installContext(final HookEnvironment environment) {
-        return InstallContext.of(environment);
+        return environment.installContext();
     }
 
     private static Instrumentation instrumentation() {

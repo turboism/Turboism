@@ -45,19 +45,60 @@ public final class RuntimeEditorUiHostLifecycle implements EditorUiHostLifecycle
         }
     }
 
-    private record ListenerBinding(long id, Consumer<EditorUiHostSnapshot> listener, Registration registration) {}
+    /**
+     * Runtime-internal event published synchronously on {@link RuntimeEventBroker} whenever the
+     * shared host readiness observer detects a readiness surface attachment before target readiness.
+     *
+     * @param source the lifecycle instance that observed the readiness surface
+     */
+    public record SurfaceReadinessEvent(RuntimeEditorUiHostLifecycle source) implements EventBus.TurboismEvent {
+        /**
+         * Validates that {@code source} is non-null.
+         *
+         * @param source the lifecycle instance that observed the readiness surface
+         */
+        public SurfaceReadinessEvent {
+            source = Objects.requireNonNull(source, "source");
+        }
+    }
+
+    private static final String HOST_LIFECYCLE_OPERATION_ID = "ui.host.lifecycle";
+    private static final String HOST_READINESS_SURFACE_OPERATION_ID = "ui.host.readiness-surface";
+
+    private record ListenerBinding(
+            long id, PluginEventOwnerKey owner, Consumer<EditorUiHostSnapshot> listener, Registration registration) {}
+
+    private record ReadinessSurfaceBinding(
+            long id, PluginEventOwnerKey owner, Runnable listener, Registration registration) {}
 
     private final List<ListenerBinding> listenerBindings = new ArrayList<>();
+    private final List<ReadinessSurfaceBinding> readinessSurfaceBindings = new ArrayList<>();
     private final Map<Long, Runnable> withdrawalCallbacks = new LinkedHashMap<>();
+    private final SharedHostReadinessObserver readinessObserver;
     private RuntimeEventBroker eventBroker = RuntimeEventBroker.synchronousOnly();
     private PluginEventOwnerKey internalOwner = eventBroker.pluginOwner(INTERNAL_OWNER_ID);
     private EditorUiHostSnapshot snapshot = EditorUiHostSnapshot.safeMode();
     private long nextListenerId;
+    private long nextReadinessSurfaceId;
     private long nextWithdrawalId;
     private boolean closed;
 
     /** Creates an Editor UI host lifecycle with no initial withdrawal sink. */
-    public RuntimeEditorUiHostLifecycle() {}
+    public RuntimeEditorUiHostLifecycle() {
+        this.readinessObserver = new SharedHostReadinessObserver(this::publishReadinessSurfaceObserved);
+    }
+
+    RuntimeEditorUiHostLifecycle(final SharedHostReadinessObserver.AwtListenerRegistrar registrar) {
+        this.readinessObserver = new SharedHostReadinessObserver(registrar, this::publishReadinessSurfaceObserved);
+    }
+
+    RuntimeEditorUiHostLifecycle(
+            final SharedHostReadinessObserver.AwtListenerRegistrar registrar,
+            final java.util.function.Predicate<java.awt.Component> canvasMatcher,
+            final Consumer<Runnable> deferExecutor) {
+        this.readinessObserver = new SharedHostReadinessObserver(
+                registrar, canvasMatcher, deferExecutor, this::publishReadinessSurfaceObserved);
+    }
 
     /**
      * Attaches the session event broker used to dispatch host lifecycle snapshot notifications.
@@ -79,7 +120,14 @@ public final class RuntimeEditorUiHostLifecycle implements EditorUiHostLifecycle
             listenerBindings.clear();
             for (ListenerBinding binding : existing) {
                 previousRegistrations.add(binding.registration());
-                listenerBindings.add(bindListenerLocked(binding.id(), binding.listener()));
+                listenerBindings.add(bindListenerLocked(binding.id(), binding.owner(), binding.listener()));
+            }
+            final List<ReadinessSurfaceBinding> existingSurface = List.copyOf(readinessSurfaceBindings);
+            readinessSurfaceBindings.clear();
+            for (ReadinessSurfaceBinding binding : existingSurface) {
+                previousRegistrations.add(binding.registration());
+                readinessSurfaceBindings.add(
+                        bindReadinessSurfaceLocked(binding.id(), binding.owner(), binding.listener()));
             }
         }
         for (Registration previous : previousRegistrations) {
@@ -94,6 +142,7 @@ public final class RuntimeEditorUiHostLifecycle implements EditorUiHostLifecycle
      *     {@code ABSENT}, {@code FAILED}, or {@code CLOSED}
      */
     public RuntimeEditorUiHostLifecycle(final Consumer<String> hookWithdrawal) {
+        this();
         final Consumer<String> sink = Objects.requireNonNull(hookWithdrawal, "hookWithdrawal");
         registerHookWithdrawal(() -> sink.accept(RUNTIME_HOOK_ID));
     }
@@ -147,17 +196,45 @@ public final class RuntimeEditorUiHostLifecycle implements EditorUiHostLifecycle
 
     @Override
     public Registration subscribe(final Consumer<EditorUiHostSnapshot> listener) {
-        final Consumer<EditorUiHostSnapshot> registered = Objects.requireNonNull(listener, "listener");
+        return subscribeInternal(null, Objects.requireNonNull(listener, "listener"));
+    }
+
+    @Override
+    public Registration subscribe(final PluginEventOwnerKey owner, final Consumer<EditorUiHostSnapshot> listener) {
+        return subscribeInternal(Objects.requireNonNull(owner, "owner"), Objects.requireNonNull(listener, "listener"));
+    }
+
+    private Registration subscribeInternal(
+            final PluginEventOwnerKey owner, final Consumer<EditorUiHostSnapshot> registered) {
         final long id;
         final EditorUiHostSnapshot current;
         synchronized (this) {
             requireOpen();
             id = ++nextListenerId;
-            listenerBindings.add(bindListenerLocked(id, registered));
+            listenerBindings.add(bindListenerLocked(id, owner, registered));
             current = snapshot;
         }
         registered.accept(current);
         return () -> removeListener(id);
+    }
+
+    @Override
+    public Registration subscribeReadinessSurface(final PluginEventOwnerKey owner, final Runnable listener) {
+        final Runnable registered = Objects.requireNonNull(listener, "listener");
+        final long id;
+        final EditorUiHostSnapshot current;
+        synchronized (this) {
+            requireOpen();
+            id = ++nextReadinessSurfaceId;
+            readinessSurfaceBindings.add(bindReadinessSurfaceLocked(id, owner, registered));
+            current = snapshot;
+        }
+        readinessObserver.onSubscriberAdded(current);
+        return () -> removeReadinessSurfaceListener(id);
+    }
+
+    boolean isReadinessObserverMounted() {
+        return readinessObserver.isMounted();
     }
 
     /**
@@ -287,10 +364,15 @@ public final class RuntimeEditorUiHostLifecycle implements EditorUiHostLifecycle
             for (ListenerBinding binding : listenerBindings) {
                 registrationsToClose.add(binding.registration());
             }
+            for (ReadinessSurfaceBinding binding : readinessSurfaceBindings) {
+                registrationsToClose.add(binding.registration());
+            }
             withdrawals = List.copyOf(withdrawalCallbacks.values());
             listenerBindings.clear();
+            readinessSurfaceBindings.clear();
             withdrawalCallbacks.clear();
         }
+        readinessObserver.close();
         try {
             invokeWithdrawalsAndPublish(withdrawals, broker, closedSnapshot);
         } finally {
@@ -321,6 +403,7 @@ public final class RuntimeEditorUiHostLifecycle implements EditorUiHostLifecycle
             broker = eventBroker;
             withdrawals = shouldWithdrawOn(state) ? List.copyOf(withdrawalCallbacks.values()) : List.of();
         }
+        readinessObserver.onSnapshotChanged(next);
         invokeWithdrawalsAndPublish(withdrawals, broker, next);
         return next;
     }
@@ -334,14 +417,70 @@ public final class RuntimeEditorUiHostLifecycle implements EditorUiHostLifecycle
         return snapshot.generation() + 1;
     }
 
-    private ListenerBinding bindListenerLocked(final long id, final Consumer<EditorUiHostSnapshot> listener) {
-        final Registration registration =
-                eventBroker.subscribeInternal(internalOwner, SnapshotEvent.class, EventPriority.NORMAL, event -> {
-                    if (event.source() == this) {
-                        listener.accept(event.snapshot());
-                    }
-                });
-        return new ListenerBinding(id, listener, registration);
+    private ListenerBinding bindListenerLocked(
+            final long id, final PluginEventOwnerKey owner, final Consumer<EditorUiHostSnapshot> listener) {
+        final Registration registration;
+        if (owner == null) {
+            registration =
+                    eventBroker.subscribeInternal(internalOwner, SnapshotEvent.class, EventPriority.NORMAL, event -> {
+                        if (event.source() == this) {
+                            listener.accept(event.snapshot());
+                        }
+                    });
+        } else {
+            final PluginEventOwnerKey effectiveOwner = resolveOwnerLocked(owner);
+            registration = eventBroker.subscribeInternal(
+                    effectiveOwner, SnapshotEvent.class, EventPriority.NORMAL, HOST_LIFECYCLE_OPERATION_ID, event -> {
+                        if (event.source() == this) {
+                            listener.accept(event.snapshot());
+                        }
+                    });
+        }
+        return new ListenerBinding(id, owner, listener, registration);
+    }
+
+    private ReadinessSurfaceBinding bindReadinessSurfaceLocked(
+            final long id, final PluginEventOwnerKey owner, final Runnable listener) {
+        final Registration registration;
+        if (owner == null) {
+            registration = eventBroker.subscribeInternal(
+                    internalOwner, SurfaceReadinessEvent.class, EventPriority.NORMAL, event -> {
+                        if (event.source() == this) {
+                            listener.run();
+                        }
+                    });
+        } else {
+            final PluginEventOwnerKey effectiveOwner = resolveOwnerLocked(owner);
+            registration = eventBroker.subscribeInternal(
+                    effectiveOwner,
+                    SurfaceReadinessEvent.class,
+                    EventPriority.NORMAL,
+                    HOST_READINESS_SURFACE_OPERATION_ID,
+                    event -> {
+                        if (event.source() == this) {
+                            listener.run();
+                        }
+                    });
+        }
+        return new ReadinessSurfaceBinding(id, owner, listener, registration);
+    }
+
+    private PluginEventOwnerKey resolveOwnerLocked(final PluginEventOwnerKey owner) {
+        if (eventBroker.isSynchronousOnly() && owner.generation() == 0L) {
+            return eventBroker.pluginOwner(owner.pluginId());
+        }
+        return owner;
+    }
+
+    private void publishReadinessSurfaceObserved() {
+        final RuntimeEventBroker broker;
+        synchronized (this) {
+            if (closed) {
+                return;
+            }
+            broker = eventBroker;
+        }
+        broker.publishRuntimeSyncRetained(new SurfaceReadinessEvent(this));
     }
 
     private void removeListener(final long id) {
@@ -356,6 +495,24 @@ public final class RuntimeEditorUiHostLifecycle implements EditorUiHostLifecycle
         }
         if (toClose != null) {
             toClose.close();
+        }
+    }
+
+    private void removeReadinessSurfaceListener(final long id) {
+        Registration toClose = null;
+        final EditorUiHostSnapshot current;
+        synchronized (this) {
+            for (int i = 0; i < readinessSurfaceBindings.size(); i++) {
+                if (readinessSurfaceBindings.get(i).id() == id) {
+                    toClose = readinessSurfaceBindings.remove(i).registration();
+                    break;
+                }
+            }
+            current = snapshot;
+        }
+        if (toClose != null) {
+            toClose.close();
+            readinessObserver.onSubscriberRemoved(current);
         }
     }
 

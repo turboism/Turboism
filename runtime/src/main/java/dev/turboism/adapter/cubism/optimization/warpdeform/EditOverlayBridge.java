@@ -1,17 +1,24 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform;
 
+import dev.turboism.adapter.cubism.optimization.warpdeform.engine.EditModelTopologyCache;
+import dev.turboism.adapter.cubism.optimization.warpdeform.engine.EditOverlayElisionCoordinator;
+import dev.turboism.adapter.cubism.optimization.warpdeform.hostops.EditOverlayDrawHandles;
+import dev.turboism.adapter.cubism.optimization.warpdeform.hostops.EditOverlayFallbackOps;
+import dev.turboism.adapter.cubism.optimization.warpdeform.hostops.EditSubtreeCompiledAccessors;
+import dev.turboism.adapter.cubism.optimization.warpdeform.hostops.EditSubtreeHandles;
+import dev.turboism.adapter.cubism.optimization.warpdeform.hostops.OverlayOps;
 import dev.turboism.adapter.cubism.optimization.warpdeform.support.OverlayGeometrySupport;
 import dev.turboism.adapter.cubism.optimization.warpdeform.support.OverlayStateTrackers.CornerOverlayState;
 import dev.turboism.adapter.cubism.optimization.warpdeform.support.OverlayStateTrackers.FloatArraySnapshot;
 import dev.turboism.adapter.cubism.optimization.warpdeform.support.OverlayStateTrackers.LineOverlayState;
 import dev.turboism.adapter.cubism.optimization.warpdeform.support.OverlayStateTrackers.WeightMapOverlayState;
+import dev.turboism.adapter.cubism.optimization.warpdeform.support.WarpDeformBridgeLifecycle;
+import dev.turboism.adapter.cubism.optimization.warpdeform.support.WarpDeformBridgePreference;
 import dev.turboism.adapter.cubism.weaving.WeakIdentityMap;
-import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.resolver.HostTableHandleBinder;
 import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -121,8 +128,8 @@ public final class EditOverlayBridge implements AutoCloseable {
             new WarpDeformBridgePreference(ENABLE_PROPERTY, WarpDeformEditTarget.ENABLE_PROPERTY);
 
     private final ClassLoader hostLoader;
-    private final DrawHandles dh;
-    private final EditSubtreeCompiledAccessors.OverlayOps overlayOps;
+    private final EditOverlayDrawHandles dh;
+    private final OverlayOps overlayOps;
     private final EditOverlayElisionCoordinator editOverlayCoordinator;
 
     private final WeakIdentityMap<Object, CornerOverlayState> cornerCache = new WeakIdentityMap<>();
@@ -168,7 +175,11 @@ public final class EditOverlayBridge implements AutoCloseable {
      * @throws ReflectiveOperationException when any required host class, field, or method is missing
      */
     public EditOverlayBridge(final ClassLoader loader) throws ReflectiveOperationException {
-        this(Objects.requireNonNull(loader, "loader"), EditSubtreeHandles.resolve(loader), () -> null, () -> {});
+        this(
+                Objects.requireNonNull(loader, "loader"),
+                EditSubtreeCompiledAccessors.resolveHandles(loader),
+                () -> null,
+                () -> {});
     }
 
     EditOverlayBridge(
@@ -179,10 +190,9 @@ public final class EditOverlayBridge implements AutoCloseable {
             throws ReflectiveOperationException {
         this.hostLoader = Objects.requireNonNull(loader, "loader");
         Objects.requireNonNull(sharedHandles, "sharedHandles");
-        this.dh = resolveDrawHandles(loader);
-        final EditSubtreeCompiledAccessors.OverlayOps compiledOverlay =
-                EditSubtreeCompiledAccessors.tryCompileOverlay(loader);
-        this.overlayOps = compiledOverlay != null ? compiledOverlay : new FallbackOverlayOps(dh);
+        this.dh = EditOverlayDrawHandles.resolve(loader);
+        final OverlayOps compiledOverlay = EditSubtreeCompiledAccessors.tryCompileOverlay(loader);
+        this.overlayOps = compiledOverlay != null ? compiledOverlay : new EditOverlayFallbackOps(dh);
         this.editOverlayCoordinator =
                 new EditOverlayElisionCoordinator(sharedHandles, latestCacheSupplier, fullArrayHashRecorder);
         this.lifecycle =
@@ -190,8 +200,8 @@ public final class EditOverlayBridge implements AutoCloseable {
     }
 
     EditOverlayBridge(
-            final DrawHandles drawHandles,
-            final EditSubtreeCompiledAccessors.OverlayOps overlayOps,
+            final EditOverlayDrawHandles drawHandles,
+            final OverlayOps overlayOps,
             final EditOverlayElisionCoordinator overlayCoordinator)
             throws ReflectiveOperationException {
         this.hostLoader = null;
@@ -498,8 +508,8 @@ public final class EditOverlayBridge implements AutoCloseable {
         }
         cornerTriangleCalls.increment();
         try {
-            final Object whiteEntity = dh.drawWhiteCornerField.get(draw);
-            final Object blackEntity = dh.drawBlackCornerField.get(draw);
+            final Object whiteEntity = dh.drawWhiteCornerField().get(draw);
+            final Object blackEntity = dh.drawBlackCornerField().get(draw);
             if (whiteEntity == null || blackEntity == null) {
                 return false;
             }
@@ -550,7 +560,7 @@ public final class EditOverlayBridge implements AutoCloseable {
         overlayOps.vec3SetZ(overlayOps.transformGetPosition(transform), z);
         final Object container = overlayOps.simpleMeshEntityGetContainer(entity);
         final Object mesh = overlayOps.meshContainerGetMesh(container);
-        if (mesh == null || !dh.gmesh2Class.isInstance(mesh)) {
+        if (mesh == null || !dh.gmesh2Class().isInstance(mesh)) {
             return false;
         }
         final float[] meshPositions = overlayOps.meshGetPositions(mesh);
@@ -584,9 +594,9 @@ public final class EditOverlayBridge implements AutoCloseable {
             if (material == null) {
                 return false;
             }
-            final Object rawColor = (Object) dh.colorCtorFloats.invokeExact(red, green, blue, opacity);
-            final Object premul = (Object) dh.colorToPremultiplied.invokeExact(rawColor, ONE_F, ONE_F, ONE_F, ONE_F);
-            dh.materialSetColor.invokeExact(material, POINT_REF_BASE_NAME, premul);
+            final Object rawColor = (Object) dh.colorCtorFloats().invokeExact(red, green, blue, opacity);
+            final Object premul = (Object) dh.colorToPremultiplied().invokeExact(rawColor, ONE_F, ONE_F, ONE_F, ONE_F);
+            dh.materialSetColor().invokeExact(material, POINT_REF_BASE_NAME, premul);
             cache.recordColor(red, green, blue, opacity);
         }
         return true;
@@ -604,15 +614,15 @@ public final class EditOverlayBridge implements AutoCloseable {
         }
         majorLinesCalls.increment();
         try {
-            final Object entity = dh.drawLineNormalField.get(draw);
+            final Object entity = dh.drawLineNormalField().get(draw);
             if (entity == null) {
                 return false;
             }
             if (hide) {
-                dh.entitySetEnabled.invokeExact(entity, false);
+                dh.entitySetEnabled().invokeExact(entity, false);
                 return true;
             }
-            dh.entitySetEnabled.invokeExact(entity, true);
+            dh.entitySetEnabled().invokeExact(entity, true);
             return updateLineEntity(entity, pos, col, row, color, true);
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -633,15 +643,15 @@ public final class EditOverlayBridge implements AutoCloseable {
         }
         detailLinesCalls.increment();
         try {
-            final Object entity = dh.drawLineSelectedField.get(draw);
+            final Object entity = dh.drawLineSelectedField().get(draw);
             if (entity == null) {
                 return false;
             }
             if (!show) {
-                dh.entitySetEnabled.invokeExact(entity, false);
+                dh.entitySetEnabled().invokeExact(entity, false);
                 return true;
             }
-            dh.entitySetEnabled.invokeExact(entity, true);
+            dh.entitySetEnabled().invokeExact(entity, true);
             return updateLineEntity(entity, pos, col, row, color, false);
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -659,7 +669,7 @@ public final class EditOverlayBridge implements AutoCloseable {
             final boolean majorOnly)
             throws Throwable {
         final Object renderer = overlayOps.simpleLinesEntityGetRenderer(entity);
-        overlayOps.rendererSetSortingLayer(renderer, dh.sortingLayerNormal);
+        overlayOps.rendererSetSortingLayer(renderer, dh.sortingLayerNormal());
 
         final int expectedIndices = majorOnly
                 ? MAJOR_LINE_INDEX_FACTOR * row + MAJOR_LINE_INDEX_FACTOR * col
@@ -707,8 +717,8 @@ public final class EditOverlayBridge implements AutoCloseable {
             if (material == null) {
                 return false;
             }
-            final Object premul = (Object) dh.colorToPremultiplied.invokeExact(color, ONE_F, ONE_F, ONE_F, ONE_F);
-            dh.materialSetColor.invokeExact(material, POINT_REF_BASE_NAME, premul);
+            final Object premul = (Object) dh.colorToPremultiplied().invokeExact(color, ONE_F, ONE_F, ONE_F, ONE_F);
+            dh.materialSetColor().invokeExact(material, POINT_REF_BASE_NAME, premul);
             cache.recordColor(r, g, b, a);
         }
         return true;
@@ -721,8 +731,8 @@ public final class EditOverlayBridge implements AutoCloseable {
         }
         try {
             final float[] current = isPositions
-                    ? (float[]) dh.pointRendererGetPositions.invokeExact(pointRenderer)
-                    : (float[]) dh.pointRendererGetColors.invokeExact(pointRenderer);
+                    ? (float[]) dh.pointRendererGetPositions().invokeExact(pointRenderer)
+                    : (float[]) dh.pointRendererGetColors().invokeExact(pointRenderer);
             if (current == null) {
                 return true;
             }
@@ -758,62 +768,65 @@ public final class EditOverlayBridge implements AutoCloseable {
         }
         softSelectionCalls.increment();
         try {
-            final Object entity = dh.drawWeightMapField.get(draw);
+            final Object entity = dh.drawWeightMapField().get(draw);
             if (entity == null) {
                 return false;
             }
-            final Object transform = (Object) dh.entityGetTransform.invokeExact(entity);
-            dh.vec3SetZ.invokeExact((Object) dh.transformGetPosition.invokeExact(transform), ZERO_F);
-            final Object renderer = (Object) dh.simpleMeshEntityGetRenderer.invokeExact(entity);
+            final Object transform = (Object) dh.entityGetTransform().invokeExact(entity);
+            dh.vec3SetZ().invokeExact((Object) dh.transformGetPosition().invokeExact(transform), ZERO_F);
+            final Object renderer = (Object) dh.simpleMeshEntityGetRenderer().invokeExact(entity);
             setMeshRendererSortingLayer(renderer);
 
             final int meshPosLen = pos.length + col * row * COORD_STRIDE;
             final int meshIdxLen = col * row * WEIGHT_MAP_INDICES_PER_CELL;
             final int colorsLen = meshPosLen * COORD_STRIDE;
-            final Object container = (Object) dh.simpleMeshEntityGetContainer.invokeExact(entity);
-            final Object mesh = (Object) dh.meshContainerGetMesh.invokeExact(container);
+            final Object container = (Object) dh.simpleMeshEntityGetContainer().invokeExact(entity);
+            final Object mesh = (Object) dh.meshContainerGetMesh().invokeExact(container);
             if (mesh == null) {
                 return false;
             }
 
             final WeightMapOverlayState cache = weightMapCache.getOrCompute(entity, WeightMapOverlayState::new);
-            float[] meshPositions = (float[]) dh.meshGetPositions.invokeExact(mesh);
-            int[] meshIndices = (int[]) dh.meshGetIndices.invokeExact(mesh);
-            float[] meshColors = (float[]) dh.meshGetColors.invokeExact(mesh);
+            float[] meshPositions = (float[]) dh.meshGetPositions().invokeExact(mesh);
+            int[] meshIndices = (int[]) dh.meshGetIndices().invokeExact(mesh);
+            float[] meshColors = (float[]) dh.meshGetColors().invokeExact(mesh);
             final boolean resizedPositions = meshPositions == null || meshPositions.length != meshPosLen;
             final boolean resizedIndices = meshIndices == null || meshIndices.length != meshIdxLen;
             final boolean resizedColors = meshColors == null || meshColors.length != colorsLen;
             if (resizedPositions) {
                 meshPositions = new float[meshPosLen];
-                dh.meshSetPositions.invokeExact(mesh, meshPositions);
+                dh.meshSetPositions().invokeExact(mesh, meshPositions);
             }
             if (resizedIndices) {
                 meshIndices = new int[meshIdxLen];
-                dh.meshSetIndices.invokeExact(mesh, meshIndices);
+                dh.meshSetIndices().invokeExact(mesh, meshIndices);
             }
             if (resizedColors) {
                 meshColors = new float[colorsLen];
-                dh.meshSetColors.invokeExact(mesh, meshColors);
+                dh.meshSetColors().invokeExact(mesh, meshColors);
             }
 
             if (resizedPositions
                     || resizedIndices
                     || !cache.matchesGeometry(meshPositions, meshIndices, pos, col, row)) {
                 OverlayGeometrySupport.fillWeightMapGeometry(pos, col, row, meshPositions, meshIndices);
-                dh.floatBufferUpload.invokeExact((Object) dh.meshGetPositionsBuffer.invokeExact(mesh));
+                dh.floatBufferUpload()
+                        .invokeExact((Object) dh.meshGetPositionsBuffer().invokeExact(mesh));
                 if (resizedIndices || !cache.matchesDimensions(meshIndices, col, row)) {
-                    dh.intBufferUpload.invokeExact((Object) dh.meshGetIndicesBuffer.invokeExact(mesh));
+                    dh.intBufferUpload()
+                            .invokeExact((Object) dh.meshGetIndicesBuffer().invokeExact(mesh));
                 }
-                dh.floatBufferUpload.invokeExact((Object) dh.meshGetUvsBuffer.invokeExact(mesh));
+                dh.floatBufferUpload()
+                        .invokeExact((Object) dh.meshGetUvsBuffer().invokeExact(mesh));
                 cache.recordGeometry(meshPositions, meshIndices, pos, col, row);
             } else {
                 overlayUploadsElided.increment();
             }
 
-            final float baseAlpha = (float) dh.colorGetAlpha.invokeExact(baseColor);
-            final float baseRed = (float) dh.colorGetRed.invokeExact(baseColor);
-            final float baseGreen = (float) dh.colorGetGreen.invokeExact(baseColor);
-            final float baseBlue = (float) dh.colorGetBlue.invokeExact(baseColor);
+            final float baseAlpha = (float) dh.colorGetAlpha().invokeExact(baseColor);
+            final float baseRed = (float) dh.colorGetRed().invokeExact(baseColor);
+            final float baseGreen = (float) dh.colorGetGreen().invokeExact(baseColor);
+            final float baseBlue = (float) dh.colorGetBlue().invokeExact(baseColor);
             final int gridPointCount = pos.length / COORD_STRIDE;
             final float[] weights = collectGridPointWeights(selection, gridPointCount);
 
@@ -830,18 +843,19 @@ public final class EditOverlayBridge implements AutoCloseable {
                         baseBlue,
                         baseAlpha,
                         meshColors);
-                dh.floatBufferUpload.invokeExact((Object) dh.meshGetColorsBuffer.invokeExact(mesh));
+                dh.floatBufferUpload()
+                        .invokeExact((Object) dh.meshGetColorsBuffer().invokeExact(mesh));
                 cache.recordColors(meshColors, weights, gridPointCount, baseRed, baseGreen, baseBlue, baseAlpha);
             } else {
                 overlayUploadsElided.increment();
             }
 
             if (!cache.isMaterialInitialized()) {
-                final Object material = (Object) dh.meshRendererGetMaterial.invokeExact(renderer);
+                final Object material = (Object) dh.meshRendererGetMaterial().invokeExact(renderer);
                 if (material == null) {
                     return false;
                 }
-                dh.materialSetColor.invokeExact(material, POINT_REF_BASE_NAME, dh.opaqueWhiteColor);
+                dh.materialSetColor().invokeExact(material, POINT_REF_BASE_NAME, dh.opaqueWhiteColor());
                 cache.markMaterialInitialized();
             }
             return true;
@@ -854,7 +868,7 @@ public final class EditOverlayBridge implements AutoCloseable {
 
     private void setMeshRendererSortingLayer(final Object renderer) throws Throwable {
         // MeshRenderer and LineRenderer share AGRenderer sorting-layer and order methods, bound lazily below.
-        meshRendererSetSortingLayerHandle().invokeExact(renderer, dh.sortingLayerNormal);
+        meshRendererSetSortingLayerHandle().invokeExact(renderer, dh.sortingLayerNormal());
         meshRendererSetOrderInLayerHandle().invokeExact(renderer, 1);
     }
 
@@ -888,15 +902,17 @@ public final class EditOverlayBridge implements AutoCloseable {
         }
         Arrays.fill(weights, 0, gridPointCount, WEIGHT_UNSET);
 
-        final Object selector = (Object) dh.selectionGetPointSelector.invokeExact(selection);
-        final List<?> selected = (List<?>) (Object) dh.pointSelectorGetSelectedPoints.invokeExact(selector);
-        final Map<?, ?> weightMap = (Map<?, ?>) (Object) dh.pointSelectorGetWeightMap.invokeExact(selector);
+        final Object selector = (Object) dh.selectionGetPointSelector().invokeExact(selection);
+        final List<?> selected =
+                (List<?>) (Object) dh.pointSelectorGetSelectedPoints().invokeExact(selector);
+        final Map<?, ?> weightMap =
+                (Map<?, ?>) (Object) dh.pointSelectorGetWeightMap().invokeExact(selector);
         for (int i = 0, size = selected.size(); i < size; i++) {
             final Object ref = selected.get(i);
-            if (!dh.warpPointRefClass.isInstance(ref)) {
+            if (!dh.warpPointRefClass().isInstance(ref)) {
                 continue;
             }
-            final int pointIndex = (int) dh.warpPointRefIndex.invokeExact(ref);
+            final int pointIndex = (int) dh.warpPointRefIndex().invokeExact(ref);
             if (pointIndex < 0 || pointIndex >= gridPointCount || !Float.isNaN(weights[pointIndex])) {
                 continue;
             }
@@ -904,450 +920,5 @@ public final class EditOverlayBridge implements AutoCloseable {
             weights[pointIndex] = rawWeight instanceof Float f ? f.floatValue() : ZERO_F;
         }
         return weights;
-    }
-
-    private static DrawHandles resolveDrawHandles(final ClassLoader loader) throws ReflectiveOperationException {
-        final HostTableHandleBinder binder = HostTableHandleBinder.forLoader(BINDING_TABLE, loader);
-        final Class<?> warpPointRefClass = binder.loadClass("warpPointRef");
-        final Class<?> gmesh2Class = binder.loadClass("gmesh2");
-
-        final MethodType objUnary = MethodType.methodType(Object.class, Object.class);
-        final MethodType intUnary = MethodType.methodType(int.class, Object.class);
-        final MethodType floatUnary = MethodType.methodType(float.class, Object.class);
-        final MethodType floatArrUnary = MethodType.methodType(float[].class, Object.class);
-        final MethodType intArrUnary = MethodType.methodType(int[].class, Object.class);
-        final MethodType voidUnary = MethodType.methodType(void.class, Object.class);
-
-        final MethodHandle vec3SetZ =
-                binder.virtual("vec3SetZ", MethodType.methodType(void.class, Object.class, float.class));
-        final MethodHandle entitySetEnabled =
-                binder.virtual("entitySetEnabled", MethodType.methodType(void.class, Object.class, boolean.class));
-        final MethodHandle entityGetTransform = binder.virtual("entityGetTransform", objUnary);
-        final MethodHandle transformGetPosition = binder.virtual("transformGetPosition", objUnary);
-        final MethodHandle simpleMeshEntityGetContainer = binder.virtual("simpleMeshEntityGetContainer", objUnary);
-        final MethodHandle simpleMeshEntityGetRenderer = binder.virtual("simpleMeshEntityGetRenderer", objUnary);
-        final MethodHandle meshContainerGetMesh = binder.virtual("meshContainerGetMesh", objUnary);
-        final MethodHandle meshRendererGetMaterial = binder.virtual("meshRendererGetMaterial", objUnary);
-        final MethodHandle simpleLinesEntityGetRenderer = binder.virtual("simpleLinesEntityGetRenderer", objUnary);
-        final MethodHandle lineRendererSetSortingLayer = binder.virtual(
-                "lineRendererSetSortingLayer", MethodType.methodType(void.class, Object.class, Object.class));
-        final MethodHandle lineRendererGetStep = binder.virtual("lineRendererGetStep", intUnary);
-        final MethodHandle lineRendererSetStep =
-                binder.virtual("lineRendererSetStep", MethodType.methodType(void.class, Object.class, int.class));
-        final MethodHandle lineRendererGetPositions = binder.virtual("lineRendererGetPositions", floatArrUnary);
-        final MethodHandle lineRendererSetPositions = binder.virtual(
-                "lineRendererSetPositions", MethodType.methodType(void.class, Object.class, float[].class));
-        final MethodHandle lineRendererGetIndices = binder.virtual("lineRendererGetIndices", intArrUnary);
-        final MethodHandle lineRendererSetIndices =
-                binder.virtual("lineRendererSetIndices", MethodType.methodType(void.class, Object.class, int[].class));
-        final MethodHandle lineRendererUpdateMeshData = binder.virtual("lineRendererUpdateMeshData", voidUnary);
-        final MethodHandle lineRendererGetPositionsBuffer = binder.virtual("lineRendererGetPositionsBuffer", objUnary);
-        final MethodHandle pointRendererGetPositions = binder.virtual("pointRendererGetPositions", floatArrUnary);
-        final MethodHandle pointRendererGetColors = binder.virtual("pointRendererGetColors", floatArrUnary);
-        final MethodHandle meshGetPositions = binder.virtual("meshGetPositions", floatArrUnary);
-        final MethodHandle meshSetPositions =
-                binder.virtual("meshSetPositions", MethodType.methodType(void.class, Object.class, float[].class));
-        final MethodHandle meshGetIndices = binder.virtual("meshGetIndices", intArrUnary);
-        final MethodHandle meshSetIndices =
-                binder.virtual("meshSetIndices", MethodType.methodType(void.class, Object.class, int[].class));
-        final MethodHandle meshGetColors = binder.virtual("meshGetColors", floatArrUnary);
-        final MethodHandle meshSetColors =
-                binder.virtual("meshSetColors", MethodType.methodType(void.class, Object.class, float[].class));
-        final MethodHandle meshGetPositionsBuffer = binder.virtual("meshGetPositionsBuffer", objUnary);
-        final MethodHandle meshGetIndicesBuffer = binder.virtual("meshGetIndicesBuffer", objUnary);
-        final MethodHandle meshGetUvsBuffer = binder.virtual("meshGetUvsBuffer", objUnary);
-        final MethodHandle meshGetColorsBuffer = binder.virtual("meshGetColorsBuffer", objUnary);
-        final MethodHandle floatBufferUpload = binder.virtual("floatBufferUpload", voidUnary);
-        final MethodHandle intBufferUpload = binder.virtual("intBufferUpload", voidUnary);
-        final MethodHandle materialSetColor = resolveMaterialSetColor(binder);
-        final MethodHandle colorCtorFloats = binder.construct(
-                "colorCtorFloats",
-                MethodType.methodType(Object.class, float.class, float.class, float.class, float.class));
-        final MethodHandle colorToPremultiplied = binder.virtual(
-                "colorToPremultiplied",
-                MethodType.methodType(Object.class, Object.class, float.class, float.class, float.class, float.class));
-        final MethodHandle colorGetRed = binder.virtual("colorGetRed", floatUnary);
-        final MethodHandle colorGetGreen = binder.virtual("colorGetGreen", floatUnary);
-        final MethodHandle colorGetBlue = binder.virtual("colorGetBlue", floatUnary);
-        final MethodHandle colorGetAlpha = binder.virtual("colorGetAlpha", floatUnary);
-        final MethodHandle selectionGetPointSelector = binder.virtual("selectionGetPointSelector", objUnary);
-        final MethodHandle pointSelectorGetSelectedPoints = binder.virtual("pointSelectorGetSelectedPoints", objUnary);
-        final MethodHandle pointSelectorGetWeightMap = binder.virtual("pointSelectorGetWeightMap", objUnary);
-        final MethodHandle warpPointRefIndex = binder.virtual("warpPointRefIndex", intUnary);
-
-        final HostHandles.HostField drawWhiteCornerField = binder.field("drawWhiteCornerField");
-        final HostHandles.HostField drawBlackCornerField = binder.field("drawBlackCornerField");
-        final HostHandles.HostField drawLineNormalField = binder.field("drawLineNormalField");
-        final HostHandles.HostField drawLineSelectedField = binder.field("drawLineSelectedField");
-        final HostHandles.HostField drawWeightMapField = binder.field("drawWeightMapField");
-
-        final MethodHandle companionWhiteHandle = binder.virtual("companionWhiteHandle", objUnary);
-        final Object sortingLayerNormal;
-        final Object opaqueWhiteColor;
-        try {
-            sortingLayerNormal =
-                    Objects.requireNonNull(binder.field("sortingLayerAField").get(null), "sortingLayerNormal");
-            final Object companion =
-                    Objects.requireNonNull(binder.field("colorCompanionField").get(null), "CColor.Companion");
-            opaqueWhiteColor = Objects.requireNonNull(companionWhiteHandle.invokeExact(companion), "opaqueWhiteColor");
-        } catch (final Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            throw new ReflectiveOperationException("Failed reading overlay static constants", failure);
-        }
-
-        return new DrawHandles(
-                gmesh2Class,
-                warpPointRefClass,
-                sortingLayerNormal,
-                opaqueWhiteColor,
-                vec3SetZ,
-                entitySetEnabled,
-                entityGetTransform,
-                transformGetPosition,
-                simpleMeshEntityGetContainer,
-                simpleMeshEntityGetRenderer,
-                meshContainerGetMesh,
-                meshRendererGetMaterial,
-                simpleLinesEntityGetRenderer,
-                lineRendererSetSortingLayer,
-                lineRendererGetStep,
-                lineRendererSetStep,
-                lineRendererGetPositions,
-                lineRendererSetPositions,
-                lineRendererGetIndices,
-                lineRendererSetIndices,
-                lineRendererUpdateMeshData,
-                lineRendererGetPositionsBuffer,
-                pointRendererGetPositions,
-                pointRendererGetColors,
-                meshGetPositions,
-                meshSetPositions,
-                meshGetIndices,
-                meshSetIndices,
-                meshGetColors,
-                meshSetColors,
-                meshGetPositionsBuffer,
-                meshGetIndicesBuffer,
-                meshGetUvsBuffer,
-                meshGetColorsBuffer,
-                floatBufferUpload,
-                intBufferUpload,
-                materialSetColor,
-                colorCtorFloats,
-                colorToPremultiplied,
-                colorGetRed,
-                colorGetGreen,
-                colorGetBlue,
-                colorGetAlpha,
-                selectionGetPointSelector,
-                pointSelectorGetSelectedPoints,
-                pointSelectorGetWeightMap,
-                warpPointRefIndex,
-                drawWhiteCornerField,
-                drawBlackCornerField,
-                drawLineNormalField,
-                drawLineSelectedField,
-                drawWeightMapField);
-    }
-
-    private static MethodHandle resolveMaterialSetColor(final HostTableHandleBinder binder)
-            throws ReflectiveOperationException {
-        final MethodHandle threeArg = binder.optionalVirtual(
-                "materialSetColor3",
-                MethodType.methodType(void.class, Object.class, String.class, Object.class, Object.class));
-        if (threeArg != null) {
-            return MethodHandles.insertArguments(threeArg, 3, new Object[] {null});
-        }
-        return binder.virtual(
-                "materialSetColor2", MethodType.methodType(void.class, Object.class, String.class, Object.class));
-    }
-
-    record DrawHandles(
-            Class<?> gmesh2Class,
-            Class<?> warpPointRefClass,
-            Object sortingLayerNormal,
-            Object opaqueWhiteColor,
-            MethodHandle vec3SetZ,
-            MethodHandle entitySetEnabled,
-            MethodHandle entityGetTransform,
-            MethodHandle transformGetPosition,
-            MethodHandle simpleMeshEntityGetContainer,
-            MethodHandle simpleMeshEntityGetRenderer,
-            MethodHandle meshContainerGetMesh,
-            MethodHandle meshRendererGetMaterial,
-            MethodHandle simpleLinesEntityGetRenderer,
-            MethodHandle lineRendererSetSortingLayer,
-            MethodHandle lineRendererGetStep,
-            MethodHandle lineRendererSetStep,
-            MethodHandle lineRendererGetPositions,
-            MethodHandle lineRendererSetPositions,
-            MethodHandle lineRendererGetIndices,
-            MethodHandle lineRendererSetIndices,
-            MethodHandle lineRendererUpdateMeshData,
-            MethodHandle lineRendererGetPositionsBuffer,
-            MethodHandle pointRendererGetPositions,
-            MethodHandle pointRendererGetColors,
-            MethodHandle meshGetPositions,
-            MethodHandle meshSetPositions,
-            MethodHandle meshGetIndices,
-            MethodHandle meshSetIndices,
-            MethodHandle meshGetColors,
-            MethodHandle meshSetColors,
-            MethodHandle meshGetPositionsBuffer,
-            MethodHandle meshGetIndicesBuffer,
-            MethodHandle meshGetUvsBuffer,
-            MethodHandle meshGetColorsBuffer,
-            MethodHandle floatBufferUpload,
-            MethodHandle intBufferUpload,
-            MethodHandle materialSetColor,
-            MethodHandle colorCtorFloats,
-            MethodHandle colorToPremultiplied,
-            MethodHandle colorGetRed,
-            MethodHandle colorGetGreen,
-            MethodHandle colorGetBlue,
-            MethodHandle colorGetAlpha,
-            MethodHandle selectionGetPointSelector,
-            MethodHandle pointSelectorGetSelectedPoints,
-            MethodHandle pointSelectorGetWeightMap,
-            MethodHandle warpPointRefIndex,
-            HostHandles.HostField drawWhiteCornerField,
-            HostHandles.HostField drawBlackCornerField,
-            HostHandles.HostField drawLineNormalField,
-            HostHandles.HostField drawLineSelectedField,
-            HostHandles.HostField drawWeightMapField) {}
-
-    private static final class FallbackOverlayOps implements EditSubtreeCompiledAccessors.OverlayOps {
-
-        private final DrawHandles dh;
-
-        private FallbackOverlayOps(final DrawHandles dh) {
-            this.dh = dh;
-        }
-
-        @Override
-        public Object entityGetTransform(final Object entity) {
-            return invokeObj(dh.entityGetTransform, entity);
-        }
-
-        @Override
-        public Object transformGetPosition(final Object transform) {
-            return invokeObj(dh.transformGetPosition, transform);
-        }
-
-        @Override
-        public void vec3SetZ(final Object vec3, final float z) {
-            try {
-                dh.vec3SetZ.invokeExact(vec3, z);
-            } catch (final Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                throw propagate(failure);
-            }
-        }
-
-        @Override
-        public Object simpleMeshEntityGetContainer(final Object entity) {
-            return invokeObj(dh.simpleMeshEntityGetContainer, entity);
-        }
-
-        @Override
-        public Object simpleMeshEntityGetRenderer(final Object entity) {
-            return invokeObj(dh.simpleMeshEntityGetRenderer, entity);
-        }
-
-        @Override
-        public Object meshContainerGetMesh(final Object container) {
-            return invokeObj(dh.meshContainerGetMesh, container);
-        }
-
-        @Override
-        public Object rendererGetMaterial(final Object renderer) {
-            return invokeObj(dh.meshRendererGetMaterial, renderer);
-        }
-
-        @Override
-        public Object simpleLinesEntityGetRenderer(final Object entity) {
-            return invokeObj(dh.simpleLinesEntityGetRenderer, entity);
-        }
-
-        @Override
-        public void rendererSetSortingLayer(final Object renderer, final Object layer) {
-            try {
-                dh.lineRendererSetSortingLayer.invokeExact(renderer, layer);
-            } catch (final Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                throw propagate(failure);
-            }
-        }
-
-        @Override
-        public int lineRendererGetStep(final Object renderer) {
-            try {
-                return (int) dh.lineRendererGetStep.invokeExact(renderer);
-            } catch (final Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                throw propagate(failure);
-            }
-        }
-
-        @Override
-        public void lineRendererSetStep(final Object renderer, final int step) {
-            try {
-                dh.lineRendererSetStep.invokeExact(renderer, step);
-            } catch (final Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                throw propagate(failure);
-            }
-        }
-
-        @Override
-        public float[] lineRendererGetPositions(final Object renderer) {
-            try {
-                return (float[]) dh.lineRendererGetPositions.invokeExact(renderer);
-            } catch (final Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                throw propagate(failure);
-            }
-        }
-
-        @Override
-        public void lineRendererSetPositions(final Object renderer, final float[] positions) {
-            try {
-                dh.lineRendererSetPositions.invokeExact(renderer, positions);
-            } catch (final Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                throw propagate(failure);
-            }
-        }
-
-        @Override
-        public int[] lineRendererGetIndices(final Object renderer) {
-            try {
-                return (int[]) dh.lineRendererGetIndices.invokeExact(renderer);
-            } catch (final Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                throw propagate(failure);
-            }
-        }
-
-        @Override
-        public void lineRendererSetIndices(final Object renderer, final int[] indices) {
-            try {
-                dh.lineRendererSetIndices.invokeExact(renderer, indices);
-            } catch (final Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                throw propagate(failure);
-            }
-        }
-
-        @Override
-        public void lineRendererUpdateMeshData(final Object renderer) {
-            try {
-                dh.lineRendererUpdateMeshData.invokeExact(renderer);
-            } catch (final Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                throw propagate(failure);
-            }
-        }
-
-        @Override
-        public Object lineRendererGetPositionsBuffer(final Object renderer) {
-            return invokeObj(dh.lineRendererGetPositionsBuffer, renderer);
-        }
-
-        @Override
-        public float[] meshGetPositions(final Object mesh) {
-            try {
-                return (float[]) dh.meshGetPositions.invokeExact(mesh);
-            } catch (final Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                throw propagate(failure);
-            }
-        }
-
-        @Override
-        public int[] meshGetIndices(final Object mesh) {
-            try {
-                return (int[]) dh.meshGetIndices.invokeExact(mesh);
-            } catch (final Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                throw propagate(failure);
-            }
-        }
-
-        @Override
-        public Object meshGetPositionsBuffer(final Object mesh) {
-            return invokeObj(dh.meshGetPositionsBuffer, mesh);
-        }
-
-        @Override
-        public Object meshGetIndicesBuffer(final Object mesh) {
-            return invokeObj(dh.meshGetIndicesBuffer, mesh);
-        }
-
-        @Override
-        public void floatBufferUpload(final Object buffer) {
-            try {
-                dh.floatBufferUpload.invokeExact(buffer);
-            } catch (final Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                throw propagate(failure);
-            }
-        }
-
-        @Override
-        public void intBufferUpload(final Object buffer) {
-            try {
-                dh.intBufferUpload.invokeExact(buffer);
-            } catch (final Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                throw propagate(failure);
-            }
-        }
-
-        @Override
-        public float colorGetRed(final Object color) {
-            return invokeFloat(dh.colorGetRed, color);
-        }
-
-        @Override
-        public float colorGetGreen(final Object color) {
-            return invokeFloat(dh.colorGetGreen, color);
-        }
-
-        @Override
-        public float colorGetBlue(final Object color) {
-            return invokeFloat(dh.colorGetBlue, color);
-        }
-
-        @Override
-        public float colorGetAlpha(final Object color) {
-            return invokeFloat(dh.colorGetAlpha, color);
-        }
-
-        private Object invokeObj(final MethodHandle mh, final Object arg) {
-            try {
-                return (Object) mh.invokeExact(arg);
-            } catch (final Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                throw propagate(failure);
-            }
-        }
-
-        private float invokeFloat(final MethodHandle mh, final Object arg) {
-            try {
-                return (float) mh.invokeExact(arg);
-            } catch (final Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                throw propagate(failure);
-            }
-        }
-
-        private static RuntimeException propagate(final Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            if (failure instanceof RuntimeException runtime) {
-                return runtime;
-            }
-            return new IllegalStateException(FALLBACK_FAILURE_MESSAGE, failure);
-        }
     }
 }

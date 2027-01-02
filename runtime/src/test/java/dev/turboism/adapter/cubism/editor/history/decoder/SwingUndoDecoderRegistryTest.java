@@ -1121,6 +1121,49 @@ final class SwingUndoDecoderRegistryTest {
         assertTrue(cellPartialResult.tier2());
         assertEquals(
                 HistoryAction.DetailLevel.PARTIAL, cellPartialResult.detail().detailLevel());
+        assertTrue(cellPartialResult.lazyPostStatePending());
+
+        final String unsetToken = HistoryVocabulary.encodeValueToken("UNSET");
+        final Object cellUndoneNullAfter = cellClass.getDeclaredConstructor().newInstance();
+        setField(cellUndoneNullAfter, cellRowSel.memberName(), 3);
+        setField(cellUndoneNullAfter, cellColSel.memberName(), 1);
+        setField(cellUndoneNullAfter, cellBeforeSel.memberName(), "OldVal");
+        setField(cellUndoneNullAfter, cellAfterSel.memberName(), null);
+        ((AbstractUndoableEdit) cellUndoneNullAfter).undo();
+        final SwingUndoDecoderRegistry.SwingDecodeResult cellUndoneResult =
+                registry.decode(resolver, cellUndoneNullAfter);
+        assertTrue(cellUndoneResult.tier2());
+        assertEquals(HistoryAction.DetailLevel.FULL, cellUndoneResult.detail().detailLevel());
+        assertFalse(cellUndoneResult.lazyPostStatePending());
+        assertEquals(
+                Optional.of("OldVal"),
+                cellUndoneResult.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of(unsetToken),
+                cellUndoneResult.detail().changes().get(0).after());
+
+        final Object cellBlankBefore = cellClass.getDeclaredConstructor().newInstance();
+        setField(cellBlankBefore, cellRowSel.memberName(), 3);
+        setField(cellBlankBefore, cellColSel.memberName(), 1);
+        setField(cellBlankBefore, cellBeforeSel.memberName(), "");
+        setField(cellBlankBefore, cellAfterSel.memberName(), "NewVal");
+        final SwingUndoDecoderRegistry.SwingDecodeResult cellBlankBeforeResult =
+                registry.decode(resolver, cellBlankBefore);
+        assertEquals(
+                HistoryAction.DetailLevel.FULL, cellBlankBeforeResult.detail().detailLevel());
+        assertEquals(
+                Optional.of(unsetToken),
+                cellBlankBeforeResult.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of("NewVal"),
+                cellBlankBeforeResult.detail().changes().get(0).after());
+
+        final Object cellDead = cellClass.getDeclaredConstructor().newInstance();
+        ((AbstractUndoableEdit) cellDead).die();
+        final SwingUndoDecoderRegistry.SwingDecodeResult cellDeadResult = registry.decode(resolver, cellDead);
+        assertTrue(cellDeadResult.tier2());
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, cellDeadResult.detail().detailLevel());
+        assertFalse(cellDeadResult.lazyPostStatePending());
 
         // 6) SwingLegacyUiUndoDecoder: verify all 41 legacy-ui edit classes have verified field selectors
         // and decode cleanly to Tier-2 (FULL when populated, PARTIAL when all reference fields are null)
@@ -5286,6 +5329,234 @@ final class SwingUndoDecoderRegistryTest {
         assertEquals(
                 Optional.of("morphEditorState"),
                 partialResult.detail().changes().get(0).property());
+    }
+
+    @Test
+    void animeAttrDecoderMapsFadeOptionKeysAndEncodesValidNullsWhileDegradingFailures() throws Exception {
+        final DynamicClassLoader loader = new DynamicClassLoader();
+        final VerifiedMemberResolver resolver =
+                EditorSwingHistorySliceLoader.loadForVersion("5.3.05", loader).orElseThrow();
+        final SwingUndoDecoderRegistry registry = new SwingUndoDecoderRegistry();
+
+        final StaticSelector animeAttrClass =
+                resolver.verifiedSelector("cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-e.class");
+        final StaticSelector animeAttrTarget =
+                resolver.verifiedSelector("cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-e.attr");
+        final StaticSelector animeAttrProp =
+                resolver.verifiedSelector("cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-e.property");
+        final StaticSelector animeAttrBefore =
+                resolver.verifiedSelector("cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-e.before");
+        final StaticSelector animeAttrAfter =
+                resolver.verifiedSelector("cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-e.after");
+
+        final StaticSelector movieAttrIdSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_ATTR_ID_ALIAS);
+        final StaticSelector movieAttrNameSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MOVIE_ATTR_NAME_ALIAS);
+        final Class<?> attrIdType = defineThrowingToStringHostIdSubclass(
+                loader, resolver, internalFromDescriptor(returnDescriptor(movieAttrIdSel.descriptor())));
+        final Class<?> mvAttrType = defineThrowingToStringBeanWithGetters(
+                loader,
+                internalFromDescriptor(animeAttrTarget.descriptor()),
+                Map.of(
+                        movieAttrIdSel.memberName(),
+                        returnDescriptor(movieAttrIdSel.descriptor()),
+                        movieAttrNameSel.memberName(),
+                        returnDescriptor(movieAttrNameSel.descriptor())));
+        final Object mvAttr = instantiateBean(
+                mvAttrType,
+                Map.of(
+                        movieAttrIdSel.memberName(),
+                        instantiateHostId(attrIdType, resolver, "ParamAngleX"),
+                        movieAttrNameSel.memberName(),
+                        "Angle X"));
+
+        final Class<?> animeAttrEditType = defineUndoEditWithFields(
+                loader,
+                animeAttrClass.ownerInternalName(),
+                "Anime Attr Fade",
+                List.of(animeAttrTarget, animeAttrProp, animeAttrBefore, animeAttrAfter));
+
+        final String unset = HistoryVocabulary.encodeValueToken("UNSET");
+
+        // 1) OPTION_KEY_FADE_IN_MSEC: first-time set (null -> 500), modify (500 -> 1000), clear (1000 -> null)
+        final Object fadeInSet = animeAttrEditType.getDeclaredConstructor().newInstance();
+        setField(fadeInSet, animeAttrTarget.memberName(), mvAttr);
+        setField(fadeInSet, animeAttrProp.memberName(), "OPTION_KEY_FADE_IN_MSEC");
+        setField(fadeInSet, animeAttrBefore.memberName(), null);
+        setField(fadeInSet, animeAttrAfter.memberName(), 500);
+        final SwingUndoDecoderRegistry.SwingDecodeResult fadeInSetRes = registry.decode(resolver, fadeInSet);
+        assertTrue(fadeInSetRes.tier2());
+        assertEquals(HistoryAction.DetailLevel.FULL, fadeInSetRes.detail().detailLevel());
+        assertEquals(Optional.empty(), fadeInSetRes.detail().degradationCode());
+        assertEquals(
+                Optional.of("attrFadeInMsec"),
+                fadeInSetRes.detail().changes().get(0).property());
+        assertEquals(Optional.of(unset), fadeInSetRes.detail().changes().get(0).before());
+        assertEquals(Optional.of("500"), fadeInSetRes.detail().changes().get(0).after());
+
+        final Object fadeInModify = animeAttrEditType.getDeclaredConstructor().newInstance();
+        setField(fadeInModify, animeAttrTarget.memberName(), mvAttr);
+        setField(fadeInModify, animeAttrProp.memberName(), "OPTION_KEY_FADE_IN_MSEC");
+        setField(fadeInModify, animeAttrBefore.memberName(), 500);
+        setField(fadeInModify, animeAttrAfter.memberName(), 1000);
+        final SwingUndoDecoderRegistry.SwingDecodeResult fadeInModifyRes = registry.decode(resolver, fadeInModify);
+        assertTrue(fadeInModifyRes.tier2());
+        assertEquals(HistoryAction.DetailLevel.FULL, fadeInModifyRes.detail().detailLevel());
+        assertEquals(Optional.empty(), fadeInModifyRes.detail().degradationCode());
+        assertEquals(
+                Optional.of("attrFadeInMsec"),
+                fadeInModifyRes.detail().changes().get(0).property());
+        assertEquals(
+                Optional.of("500"), fadeInModifyRes.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of("1000"), fadeInModifyRes.detail().changes().get(0).after());
+
+        final Object fadeInClear = animeAttrEditType.getDeclaredConstructor().newInstance();
+        setField(fadeInClear, animeAttrTarget.memberName(), mvAttr);
+        setField(fadeInClear, animeAttrProp.memberName(), "OPTION_KEY_FADE_IN_MSEC");
+        setField(fadeInClear, animeAttrBefore.memberName(), 1000);
+        setField(fadeInClear, animeAttrAfter.memberName(), null);
+        final SwingUndoDecoderRegistry.SwingDecodeResult fadeInClearRes = registry.decode(resolver, fadeInClear);
+        assertTrue(fadeInClearRes.tier2());
+        assertEquals(HistoryAction.DetailLevel.FULL, fadeInClearRes.detail().detailLevel());
+        assertEquals(Optional.empty(), fadeInClearRes.detail().degradationCode());
+        assertEquals(
+                Optional.of("attrFadeInMsec"),
+                fadeInClearRes.detail().changes().get(0).property());
+        assertEquals(
+                Optional.of("1000"), fadeInClearRes.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of(unset), fadeInClearRes.detail().changes().get(0).after());
+
+        // 2) OPTION_KEY_FADE_OUT_MSEC: first-time set, modify, clear, and both-unset (null -> null)
+        final Object fadeOutSet = animeAttrEditType.getDeclaredConstructor().newInstance();
+        setField(fadeOutSet, animeAttrTarget.memberName(), mvAttr);
+        setField(fadeOutSet, animeAttrProp.memberName(), "OPTION_KEY_FADE_OUT_MSEC");
+        setField(fadeOutSet, animeAttrBefore.memberName(), null);
+        setField(fadeOutSet, animeAttrAfter.memberName(), 250);
+        final SwingUndoDecoderRegistry.SwingDecodeResult fadeOutSetRes = registry.decode(resolver, fadeOutSet);
+        assertTrue(fadeOutSetRes.tier2());
+        assertEquals(HistoryAction.DetailLevel.FULL, fadeOutSetRes.detail().detailLevel());
+        assertEquals(Optional.empty(), fadeOutSetRes.detail().degradationCode());
+        assertEquals(
+                Optional.of("attrFadeOutMsec"),
+                fadeOutSetRes.detail().changes().get(0).property());
+        assertEquals(Optional.of(unset), fadeOutSetRes.detail().changes().get(0).before());
+        assertEquals(Optional.of("250"), fadeOutSetRes.detail().changes().get(0).after());
+
+        final Object fadeOutModify = animeAttrEditType.getDeclaredConstructor().newInstance();
+        setField(fadeOutModify, animeAttrTarget.memberName(), mvAttr);
+        setField(fadeOutModify, animeAttrProp.memberName(), "OPTION_KEY_FADE_OUT_MSEC");
+        setField(fadeOutModify, animeAttrBefore.memberName(), 250);
+        setField(fadeOutModify, animeAttrAfter.memberName(), 750);
+        final SwingUndoDecoderRegistry.SwingDecodeResult fadeOutModifyRes = registry.decode(resolver, fadeOutModify);
+        assertTrue(fadeOutModifyRes.tier2());
+        assertEquals(HistoryAction.DetailLevel.FULL, fadeOutModifyRes.detail().detailLevel());
+        assertEquals(
+                Optional.of("attrFadeOutMsec"),
+                fadeOutModifyRes.detail().changes().get(0).property());
+        assertEquals(
+                Optional.of("250"), fadeOutModifyRes.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of("750"), fadeOutModifyRes.detail().changes().get(0).after());
+
+        final Object fadeOutClear = animeAttrEditType.getDeclaredConstructor().newInstance();
+        setField(fadeOutClear, animeAttrTarget.memberName(), mvAttr);
+        setField(fadeOutClear, animeAttrProp.memberName(), "OPTION_KEY_FADE_OUT_MSEC");
+        setField(fadeOutClear, animeAttrBefore.memberName(), 750);
+        setField(fadeOutClear, animeAttrAfter.memberName(), null);
+        final SwingUndoDecoderRegistry.SwingDecodeResult fadeOutClearRes = registry.decode(resolver, fadeOutClear);
+        assertTrue(fadeOutClearRes.tier2());
+        assertEquals(HistoryAction.DetailLevel.FULL, fadeOutClearRes.detail().detailLevel());
+        assertEquals(
+                Optional.of("attrFadeOutMsec"),
+                fadeOutClearRes.detail().changes().get(0).property());
+        assertEquals(
+                Optional.of("750"), fadeOutClearRes.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of(unset), fadeOutClearRes.detail().changes().get(0).after());
+
+        final Object fadeOutBothUnset =
+                animeAttrEditType.getDeclaredConstructor().newInstance();
+        setField(fadeOutBothUnset, animeAttrTarget.memberName(), mvAttr);
+        setField(fadeOutBothUnset, animeAttrProp.memberName(), "OPTION_KEY_FADE_OUT_MSEC");
+        setField(fadeOutBothUnset, animeAttrBefore.memberName(), null);
+        setField(fadeOutBothUnset, animeAttrAfter.memberName(), null);
+        final SwingUndoDecoderRegistry.SwingDecodeResult fadeOutBothUnsetRes =
+                registry.decode(resolver, fadeOutBothUnset);
+        assertTrue(fadeOutBothUnsetRes.tier2());
+        assertEquals(
+                HistoryAction.DetailLevel.FULL, fadeOutBothUnsetRes.detail().detailLevel());
+        assertEquals(
+                Optional.of("attrFadeOutMsec"),
+                fadeOutBothUnsetRes.detail().changes().get(0).property());
+        assertEquals(
+                Optional.of(unset),
+                fadeOutBothUnsetRes.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of(unset),
+                fadeOutBothUnsetRes.detail().changes().get(0).after());
+
+        // 3) Unknown host option key falls back to attrValue
+        final Object unknownKeyEdit = animeAttrEditType.getDeclaredConstructor().newInstance();
+        setField(unknownKeyEdit, animeAttrTarget.memberName(), mvAttr);
+        setField(unknownKeyEdit, animeAttrProp.memberName(), "OPTION_KEY_UNKNOWN_FUTURE");
+        setField(unknownKeyEdit, animeAttrBefore.memberName(), null);
+        setField(unknownKeyEdit, animeAttrAfter.memberName(), 42);
+        final SwingUndoDecoderRegistry.SwingDecodeResult unknownKeyRes = registry.decode(resolver, unknownKeyEdit);
+        assertTrue(unknownKeyRes.tier2());
+        assertEquals(HistoryAction.DetailLevel.FULL, unknownKeyRes.detail().detailLevel());
+        assertEquals(
+                Optional.of("attrValue"),
+                unknownKeyRes.detail().changes().get(0).property());
+        assertEquals(Optional.of(unset), unknownKeyRes.detail().changes().get(0).before());
+        assertEquals(Optional.of("42"), unknownKeyRes.detail().changes().get(0).after());
+
+        // 4) Non-scalar opaque object degrades to PARTIAL with history.swing.anime.attr-partial
+        final Object nonScalarEdit = animeAttrEditType.getDeclaredConstructor().newInstance();
+        setField(nonScalarEdit, animeAttrTarget.memberName(), mvAttr);
+        setField(nonScalarEdit, animeAttrProp.memberName(), "OPTION_KEY_FADE_IN_MSEC");
+        setField(nonScalarEdit, animeAttrBefore.memberName(), null);
+        setField(nonScalarEdit, animeAttrAfter.memberName(), new Object());
+        final SwingUndoDecoderRegistry.SwingDecodeResult nonScalarRes = registry.decode(resolver, nonScalarEdit);
+        assertTrue(nonScalarRes.tier2());
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, nonScalarRes.detail().detailLevel());
+        assertEquals(
+                Optional.of("history.swing.anime.attr-partial"),
+                nonScalarRes.detail().degradationCode());
+        assertEquals(
+                Optional.of("attrFadeInMsec"),
+                nonScalarRes.detail().changes().get(0).property());
+        assertEquals(Optional.of(unset), nonScalarRes.detail().changes().get(0).before());
+        assertEquals(Optional.empty(), nonScalarRes.detail().changes().get(0).after());
+
+        // 5) Field read failure (missing field on edit class) degrades to PARTIAL and never encodes UNSET
+        final DynamicClassLoader brokenLoader = new DynamicClassLoader();
+        final VerifiedMemberResolver brokenResolver = EditorSwingHistorySliceLoader.loadForVersion(
+                        "5.3.05", brokenLoader)
+                .orElseThrow();
+        final Class<?> brokenAttrEditType = defineUndoEditWithFields(
+                brokenLoader,
+                animeAttrClass.ownerInternalName(),
+                "Broken Anime Attr",
+                List.of(animeAttrTarget, animeAttrProp));
+        final Object brokenEdit = brokenAttrEditType.getDeclaredConstructor().newInstance();
+        setField(brokenEdit, animeAttrProp.memberName(), "OPTION_KEY_FADE_IN_MSEC");
+        final SwingUndoDecoderSupport.FieldReadResult failedRead =
+                SwingUndoDecoderSupport.readFieldNullable(brokenResolver, animeAttrBefore.alias(), brokenEdit);
+        assertFalse(failedRead.readable());
+        final SwingUndoDecoderRegistry.SwingDecodeResult brokenRes = registry.decode(brokenResolver, brokenEdit);
+        assertTrue(brokenRes.tier2());
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, brokenRes.detail().detailLevel());
+        assertEquals(
+                Optional.of("history.swing.anime.attr-partial"),
+                brokenRes.detail().degradationCode());
+        assertEquals(
+                Optional.of("attrFadeInMsec"),
+                brokenRes.detail().changes().get(0).property());
+        assertEquals(Optional.empty(), brokenRes.detail().changes().get(0).before());
+        assertEquals(Optional.empty(), brokenRes.detail().changes().get(0).after());
     }
 
     @Test

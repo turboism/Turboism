@@ -8,6 +8,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.bootstrap.contributor.ui.CanvasOverlayHookContributor;
 import dev.turboism.bootstrap.installer.ui.CanvasOverlayHookInstaller;
+import dev.turboism.bootstrap.policy.HookContributor;
+import dev.turboism.bootstrap.policy.HookEnvironment;
+import dev.turboism.bootstrap.weave.HostClassLocator;
 import dev.turboism.mapping.verification.CanvasOverlayVerificationManifest;
 import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;
 import dev.turboism.mapping.verification.contract.BytecodeContractTable;

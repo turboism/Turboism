@@ -3,7 +3,7 @@ package dev.turboism.bootstrap;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.bootstrap.contributor.MeshMirrorHookContributor;
+import dev.turboism.bootstrap.contributor.mesh.MeshMirrorHookContributor;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
 import java.util.Set;

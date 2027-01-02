@@ -6,7 +6,11 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-import dev.turboism.bootstrap.installer.VerifiedPsdPassThroughBlendInstaller;
+import dev.turboism.bootstrap.installer.archive.VerifiedPsdPassThroughBlendInstaller;
+import dev.turboism.bootstrap.policy.DeclarativeHookContributor;
+import dev.turboism.bootstrap.policy.DeclarativeHooks;
+import dev.turboism.bootstrap.policy.HookEnvironment;
+import dev.turboism.bootstrap.weave.AgentOptions;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.config.optimization.OptimizationCatalog;
 import dev.turboism.mapping.verification.ReviewedCubismArtifactTest;

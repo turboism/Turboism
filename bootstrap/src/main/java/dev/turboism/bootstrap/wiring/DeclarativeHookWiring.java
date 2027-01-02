@@ -16,55 +16,55 @@ import dev.turboism.adapter.cubism.optimization.physicsviewer.PhysicsViewerBridg
 import dev.turboism.adapter.cubism.optimization.stateelision.RedundantStateElisionTransformer;
 import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUploadElisionTarget;
 import dev.turboism.adapter.cubism.optimization.uploadelision.SkippedFrameUploadElisionTransformer;
-import dev.turboism.bootstrap.DeclarativeHooks;
-import dev.turboism.bootstrap.DeclarativeHooks.DeclarativeHook;
-import dev.turboism.bootstrap.DeclarativeHooks.Outcome;
-import dev.turboism.bootstrap.InstallContext;
-import dev.turboism.bootstrap.NativeOptimizationPolicy;
-import dev.turboism.bootstrap.VerifiedInstall;
-import dev.turboism.bootstrap.installer.VerifiedAnimationAccelerationInstaller;
-import dev.turboism.bootstrap.installer.VerifiedAnimationBakingInstaller;
-import dev.turboism.bootstrap.installer.VerifiedAsyncReadbackInstaller;
-import dev.turboism.bootstrap.installer.VerifiedAtlasInteractiveRenderInstaller;
-import dev.turboism.bootstrap.installer.VerifiedCameraMatrixCacheInstaller;
-import dev.turboism.bootstrap.installer.VerifiedCanvasCompositeElisionInstaller;
-import dev.turboism.bootstrap.installer.VerifiedClipMaskDeduplicationInstaller;
-import dev.turboism.bootstrap.installer.VerifiedClipMaskPickerInstaller;
-import dev.turboism.bootstrap.installer.VerifiedClipMaskProbeInstaller;
-import dev.turboism.bootstrap.installer.VerifiedCursorValidationElisionInstaller;
-import dev.turboism.bootstrap.installer.VerifiedDeferredGlErrorCheckInstaller;
-import dev.turboism.bootstrap.installer.VerifiedEditDragResponsivenessInstaller;
-import dev.turboism.bootstrap.installer.VerifiedExtendedInterpolationSetupInstaller;
-import dev.turboism.bootstrap.installer.VerifiedExtendedInterpolationSiblingInstaller;
-import dev.turboism.bootstrap.installer.VerifiedFloatArrayParseCacheInstaller;
-import dev.turboism.bootstrap.installer.VerifiedGlGetErrorElisionInstaller;
-import dev.turboism.bootstrap.installer.VerifiedImageArchiveReuseInstaller;
-import dev.turboism.bootstrap.installer.VerifiedIncrementalUpdateInstaller;
-import dev.turboism.bootstrap.installer.VerifiedInputPathElisionInstaller;
-import dev.turboism.bootstrap.installer.VerifiedInspectorPropertyBypassInstaller;
-import dev.turboism.bootstrap.installer.VerifiedLineRendererUploadSplitInstaller;
-import dev.turboism.bootstrap.installer.VerifiedMatrixScratchInstaller;
-import dev.turboism.bootstrap.installer.VerifiedMemoryLeakMitigationInstaller;
-import dev.turboism.bootstrap.installer.VerifiedMeshHitTestInstaller;
-import dev.turboism.bootstrap.installer.VerifiedModelInstanceCoalesceInstaller;
-import dev.turboism.bootstrap.installer.VerifiedModelUpdateSkipInstaller;
-import dev.turboism.bootstrap.installer.VerifiedParameterRowRepaintInstaller;
-import dev.turboism.bootstrap.installer.VerifiedPhysicsAccelerationInstaller;
-import dev.turboism.bootstrap.installer.VerifiedPhysicsViewerInstaller;
-import dev.turboism.bootstrap.installer.VerifiedPsdPassThroughBlendInstaller;
-import dev.turboism.bootstrap.installer.VerifiedRedundantStateElisionInstaller;
-import dev.turboism.bootstrap.installer.VerifiedReinitPairElisionInstaller;
-import dev.turboism.bootstrap.installer.VerifiedRenderPassTraversalInstaller;
-import dev.turboism.bootstrap.installer.VerifiedSceneHandlerCacheInstaller;
-import dev.turboism.bootstrap.installer.VerifiedSkippedFrameMeshSetupElisionInstaller;
-import dev.turboism.bootstrap.installer.VerifiedSkippedFrameUploadElisionInstaller;
-import dev.turboism.bootstrap.installer.VerifiedSortingInfoCacheInstaller;
-import dev.turboism.bootstrap.installer.VerifiedTextureUploadPreparationInstaller;
-import dev.turboism.bootstrap.installer.VerifiedUniformLocationInstaller;
-import dev.turboism.bootstrap.installer.VerifiedWarpDeformEditAccelerationInstaller;
-import dev.turboism.bootstrap.installer.VerifiedWarpGridInterpolationInstaller;
-import dev.turboism.bootstrap.installer.VerifiedWarpNormalPointElisionInstaller;
-import dev.turboism.bootstrap.installer.VerifiedWarpPositionProjectionInstaller;
+import dev.turboism.bootstrap.installer.archive.VerifiedFloatArrayParseCacheInstaller;
+import dev.turboism.bootstrap.installer.archive.VerifiedImageArchiveReuseInstaller;
+import dev.turboism.bootstrap.installer.archive.VerifiedPsdPassThroughBlendInstaller;
+import dev.turboism.bootstrap.installer.atlas.VerifiedAtlasInteractiveRenderInstaller;
+import dev.turboism.bootstrap.installer.lifecycle.VerifiedAnimationAccelerationInstaller;
+import dev.turboism.bootstrap.installer.lifecycle.VerifiedAnimationBakingInstaller;
+import dev.turboism.bootstrap.installer.lifecycle.VerifiedMemoryLeakMitigationInstaller;
+import dev.turboism.bootstrap.installer.mesh.VerifiedMeshHitTestInstaller;
+import dev.turboism.bootstrap.installer.mesh.VerifiedSkippedFrameMeshSetupElisionInstaller;
+import dev.turboism.bootstrap.installer.modeling.VerifiedEditDragResponsivenessInstaller;
+import dev.turboism.bootstrap.installer.modelupdate.VerifiedExtendedInterpolationSetupInstaller;
+import dev.turboism.bootstrap.installer.modelupdate.VerifiedExtendedInterpolationSiblingInstaller;
+import dev.turboism.bootstrap.installer.modelupdate.VerifiedIncrementalUpdateInstaller;
+import dev.turboism.bootstrap.installer.modelupdate.VerifiedModelInstanceCoalesceInstaller;
+import dev.turboism.bootstrap.installer.modelupdate.VerifiedModelUpdateSkipInstaller;
+import dev.turboism.bootstrap.installer.modelupdate.VerifiedReinitPairElisionInstaller;
+import dev.turboism.bootstrap.installer.modelupdate.VerifiedSortingInfoCacheInstaller;
+import dev.turboism.bootstrap.installer.physics.VerifiedPhysicsAccelerationInstaller;
+import dev.turboism.bootstrap.installer.physics.VerifiedPhysicsViewerInstaller;
+import dev.turboism.bootstrap.installer.probe.VerifiedClipMaskProbeInstaller;
+import dev.turboism.bootstrap.installer.render.VerifiedAsyncReadbackInstaller;
+import dev.turboism.bootstrap.installer.render.VerifiedCameraMatrixCacheInstaller;
+import dev.turboism.bootstrap.installer.render.VerifiedCanvasCompositeElisionInstaller;
+import dev.turboism.bootstrap.installer.render.VerifiedClipMaskDeduplicationInstaller;
+import dev.turboism.bootstrap.installer.render.VerifiedDeferredGlErrorCheckInstaller;
+import dev.turboism.bootstrap.installer.render.VerifiedGlGetErrorElisionInstaller;
+import dev.turboism.bootstrap.installer.render.VerifiedLineRendererUploadSplitInstaller;
+import dev.turboism.bootstrap.installer.render.VerifiedMatrixScratchInstaller;
+import dev.turboism.bootstrap.installer.render.VerifiedRedundantStateElisionInstaller;
+import dev.turboism.bootstrap.installer.render.VerifiedRenderPassTraversalInstaller;
+import dev.turboism.bootstrap.installer.render.VerifiedSkippedFrameUploadElisionInstaller;
+import dev.turboism.bootstrap.installer.render.VerifiedTextureUploadPreparationInstaller;
+import dev.turboism.bootstrap.installer.render.VerifiedUniformLocationInstaller;
+import dev.turboism.bootstrap.installer.ui.VerifiedClipMaskPickerInstaller;
+import dev.turboism.bootstrap.installer.ui.VerifiedCursorValidationElisionInstaller;
+import dev.turboism.bootstrap.installer.ui.VerifiedInputPathElisionInstaller;
+import dev.turboism.bootstrap.installer.ui.VerifiedInspectorPropertyBypassInstaller;
+import dev.turboism.bootstrap.installer.ui.VerifiedParameterRowRepaintInstaller;
+import dev.turboism.bootstrap.installer.ui.VerifiedSceneHandlerCacheInstaller;
+import dev.turboism.bootstrap.installer.warp.VerifiedWarpDeformEditAccelerationInstaller;
+import dev.turboism.bootstrap.installer.warp.VerifiedWarpGridInterpolationInstaller;
+import dev.turboism.bootstrap.installer.warp.VerifiedWarpNormalPointElisionInstaller;
+import dev.turboism.bootstrap.installer.warp.VerifiedWarpPositionProjectionInstaller;
+import dev.turboism.bootstrap.policy.DeclarativeHooks;
+import dev.turboism.bootstrap.policy.DeclarativeHooks.DeclarativeHook;
+import dev.turboism.bootstrap.policy.DeclarativeHooks.Outcome;
+import dev.turboism.bootstrap.policy.NativeOptimizationPolicy;
+import dev.turboism.bootstrap.weave.InstallContext;
+import dev.turboism.bootstrap.weave.VerifiedInstall;
 import dev.turboism.config.optimization.OptimizationCatalog;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.jar.HostArtifactDigestCache;
@@ -100,7 +100,7 @@ public final class DeclarativeHookWiring implements DeclarativeHooks.Provider {
             DeclarativeHook.of(OptimizationCatalog.ASYNC_READBACK, (environment, reporter) -> {
                         try {
                             final VerifiedAsyncReadbackInstaller installer =
-                                    new VerifiedAsyncReadbackInstaller(InstallContext.of(environment));
+                                    new VerifiedAsyncReadbackInstaller(environment.installContext());
                             installer.install();
                             reporter.info("pipelined=ACTIVE oneFrameLatency=true");
                             return Outcome.installed(installer);
@@ -131,7 +131,7 @@ public final class DeclarativeHookWiring implements DeclarativeHooks.Provider {
             DeclarativeHook.verified(OptimizationCatalog.MODEL_UPDATE_SKIP, VerifiedModelUpdateSkipInstaller::new)
                     .withPreference(NativeOptimizationPolicy::modelUpdateSkipEnabled),
             DeclarativeHook.of(OptimizationCatalog.MODEL_INSTANCE_COALESCE, (environment, reporter) -> {
-                        final InstallContext context = InstallContext.of(environment);
+                        final InstallContext context = environment.installContext();
                         if (!VerifiedModelInstanceCoalesceInstaller.admitted(
                                 context.artifact(), true, context.jvmFeature())) {
                             return Outcome.refused(VerifiedInstall.ADMISSION_REFUSED);
@@ -148,7 +148,7 @@ public final class DeclarativeHookWiring implements DeclarativeHooks.Provider {
             DeclarativeHook.verified(OptimizationCatalog.INCREMENTAL_UPDATE, VerifiedIncrementalUpdateInstaller::new)
                     .withPreference(NativeOptimizationPolicy::incrementalUpdateEnabled),
             DeclarativeHook.of(OptimizationCatalog.GL_GET_ERROR_ELISION, (environment, reporter) -> {
-                final InstallContext context = InstallContext.of(environment);
+                final InstallContext context = environment.installContext();
                 final VerifiedGlGetErrorElisionInstaller installer = new VerifiedGlGetErrorElisionInstaller(
                         context.instrumentation(), context.artifact(), context.hostLoader());
                 installer.install();
@@ -170,7 +170,7 @@ public final class DeclarativeHookWiring implements DeclarativeHooks.Provider {
                                         return Outcome.refused(relation.get().reasonCode());
                                     }
                                 }
-                                final InstallContext context = InstallContext.of(environment);
+                                final InstallContext context = environment.installContext();
                                 if (!validation
                                         && !VerifiedSkippedFrameUploadElisionInstaller.admitted(
                                                 HostArtifactDigestCache.cached(context.artifact()),
@@ -197,7 +197,7 @@ public final class DeclarativeHookWiring implements DeclarativeHooks.Provider {
                             OptimizationCatalog.UPLOAD_ELISION.protocols().get(LINE_RENDERER_PROTOCOL),
                             VerifiedLineRendererUploadSplitInstaller.HOOK_ID,
                             (environment, reporter) -> {
-                                final InstallContext context = InstallContext.of(environment);
+                                final InstallContext context = environment.installContext();
                                 if (!VerifiedLineRendererUploadSplitInstaller.admitted(context)) {
                                     return Outcome.refused(VerifiedInstall.ADMISSION_REFUSED);
                                 }
@@ -220,7 +220,7 @@ public final class DeclarativeHookWiring implements DeclarativeHooks.Provider {
                                 return Outcome.refused(relation.get().reasonCode());
                             }
                         }
-                        final InstallContext context = InstallContext.of(environment);
+                        final InstallContext context = environment.installContext();
                         if (!VerifiedSkippedFrameMeshSetupElisionInstaller.admitted(context)) {
                             return Outcome.refused(VerifiedInstall.ADMISSION_REFUSED);
                         }
@@ -239,7 +239,7 @@ public final class DeclarativeHookWiring implements DeclarativeHooks.Provider {
             DeclarativeHook.of(OptimizationCatalog.INPUT_PATH_ELISION, (environment, reporter) -> {
                         final boolean validation =
                                 NativeOptimizationPolicy.validationMode(InputPathElisionTransformer.ENABLE_PROPERTY);
-                        final InstallContext context = InstallContext.of(environment);
+                        final InstallContext context = environment.installContext();
                         if (!validation && !VerifiedInputPathElisionInstaller.admitted(context)) {
                             return Outcome.refused(VerifiedInstall.ADMISSION_REFUSED);
                         }
@@ -262,7 +262,7 @@ public final class DeclarativeHookWiring implements DeclarativeHooks.Provider {
                             InputPathElisionTransformer.ENABLE_PROPERTY,
                             VerifiedInputPathElisionInstaller::precaptureTargets),
             DeclarativeHook.of(OptimizationCatalog.CANVAS_COMPOSITE_ELISION, (environment, reporter) -> {
-                final InstallContext context = InstallContext.of(environment);
+                final InstallContext context = environment.installContext();
                 final VerifiedCanvasCompositeElisionInstaller installer = new VerifiedCanvasCompositeElisionInstaller(
                         context.instrumentation(), context.artifact(), context.hostLoader());
                 installer.install();
@@ -276,7 +276,7 @@ public final class DeclarativeHookWiring implements DeclarativeHooks.Provider {
                 return Outcome.installed(installer);
             }),
             DeclarativeHook.of(OptimizationCatalog.UNIFORM_LOCATION_CACHE, (environment, reporter) -> {
-                        final InstallContext context = InstallContext.of(environment);
+                        final InstallContext context = environment.installContext();
                         if (!VerifiedUniformLocationInstaller.admitted(
                                 context.artifact(), context.policy(), true, context.jvmFeature())) {
                             return Outcome.refused(VerifiedInstall.ADMISSION_REFUSED);
@@ -313,7 +313,7 @@ public final class DeclarativeHookWiring implements DeclarativeHooks.Provider {
                             }
                         }
                         try {
-                            final InstallContext context = InstallContext.of(environment);
+                            final InstallContext context = environment.installContext();
                             if (!VerifiedDeferredGlErrorCheckInstaller.admitted(context)) {
                                 reporter.warn("deferred=INACTIVE reason=admission-refused"
                                         + NativeOptimizationPolicy.MESA_ONLY_RISK);
@@ -346,7 +346,7 @@ public final class DeclarativeHookWiring implements DeclarativeHooks.Provider {
                     .withPreferenceRefusalDetail(
                             "deferred=INACTIVE installation=NOT_ADMITTED reason=preference-disabled"),
             DeclarativeHook.of(OptimizationCatalog.REDUNDANT_STATE_ELISION, (environment, reporter) -> {
-                final InstallContext context = InstallContext.of(environment);
+                final InstallContext context = environment.installContext();
                 final VerifiedRedundantStateElisionInstaller installer = new VerifiedRedundantStateElisionInstaller(
                         context.instrumentation(), context.artifact(), context.hostLoader());
                 installer.install();
@@ -355,7 +355,7 @@ public final class DeclarativeHookWiring implements DeclarativeHooks.Provider {
                 return Outcome.installed(installer);
             }),
             DeclarativeHook.of(OptimizationCatalog.MATRIX_SCRATCH, (environment, reporter) -> {
-                        final InstallContext context = InstallContext.of(environment);
+                        final InstallContext context = environment.installContext();
                         if (!VerifiedMatrixScratchInstaller.admitted(
                                 context.artifact(), context.policy(), true, context.jvmFeature())) {
                             return Outcome.refused(VerifiedInstall.ADMISSION_REFUSED);
@@ -387,7 +387,7 @@ public final class DeclarativeHookWiring implements DeclarativeHooks.Provider {
             DeclarativeHook.of(OptimizationCatalog.CLIP_MASK_PROBE, (environment, reporter) -> {
                         final String channel = NativeOptimizationPolicy.clipMaskProbeChannel(
                                 environment.options().home());
-                        final InstallContext context = InstallContext.of(environment);
+                        final InstallContext context = environment.installContext();
                         final VerifiedClipMaskProbeInstaller installer = new VerifiedClipMaskProbeInstaller(
                                 context.instrumentation(),
                                 context.artifact(),
@@ -407,7 +407,7 @@ public final class DeclarativeHookWiring implements DeclarativeHooks.Provider {
                             != null),
             DeclarativeHook.of(OptimizationCatalog.CLIP_MASK_DEDUPLICATION, (environment, reporter) -> {
                         NativeOptimizationPolicy.clipMaskScissorClearEnabled(environment);
-                        final InstallContext context = InstallContext.of(environment);
+                        final InstallContext context = environment.installContext();
                         final VerifiedClipMaskDeduplicationInstaller installer =
                                 new VerifiedClipMaskDeduplicationInstaller(
                                         context.instrumentation(), context.artifact(), context.hostLoader());
@@ -433,7 +433,7 @@ public final class DeclarativeHookWiring implements DeclarativeHooks.Provider {
                             NativeOptimizationPolicy::clipMaskDeduplicationEnabled)),
             DeclarativeHook.of(
                             OptimizationCatalog.EXTENDED_INTERPOLATION_INCREMENTAL_SETUP, (environment, reporter) -> {
-                                final InstallContext context = InstallContext.of(environment);
+                                final InstallContext context = environment.installContext();
                                 final VerifiedExtendedInterpolationSetupInstaller installer =
                                         new VerifiedExtendedInterpolationSetupInstaller(
                                                 context.instrumentation(), context.artifact(), context.hostLoader());
@@ -451,7 +451,7 @@ public final class DeclarativeHookWiring implements DeclarativeHooks.Provider {
                             ExtendedInterpolationSetupBridge.VALIDATION_PROPERTY,
                             NativeOptimizationPolicy::extendedInterpolationIncrementalSetupEnabled)),
             DeclarativeHook.of(OptimizationCatalog.INSPECTOR_PROPERTY_BYPASS, (environment, reporter) -> {
-                        final InstallContext context = InstallContext.of(environment);
+                        final InstallContext context = environment.installContext();
                         if (!VerifiedInspectorPropertyBypassInstaller.admitted(
                                 context.artifact(), true, context.jvmFeature())) {
                             return Outcome.refused(VerifiedInstall.ADMISSION_REFUSED);
@@ -474,7 +474,7 @@ public final class DeclarativeHookWiring implements DeclarativeHooks.Provider {
                             InspectorPropertyBypassBridge.VALIDATION_PROPERTY,
                             NativeOptimizationPolicy::inspectorPropertyBypassEnabled)),
             DeclarativeHook.of(OptimizationCatalog.SORTING_INFO_CACHE, (environment, reporter) -> {
-                final InstallContext context = InstallContext.of(environment);
+                final InstallContext context = environment.installContext();
                 if (!VerifiedSortingInfoCacheInstaller.admitted(context)) {
                     return Outcome.refused(VerifiedInstall.ADMISSION_REFUSED);
                 }
@@ -508,7 +508,7 @@ public final class DeclarativeHookWiring implements DeclarativeHooks.Provider {
                                     .protocols()
                                     .get(EDIT_DRAG_PROTOCOL),
                             (environment, reporter) -> {
-                                final InstallContext context = InstallContext.of(environment);
+                                final InstallContext context = environment.installContext();
                                 if (!VerifiedEditDragResponsivenessInstaller.admitted(context)) {
                                     return Outcome.refused(VerifiedInstall.ADMISSION_REFUSED);
                                 }
@@ -527,7 +527,7 @@ public final class DeclarativeHookWiring implements DeclarativeHooks.Provider {
                                     .protocols()
                                     .get(ANIMATION_PROTOCOL),
                             (environment, reporter) -> {
-                                final InstallContext context = InstallContext.of(environment);
+                                final InstallContext context = environment.installContext();
                                 if (!VerifiedAnimationAccelerationInstaller.admitted(context)) {
                                     return Outcome.refused(VerifiedInstall.ADMISSION_REFUSED);
                                 }
@@ -541,7 +541,7 @@ public final class DeclarativeHookWiring implements DeclarativeHooks.Provider {
                             AnimationAccelerationBridge.VALIDATION_PROPERTY,
                             NativeOptimizationPolicy::warpDeformEditAccelerationEnabled)),
             DeclarativeHook.of(OptimizationCatalog.ANIMATION_BAKING, (environment, reporter) -> {
-                        final InstallContext context = InstallContext.of(environment);
+                        final InstallContext context = environment.installContext();
                         if (!VerifiedAnimationBakingInstaller.admitted(context)) {
                             return Outcome.refused(VerifiedInstall.ADMISSION_REFUSED);
                         }
@@ -560,7 +560,7 @@ public final class DeclarativeHookWiring implements DeclarativeHooks.Provider {
                                     .protocols()
                                     .get(PHYSICS_PROTOCOL),
                             (environment, reporter) -> {
-                                final InstallContext context = InstallContext.of(environment);
+                                final InstallContext context = environment.installContext();
                                 if (!VerifiedPhysicsAccelerationInstaller.admitted(context)) {
                                     return Outcome.refused(VerifiedInstall.ADMISSION_REFUSED);
                                 }
@@ -579,7 +579,7 @@ public final class DeclarativeHookWiring implements DeclarativeHooks.Provider {
                                     .protocols()
                                     .get(PHYSICS_VIEWER_PROTOCOL),
                             (environment, reporter) -> {
-                                final InstallContext context = InstallContext.of(environment);
+                                final InstallContext context = environment.installContext();
                                 if (!VerifiedPhysicsViewerInstaller.admitted(context)) {
                                     return Outcome.refused(VerifiedInstall.ADMISSION_REFUSED);
                                 }

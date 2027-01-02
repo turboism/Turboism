@@ -8,8 +8,9 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationCallSiteTransformer;
 import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationLifecycleTransformer;
-import dev.turboism.bootstrap.installer.VerifiedGlGetErrorElisionInstaller;
-import dev.turboism.bootstrap.installer.VerifiedUniformLocationInstaller;
+import dev.turboism.bootstrap.installer.render.VerifiedGlGetErrorElisionInstaller;
+import dev.turboism.bootstrap.installer.render.VerifiedUniformLocationInstaller;
+import dev.turboism.bootstrap.weave.InstallContext;
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.mapping.verification.HostAppLibArtifactTest;
 import java.lang.instrument.ClassFileTransformer;

@@ -3,7 +3,7 @@ package dev.turboism.bootstrap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import dev.turboism.bootstrap.installer.VerifiedObjectContextMenuHookInstaller;
+import dev.turboism.bootstrap.installer.ui.VerifiedObjectContextMenuHookInstaller;
 import dev.turboism.mapping.verification.contract.StaticSelector;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry.Location;
 import dev.turboism.test.Stubs;

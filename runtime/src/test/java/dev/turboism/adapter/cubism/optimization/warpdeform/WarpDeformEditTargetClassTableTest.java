@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.optimization.warpdeform.support.WarpDeformTargetTable;
 import dev.turboism.adapter.cubism.weaving.TargetClassTable;
 import dev.turboism.mapping.verification.contract.ReviewedHostArtifacts;
 import java.util.List;
@@ -65,53 +66,53 @@ final class WarpDeformEditTargetClassTableTest {
             if (version.startsWith("5.0.") || version.startsWith("5.1.")) {
                 assertEquals(
                         "com/live2d/util/A",
-                        values.get(WarpDeformEditTarget.UTIL_B_OWNER_VALUE),
+                        values.get(WarpDeformTargetTable.UTIL_B_OWNER_VALUE),
                         version + " utilBOwner");
             } else {
                 assertEquals(
                         "com/live2d/util/B",
-                        values.get(WarpDeformEditTarget.UTIL_B_OWNER_VALUE),
+                        values.get(WarpDeformTargetTable.UTIL_B_OWNER_VALUE),
                         version + " utilBOwner");
             }
             if (version.startsWith("5.0.") || version.startsWith("5.1.") || version.startsWith("5.2.")) {
                 assertEquals(
                         "com/live2d/cubism/doc/model/morphTarget/x",
-                        values.get(WarpDeformEditTarget.MORPH_X_OWNER_VALUE),
+                        values.get(WarpDeformTargetTable.MORPH_X_OWNER_VALUE),
                         version + " morphXOwner");
-                assertFalse(values.containsKey(WarpDeformEditTarget.MORPH_Y_OWNER_VALUE), version + " morphYOwner");
-                assertFalse(values.containsKey(WarpDeformEditTarget.MORPH_C_OWNER_VALUE), version + " morphCOwner");
+                assertFalse(values.containsKey(WarpDeformTargetTable.MORPH_Y_OWNER_VALUE), version + " morphYOwner");
+                assertFalse(values.containsKey(WarpDeformTargetTable.MORPH_C_OWNER_VALUE), version + " morphCOwner");
             } else if (Set.of("5.3.00", "5.3.01", "5.3.02", "5.3.03").contains(version)) {
                 assertEquals(
                         "com/live2d/cubism/doc/model/morphTarget/y",
-                        values.get(WarpDeformEditTarget.MORPH_Y_OWNER_VALUE),
+                        values.get(WarpDeformTargetTable.MORPH_Y_OWNER_VALUE),
                         version + " morphYOwner");
-                assertFalse(values.containsKey(WarpDeformEditTarget.MORPH_X_OWNER_VALUE), version + " morphXOwner");
-                assertFalse(values.containsKey(WarpDeformEditTarget.MORPH_C_OWNER_VALUE), version + " morphCOwner");
+                assertFalse(values.containsKey(WarpDeformTargetTable.MORPH_X_OWNER_VALUE), version + " morphXOwner");
+                assertFalse(values.containsKey(WarpDeformTargetTable.MORPH_C_OWNER_VALUE), version + " morphCOwner");
             } else {
                 assertEquals(
                         "com/live2d/cubism/doc/model/morphTarget/C",
-                        values.get(WarpDeformEditTarget.MORPH_C_OWNER_VALUE),
+                        values.get(WarpDeformTargetTable.MORPH_C_OWNER_VALUE),
                         version + " morphCOwner");
-                assertFalse(values.containsKey(WarpDeformEditTarget.MORPH_X_OWNER_VALUE), version + " morphXOwner");
-                assertFalse(values.containsKey(WarpDeformEditTarget.MORPH_Y_OWNER_VALUE), version + " morphYOwner");
+                assertFalse(values.containsKey(WarpDeformTargetTable.MORPH_X_OWNER_VALUE), version + " morphXOwner");
+                assertFalse(values.containsKey(WarpDeformTargetTable.MORPH_Y_OWNER_VALUE), version + " morphYOwner");
             }
             if (version.startsWith("5.3.")) {
                 assertFalse(
-                        values.getOrDefault(WarpDeformEditTarget.CONFLICT_POLY_OWNER_VALUE, "")
+                        values.getOrDefault(WarpDeformTargetTable.CONFLICT_POLY_OWNER_VALUE, "")
                                 .isBlank(),
                         version + " lacks conflictPolyOwner");
             } else {
                 assertFalse(
-                        values.containsKey(WarpDeformEditTarget.CONFLICT_POLY_OWNER_VALUE),
+                        values.containsKey(WarpDeformTargetTable.CONFLICT_POLY_OWNER_VALUE),
                         version + " should omit conflictPolyOwner");
             }
             assertEquals(
-                    TargetClassTable.value(TABLE, version, WarpDeformEditTarget.OVERLAY_OWNER_VALUE),
+                    TargetClassTable.value(TABLE, version, WarpDeformTargetTable.OVERLAY_OWNER_VALUE),
                     WarpDeformEditTarget.forReviewedVersion(version)
                             .orElseThrow()
                             .overlayOwner());
             assertEquals(
-                    TargetClassTable.value(TABLE, version, WarpDeformEditTarget.OVERLAY_METHOD_DESCRIPTOR_VALUE),
+                    TargetClassTable.value(TABLE, version, WarpDeformTargetTable.OVERLAY_METHOD_DESCRIPTOR_VALUE),
                     WarpDeformEditTarget.forReviewedVersion(version)
                             .orElseThrow()
                             .overlayMethodDescriptor());
@@ -123,9 +124,9 @@ final class WarpDeformEditTargetClassTableTest {
         for (final WarpDeformEditTarget target : WarpDeformEditTarget.all()) {
             final String generation = target.version().substring(0, 3);
             final boolean legacy =
-                    TargetClassTable.flag(TABLE, target.version(), WarpDeformEditTarget.LEGACY_OVERLAY_MODEL_FLAG);
-            final boolean subsetAffecters =
-                    TargetClassTable.flag(TABLE, target.version(), WarpDeformEditTarget.SUPPORTS_SUBSET_AFFECTERS_FLAG);
+                    TargetClassTable.flag(TABLE, target.version(), WarpDeformTargetTable.LEGACY_OVERLAY_MODEL_FLAG);
+            final boolean subsetAffecters = TargetClassTable.flag(
+                    TABLE, target.version(), WarpDeformTargetTable.SUPPORTS_SUBSET_AFFECTERS_FLAG);
             assertEquals(LEGACY_OVERLAY_GENERATIONS.contains(generation), legacy, target.version());
             assertEquals(SUBSET_AFFECTER_GENERATIONS.contains(generation), subsetAffecters, target.version());
             assertEquals(
@@ -140,7 +141,7 @@ final class WarpDeformEditTargetClassTableTest {
                     target.version());
             assertEquals(
                     legacy ? WarpDeformEditTarget.LEGACY_OVERLAY_VIEW_OWNER : WarpDeformEditTarget.OVERLAY_VIEW_OWNER,
-                    TargetClassTable.value(TABLE, target.version(), WarpDeformEditTarget.OVERLAY_VIEW_OWNER_VALUE),
+                    TargetClassTable.value(TABLE, target.version(), WarpDeformTargetTable.OVERLAY_VIEW_OWNER_VALUE),
                     target.version());
         }
     }

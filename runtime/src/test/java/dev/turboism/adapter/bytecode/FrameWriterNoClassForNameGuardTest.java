@@ -121,8 +121,8 @@ final class FrameWriterNoClassForNameGuardTest {
             "runtime/dev/turboism/adapter/cubism/optimization/uniform/UniformLocationCallSiteTransformer.java",
             "runtime/dev/turboism/adapter/cubism/optimization/uniform/UniformLocationLifecycleTransformer.java",
             "runtime/dev/turboism/adapter/cubism/optimization/uploadelision/SkippedFrameUploadElisionTransformer.java",
-            "runtime/dev/turboism/adapter/cubism/optimization/warpdeform/EditSubtreeHostOpsEmitter.java",
-            "runtime/dev/turboism/adapter/cubism/optimization/warpdeform/EditSubtreeOverlayAndKeyformEmitter.java",
+            "runtime/dev/turboism/adapter/cubism/optimization/warpdeform/hostops/EditSubtreeHostOpsEmitter.java",
+            "runtime/dev/turboism/adapter/cubism/optimization/warpdeform/hostops/EditSubtreeOverlayAndKeyformEmitter.java",
             "runtime/dev/turboism/adapter/cubism/optimization/warpdeform/WarpDeformEditTransformer.java",
             "runtime/dev/turboism/adapter/cubism/optimization/warpdraw/WarpNormalPointElisionTransformer.java",
             "runtime/dev/turboism/adapter/cubism/optimization/warpgrid/WarpGridInterpolationTransformer.java");

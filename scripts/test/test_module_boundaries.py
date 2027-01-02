@@ -618,9 +618,9 @@ def main() -> None:
                     f"RootFile{i:02d}.java",
                     f"package dev.turboism.bootstrap;\n\nfinal class RootFile{i:02d} {{}}\n",
                 )
-                for i in range(49)
+                for i in range(5)
             ),
-            expected="Bootstrap root package file-count ratchet exceeded: bootstrap/src/main/java/dev/turboism/bootstrap contains 49 direct .java files (limit: 48)",
+            expected="Bootstrap root package file-count ratchet exceeded: bootstrap/src/main/java/dev/turboism/bootstrap contains 5 direct .java files (limit: 4)",
         ),
         lambda: run_gradle(
             "bootstrap-root-line-count-ratchet-rejected",
@@ -629,10 +629,10 @@ def main() -> None:
                 (
                     "OversizedRootAssembler.java",
                     "package dev.turboism.bootstrap;\n\n"
-                    "final class OversizedRootAssembler {\n" + ("    // line\n" * 985) + "}\n",
+                    "final class OversizedRootAssembler {\n" + ("    // line\n" * 750) + "}\n",
                 ),
             ),
-            expected="Bootstrap root package line-count ratchet exceeded: bootstrap/src/main/java/dev/turboism/bootstrap/OversizedRootAssembler.java has 989 lines (limit: 985)",
+            expected="Bootstrap root package line-count ratchet exceeded: bootstrap/src/main/java/dev/turboism/bootstrap/OversizedRootAssembler.java has 754 lines (limit: 750)",
         ),
         # Positive cases: excluded source prefixes, allowed target prefixes, and shared root
         # optimization imports must all pass cleanly with zero waivers.

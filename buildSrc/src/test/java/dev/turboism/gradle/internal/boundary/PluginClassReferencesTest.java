@@ -39,6 +39,39 @@ class PluginClassReferencesTest {
     }
 
     @Test
+    void acceptsExactAllowedSubPackagePrefixesWhileRejectingSiblingCorePackagesAndDeniedSubPackages() {
+        Set<String> allowedPrefixes = Set.of("core/io/", "core/archive/");
+        Set<String> forbiddenPrefixes = Set.of("core/io/png/");
+        Set<String> forbiddenDotted = Set.of("core", "internal");
+
+        assertEquals(
+                List.of(),
+                PluginClassReferences.scan(
+                        CLASS,
+                        bytes("dev/turboism/core/io/Sha256 dev/turboism/core/archive/StrictZipArchive "
+                                + "dev.turboism.core.io.Sha256 dev.turboism.core.archive.DeterministicZipWriter"),
+                        forbiddenDotted,
+                        ALLOWED,
+                        allowedPrefixes,
+                        forbiddenPrefixes));
+
+        assertEquals(
+                List.of(
+                        "Plugin class " + CLASS + " references forbidden package dev/turboism/core",
+                        "Plugin class " + CLASS + " references forbidden package dev/turboism/core",
+                        "Plugin class " + CLASS + " references forbidden package dev/turboism/core",
+                        "Plugin class " + CLASS + " references forbidden package dev.turboism.core"),
+                PluginClassReferences.scan(
+                        CLASS,
+                        bytes("dev/turboism/core/mesh/Mesh dev/turboism/core/parameter/Param "
+                                + "dev/turboism/core/io/png/FastPng dev.turboism.core.psd.PsdDoc"),
+                        forbiddenDotted,
+                        ALLOWED,
+                        allowedPrefixes,
+                        forbiddenPrefixes));
+    }
+
+    @Test
     void acceptsAPerPluginExtraRoot() {
         assertEquals(
                 List.of(),

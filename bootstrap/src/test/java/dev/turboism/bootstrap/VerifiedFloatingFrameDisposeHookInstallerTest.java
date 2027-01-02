@@ -3,7 +3,7 @@ package dev.turboism.bootstrap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import dev.turboism.bootstrap.installer.VerifiedFloatingFrameDisposeHookInstaller;
+import dev.turboism.bootstrap.installer.ui.VerifiedFloatingFrameDisposeHookInstaller;
 import dev.turboism.mapping.verification.contract.StaticSelector;
 import dev.turboism.test.Stubs;
 import java.lang.instrument.Instrumentation;

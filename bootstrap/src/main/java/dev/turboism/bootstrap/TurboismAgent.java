@@ -2,8 +2,20 @@ package dev.turboism.bootstrap;
 
 import dev.turboism.adapter.cubism.optimization.startup.StartupSuppressionInstaller;
 import dev.turboism.adapter.cubism.performance.PerformanceProbeStartupTimeline;
-import dev.turboism.bootstrap.KernelRuntimeLauncher.ResolvedHost;
+import dev.turboism.bootstrap.pipeline.BootstrapThreadFactory;
+import dev.turboism.bootstrap.pipeline.HookInstallPipeline;
+import dev.turboism.bootstrap.pipeline.HookManifest;
+import dev.turboism.bootstrap.pipeline.HookRegistry;
+import dev.turboism.bootstrap.pipeline.KernelRuntimeLauncher;
+import dev.turboism.bootstrap.pipeline.KernelRuntimeLauncher.ResolvedHost;
+import dev.turboism.bootstrap.policy.HookContributor;
+import dev.turboism.bootstrap.policy.HookEnvironment;
+import dev.turboism.bootstrap.policy.OptimizationPlan;
 import dev.turboism.bootstrap.startup.StartupLoadingWindow;
+import dev.turboism.bootstrap.weave.AgentOptions;
+import dev.turboism.bootstrap.weave.LoadedClassSnapshot;
+import dev.turboism.bootstrap.weave.PremainMirrorHookSlots;
+import dev.turboism.bootstrap.weave.WeaveRetransform;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.kernel.KernelRuntime;
@@ -567,36 +579,5 @@ public final class TurboismAgent {
             RuntimeDiagnostics.error("bootstrap", "Shutdown hook failed safely: RUNTIME_CLOSE_FAILED", failure);
         }
         return true;
-    }
-
-    /**
-     * Root-package lifecycle holder SPI for runtime-dependent premain mirror hooks so the agent and
-     * runtime launcher can snapshot and close active premain handles without depending on
-     * {@code dev.turboism.bootstrap.installer}.
-     */
-    public static final class PremainMirrorHookSlots {
-
-        /** Active premain mesh-mirror hook handle. */
-        public static final AtomicReference<AutoCloseable> MESH_MIRROR = new AtomicReference<>();
-
-        /** Active premain warp-alt-mirror hook handle. */
-        public static final AtomicReference<AutoCloseable> WARP_ALT_MIRROR = new AtomicReference<>();
-
-        private PremainMirrorHookSlots() {}
-
-        /**
-         * Closes {@code candidate} if it is still the active handle in {@code slot}.
-         *
-         * @param slot the lifecycle holder slot
-         * @param candidate the snapshotted handle to close when still current
-         * @throws Exception if closing the handle fails
-         */
-        public static void closeCurrent(final AtomicReference<AutoCloseable> slot, final AutoCloseable candidate)
-                throws Exception {
-            if (candidate == null || !slot.compareAndSet(candidate, null)) {
-                return;
-            }
-            candidate.close();
-        }
     }
 }
