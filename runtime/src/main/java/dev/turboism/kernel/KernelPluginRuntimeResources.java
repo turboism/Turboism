@@ -393,8 +393,9 @@ record KernelPluginRuntimeResources(
      *
      * <p>Called once by the owning runtime before any plugin is loaded.</p>
      */
-    void bindExportSettingsAuthority(final dev.turboism.exportsettings.RuntimeExportSettingsAuthority authority) {
-        final dev.turboism.exportsettings.RuntimeExportSettingsAuthority requested =
+    void bindExportSettingsAuthority(
+            final dev.turboism.exportsettings.dialog.RuntimeExportSettingsAuthority authority) {
+        final dev.turboism.exportsettings.dialog.RuntimeExportSettingsAuthority requested =
                 Objects.requireNonNull(authority, "authority");
         contextFactory.bindExportSettingsRegistrar(
                 KernelProtectedExportFactory.exportSettingsRegistrar(() -> requested));

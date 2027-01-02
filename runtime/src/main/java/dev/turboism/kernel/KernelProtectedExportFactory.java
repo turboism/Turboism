@@ -2,7 +2,7 @@ package dev.turboism.kernel;
 
 import dev.turboism.core.lifecycle.PluginAdmissionView;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.exportsettings.ProtectedExportChooserProfile;
+import dev.turboism.exportsettings.host.ProtectedExportChooserProfile;
 import dev.turboism.home.TurboismHomeLayout;
 import dev.turboism.ingress.HostRuntimeIngress;
 import dev.turboism.kernel.logging.KernelLogSink;
@@ -54,19 +54,21 @@ public final class KernelProtectedExportFactory {
      * @param effectiveLocale effective runtime locale
      * @return the built orchestrator, or {@code null} when unavailable
      */
-    public static dev.turboism.exportsettings.ProtectedExportOrchestrator createProtectedExportOrchestrator(
-            final Optional<Path> protectedExportVerificationRecord,
-            final Path normalizedHostArtifact,
-            final ClassLoader verifiedHostClassLoader,
-            final CompatibilityResolution hostResolution,
-            final dev.turboism.exportsettings.RuntimeExportSettingsAuthority exportSettings,
-            final HostRuntimeIngress ingress,
-            final TurboismHomeLayout layout,
-            final KernelLogSink log,
-            final java.util.function.Consumer<dev.turboism.exportsettings.ExportSettingsVetoDiagnostic> vetoSurface,
-            final java.util.function.Supplier<List<? extends PluginAdmissionView>> loadedPlugins,
-            final dev.turboism.core.event.RuntimeEventBroker eventBroker,
-            final Locale effectiveLocale) {
+    public static dev.turboism.exportsettings.orchestration.ProtectedExportOrchestrator
+            createProtectedExportOrchestrator(
+                    final Optional<Path> protectedExportVerificationRecord,
+                    final Path normalizedHostArtifact,
+                    final ClassLoader verifiedHostClassLoader,
+                    final CompatibilityResolution hostResolution,
+                    final dev.turboism.exportsettings.dialog.RuntimeExportSettingsAuthority exportSettings,
+                    final HostRuntimeIngress ingress,
+                    final TurboismHomeLayout layout,
+                    final KernelLogSink log,
+                    final java.util.function.Consumer<dev.turboism.exportsettings.dialog.ExportSettingsVetoDiagnostic>
+                            vetoSurface,
+                    final java.util.function.Supplier<List<? extends PluginAdmissionView>> loadedPlugins,
+                    final dev.turboism.core.event.RuntimeEventBroker eventBroker,
+                    final Locale effectiveLocale) {
         if (protectedExportVerificationRecord.isEmpty()) {
             return null;
         }
@@ -86,8 +88,8 @@ public final class KernelProtectedExportFactory {
                             .create(record, normalizedHostArtifact, verifiedHostClassLoader);
             final java.util.function.Supplier<java.util.Optional<String>> orchestrationOwner =
                     () -> admittedOrchestrationOwner(loadedPlugins.get(), log);
-            final dev.turboism.exportsettings.ProtectedExportOrchestrator.EdtDispatcher edt =
-                    new dev.turboism.exportsettings.ProtectedExportOrchestrator.EdtDispatcher() {
+            final dev.turboism.exportsettings.orchestration.ProtectedExportOrchestrator.EdtDispatcher edt =
+                    new dev.turboism.exportsettings.orchestration.ProtectedExportOrchestrator.EdtDispatcher() {
                         @Override
                         public <T> T call(final java.util.concurrent.Callable<T> action) throws Exception {
                             return dev.turboism.ui.host.EdtDispatch.callExact(
@@ -109,18 +111,22 @@ public final class KernelProtectedExportFactory {
                     : new dev.turboism.adapter.cubism.editor.EditorMocExportAccess(editorModelResolver);
             final dev.turboism.core.event.PluginEventOwnerKey lifecycleOwner =
                     eventBroker == null ? null : eventBroker.pluginOwner("dev.turboism.runtime.protected-export");
-            final dev.turboism.exportsettings.ProtectedExportOrchestrator.DocumentLifecycleSubscription
+            final dev.turboism.exportsettings.orchestration.ProtectedExportOrchestrator.DocumentLifecycleSubscription
                     lifecycleSubscription = lifecycleOwner == null
                             ? listener -> () -> {}
                             : listener -> eventBroker.subscribe(
                                     lifecycleOwner,
                                     dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.class,
                                     ignored -> listener.run());
-            final dev.turboism.exportsettings.ProtectedExportOrchestrator orchestrator =
-                    new dev.turboism.exportsettings.ProtectedExportOrchestrator(
-                            new dev.turboism.exportsettings.VerifiedProtectedExportHostOperations(
-                                    resolver, mocExportAccess),
-                            new dev.turboism.exportsettings.ProtectedExportStaging(
+            dev.turboism.exportsettings.watermark.ProtectedExportFastPngDecoder.install(
+                    dev.turboism.adapter.cubism.optimization.modelopen.FastPngDecoder::tryDecodeToIntArgb);
+            final dev.turboism.exportsettings.orchestration.ProtectedExportOrchestrator orchestrator =
+                    new dev.turboism.exportsettings.orchestration.ProtectedExportOrchestrator(
+                            new dev.turboism.exportsettings.host.VerifiedProtectedExportHostOperations(
+                                    resolver,
+                                    mocExportAccess,
+                                    dev.turboism.exportsettings.dialog.SwingProtectedExportChooserPrompt.INSTANCE),
+                            new dev.turboism.exportsettings.orchestration.ProtectedExportStaging(
                                     ownedMocLoader::load,
                                     ownedMocLoader
                                                     instanceof
@@ -150,23 +156,26 @@ public final class KernelProtectedExportFactory {
                                 // A user-initiated chooser cancel explains itself; every other
                                 // non-published terminal report must surface visibly.
                                 if (!report.published()
-                                        && !dev.turboism.exportsettings.ProtectedExportOrchestrator.EXPORT_CANCELLED_KEY
+                                        && !dev.turboism.exportsettings.orchestration.ProtectedExportOrchestrator
+                                                .EXPORT_CANCELLED_KEY
                                                 .equals(report.failureKey())) {
-                                    vetoSurface.accept(new dev.turboism.exportsettings.ExportSettingsVetoDiagnostic(
-                                            report.failureKey() != null
-                                                    ? report.failureKey()
-                                                    : "protected-export.failed",
-                                            report.failureDetail()));
+                                    vetoSurface.accept(
+                                            new dev.turboism.exportsettings.dialog.ExportSettingsVetoDiagnostic(
+                                                    report.failureKey() != null
+                                                            ? report.failureKey()
+                                                            : "protected-export.failed",
+                                                    report.failureDetail()));
                                 }
                             },
                             10_000L,
                             600_000L,
                             () -> loadHardeningPolicy(layout, orchestrationOwner),
-                            dev.turboism.exportsettings.ProtectedExportWatermarkPromptDialog::prompt,
+                            dev.turboism.exportsettings.dialog.ProtectedExportWatermarkPromptDialog::prompt,
                             entry -> recordWatermarkLedger(layout, orchestrationOwner, entry, log),
                             effectiveLocale,
                             lifecycleSubscription);
-            orchestrator.refusalReporter(vetoSurface);
+            orchestrator.refusalReporter((key, detail) -> vetoSurface.accept(
+                    new dev.turboism.exportsettings.dialog.ExportSettingsVetoDiagnostic(key, detail)));
             orchestrator.exportLifecycleCoordinator(
                     ingress.adapterAccess().editorObjectLifecycle().exportLifecycle());
             return orchestrator;
@@ -180,27 +189,27 @@ public final class KernelProtectedExportFactory {
         }
     }
 
-    private static dev.turboism.exportsettings.ProtectedExportHardeningPolicy loadHardeningPolicy(
+    private static dev.turboism.exportsettings.watermark.ProtectedExportHardeningPolicy loadHardeningPolicy(
             final TurboismHomeLayout layout, final java.util.function.Supplier<Optional<String>> orchestrationOwner) {
         final Optional<String> owner = orchestrationOwner.get();
         if (owner.isEmpty()) {
-            return dev.turboism.exportsettings.ProtectedExportHardeningPolicy.DEFAULTS;
+            return dev.turboism.exportsettings.watermark.ProtectedExportHardeningPolicy.DEFAULTS;
         }
-        return dev.turboism.exportsettings.ProtectedExportHardeningPolicy.loadFromPluginConfig(
+        return dev.turboism.exportsettings.watermark.ProtectedExportHardeningPolicy.loadFromPluginConfig(
                 layout.home().resolve("config").resolve(owner.orElseThrow()));
     }
 
     private static void recordWatermarkLedger(
             final TurboismHomeLayout layout,
             final java.util.function.Supplier<Optional<String>> orchestrationOwner,
-            final dev.turboism.exportsettings.ProtectedExportWatermarkLedger.Entry entry,
+            final dev.turboism.exportsettings.watermark.ProtectedExportWatermarkLedger.Entry entry,
             final KernelLogSink log) {
         final Optional<String> owner = orchestrationOwner.get();
         if (owner.isEmpty()) {
             return;
         }
         try {
-            dev.turboism.exportsettings.ProtectedExportWatermarkLedger.append(
+            dev.turboism.exportsettings.watermark.ProtectedExportWatermarkLedger.append(
                     layout.plugin(owner.orElseThrow()).dataDir(), entry);
         } catch (IOException failure) {
             log.warn("protected-export", "Unable to persist watermark ledger entry: " + failure.getMessage());
@@ -212,8 +221,9 @@ public final class KernelProtectedExportFactory {
      * orchestrator owned by {@code KernelRuntime}.
      */
     public static final class HostState {
-        private volatile dev.turboism.exportsettings.RuntimeExportSettingsAuthority exportSettingsAuthority;
-        private volatile dev.turboism.exportsettings.ProtectedExportOrchestrator protectedExportOrchestrator;
+        private volatile dev.turboism.exportsettings.dialog.RuntimeExportSettingsAuthority exportSettingsAuthority;
+        private volatile dev.turboism.exportsettings.orchestration.ProtectedExportOrchestrator
+                protectedExportOrchestrator;
 
         /** Creates an unbound host export-settings state holder. */
         public HostState() {}
@@ -224,8 +234,8 @@ public final class KernelProtectedExportFactory {
          * @return bound export-settings authority
          * @throws IllegalStateException if the authority has not been bound yet
          */
-        public dev.turboism.exportsettings.RuntimeExportSettingsAuthority exportSettingsAuthority() {
-            final dev.turboism.exportsettings.RuntimeExportSettingsAuthority authority = exportSettingsAuthority;
+        public dev.turboism.exportsettings.dialog.RuntimeExportSettingsAuthority exportSettingsAuthority() {
+            final dev.turboism.exportsettings.dialog.RuntimeExportSettingsAuthority authority = exportSettingsAuthority;
             if (authority == null) {
                 throw new IllegalStateException("export settings authority is not bound");
             }
@@ -238,7 +248,7 @@ public final class KernelProtectedExportFactory {
          * @param authority export-settings authority
          */
         public void bindExportSettingsAuthority(
-                final dev.turboism.exportsettings.RuntimeExportSettingsAuthority authority) {
+                final dev.turboism.exportsettings.dialog.RuntimeExportSettingsAuthority authority) {
             synchronized (this) {
                 if (exportSettingsAuthority == null) {
                     exportSettingsAuthority = java.util.Objects.requireNonNull(authority, "authority");
@@ -252,7 +262,7 @@ public final class KernelProtectedExportFactory {
          * @param orchestrator protected-export orchestrator, or {@code null} when unavailable
          */
         public void bindProtectedExportOrchestrator(
-                final dev.turboism.exportsettings.ProtectedExportOrchestrator orchestrator) {
+                final dev.turboism.exportsettings.orchestration.ProtectedExportOrchestrator orchestrator) {
             if (orchestrator == null) {
                 return;
             }
@@ -265,7 +275,8 @@ public final class KernelProtectedExportFactory {
 
         /** Closes the protected-export orchestrator and export-settings authority if bound. */
         public void close() {
-            final dev.turboism.exportsettings.ProtectedExportOrchestrator orchestrator = protectedExportOrchestrator;
+            final dev.turboism.exportsettings.orchestration.ProtectedExportOrchestrator orchestrator =
+                    protectedExportOrchestrator;
             protectedExportOrchestrator = null;
             if (orchestrator != null) {
                 try {
@@ -274,7 +285,7 @@ public final class KernelProtectedExportFactory {
                     FatalErrors.rethrowIfFatal(ignored);
                 }
             }
-            final dev.turboism.exportsettings.RuntimeExportSettingsAuthority authority = exportSettingsAuthority;
+            final dev.turboism.exportsettings.dialog.RuntimeExportSettingsAuthority authority = exportSettingsAuthority;
             exportSettingsAuthority = null;
             if (authority != null) {
                 authority.close();
@@ -284,16 +295,16 @@ public final class KernelProtectedExportFactory {
 
     /**
      * Builds a {@link KernelPluginServicesFactory.ExportSettingsRegistrar} backed by an optional
-     * host-level {@link dev.turboism.exportsettings.RuntimeExportSettingsAuthority}.
+     * host-level {@link dev.turboism.exportsettings.dialog.RuntimeExportSettingsAuthority}.
      *
      * @param authoritySupplier supplier of the optional host-level export-settings authority
      * @return export-settings registrar for per-plugin service wiring
      */
     public static KernelPluginServicesFactory.ExportSettingsRegistrar exportSettingsRegistrar(
-            final java.util.function.Supplier<dev.turboism.exportsettings.RuntimeExportSettingsAuthority>
+            final java.util.function.Supplier<dev.turboism.exportsettings.dialog.RuntimeExportSettingsAuthority>
                     authoritySupplier) {
         return (descriptor, generation, localization, scope) -> {
-            final var registry = new dev.turboism.exportsettings.RuntimeExportSettingsContributionRegistry(
+            final var registry = new dev.turboism.exportsettings.dialog.RuntimeExportSettingsContributionRegistry(
                     descriptor.id(), generation);
             scope.register(registry);
             final var authority = authoritySupplier.get();

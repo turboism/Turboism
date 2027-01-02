@@ -741,15 +741,17 @@ public final class KernelRuntime implements AutoCloseable {
      * @return the export-settings authority bound to this runtime
      * @throws IllegalStateException if no authority was bound
      */
-    public dev.turboism.exportsettings.RuntimeExportSettingsAuthority exportSettingsAuthority() {
+    public dev.turboism.exportsettings.dialog.RuntimeExportSettingsAuthority exportSettingsAuthority() {
         return exportSettingsState.exportSettingsAuthority();
     }
 
-    void bindExportSettingsAuthority(final dev.turboism.exportsettings.RuntimeExportSettingsAuthority authority) {
+    void bindExportSettingsAuthority(
+            final dev.turboism.exportsettings.dialog.RuntimeExportSettingsAuthority authority) {
         exportSettingsState.bindExportSettingsAuthority(authority);
     }
 
-    void bindProtectedExportOrchestrator(final dev.turboism.exportsettings.ProtectedExportOrchestrator orchestrator) {
+    void bindProtectedExportOrchestrator(
+            final dev.turboism.exportsettings.orchestration.ProtectedExportOrchestrator orchestrator) {
         exportSettingsState.bindProtectedExportOrchestrator(orchestrator);
     }
 

@@ -329,7 +329,8 @@ public final class LocalPluginRuntime implements AutoCloseable {
         this.editorLifecycleEvents = java.util.Objects.requireNonNull(editorLifecycleEvents, "editorLifecycleEvents");
     }
 
-    void bindExportSettingsAuthority(final dev.turboism.exportsettings.RuntimeExportSettingsAuthority authority) {
+    void bindExportSettingsAuthority(
+            final dev.turboism.exportsettings.dialog.RuntimeExportSettingsAuthority authority) {
         resources.bindExportSettingsAuthority(authority);
     }
 

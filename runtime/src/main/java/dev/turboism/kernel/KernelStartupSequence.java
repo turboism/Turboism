@@ -407,9 +407,9 @@ final class KernelStartupSequence {
             startupTimer.completed("verification-records", message -> log.info("startup", message));
             final HostSession.State hostState;
             final dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService fileChooserHistory;
-            final dev.turboism.exportsettings.RuntimeExportSettingsAuthority exportSettings;
+            final dev.turboism.exportsettings.dialog.RuntimeExportSettingsAuthority exportSettings;
             final KernelRuntime runtime;
-            final dev.turboism.exportsettings.ProtectedExportOrchestrator protectedExport;
+            final dev.turboism.exportsettings.orchestration.ProtectedExportOrchestrator protectedExport;
             // Share one ArtifactJarSession across main host binding and protected-export
             // initialization so both phases reuse the open JarFile, parsed metadata, class bytes,
             // and attested-owner sets, then release everything deterministically before plugins load.
@@ -471,10 +471,12 @@ final class KernelStartupSequence {
                 // Host-level export-settings policy. It is created before plugin loading so every
                 // plugin's contribution registry is reachable from the native dialog, and identity is
                 // read from the same live host snapshots the rest of the runtime uses.
-                exportSettings = new dev.turboism.exportsettings.RuntimeExportSettingsAuthority(
-                        new dev.turboism.exportsettings.HostDocumentExportSettingsIdentitySource(
+                final dev.turboism.exportsettings.host.HostDocumentExportSettingsIdentitySource identitySource =
+                        new dev.turboism.exportsettings.host.HostDocumentExportSettingsIdentitySource(
                                 dev.turboism.adapter.host.HostSessionSnapshotSource.forSession(
-                                        ingress.adapterAccess().adapters().projectWorkspace())));
+                                        ingress.adapterAccess().adapters().projectWorkspace()));
+                exportSettings = new dev.turboism.exportsettings.dialog.RuntimeExportSettingsAuthority(() ->
+                        identitySource.activeModel(dev.turboism.exportsettings.dialog.ExportSettingsIdentity::new));
                 exportSettings.exportLifecycleCoordinator(
                         ingress.adapterAccess().editorObjectLifecycle().exportLifecycle());
                 exportSettings.hostGeneration(
@@ -484,8 +486,8 @@ final class KernelStartupSequence {
                 exportSettings.pluginSettingsBridge(plugins::hasPluginSettings, plugins::showPluginSettingsModal);
                 // The user-visible veto surface: every rejected/failed protected-export
                 // confirmation names its localized reason and remediation instead of dying silently.
-                final java.util.function.Consumer<dev.turboism.exportsettings.ExportSettingsVetoDiagnostic>
-                        vetoSurface = diagnostic -> dev.turboism.exportsettings.ExportSettingsVetoDialog.present(
+                final java.util.function.Consumer<dev.turboism.exportsettings.dialog.ExportSettingsVetoDiagnostic>
+                        vetoSurface = diagnostic -> dev.turboism.exportsettings.dialog.ExportSettingsVetoDialog.present(
                         diagnostic, effectiveLocale.get());
                 exportSettings.vetoReporter(vetoSurface);
                 final KernelReportWriter reportWriter = new KernelReportWriter(

@@ -7,10 +7,9 @@ import dev.turboism.sdk.cubism.hook.ParameterHooks;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.PluginLogger;
-import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.plugin.TurboismPlugin;
-import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /** Adapts legacy parameter hook overrides onto the unified Runtime event broker. */
@@ -27,6 +26,14 @@ public final class ParameterHookRegistry {
     @SuppressWarnings("deprecation") // Retains ParameterHooks base reference for override detection
     private static final java.util.Set<Class<?>> PARAMETER_HOOK_BASES =
             java.util.Set.of(ParameterHooks.class, TurboismPlugin.class);
+
+    private static final Map<String, Class<?>[]> PARAMETER_HOOK_SIGNATURES = Map.of(
+            "beforeSetParameterValue",
+            new Class<?>[] {dev.turboism.sdk.cubism.model.Parameter.class, float.class},
+            "afterSetParameterValue",
+            new Class<?>[] {dev.turboism.sdk.cubism.model.Parameter.class, float.class},
+            "onParameterValueChanged",
+            new Class<?>[] {dev.turboism.sdk.cubism.model.Parameter.class, float.class, float.class});
 
     private final ParameterLifecycleCoordinator coordinator;
     private final HookRegistrySupport<ParameterLifecycleCoordinator.PluginHooks> support;
@@ -101,59 +108,34 @@ public final class ParameterHookRegistry {
             final DisposableScope scope,
             final RuntimeEventBroker broker,
             final PluginEventOwnerKey owner) {
-        final List<? extends TurboismPlugin> instances =
-                List.copyOf(Objects.requireNonNull(entrypoints, "entrypoints"));
-        final PluginDescriptor plugin = Objects.requireNonNull(descriptor, "descriptor");
-        final PluginLogger sink = Objects.requireNonNull(logger, "logger");
-        final RuntimeEventBroker runtimeBroker = Objects.requireNonNull(broker, "broker");
-        final PluginEventOwnerKey eventOwner = Objects.requireNonNull(owner, "owner");
-        final List<Registration> installed = new ArrayList<>();
-        int entrypointOrdinal = 0;
-        for (TurboismPlugin entrypoint : instances) {
-            if (!(entrypoint instanceof ParameterHooks hooks)) {
-                entrypointOrdinal++;
-                continue;
-            }
-            if (HookEntrypointSupport.hasPermission(plugin, INTERCEPT_PERMISSION)) {
-                support.adapt(
-                        runtimeBroker,
-                        eventOwner,
-                        entrypointOrdinal,
+        support.registerBroker(
+                descriptor,
+                entrypoints,
+                logger,
+                scope,
+                broker,
+                owner,
+                ParameterHooks.class,
+                INTERCEPT_PERMISSION,
+                OBSERVE_PERMISSION,
+                (hooks, registrar) -> registrar.adapt(
                         0,
-                        entrypoint,
                         "beforeSetParameterValue",
                         ParameterValueEvent.Before.class,
-                        event -> event.setValue(hooks.beforeSetParameterValue(event.parameter(), event.value())),
-                        sink,
-                        installed);
-            }
-            if (HookEntrypointSupport.hasPermission(plugin, OBSERVE_PERMISSION)) {
-                support.adapt(
-                        runtimeBroker,
-                        eventOwner,
-                        entrypointOrdinal,
-                        1,
-                        entrypoint,
-                        "onParameterValueChanged",
-                        ParameterValueEvent.On.class,
-                        event -> hooks.onParameterValueChanged(event.parameter(), event.oldValue(), event.newValue()),
-                        sink,
-                        installed);
-                support.adapt(
-                        runtimeBroker,
-                        eventOwner,
-                        entrypointOrdinal,
-                        2,
-                        entrypoint,
-                        "afterSetParameterValue",
-                        ParameterValueEvent.After.class,
-                        event -> hooks.afterSetParameterValue(event.parameter(), event.finalValue()),
-                        sink,
-                        installed);
-            }
-            entrypointOrdinal++;
-        }
-        support.registerAdapters(eventOwner, installed, scope);
+                        event -> event.setValue(hooks.beforeSetParameterValue(event.parameter(), event.value()))),
+                (hooks, registrar) -> {
+                    registrar.adapt(
+                            1,
+                            "onParameterValueChanged",
+                            ParameterValueEvent.On.class,
+                            event -> hooks.onParameterValueChanged(
+                                    event.parameter(), event.oldValue(), event.newValue()));
+                    registrar.adapt(
+                            2,
+                            "afterSetParameterValue",
+                            ParameterValueEvent.After.class,
+                            event -> hooks.afterSetParameterValue(event.parameter(), event.finalValue()));
+                });
     }
 
     /**
@@ -175,18 +157,12 @@ public final class ParameterHookRegistry {
     }
 
     private static boolean overrides(final Object entrypoint, final String methodName) {
-        try {
-            final Class<?>[] parameterTypes =
-                    switch (methodName) {
-                        case "beforeSetParameterValue", "afterSetParameterValue" ->
-                            new Class<?>[] {dev.turboism.sdk.cubism.model.Parameter.class, float.class};
-                        case "onParameterValueChanged" ->
-                            new Class<?>[] {dev.turboism.sdk.cubism.model.Parameter.class, float.class, float.class};
-                        default -> throw new IllegalArgumentException("Unknown parameter hook method: " + methodName);
-                    };
-            return HookEntrypointSupport.overrides(entrypoint, methodName, parameterTypes, PARAMETER_HOOK_BASES);
-        } catch (NoSuchMethodException failure) {
-            throw new IllegalStateException("Parameter hook contract is unavailable: " + methodName, failure);
-        }
+        return HookEntrypointSupport.overrides(
+                entrypoint,
+                methodName,
+                PARAMETER_HOOK_SIGNATURES,
+                PARAMETER_HOOK_BASES,
+                "Unknown parameter hook method: ",
+                "Parameter hook contract is unavailable: ");
     }
 }
