@@ -9,7 +9,6 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.core.reflect.HostClassCache;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.id.DeformerId;
-import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AutoFace;
 import dev.turboism.sdk.cubism.model.AutoFaceDeformerRequest;
 import dev.turboism.sdk.cubism.model.AutoFaceModelStatus;
@@ -22,7 +21,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
-import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -71,7 +69,6 @@ public final class NativeAutoFaceBridge {
             AutoFace.MotionSliderAdjustmentRequest.MIN_INTENSITY, AutoFace.MotionSliderAdjustmentRequest.MAX_INTENSITY);
     private static final int DEFAULT_INTENSITY = 10;
     private static final int DEFAULT_NOSE_Y_INTENSITY = 0;
-    private static final float[] REQUIRED_MOTION_KEYS = {-30.0f, 0.0f, 30.0f};
 
     private static final Map<Object, MotionSliderSession> ACTIVE_SESSIONS =
             Collections.synchronizedMap(new WeakHashMap<>());
@@ -268,11 +265,13 @@ public final class NativeAutoFaceBridge {
                     NativeExtensionBridgeSupport.resolveParameter(resolver, model, request.xParameterId());
             final Object yParam =
                     NativeExtensionBridgeSupport.resolveParameter(resolver, model, request.yParameterId());
-            final Object xParamGuid = resolveParameterGuid(resolver, xParam, request.xParameterId());
-            final Object yParamGuid = resolveParameterGuid(resolver, yParam, request.yParameterId());
+            final Object xParamGuid = NativeExtensionBridgeSupport.resolveParameterGuidFromParameter(
+                    resolver, xParam, request.xParameterId());
+            final Object yParamGuid = NativeExtensionBridgeSupport.resolveParameterGuidFromParameter(
+                    resolver, yParam, request.yParameterId());
 
             final Map<Object, Object> nativeDeformerGuids = new LinkedHashMap<>();
-            final List<WarpDeformerTarget> assignedTargets = new ArrayList<>();
+            final List<NativeExtensionBridgeSupport.AutoFaceWarpTarget> assignedTargets = new ArrayList<>();
             final List<Object> assignedWarpSources = new ArrayList<>();
             final Class<?> motionSlotClass = loadVerifiedClass(resolver, ALIAS_MOTION_SLOT_CLASS);
             final Object slotArray = Array.newInstance(
@@ -286,8 +285,9 @@ public final class NativeAutoFaceBridge {
                             "Eyeball slots are supported for deformer creation only, not facial motion generation: "
                                     + slot);
                 }
-                final Object nativeSlot = resolveNativeMotionSlot(resolver, slot);
-                final WarpDeformerTarget target = resolveWarpDeformerTarget(resolver, model, entry.getValue());
+                final Object nativeSlot = NativeExtensionBridgeSupport.resolveAutoFaceMotionSlot(resolver, slot);
+                final NativeExtensionBridgeSupport.AutoFaceWarpTarget target =
+                        NativeExtensionBridgeSupport.resolveAutoFaceWarpTarget(resolver, model, entry.getValue());
                 nativeDeformerGuids.put(nativeSlot, target.guid());
                 assignedTargets.add(target);
                 assignedWarpSources.add(target.source());
@@ -320,7 +320,7 @@ public final class NativeAutoFaceBridge {
                             .subject(subjectId)
                             .refusalLabel(MOTION_REFUSAL_LABEL)
                             .admit((edit, transactionLabel) -> {
-                                prepareMotionKeyframes(
+                                NativeExtensionBridgeSupport.prepareAutoFaceMotionKeyframes(
                                         resolver,
                                         modelSource,
                                         model,
@@ -334,12 +334,12 @@ public final class NativeAutoFaceBridge {
                                 NativeExtensionBridgeSupport.withHandles(
                                         resolver,
                                         h -> h.autoFaceMotionGeneratorApply().invoke(generator, slotArray, edit));
-                                retargetEarEvaluatorsToFace(resolver, generator);
+                                NativeExtensionBridgeSupport.retargetAutoFaceEarEvaluatorsToFace(resolver, generator);
                                 registerSessionUndoInvalidation(resolver, edit, model, newSession);
                                 NativeExtensionBridgeSupport.refreshModel(resolver, modelSource);
                             })
                             .mutate(() -> {})
-                            .verifyApplied(() -> verifyMotionGenerated(
+                            .verifyApplied(() -> NativeExtensionBridgeSupport.verifyAutoFaceMotionGenerated(
                                     resolver, assignedWarpSources, request.xParameterId(), request.yParameterId()))
                             .refresh(PhysicsAuthoringRuntime.PHYSICS_REFRESH_REQUIREMENTS)
                             .afterCommit(() -> {
@@ -812,299 +812,6 @@ public final class NativeAutoFaceBridge {
         }
         return false;
     }
-
-    private static boolean verifyMotionGenerated(
-            final VerifiedMemberResolver resolver,
-            final List<Object> assignedWarpSources,
-            final ParameterId xParameterId,
-            final ParameterId yParameterId) {
-        if (assignedWarpSources.isEmpty()) {
-            return false;
-        }
-        for (final Object warpSource : assignedWarpSources) {
-            final Object grid = NativeExtensionBridgeSupport.withHandles(
-                    resolver, h -> h.parameterControllableKeyformGrid().invoke(warpSource));
-            if (grid == null) {
-                return false;
-            }
-            final Object rawBindings = NativeExtensionBridgeSupport.withHandles(
-                    resolver, h -> h.keyformGridBindings().invoke(grid));
-            if (!(rawBindings instanceof List<?> bindings) || bindings.isEmpty()) {
-                return false;
-            }
-            boolean hasX = false;
-            boolean hasY = false;
-            for (final Object binding : bindings) {
-                if (binding == null) continue;
-                final String boundId = NativeExtensionBridgeSupport.idValue(
-                        resolver,
-                        NativeExtensionBridgeSupport.withHandles(
-                                resolver, h -> h.keyformBindingParameterId().invoke(binding)));
-                if (xParameterId.value().equals(boundId) && hasNonEmptyKeys(resolver, binding)) {
-                    hasX = true;
-                }
-                if (yParameterId.value().equals(boundId) && hasNonEmptyKeys(resolver, binding)) {
-                    hasY = true;
-                }
-            }
-            if (!hasX || !hasY) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private static void prepareMotionKeyframes(
-            final VerifiedMemberResolver resolver,
-            final Object modelSource,
-            final Object model,
-            final Object edit,
-            final String transactionLabel,
-            final List<WarpDeformerTarget> assignedTargets,
-            final ParameterId xParameterId,
-            final Object xParamGuid,
-            final ParameterId yParameterId,
-            final Object yParamGuid) {
-        final Set<Object> seenSources = Collections.newSetFromMap(new IdentityHashMap<>());
-        final List<PlannedKeyframePrebind> plans = new ArrayList<>();
-        for (final WarpDeformerTarget target : assignedTargets) {
-            if (!seenSources.add(target.source())) {
-                continue;
-            }
-            final Object grid = NativeExtensionBridgeSupport.withHandles(
-                    resolver, h -> h.parameterControllableKeyformGrid().invoke(target.source()));
-            if (grid == null) {
-                throw new IllegalStateException("Editor deformer keyform grid is unavailable for: "
-                        + target.deformerId().value());
-            }
-            final Object rawBindings = NativeExtensionBridgeSupport.withHandles(
-                    resolver, h -> h.keyformGridBindings().invoke(grid));
-            final List<?> bindings = rawBindings instanceof List<?> list ? list : List.of();
-            Object xBinding = null;
-            Object yBinding = null;
-            for (final Object binding : bindings) {
-                if (binding == null) {
-                    continue;
-                }
-                final String boundId = NativeExtensionBridgeSupport.idValue(
-                        resolver,
-                        NativeExtensionBridgeSupport.withHandles(
-                                resolver, h -> h.keyformBindingParameterId().invoke(binding)));
-                final boolean matchesX = xParameterId.value().equals(boundId);
-                final boolean matchesY = yParameterId.value().equals(boundId);
-                if (!matchesX && !matchesY) {
-                    throw new IllegalStateException("Warp deformer '"
-                            + target.deformerId().value()
-                            + "' is bound to parameter '"
-                            + boundId
-                            + "', which conflicts with Auto Facial Motion parameters ("
-                            + xParameterId.value()
-                            + ", "
-                            + yParameterId.value()
-                            + ").");
-                }
-                if (matchesX) {
-                    xBinding = binding;
-                }
-                if (matchesY) {
-                    yBinding = binding;
-                }
-            }
-            final boolean xNeedsBind = xBinding == null || !hasRequiredMotionKeys(resolver, xBinding);
-            final boolean yNeedsBind = yBinding == null || !hasRequiredMotionKeys(resolver, yBinding);
-            if (xNeedsBind || yNeedsBind) {
-                plans.add(new PlannedKeyframePrebind(
-                        target, grid, xBinding != null, xNeedsBind, yBinding != null, yNeedsBind));
-            }
-        }
-        if (plans.isEmpty()) {
-            return;
-        }
-        final Object parameterSet = NativeExtensionBridgeSupport.withHandles(
-                resolver, h -> h.modelParameterSet().invoke(model));
-        for (final PlannedKeyframePrebind plan : plans) {
-            NativeExtensionBridgeSupport.withHandles(resolver, h -> {
-                final Object handler = h.parameterControllableSourceHandler()
-                        .invoke(plan.target().source());
-                if (handler == null) {
-                    throw new IllegalStateException("Editor deformer handler is unavailable for: "
-                            + plan.target().deformerId().value());
-                }
-                final Object allEditUndo =
-                        h.parameterControllableHandlerCreateUndoForAllEdit().invoke(handler, transactionLabel);
-                EditorAuthoringWrite.requireUndoAccepted(
-                        h.undoAdd().invoke(edit, allEditUndo, Boolean.TRUE), transactionLabel);
-                if (plan.xNeedsBind()) {
-                    if (plan.xAlreadyBound()) {
-                        if (parameterSet == null) {
-                            throw new IllegalStateException("Editor model parameter set is unavailable.");
-                        }
-                        h.keyformGridRemoveAllKey().invoke(plan.grid(), parameterSet, xParamGuid);
-                    }
-                    for (final float key : REQUIRED_MOTION_KEYS) {
-                        h.keyformGridAddKey().invoke(plan.grid(), Float.valueOf(key), xParamGuid);
-                    }
-                }
-                if (plan.yNeedsBind() && !xParameterId.equals(yParameterId)) {
-                    if (plan.yAlreadyBound()) {
-                        if (parameterSet == null) {
-                            throw new IllegalStateException("Editor model parameter set is unavailable.");
-                        }
-                        h.keyformGridRemoveAllKey().invoke(plan.grid(), parameterSet, yParamGuid);
-                    }
-                    for (final float key : REQUIRED_MOTION_KEYS) {
-                        h.keyformGridAddKey().invoke(plan.grid(), Float.valueOf(key), yParamGuid);
-                    }
-                }
-                return null;
-            });
-        }
-        NativeExtensionBridgeSupport.refreshModel(resolver, modelSource);
-    }
-
-    private static void retargetEarEvaluatorsToFace(final VerifiedMemberResolver resolver, final Object generator) {
-        final Object rawEvaluators = NativeExtensionBridgeSupport.withHandles(
-                resolver, h -> h.autoFaceMotionGeneratorEvaluatorsField().read(generator));
-        if (!(rawEvaluators instanceof List<?> evaluators) || evaluators.isEmpty()) {
-            return;
-        }
-        final Object leftEarSlot = resolveNativeMotionSlot(resolver, AutoFacePartSlot.LEFT_EAR);
-        final Object rightEarSlot = resolveNativeMotionSlot(resolver, AutoFacePartSlot.RIGHT_EAR);
-        final Object faceSlot = resolveNativeMotionSlot(resolver, AutoFacePartSlot.FACE);
-        NativeExtensionBridgeSupport.withHandles(resolver, h -> {
-            for (final Object evaluator : evaluators) {
-                if (evaluator == null) {
-                    continue;
-                }
-                final Object targetSlot = h.autoFaceMotionEvaluatorTargetSlot().invoke(evaluator);
-                if (Objects.equals(targetSlot, leftEarSlot) || Objects.equals(targetSlot, rightEarSlot)) {
-                    h.autoFaceMotionEvaluatorRetargetSlot().invoke(evaluator, faceSlot);
-                }
-            }
-            return null;
-        });
-    }
-
-    private static Object resolveNativeMotionSlot(final VerifiedMemberResolver resolver, final AutoFacePartSlot slot) {
-        final Object nativeSlot = NativeExtensionBridgeSupport.withHandles(
-                resolver, h -> h.autoFaceMotionSlotValueOf().invokeStatic(slot.name()));
-        if (nativeSlot == null
-                || !NativeExtensionBridgeSupport.withHandles(
-                        resolver, h -> h.autoFaceMotionSlotClass().isInstance(nativeSlot))) {
-            throw new IllegalStateException("Native AutoFace motion slot is unavailable: " + slot);
-        }
-        return nativeSlot;
-    }
-
-    private static Object resolveParameterGuid(
-            final VerifiedMemberResolver resolver, final Object parameter, final ParameterId parameterId) {
-        final Object source = NativeExtensionBridgeSupport.withHandles(
-                resolver, h -> h.parameterSource().invoke(parameter));
-        final Object guid = source == null
-                ? null
-                : NativeExtensionBridgeSupport.withHandles(
-                        resolver, h -> h.parameterSourceGuid().invoke(source));
-        if (guid == null) {
-            throw new IllegalStateException("Editor parameter GUID is unavailable for: " + parameterId.value());
-        }
-        return guid;
-    }
-
-    private static boolean hasRequiredMotionKeys(final VerifiedMemberResolver resolver, final Object binding) {
-        final Object rawKeys = NativeExtensionBridgeSupport.withHandles(
-                resolver, h -> h.keyformBindingKeys().invoke(binding));
-        if (rawKeys instanceof List<?> list) {
-            if (list.size() != REQUIRED_MOTION_KEYS.length) {
-                return false;
-            }
-            for (int i = 0; i < REQUIRED_MOTION_KEYS.length; i++) {
-                if (!(list.get(i) instanceof Number number) || number.floatValue() != REQUIRED_MOTION_KEYS[i]) {
-                    return false;
-                }
-            }
-            return true;
-        }
-        if (rawKeys instanceof float[] floats) {
-            if (floats.length != REQUIRED_MOTION_KEYS.length) {
-                return false;
-            }
-            for (int i = 0; i < REQUIRED_MOTION_KEYS.length; i++) {
-                if (floats[i] != REQUIRED_MOTION_KEYS[i]) {
-                    return false;
-                }
-            }
-            return true;
-        }
-        if (rawKeys instanceof double[] doubles) {
-            if (doubles.length != REQUIRED_MOTION_KEYS.length) {
-                return false;
-            }
-            for (int i = 0; i < REQUIRED_MOTION_KEYS.length; i++) {
-                if ((float) doubles[i] != REQUIRED_MOTION_KEYS[i]) {
-                    return false;
-                }
-            }
-            return true;
-        }
-        if (rawKeys instanceof Object[] objects) {
-            if (objects.length != REQUIRED_MOTION_KEYS.length) {
-                return false;
-            }
-            for (int i = 0; i < REQUIRED_MOTION_KEYS.length; i++) {
-                if (!(objects[i] instanceof Number number) || number.floatValue() != REQUIRED_MOTION_KEYS[i]) {
-                    return false;
-                }
-            }
-            return true;
-        }
-        return false;
-    }
-
-    private static boolean hasNonEmptyKeys(final VerifiedMemberResolver resolver, final Object binding) {
-        final Object rawKeys = NativeExtensionBridgeSupport.withHandles(
-                resolver, h -> h.keyformBindingKeys().invoke(binding));
-        if (rawKeys instanceof List<?> list) {
-            return !list.isEmpty();
-        }
-        if (rawKeys instanceof float[] floats) {
-            return floats.length > 0;
-        }
-        if (rawKeys instanceof double[] doubles) {
-            return doubles.length > 0;
-        }
-        if (rawKeys instanceof Object[] objects) {
-            return objects.length > 0;
-        }
-        return false;
-    }
-
-    private static WarpDeformerTarget resolveWarpDeformerTarget(
-            final VerifiedMemberResolver resolver, final Object model, final DeformerId deformerId) {
-        final NativeExtensionBridgeSupport.WarpDeformerMatch warp = NativeExtensionBridgeSupport.resolveWarpDeformer(
-                resolver,
-                model,
-                deformerId,
-                null,
-                "Auto Facial Motion requires a warp deformer, but '"
-                        + deformerId.value()
-                        + "' is not a warp deformer.");
-        final Object guid = NativeExtensionBridgeSupport.withHandles(
-                resolver, h -> h.deformerSourceGuid().invoke(warp.source()));
-        if (guid == null) {
-            throw new IllegalStateException("Editor deformer GUID is unavailable for: " + deformerId.value());
-        }
-        return new WarpDeformerTarget(deformerId, warp.source(), guid);
-    }
-
-    private record WarpDeformerTarget(DeformerId deformerId, Object source, Object guid) {}
-
-    private record PlannedKeyframePrebind(
-            WarpDeformerTarget target,
-            Object grid,
-            boolean xAlreadyBound,
-            boolean xNeedsBind,
-            boolean yAlreadyBound,
-            boolean yNeedsBind) {}
 
     private record PlannedSliderAdjustment(Object sliderObj, Object sliderControl, Object affectedSlots, int value) {}
 
