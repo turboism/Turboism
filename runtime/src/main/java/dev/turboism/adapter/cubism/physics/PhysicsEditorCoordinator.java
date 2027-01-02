@@ -325,7 +325,7 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
         Objects.requireNonNull(tableId, "tableId");
         Objects.requireNonNull(listener, "listener");
         final String operationId = owner != null ? TABLE_LIFECYCLE_OPERATION_ID : null;
-        final PhysicsSurfaceSubscriptions.TableSubscription subscription;
+        final PhysicsSurfaceSubscriptions.SubscriptionHandle<HostTableEvent> subscription;
         final List<PhysicsNativeTableSurface> existing;
         synchronized (lock) {
             if (closed) {
@@ -378,7 +378,7 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
         Objects.requireNonNull(surfaceId, "surfaceId");
         Objects.requireNonNull(listener, "listener");
         final String operationId = owner != null ? PANEL_LIFECYCLE_OPERATION_ID : null;
-        final PhysicsSurfaceSubscriptions.PanelSubscription subscription;
+        final PhysicsSurfaceSubscriptions.SubscriptionHandle<HostPanelSurfaceEvent> subscription;
         final List<NativePhysicsParameterPanelSurface> existing;
         synchronized (lock) {
             if (closed) {
@@ -908,12 +908,6 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
 
     private record LivePanelSurface(
             NativePhysicsParameterPanelSurface surface, Object retentionKey, AtomicBoolean closed) {}
-
-    record RowSubscription(
-            PluginEventOwnerKey owner,
-            String operationId,
-            Consumer<List<HostTableRow>> listener,
-            Registration registration) {}
 
     private boolean looksLikePhysicsTable(final JTable table) {
         final TableModel model = table.getModel();

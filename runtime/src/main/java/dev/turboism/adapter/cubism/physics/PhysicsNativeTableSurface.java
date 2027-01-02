@@ -52,7 +52,8 @@ final class PhysicsNativeTableSurface extends MouseAdapter
     private final PhysicsEditorHostProfile profile;
     private final TableCellRenderer originalRenderer;
     private final Map<Integer, ColumnHeaderControl> headerControls = new HashMap<>();
-    private final List<PhysicsEditorCoordinator.RowSubscription> rowSubscriptions = new ArrayList<>();
+    private final List<PhysicsSurfaceSubscriptions.SubscriptionHandle<List<HostTableRow>>> rowSubscriptions =
+            new ArrayList<>();
     private final HierarchyListener disposalListener = this::handleHierarchyChanged;
     // Cubism CSimpleTableModel.setValueAt omits TableModelEvent, so observe native table mouse events too.
     private final MouseAdapter tableInputListener = new MouseAdapter() {
@@ -186,17 +187,18 @@ final class PhysicsNativeTableSurface extends MouseAdapter
             final PluginEventOwnerKey owner, final Consumer<List<HostTableRow>> listener) {
         Objects.requireNonNull(listener, "listener");
         final String operationId = owner != null ? PhysicsEditorCoordinator.TABLE_ROWS_OPERATION_ID : null;
-        final PhysicsEditorCoordinator.RowSubscription subscription;
+        final PhysicsSurfaceSubscriptions.SubscriptionHandle<List<HostTableRow>> subscription;
         synchronized (coordinator.lock) {
             if (closed || coordinator.closed) return () -> {};
-            subscription = bindRowSubscriptionLocked(owner, operationId, listener);
+            subscription = new PhysicsSurfaceSubscriptions.SubscriptionHandle<>(
+                    owner, operationId, tableId(), listener, bindRowRegistrationLocked(owner, operationId, listener));
             rowSubscriptions.add(subscription);
         }
         PhysicsEditorCoordinator.runOnEdt(this::ensureRowListening);
         return () -> {
             final Registration toClose;
             synchronized (coordinator.lock) {
-                toClose = rowSubscriptions.remove(subscription) ? subscription.registration() : null;
+                toClose = rowSubscriptions.remove(subscription) ? subscription.detach() : null;
             }
             if (toClose != null) {
                 toClose.close();
@@ -204,61 +206,50 @@ final class PhysicsNativeTableSurface extends MouseAdapter
         };
     }
 
-    private PhysicsEditorCoordinator.RowSubscription bindRowSubscriptionLocked(
+    private Registration bindRowRegistrationLocked(
             final PluginEventOwnerKey owner, final String operationId, final Consumer<List<HostTableRow>> listener) {
         final Consumer<PhysicsEditorCoordinator.TableRowChangeEvent> callback = event -> {
             if (event.surface() == PhysicsNativeTableSurface.this) {
                 listener.accept(event.rows());
             }
         };
-        final Registration registration;
         if (owner == null) {
-            registration = coordinator.eventBroker.subscribeInternal(
+            return coordinator.eventBroker.subscribeInternal(
                     coordinator.internalOwner,
                     PhysicsEditorCoordinator.TableRowChangeEvent.class,
                     EventPriority.NORMAL,
                     callback);
-        } else if (coordinator.eventBroker.isSynchronousOnly()) {
-            Registration bound;
+        }
+        if (coordinator.eventBroker.isSynchronousOnly()) {
             try {
-                bound = coordinator.eventBroker.subscribeInternal(
+                return coordinator.eventBroker.subscribeInternal(
                         owner,
                         PhysicsEditorCoordinator.TableRowChangeEvent.class,
                         EventPriority.NORMAL,
                         operationId,
                         callback);
             } catch (IllegalStateException unknownOnFallback) {
-                bound = coordinator.eventBroker.subscribeInternal(
+                return coordinator.eventBroker.subscribeInternal(
                         coordinator.eventBroker.pluginOwner(owner.pluginId()),
                         PhysicsEditorCoordinator.TableRowChangeEvent.class,
                         EventPriority.NORMAL,
                         operationId,
                         callback);
             }
-            registration = bound;
-        } else {
-            registration = coordinator.eventBroker.subscribeInternal(
-                    owner,
-                    PhysicsEditorCoordinator.TableRowChangeEvent.class,
-                    EventPriority.NORMAL,
-                    operationId,
-                    callback);
         }
-        return new PhysicsEditorCoordinator.RowSubscription(owner, operationId, listener, registration);
+        return coordinator.eventBroker.subscribeInternal(
+                owner, PhysicsEditorCoordinator.TableRowChangeEvent.class, EventPriority.NORMAL, operationId, callback);
     }
 
     void migrateRowListenersLocked(final List<Registration> previousRegistrations) {
-        final List<PhysicsEditorCoordinator.RowSubscription> existing = List.copyOf(rowSubscriptions);
-        rowSubscriptions.clear();
-        for (PhysicsEditorCoordinator.RowSubscription subscription : existing) {
-            previousRegistrations.add(subscription.registration());
-            rowSubscriptions.add(bindRowSubscriptionLocked(
-                    subscription.owner(), subscription.operationId(), subscription.listener()));
+        for (final PhysicsSurfaceSubscriptions.SubscriptionHandle<List<HostTableRow>> subscription : rowSubscriptions) {
+            previousRegistrations.add(subscription.rebind(bindRowRegistrationLocked(
+                    subscription.owner(), subscription.operationId(), subscription.listener())));
         }
     }
 
     void drainRowRegistrationsLocked(final List<Registration> target) {
-        for (PhysicsEditorCoordinator.RowSubscription subscription : rowSubscriptions) {
+        for (final PhysicsSurfaceSubscriptions.SubscriptionHandle<List<HostTableRow>> subscription : rowSubscriptions) {
             target.add(subscription.registration());
         }
         rowSubscriptions.clear();
