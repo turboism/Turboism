@@ -41,6 +41,11 @@
     "count": 1,
     "rationale": "shared runtime timer infrastructure scheduling wrapper"
   }, {
+    "file": "runtime/src/main/java/dev/turboism/delivery/http/HttpCancelableExchange.java",
+    "rule": "no-self-rescheduling-timer",
+    "count": 1,
+    "rationale": "single-shot HTTP request deadline timer for cancelable delivery exchanges"
+  }, {
     "file": "runtime/src/main/java/dev/turboism/exportsettings/RuntimeExportSettingsContributionRegistry.java",
     "rule": "no-sleep-polling-loop",
     "count": 1,
@@ -56,11 +61,6 @@
     "count": 1,
     "rationale": "user-enabled performance probe frame-rate sampling"
   }, {
-    "file": "runtime/src/main/java/dev/turboism/pluginmanagement/RuntimePluginAutoUpdater.java",
-    "rule": "no-self-rescheduling-timer",
-    "count": 1,
-    "rationale": "periodic background plugin update check schedule"
-  }, {
     "file": "runtime/src/main/java/dev/turboism/task/FixedDelayTaskHandle.java",
     "rule": "no-self-rescheduling-timer",
     "count": 1,
@@ -70,16 +70,6 @@
     "rule": "no-self-rescheduling-timer",
     "count": 4,
     "rationale": "single-shot request/session deadline timeouts and bounded retry backoff timer for update downloads"
-  }, {
-    "file": "runtime/src/main/java/dev/turboism/update/HttpUpdateTransport.java",
-    "rule": "no-self-rescheduling-timer",
-    "count": 1,
-    "rationale": "single-shot HTTP request deadline timer for update transport"
-  }, {
-    "file": "runtime/src/main/java/dev/turboism/update/RuntimeUpdateService.java",
-    "rule": "no-self-rescheduling-timer",
-    "count": 1,
-    "rationale": "periodic background framework update check schedule"
   }, {
     "file": "sdk/src/main/java/dev/turboism/sdk/cubism/CubismPlugin.java",
     "rule": "core-no-class-suppress-warnings",

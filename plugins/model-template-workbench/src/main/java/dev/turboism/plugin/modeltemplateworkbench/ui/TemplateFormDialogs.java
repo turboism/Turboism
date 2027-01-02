@@ -39,6 +39,16 @@ public final class TemplateFormDialogs {
 
     private TemplateFormDialogs() {}
 
+    /** User decision returned by {@link #confirmStaleApply(Window, Function)}. */
+    public enum StaleApplyDecision {
+        /** Re-run dry-run preview before applying. */
+        REPREVIEW,
+        /** Proceed with applying the current stale snapshot anyway. */
+        APPLY_ANYWAY,
+        /** Cancel the apply operation. */
+        CANCEL
+    }
+
     /**
      * Metadata entered by the user when creating or importing a local model template.
      *
@@ -201,6 +211,94 @@ public final class TemplateFormDialogs {
         final String message = MessageFormat.format(text.apply("dialog.overwrite.message"), templateName);
         return showConfirmation(
                 owner, text.apply("dialog.overwrite.title"), message, text.apply("button.overwrite"), text);
+    }
+
+    /**
+     * Displays a confirmation dialog before discarding unapplied manual ArtMesh mapping edits.
+     *
+     * @param owner parent window
+     * @param text localization function
+     * @return {@code true} if the user confirmed discarding manual edits
+     */
+    public static boolean confirmDiscardManualEdits(final Window owner, final Function<String, String> text) {
+        return showConfirmation(
+                owner,
+                text.apply("dialog.discardEdits.title"),
+                text.apply("dialog.discardEdits.message"),
+                text.apply("dialog.discardEdits.confirm"),
+                text);
+    }
+
+    /**
+     * Displays a three-way confirmation dialog when applying a template whose dry-run preview is
+     * marked stale.
+     *
+     * @param owner parent window
+     * @param text localization function
+     * @return chosen decision, or {@link StaleApplyDecision#CANCEL} when canceled or headless
+     */
+    public static StaleApplyDecision confirmStaleApply(final Window owner, final Function<String, String> text) {
+        if (GraphicsEnvironment.isHeadless()) {
+            return StaleApplyDecision.CANCEL;
+        }
+        final JDialog dialog = TurboismWindowFactory.dialog(owner, text.apply("dialog.staleApply.title"), true);
+        if (dialog == null) {
+            return StaleApplyDecision.CANCEL;
+        }
+        dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+
+        final JTextArea area = new JTextArea(text.apply("dialog.staleApply.message"));
+        area.setEditable(false);
+        area.setFocusable(false);
+        area.setLineWrap(true);
+        area.setWrapStyleWord(true);
+        final TurboismThemeTokens.BannerColors warn = TurboismThemeTokens.warningBanner();
+        area.setBackground(warn.background());
+        area.setForeground(warn.foreground());
+        area.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(warn.border()), BorderFactory.createEmptyBorder(10, 12, 10, 12)));
+        area.setPreferredSize(new Dimension(440, 84));
+
+        final AtomicReference<StaleApplyDecision> decision = new AtomicReference<>(StaleApplyDecision.CANCEL);
+
+        final JButton cancelBtn = new JButton(text.apply("button.cancel"));
+        cancelBtn.addActionListener(e -> {
+            decision.set(StaleApplyDecision.CANCEL);
+            dialog.dispose();
+        });
+
+        final JButton applyAnywayBtn = new JButton(text.apply("dialog.staleApply.applyAnyway"));
+        applyAnywayBtn.addActionListener(e -> {
+            decision.set(StaleApplyDecision.APPLY_ANYWAY);
+            dialog.dispose();
+        });
+
+        final JButton repreviewBtn = new JButton(text.apply("dialog.staleApply.repreview"));
+        repreviewBtn.addActionListener(e -> {
+            decision.set(StaleApplyDecision.REPREVIEW);
+            dialog.dispose();
+        });
+
+        final JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        buttons.setOpaque(false);
+        buttons.add(cancelBtn);
+        buttons.add(applyAnywayBtn);
+        buttons.add(repreviewBtn);
+
+        final JPanel root = new JPanel(new BorderLayout(0, 12));
+        root.setBackground(TurboismThemeTokens.surfaceBackground());
+        root.setBorder(BorderFactory.createEmptyBorder(14, 16, 12, 16));
+        root.add(area, BorderLayout.CENTER);
+        root.add(buttons, BorderLayout.SOUTH);
+
+        dialog.setContentPane(root);
+        dialog.getRootPane().setDefaultButton(repreviewBtn);
+        SwingDialogShortcuts.installEscapeToDispose(dialog, ESCAPE_KEY, dialog::dispose);
+        dialog.pack();
+        dialog.setResizable(false);
+        dialog.setLocationRelativeTo(owner);
+        dialog.setVisible(true);
+        return decision.get();
     }
 
     /**

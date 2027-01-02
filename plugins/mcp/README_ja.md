@@ -117,6 +117,16 @@ claude mcp add --transport http turboism \
 url = "http://127.0.0.1:43123/mcp"
 ```
 
+**Mistral Vibe CLI**
+
+1. MCP 接続ウィンドウを開き、**Mistral Vibe** を選択します。
+2. ツールスコープを選択し、TOML スニペットをコピーします。
+3. スニペットを `~/.vibe/config.toml` に追加し、既存の `turboism` サーバーエントリがあれば置き換えます。
+4. `PATH` に JDK が含まれる環境で Vibe を再起動します。
+
+stdio ブリッジはトークンをローカルで読み取るため、スニペットに認証情報は含まれません。
+Turboism ACP プラグインは Vibe の起動時にブリッジを自動的に接続します。
+
 ### オフラインヘルプとカタログ探索
 
 プラグイン起動時、状態ディレクトリの `TurboismMcpBridge.java` と同じ場所に `help-catalog.json` がアトミックに公開されます。外部エージェントは Cubism を起動せずネットワーク接続なしで、ドメイン・操作スキーマ・同梱ガイドをオフライン参照できます。
@@ -275,10 +285,10 @@ java -cp <mcp-plugin.jar> dev.turboism.plugin.mcp.support.McpCallCli turboism.do
 | `turboism.motion_sync.apply` | MotionSync 設定を置換するか、承認済み音声グラントからダイアログなしで WAV MotionSync ベイクを実行します。 |
 | `turboism.rotate_3d.read` | Cubism 5.1.00–5.3.05 全般でネイティブ 3D 回転表現適用（`CRotate3DExtension`）バインディングを最新 CAS 状態トークン付きで読み取ります。 |
 | `turboism.rotate_3d.apply` | `expectedState` CAS 検証と独立ネイティブ Undo でデフォーマ・ArtMesh・ArtPath の 3D 回転バインディングを適用または削除します（`5.1.00–5.3.05`）。 |
-| `turboism.parameter_controller.read` | Cubism 5.2.00–5.3.05 のアクティブモデルトラック上のアニメーションパラメーターコントローラーを読み取り、任意で `.paramctrl3.json` をエクスポートします。 |
-| `turboism.parameter_controller.apply` | `expectedState` CAS 検証と独立ネイティブ Undo でパラメーターコントローラーの作成・更新・削除または `.paramctrl3.json` インポートを行います（`5.2.00–5.3.05`）。 |
-| `turboism.auto_face.status` | Cubism 5.0.00–5.3.05 全般でネットワークダウンロードなしにローカルの顔の動き自動生成 ONNX モデルの準備状態を確認し、最新 CAS 状態トークンを返します。 |
-| `turboism.auto_face.apply` | ローカル ONNX モデルを検証した上で、独立ネイティブ Undo 内で顔デフォーマまたは XY/4 隅の顔モーションキーフォームをヘッドレス生成します（`5.0.00–5.3.05`）。 |
+| `turboism.parameter_controller.read` | Cubism 5.2.00–5.3.05 のアクティブモデルトラック上のアニメーションパラメーターコントローラーを読み取り、任意で `.paramctrl3.json` をエクスポートするとともに、`previewCacheFrame` または `previewCacheRange` で非破壊 `PreviewSceneCache` プレビューキャッシュ状態を参照します。 |
+| `turboism.parameter_controller.apply` | `expectedState` CAS 検証と独立ネイティブ Undo でパラメーターコントローラーの作成・更新・削除または `.paramctrl3.json` インポート、永続ヘッドレスベイク `bake`（`headControllerGuids` 絞り込み対応、`preview_bake` は永続ベイクの非推奨互換エイリアス）、および非破壊 `PreviewSceneCache` プレビューキャッシュ管理（`refresh_preview_cache`、`clear_preview_cache`）を行います（`5.2.00–5.3.05`）。 |
+| `turboism.auto_face.status` | Cubism 5.0.00–5.3.05 全般でネットワークダウンロードなしにローカルの顔の動き自動生成 ONNX モデルの準備状態を確認し、7 領域モーションスライダー状態（`motionSliders`）と最新 CAS 状態トークンを返します。 |
+| `turboism.auto_face.apply` | ローカル ONNX モデルを検証した上で、独立ネイティブ Undo 内で顔デフォーマ生成（パーツ別メッシュ分割上書き `divisionOverrides` 対応）、XY/4 隅の顔モーションキーフォーム生成、または 7 領域モーションスライダー調整（`adjust_motion_sliders`）をヘッドレス実行します（`5.0.00–5.3.05`）。 |
 | `turboism.export.animation.plan` | Cubism 5.0.00–5.3.05 全般で `RuntimeAnimationExporter` 同等の有界 `.motion3.json`・`.userdata3.json` エクスポートを計画します。 |
 | `turboism.export.animation.execute` | 計画済みアニメーションエクスポートを承認済み WRITE グラントへ実行します。 |
 | `turboism.export.animation.result` | ホストを読み取らずに保持されたアニメーションエクスポート結果とアーティファクトハッシュを読み取ります。 |

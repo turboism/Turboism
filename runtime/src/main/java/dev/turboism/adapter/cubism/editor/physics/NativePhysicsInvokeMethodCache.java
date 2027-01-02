@@ -1,11 +1,16 @@
 package dev.turboism.adapter.cubism.editor.physics;
 
 import dev.turboism.core.reflect.ReflectCaches;
+import dev.turboism.core.runtime.work.FatalErrors;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodType;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiFunction;
 import java.util.function.UnaryOperator;
 
 /**
@@ -24,10 +29,123 @@ final class NativePhysicsInvokeMethodCache {
 
     private static final Object MISSING = new Object();
     private static final Class<?>[] EMPTY_ARG_TYPES = new Class<?>[0];
+    private static final MethodType STATIC_GETTER_TYPE = MethodType.methodType(Object.class);
+    private static final MethodType INSTANCE_GETTER_TYPE = MethodType.methodType(Object.class, Object.class);
+    private static final MethodType STATIC_SETTER_TYPE = MethodType.methodType(void.class, Object.class);
+    private static final MethodType INSTANCE_SETTER_TYPE =
+            MethodType.methodType(void.class, Object.class, Object.class);
     private static final ReflectCaches.PerClassCache<InvokeMethodCache> CACHE =
             ReflectCaches.perClass(ignored -> new InvokeMethodCache());
+    private static final ReflectCaches.PerClassCache<FieldHandleCache> FIELD_CACHE =
+            ReflectCaches.perClass(ignored -> new FieldHandleCache());
 
     private NativePhysicsInvokeMethodCache() {}
+
+    static Object readStaticField(
+            final Class<?> owner,
+            final String name,
+            final BiFunction<Class<?>, String, Optional<MethodHandle>> staticLookup,
+            final BiFunction<Class<?>, String, Optional<MethodHandle>> declaredGetterLookup) {
+        if (owner == null || name == null) {
+            final String ownerName = owner == null ? "null" : owner.getSimpleName();
+            throw new UnsupportedOperationException("Cubism physics field unavailable: " + ownerName + "." + name);
+        }
+        final Optional<MethodHandle> cached = FIELD_CACHE
+                .get(owner)
+                .staticGetters
+                .computeIfAbsent(
+                        name,
+                        fieldName -> staticLookup
+                                .apply(owner, fieldName)
+                                .or(() -> declaredGetterLookup.apply(owner, fieldName))
+                                .filter(handle -> handle.type().parameterCount() == 0)
+                                .map(handle -> handle.asType(STATIC_GETTER_TYPE)));
+        if (cached.isEmpty()) {
+            throw new UnsupportedOperationException(
+                    "Cubism physics field unavailable: " + owner.getSimpleName() + "." + name);
+        }
+        try {
+            return cached.get().invokeExact();
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            throw new UnsupportedOperationException(
+                    "Cubism physics field unavailable: " + owner.getSimpleName() + "." + name, failure);
+        }
+    }
+
+    static Object readField(
+            final Object target,
+            final String name,
+            final String unavailableMessage,
+            final BiFunction<Class<?>, String, Optional<MethodHandle>> declaredGetterLookup) {
+        if (target == null) {
+            throw new UnsupportedOperationException(unavailableMessage);
+        }
+        final Class<?> owner = target.getClass();
+        if (name == null) {
+            throw new UnsupportedOperationException(
+                    "Cubism physics field unavailable: " + owner.getSimpleName() + ".null");
+        }
+        final Optional<MethodHandle> cached = FIELD_CACHE
+                .get(owner)
+                .getters
+                .computeIfAbsent(
+                        name,
+                        fieldName -> declaredGetterLookup
+                                .apply(owner, fieldName)
+                                .map(handle -> handle.asType(
+                                        handle.type().parameterCount() == 0
+                                                ? STATIC_GETTER_TYPE
+                                                : INSTANCE_GETTER_TYPE)));
+        if (cached.isEmpty()) {
+            throw new UnsupportedOperationException(
+                    "Cubism physics field unavailable: " + owner.getSimpleName() + "." + name);
+        }
+        final MethodHandle handle = cached.get();
+        try {
+            return handle.type().parameterCount() == 0 ? handle.invokeExact() : handle.invokeExact(target);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            throw new UnsupportedOperationException("Cubism physics field is not readable: " + name, failure);
+        }
+    }
+
+    static boolean writeField(
+            final Object target,
+            final String name,
+            final Object value,
+            final BiFunction<Class<?>, String, Optional<MethodHandle>> declaredSetterLookup) {
+        if (target == null || name == null) {
+            return false;
+        }
+        final Class<?> owner = target.getClass();
+        final Optional<MethodHandle> cached = FIELD_CACHE
+                .get(owner)
+                .setters
+                .computeIfAbsent(
+                        name,
+                        fieldName -> declaredSetterLookup
+                                .apply(owner, fieldName)
+                                .map(handle -> handle.asType(
+                                        handle.type().parameterCount() == 1
+                                                ? STATIC_SETTER_TYPE
+                                                : INSTANCE_SETTER_TYPE)));
+        if (cached.isEmpty()) {
+            return false;
+        }
+        final MethodHandle handle = cached.get();
+        try {
+            if (handle.type().parameterCount() == 1) {
+                handle.invokeExact(value);
+            } else {
+                handle.invokeExact(target, value);
+            }
+            return true;
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            throw new UnsupportedOperationException("Cubism physics field is not writable: " + name, failure);
+        }
+    }
 
     static Method resolve(
             final Class<?> owner,
@@ -185,6 +303,12 @@ final class NativePhysicsInvokeMethodCache {
         if (wrapper == Byte.class) return byte.class;
         if (wrapper == Character.class) return char.class;
         return wrapper;
+    }
+
+    private static final class FieldHandleCache {
+        private final ConcurrentHashMap<String, Optional<MethodHandle>> staticGetters = new ConcurrentHashMap<>();
+        private final ConcurrentHashMap<String, Optional<MethodHandle>> getters = new ConcurrentHashMap<>();
+        private final ConcurrentHashMap<String, Optional<MethodHandle>> setters = new ConcurrentHashMap<>();
     }
 
     private static final class InvokeMethodCache {

@@ -3,23 +3,23 @@ package dev.turboism.update;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import dev.turboism.core.io.Sha256;
 import dev.turboism.core.runtime.work.FatalErrors;
-import java.io.EOFException;
+import dev.turboism.delivery.http.HttpDeadlines;
+import dev.turboism.delivery.http.HttpSecurityDefaults;
+import dev.turboism.update.download.DownloadProgressTracker;
+import dev.turboism.update.download.QueuedTransferRunner;
+import dev.turboism.update.download.RangeTransferSupport;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
-import java.net.SocketException;
-import java.net.SocketTimeoutException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -31,21 +31,15 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
-import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.Semaphore;
-import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
-import java.util.regex.Pattern;
 import javax.swing.SwingUtilities;
 
 /**
@@ -76,42 +70,10 @@ public final class FrameworkUpdateDownloader {
         TASK
     }
 
-    private static final int CONNECT_TIMEOUT_MS = 5000;
-    private static final int READ_TIMEOUT_MS = 5000;
-    private static final int REQUEST_DEADLINE_SECONDS = 30;
-    private static final int MAX_CONCURRENT_TRANSFERS = 4;
-    private static final int STREAM_BUFFER_BYTES = 32768;
-    private static final int MAX_TRANSIENT_RETRIES = 2;
-    private static final int MAX_FETCH_ATTEMPTS = 4;
-    private static final int MAX_RESOURCE_RESTARTS = 1;
-    private static final long BASE_RETRY_BACKOFF_MILLIS = 100L;
-    private static final long MAX_RETRY_DELAY_MILLIS = 2000L;
-    private static final long RETRY_WAIT_GRACE_MILLIS = 250L;
-    private static final long MILLIS_PER_SECOND = 1000L;
-    private static final int MAX_ETAG_LENGTH = 512;
     private static final long MAX_SESSION_EXPANDED_BYTES = 1024L * 1024 * 1024;
     private static final Duration DEFAULT_SESSION_DEADLINE = Duration.ofMinutes(10);
-    private static final long PROGRESS_EMIT_INTERVAL_NANOS = TimeUnit.MILLISECONDS.toNanos(50);
-    private static final long PROGRESS_EMIT_MIN_DELTA_BYTES = 262_144L;
-    private static final Pattern STRONG_ETAG_PATTERN = Pattern.compile("\"[\\x21\\x23-\\x7E]*\"");
     private static final String JAR_SUFFIX = ".jar";
     private static final String OBJECT_KIND = "object";
-    private static final int HTTP_OK = 200;
-    private static final int HTTP_PARTIAL_CONTENT = 206;
-    private static final int HTTP_REQUEST_TIMEOUT = 408;
-    private static final int HTTP_RANGE_NOT_SATISFIABLE = 416;
-    private static final int HTTP_TOO_MANY_REQUESTS = 429;
-    private static final int HTTP_INTERNAL_SERVER_ERROR = 500;
-    private static final int HTTP_BAD_GATEWAY = 502;
-    private static final int HTTP_SERVICE_UNAVAILABLE = 503;
-    private static final int HTTP_GATEWAY_TIMEOUT = 504;
-    private static final Set<Integer> TRANSIENT_HTTP_STATUSES = Set.of(
-            HTTP_REQUEST_TIMEOUT,
-            HTTP_TOO_MANY_REQUESTS,
-            HTTP_INTERNAL_SERVER_ERROR,
-            HTTP_BAD_GATEWAY,
-            HTTP_SERVICE_UNAVAILABLE,
-            HTTP_GATEWAY_TIMEOUT);
 
     /**
      * Per-resource extent plus verified target bytes and network delta progress; totals are zero until plan validation.
@@ -290,7 +252,7 @@ public final class FrameworkUpdateDownloader {
         this.source = Objects.requireNonNull(source, "source");
         this.verifier = Objects.requireNonNull(verifier, "verifier");
         this.io = Objects.requireNonNull(io, "io");
-        this.transferConcurrency = transferConcurrency(io);
+        this.transferConcurrency = QueuedTransferRunner.transferConcurrency(io);
         this.timer = Objects.requireNonNull(timer, "timer");
         this.deadline = Objects.requireNonNull(deadline, "deadline");
         this.fallbackCaches = fallbackCaches;
@@ -386,7 +348,7 @@ public final class FrameworkUpdateDownloader {
         private final Path installation;
         private final Consumer<Progress> progress;
         private final Object control = new Object();
-        private final Object progressLock = new Object();
+        private final DownloadProgressTracker progressTracker = new DownloadProgressTracker();
         private final Semaphore helperSlots = new Semaphore(Math.max(0, transferConcurrency - 1));
         private final Result result = new Result();
         private volatile boolean cancelled;
@@ -396,25 +358,11 @@ public final class FrameworkUpdateDownloader {
         private Downloaded completed;
         private final FrameworkUpdateTaskStore task;
         private final boolean recovery;
-        private final Set<String> verifiedObjects = new HashSet<>();
-        private final Map<String, Long> nonReuseBytesByHash = new HashMap<>();
-        private final Map<String, Long> plannedDownloadBytes = new LinkedHashMap<>();
-        private final Set<String> completedDownloads = new HashSet<>();
-        private final Map<String, Long> activeDownloadReceivedByHash = new HashMap<>();
-        private final Map<String, Long> lastEmittedReceivingBytesByHash = new HashMap<>();
-        private final Map<String, Long> lastEmittedReceivingNanosByHash = new HashMap<>();
-        private FrameworkDeltaPlanner.Plan targetPlan;
-        private long taskTotal;
-        private long reusedBytes;
-        private long verifiedNonReuseBytes;
-        private long completedDownloadBytes;
-        private long totalDownloadBytes;
-        private long maxEmittedDownloadReceived;
-        private int unresolvedDeltas;
         private Future<?> worker;
         private ScheduledFuture<?> timeout;
         private final Set<Future<?>> childWorkers = Collections.newSetFromMap(new IdentityHashMap<>());
-        private final Set<ActiveTransfer> activeTransfers = Collections.newSetFromMap(new IdentityHashMap<>());
+        private final RangeTransferSupport.ActiveTransferRegistry activeTransfers =
+                new RangeTransferSupport.ActiveTransferRegistry(control);
 
         private Operation(
                 final UpdateIncrementalDiscovery capability,
@@ -462,7 +410,7 @@ public final class FrameworkUpdateDownloader {
                 else if (!result.isDone()) result.completeExceptionally(failure);
             } finally {
                 if (timeout != null) timeout.cancel(false);
-                closeAllTransfers();
+                activeTransfers.closeAll();
             }
         }
 
@@ -541,24 +489,8 @@ public final class FrameworkUpdateDownloader {
         }
 
         private void resetAttemptState() {
-            closeAllTransfers();
-            synchronized (progressLock) {
-                verifiedObjects.clear();
-                nonReuseBytesByHash.clear();
-                plannedDownloadBytes.clear();
-                completedDownloads.clear();
-                activeDownloadReceivedByHash.clear();
-                lastEmittedReceivingBytesByHash.clear();
-                lastEmittedReceivingNanosByHash.clear();
-                targetPlan = null;
-                taskTotal = 0L;
-                reusedBytes = 0L;
-                verifiedNonReuseBytes = 0L;
-                completedDownloadBytes = 0L;
-                totalDownloadBytes = 0L;
-                maxEmittedDownloadReceived = 0L;
-                unresolvedDeltas = 0;
-            }
+            activeTransfers.closeAll();
+            progressTracker.reset();
             completed = null;
             durable = false;
             published = false;
@@ -601,40 +533,29 @@ public final class FrameworkUpdateDownloader {
             final Map<String, Long> needed = new LinkedHashMap<>();
             final Map<String, LocalCopySource> localCopies = new LinkedHashMap<>();
             final Map<String, String> deltaBasePaths = new LinkedHashMap<>();
-            synchronized (progressLock) {
-                targetPlan = plan;
-                taskTotal = total;
-                reusedBytes = 0L;
-                verifiedNonReuseBytes = 0L;
-                completedDownloadBytes = 0L;
-                totalDownloadBytes = 0L;
-                maxEmittedDownloadReceived = 0L;
-                unresolvedDeltas = 0;
-                nonReuseBytesByHash.clear();
-                activeDownloadReceivedByHash.clear();
-                for (final FrameworkDeltaPlanner.Decision decision : plan.decisions()) {
-                    final UpdateManifestEntry entry = decision.entry();
-                    if (decision.action() == FrameworkDeltaPlanner.Action.REUSE) {
-                        reusedBytes += entry.bytes();
-                    } else {
-                        nonReuseBytesByHash.merge(entry.sha256(), entry.bytes(), Long::sum);
-                    }
-                    if (decision.action() == FrameworkDeltaPlanner.Action.DOWNLOAD) {
-                        needed.put(entry.sha256(), entry.bytes());
-                        if (entry.relativePath().endsWith(JAR_SUFFIX)
-                                && context.installedFrameworkHashes().containsKey(entry.relativePath())) {
-                            deltaBasePaths.putIfAbsent(entry.sha256(), entry.relativePath());
-                        }
-                    } else if (decision.action() == FrameworkDeltaPlanner.Action.COPY_LOCAL) {
-                        localCopies.putIfAbsent(
-                                entry.sha256(),
-                                new LocalCopySource(
-                                        entry.bytes(),
-                                        decision.sourceRelativePath().orElseThrow()));
-                    }
+            final Map<String, Long> nonReuseBytes = new HashMap<>();
+            long reused = 0L;
+            for (final FrameworkDeltaPlanner.Decision decision : plan.decisions()) {
+                final UpdateManifestEntry entry = decision.entry();
+                if (decision.action() == FrameworkDeltaPlanner.Action.REUSE) {
+                    reused += entry.bytes();
+                } else {
+                    nonReuseBytes.merge(entry.sha256(), entry.bytes(), Long::sum);
                 }
-                plannedDownloadBytes.putAll(needed);
+                if (decision.action() == FrameworkDeltaPlanner.Action.DOWNLOAD) {
+                    needed.put(entry.sha256(), entry.bytes());
+                    if (entry.relativePath().endsWith(JAR_SUFFIX)
+                            && context.installedFrameworkHashes().containsKey(entry.relativePath())) {
+                        deltaBasePaths.putIfAbsent(entry.sha256(), entry.relativePath());
+                    }
+                } else if (decision.action() == FrameworkDeltaPlanner.Action.COPY_LOCAL) {
+                    localCopies.putIfAbsent(
+                            entry.sha256(),
+                            new LocalCopySource(
+                                    entry.bytes(), decision.sourceRelativePath().orElseThrow()));
+                }
             }
+            progressTracker.initializePlan(total, reused, nonReuseBytes, needed);
             emit(Phase.TASK, "", 0, 0);
             final Map<String, Long> requiredObjects = new LinkedHashMap<>();
             localCopies.forEach((hash, sourceItem) -> requiredObjects.put(hash, sourceItem.bytes()));
@@ -647,9 +568,7 @@ public final class FrameworkUpdateDownloader {
                 final Path verified = cache.path(OBJECT_KIND, hash, "verified");
                 if (cache.verified(verified, size, hash)) {
                     objects.put(hash, verified);
-                    synchronized (progressLock) {
-                        plannedDownloadBytes.remove(hash);
-                    }
+                    progressTracker.removePlannedDownload(hash);
                     emit(Phase.VERIFIED, hash, size, size);
                 } else {
                     growth += additional(cache, OBJECT_KIND, hash, size);
@@ -658,9 +577,7 @@ public final class FrameworkUpdateDownloader {
             cache.preflight(growth);
             for (final var item : localCopies.entrySet()) {
                 final String hash = item.getKey();
-                synchronized (progressLock) {
-                    plannedDownloadBytes.remove(hash);
-                }
+                progressTracker.removePlannedDownload(hash);
                 if (!objects.containsKey(hash)) {
                     objects.put(
                             hash,
@@ -689,12 +606,7 @@ public final class FrameworkUpdateDownloader {
                 if (objects.containsKey(hash) || deltaBasePaths.containsKey(hash)) continue;
                 transferQueue.offer(new ObjectTransfer(hash, item.getValue(), null));
             }
-            synchronized (progressLock) {
-                unresolvedDeltas = pendingDeltas;
-                if (unresolvedDeltas == 0) {
-                    recomputeDownloadTotalLocked();
-                }
-            }
+            progressTracker.setUnresolvedDeltas(pendingDeltas);
             if (pendingDeltas == 0) {
                 emit(Phase.TASK, "", 0, 0);
             }
@@ -715,10 +627,7 @@ public final class FrameworkUpdateDownloader {
                     }
                 });
             }
-            synchronized (progressLock) {
-                unresolvedDeltas = 0;
-                recomputeDownloadTotalLocked();
-            }
+            progressTracker.finalizeDownloadTotal();
             emit(Phase.TASK, "", 0, 0);
             final Map<String, Path> orderedObjects = new LinkedHashMap<>();
             // Rehash every result before returning; no local status marker can bypass this.
@@ -732,10 +641,7 @@ public final class FrameworkUpdateDownloader {
             }
             active();
             emit(Phase.TASK, "", 0, 0);
-            final long finalDownloadedBytes;
-            synchronized (progressLock) {
-                finalDownloadedBytes = totalDownloadBytes;
-            }
+            final long finalDownloadedBytes = progressTracker.totalDownloadBytes();
             completed =
                     new Downloaded(manifest, envelope, plan, orderedObjects, Optional.empty(), finalDownloadedBytes);
             if (persistTask) {
@@ -822,18 +728,6 @@ public final class FrameworkUpdateDownloader {
                     completed.downloadedBytes());
         }
 
-        private void recomputeDownloadTotalLocked() {
-            long sum = 0L;
-            for (final long bytes : plannedDownloadBytes.values()) sum += bytes;
-            totalDownloadBytes = sum;
-        }
-
-        private void markDeltaResolvedLocked() {
-            if (unresolvedDeltas > 0 && --unresolvedDeltas == 0) {
-                recomputeDownloadTotalLocked();
-            }
-        }
-
         private Path[] fetchDocumentsConcurrently(final FrameworkUpdateCache cache)
                 throws IOException, InterruptedException {
             final Path[] documents = new Path[2];
@@ -875,78 +769,20 @@ public final class FrameworkUpdateDownloader {
         }
 
         private <T> void runQueuedTasks(
-                final ConcurrentLinkedQueue<T> queue, final int maxHelpers, final TaskAction<T> action)
+                final ConcurrentLinkedQueue<T> queue,
+                final int maxHelpers,
+                final QueuedTransferRunner.TaskAction<T> action)
                 throws IOException, InterruptedException {
-            final AtomicBoolean failed = new AtomicBoolean();
-            final AtomicReference<Throwable> firstFailure = new AtomicReference<>();
-            final List<ChildHandle> submitted = new ArrayList<>();
-            final Runnable workerLoop = () -> {
-                try {
-                    while (!failed.get()) {
-                        active();
-                        final T item = queue.poll();
-                        if (item == null) {
-                            return;
-                        }
-                        action.run(item);
-                    }
-                } catch (Throwable failure) {
-                    FatalErrors.rethrowIfFatal(failure);
-                    if (firstFailure.compareAndSet(null, failure)) {
-                        failed.set(true);
-                    }
-                }
-            };
-            try {
-                for (int i = 0; i < maxHelpers; i++) {
-                    if (!helperSlots.tryAcquire()) {
-                        break;
-                    }
-                    final AtomicBoolean started = new AtomicBoolean();
-                    final AtomicBoolean released = new AtomicBoolean();
-                    final CountDownLatch done = new CountDownLatch(1);
-                    boolean handedOff = false;
-                    try {
-                        final Future<?> child = io.submit(() -> {
-                            if (!started.compareAndSet(false, true)) {
-                                return;
-                            }
-                            try {
-                                workerLoop.run();
-                            } finally {
-                                done.countDown();
-                                if (released.compareAndSet(false, true)) {
-                                    helperSlots.release();
-                                }
-                            }
-                        });
-                        handedOff = true;
-                        registerChildWorker(child);
-                        submitted.add(new ChildHandle(child, started, released, done));
-                    } catch (RejectedExecutionException ignored) {
-                        break;
-                    } finally {
-                        if (!handedOff && released.compareAndSet(false, true)) {
-                            helperSlots.release();
-                        }
-                    }
-                }
-                workerLoop.run();
-            } finally {
-                final boolean aborting = failed.get() || cancelled;
-                for (final ChildHandle handle : submitted) {
-                    if (aborting) {
-                        handle.future().cancel(true);
-                    } else if (queue.isEmpty()) {
-                        handle.future().cancel(false);
-                    }
-                }
-                joinChildWorkers(submitted);
-            }
-            final Throwable failure = firstFailure.get();
-            if (failure != null) {
-                rethrowTransferFailure(failure);
-            }
+            QueuedTransferRunner.runQueuedTasks(
+                    queue,
+                    maxHelpers,
+                    helperSlots,
+                    io,
+                    () -> cancelled,
+                    this::active,
+                    this::registerChildWorker,
+                    this::unregisterChildWorker,
+                    action);
         }
 
         private void registerChildWorker(final Future<?> child) {
@@ -962,50 +798,10 @@ public final class FrameworkUpdateDownloader {
             }
         }
 
-        private void joinChildWorkers(final List<ChildHandle> handles) {
-            boolean interrupted = false;
-            for (final ChildHandle handle : handles) {
-                try {
-                    while (true) {
-                        try {
-                            handle.future().get();
-                            break;
-                        } catch (InterruptedException e) {
-                            interrupted = true;
-                        } catch (ExecutionException | CancellationException ignored) {
-                            break;
-                        }
-                    }
-                    if (!handle.started().compareAndSet(false, true)) {
-                        while (true) {
-                            try {
-                                handle.done().await();
-                                break;
-                            } catch (InterruptedException e) {
-                                interrupted = true;
-                            }
-                        }
-                    }
-                } finally {
-                    if (handle.released().compareAndSet(false, true)) {
-                        helperSlots.release();
-                    }
-                    synchronized (control) {
-                        childWorkers.remove(handle.future());
-                    }
-                }
+        private void unregisterChildWorker(final Future<?> child) {
+            synchronized (control) {
+                childWorkers.remove(child);
             }
-            if (interrupted) {
-                Thread.currentThread().interrupt();
-            }
-        }
-
-        private static void rethrowTransferFailure(final Throwable failure) throws IOException, InterruptedException {
-            if (failure instanceof IOException ioFailure) throw ioFailure;
-            if (failure instanceof InterruptedException interruptedFailure) throw interruptedFailure;
-            if (failure instanceof RuntimeException runtimeFailure) throw runtimeFailure;
-            if (failure instanceof Error errorFailure) throw errorFailure;
-            throw new IOException("Transfer failed", failure);
         }
 
         /** Seeds an unchanged renamed file into the content-addressed cache without network IO. */
@@ -1046,7 +842,7 @@ public final class FrameworkUpdateDownloader {
             try (InputStream input = Files.newInputStream(sourceFile, LinkOption.NOFOLLOW_LINKS);
                     OutputStream output =
                             Files.newOutputStream(part, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS)) {
-                final byte[] buffer = new byte[STREAM_BUFFER_BYTES];
+                final byte[] buffer = new byte[RangeTransferSupport.STREAM_BUFFER_BYTES];
                 for (int read; (read = input.read(buffer)) != -1; ) {
                     active();
                     if (read > size - count) {
@@ -1077,18 +873,12 @@ public final class FrameworkUpdateDownloader {
                 throws IOException, InterruptedException {
             active();
             if (recovery || size < ZipRangeDeltaAssembler.MIN_DELTA_OBJECT_BYTES) {
-                synchronized (progressLock) {
-                    plannedDownloadBytes.put(hash, size);
-                    markDeltaResolvedLocked();
-                }
+                progressTracker.resolveDelta(hash, size, false);
                 return Optional.empty();
             }
             final Path part = cache.path(OBJECT_KIND, hash, "part");
             if (cache.present(part) && Files.size(part) > 0L) {
-                synchronized (progressLock) {
-                    plannedDownloadBytes.put(hash, size);
-                    markDeltaResolvedLocked();
-                }
+                progressTracker.resolveDelta(hash, size, false);
                 return Optional.empty();
             }
             return tryFetchZipRangeDelta(
@@ -1125,9 +915,7 @@ public final class FrameworkUpdateDownloader {
                         new ZipRangeDeltaAssembler.ProgressListener() {
                             @Override
                             public void onPlan(final long totalNetworkBytes) {
-                                synchronized (progressLock) {
-                                    plannedDownloadBytes.put(hash, totalNetworkBytes);
-                                }
+                                progressTracker.updatePlannedDownload(hash, totalNetworkBytes);
                             }
 
                             @Override
@@ -1142,10 +930,7 @@ public final class FrameworkUpdateDownloader {
                     cache.replace(part, verified);
                     cache.remove(validator);
                     final long networkBytes = assembled.get().networkBytes();
-                    synchronized (progressLock) {
-                        plannedDownloadBytes.put(hash, networkBytes);
-                        markDeltaResolvedLocked();
-                    }
+                    progressTracker.resolveDelta(hash, networkBytes, false);
                     emit(Phase.VERIFIED, hash, networkBytes, networkBytes);
                     return Optional.of(verified);
                 }
@@ -1158,11 +943,7 @@ public final class FrameworkUpdateDownloader {
             }
             cache.remove(part);
             cache.remove(validator);
-            synchronized (progressLock) {
-                plannedDownloadBytes.put(hash, size);
-                activeDownloadReceivedByHash.remove(hash);
-                markDeltaResolvedLocked();
-            }
+            progressTracker.resolveDelta(hash, size, true);
             return Optional.empty();
         }
 
@@ -1223,22 +1004,25 @@ public final class FrameworkUpdateDownloader {
             final long expectedLength = endInclusive - start + 1L;
             final String expectedContentRange = "bytes " + start + "-" + endInclusive + "/" + totalSize;
             int retries = 0;
-            for (int attempt = 0; attempt <= MAX_TRANSIENT_RETRIES; attempt++) {
+            for (int attempt = 0; attempt <= RangeTransferSupport.MAX_TRANSIENT_RETRIES; attempt++) {
                 active();
                 final HttpURLConnection opened = source.open(OBJECT_KIND, hash);
-                final ActiveTransfer transfer = registerTransfer(opened);
-                final long requestEnd = System.nanoTime() + TimeUnit.SECONDS.toNanos(REQUEST_DEADLINE_SECONDS);
+                final RangeTransferSupport.ActiveTransfer transfer =
+                        activeTransfers.register(opened, cancelled, this::active);
+                final long requestEnd =
+                        HttpDeadlines.deadlineNanos(Duration.ofSeconds(RangeTransferSupport.REQUEST_DEADLINE_SECONDS));
                 final ScheduledFuture<?> requestTimeout =
                         // ast-grep-ignore: no-self-rescheduling-timer (single-shot range request deadline timeout)
-                        timer.schedule(() -> stop(true), REQUEST_DEADLINE_SECONDS, TimeUnit.SECONDS);
+                        timer.schedule(
+                                () -> stop(true), RangeTransferSupport.REQUEST_DEADLINE_SECONDS, TimeUnit.SECONDS);
                 boolean streamedAnyBytes = false;
                 boolean completedCleanly = false;
                 try {
-                    opened.setInstanceFollowRedirects(false);
-                    opened.setUseCaches(false);
-                    opened.setConnectTimeout(CONNECT_TIMEOUT_MS);
-                    opened.setReadTimeout(READ_TIMEOUT_MS);
-                    opened.setRequestMethod("GET");
+                    HttpSecurityDefaults.configure(
+                            opened,
+                            "GET",
+                            RangeTransferSupport.CONNECT_TIMEOUT_MS,
+                            RangeTransferSupport.READ_TIMEOUT_MS);
                     opened.setRequestProperty("Accept-Encoding", "identity");
                     opened.setRequestProperty("Range", "bytes=" + start + "-" + endInclusive);
                     if (expectedEtag != null) {
@@ -1249,20 +1033,21 @@ public final class FrameworkUpdateDownloader {
                     try {
                         status = opened.getResponseCode();
                     } catch (IOException failure) {
-                        throw transientNetwork(failure);
+                        throw RangeTransferSupport.transientNetwork(failure);
                     }
                     active();
                     final String encoding = opened.getHeaderField("Content-Encoding");
                     if (encoding != null && !"identity".equalsIgnoreCase(encoding)) {
                         return false;
                     }
-                    if (TRANSIENT_HTTP_STATUSES.contains(status)) {
-                        throw new TransientFailure(
-                                "Temporary HTTP status " + status, retryAfter(opened.getHeaderField("Retry-After")));
+                    if (RangeTransferSupport.isTransientStatus(status)) {
+                        throw new RangeTransferSupport.TransientFailure(
+                                "Temporary HTTP status " + status,
+                                RangeTransferSupport.retryAfter(opened.getHeaderField("Retry-After")));
                     }
                     final String returnedEtag = opened.getHeaderField("ETag");
-                    if (status != HTTP_PARTIAL_CONTENT
-                            || !strong(returnedEtag)
+                    if (status != RangeTransferSupport.HTTP_PARTIAL_CONTENT
+                            || !RangeTransferSupport.isStrongEtag(returnedEtag)
                             || (expectedEtag != null && !expectedEtag.equals(returnedEtag))
                             || !expectedContentRange.equals(opened.getHeaderField("Content-Range"))
                             || opened.getContentLengthLong() != expectedLength) {
@@ -1272,9 +1057,9 @@ public final class FrameworkUpdateDownloader {
                     try {
                         input = opened.getInputStream();
                     } catch (IOException failure) {
-                        throw transientNetwork(failure);
+                        throw RangeTransferSupport.transientNetwork(failure);
                     }
-                    attachResponseBody(transfer, input);
+                    activeTransfers.attachResponseBody(transfer, input, cancelled, this::active);
                     onValidatedResponse.accept(returnedEtag);
                     final boolean[] receivedBytes = {false};
                     try (input) {
@@ -1292,22 +1077,25 @@ public final class FrameworkUpdateDownloader {
                         return exact;
                     } catch (IOException failure) {
                         streamedAnyBytes = receivedBytes[0];
-                        if (!streamedAnyBytes) throw transientNetwork(failure);
+                        if (!streamedAnyBytes) throw RangeTransferSupport.transientNetwork(failure);
                         return false;
                     }
-                } catch (TransientFailure failure) {
+                } catch (RangeTransferSupport.TransientFailure failure) {
                     requestTimeout.cancel(false);
-                    closeTransfer(transfer);
-                    if (streamedAnyBytes || ++retries > MAX_TRANSIENT_RETRIES || attempt == MAX_TRANSIENT_RETRIES) {
+                    activeTransfers.close(transfer);
+                    if (streamedAnyBytes
+                            || ++retries > RangeTransferSupport.MAX_TRANSIENT_RETRIES
+                            || attempt == RangeTransferSupport.MAX_TRANSIENT_RETRIES) {
                         return false;
                     }
-                    backoff(Math.max(BASE_RETRY_BACKOFF_MILLIS << (retries - 1), failure.delayMillis));
+                    backoff(Math.max(
+                            RangeTransferSupport.BASE_RETRY_BACKOFF_MILLIS << (retries - 1), failure.delayMillis()));
                 } finally {
                     requestTimeout.cancel(false);
                     if (completedCleanly && !cancelled) {
-                        detachTransfer(transfer);
+                        activeTransfers.detach(transfer);
                     } else {
-                        closeTransfer(transfer);
+                        activeTransfers.close(transfer);
                     }
                 }
             }
@@ -1317,7 +1105,9 @@ public final class FrameworkUpdateDownloader {
         private long additional(final FrameworkUpdateCache cache, final String kind, final String hash, final long size)
                 throws IOException, InterruptedException {
             final Path part = cache.path(kind, hash, "part");
-            if (cache.present(part) && strong(cache.etag(cache.path(kind, hash, "etag"))) && Files.size(part) <= size) {
+            if (cache.present(part)
+                    && RangeTransferSupport.isStrongEtag(cache.etag(cache.path(kind, hash, "etag")))
+                    && Files.size(part) <= size) {
                 return size - Files.size(part);
             }
             return size;
@@ -1338,11 +1128,11 @@ public final class FrameworkUpdateDownloader {
             final Path validator = cache.path(kind, hash, "etag");
             int restarts = 0;
             int retries = 0;
-            for (int attempt = 0; attempt < MAX_FETCH_ATTEMPTS; attempt++) {
+            for (int attempt = 0; attempt < RangeTransferSupport.MAX_FETCH_ATTEMPTS; attempt++) {
                 active();
                 long offset = cache.present(part) ? Files.size(part) : 0;
                 String etag = cache.etag(validator);
-                if (offset > size || !strong(etag)) {
+                if (offset > size || !RangeTransferSupport.isStrongEtag(etag)) {
                     cache.remove(part);
                     cache.remove(validator);
                     offset = 0;
@@ -1361,18 +1151,21 @@ public final class FrameworkUpdateDownloader {
                     etag = null;
                 }
                 final HttpURLConnection opened = source.open(kind, hash);
-                final ActiveTransfer transfer = registerTransfer(opened);
-                final long requestEnd = System.nanoTime() + TimeUnit.SECONDS.toNanos(REQUEST_DEADLINE_SECONDS);
+                final RangeTransferSupport.ActiveTransfer transfer =
+                        activeTransfers.register(opened, cancelled, this::active);
+                final long requestEnd =
+                        HttpDeadlines.deadlineNanos(Duration.ofSeconds(RangeTransferSupport.REQUEST_DEADLINE_SECONDS));
                 final ScheduledFuture<?> requestTimeout =
                         // ast-grep-ignore: no-self-rescheduling-timer (single-shot resource request deadline timeout)
-                        timer.schedule(() -> stop(true), REQUEST_DEADLINE_SECONDS, TimeUnit.SECONDS);
+                        timer.schedule(
+                                () -> stop(true), RangeTransferSupport.REQUEST_DEADLINE_SECONDS, TimeUnit.SECONDS);
                 boolean completedCleanly = false;
                 try {
-                    opened.setInstanceFollowRedirects(false);
-                    opened.setUseCaches(false);
-                    opened.setConnectTimeout(CONNECT_TIMEOUT_MS);
-                    opened.setReadTimeout(READ_TIMEOUT_MS);
-                    opened.setRequestMethod("GET");
+                    HttpSecurityDefaults.configure(
+                            opened,
+                            "GET",
+                            RangeTransferSupport.CONNECT_TIMEOUT_MS,
+                            RangeTransferSupport.READ_TIMEOUT_MS);
                     opened.setRequestProperty("Accept-Encoding", "identity");
                     if (offset > 0) {
                         opened.setRequestProperty("Range", "bytes=" + offset + "-");
@@ -1383,23 +1176,25 @@ public final class FrameworkUpdateDownloader {
                     try {
                         status = opened.getResponseCode();
                     } catch (IOException failure) {
-                        throw transientNetwork(failure);
+                        throw RangeTransferSupport.transientNetwork(failure);
                     }
                     active();
                     if (opened.getHeaderField("Content-Encoding") != null
                             && !"identity".equalsIgnoreCase(opened.getHeaderField("Content-Encoding"))) {
                         throw new IOException("Encoded framework response rejected");
                     }
-                    if (TRANSIENT_HTTP_STATUSES.contains(status)) {
-                        throw new TransientFailure(
-                                "Temporary HTTP status " + status, retryAfter(opened.getHeaderField("Retry-After")));
+                    if (RangeTransferSupport.isTransientStatus(status)) {
+                        throw new RangeTransferSupport.TransientFailure(
+                                "Temporary HTTP status " + status,
+                                RangeTransferSupport.retryAfter(opened.getHeaderField("Retry-After")));
                     }
                     final String returnedEtag = opened.getHeaderField("ETag");
                     if (offset > 0
-                            && (status == HTTP_OK
-                                    || status == HTTP_RANGE_NOT_SATISFIABLE
-                                    || (status == HTTP_PARTIAL_CONTENT && !Objects.equals(etag, returnedEtag)))) {
-                        if (++restarts > MAX_RESOURCE_RESTARTS) {
+                            && (status == RangeTransferSupport.HTTP_OK
+                                    || status == RangeTransferSupport.HTTP_RANGE_NOT_SATISFIABLE
+                                    || (status == RangeTransferSupport.HTTP_PARTIAL_CONTENT
+                                            && !Objects.equals(etag, returnedEtag)))) {
+                        if (++restarts > RangeTransferSupport.MAX_RESOURCE_RESTARTS) {
                             throw new IOException("Resource restart budget exhausted");
                         }
                         cache.remove(part);
@@ -1408,42 +1203,43 @@ public final class FrameworkUpdateDownloader {
                         continue; // Shares the four-request budget with transient retries.
                     }
                     if (offset > 0) {
-                        if (status != HTTP_PARTIAL_CONTENT
+                        if (status != RangeTransferSupport.HTTP_PARTIAL_CONTENT
                                 || !("bytes " + offset + "-" + (size - 1) + "/" + size)
                                         .equals(opened.getHeaderField("Content-Range"))) {
                             throw new IOException("Invalid resumed response range");
                         }
-                    } else if (status != HTTP_OK || opened.getHeaderField("Content-Range") != null) {
+                    } else if (status != RangeTransferSupport.HTTP_OK
+                            || opened.getHeaderField("Content-Range") != null) {
                         throw new IOException("Unexpected framework response status/range");
                     }
                     if (opened.getContentLengthLong() != size - offset)
                         throw new IOException("Resource length mismatch");
                     if (!cache.present(part)) cache.create(part);
-                    if (strong(returnedEtag)) cache.etag(validator, returnedEtag);
+                    if (RangeTransferSupport.isStrongEtag(returnedEtag)) cache.etag(validator, returnedEtag);
                     else cache.remove(validator);
                     cache.preflight(size - offset);
                     final InputStream input;
                     try {
                         input = opened.getInputStream();
                     } catch (IOException failure) {
-                        throw transientNetwork(failure);
+                        throw RangeTransferSupport.transientNetwork(failure);
                     }
-                    attachResponseBody(transfer, input);
+                    activeTransfers.attachResponseBody(transfer, input, cancelled, this::active);
                     emit(Phase.RECEIVING, hash, offset, size);
                     try (input;
                             OutputStream output =
                                     Files.newOutputStream(part, StandardOpenOption.APPEND, LinkOption.NOFOLLOW_LINKS)) {
-                        final byte[] buffer = new byte[STREAM_BUFFER_BYTES];
+                        final byte[] buffer = new byte[RangeTransferSupport.STREAM_BUFFER_BYTES];
                         long count = offset;
                         for (int read; ; ) {
                             try {
                                 read = input.read(buffer);
                             } catch (IOException failure) {
-                                throw transientNetwork(failure);
+                                throw RangeTransferSupport.transientNetwork(failure);
                             }
                             if (read == -1) break;
                             active();
-                            if (System.nanoTime() >= requestEnd)
+                            if (HttpDeadlines.remainingNanos(requestEnd) <= 0L)
                                 throw new IOException("Resource request deadline exceeded");
                             if (read > size - count) {
                                 cache.remove(validator);
@@ -1453,7 +1249,10 @@ public final class FrameworkUpdateDownloader {
                             count += read;
                             emit(Phase.RECEIVING, hash, count, size);
                         }
-                        if (count != size) throw new TransientFailure("Resource ended early; partial retained", 0);
+                        if (count != size) {
+                            throw new RangeTransferSupport.TransientFailure(
+                                    "Resource ended early; partial retained", 0);
+                        }
                         completedCleanly = true;
                     }
                     active();
@@ -1466,18 +1265,20 @@ public final class FrameworkUpdateDownloader {
                     cache.remove(validator);
                     emit(Phase.VERIFIED, hash, size, size);
                     return verified;
-                } catch (TransientFailure failure) {
+                } catch (RangeTransferSupport.TransientFailure failure) {
                     requestTimeout.cancel(false);
-                    closeTransfer(transfer);
-                    if (++retries > MAX_TRANSIENT_RETRIES || attempt == MAX_FETCH_ATTEMPTS - 1) throw failure;
+                    activeTransfers.close(transfer);
+                    if (++retries > RangeTransferSupport.MAX_TRANSIENT_RETRIES
+                            || attempt == RangeTransferSupport.MAX_FETCH_ATTEMPTS - 1) throw failure;
                     emit(Phase.RETRYING, hash, cache.present(part) ? Files.size(part) : 0, size);
-                    backoff(Math.max(BASE_RETRY_BACKOFF_MILLIS << (retries - 1), failure.delayMillis));
+                    backoff(Math.max(
+                            RangeTransferSupport.BASE_RETRY_BACKOFF_MILLIS << (retries - 1), failure.delayMillis()));
                 } finally {
                     requestTimeout.cancel(false);
                     if (completedCleanly && !cancelled) {
-                        detachTransfer(transfer);
+                        activeTransfers.detach(transfer);
                     } else {
-                        closeTransfer(transfer);
+                        activeTransfers.close(transfer);
                     }
                 }
             }
@@ -1486,11 +1287,11 @@ public final class FrameworkUpdateDownloader {
 
         private void backoff(final long millis) throws IOException, InterruptedException {
             active();
-            final long clampedMillis = Math.min(MAX_RETRY_DELAY_MILLIS, millis);
+            final long clampedMillis = Math.min(RangeTransferSupport.MAX_RETRY_DELAY_MILLIS, millis);
             // ast-grep-ignore: no-self-rescheduling-timer (bounded retry backoff timer for update downloads)
             final Future<?> wait = timer.schedule(() -> {}, clampedMillis, TimeUnit.MILLISECONDS);
             try {
-                wait.get(clampedMillis + RETRY_WAIT_GRACE_MILLIS, TimeUnit.MILLISECONDS);
+                wait.get(clampedMillis + RangeTransferSupport.RETRY_WAIT_GRACE_MILLIS, TimeUnit.MILLISECONDS);
             } catch (ExecutionException | TimeoutException | CancellationException failure) {
                 throw new IOException("Retry timer unavailable", failure);
             } finally {
@@ -1501,74 +1302,24 @@ public final class FrameworkUpdateDownloader {
 
         private void emit(final Phase phase, final String hash, final long received, final long total) {
             active();
-            final long safeTotal = Math.max(0L, total);
-            final long safeReceived = Math.min(Math.max(0L, received), safeTotal);
-            synchronized (progressLock) {
-                active();
-                if (phase == Phase.VERIFIED && targetPlan != null && verifiedObjects.add(hash)) {
-                    verifiedNonReuseBytes += nonReuseBytesByHash.getOrDefault(hash, 0L);
-                }
-                if (plannedDownloadBytes.containsKey(hash)) {
-                    final long planned = plannedDownloadBytes.get(hash);
-                    if (phase == Phase.VERIFIED) {
-                        if (completedDownloads.add(hash)) {
-                            completedDownloadBytes += planned;
-                        }
-                        activeDownloadReceivedByHash.remove(hash);
-                    } else if (phase == Phase.RECEIVING) {
-                        final long clamped = Math.min(safeReceived, planned);
-                        activeDownloadReceivedByHash.merge(hash, clamped, Math::max);
-                    } else if (phase == Phase.RESTARTING || phase == Phase.RETRYING) {
-                        activeDownloadReceivedByHash.put(hash, Math.min(safeReceived, planned));
-                    }
-                }
-                if (phase == Phase.RECEIVING && safeReceived > 0L && safeReceived < safeTotal) {
-                    final Long previousBytes = lastEmittedReceivingBytesByHash.get(hash);
-                    if (previousBytes != null && previousBytes > 0L) {
-                        final long now = System.nanoTime();
-                        final long previousNanos = lastEmittedReceivingNanosByHash.getOrDefault(hash, 0L);
-                        if (now - previousNanos < PROGRESS_EMIT_INTERVAL_NANOS
-                                && safeReceived - previousBytes < PROGRESS_EMIT_MIN_DELTA_BYTES) {
-                            return;
-                        }
-                        lastEmittedReceivingNanosByHash.put(hash, now);
-                        lastEmittedReceivingBytesByHash.put(hash, safeReceived);
-                    } else {
-                        lastEmittedReceivingBytesByHash.put(hash, safeReceived);
-                        lastEmittedReceivingNanosByHash.put(hash, System.nanoTime());
-                    }
-                } else if (phase == Phase.RECEIVING) {
-                    lastEmittedReceivingBytesByHash.put(hash, safeReceived);
-                    lastEmittedReceivingNanosByHash.put(hash, System.nanoTime());
-                } else {
-                    lastEmittedReceivingBytesByHash.remove(hash);
-                    lastEmittedReceivingNanosByHash.remove(hash);
-                }
-                final long verified = targetPlan == null ? 0L : reusedBytes + verifiedNonReuseBytes;
-                long downloaded = completedDownloadBytes;
-                for (final var entry : activeDownloadReceivedByHash.entrySet()) {
-                    final String activeHash = entry.getKey();
-                    if (!completedDownloads.contains(activeHash)) {
-                        downloaded += Math.min(entry.getValue(), plannedDownloadBytes.getOrDefault(activeHash, 0L));
-                    }
-                }
-                downloaded = Math.min(downloaded, totalDownloadBytes);
-                if (downloaded < maxEmittedDownloadReceived) {
-                    downloaded = Math.min(maxEmittedDownloadReceived, totalDownloadBytes);
-                } else {
-                    maxEmittedDownloadReceived = downloaded;
-                }
-                progress.accept(new Progress(
-                        phase,
-                        hash,
-                        safeReceived,
-                        safeTotal,
-                        phase == Phase.VERIFIED ? safeTotal : 0,
-                        verified,
-                        taskTotal,
-                        downloaded,
-                        totalDownloadBytes));
-            }
+            progressTracker.recordAndEmit(
+                    hash,
+                    received,
+                    total,
+                    phase == Phase.VERIFIED,
+                    phase == Phase.RECEIVING,
+                    phase == Phase.RESTARTING || phase == Phase.RETRYING,
+                    this::active,
+                    snapshot -> progress.accept(new Progress(
+                            phase,
+                            hash,
+                            snapshot.safeReceived(),
+                            snapshot.safeTotal(),
+                            snapshot.verified(),
+                            snapshot.taskVerified(),
+                            snapshot.taskTotal(),
+                            snapshot.downloadReceived(),
+                            snapshot.downloadTotal())));
             active();
         }
 
@@ -1596,76 +1347,6 @@ public final class FrameworkUpdateDownloader {
             return true;
         }
 
-        private ActiveTransfer registerTransfer(final HttpURLConnection opened) {
-            final ActiveTransfer transfer = new ActiveTransfer(opened);
-            synchronized (control) {
-                if (cancelled) {
-                    opened.disconnect();
-                    active();
-                }
-                activeTransfers.add(transfer);
-            }
-            return transfer;
-        }
-
-        private void attachResponseBody(final ActiveTransfer transfer, final InputStream input) {
-            synchronized (control) {
-                if (cancelled) {
-                    try {
-                        input.close();
-                    } catch (IOException ignored) {
-                        /* Best-effort transport teardown. */
-                    }
-                    active();
-                }
-                transfer.responseBody = input;
-            }
-        }
-
-        /** Releases active references without closing a drained keep-alive socket. */
-        private void detachTransfer(final ActiveTransfer transfer) {
-            synchronized (control) {
-                activeTransfers.remove(transfer);
-            }
-        }
-
-        private void closeTransfer(final ActiveTransfer transfer) {
-            final InputStream input;
-            synchronized (control) {
-                activeTransfers.remove(transfer);
-                input = transfer.responseBody;
-                transfer.responseBody = null;
-            }
-            transfer.connection.disconnect();
-            if (input != null) {
-                try {
-                    input.close();
-                } catch (IOException ignored) {
-                    /* Best-effort transport teardown. */
-                }
-            }
-        }
-
-        private void closeAllTransfers() {
-            final List<ActiveTransfer> snapshot;
-            synchronized (control) {
-                snapshot = List.copyOf(activeTransfers);
-                activeTransfers.clear();
-            }
-            for (final ActiveTransfer transfer : snapshot) {
-                transfer.connection.disconnect();
-                final InputStream input = transfer.responseBody;
-                transfer.responseBody = null;
-                if (input != null) {
-                    try {
-                        input.close();
-                    } catch (IOException ignored) {
-                        /* Best-effort transport teardown. */
-                    }
-                }
-            }
-        }
-
         private final class Result extends CompletableFuture<Downloaded> {
             @Override
             public boolean cancel(final boolean mayInterruptIfRunning) {
@@ -1678,69 +1359,9 @@ public final class FrameworkUpdateDownloader {
         }
     }
 
-    private static int transferConcurrency(final ExecutorService executor) {
-        if (executor instanceof ThreadPoolExecutor pool) {
-            return Math.max(1, Math.min(MAX_CONCURRENT_TRANSFERS, pool.getMaximumPoolSize()));
-        }
-        return 1;
-    }
-
-    @FunctionalInterface
-    private interface TaskAction<T> {
-        void run(T item) throws IOException, InterruptedException;
-    }
-
     private record ObjectTransfer(String hash, long size, String deltaBasePath) {}
 
-    private record ChildHandle(Future<?> future, AtomicBoolean started, AtomicBoolean released, CountDownLatch done) {}
-
-    private static final class ActiveTransfer {
-        private final HttpURLConnection connection;
-        private volatile InputStream responseBody;
-
-        private ActiveTransfer(final HttpURLConnection connection) {
-            this.connection = connection;
-        }
-    }
-
     private record LocalCopySource(long bytes, String sourceRelativePath) {}
-
-    private static final class TransientFailure extends IOException {
-        private final long delayMillis;
-
-        private TransientFailure(final String message, final long delayMillis) {
-            super(message);
-            this.delayMillis = delayMillis;
-        }
-    }
-
-    private static IOException transientNetwork(final IOException failure) {
-        if (failure instanceof SocketException
-                || failure instanceof SocketTimeoutException
-                || failure instanceof EOFException) {
-            return new TransientFailure("Temporary network failure", 0);
-        }
-        return failure;
-    }
-
-    private static long retryAfter(final String header) {
-        if (header == null) return 0;
-        try {
-            return Math.min(
-                    MAX_RETRY_DELAY_MILLIS, Math.max(0, Math.multiplyExact(Long.parseLong(header), MILLIS_PER_SECOND)));
-        } catch (NumberFormatException | ArithmeticException ignored) {
-            try {
-                final Instant date = java.time.ZonedDateTime.parse(
-                                header, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME)
-                        .toInstant();
-                return Math.min(
-                        MAX_RETRY_DELAY_MILLIS,
-                        Math.max(0, Duration.between(Instant.now(), date).toMillis()));
-            } catch (java.time.DateTimeException failure) {
-                return 0;
-            }
-        }
-    }
 
     private static byte[] documentBytes(final Path path, final long size) throws IOException {
         try (InputStream input = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
@@ -1748,11 +1369,5 @@ public final class FrameworkUpdateDownloader {
             if (bytes.length != size) throw new IOException("Cached document length changed");
             return bytes;
         }
-    }
-
-    private static boolean strong(final String etag) {
-        return etag != null
-                && etag.length() <= MAX_ETAG_LENGTH
-                && STRONG_ETAG_PATTERN.matcher(etag).matches();
     }
 }
