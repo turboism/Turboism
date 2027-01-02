@@ -9,7 +9,6 @@ import dev.turboism.sdk.cubism.ProjectFileOperation;
 import dev.turboism.sdk.cubism.ProjectFileOperationResult;
 import dev.turboism.sdk.cubism.ProjectFileOperationType;
 import dev.turboism.sdk.ui.PanelView;
-import dev.turboism.test.ui.SwingSync;
 import dev.turboism.ui.toolbar.ProjectFileCompletionSource;
 import java.awt.BorderLayout;
 import java.awt.Component;
@@ -58,9 +57,7 @@ class ViewportPanelInstallerTest {
                 otherFrame.setSize(200, 150);
                 otherFrame.setVisible(true);
             });
-            SwingSync.awaitWindowOpened(frame, SwingSync.DEFAULT_TIMEOUT);
-            SwingSync.awaitWindowOpened(otherFrame, SwingSync.DEFAULT_TIMEOUT);
-            SwingSync.flushEdt();
+            flushEdt();
 
             SwingUtilities.invokeAndWait(() -> handleRef.set(ViewportPanelInstaller.install(
                     frame,
@@ -89,6 +86,20 @@ class ViewportPanelInstallerTest {
                     },
                     java.time.Duration.ofSeconds(5));
             flushEdt();
+            // Waits for X11 window-manager map/focus events to settle before snapshotting baseline reads.
+            int stableReads = documentOpenReads.get();
+            for (int attempt = 0; attempt < 10; attempt++) {
+                java.awt.Toolkit.getDefaultToolkit().sync();
+                flushEdt();
+                Thread.sleep(50L);
+                java.awt.Toolkit.getDefaultToolkit().sync();
+                flushEdt();
+                final int currentReads = documentOpenReads.get();
+                if (currentReads == stableReads && attempt >= 1) {
+                    break;
+                }
+                stableReads = currentReads;
+            }
             assertEquals(1, completionSource.listenerCount(), "installer must register one completion listener");
 
             final int baselineReads = documentOpenReads.get();
@@ -137,14 +148,12 @@ class ViewportPanelInstallerTest {
 
             // Resizing the frame updates overlay bounds via OverlayLayoutBinding.
             final int widthBeforeResize = overlay.getWidth();
-            SwingSync.awaitComponentResized(
-                    overlay,
-                    () -> {
-                        frame.setSize(900, 560);
-                        frame.validate();
-                    },
-                    SwingSync.DEFAULT_TIMEOUT);
-            SwingSync.flushEdt();
+            SwingUtilities.invokeAndWait(() -> {
+                frame.setSize(900, 560);
+                frame.validate();
+            });
+            flushEdt();
+            flushEdt();
             assertTrue(
                     overlay.getWidth() > widthBeforeResize,
                     "overlay bounds must track viewport resize via OverlayLayoutBinding");

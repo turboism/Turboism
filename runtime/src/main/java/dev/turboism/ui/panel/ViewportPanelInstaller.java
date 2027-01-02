@@ -204,7 +204,10 @@ final class ViewportPanelInstaller {
                 syncVisibilityAndBounds.run();
             });
         };
-        final Registration layoutBinding = OverlayLayoutBinding.attach(viewport.getParent(), refreshBounds);
+        final Registration layoutBinding = OverlayLayoutBinding.attach(viewport.getParent(), () -> {
+            refreshBounds.run();
+            scheduleSync.run();
+        });
         final HierarchyListener hierarchyListener = event -> scheduleSync.run();
         viewport.addHierarchyListener(hierarchyListener);
         frame.addHierarchyListener(hierarchyListener);

@@ -16,8 +16,6 @@ import java.awt.Insets;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.Window;
-import java.awt.event.ComponentAdapter;
-import java.awt.event.ComponentEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.WindowAdapter;
@@ -32,7 +30,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.BorderFactory;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
@@ -72,7 +69,6 @@ final class VerticalToolbarFlyout {
     private static final int MIN_STACKED_HEIGHT = 180;
     private static final int STACK_TOP_RESERVE = 32;
     private static final int STACK_BOTTOM_RESERVE = 8;
-    private static final int MAX_INITIAL_PLACEMENT_RESTORES = 4;
     private static final String BORDER_COLOR_KEY = "Separator.foreground";
     private static final String HOST_NAMES_TABLE = "optimization-model-host-names";
     private static final String COLOR_CHOOSER_OWNER = "colorChooserOwner";
@@ -129,8 +125,7 @@ final class VerticalToolbarFlyout {
             String flyoutKey,
             Dimension preferredSize,
             Runnable onRelease,
-            AtomicBoolean userPositioned,
-            AtomicReference<Rectangle> expectedBounds) {}
+            AtomicBoolean userPositioned) {}
 
     private record DockedEntry(Object token, JComponent content, Runnable onRelease, RightDockPanel dock) {}
 
@@ -199,17 +194,14 @@ final class VerticalToolbarFlyout {
                     flyoutKey,
                     new Dimension(preferredSize),
                     onRelease,
-                    new AtomicBoolean(savedBounds.isPresent()),
-                    new AtomicReference<>());
+                    new AtomicBoolean(savedBounds.isPresent()));
             installHeaderDrag(content, entry, this::relayoutFloatingWindows, () -> persistBounds(entry));
             installEdgeResize(frameRoot, entry, this::relayoutFloatingWindows, () -> persistBounds(entry));
             dialog.setContentPane(frameRoot);
 
             floatingEntries.put(token, entry);
             if (savedBounds.isPresent()) {
-                final Rectangle clamped = FlyoutBoundsStore.clampToVisibleScreen(savedBounds.get(), button);
-                entry.expectedBounds().set(new Rectangle(clamped));
-                dialog.setBounds(clamped);
+                dialog.setBounds(FlyoutBoundsStore.clampToVisibleScreen(savedBounds.get(), button));
                 if (dock != null) {
                     relayoutFloatingWindows();
                 }
@@ -217,13 +209,15 @@ final class VerticalToolbarFlyout {
                 relayoutFloatingWindows();
             } else {
                 final Dimension size = clampSize(button, preferredSize);
-                final Rectangle placed = positionBesideAnchor(dialog, anchor, size, Integer.MIN_VALUE);
-                entry.expectedBounds().set(new Rectangle(placed));
+                positionBesideAnchor(dialog, anchor, size, Integer.MIN_VALUE);
             }
-            installInitialPlacementGuard(dialog, entry);
             frameRoot.revalidate();
             frameRoot.repaint();
             dialog.setVisible(true);
+            if (dock != null && savedBounds.isEmpty()) {
+                // Reapplies stacked bounds after mapping so X11 window managers do not snap new dialogs to (0, 0).
+                relayoutFloatingWindows();
+            }
             dialog.toFront();
             return token;
         }
@@ -343,7 +337,6 @@ final class VerticalToolbarFlyout {
 
                         @Override
                         public void mousePressed(final MouseEvent event) {
-                            entry.expectedBounds().set(null);
                             final Point screen = event.getLocationOnScreen();
                             final Point location = dialog.getLocation();
                             dragOffset = new Point(screen.x - location.x, screen.y - location.y);
@@ -409,7 +402,6 @@ final class VerticalToolbarFlyout {
                     if (activeEdges == RESIZE_NONE) {
                         return;
                     }
-                    entry.expectedBounds().set(null);
                     startScreen = event.getLocationOnScreen();
                     startBounds = dialog.getBounds();
                     resized = false;
@@ -540,10 +532,8 @@ final class VerticalToolbarFlyout {
                     final int buttonHeight = Math.max(1, button.getHeight());
                     final Dimension clamped = clampSize(button, entry.preferredSize());
                     final Dimension targetSize = new Dimension(clamped.width, Math.min(clamped.height, perEntryCap));
-                    final Rectangle placed =
-                            positionBesideAnchor(entry.window(), entry.anchor(), targetSize, minNextTopY);
-                    entry.expectedBounds().set(new Rectangle(placed));
-                    final int nextTopY = placed.y + targetSize.height + ANCHOR_GAP;
+                    final int placedY = positionBesideAnchor(entry.window(), entry.anchor(), targetSize, minNextTopY);
+                    final int nextTopY = placedY + targetSize.height + ANCHOR_GAP;
                     minNextTopY = nextTopY;
                     final int spacerHeight =
                             Math.max(RightDockPanel.DEFAULT_BUTTON_GAP, nextTopY - (buttonLoc.y + buttonHeight));
@@ -713,53 +703,18 @@ final class VerticalToolbarFlyout {
             return new Dimension(Math.min(preferred.width, maxWidth), Math.min(preferred.height, maxHeight));
         }
 
-        /** Re-applies programmatic bounds if an X11 window manager overrides initial dialog placement. */
-        private static void installInitialPlacementGuard(final JDialog dialog, final FloatingEntry entry) {
-            dialog.addComponentListener(new ComponentAdapter() {
-                private int restores;
-
-                @Override
-                public void componentMoved(final ComponentEvent event) {
-                    restoreIfOverridden();
-                }
-
-                @Override
-                public void componentResized(final ComponentEvent event) {
-                    restoreIfOverridden();
-                }
-
-                private void restoreIfOverridden() {
-                    final Rectangle expected = entry.expectedBounds().get();
-                    if (expected == null || restores >= MAX_INITIAL_PLACEMENT_RESTORES) {
-                        dialog.removeComponentListener(this);
-                        return;
-                    }
-                    if (!dialog.getBounds().equals(expected)) {
-                        restores++;
-                        if (restores >= MAX_INITIAL_PLACEMENT_RESTORES) {
-                            dialog.removeComponentListener(this);
-                        }
-                        dialog.setBounds(expected);
-                    }
-                }
-            });
-        }
-
-        private static Rectangle positionBesideAnchor(
+        private static int positionBesideAnchor(
                 final JDialog dialog, final FlyoutAnchor anchor, final Dimension size, final int minTopY) {
             final JComponent button = anchor.component();
             if (!button.isShowing()) {
-                dialog.setSize(size);
-                return new Rectangle(dialog.getX(), dialog.getY(), size.width, size.height);
+                return 0;
             }
             final Point point = button.getLocationOnScreen();
             final int desiredY = minTopY == Integer.MIN_VALUE ? point.y : Math.max(point.y, minTopY);
             final GraphicsConfiguration screen = button.getGraphicsConfiguration();
             if (screen == null) {
-                final Rectangle target =
-                        new Rectangle(point.x - size.width - ANCHOR_GAP, desiredY, size.width, size.height);
-                dialog.setBounds(target);
-                return target;
+                dialog.setBounds(point.x - size.width - ANCHOR_GAP, desiredY, size.width, size.height);
+                return desiredY;
             }
             final Rectangle bounds = screen.getBounds();
             final Insets insets = button.getToolkit().getScreenInsets(screen);
@@ -774,10 +729,11 @@ final class VerticalToolbarFlyout {
             final int clampedY = minTopY == Integer.MIN_VALUE
                     ? Math.max(minScreenY, Math.min(desiredY, maxScreenY))
                     : Math.max(minTopY, Math.min(desiredY, Math.max(minTopY, maxScreenY)));
-            final Rectangle target = new Rectangle(
+            // Updates location and size atomically so X11/Openbox does not overwrite a pending resize with stale
+            // height.
+            dialog.setBounds(
                     Math.max(firstX, Math.min(openLeft ? leftX : rightX, lastX)), clampedY, size.width, size.height);
-            dialog.setBounds(target);
-            return target;
+            return clampedY;
         }
     }
 }
